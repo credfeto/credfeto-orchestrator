@@ -12,7 +12,9 @@
 # its type (f, d or l), the mode of a file or directory, the content of a file and the target of a link, and old on a
 # file whose modification time is still 2001-01-01, so a touch shows). The globals PARITY_IMAGE_SHA (printf %b text),
 # PARITY_DAY and PARITY_NOW stand in for current_agent_image_sha, orchestrator_today and date -Iseconds, and a TZ
-# global is exported, so date and the tool both see it (the digest cases' time zones). Arguments,
+# global is exported, so date and the tool both see it (the digest cases' time zones); a case with date_rejects is
+# only checked where date, in that time zone, rejects that day as the recording host's did (older coreutils move a
+# skipped midnight instead). Arguments,
 # contents, link targets and the recorded stdout are printf %b text (only \\, \n, \r, \t and \xHH escapes), so a case
 # can hold bytes that are not UTF-8, and the fixture stays ASCII. Every case runs in C.UTF-8 and en_GB.UTF-8. This file
 # checks the shell functions against the fixture, and Credfeto.Orchestrator.State.Tests (src/) builds the same files,
@@ -211,6 +213,9 @@ _check_state_writes_cases() {
     for ((index = 0; index < count; index++)); do
         name=$(_state_writes_case "${index}" '.name')
         tool=$(_state_writes_case "${index}" '.tool')
+        if _state_writes_date_differs "${index}"; then
+            continue
+        fi
         expected=$(
             printf '%b' "$(_state_writes_case "${index}" '.stdout')"
             printf x
@@ -246,6 +251,15 @@ _check_state_writes_cases() {
     done
     _state_writes_clear "${root}/case"
     [ "${failures}" -eq 0 ]
+}
+
+# True when case $1 records how date rejects a day (date_rejects) and this host's date, in the case's time zone, takes
+# that day instead, so the recorded results do not hold here
+_state_writes_date_differs() {
+    local day
+    day=$(_state_writes_case "$1" '.date_rejects // empty')
+    [ -n "${day}" ] || return 1
+    TZ=$(_state_writes_case "$1" '.globals.TZ // empty') command date -d "${day}" > /dev/null 2>&1
 }
 
 # The locales the cases run in: C.UTF-8, and en_GB.UTF-8 as well where the host has it
