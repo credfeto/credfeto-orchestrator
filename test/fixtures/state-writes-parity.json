@@ -15713,7 +15713,8 @@
           "type": "d",
           "mode": "0755"
         }
-      ]
+      ],
+      "date_rejects": "2026-03-08"
     },
     {
       "name": "digest due: yesterday on a skipped midnight",
@@ -17098,7 +17099,8 @@
           "mode": "0644",
           "content": "x\\n"
         }
-      ]
+      ],
+      "date_rejects": "2026-03-08"
     },
     {
       "name": "prune: a cutoff on a skipped midnight",
