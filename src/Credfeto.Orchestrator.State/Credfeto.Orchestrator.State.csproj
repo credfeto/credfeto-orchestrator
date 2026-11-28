@@ -6,7 +6,7 @@
     <AnalysisMode>AllEnabledByDefault</AnalysisMode>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
     <DebuggerSupport>true</DebuggerSupport>
-    <Description>Credfeto Orchestrator state: the read-only queries over the state files oneshot keeps between ticks, and the writes of the counters, the rate-limit reset, the pre-check record, the last diagnostic, the markers, the removals, the pull-duration history, the session-denials line and the pre-flight record</Description>
+    <Description>Credfeto Orchestrator state: the read-only queries over the state files oneshot keeps between ticks, and the writes of the counters, the rate-limit reset, the pre-check record, the last diagnostic, the markers, the removals, the pull-duration history, the session-denials line and the pre-flight record, and the daily digest marker and session-denials prune</Description>
     <DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
