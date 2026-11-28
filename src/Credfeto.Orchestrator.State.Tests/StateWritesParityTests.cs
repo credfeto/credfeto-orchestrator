@@ -56,10 +56,10 @@ public sealed class StateWritesParityTests : TestBase
                 cancellationToken: cancellationToken
             );
 
-            Assert.Equal(expected: $"{name}: printed {parity.Stdout}", actual: $"{name}: printed {printed}");
-
             if (StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses"))
             {
+                // A refused write prints nothing: bash then prints what the function prints
+                Assert.Equal(expected: $"{name}: printed ", actual: $"{name}: printed {printed}");
                 Assert.Contains(expected: status, collection: [StateCommandRunner.Refused, StateCommandRunner.Failed]);
                 Assert.Equal(
                     expected: before,
@@ -69,6 +69,7 @@ public sealed class StateWritesParityTests : TestBase
                 return;
             }
 
+            Assert.Equal(expected: $"{name}: printed {parity.Stdout}", actual: $"{name}: printed {printed}");
             Assert.Equal(
                 expected: $"{name}: status {StateWritesParityFixture.Invariant(parity.Status)}",
                 actual: $"{name}: status {StateWritesParityFixture.Invariant(status)}"
@@ -106,12 +107,19 @@ public sealed class StateWritesParityTests : TestBase
 
         try
         {
-            int status = await runner.RunAsync(
-                args: Arguments(state: state, parity: parity),
-                output: output,
-                error: error,
-                cancellationToken: cancellationToken
-            );
+            int status = StateQueries.Answered;
+
+            // A function that removes two files runs one command for each, as lib/state does
+            foreach (IReadOnlyList<string> command in Commands(state: state, parity: parity))
+            {
+                int ran = await runner.RunAsync(
+                    args: command,
+                    output: output,
+                    error: error,
+                    cancellationToken: cancellationToken
+                );
+                status = status == StateQueries.Answered ? ran : status;
+            }
 
             return (status, PrintfEscapes.Encode(output.ToArray()), error.ToString());
         }
@@ -121,7 +129,13 @@ public sealed class StateWritesParityTests : TestBase
         }
     }
 
-    // What _state_tool_wrote passes for each lib/state function
+    // The commands the lib/state function runs the tool with
+    private static IReadOnlyList<IReadOnlyList<string>> Commands(string state, StateWritesParityCase parity)
+    {
+        return StateEditsArguments.Commands(state: state, parity: parity) ?? [Arguments(state: state, parity: parity)];
+    }
+
+    // What _state_tool_wrote passes for each lib/state function of the second slice
     private static IReadOnlyList<string> Arguments(string state, StateWritesParityCase parity)
     {
         string session = state + "/owner/repo";

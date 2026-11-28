@@ -43,6 +43,15 @@ public sealed class StateCommandRunner
                credfeto-orchestrator state save-precheck-result --session-dir <dir> --key <key> --sha <sha>
                    --status <status>
                credfeto-orchestrator state save-last-diagnostic --session-dir <dir> --type <type> --id <id> < text
+               credfeto-orchestrator state mark|clear --session-dir <dir> --type <type> --id <id> --kind <kind>
+               credfeto-orchestrator state clear-rate-limit --state-dir <dir> --owner <owner>
+               credfeto-orchestrator state record-pull-duration --state-dir <dir> --owner <owner> --duration <n>
+                   --history-size <n>
+               credfeto-orchestrator state append-session-denials --state-dir <dir> --owner <owner> --day <day>
+                   --time <timestamp> --repo <repo> --type <type> --id <id> --denials <n> --stalled <flag>
+                   --quit <flag> --commands <names>
+               credfeto-orchestrator state record-preflight-failure --session-dir <dir> --type <type> --id <id>
+                   --image <sha> --head <sha>
 
         Each query reads the state file its lib/state function reads (--session-dir is SESSION_BASE_DIR, --state-dir
         ORCHESTRATOR_STATE_DIR) and prints what the function prints, or leaves in its global: infra-failures
@@ -60,13 +69,23 @@ public sealed class StateCommandRunner
         save-last-diagnostic save_last_diagnostic, whose text is stdin up to the newline a here-string ends it with.
         The file is replaced by renaming a complete copy over it, so it is never seen half written.
 
+        mark (--kind runaway-blocked, env-unblock-cap-notified, plan-block, blocked-replan or background-stall)
+        touches the marker as mark_capped_block_for_forgiveness, mark_env_unblock_cap_notified, mark_issue_plan_block,
+        mark_issue_blocked_replan and mark_background_stall do; clear (--kind infra-failures, preflight-failure,
+        runaway-blocked, env-unblocks, env-unblock-cap-notified, plan-block, blocked-replan, background-stall,
+        last-diagnostic, blocked, closed-takeover-checked or closed-pr-tagged) and clear-rate-limit remove the file as
+        rm -f does; record-pull-duration writes record_pull_duration's history, append-session-denials appends
+        append_session_denials_line's line, and record-preflight-failure updates record_preflight_failure's record and
+        prints "<image> <failures>" as it does.
+
         Exit codes: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is stale, so the caller
         removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an argument that is not
         UTF-8, a file that cannot be read or holds a NUL byte, or text bash reads by the locale's rules), so lib/state
         answers it, or a write a rename would leave differently from bash's (no directory yet, a link, a directory, a
         file with more than one link or that cannot be written, another owner or group, or a part of the file name
-        holding a slash), so lib/state writes it; 125 the answer or the file could not be written, and a file is as it
-        was.
+        holding a slash), or a marker, removal or append the shell command would make differently, so lib/state
+        writes it; 125 the answer or the file could not be written, and a file is as it was, apart from an append
+        that stopped part-way.
         """;
 
     private readonly Func<Stream> _input;
@@ -110,7 +129,7 @@ public sealed class StateCommandRunner
 
             if (StateWrites.Handles(command.Query))
             {
-                return await this.WriteAsync(command: command, cancellationToken: cancellationToken);
+                return await this.WriteAsync(command: command, output: output, cancellationToken: cancellationToken);
             }
 
             StateResult answer = await this.AnswerAsync(command: command, cancellationToken: cancellationToken);
@@ -133,10 +152,16 @@ public sealed class StateCommandRunner
         }
     }
 
-    private async ValueTask<int> WriteAsync(StateCommand command, CancellationToken cancellationToken)
+    private async ValueTask<int> WriteAsync(StateCommand command, Stream output, CancellationToken cancellationToken)
     {
         await using Stream input = this._input();
-        await StateWrites.WriteAsync(command: command, input: input, cancellationToken: cancellationToken);
+        ReadOnlyMemory<byte> printed = await StateWrites.WriteAsync(
+            command: command,
+            input: input,
+            cancellationToken: cancellationToken
+        );
+        await output.WriteAsync(printed, cancellationToken);
+        await output.FlushAsync(cancellationToken);
 
         return StateQueries.Answered;
     }

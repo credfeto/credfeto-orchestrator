@@ -62,6 +62,38 @@ public sealed class StateCommandParserTests : TestBase
         "id",
         "9"
     )]
+    [InlineData(
+        "state|mark|--session-dir|/s|--type|Issue|--id|9|--kind|runaway-blocked",
+        StateQuery.MARK,
+        "kind",
+        "runaway-blocked"
+    )]
+    [InlineData(
+        "state|clear|--kind|closed-pr-tagged|--session-dir|/s|--type|Issue|--id|9",
+        StateQuery.CLEAR,
+        "kind",
+        "closed-pr-tagged"
+    )]
+    [InlineData("state|clear-rate-limit|--state-dir|/t|--owner|o", StateQuery.CLEAR_RATE_LIMIT, "owner", "o")]
+    [InlineData(
+        "state|record-pull-duration|--state-dir|/t|--owner|o|--duration|abc|--history-size|20",
+        StateQuery.RECORD_PULL_DURATION,
+        "duration",
+        "abc"
+    )]
+    [InlineData(
+        "state|append-session-denials|--state-dir|/t|--owner|o|--day|d|--time|t|--repo|o/r|--type|Issue|--id|9"
+            + "|--denials|1|--stalled|0|--quit|0|--commands|-",
+        StateQuery.APPEND_SESSION_DENIALS,
+        "repo",
+        "o/r"
+    )]
+    [InlineData(
+        "state|record-preflight-failure|--session-dir|/s|--type|Issue|--id|9|--image|i|--head|-",
+        StateQuery.RECORD_PREFLIGHT_FAILURE,
+        "head",
+        "-"
+    )]
     public static void EachQueryTakesItsOptions(string args, StateQuery query, string option, string value)
     {
         StateCommand? command = StateCommandParser.Parse(args: args.Split('|'), error: out string error);
@@ -95,6 +127,18 @@ public sealed class StateCommandParserTests : TestBase
     [InlineData(
         "state|marker|--session-dir|/s|--type|Issue|--id|7|--kind|blocked",
         "state marker --kind must be one of plan-block, blocked-replan, background-stall"
+    )]
+    [InlineData(
+        "state|mark|--session-dir|/s|--type|Issue|--id|7|--kind|blocked",
+        "state mark --kind must be one of runaway-blocked, env-unblock-cap-notified, plan-block"
+    )]
+    [InlineData(
+        "state|clear|--session-dir|/s|--type|Issue|--id|7|--kind|invocations",
+        "state clear --kind must be one of infra-failures, preflight-failure"
+    )]
+    [InlineData(
+        "state|record-pull-duration|--state-dir|/t|--owner|o|--duration|3",
+        "state record-pull-duration needs --state-dir <value> --owner <value> --duration <value> --history-size"
     )]
     public static void AnythingElseIsAUsageError(string args, string expected)
     {

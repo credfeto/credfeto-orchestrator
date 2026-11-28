@@ -29,11 +29,49 @@ public static class StateCommandParser
     public const string Idle = "idle";
     public const string Reset = "reset";
     public const string Status = "status";
+    public const string Duration = "duration";
+    public const string HistorySize = "history-size";
+    public const string Day = "day";
+    public const string Time = "time";
+    public const string Repository = "repo";
+    public const string Denials = "denials";
+    public const string Stalled = "stalled";
+    public const string Quit = "quit";
+    public const string Commands = "commands";
+    public const string Image = "image";
+    public const string Head = "head";
 
     private const string OPTION_PREFIX = "--";
 
     // The markers lib/state tests with [ -f ]: <type>_<id>.<kind>
     private static readonly string[] MarkerKinds = ["plan-block", "blocked-replan", "background-stall"];
+
+    // The markers lib/state touches: <type>_<id>.<kind>
+    private static readonly string[] MarkKinds =
+    [
+        "runaway-blocked",
+        "env-unblock-cap-notified",
+        "plan-block",
+        "blocked-replan",
+        "background-stall",
+    ];
+
+    // The item state files lib/state removes with rm -f: <type>_<id>.<kind>
+    private static readonly string[] ClearKinds =
+    [
+        "infra-failures",
+        "preflight-failure",
+        "runaway-blocked",
+        "env-unblocks",
+        "env-unblock-cap-notified",
+        "plan-block",
+        "blocked-replan",
+        "background-stall",
+        "last-diagnostic",
+        "blocked",
+        "closed-takeover-checked",
+        "closed-pr-tagged",
+    ];
 
     private static readonly IReadOnlyDictionary<string, Definition> Queries = new Dictionary<string, Definition>(
         StringComparer.Ordinal
@@ -54,6 +92,18 @@ public static class StateCommandParser
         ["save-rate-limit"] = new(StateQuery.SAVE_RATE_LIMIT, [StateDirectory, Owner, Reset]),
         ["save-precheck-result"] = new(StateQuery.SAVE_PRECHECK_RESULT, [SessionDirectory, Key, Sha, Status]),
         ["save-last-diagnostic"] = new(StateQuery.SAVE_LAST_DIAGNOSTIC, [SessionDirectory, ItemType, ItemId]),
+        ["mark"] = new(StateQuery.MARK, [SessionDirectory, ItemType, ItemId, Kind]),
+        ["clear"] = new(StateQuery.CLEAR, [SessionDirectory, ItemType, ItemId, Kind]),
+        ["clear-rate-limit"] = new(StateQuery.CLEAR_RATE_LIMIT, [StateDirectory, Owner]),
+        ["record-pull-duration"] = new(StateQuery.RECORD_PULL_DURATION, [StateDirectory, Owner, Duration, HistorySize]),
+        ["append-session-denials"] = new(
+            StateQuery.APPEND_SESSION_DENIALS,
+            [StateDirectory, Owner, Day, Time, Repository, ItemType, ItemId, Denials, Stalled, Quit, Commands]
+        ),
+        ["record-preflight-failure"] = new(
+            StateQuery.RECORD_PREFLIGHT_FAILURE,
+            [SessionDirectory, ItemType, ItemId, Image, Head]
+        ),
     };
 
     public static string QueryNames => string.Join(separator: ", ", values: Queries.Keys);
@@ -131,12 +181,20 @@ public static class StateCommandParser
             return $"state {name} --type must be {PullRequest} or {Issue}";
         }
 
-        if (query == StateQuery.MARKER && !MarkerKinds.Contains(value: options[Kind], comparer: StringComparer.Ordinal))
+        return query switch
         {
-            return "state marker --kind must be one of " + string.Join(separator: ", ", values: MarkerKinds);
-        }
+            StateQuery.MARKER => CheckKind(name: "marker", kinds: MarkerKinds, kind: options[Kind]),
+            StateQuery.MARK => CheckKind(name: "mark", kinds: MarkKinds, kind: options[Kind]),
+            StateQuery.CLEAR => CheckKind(name: "clear", kinds: ClearKinds, kind: options[Kind]),
+            _ => string.Empty,
+        };
+    }
 
-        return string.Empty;
+    private static string CheckKind(string name, IReadOnlyList<string> kinds, string kind)
+    {
+        return kinds.Contains(value: kind, comparer: StringComparer.Ordinal)
+            ? string.Empty
+            : $"state {name} --kind must be one of " + string.Join(separator: ", ", values: kinds);
     }
 
     private static bool IsInvocationType(string itemType)

@@ -16,6 +16,9 @@ internal static class StateWritesTree
 {
     private const UnixFileMode OWNER_ALL = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
+    // The times a file marked old starts with, as test/oneshot-state-writes-parity.bats sets them
+    private static readonly DateTime OldTime = DateTime.UnixEpoch.AddSeconds(978307200);
+
     public static string Decoded(string text)
     {
         // An argument or name that is not UTF-8 reaches .NET with the bad bytes replaced, as on the command line
@@ -72,6 +75,12 @@ internal static class StateWritesTree
                 bytes: PrintfEscapes.Decode(file.Content),
                 cancellationToken: cancellationToken
             );
+
+            if (file.Old)
+            {
+                File.SetLastAccessTimeUtc(path: path, lastAccessTimeUtc: OldTime);
+                File.SetLastWriteTimeUtc(path: path, lastWriteTimeUtc: OldTime);
+            }
         }
     }
 
@@ -109,9 +118,23 @@ internal static class StateWritesTree
             return $"d {name} {mode} ";
         }
 
-        byte[] content = await File.ReadAllBytesAsync(path: path, cancellationToken: cancellationToken);
+        byte[] content = await ReadAsync(path: path, cancellationToken: cancellationToken);
+        string old = File.GetLastWriteTimeUtc(path) == OldTime ? StateWritesParityFixture.OldSuffix : string.Empty;
 
-        return $"f {name} {mode} {PrintfEscapes.Encode(content)}";
+        return $"f {name} {mode} {PrintfEscapes.Encode(content)}{old}";
+    }
+
+    // A file that cannot be read lists as empty, as bash's redirection from it gives nothing
+    private static async Task<byte[]> ReadAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await File.ReadAllBytesAsync(path: path, cancellationToken: cancellationToken);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     private static void AddEntries(DirectoryInfo directory, string relative, List<string> paths)
