@@ -446,3 +446,115 @@ state clear-rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner" ]
     grep -qx -- '2026-11-28T10:00:01+00:00' "${TEST_TMP}/cmd_args"
     [ "$(cat "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-28")" = $'2026-11-28T10:00:01+00:00\towner/repo\tIssue\t9\t0\t0\t0\t-' ]
 }
+
+# The daily digest's state (#252): the first day due from the digest marker, the marker write and the prune of the
+# old session-denials files, through make_state_changes_stub
+make_digest_state_files() {
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/owner"
+    printf '2026-11-20\n' > "${ORCHESTRATOR_STATE_DIR}/owner/last-digest-sent"
+    : > "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2020-01-01"
+    : > "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-27"
+}
+
+# Asks for the first day due, writes the marker and prunes, once each
+run_every_digest_state_change() {
+    SESSION_DENIALS_RETENTION_DAYS=30
+    printf '[%s]\n' "$(daily_digest_first_due_day owner 2026-11-28)"
+    save_daily_digest_marker owner 2026-11-29
+    prune_session_denials_files owner 2026-11-28
+}
+
+# What bash leaves: the new marker and the newer session-denials file
+BASH_DIGEST_CHANGES="owner/last-digest-sent $'2026-11-29\nx'
+owner/session-denials.2026-11-27 x"
+
+@test "the digest state never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
+    make_state_changes_stub
+    make_write_state
+    make_digest_state_files
+    ORCHESTRATOR_DOTNET_STATE=0
+    run --separate-stderr run_every_digest_state_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "[2026-11-20]" ]
+    [ "${stderr}" = "" ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(print_changed_state)" = "${BASH_DIGEST_CHANGES}" ]
+}
+
+@test "the digest state hands its options to ORCHESTRATOR_CMD state and leaves the files to it when switched on (#252)" {
+    make_state_changes_stub
+    make_write_state
+    make_digest_state_files
+    local before d="${ORCHESTRATOR_STATE_DIR}"
+    before=$(print_changed_state)
+    printf '2026-11-21\ncatch-up 2026-01-01\n' > "${TEST_TMP}/stdout-digest-due"
+    ORCHESTRATOR_DOTNET_STATE=1
+    run --separate-stderr run_every_digest_state_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "[2026-11-21"$'\n'"catch-up 2026-01-01]" ]
+    [ "${stderr}" = "" ]
+    [ "$(recorded_state_changes)" = "state digest-due --state-dir ${d} --owner owner --today 2026-11-28 --retention-days 30
+state save-digest-marker --state-dir ${d} --owner owner --day 2026-11-29
+state prune-session-denials --state-dir ${d} --owner owner --today 2026-11-28 --retention-days 30" ]
+    [ "$(print_changed_state)" = "${before}" ]
+}
+
+@test "the digest state warns and is worked out in bash when the tool does not answer or change it (#252)" {
+    local tool_status
+    for tool_status in 2 3 125; do
+        rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
+        make_state_changes_stub
+        make_write_state
+        make_digest_state_files
+        printf '%s' "${tool_status}" > "${TEST_TMP}/status"
+        ORCHESTRATOR_DOTNET_STATE=1
+        run --separate-stderr run_every_digest_state_change
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "[2026-11-20]" ]
+        [ "$(grep -c "fake-orchestrator state digest-due failed (exit ${tool_status}); answering in bash instead" <<< "${stderr}")" -eq 1 ]
+        [ "$(grep -c "fake-orchestrator state save-digest-marker failed (exit ${tool_status}); writing it in bash instead" <<< "${stderr}")" -eq 1 ]
+        [ "$(grep -c "fake-orchestrator state prune-session-denials failed (exit ${tool_status}); removing it in bash instead" <<< "${stderr}")" -eq 1 ]
+        [ "$(print_changed_state)" = "${BASH_DIGEST_CHANGES}" ]
+    done
+}
+
+@test "the digest state is worked out in bash, with a warning, when ORCHESTRATOR_CMD is missing (#252)" {
+    make_write_state
+    make_digest_state_files
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    ORCHESTRATOR_DOTNET_STATE=1
+    run --separate-stderr run_every_digest_state_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "[2026-11-20]" ]
+    [ "$(grep -c "no-such-tool state [a-z-]* failed (exit 127); [a-z ]* in bash instead" <<< "${stderr}")" -eq 3 ]
+    [ "$(print_changed_state)" = "${BASH_DIGEST_CHANGES}" ]
+}
+
+@test "the rollover takes its first day and catch-up line from the tool, and stops when it cannot work out yesterday (#252)" {
+    make_state_changes_stub
+    make_write_state
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/owner"
+    orchestrator_today() { printf '2026-11-28\n'; }
+    send_daily_digest_for_day() { printf 'day %s\n' "$3"; }
+    SESSION_DENIALS_RETENTION_DAYS=2
+    ORCHESTRATOR_DOTNET_STATE=1
+    printf '2026-11-26\ncatch-up 2026-11-01\n' > "${TEST_TMP}/stdout-digest-due"
+    run --separate-stderr send_daily_digest_under_lock owner
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Daily digest for owner: the last digest went out on 2026-11-01, catching up from 2026-11-26 only"* ]]
+    [ "$(grep '^day ' <<< "${output}")" = $'day 2026-11-26\nday 2026-11-27' ]
+    printf '2026-11-26\ncatch-up \n' > "${TEST_TMP}/stdout-digest-due"
+    run --separate-stderr send_daily_digest_under_lock owner
+    [[ "${output}" == *"the last digest went out on , catching up from 2026-11-26 only"* ]]
+    : > "${TEST_TMP}/stdout-digest-due"
+    rm "${TEST_TMP}/cmd_args"
+    run --separate-stderr send_daily_digest_under_lock owner
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "" ]
+    [ "$(recorded_state_changes)" = "state digest-due --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --today 2026-11-28 --retention-days 2" ]
+    printf '1' > "${TEST_TMP}/status-digest-due"
+    run --separate-stderr send_daily_digest_under_lock owner
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"Daily digest for owner: could not work out the day before 2026-11-28, skipping the digest"* ]]
+    [ "$(recorded_state_changes | tail -n 1)" = "state prune-session-denials --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --today 2026-11-28 --retention-days 2" ]
+}
