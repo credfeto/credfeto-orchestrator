@@ -1309,9 +1309,14 @@ record_session_outcome() {
 
 # Removes the owner's session-denials files older than SESSION_DENIALS_RETENTION_DAYS before
 # today, judged by the date in the file name rather than the file's mtime so the rule follows
-# orchestrator_today.
+# orchestrator_today. With ORCHESTRATOR_DOTNET_STATE=1 the tool removes them (_state_tool_removed).
 prune_session_denials_files() {
     local owner="$1" today="$2" cutoff file day
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_removed prune-session-denials \
+        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" --today "${today}" \
+        --retention-days "${SESSION_DENIALS_RETENTION_DAYS}" < /dev/null; then
+        return 0
+    fi
     cutoff=$(date_days_before "${today}" "${SESSION_DENIALS_RETENTION_DAYS}") || return 0
     for file in "${ORCHESTRATOR_STATE_DIR}/${owner}"/session-denials.*; do
         [ -f "${file}" ] || continue
@@ -1422,10 +1427,54 @@ send_daily_digest_for_day() {
     else
         info "Daily digest for ${owner}: no session record for ${day} or ${day_before}, nothing to send"
     fi
-    mkdir -p "${marker%/*}" 2>/dev/null
-    { printf '%s\n' "${next_day}" > "${marker}.tmp" && mv "${marker}.tmp" "${marker}"; } 2>/dev/null \
+    save_daily_digest_marker "${owner}" "${next_day}" \
         || warn "Failed to write the daily digest marker ${marker}: the digest may be sent again"
     return 0
+}
+
+# Writes day, the date the owner's digest was last sent, to the digest marker (daily_digest_marker_path) through a
+# temporary file moved over it. Returns 1 when it could not be written. With ORCHESTRATOR_DOTNET_STATE=1 the tool
+# writes it (_state_tool_wrote).
+save_daily_digest_marker() {
+    local owner="$1" day="$2" marker
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote save-digest-marker \
+        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" --day "${day}" < /dev/null; then
+        return 0
+    fi
+    marker=$(daily_digest_marker_path "${owner}")
+    mkdir -p "${marker%/*}" 2>/dev/null
+    { printf '%s\n' "${day}" > "${marker}.tmp" && mv "${marker}.tmp" "${marker}"; } 2>/dev/null
+}
+
+# The first day the owner's daily digest is due for, worked out from the digest marker as
+# send_daily_digest_under_lock describes: prints nothing when the digest has gone out for every day before today;
+# otherwise prints that day, followed, when it had to be moved forward to the earliest day still on record
+# (SESSION_DENIALS_RETENTION_DAYS), by a line "catch-up <the marker's date>" (empty after "catch-up " when there was
+# no usable marker). Returns 1 when there is no usable marker and the day before today cannot be worked out. With
+# ORCHESTRATOR_DOTNET_STATE=1 the tool works it out (_state_tool_answers).
+daily_digest_first_due_day() {
+    local owner="$1" today="$2" marker last_sent="" earliest day state_tool_output state_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers digest-due \
+        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" --today "${today}" \
+        --retention-days "${SESSION_DENIALS_RETENTION_DAYS}"; then
+        printf '%s' "${state_tool_output}"
+        return "${state_tool_status}"
+    fi
+    marker=$(daily_digest_marker_path "${owner}")
+    [ -f "${marker}" ] && read -r last_sent < "${marker}"
+    if [[ "${last_sent}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+        if ! [[ "${last_sent}" < "${today}" ]]; then
+            return 0
+        fi
+        day="${last_sent}"
+    else
+        day=$(date_days_before "${today}" 1) || return 1
+    fi
+    if earliest=$(date_days_before "${today}" "${SESSION_DENIALS_RETENTION_DAYS}") && [[ "${day}" < "${earliest}" ]]; then
+        printf '%s\ncatch-up %s\n' "${earliest}" "${last_sent}"
+        return 0
+    fi
+    printf '%s\n' "${day}"
 }
 
 # The body of send_daily_digest_if_due, run with the owner's digest lock held. The marker holds
@@ -1437,23 +1486,21 @@ send_daily_digest_for_day() {
 # resumes from the first day not yet reported and a day is never sent twice. With no marker (or
 # an unreadable one) only yesterday is due. The catch-up reaches back at most
 # SESSION_DENIALS_RETENTION_DAYS days, since older per-day files have been pruned. Old per-day
-# files are pruned on every rollover attempt, whatever the send result.
+# files are pruned on every rollover attempt, whatever the send result. The first day due comes from
+# daily_digest_first_due_day.
 send_daily_digest_under_lock() {
-    local owner="$1" today marker last_sent="" earliest day
+    local owner="$1" today marker due day
     today=$(orchestrator_today) || { warn "Daily digest for ${owner}: could not work out today's date, skipping the digest"; return 0; }
     marker=$(daily_digest_marker_path "${owner}")
-    [ -f "${marker}" ] && read -r last_sent < "${marker}"
-    if [[ "${last_sent}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-        if ! [[ "${last_sent}" < "${today}" ]]; then
-            return 0
-        fi
-        day="${last_sent}"
-    else
-        day=$(date_days_before "${today}" 1) || { warn "Daily digest for ${owner}: could not work out the day before ${today}, skipping the digest"; prune_session_denials_files "${owner}" "${today}"; return 0; }
+    if ! due=$(daily_digest_first_due_day "${owner}" "${today}"); then
+        warn "Daily digest for ${owner}: could not work out the day before ${today}, skipping the digest"
+        prune_session_denials_files "${owner}" "${today}"
+        return 0
     fi
-    if earliest=$(date_days_before "${today}" "${SESSION_DENIALS_RETENTION_DAYS}") && [[ "${day}" < "${earliest}" ]]; then
-        info "Daily digest for ${owner}: the last digest went out on ${last_sent}, catching up from ${earliest} only (SESSION_DENIALS_RETENTION_DAYS)"
-        day="${earliest}"
+    [ -n "${due}" ] || return 0
+    day=${due%%$'\n'*}
+    if [[ "${due}" == *$'\n'"catch-up "* ]]; then
+        info "Daily digest for ${owner}: the last digest went out on ${due#*$'\n'"catch-up "}, catching up from ${day} only (SESSION_DENIALS_RETENTION_DAYS)"
     fi
     while [[ "${day}" < "${today}" ]]; do
         send_daily_digest_for_day "${owner}" "${marker}" "${day}" || break

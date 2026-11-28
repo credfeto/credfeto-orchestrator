@@ -11,7 +11,8 @@
 # printed (stdout), returned (status) and left behind (left: every path under ORCHESTRATOR_STATE_DIR afterwards, with
 # its type (f, d or l), the mode of a file or directory, the content of a file and the target of a link, and old on a
 # file whose modification time is still 2001-01-01, so a touch shows). The globals PARITY_IMAGE_SHA (printf %b text),
-# PARITY_DAY and PARITY_NOW stand in for current_agent_image_sha, orchestrator_today and date -Iseconds. Arguments,
+# PARITY_DAY and PARITY_NOW stand in for current_agent_image_sha, orchestrator_today and date -Iseconds, and a TZ
+# global is exported, so date and the tool both see it (the digest cases' time zones). Arguments,
 # contents, link targets and the recorded stdout are printf %b text (only \\, \n, \r, \t and \xHH escapes), so a case
 # can hold bytes that are not UTF-8, and the fixture stays ASCII. Every case runs in C.UTF-8 and en_GB.UTF-8. This file
 # checks the shell functions against the fixture, and Credfeto.Orchestrator.State.Tests (src/) builds the same files,
@@ -38,7 +39,8 @@ STATE_WRITES_FUNCTIONS=(save_infra_failure_count save_pr_invocation_counts save_
     clear_infra_failure_count clear_preflight_failure clear_runaway_blocked_marker clear_issue_plan_block_marker
     clear_issue_blocked_replan_marker clear_background_stall_marker clear_last_diagnostic clear_blocked_marker
     reset_env_unblock_attempts rearm_closed_issue_markers clear_owner_rate_limit record_pull_duration
-    append_session_denials_line record_preflight_failure)
+    append_session_denials_line record_preflight_failure daily_digest_first_due_day save_daily_digest_marker
+    prune_session_denials_files)
 
 # Prints field $2 (a jq path) of case $1
 _state_writes_case() {
@@ -122,6 +124,9 @@ _state_writes_call() {
                 [ -n "${name}" ] && printf -v "${name}" '%s' "${value}"
             done < <(jq -r --argjson i "${index}" '.cases[$i].globals // {} | to_entries[] | "\(.key)\u001f\(.value)"' \
                 "${STATE_WRITES_FIXTURE}")
+            if [ -n "${TZ+set}" ]; then
+                export TZ
+            fi
             current_agent_image_sha() {
                 printf '%b\n' "${PARITY_IMAGE_SHA:-}"
             }
@@ -197,8 +202,8 @@ _state_writes_left() {
 
 # Runs every case for the locale the caller set in LC_ALL, as the caller has set ORCHESTRATOR_DOTNET_STATE, and prints
 # one line for each whose output, status or files left behind differ from the fixture. Switched on, it also checks
-# that the tool did exactly the "answers" cases (lib/state warns when bash writes or removes instead) and that the
-# stderr matches what the switched-off run left in $1/stderr-0-<case>.
+# that the tool did exactly the "answers" cases (lib/state warns when bash writes, removes or answers instead) and
+# that the stderr matches what the switched-off run left in $1/stderr-0-<case>.
 _check_state_writes_cases() {
     local root="$1" count index name tool result expected expected_status left failures=0 warned
     count=$(jq '.cases | length' "${STATE_WRITES_FIXTURE}")
@@ -226,7 +231,7 @@ _check_state_writes_cases() {
         fi
         if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ]; then
             warned=answers
-            if grep -qE '(writing|removing) it in bash instead' "${root}/stderr-1-${index}"; then
+            if grep -qE '((writing|removing) it|answering) in bash instead' "${root}/stderr-1-${index}"; then
                 warned=refuses
             fi
             if [ "${warned}" != "${tool}" ]; then
@@ -290,6 +295,116 @@ _state_writes_skip_root() {
         fi
         [ "${status}" -eq 0 ]
     done < <(_state_writes_locales)
+}
+
+# The whole daily digest rollover (send_daily_digest_if_due), switched off and on: builds scenario $2's files under
+# $1/state, runs the rollover for owner with the Discord send stubbed (it prints each digest, and fails for the day in
+# parity_fail), and writes what it printed to $3/stdout, its stderr to $3/stderr and the files left to $3/left. Both
+# runs use the same $1, so the paths in their messages are the same.
+_digest_rollover_run() {
+    local root="$1" scenario="$2" out="$3" state="$1/state/owner"
+    _state_writes_clear "${root}"
+    mkdir -p "${state}"
+    case "${scenario}" in
+        yesterday)
+            printf 'a\towner/a\tIssue\t1\t2\t1\t0\tgit,gh\n' > "${state}/session-denials.2026-11-27"
+            ;;
+        catch-up)
+            printf '2026-11-23\n' > "${state}/last-digest-sent"
+            printf 'a\towner/a\tIssue\t1\t0\t0\t0\t-\n' > "${state}/session-denials.2026-11-23"
+            printf 'a\towner/b\tPullRequest\t2\t1\t0\t1\tcurl\n' > "${state}/session-denials.2026-11-25"
+            ;;
+        clamped)
+            printf '2026-01-01\n' > "${state}/last-digest-sent"
+            printf 'a\towner/a\tIssue\t1\t0\t0\t0\t-\n' > "${state}/session-denials.2026-11-26"
+            printf 'old\n' > "${state}/session-denials.2026-10-01"
+            ;;
+        failed-send)
+            printf '2026-11-24\n' > "${state}/last-digest-sent"
+            touch "${state}/session-denials.2026-11-24" "${state}/session-denials.2026-11-25" "${state}/session-denials.2026-11-26"
+            ;;
+        sent-today)
+            printf '2026-11-28\n' > "${state}/last-digest-sent"
+            touch "${state}/session-denials.2026-11-27" "${state}/session-denials.2020-01-01"
+            ;;
+        prune)
+            touch "${state}/session-denials.2020-01-01" "${state}/session-denials.2026-10-28" "${state}/session-denials.2026-10-29"
+            mkdir "${state}/session-denials.2019-01-01"
+            touch "${state}/kept" "${state}/session-denials.2020-01-01"$'\xff'
+            ln -s kept "${state}/session-denials.2019-06-01"
+            ;;
+        marker-in-the-way)
+            printf '2026-11-26\n' > "${state}/last-digest-sent"
+            touch "${state}/session-denials.2026-11-26"
+            mkdir "${state}/last-digest-sent.tmp"
+            ;;
+        skipped-midnight)
+            touch "${state}/session-denials.2026-03-07" "${state}/session-denials.2026-03-08"
+            ;;
+    esac
+    (
+        ORCHESTRATOR_STATE_DIR="${root}/state"
+        SESSION_DENIALS_RETENTION_DAYS=30
+        # Not named today or day: lib/state's locals of those names would hide them from the stand-ins
+        parity_today=2026-11-28
+        parity_fail=""
+        if [ "${scenario}" = failed-send ]; then
+            parity_fail=2026-11-25
+        fi
+        if [ "${scenario}" = skipped-midnight ]; then
+            parity_today=2026-03-09
+            export TZ=America/Havana
+        fi
+        orchestrator_today() { printf '%s\n' "${parity_today}"; }
+        notify_discord_daily_digest() {
+            printf 'digest %s %s %s %s\n' "$1" "$2" "$3" "$4"
+            [ "$2" != "${parity_fail}" ]
+        }
+        send_daily_digest_if_due owner
+    ) > "${out}/stdout" 2> "${out}/stderr"
+    _state_writes_left "${root}/state" > "${out}/left"
+}
+
+# The scenarios _digest_rollover_run builds, each with whether the tool does all of its digest state (answers) or
+# leaves some of it to bash (refuses)
+DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers failed-send:answers sent-today:answers
+    prune:answers marker-in-the-way:refuses skipped-midnight:refuses)
+
+@test "the daily digest rollover prints, sends and leaves the same switched on through ORCHESTRATOR_CMD (#252)" {
+    [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
+    _state_writes_skip_root
+    local root="${BATS_TEST_TMPDIR}/rollover" locale entry scenario tool file refused failures=0
+    while IFS= read -r locale; do
+        for entry in "${DIGEST_ROLLOVER_SCENARIOS[@]}"; do
+            scenario=${entry%%:*}
+            tool=${entry#*:}
+            mkdir -p "${root}/off" "${root}/on"
+            ORCHESTRATOR_DOTNET_STATE=0 LC_ALL="${locale}" _digest_rollover_run "${root}/run" "${scenario}" "${root}/off"
+            ORCHESTRATOR_DOTNET_STATE=1 ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" LC_ALL="${locale}" \
+                _digest_rollover_run "${root}/run" "${scenario}" "${root}/on"
+            for file in stdout left; do
+                if ! cmp -s "${root}/off/${file}" "${root}/on/${file}"; then
+                    printf '%s %s: %s differs\n' "${locale}" "${scenario}" "${file}"
+                    failures=$((failures + 1))
+                fi
+            done
+            # The fallback's own warnings and the tool's reason for refusing come on top of bash's stderr
+            if ! cmp -s <(grep -v '^$' "${root}/off/stderr") \
+                <(grep -v -e '^$' -e ' in bash instead$' -e '^credfeto-orchestrator: state: ' "${root}/on/stderr"); then
+                printf '%s %s: stderr differs\n' "${locale}" "${scenario}"
+                failures=$((failures + 1))
+            fi
+            refused=answers
+            if grep -q ' in bash instead$' "${root}/on/stderr"; then
+                refused=refuses
+            fi
+            if [ "${refused}" != "${tool}" ]; then
+                printf '%s %s: the tool %s, not %s\n' "${locale}" "${scenario}" "${refused}" "${tool}"
+                failures=$((failures + 1))
+            fi
+        done
+    done < <(_state_writes_locales)
+    [ "${failures}" -eq 0 ]
 }
 
 @test "the state writes parity fixture covers every lib/state write the tool makes, each written and refused (#252)" {

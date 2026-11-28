@@ -13702,6 +13702,4145 @@
           "content": "sha\\xff abc123 1\\n"
         }
       ]
+    },
+    {
+      "name": "digest due: no marker",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker sent today",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-28\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker in the future",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-12-01\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-12-01\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker from yesterday",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-27\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-27\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker from a week ago",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-21\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-21\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-21\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker at the retention limit",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-10-29\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-10-29\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-10-29\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker one day past the retention limit",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-10-28\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-10-29\\ncatch-up 2026-10-28\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-10-28\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker a year old",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2025-11-28\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-10-29\\ncatch-up 2025-11-28\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2025-11-28\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker without a final newline",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-25"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-25\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-25"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker with spaces and tabs around the date",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": " \\t2026-11-25 \\t\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-25\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": " \\t2026-11-25 \\t\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker with a carriage return",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-25\\r\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-25\\r\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker that is not a date",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "yesterday\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "yesterday\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker with two dates in one line",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-25 2026-11-26\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-25 2026-11-26\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: an empty marker",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker of two lines",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-25\\n2026-11-01\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-25\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-25\\n2026-11-01\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker with non-ASCII text after its first line",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-25\\n\\xc3\\xa9\\xff\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-25\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-25\\n\\xc3\\xa9\\xff\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a directory in the marker's place",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a link to a dated file in the marker's place",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/dated",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "owner/last-digest-sent",
+          "link": "dated"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-20\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/dated",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "l",
+          "target": "dated"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a dangling link in the marker's place",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "link": "missing"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "l",
+          "target": "missing"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a hard-linked marker",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/other",
+          "content": "2026-11-22\\n"
+        },
+        {
+          "path": "owner/last-digest-sent",
+          "hardlink": "owner/other"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-22\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-22\\n"
+        },
+        {
+          "path": "./owner/other",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-22\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a read-only marker",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-24\\n",
+          "mode": "0444"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-24\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0444",
+          "content": "2026-11-24\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker shaped as a date that is not one",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-02-30\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "1000"
+      },
+      "stdout": "2026-02-30\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-02-30\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker shaped as a date that is not one, before the retention limit",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-02-30\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-10-29\\ncatch-up 2026-02-30\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-02-30\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker from the year 999",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "0999-01-01\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-10-29\\ncatch-up 0999-01-01\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "0999-01-01\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker of zeros",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "0000-00-00\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-10-29\\ncatch-up 0000-00-00\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "0000-00-00\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: no marker and no retention period",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "0"
+      },
+      "stdout": "2026-11-28\\ncatch-up \\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker from yesterday and no retention period",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-27\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "0"
+      },
+      "stdout": "2026-11-28\\ncatch-up 2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-27\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: no marker on new year's day",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-01-01"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2025-12-31\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: no marker the day after a leap day",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2024-03-01"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2024-02-29\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: no marker the day after the end of February",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-03-01"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-02-28\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: no marker and a long retention period",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "99999"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker from the old year on new year's day",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-01-01"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2025-12-31\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2025-12-31\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2025-12-31\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker sent today with a retention period date cannot read",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-28\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "abc"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker sent after a today that is not a date",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-13-01"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-14-01\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-14-01\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: an owner with a space",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "an owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "an owner/last-digest-sent",
+          "content": "2026-11-26\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-26\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./an owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./an owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-26\\n"
+        },
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: an empty time zone",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": ""
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a time zone with a leading colon",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-10-01\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": ":Europe/London"
+      },
+      "stdout": "2026-10-29\\ncatch-up 2026-10-01\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-10-01\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: the UTC time zone",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "UTC"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: the day after a skipped midnight",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-03-10"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "America/Havana"
+      },
+      "stdout": "2026-03-09\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker before a skipped midnight",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-03-09"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-03-05\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "America/Havana"
+      },
+      "stdout": "2026-03-05\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-03-05\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker sent on a skipped midnight",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-03-08"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-03-08\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "America/Havana"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-03-08\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker with a NUL byte",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-25\\x00\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-25\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-25\\x00\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker with a non-ASCII first line",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "\\xc3\\xa92026-11-25\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "\\xc3\\xa92026-11-25\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker that is not UTF-8",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-25\\xff\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-25\\xff\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: an unreadable marker",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-25\\n",
+          "mode": "0000"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0000",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a retention period date cannot read",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "abc"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: an empty retention period",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": ""
+      },
+      "stdout": "2026-11-29\\ncatch-up \\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a retention period with a leading zero",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-10-01\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "030"
+      },
+      "stdout": "2026-10-29\\ncatch-up 2026-10-01\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-10-01\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a signed retention period",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "+30"
+      },
+      "stdout": "2026-12-28\\ncatch-up \\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a retention period with a space",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": " 30"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: no marker and a today that is not a date",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-13-01"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a due marker and a today that is not a date",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-13-01"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-20\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-20\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker and an empty today",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        ""
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-20\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a marker and a today not shaped as a date",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28x"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-20\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-20\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a time zone with no zone file",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "Nope/Zone"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: a time zone given as a POSIX rule",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "GMT0BST,M3.5.0/1,M10.5.0"
+      },
+      "stdout": "2026-11-27\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: today on a skipped midnight",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-03-08"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "America/Havana"
+      },
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: yesterday on a skipped midnight",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "owner",
+        "2026-03-09"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "America/Havana"
+      },
+      "stdout": "2026-03-08\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: an owner with a slash",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "a/b",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "a/b/last-digest-sent",
+          "content": "2026-11-20\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-20\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./a",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./a/b",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./a/b/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest due: an owner that is not UTF-8",
+      "function": "daily_digest_first_due_day",
+      "args": [
+        "o\\xff",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "o\\xff/last-digest-sent",
+          "content": "2026-11-20\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "2026-11-20\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./o\\xff",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./o\\xff/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-20\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: nothing there",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "prune: no owner directory",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": []
+    },
+    {
+      "name": "prune: files on either side of the cutoff",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-10-27",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-10-28",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-10-29",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-11-27",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-10-29",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-27",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: files that are not dated session-denials files",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-28\\n"
+        },
+        {
+          "path": "owner/rate-limit",
+          "content": "5\\n"
+        },
+        {
+          "path": "owner/session-denials.old",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2020-1-01",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2020-01-01.bak",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.x2020-01-01",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/Session-denials.2020-01-01",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/xsession-denials.2020-01-01",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/Session-denials.2020-01-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28\\n"
+        },
+        {
+          "path": "./owner/rate-limit",
+          "type": "f",
+          "mode": "0644",
+          "content": "5\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/session-denials.2020-01-01.bak",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/session-denials.2020-1-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/session-denials.old",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/session-denials.x2020-01-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/xsession-denials.2020-01-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: a directory named as an old file",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2020-01-01",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "prune: a link to an old file",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/target",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "link": "target"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/target",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: a link to a file elsewhere",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "elsewhere",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "link": "../elsewhere"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./elsewhere",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "prune: a dangling link named as an old file",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "link": "missing"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2020-01-01",
+          "type": "l",
+          "target": "missing"
+        }
+      ]
+    },
+    {
+      "name": "prune: a link to a directory named as an old file",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/dir",
+          "dir": true
+        },
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "link": "dir"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/dir",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2020-01-01",
+          "type": "l",
+          "target": "dir"
+        }
+      ]
+    },
+    {
+      "name": "prune: an old read-only file",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "content": "x\\n",
+          "mode": "0444"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "prune: an old hard-linked file",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/kept",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "hardlink": "owner/kept"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/kept",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "prune: no retention period",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-11-27",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-11-29",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "0"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-29",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: names shaped as dates that are not",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-02-30",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.9999-99-99",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.0000-00-00",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-13-45",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-13-45",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/session-denials.9999-99-99",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: a long retention period",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.1753-02-12",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.1753-02-13",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "99999"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.1753-02-13",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/session-denials.2020-01-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: across a leap day",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2024-03-30"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2024-02-28",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2024-02-29",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2024-03-01",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2024-02-29",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/session-denials.2024-03-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: another owner's files",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "other/session-denials.2020-01-01",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./other",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./other/session-denials.2020-01-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "prune: an owner with a space",
+      "function": "prune_session_denials_files",
+      "args": [
+        "an owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "an owner/session-denials.2020-01-01",
+          "content": "x\\n"
+        },
+        {
+          "path": "an owner/session-denials.2026-11-27",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./an owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./an owner/session-denials.2026-11-27",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "prune: an empty time zone",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-10-28",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-10-29",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": ""
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-10-29",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: the day after a skipped midnight",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-03-10"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-03-08",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-03-09",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "1",
+        "TZ": "America/Havana"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-03-09",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: a file named for a day with a skipped midnight",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-04-09"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-03-08",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-03-07",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "America/Havana"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "prune: a non-ASCII day",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-01-0\\xc3\\xa9",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-01-0\\xc3\\xa9",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: a retention period date cannot read",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "abc"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2020-01-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: an empty retention period",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-11-29",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": ""
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-29",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: a retention period with a leading zero",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-10-28",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-10-29",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "030"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-10-29",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: a today that is not a date",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-02-30"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2020-01-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: a read-only owner directory",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2020-01-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: an owner with a slash",
+      "function": "prune_session_denials_files",
+      "args": [
+        "a/b",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "a/b/session-denials.2020-01-01",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./a",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./a/b",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "prune: today on a skipped midnight",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-03-08"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "America/Havana"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2020-01-01",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: a cutoff on a skipped midnight",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-04-07"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-03-07",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-03-08",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "America/Havana"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-03-08",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "prune: a time zone with no zone file",
+      "function": "prune_session_denials_files",
+      "args": [
+        "owner",
+        "2026-11-28"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2020-01-01",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "SESSION_DENIALS_RETENTION_DAYS": "30",
+        "TZ": "Nope/Zone"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: a new marker",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: replacing a marker",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-20\\n",
+          "mode": "0600"
+        }
+      ],
+      "tool": "answers",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: under umask 077",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-20\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {},
+      "umask": "077",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0600",
+          "content": "2026-11-29\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: replacing a read-only marker",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-20\\n",
+          "mode": "0444"
+        }
+      ],
+      "tool": "answers",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: replacing a hard-linked marker",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "owner/other",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "owner/last-digest-sent",
+          "hardlink": "owner/other"
+        }
+      ],
+      "tool": "answers",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\n"
+        },
+        {
+          "path": "./owner/other",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: a day that is not a date",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "not a date"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "not a date\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: an empty day",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        ""
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: a day with a newline",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29\\nmore"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\nmore\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: a non-ASCII day",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29\\xc3\\xa9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\xc3\\xa9\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: an owner with a space",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "an owner",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "an owner",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./an owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./an owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\n"
+        },
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: no owner directory",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {},
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\n"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: a leftover temporary file",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent.tmp",
+          "content": "junk\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: a temporary directory in the way",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "owner/last-digest-sent.tmp",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {},
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "./owner/last-digest-sent.tmp",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: a directory in the marker's place",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent/last-digest-sent.tmp",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: a link in the marker's place",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "owner/elsewhere",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "owner/last-digest-sent",
+          "link": "elsewhere"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/elsewhere",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: a read-only owner directory",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "owner/last-digest-sent",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "owner",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {},
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-20\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: an owner with a slash",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "a/b",
+        "2026-11-29"
+      ],
+      "files": [
+        {
+          "path": "a/b",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./a",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./a/b",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./a/b/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\n"
+        },
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "digest marker: a day that is not UTF-8",
+      "function": "save_daily_digest_marker",
+      "args": [
+        "owner",
+        "2026-11-29\\xff"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {},
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/last-digest-sent",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-29\\xff\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
     }
   ]
 }
