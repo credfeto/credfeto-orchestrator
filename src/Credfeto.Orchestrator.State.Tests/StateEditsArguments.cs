@@ -5,8 +5,8 @@ using System.Runtime.Versioning;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// The commands lib/state runs the tool with (_state_tool_wrote, _state_tool_removed) for each function of the third
-// slice in test/fixtures/state-writes-parity.json; null for any other function
+// The commands lib/state runs the tool with (_state_tool_wrote, _state_tool_removed, _state_tool_answers) for each
+// function of the third and fourth slices in test/fixtures/state-writes-parity.json; null for any other function
 [SupportedOSPlatform("linux")]
 internal static class StateEditsArguments
 {
@@ -101,8 +101,48 @@ internal static class StateEditsArguments
                 ],
             ],
             "append_session_denials_line" => [SessionDenials(state: state, owner: owner, parity: parity, args: args)],
+            _ => Digest(state: state, parity: parity, args: args),
+        };
+    }
+
+    // The daily digest's state (the fourth slice): the owner and today (or the day to write) are the function's own
+    // arguments, the retention period SESSION_DENIALS_RETENTION_DAYS
+    private static IReadOnlyList<IReadOnlyList<string>>? Digest(
+        string state,
+        StateWritesParityCase parity,
+        IReadOnlyList<string> args
+    )
+    {
+        string? query = parity.Function switch
+        {
+            "daily_digest_first_due_day" => "digest-due",
+            "prune_session_denials_files" => "prune-session-denials",
+            "save_daily_digest_marker" => "save-digest-marker",
             _ => null,
         };
+
+        if (query is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<string> owner = ["state", query, "--state-dir", state, "--owner", args[0]];
+
+        return StringComparer.Ordinal.Equals(x: query, y: "save-digest-marker")
+            ?
+            [
+                [.. owner, "--day", args[1]],
+            ]
+            :
+            [
+                [
+                    .. owner,
+                    "--today",
+                    args[1],
+                    "--retention-days",
+                    Global(parity: parity, name: "SESSION_DENIALS_RETENTION_DAYS", fallback: "30"),
+                ],
+            ];
     }
 
     // append_session_denials_line: the day and the time from orchestrator_today and date -Iseconds, the denied

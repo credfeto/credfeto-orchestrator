@@ -94,6 +94,24 @@ public sealed class StateCommandParserTests : TestBase
         "head",
         "-"
     )]
+    [InlineData(
+        "state|digest-due|--state-dir|/t|--owner|o|--today|2026-11-28|--retention-days|30",
+        StateQuery.DIGEST_DUE,
+        "retention-days",
+        "30"
+    )]
+    [InlineData(
+        "state|prune-session-denials|--retention-days||--today|d|--owner|o|--state-dir|/t",
+        StateQuery.PRUNE_SESSION_DENIALS,
+        "today",
+        "d"
+    )]
+    [InlineData(
+        "state|save-digest-marker|--state-dir|/t|--owner|o|--day|2026-11-29",
+        StateQuery.SAVE_DIGEST_MARKER,
+        "day",
+        "2026-11-29"
+    )]
     public static void EachQueryTakesItsOptions(string args, StateQuery query, string option, string value)
     {
         StateCommand? command = StateCommandParser.Parse(args: args.Split('|'), error: out string error);
@@ -139,6 +157,14 @@ public sealed class StateCommandParserTests : TestBase
     [InlineData(
         "state|record-pull-duration|--state-dir|/t|--owner|o|--duration|3",
         "state record-pull-duration needs --state-dir <value> --owner <value> --duration <value> --history-size"
+    )]
+    [InlineData(
+        "state|digest-due|--state-dir|/t|--owner|o|--today|2026-11-28",
+        "state digest-due needs --state-dir <value> --owner <value> --today <value> --retention-days <value>"
+    )]
+    [InlineData(
+        "state|save-digest-marker|--state-dir|/t|--owner|o|--today|2026-11-28",
+        "state save-digest-marker needs --state-dir <value> --owner <value> --day <value>"
     )]
     public static void AnythingElseIsAUsageError(string args, string expected)
     {
