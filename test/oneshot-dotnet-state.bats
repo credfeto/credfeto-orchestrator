@@ -13,13 +13,15 @@ load test_helper
 load oneshot_helper
 
 # A stand-in for the tool: appends its arguments to ${TEST_TMP}/cmd_args (one a line, then ---), writes "tool stderr"
-# to stderr only when it fails, prints ${TEST_TMP}/answer and exits with ${TEST_TMP}/status (0 when absent)
+# to stderr only when it fails, prints ${TEST_TMP}/answer and exits with ${TEST_TMP}/status (0 when absent), or with
+# ${TEST_TMP}/status-<command> for that state command. It changes no state file.
 make_state_cmd_stub() {
     make_stub_multiline fake-orchestrator \
         '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
         'if [ -f "${TEST_TMP}/answer" ]; then cat "${TEST_TMP}/answer"; fi' \
         'status=0' \
         'if [ -f "${TEST_TMP}/status" ]; then status=$(cat "${TEST_TMP}/status"); fi' \
+        'if [ -f "${TEST_TMP}/status-$2" ]; then status=$(cat "${TEST_TMP}/status-$2"); fi' \
         'case "${status}" in 0 | 1 | 4) ;; *) printf "tool stderr\n" >&2 ;; esac' \
         'exit "${status}"'
     export ORCHESTRATOR_CMD=fake-orchestrator
@@ -266,7 +268,7 @@ ${o}/owner/session-denials.2026-11-24
     [ "$(summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24")" = null ]
 }
 
-@test "is_owner_rate_limited keeps the rate-limit file on the tool's 0 and 1 and removes it on its 4 (#252)" {
+@test "is_owner_rate_limited keeps the rate-limit file on the tool's 0 and 1 and has the tool remove it on its 4 (#252)" {
     make_state_cmd_stub
     make_bash_state
     ORCHESTRATOR_DOTNET_STATE=1
@@ -279,9 +281,22 @@ ${o}/owner/session-denials.2026-11-24
     [ "${status}" -eq 1 ]
     [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
     _tool_answers "" 4
+    printf '0' > "${TEST_TMP}/status-clear-rate-limit"
     run --separate-stderr is_owner_rate_limited
     [ "${status}" -eq 1 ]
     [ "${stderr}" = "" ]
+    [ "$(tail -n 7 "${TEST_TMP}/cmd_args" | head -n 6)" = "state
+clear-rate-limit
+--state-dir
+${ORCHESTRATOR_STATE_DIR}
+--owner
+owner" ]
+    # The stand-in removes nothing; bash removes it when the tool does not
+    [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
+    printf '3' > "${TEST_TMP}/status-clear-rate-limit"
+    run --separate-stderr is_owner_rate_limited
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"state clear-rate-limit failed (exit 3); removing it in bash instead"* ]]
     [ ! -e "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
 }
 
@@ -319,8 +334,12 @@ ${o}/owner/session-denials.2026-11-24
     MAX_PR_IDLE_INVOCATIONS=5
     _tool_answers "1 5" 0
     mark_capped_block_for_forgiveness PullRequest 7 owner/repo
-    [ -f "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked" ]
+    # At the idle cap the marker is asked of the tool too, which the stand-in leaves unmade
+    [ "$(tail -n 11 "${TEST_TMP}/cmd_args" | head -n 2)" = $'state\nmark' ]
+    [ "$(tail -n 2 "${TEST_TMP}/cmd_args")" = $'runaway-blocked\n---' ]
     _tool_answers "1 4" 0
     mark_capped_block_for_forgiveness PullRequest 8 owner/repo
+    [ "$(tail -n 2 "${TEST_TMP}/cmd_args")" = $'8\n---' ]
+    [ "$(grep -c '^runaway-blocked$' "${TEST_TMP}/cmd_args")" -eq 1 ]
     [ ! -e "${SESSION_BASE_DIR}/PullRequest_8.runaway-blocked" ]
 }

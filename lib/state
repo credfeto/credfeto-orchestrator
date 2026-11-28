@@ -36,14 +36,43 @@ _state_tool_answers() {
 # in bash: the tool only ever replaces a file by renaming a complete copy over it, so a refused or failed write left the
 # file as it was, and writing it again in bash is always safe.
 _state_tool_wrote() {
-    local write="$1" status
-    shift
-    orchestrator_cmd_supports state "${write}" || return 1
-    "${ORCHESTRATOR_CMD}" state "${write}" "$@"
+    _state_tool_changed "writing it in bash instead" "$@"
+}
+
+# As _state_tool_wrote, for a state file the tool removes (state clear, clear-rate-limit): the tool only refuses or
+# fails without having removed it, so removing it again in bash is always safe.
+_state_tool_removed() {
+    _state_tool_changed "removing it in bash instead" "$@"
+}
+
+# The body of _state_tool_wrote and _state_tool_removed: runs ORCHESTRATOR_CMD state <command> with the remaining
+# arguments, stdin and stdout passing through, and returns 0 when it exits 0; otherwise warns, ending the warning with
+# fallback, and returns 1.
+_state_tool_changed() {
+    local fallback="$1" command="$2" status
+    shift 2
+    orchestrator_cmd_supports state "${command}" || return 1
+    "${ORCHESTRATOR_CMD}" state "${command}" "$@"
     status=$?
     [ "${status}" = 0 ] && return 0
-    warn "${ORCHESTRATOR_CMD} state ${write} failed (exit ${status}); writing it in bash instead"
+    warn "${ORCHESTRATOR_CMD} state ${command} failed (exit ${status}); ${fallback}"
     return 1
+}
+
+# Asks the tool (ORCHESTRATOR_DOTNET_STATE=1) to create the item's <type>_<id>.<kind> marker, or set an existing
+# one's times to now, as touch does (state mark). Returns 0 when it did; otherwise the caller touches it in bash.
+_state_tool_marked() {
+    local item_type="$1" item_id="$2" kind="$3"
+    [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote mark --session-dir "${SESSION_BASE_DIR}" \
+        --type "${item_type}" --id "${item_id}" --kind "${kind}" < /dev/null
+}
+
+# Asks the tool (ORCHESTRATOR_DOTNET_STATE=1) to remove the item's <type>_<id>.<kind> state file, as rm -f does (state
+# clear). Returns 0 when it did; otherwise the caller removes it in bash.
+_state_tool_cleared() {
+    local item_type="$1" item_id="$2" kind="$3"
+    [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_removed clear --session-dir "${SESSION_BASE_DIR}" \
+        --type "${item_type}" --id "${item_id}" --kind "${kind}" < /dev/null
 }
 
 # Shared invocation-guard file path for the runaway backstop, keyed by item type + id. The PR
@@ -101,9 +130,11 @@ save_infra_failure_count() {
 
 # Clears the consecutive-infra-failure guard file — call once a real Claude session has run
 # (regardless of outcome), so a one-off pre-flight blip does not count towards a later
-# persistent-failure streak.
+# persistent-failure streak. With ORCHESTRATOR_DOTNET_STATE=1 the tool removes it (_state_tool_cleared), as for the
+# other state files below.
 clear_infra_failure_count() {
     local item_type="$1" item_id="$2"
+    _state_tool_cleared "${item_type}" "${item_id}" infra-failures && return 0
     rm -f "$(infra_failure_guard_file_path "${item_type}" "${item_id}")" 2>/dev/null || true
 }
 
@@ -124,12 +155,18 @@ preflight_failure_file_path() {
 # in use (current_agent_image_sha, lib/podman), adding one to the failures already recorded for
 # that same image and head (a different image or head starts again at 1), and outputs
 # "<image sha> <failures>". Returns 1, recording nothing, when the image SHA cannot be read: the
-# item is then simply tried again next tick.
+# item is then simply tried again next tick. With ORCHESTRATOR_DOTNET_STATE=1 the tool reads and writes the record and
+# prints the same (_state_tool_wrote).
 record_preflight_failure() {
     local item_type="$1" item_id="$2" head_sha="$3"
     local image_sha record_file recorded_image="" recorded_head="" recorded_failures="" failures=1
     image_sha=$(current_agent_image_sha) || return 1
     head_sha="${head_sha:--}"
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote record-preflight-failure \
+        --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" --image "${image_sha}" \
+        --head "${head_sha}" < /dev/null; then
+        return 0
+    fi
     record_file=$(preflight_failure_file_path "${item_type}" "${item_id}")
     if [ -f "${record_file}" ]; then
         read -r recorded_image recorded_head recorded_failures < "${record_file}" 2> /dev/null || true
@@ -146,6 +183,7 @@ record_preflight_failure() {
 # Removes the item's pre-flight failure record.
 clear_preflight_failure() {
     local item_type="$1" item_id="$2"
+    _state_tool_cleared "${item_type}" "${item_id}" preflight-failure && return 0
     rm -f "$(preflight_failure_file_path "${item_type}" "${item_id}")" 2> /dev/null || true
 }
 
@@ -306,6 +344,7 @@ mark_capped_block_for_forgiveness() {
             ;;
     esac
     { [ "${total}" -ge "${total_cap}" ] || [ "${idle}" -ge "${idle_cap}" ]; } || return 0
+    _state_tool_marked "${item_type}" "${item_id}" runaway-blocked && return 0
     mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
     touch "$(runaway_blocked_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null \
         || warn "Failed to write runaway-blocked marker for ${item_type} #${item_id}${item_repo:+ in ${item_repo}}: invocation budget will not auto-reset once a human clears the Blocked label"
@@ -344,7 +383,14 @@ _reset_invocation_counts_if_capped() {
         PullRequest) save_pr_invocation_counts "${item_id}" 0 0 ;;
         Issue) save_issue_invocation_counts "${item_id}" 0 0 ;;
     esac
-    rm -f "${marker_file}" 2>/dev/null || true
+    clear_runaway_blocked_marker "${item_type}" "${item_id}"
+}
+
+# Removes the item's runaway-blocked marker (runaway_blocked_marker_file_path).
+clear_runaway_blocked_marker() {
+    local item_type="$1" item_id="$2"
+    _state_tool_cleared "${item_type}" "${item_id}" runaway-blocked && return 0
+    rm -f "$(runaway_blocked_marker_file_path "${item_type}" "${item_id}")" 2> /dev/null || true
 }
 
 # Call alongside clear_blocked_marker, every place a PR is observed open and un-blocked.
@@ -402,8 +448,19 @@ save_env_unblock_attempts() {
 # towards a future MAX_PR_ENV_AUTO_UNBLOCKS budget.
 reset_env_unblock_attempts() {
     local item_id="$1"
-    rm -f "$(env_unblock_attempts_file_path "${item_id}")" 2>/dev/null || true
-    rm -f "$(env_unblock_cap_notice_marker_file_path "${item_id}")" 2>/dev/null || true
+    _state_tool_cleared PullRequest "${item_id}" env-unblocks \
+        || rm -f "$(env_unblock_attempts_file_path "${item_id}")" 2> /dev/null || true
+    _state_tool_cleared PullRequest "${item_id}" env-unblock-cap-notified \
+        || rm -f "$(env_unblock_cap_notice_marker_file_path "${item_id}")" 2> /dev/null || true
+}
+
+# Writes the marker that the one-time comment saying the env auto-unblock cap is reached was posted. Best-effort: a
+# failed write only means the comment may be posted again.
+mark_env_unblock_cap_notified() {
+    local item_id="$1"
+    _state_tool_marked PullRequest "${item_id}" env-unblock-cap-notified && return 0
+    mkdir -p "${SESSION_BASE_DIR}" 2> /dev/null
+    touch "$(env_unblock_cap_notice_marker_file_path "${item_id}")" 2> /dev/null || true
 }
 
 # Attempts to auto-clear Blocked on a PR the agent itself diagnosed as blocked by an environment/
@@ -434,8 +491,7 @@ try_auto_unblock_env_diagnosed_pr() {
 This PR has been auto-unblocked ${ENV_UNBLOCK_ATTEMPTS} times after the agent diagnosed an environment/infrastructure failure, but the same failure recurred each time after the container was rebuilt — the diagnosis may be wrong (a real code issue, not an environment one). Leaving Blocked for a human to investigate; no further automatic unblocking will happen for this PR.
 COMMENT
             )" 2>/dev/null || true
-            mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
-            touch "${cap_notice_marker}" 2>/dev/null || true
+            mark_env_unblock_cap_notified "${item_id}"
         fi
         return 1
     fi
@@ -552,10 +608,16 @@ _pull_duration_samples() {
 }
 
 # Appends a successful pull's duration (seconds) to the current owner's rolling history,
-# keeping only the most recent PULL_DURATION_HISTORY_SIZE entries.
+# keeping only the most recent PULL_DURATION_HISTORY_SIZE entries. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes it
+# (_state_tool_wrote).
 record_pull_duration() {
     local duration_secs="$1"
     local state_file existing
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote record-pull-duration \
+        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" --duration "${duration_secs}" \
+        --history-size "${PULL_DURATION_HISTORY_SIZE}" < /dev/null; then
+        return 0
+    fi
     state_file=$(pull_duration_state_file_path)
     mkdir -p "$(dirname "${state_file}")" \
         || die "Failed to create pull-duration directory for owner ${OWNER}"
@@ -629,18 +691,28 @@ is_owner_rate_limited() {
     if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers rate-limit \
         --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}"; then
         [ "${state_tool_status}" = 4 ] || return "${state_tool_status}"
-        rm -f "${rate_limit_file}"
+        clear_owner_rate_limit
         return 1
     fi
     [ -f "${rate_limit_file}" ] || return 1
     reset_unix=$(cat "${rate_limit_file}" 2>/dev/null) || return 1
-    [[ "${reset_unix}" =~ ^[0-9]+$ ]] || { rm -f "${rate_limit_file}"; return 1; }
+    [[ "${reset_unix}" =~ ^[0-9]+$ ]] || { clear_owner_rate_limit; return 1; }
     now_unix=$(date +%s)
     if [ "${now_unix}" -ge "${reset_unix}" ]; then
-        rm -f "${rate_limit_file}"
+        clear_owner_rate_limit
         return 1
     fi
     return 0
+}
+
+# Removes the current owner's rate-limit file, once it is stale. With ORCHESTRATOR_DOTNET_STATE=1 the tool removes it
+# (_state_tool_removed).
+clear_owner_rate_limit() {
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_removed clear-rate-limit \
+        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" < /dev/null; then
+        return 0
+    fi
+    rm -f "$(owner_rate_limit_file)"
 }
 
 # Records a raw, unparseable 429 rate-limit message to a tracking issue in the orchestrator
@@ -781,6 +853,7 @@ issue_plan_block_marked() {
 # unblock might see one avoidable extra self-heal attempt, not that anything breaks now.
 mark_issue_plan_block() {
     local item_id="$1"
+    _state_tool_marked Issue "${item_id}" plan-block && return 0
     mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
     touch "$(issue_plan_block_marker_file_path "${item_id}")" 2>/dev/null \
         || warn "Failed to write plan-block self-heal marker for Issue #${item_id} — a human clearing Blocked without approving may see it re-applied once more than intended"
@@ -791,6 +864,7 @@ mark_issue_plan_block() {
 # over from a fully resolved earlier episode. Call once plan_approved is observed true.
 clear_issue_plan_block_marker() {
     local item_id="$1"
+    _state_tool_cleared Issue "${item_id}" plan-block && return 0
     rm -f "$(issue_plan_block_marker_file_path "${item_id}")" 2>/dev/null || true
 }
 
@@ -815,6 +889,7 @@ issue_blocked_replan_marked() {
 # Writes the recovery marker. Best-effort: a failed write only allows one more recovery attempt.
 mark_issue_blocked_replan() {
     local item_id="$1"
+    _state_tool_marked Issue "${item_id}" blocked-replan && return 0
     mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
     touch "$(issue_blocked_replan_marker_file_path "${item_id}")" 2>/dev/null \
         || warn "Failed to write blocked-replan marker for Issue #${item_id}: it may be re-invoked to plan once more while still Blocked"
@@ -824,6 +899,7 @@ mark_issue_blocked_replan() {
 # observed open and not Blocked.
 clear_issue_blocked_replan_marker() {
     local item_id="$1"
+    _state_tool_cleared Issue "${item_id}" blocked-replan && return 0
     rm -f "$(issue_blocked_replan_marker_file_path "${item_id}")" 2>/dev/null || true
 }
 
@@ -858,6 +934,7 @@ background_stall_marked() {
 # the next session's prompt misses the extra warning, not that anything else breaks.
 mark_background_stall() {
     local item_type="$1" item_id="$2"
+    _state_tool_marked "${item_type}" "${item_id}" background-stall && return 0
     mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
     touch "$(background_stall_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null \
         || warn "Failed to write background-stall marker for ${item_type} #${item_id} — the next session will not see the extra warning"
@@ -867,6 +944,7 @@ mark_background_stall() {
 # NOT match the pattern, so the marker only ever reflects the most recent session.
 clear_background_stall_marker() {
     local item_type="$1" item_id="$2"
+    _state_tool_cleared "${item_type}" "${item_id}" background-stall && return 0
     rm -f "$(background_stall_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null || true
 }
 
@@ -913,6 +991,7 @@ load_last_diagnostic() {
 # most recent session.
 clear_last_diagnostic() {
     local item_type="$1" item_id="$2"
+    _state_tool_cleared "${item_type}" "${item_id}" last-diagnostic && return 0
     rm -f "$(last_diagnostic_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null || true
 }
 
@@ -969,6 +1048,7 @@ save_precheck_result() {
 # where the item is observed open and not carrying the Blocked label.
 clear_blocked_marker() {
     local item_type="$1" item_id="$2"
+    _state_tool_cleared "${item_type}" "${item_id}" blocked && return 0
     rm -f "$(blocked_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null || true
 }
 
@@ -979,8 +1059,10 @@ clear_blocked_marker() {
 # markers rather than only their own.
 rearm_closed_issue_markers() {
     local item_id="$1"
-    rm -f "${SESSION_BASE_DIR}/Issue_${item_id}.closed-takeover-checked" 2>/dev/null || true
-    rm -f "${SESSION_BASE_DIR}/Issue_${item_id}.closed-pr-tagged" 2>/dev/null || true
+    _state_tool_cleared Issue "${item_id}" closed-takeover-checked \
+        || rm -f "${SESSION_BASE_DIR}/Issue_${item_id}.closed-takeover-checked" 2> /dev/null || true
+    _state_tool_cleared Issue "${item_id}" closed-pr-tagged \
+        || rm -f "${SESSION_BASE_DIR}/Issue_${item_id}.closed-pr-tagged" 2> /dev/null || true
 }
 
 # Parent of every transcript directory; the one place its location is defined, so the mount
@@ -1172,12 +1254,22 @@ session_denials_file_path() {
 # quit flag, and the denied command names ("-" when none). A single short printf with >> is one
 # O_APPEND write, so a line can never interleave with another writer's, and oneshot's own lock
 # means there normally is no other writer. Best-effort: a failed write only loses the line for the
-# digest, so it warns rather than failing a session whose work is already done.
+# digest, so it warns rather than failing a session whose work is already done. With ORCHESTRATOR_DOTNET_STATE=1 the
+# tool appends it (_state_tool_wrote), given the day and the timestamp worked out here, once, so both write the same.
 append_session_denials_line() {
-    local item_type="$1" item_id="$2" stalled="$3" state_file
-    state_file=$(session_denials_file_path "${OWNER}" "$(orchestrator_today)")
+    local item_type="$1" item_id="$2" stalled="$3" state_file day now
+    day=$(orchestrator_today)
+    now=$(date -Iseconds)
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote append-session-denials \
+        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" --day "${day}" --time "${now}" \
+        --repo "${REPO_FULL}" --type "${item_type}" --id "${item_id}" --denials "${SESSION_DENIAL_COUNT}" \
+        --stalled "${stalled}" --quit "${SESSION_TOOL_DENIED_QUIT}" --commands "${SESSION_DENIED_COMMANDS:--}" \
+        < /dev/null; then
+        return 0
+    fi
+    state_file=$(session_denials_file_path "${OWNER}" "${day}")
     mkdir -p "${state_file%/*}" 2>/dev/null
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -Iseconds)" "${REPO_FULL}" "${item_type}" "${item_id}" \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${now}" "${REPO_FULL}" "${item_type}" "${item_id}" \
         "${SESSION_DENIAL_COUNT}" "${stalled}" "${SESSION_TOOL_DENIED_QUIT}" "${SESSION_DENIED_COMMANDS:--}" \
         >> "${state_file}" 2>/dev/null \
         || warn "Failed to append the session outcome for ${item_type} #${item_id} to ${state_file}: the daily digest will not count it"

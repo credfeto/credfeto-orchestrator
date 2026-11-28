@@ -6663,6 +6663,7045 @@
           "content": "5\\n"
         }
       ]
+    },
+    {
+      "name": "mark issue plan block: a new marker",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark issue plan block: an existing marker gets the time now and keeps its mode",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.plan-block",
+          "content": "kept\\n",
+          "mode": "0640",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "f",
+          "mode": "0640",
+          "content": "kept\\n"
+        }
+      ]
+    },
+    {
+      "name": "mark issue plan block: no session directory yet",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark issue plan block: a directory in its place",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.plan-block",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "mark issue plan block: a link to a file, which touch follows",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/target",
+          "content": "t\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/Issue_9.plan-block",
+          "link": "target"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "l",
+          "target": "target"
+        },
+        {
+          "path": "./owner/repo/target",
+          "type": "f",
+          "mode": "0644",
+          "content": "t\\n"
+        }
+      ]
+    },
+    {
+      "name": "mark issue blocked replan: a new marker",
+      "function": "mark_issue_blocked_replan",
+      "args": [
+        "9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.blocked-replan",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark issue blocked replan: an existing marker gets the time now and keeps its mode",
+      "function": "mark_issue_blocked_replan",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.blocked-replan",
+          "content": "kept\\n",
+          "mode": "0640",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.blocked-replan",
+          "type": "f",
+          "mode": "0640",
+          "content": "kept\\n"
+        }
+      ]
+    },
+    {
+      "name": "mark issue blocked replan: no session directory yet",
+      "function": "mark_issue_blocked_replan",
+      "args": [
+        "9"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.blocked-replan",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark issue blocked replan: a directory in its place",
+      "function": "mark_issue_blocked_replan",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.blocked-replan",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.blocked-replan",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "mark issue blocked replan: a link to a file, which touch follows",
+      "function": "mark_issue_blocked_replan",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/target",
+          "content": "t\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/Issue_9.blocked-replan",
+          "link": "target"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.blocked-replan",
+          "type": "l",
+          "target": "target"
+        },
+        {
+          "path": "./owner/repo/target",
+          "type": "f",
+          "mode": "0644",
+          "content": "t\\n"
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: a new marker",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: an existing marker gets the time now and keeps its mode",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.background-stall",
+          "content": "kept\\n",
+          "mode": "0640",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "f",
+          "mode": "0640",
+          "content": "kept\\n"
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: no session directory yet",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: a directory in its place",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.background-stall",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: a link to a file, which touch follows",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/target",
+          "content": "t\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/PullRequest_7.background-stall",
+          "link": "target"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "l",
+          "target": "target"
+        },
+        {
+          "path": "./owner/repo/target",
+          "type": "f",
+          "mode": "0644",
+          "content": "t\\n"
+        }
+      ]
+    },
+    {
+      "name": "mark env unblock cap notified: a new marker",
+      "function": "mark_env_unblock_cap_notified",
+      "args": [
+        "7"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark env unblock cap notified: an existing marker gets the time now and keeps its mode",
+      "function": "mark_env_unblock_cap_notified",
+      "args": [
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "content": "kept\\n",
+          "mode": "0640",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "type": "f",
+          "mode": "0640",
+          "content": "kept\\n"
+        }
+      ]
+    },
+    {
+      "name": "mark env unblock cap notified: no session directory yet",
+      "function": "mark_env_unblock_cap_notified",
+      "args": [
+        "7"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark env unblock cap notified: a directory in its place",
+      "function": "mark_env_unblock_cap_notified",
+      "args": [
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "mark env unblock cap notified: a link to a file, which touch follows",
+      "function": "mark_env_unblock_cap_notified",
+      "args": [
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/target",
+          "content": "t\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "link": "target"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "type": "l",
+          "target": "target"
+        },
+        {
+          "path": "./owner/repo/target",
+          "type": "f",
+          "mode": "0644",
+          "content": "t\\n"
+        }
+      ]
+    },
+    {
+      "name": "mark issue plan block: a new marker under umask 077",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "umask": "077",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "f",
+          "mode": "0600",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark issue plan block: a read-only existing marker",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.plan-block",
+          "content": "",
+          "mode": "0444",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "f",
+          "mode": "0444",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark issue plan block: a dangling link, which touch makes the target of",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.plan-block",
+          "link": "missing-target"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "l",
+          "target": "missing-target"
+        },
+        {
+          "path": "./owner/repo/missing-target",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark issue plan block: a read-only session directory, no marker",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        }
+      ]
+    },
+    {
+      "name": "mark issue plan block: a read-only session directory over an existing marker",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.plan-block",
+          "content": "",
+          "old": true
+        },
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark issue plan block: a hard-linked marker",
+      "function": "mark_issue_plan_block",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/other",
+          "content": "x\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/Issue_9.plan-block",
+          "hardlink": "owner/repo/other"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/repo/other",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: a new marker under umask 077",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [],
+      "tool": "answers",
+      "umask": "077",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "f",
+          "mode": "0600",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: a read-only existing marker",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.background-stall",
+          "content": "",
+          "mode": "0444",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "f",
+          "mode": "0444",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: a dangling link, which touch makes the target of",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.background-stall",
+          "link": "missing-target"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "l",
+          "target": "missing-target"
+        },
+        {
+          "path": "./owner/repo/missing-target",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: a read-only session directory, no marker",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: a read-only session directory over an existing marker",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.background-stall",
+          "content": "",
+          "old": true
+        },
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: a hard-linked marker",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/other",
+          "content": "x\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/PullRequest_7.background-stall",
+          "hardlink": "owner/repo/other"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        },
+        {
+          "path": "./owner/repo/other",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: an id with a slash",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7/x"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: an id with a slash into a directory that is there",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7/x"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7/x.background-stall",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: an id that is not UTF-8",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7\\xff"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7\\xff.background-stall",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: an id with spaces and a newline",
+      "function": "mark_background_stall",
+      "args": [
+        "Pull Request",
+        "7 \\n8"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Pull Request_7 \\n8.background-stall",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: an empty type and id",
+      "function": "mark_background_stall",
+      "args": [
+        "",
+        ""
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/_.background-stall",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "mark background stall: another item's marker keeps its time",
+      "function": "mark_background_stall",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_8.background-stall",
+          "content": "",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.background-stall",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/PullRequest_8.background-stall",
+          "type": "f",
+          "mode": "0644",
+          "content": "",
+          "old": true
+        }
+      ]
+    },
+    {
+      "name": "mark issue blocked replan: the marker of the other kind keeps its time",
+      "function": "mark_issue_blocked_replan",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.plan-block",
+          "content": "",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.blocked-replan",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "f",
+          "mode": "0644",
+          "content": "",
+          "old": true
+        }
+      ]
+    },
+    {
+      "name": "capped block: a PR at its total cap",
+      "function": "mark_capped_block_for_forgiveness",
+      "args": [
+        "PullRequest",
+        "7",
+        "owner/repo"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.invocations",
+          "content": "5 0\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "MAX_PR_TOTAL_INVOCATIONS": "5",
+        "MAX_PR_IDLE_INVOCATIONS": "3",
+        "MAX_ISSUE_TOTAL_INVOCATIONS": "4",
+        "MAX_ISSUE_IDLE_INVOCATIONS": "2"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.invocations",
+          "type": "f",
+          "mode": "0644",
+          "content": "5 0\\n"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.runaway-blocked",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "capped block: a PR over its idle cap, the marker already there",
+      "function": "mark_capped_block_for_forgiveness",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.invocations",
+          "content": "1 9\\n"
+        },
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "content": "",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "MAX_PR_TOTAL_INVOCATIONS": "5",
+        "MAX_PR_IDLE_INVOCATIONS": "3",
+        "MAX_ISSUE_TOTAL_INVOCATIONS": "4",
+        "MAX_ISSUE_IDLE_INVOCATIONS": "2"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.invocations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1 9\\n"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.runaway-blocked",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "capped block: an Issue at its total cap",
+      "function": "mark_capped_block_for_forgiveness",
+      "args": [
+        "Issue",
+        "9",
+        "owner/repo"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.invocations",
+          "content": "4 0\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "MAX_PR_TOTAL_INVOCATIONS": "5",
+        "MAX_PR_IDLE_INVOCATIONS": "3",
+        "MAX_ISSUE_TOTAL_INVOCATIONS": "4",
+        "MAX_ISSUE_IDLE_INVOCATIONS": "2"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.invocations",
+          "type": "f",
+          "mode": "0644",
+          "content": "4 0\\n"
+        },
+        {
+          "path": "./owner/repo/Issue_9.runaway-blocked",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "capped block: an Issue at its idle cap with a legacy file",
+      "function": "mark_capped_block_for_forgiveness",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.invocations",
+          "content": "6\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "MAX_PR_TOTAL_INVOCATIONS": "5",
+        "MAX_PR_IDLE_INVOCATIONS": "3",
+        "MAX_ISSUE_TOTAL_INVOCATIONS": "4",
+        "MAX_ISSUE_IDLE_INVOCATIONS": "2"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.invocations",
+          "type": "f",
+          "mode": "0644",
+          "content": "6\\n"
+        },
+        {
+          "path": "./owner/repo/Issue_9.runaway-blocked",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "capped block: a read-only session directory",
+      "function": "mark_capped_block_for_forgiveness",
+      "args": [
+        "PullRequest",
+        "7",
+        "owner/repo"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.invocations",
+          "content": "5 0\\n"
+        },
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "MAX_PR_TOTAL_INVOCATIONS": "5",
+        "MAX_PR_IDLE_INVOCATIONS": "3",
+        "MAX_ISSUE_TOTAL_INVOCATIONS": "4",
+        "MAX_ISSUE_IDLE_INVOCATIONS": "2"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.invocations",
+          "type": "f",
+          "mode": "0644",
+          "content": "5 0\\n"
+        }
+      ]
+    },
+    {
+      "name": "capped block: a directory in the marker's place",
+      "function": "mark_capped_block_for_forgiveness",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.invocations",
+          "content": "4 4\\n"
+        },
+        {
+          "path": "owner/repo/Issue_9.runaway-blocked",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "MAX_PR_TOTAL_INVOCATIONS": "5",
+        "MAX_PR_IDLE_INVOCATIONS": "3",
+        "MAX_ISSUE_TOTAL_INVOCATIONS": "4",
+        "MAX_ISSUE_IDLE_INVOCATIONS": "2"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.invocations",
+          "type": "f",
+          "mode": "0644",
+          "content": "4 4\\n"
+        },
+        {
+          "path": "./owner/repo/Issue_9.runaway-blocked",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear infra failure count: the file is there",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.infra-failures",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo/keep",
+          "content": "k\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/keep",
+          "type": "f",
+          "mode": "0644",
+          "content": "k\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear infra failure count: nothing there",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear infra failure count: a directory in its place",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.infra-failures",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.infra-failures",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear preflight failure: the file is there",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.preflight-failure",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo/keep",
+          "content": "k\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/keep",
+          "type": "f",
+          "mode": "0644",
+          "content": "k\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear preflight failure: nothing there",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear preflight failure: a directory in its place",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.preflight-failure",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.preflight-failure",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear runaway blocked marker: the file is there",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo/keep",
+          "content": "k\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/keep",
+          "type": "f",
+          "mode": "0644",
+          "content": "k\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear runaway blocked marker: nothing there",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear runaway blocked marker: a directory in its place",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.runaway-blocked",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear issue plan block marker: the file is there",
+      "function": "clear_issue_plan_block_marker",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.plan-block",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo/keep",
+          "content": "k\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/keep",
+          "type": "f",
+          "mode": "0644",
+          "content": "k\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear issue plan block marker: nothing there",
+      "function": "clear_issue_plan_block_marker",
+      "args": [
+        "9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear issue plan block marker: a directory in its place",
+      "function": "clear_issue_plan_block_marker",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.plan-block",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.plan-block",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear issue blocked replan marker: the file is there",
+      "function": "clear_issue_blocked_replan_marker",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.blocked-replan",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo/keep",
+          "content": "k\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/keep",
+          "type": "f",
+          "mode": "0644",
+          "content": "k\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear issue blocked replan marker: nothing there",
+      "function": "clear_issue_blocked_replan_marker",
+      "args": [
+        "9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear issue blocked replan marker: a directory in its place",
+      "function": "clear_issue_blocked_replan_marker",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.blocked-replan",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.blocked-replan",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear background stall marker: the file is there",
+      "function": "clear_background_stall_marker",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.background-stall",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo/keep",
+          "content": "k\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/keep",
+          "type": "f",
+          "mode": "0644",
+          "content": "k\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear background stall marker: nothing there",
+      "function": "clear_background_stall_marker",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear background stall marker: a directory in its place",
+      "function": "clear_background_stall_marker",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.background-stall",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.background-stall",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear last diagnostic: the file is there",
+      "function": "clear_last_diagnostic",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.last-diagnostic",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo/keep",
+          "content": "k\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/keep",
+          "type": "f",
+          "mode": "0644",
+          "content": "k\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear last diagnostic: nothing there",
+      "function": "clear_last_diagnostic",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear last diagnostic: a directory in its place",
+      "function": "clear_last_diagnostic",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.last-diagnostic",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.last-diagnostic",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear blocked marker: the file is there",
+      "function": "clear_blocked_marker",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.blocked",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo/keep",
+          "content": "k\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/keep",
+          "type": "f",
+          "mode": "0644",
+          "content": "k\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear blocked marker: nothing there",
+      "function": "clear_blocked_marker",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear blocked marker: a directory in its place",
+      "function": "clear_blocked_marker",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.blocked",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.blocked",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear infra failure count: no session directory",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [],
+      "tool": "answers",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": []
+    },
+    {
+      "name": "clear infra failure count: a read-only file",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.infra-failures",
+          "content": "x\\n",
+          "mode": "0444"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear infra failure count: a link, removed and not its target",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/target",
+          "content": "t\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/PullRequest_7.infra-failures",
+          "link": "target"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/target",
+          "type": "f",
+          "mode": "0644",
+          "content": "t\\n",
+          "old": true
+        }
+      ]
+    },
+    {
+      "name": "clear infra failure count: a dangling link",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.infra-failures",
+          "link": "missing"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear infra failure count: a hard link, the other name kept",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/other",
+          "content": "o\\n"
+        },
+        {
+          "path": "owner/repo/PullRequest_7.infra-failures",
+          "hardlink": "owner/repo/other"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/other",
+          "type": "f",
+          "mode": "0644",
+          "content": "o\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear infra failure count: a read-only session directory",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.infra-failures",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.infra-failures",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear infra failure count: a read-only session directory, nothing there",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        }
+      ]
+    },
+    {
+      "name": "clear infra failure count: a file where the session directory should be",
+      "function": "clear_infra_failure_count",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo",
+          "content": "not a directory\\n"
+        }
+      ],
+      "tool": "answers",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "f",
+          "mode": "0644",
+          "content": "not a directory\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear preflight failure: no session directory",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": []
+    },
+    {
+      "name": "clear preflight failure: a read-only file",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.preflight-failure",
+          "content": "x\\n",
+          "mode": "0444"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear preflight failure: a link, removed and not its target",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/target",
+          "content": "t\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/Issue_9.preflight-failure",
+          "link": "target"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/target",
+          "type": "f",
+          "mode": "0644",
+          "content": "t\\n",
+          "old": true
+        }
+      ]
+    },
+    {
+      "name": "clear preflight failure: a dangling link",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.preflight-failure",
+          "link": "missing"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear preflight failure: a hard link, the other name kept",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/other",
+          "content": "o\\n"
+        },
+        {
+          "path": "owner/repo/Issue_9.preflight-failure",
+          "hardlink": "owner/repo/other"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/other",
+          "type": "f",
+          "mode": "0644",
+          "content": "o\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear preflight failure: a read-only session directory",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.preflight-failure",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo/Issue_9.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear preflight failure: a read-only session directory, nothing there",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        }
+      ]
+    },
+    {
+      "name": "clear preflight failure: a file where the session directory should be",
+      "function": "clear_preflight_failure",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo",
+          "content": "not a directory\\n"
+        }
+      ],
+      "tool": "answers",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "f",
+          "mode": "0644",
+          "content": "not a directory\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear runaway blocked marker: no session directory",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [],
+      "tool": "answers",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": []
+    },
+    {
+      "name": "clear runaway blocked marker: a read-only file",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "content": "x\\n",
+          "mode": "0444"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear runaway blocked marker: a link, removed and not its target",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/target",
+          "content": "t\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "link": "target"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/target",
+          "type": "f",
+          "mode": "0644",
+          "content": "t\\n",
+          "old": true
+        }
+      ]
+    },
+    {
+      "name": "clear runaway blocked marker: a dangling link",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "link": "missing"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear runaway blocked marker: a hard link, the other name kept",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/other",
+          "content": "o\\n"
+        },
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "hardlink": "owner/repo/other"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/other",
+          "type": "f",
+          "mode": "0644",
+          "content": "o\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear runaway blocked marker: a read-only session directory",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "content": "x\\n"
+        },
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.runaway-blocked",
+          "type": "f",
+          "mode": "0644",
+          "content": "x\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear runaway blocked marker: a read-only session directory, nothing there",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        }
+      ]
+    },
+    {
+      "name": "clear runaway blocked marker: a file where the session directory should be",
+      "function": "clear_runaway_blocked_marker",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo",
+          "content": "not a directory\\n"
+        }
+      ],
+      "tool": "answers",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "f",
+          "mode": "0644",
+          "content": "not a directory\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear blocked marker: an id with a slash",
+      "function": "clear_blocked_marker",
+      "args": [
+        "Issue",
+        "9/x"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/Issue_9/x.blocked",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear blocked marker: an id that is not UTF-8",
+      "function": "clear_blocked_marker",
+      "args": [
+        "Issue",
+        "9\\xff"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9\\xff.blocked",
+          "content": "x\\n"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear blocked marker: a non-empty directory in its place",
+      "function": "clear_blocked_marker",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.blocked",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/Issue_9.blocked/inner",
+          "content": "i\\n"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.blocked",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.blocked/inner",
+          "type": "f",
+          "mode": "0644",
+          "content": "i\\n"
+        }
+      ]
+    },
+    {
+      "name": "reset env unblock attempts: both files there",
+      "function": "reset_env_unblock_attempts",
+      "args": [
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.env-unblocks",
+          "content": "1\\n"
+        },
+        {
+          "path": "owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "reset env unblock attempts: only the first",
+      "function": "reset_env_unblock_attempts",
+      "args": [
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.env-unblocks",
+          "content": "1\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "reset env unblock attempts: only the second",
+      "function": "reset_env_unblock_attempts",
+      "args": [
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "reset env unblock attempts: neither",
+      "function": "reset_env_unblock_attempts",
+      "args": [
+        "7"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "reset env unblock attempts: both are directories",
+      "function": "reset_env_unblock_attempts",
+      "args": [
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.env-unblocks",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.env-unblocks",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "reset env unblock attempts: a read-only session directory over both",
+      "function": "reset_env_unblock_attempts",
+      "args": [
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.env-unblocks",
+          "content": "1\\n"
+        },
+        {
+          "path": "owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "content": ""
+        },
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.env-unblock-cap-notified",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.env-unblocks",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n"
+        }
+      ]
+    },
+    {
+      "name": "rearm closed issue markers: both files there",
+      "function": "rearm_closed_issue_markers",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.closed-takeover-checked",
+          "content": "1\\n"
+        },
+        {
+          "path": "owner/repo/Issue_9.closed-pr-tagged",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "rearm closed issue markers: only the first",
+      "function": "rearm_closed_issue_markers",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.closed-takeover-checked",
+          "content": "1\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "rearm closed issue markers: only the second",
+      "function": "rearm_closed_issue_markers",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.closed-pr-tagged",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "rearm closed issue markers: neither",
+      "function": "rearm_closed_issue_markers",
+      "args": [
+        "9"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "rearm closed issue markers: both are directories",
+      "function": "rearm_closed_issue_markers",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.closed-takeover-checked",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/Issue_9.closed-pr-tagged",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.closed-pr-tagged",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.closed-takeover-checked",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "rearm closed issue markers: a read-only session directory over both",
+      "function": "rearm_closed_issue_markers",
+      "args": [
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.closed-takeover-checked",
+          "content": "1\\n"
+        },
+        {
+          "path": "owner/repo/Issue_9.closed-pr-tagged",
+          "content": ""
+        },
+        {
+          "path": "owner/repo",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo/Issue_9.closed-pr-tagged",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/Issue_9.closed-takeover-checked",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear rate limit: the file is there",
+      "function": "clear_owner_rate_limit",
+      "args": [],
+      "files": [
+        {
+          "path": "owner/rate-limit",
+          "content": "5\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear rate limit: nothing there",
+      "function": "clear_owner_rate_limit",
+      "args": [],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear rate limit: no owner directory",
+      "function": "clear_owner_rate_limit",
+      "args": [],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "OWNER": "nobody"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear rate limit: a link to a file",
+      "function": "clear_owner_rate_limit",
+      "args": [],
+      "files": [
+        {
+          "path": "owner/target",
+          "content": "5\\n"
+        },
+        {
+          "path": "owner/rate-limit",
+          "link": "target"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/target",
+          "type": "f",
+          "mode": "0644",
+          "content": "5\\n"
+        }
+      ]
+    },
+    {
+      "name": "clear rate limit: a directory in its place",
+      "function": "clear_owner_rate_limit",
+      "args": [],
+      "files": [
+        {
+          "path": "owner/rate-limit",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/rate-limit",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear rate limit: a read-only owner directory",
+      "function": "clear_owner_rate_limit",
+      "args": [],
+      "files": [
+        {
+          "path": "owner/rate-limit",
+          "content": "5\\n"
+        },
+        {
+          "path": "owner",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/rate-limit",
+          "type": "f",
+          "mode": "0644",
+          "content": "5\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear rate limit: an owner with a slash",
+      "function": "clear_owner_rate_limit",
+      "args": [],
+      "files": [
+        {
+          "path": "owner/repo/rate-limit",
+          "content": "5\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "OWNER": "owner/repo"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "clear rate limit: an empty owner",
+      "function": "clear_owner_rate_limit",
+      "args": [],
+      "files": [
+        {
+          "path": "rate-limit",
+          "content": "5\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "OWNER": ""
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: the first sample",
+      "function": "record_pull_duration",
+      "args": [
+        "12"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "12\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: appended to the samples there",
+      "function": "record_pull_duration",
+      "args": [
+        "40"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "10\\n20\\n30\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "10\\n20\\n30\\n40\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: the oldest dropped past the history size",
+      "function": "record_pull_duration",
+      "args": [
+        "40"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "10\\n20\\n30\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "3"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "20\\n30\\n40\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a history size of one",
+      "function": "record_pull_duration",
+      "args": [
+        "40"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "10\\n20\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "1"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "40\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a history size of zero",
+      "function": "record_pull_duration",
+      "args": [
+        "40"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "10\\n20\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "0"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a history size with leading zeros",
+      "function": "record_pull_duration",
+      "args": [
+        "40"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "10\\n20\\n30\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "002"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "30\\n40\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: junk lines dropped",
+      "function": "record_pull_duration",
+      "args": [
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "10\\n\\nabc\\n 5\\n6 \\n-3\\n3.5\\n0\\n007\\n12\\r\\n99"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "10\\n0\\n007\\n99\\n7\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a duration that is not a number is dropped",
+      "function": "record_pull_duration",
+      "args": [
+        "abc"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "10\\n20\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "10\\n20\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: an empty duration",
+      "function": "record_pull_duration",
+      "args": [
+        ""
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "10\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "10\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: an empty duration, no file",
+      "function": "record_pull_duration",
+      "args": [
+        ""
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a duration holding a newline",
+      "function": "record_pull_duration",
+      "args": [
+        "5\\n6\\nx"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n5\\n6\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a duration with a leading zero",
+      "function": "record_pull_duration",
+      "args": [
+        "0042"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "0042\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a long duration",
+      "function": "record_pull_duration",
+      "args": [
+        "123456789012345678901234567890"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "123456789012345678901234567890\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: an empty file",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: an existing file's mode is not kept",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n",
+          "mode": "0600"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: under umask 077",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [],
+      "tool": "answers",
+      "umask": "077",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0600",
+          "content": "3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a history size bigger than the samples",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n2\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "999999999999999999"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n2\\n3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: no owner directory yet",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "OWNER": "new-owner",
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./new-owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./new-owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "3\\n"
+        },
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a leftover temporary file",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n"
+        },
+        {
+          "path": "owner/pull-durations.tmp",
+          "content": "junk\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a link to the samples",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/real",
+          "content": "1\\n"
+        },
+        {
+          "path": "owner/pull-durations",
+          "link": "real"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n3\\n"
+        },
+        {
+          "path": "./owner/real",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a directory in its place",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations/pull-durations.tmp",
+          "type": "f",
+          "mode": "0644",
+          "content": "3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a non-ASCII digit in the file",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n\\xd9\\xa3\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a byte that is not UTF-8 in the file",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n\\xff\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a NUL byte in the file",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n2\\x003\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a non-ASCII digit as the duration",
+      "function": "record_pull_duration",
+      "args": [
+        "\\xc2\\xb2"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a history size tail reads from the start",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n2\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "+1"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n2\\n3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a history size that is not a number",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n2\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "abc"
+      },
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n2\\n"
+        },
+        {
+          "path": "./owner/pull-durations.tmp",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: an unreadable file",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n",
+          "mode": "0000"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "3\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: a read-only owner directory",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/pull-durations",
+          "content": "1\\n"
+        },
+        {
+          "path": "owner",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "1\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "pull duration: an owner with a slash",
+      "function": "record_pull_duration",
+      "args": [
+        "3"
+      ],
+      "files": [
+        {
+          "path": "owner/x",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "OWNER": "owner/x",
+        "PULL_DURATION_HISTORY_SIZE": "20"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/x",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/x/pull-durations",
+          "type": "f",
+          "mode": "0644",
+          "content": "3\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: the first line of the day",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\t2\\t1\\t0\\tcurl,wget\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: appended to the day's file",
+      "function": "append_session_denials_line",
+      "args": [
+        "Issue",
+        "9",
+        "0"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "content": "earlier\\tline\\n",
+          "mode": "0600"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0600",
+          "content": "earlier\\tline\\n2026-11-28T10:11:12+00:00\\towner/repo\\tIssue\\t9\\t2\\t0\\t0\\tcurl,wget\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: a file without a final newline",
+      "function": "append_session_denials_line",
+      "args": [
+        "Issue",
+        "9",
+        "0"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "content": "partial"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "partial2026-11-28T10:11:12+00:00\\towner/repo\\tIssue\\t9\\t2\\t0\\t0\\tcurl,wget\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: no denied commands",
+      "function": "append_session_denials_line",
+      "args": [
+        "Issue",
+        "9",
+        "0"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "0",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": ""
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28T10:11:12+00:00\\towner/repo\\tIssue\\t9\\t0\\t0\\t0\\t-\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: fields holding tabs, newlines and UTF-8",
+      "function": "append_session_denials_line",
+      "args": [
+        "Pull\\tRequest",
+        "7\\n\\xc3\\xa9",
+        "1"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "a b \tx",
+        "REPO_FULL": "own er/r\tpo"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28T10:11:12+00:00\\town er/r\\tpo\\tPull\\tRequest\\t7\\n\\xc3\\xa9\\t2\\t1\\t0\\ta b \\tx\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: empty fields",
+      "function": "append_session_denials_line",
+      "args": [
+        "",
+        "",
+        ""
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "",
+        "SESSION_TOOL_DENIED_QUIT": "",
+        "SESSION_DENIED_COMMANDS": "curl,wget",
+        "REPO_FULL": ""
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28T10:11:12+00:00\\t\\t\\t\\t\\t\\t\\tcurl,wget\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: under umask 077",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [],
+      "tool": "answers",
+      "umask": "077",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0600",
+          "content": "2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\t2\\t1\\t0\\tcurl,wget\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: a hard-linked file",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner/other",
+          "content": "o\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "hardlink": "owner/other"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/other",
+          "type": "f",
+          "mode": "0644",
+          "content": "o\\n2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\t2\\t1\\t0\\tcurl,wget\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "o\\n2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\t2\\t1\\t0\\tcurl,wget\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: a read-only owner directory over the day's file",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "content": "a\\n"
+        },
+        {
+          "path": "owner",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "a\\n2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\t2\\t1\\t0\\tcurl,wget\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: another day's file is left alone",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-11-27",
+          "content": "old\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-27",
+          "type": "f",
+          "mode": "0644",
+          "content": "old\\n"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\t2\\t1\\t0\\tcurl,wget\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: no owner directory yet",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget",
+        "OWNER": "new-owner"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./new-owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./new-owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\t2\\t1\\t0\\tcurl,wget\\n"
+        },
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "session denials: a read-only owner directory",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0555"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "session denials: a read-only file",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "content": "a\\n",
+          "mode": "0444"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0444",
+          "content": "a\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: a link to the file",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner/real",
+          "content": "a\\n"
+        },
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "link": "real"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/real",
+          "type": "f",
+          "mode": "0644",
+          "content": "a\\n2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\t2\\t1\\t0\\tcurl,wget\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "l",
+          "target": "real"
+        }
+      ]
+    },
+    {
+      "name": "session denials: a dangling link",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "link": "real"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/real",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\t2\\t1\\t0\\tcurl,wget\\n"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "l",
+          "target": "real"
+        }
+      ]
+    },
+    {
+      "name": "session denials: a directory in its place",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026-11-28",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "session denials: an id that is not UTF-8",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7\\xff",
+        "1"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_DAY": "2026-11-28",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026-11-28",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\xff\\t2\\t1\\t0\\tcurl,wget\\n"
+        }
+      ]
+    },
+    {
+      "name": "session denials: a day with a slash",
+      "function": "append_session_denials_line",
+      "args": [
+        "PullRequest",
+        "7",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner/session-denials.2026",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_DAY": "2026/11",
+        "PARITY_NOW": "2026-11-28T10:11:12+00:00",
+        "SESSION_DENIAL_COUNT": "2",
+        "SESSION_TOOL_DENIED_QUIT": "0",
+        "SESSION_DENIED_COMMANDS": "curl,wget"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/session-denials.2026/11",
+          "type": "f",
+          "mode": "0644",
+          "content": "2026-11-28T10:11:12+00:00\\towner/repo\\tPullRequest\\t7\\t2\\t1\\t0\\tcurl,wget\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: the first failure",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: the same image and head again",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 2\\n",
+          "mode": "0600"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 3",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0600",
+          "content": "sha-image abc123 3\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: another image starts again",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "old-image abc123 4\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: another head starts again",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image def456 4\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: an empty head is recorded as a dash",
+      "function": "record_preflight_failure",
+      "args": [
+        "Issue",
+        "9",
+        ""
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.preflight-failure",
+          "content": "sha-image - 1\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 2",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/Issue_9.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image - 2\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a count that is not a number",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 x\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a negative count",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 -2\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: spaces and tabs around the fields",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "  sha-image\\t\\tabc123   4 \\t\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 5",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 5\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a fourth field",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 4 more\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: no final newline",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 4"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 5",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 5\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: only the first line is read",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 4\\nsha-image abc123 9\\n\\xff\\x00\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 5",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 5\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: an empty file",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a blank first line",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "\\nsha-image abc123 4\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a carriage return after the count",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 4\\r\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a backslash read as itself",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "ab\\\\c"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image ab\\\\c 4\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 5",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image ab\\\\c 5\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a zero count",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 0\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: an 18-digit count",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 999999999999999998\\n"
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 999999999999999999",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 999999999999999999\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a hard-linked record",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/other",
+          "content": "sha-image abc123 1\\n"
+        },
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "hardlink": "owner/repo/other"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 2",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 2\\n"
+        },
+        {
+          "path": "./owner/repo/other",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 2\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a count with a leading zero",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 07\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 8",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 8\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a count bash cannot read as octal",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 09\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 09\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a 19-digit count",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 1234567890123456789\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1234567890123456790",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1234567890123456790\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a non-ASCII byte in the first line",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-imag\\xc3\\xa9 abc123 4\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a NUL byte in the first line",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image\\x00 abc123 4\\n"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 5",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 5\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: no session directory yet",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "no_session_dir": true,
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a link to the record",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/real",
+          "content": "sha-image abc123 1\\n"
+        },
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "link": "real"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 2",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "l",
+          "target": "real"
+        },
+        {
+          "path": "./owner/repo/real",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 2\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a directory in its place",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "preflight: a read-only record",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 1\\n",
+          "mode": "0444"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0444",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: an unreadable record",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.preflight-failure",
+          "content": "sha-image abc123 1\\n",
+          "mode": "0200"
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0200",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "preflight: an id with a slash",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7/x",
+        "abc123"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha-image"
+      },
+      "stdout": "sha-image 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7/x.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha-image abc123 1\\n"
+        }
+      ]
+    },
+    {
+      "name": "preflight: an image SHA that is not UTF-8",
+      "function": "record_preflight_failure",
+      "args": [
+        "PullRequest",
+        "7",
+        "abc123"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "globals": {
+        "PARITY_IMAGE_SHA": "sha\\xff"
+      },
+      "stdout": "sha\\xff 1",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/PullRequest_7.preflight-failure",
+          "type": "f",
+          "mode": "0644",
+          "content": "sha\\xff abc123 1\\n"
+        }
+      ]
     }
   ]
 }

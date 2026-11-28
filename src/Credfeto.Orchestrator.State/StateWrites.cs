@@ -20,15 +20,31 @@ public static class StateWrites
                 or StateQuery.SAVE_ENV_UNBLOCK_ATTEMPTS
                 or StateQuery.SAVE_RATE_LIMIT
                 or StateQuery.SAVE_PRECHECK_RESULT
-                or StateQuery.SAVE_LAST_DIAGNOSTIC;
+                or StateQuery.SAVE_LAST_DIAGNOSTIC
+                or StateQuery.MARK
+                or StateQuery.CLEAR
+                or StateQuery.CLEAR_RATE_LIMIT
+                or StateQuery.RECORD_PULL_DURATION
+                or StateQuery.APPEND_SESSION_DENIALS
+                or StateQuery.RECORD_PREFLIGHT_FAILURE;
     }
 
-    // input is only read by save-last-diagnostic
-    public static async ValueTask WriteAsync(StateCommand command, Stream input, CancellationToken cancellationToken)
+    // input is only read by save-last-diagnostic; what the function prints comes back (only record-preflight-failure
+    // prints anything)
+    public static async ValueTask<ReadOnlyMemory<byte>> WriteAsync(
+        StateCommand command,
+        Stream input,
+        CancellationToken cancellationToken
+    )
     {
         if (!OperatingSystem.IsLinux())
         {
             throw new StateRefusedException("the state files are only written on Linux");
+        }
+
+        if (StateFileEdits.Handles(command.Query))
+        {
+            return await StateFileEdits.RunAsync(command: command, cancellationToken: cancellationToken);
         }
 
         (string path, byte[] content) =
@@ -44,6 +60,8 @@ public static class StateWrites
                 : StateReplacement.IN_PLACE,
             cancellationToken: cancellationToken
         );
+
+        return ReadOnlyMemory<byte>.Empty;
     }
 
     private static (string Path, byte[] Content) FileAndContent(StateCommand command)
@@ -109,7 +127,7 @@ public static class StateWrites
         return (ItemFile(command: command, suffix: "last-diagnostic"), text.GetBuffer()[..(int)(text.Length - 1)]);
     }
 
-    private static string ItemFile(StateCommand command, string suffix)
+    internal static string ItemFile(StateCommand command, string suffix)
     {
         return StatePaths.ItemFile(
             sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
@@ -120,7 +138,7 @@ public static class StateWrites
     }
 
     // A part of the file name with a slash in it names a file in another directory, which bash may have to make
-    private static string PathPart(StateCommand command, string name)
+    internal static string PathPart(StateCommand command, string name)
     {
         string value = command.Option(name);
 

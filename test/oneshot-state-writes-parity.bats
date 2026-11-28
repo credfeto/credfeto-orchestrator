@@ -1,19 +1,22 @@
 #!/usr/bin/env bats
 # shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable modifications are intentionally scoped
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
+# shellcheck disable=SC2329  # stand-in functions are called by the lib/state functions under test
 
 # Golden parity cases for the lib/state writes in the .NET rewrite (#252). test/fixtures/state-writes-parity.json holds,
 # for each case, the lib/state function, its arguments, the umask it runs under (022 unless given), the files it finds
 # under ORCHESTRATOR_STATE_DIR (each a regular file with its content and mode, a directory with its mode, a symbolic
 # link or a hard link to another of the files; owner/repo, which is SESSION_BASE_DIR, is made first unless the case
-# says no_session_dir), the globals it reads, and what it printed (stdout), returned (status) and left behind (left:
-# every path under ORCHESTRATOR_STATE_DIR afterwards, with its type (f, d or l), the mode of a file or directory, the
-# content of a file and the target of a link). Arguments, contents, link targets and the recorded stdout are printf %b
-# text (only \\, \n, \r, \t and \xHH escapes), so a case can hold bytes that are not UTF-8, and the fixture stays ASCII.
-# Every case runs in C.UTF-8 and en_GB.UTF-8. This file checks the shell functions against the fixture, and
-# Credfeto.Orchestrator.State.Tests (src/) builds the same files, asks the tool's writes and checks them against the
-# same file. A case marked "refuses" is one the tool must refuse (or fail on without touching anything), so bash writes
-# it.
+# says no_session_dir; a regular file marked old has its times set to 2001-01-01), the globals it reads, and what it
+# printed (stdout), returned (status) and left behind (left: every path under ORCHESTRATOR_STATE_DIR afterwards, with
+# its type (f, d or l), the mode of a file or directory, the content of a file and the target of a link, and old on a
+# file whose modification time is still 2001-01-01, so a touch shows). The globals PARITY_IMAGE_SHA (printf %b text),
+# PARITY_DAY and PARITY_NOW stand in for current_agent_image_sha, orchestrator_today and date -Iseconds. Arguments,
+# contents, link targets and the recorded stdout are printf %b text (only \\, \n, \r, \t and \xHH escapes), so a case
+# can hold bytes that are not UTF-8, and the fixture stays ASCII. Every case runs in C.UTF-8 and en_GB.UTF-8. This file
+# checks the shell functions against the fixture, and Credfeto.Orchestrator.State.Tests (src/) builds the same files,
+# asks the tool's writes and checks them against the same file. A case marked "refuses" is one the tool must refuse
+# (or fail on without touching anything), so bash writes it.
 #
 # To regenerate the recorded results after a change to the cases, run the last test with STATE_WRITES_PARITY_REGENERATE
 # set to the file to write; it keeps the fixture's cases and records what the shell prints, returns and leaves behind.
@@ -24,6 +27,18 @@ load test_helper
 load oneshot_helper
 
 STATE_WRITES_FIXTURE="${BATS_TEST_DIRNAME}/fixtures/state-writes-parity.json"
+
+# The time a file marked old starts with: 2001-01-01T00:00:00Z
+STATE_WRITES_OLD_TIME=978307200
+
+# Every lib/state function the cases call
+STATE_WRITES_FUNCTIONS=(save_infra_failure_count save_pr_invocation_counts save_issue_invocation_counts
+    save_env_unblock_attempts save_rate_limit save_precheck_result save_last_diagnostic mark_issue_plan_block
+    mark_issue_blocked_replan mark_background_stall mark_env_unblock_cap_notified mark_capped_block_for_forgiveness
+    clear_infra_failure_count clear_preflight_failure clear_runaway_blocked_marker clear_issue_plan_block_marker
+    clear_issue_blocked_replan_marker clear_background_stall_marker clear_last_diagnostic clear_blocked_marker
+    reset_env_unblock_attempts rearm_closed_issue_markers clear_owner_rate_limit record_pull_duration
+    append_session_denials_line record_preflight_failure)
 
 # Prints field $2 (a jq path) of case $1
 _state_writes_case() {
@@ -57,6 +72,9 @@ _state_writes_files() {
         else
             # printf writes a NUL byte the content holds, which a command substitution would drop
             printf '%b' "$(_state_writes_case "${index}" ".files[${file}].content")" > "${path}"
+            if [ "$(_state_writes_case "${index}" ".files[${file}].old // false")" = true ]; then
+                touch -d "@${STATE_WRITES_OLD_TIME}" "${path}"
+            fi
         fi
         modes=("$(_state_writes_case "${index}" ".files[${file}].mode // empty")" "${path}" "${modes[@]}")
     done
@@ -104,13 +122,22 @@ _state_writes_call() {
                 [ -n "${name}" ] && printf -v "${name}" '%s' "${value}"
             done < <(jq -r --argjson i "${index}" '.cases[$i].globals // {} | to_entries[] | "\(.key)\u001f\(.value)"' \
                 "${STATE_WRITES_FIXTURE}")
-            case "${function}" in
-                save_infra_failure_count | save_pr_invocation_counts | save_issue_invocation_counts | \
-                    save_env_unblock_attempts | save_rate_limit | save_precheck_result | save_last_diagnostic)
-                    "${function}" "${args[@]}"
-                    ;;
-                *) exit 99 ;;
-            esac
+            current_agent_image_sha() {
+                printf '%b\n' "${PARITY_IMAGE_SHA:-}"
+            }
+            orchestrator_today() {
+                printf '%s\n' "${PARITY_DAY:-}"
+            }
+            date() {
+                if [ "$*" = -Iseconds ]; then
+                    printf '%s\n' "${PARITY_NOW:-}"
+                else
+                    command date "$@"
+                fi
+            }
+            [[ " ${STATE_WRITES_FUNCTIONS[*]} " == *" ${function} "* ]] || exit 99
+            "${function}" "${args[@]}"
+
         ) 2> "${stderr_file}"
         printf '.%s' "$?"
     )
@@ -137,18 +164,23 @@ _state_writes_escape() {
 }
 
 # Prints every path under the state directory $1 (links not followed) as one compact JSON array of {path, type, mode,
-# content} (a file), {path, type, mode} (a directory) or {path, type, target} (a link), sorted bytewise by path, the
-# names, contents and targets as printf %b text
+# content} (a file, with old: true while its modification time is STATE_WRITES_OLD_TIME), {path, type, mode} (a
+# directory) or {path, type, target} (a link), sorted bytewise by path, the names, contents and targets as printf %b
+# text
 _state_writes_left() {
-    local path type mode
+    local path type mode old
     while IFS= read -r -d '' path; do
         type=$(cd "$1" && find "${path}" -maxdepth 0 -printf '%y')
         mode=$(cd "$1" && find "${path}" -maxdepth 0 -printf '%m')
         case "${type}" in
             f)
+                old=false
+                if [ "$(cd "$1" && find "${path}" -maxdepth 0 -printf '%Ts')" = "${STATE_WRITES_OLD_TIME}" ]; then
+                    old=true
+                fi
                 jq -n -c --arg path "$(printf '%s' "${path}" | _state_writes_escape)" --arg mode "$(printf '%04d' "${mode}")" \
-                    --arg content "$(_state_writes_escape < "$1/${path}")" \
-                    '{path: $path, type: "f", mode: $mode, content: $content}'
+                    --arg content "$(_state_writes_escape < "$1/${path}")" --argjson old "${old}" \
+                    '{path: $path, type: "f", mode: $mode, content: $content} + if $old then {old: true} else {} end'
                 ;;
             d)
                 jq -n -c --arg path "$(printf '%s' "${path}" | _state_writes_escape)" --arg mode "$(printf '%04d' "${mode}")" \
@@ -165,8 +197,8 @@ _state_writes_left() {
 
 # Runs every case for the locale the caller set in LC_ALL, as the caller has set ORCHESTRATOR_DOTNET_STATE, and prints
 # one line for each whose output, status or files left behind differ from the fixture. Switched on, it also checks
-# that the tool wrote exactly the "answers" cases (lib/state warns when bash writes instead) and that the stderr
-# matches what the switched-off run left in $1/stderr-0-<case>.
+# that the tool did exactly the "answers" cases (lib/state warns when bash writes or removes instead) and that the
+# stderr matches what the switched-off run left in $1/stderr-0-<case>.
 _check_state_writes_cases() {
     local root="$1" count index name tool result expected expected_status left failures=0 warned
     count=$(jq '.cases | length' "${STATE_WRITES_FIXTURE}")
@@ -194,7 +226,7 @@ _check_state_writes_cases() {
         fi
         if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ]; then
             warned=answers
-            if grep -q 'writing it in bash instead' "${root}/stderr-1-${index}"; then
+            if grep -qE '(writing|removing) it in bash instead' "${root}/stderr-1-${index}"; then
                 warned=refuses
             fi
             if [ "${warned}" != "${tool}" ]; then
@@ -262,8 +294,7 @@ _state_writes_skip_root() {
 
 @test "the state writes parity fixture covers every lib/state write the tool makes, each written and refused (#252)" {
     local function
-    for function in save_infra_failure_count save_pr_invocation_counts save_issue_invocation_counts \
-        save_env_unblock_attempts save_rate_limit save_precheck_result save_last_diagnostic; do
+    for function in "${STATE_WRITES_FUNCTIONS[@]}"; do
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${STATE_WRITES_FIXTURE}")" -gt 0 ]
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "refuses")] | length' "${STATE_WRITES_FIXTURE}")" -gt 0 ]
     done

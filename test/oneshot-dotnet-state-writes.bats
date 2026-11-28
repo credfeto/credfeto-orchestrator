@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable modifications are intentionally scoped
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
+# shellcheck disable=SC2329  # stand-in functions are called by the lib/state functions under test
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
 # ORCHESTRATOR_DOTNET_STATE (#252) for the lib/state writes: off, bash writes every file; on, each write asks
@@ -209,4 +210,239 @@ PullRequest
     [ "${status}" -eq 1 ]
     [[ "${stderr}" == *"writing it in bash instead"* ]]
     [[ "${stderr}" == *"Failed to write infra-failure guard file: ${SESSION_BASE_DIR}/PullRequest_7.infra-failures"* ]]
+}
+
+# The writes of the third slice (#252): the markers, the removals, the pull-duration history, the session-denials line
+# and the pre-flight record. A stand-in like make_state_writes_stub, except that ${TEST_TMP}/status-<command> overrides
+# the status for that state command and ${TEST_TMP}/stdout-<command> is what it prints.
+make_state_changes_stub() {
+    make_stub_multiline fake-orchestrator \
+        '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
+        'status=0' \
+        'if [ -f "${TEST_TMP}/status" ]; then status=$(cat "${TEST_TMP}/status"); fi' \
+        'if [ -f "${TEST_TMP}/status-$2" ]; then status=$(cat "${TEST_TMP}/status-$2"); fi' \
+        'if [ -f "${TEST_TMP}/stdout-$2" ]; then cat "${TEST_TMP}/stdout-$2"; fi' \
+        '[ "${status}" = 0 ] || printf "tool stderr\n" >&2' \
+        'exit "${status}"'
+    export ORCHESTRATOR_CMD=fake-orchestrator
+}
+
+# The state files the removals below remove, each holding "x"
+STATE_CHANGE_FILES=(PullRequest_7.infra-failures PullRequest_7.preflight-failure PullRequest_7.runaway-blocked
+    PullRequest_7.env-unblocks PullRequest_7.env-unblock-cap-notified Issue_9.plan-block Issue_9.blocked-replan
+    Issue_9.background-stall Issue_9.last-diagnostic Issue_9.blocked Issue_9.closed-takeover-checked
+    Issue_9.closed-pr-tagged)
+
+make_state_change_files() {
+    local file
+    mkdir -p "${SESSION_BASE_DIR}"
+    for file in "${STATE_CHANGE_FILES[@]}"; do
+        printf 'x' > "${SESSION_BASE_DIR}/${file}"
+    done
+    printf '5\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
+}
+
+# Runs every third-slice write once, with the day and the time pinned
+run_every_state_change() {
+    orchestrator_today() { printf '2026-11-28\n'; }
+    date() { printf '2026-11-28T10:11:12+00:00\n'; }
+    current_agent_image_sha() { printf 'sha-image\n'; }
+    mark_issue_plan_block 9
+    mark_issue_blocked_replan 9
+    mark_background_stall PullRequest 7
+    mark_env_unblock_cap_notified 7
+    clear_infra_failure_count PullRequest 7
+    clear_preflight_failure PullRequest 7
+    clear_runaway_blocked_marker PullRequest 7
+    reset_env_unblock_attempts 7
+    clear_issue_plan_block_marker 9
+    clear_issue_blocked_replan_marker 9
+    clear_background_stall_marker Issue 9
+    clear_last_diagnostic Issue 9
+    clear_blocked_marker Issue 9
+    rearm_closed_issue_markers 9
+    clear_owner_rate_limit
+    PULL_DURATION_HISTORY_SIZE=2
+    record_pull_duration 30
+    SESSION_DENIAL_COUNT=1
+    SESSION_TOOL_DENIED_QUIT=0
+    SESSION_DENIED_COMMANDS=curl
+    append_session_denials_line PullRequest 7 1
+    printf '[%s]\n' "$(record_preflight_failure PullRequest 7 abc)"
+}
+
+# Every state file the third-slice writes leave, each as its name then its content in printf %q form
+print_changed_state() {
+    local file
+    while IFS= read -r file; do
+        printf '%s %q\n' "${file#"${ORCHESTRATOR_STATE_DIR}/"}" "$(
+            cat "${file}"
+            printf x
+        )"
+    done < <(find "${ORCHESTRATOR_STATE_DIR}/owner" -type f | LC_ALL=C sort)
+}
+
+# What bash leaves: of the four markers made, only the pull request's background-stall one is not removed again with
+# the other files, then the history, the line and the record
+BASH_CHANGES="owner/pull-durations $'10\n30\nx'
+owner/repo/PullRequest_7.background-stall x
+owner/repo/PullRequest_7.preflight-failure $'sha-image abc 1\nx'
+owner/session-denials.2026-11-28 $'2026-11-28T10:11:12+00:00\towner/repo\tPullRequest\t7\t1\t1\t0\tcurl\nx'"
+
+# Each argument list the third-slice writes hand the tool, one a line, "state" first
+expected_state_changes() {
+    local s="${SESSION_BASE_DIR}" d="${ORCHESTRATOR_STATE_DIR}"
+    printf '%s\n' \
+        "state mark --session-dir ${s} --type Issue --id 9 --kind plan-block" \
+        "state mark --session-dir ${s} --type Issue --id 9 --kind blocked-replan" \
+        "state mark --session-dir ${s} --type PullRequest --id 7 --kind background-stall" \
+        "state mark --session-dir ${s} --type PullRequest --id 7 --kind env-unblock-cap-notified" \
+        "state clear --session-dir ${s} --type PullRequest --id 7 --kind infra-failures" \
+        "state clear --session-dir ${s} --type PullRequest --id 7 --kind preflight-failure" \
+        "state clear --session-dir ${s} --type PullRequest --id 7 --kind runaway-blocked" \
+        "state clear --session-dir ${s} --type PullRequest --id 7 --kind env-unblocks" \
+        "state clear --session-dir ${s} --type PullRequest --id 7 --kind env-unblock-cap-notified" \
+        "state clear --session-dir ${s} --type Issue --id 9 --kind plan-block" \
+        "state clear --session-dir ${s} --type Issue --id 9 --kind blocked-replan" \
+        "state clear --session-dir ${s} --type Issue --id 9 --kind background-stall" \
+        "state clear --session-dir ${s} --type Issue --id 9 --kind last-diagnostic" \
+        "state clear --session-dir ${s} --type Issue --id 9 --kind blocked" \
+        "state clear --session-dir ${s} --type Issue --id 9 --kind closed-takeover-checked" \
+        "state clear --session-dir ${s} --type Issue --id 9 --kind closed-pr-tagged" \
+        "state clear-rate-limit --state-dir ${d} --owner owner" \
+        "state record-pull-duration --state-dir ${d} --owner owner --duration 30 --history-size 2" \
+        "state append-session-denials --state-dir ${d} --owner owner --day 2026-11-28 --time 2026-11-28T10:11:12+00:00 --repo owner/repo --type PullRequest --id 7 --denials 1 --stalled 1 --quit 0 --commands curl" \
+        "state record-preflight-failure --session-dir ${s} --type PullRequest --id 7 --image sha-image --head abc"
+}
+
+# The tool's argument lists as expected_state_changes prints them
+recorded_state_changes() {
+    awk '/^---$/ { print line; line = ""; next } { line = line == "" ? $0 : line " " $0 }' "${TEST_TMP}/cmd_args"
+}
+
+@test "the third-slice lib/state writes never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
+    make_state_changes_stub
+    make_write_state
+    make_state_change_files
+    printf '10\n20\n' > "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations"
+    ORCHESTRATOR_DOTNET_STATE=0
+    run --separate-stderr run_every_state_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "[sha-image 1]" ]
+    [ "${stderr}" = "" ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(print_changed_state)" = "$(printf '%s\n' "${BASH_CHANGES}" | sed '1s/10/20/')" ]
+}
+
+@test "each third-slice lib/state write hands its options to ORCHESTRATOR_CMD state and leaves the file to it (#252)" {
+    make_state_changes_stub
+    make_write_state
+    make_state_change_files
+    local before
+    before=$(print_changed_state)
+    printf 'tool-image 9' > "${TEST_TMP}/stdout-record-preflight-failure"
+    ORCHESTRATOR_DOTNET_STATE=1
+    run --separate-stderr run_every_state_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "[tool-image 9]" ]
+    [ "${stderr}" = "" ]
+    [ "$(recorded_state_changes)" = "$(expected_state_changes)" ]
+    [ "$(print_changed_state)" = "${before}" ]
+}
+
+@test "each third-slice lib/state write warns and does it in bash when the tool does not (#252)" {
+    local tool_status
+    for tool_status in 1 2 3 125; do
+        rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
+        make_state_changes_stub
+        make_write_state
+        make_state_change_files
+        printf '10\n' > "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations"
+        printf '%s' "${tool_status}" > "${TEST_TMP}/status"
+        ORCHESTRATOR_DOTNET_STATE=1
+        run --separate-stderr run_every_state_change
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "[sha-image 1]" ]
+        [ "$(grep -c "fake-orchestrator state [a-z-]* failed (exit ${tool_status}); writing it in bash instead" <<< "${stderr}")" -eq 7 ]
+        [ "$(grep -c "fake-orchestrator state [a-z-]* failed (exit ${tool_status}); removing it in bash instead" <<< "${stderr}")" -eq 13 ]
+        [ "$(grep -c '^tool stderr$' <<< "${stderr}")" -eq 20 ]
+        [ "$(print_changed_state)" = "${BASH_CHANGES}" ]
+    done
+}
+
+@test "each third-slice lib/state write does it in bash, with a warning, when ORCHESTRATOR_CMD is missing (#252)" {
+    make_write_state
+    make_state_change_files
+    printf '10\n' > "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations"
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    ORCHESTRATOR_DOTNET_STATE=1
+    run --separate-stderr run_every_state_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "[sha-image 1]" ]
+    [ "$(grep -c "no-such-tool state [a-z-]* failed (exit 127); [a-z]* it in bash instead" <<< "${stderr}")" -eq 20 ]
+    [ "$(print_changed_state)" = "${BASH_CHANGES}" ]
+}
+
+@test "the capped-block marker is only asked for at a cap, after the counts are read (#252)" {
+    make_state_changes_stub
+    make_write_state
+    MAX_PR_TOTAL_INVOCATIONS=5
+    MAX_PR_IDLE_INVOCATIONS=3
+    ORCHESTRATOR_DOTNET_STATE=1
+    printf '4 2' > "${TEST_TMP}/stdout-invocations"
+    run --separate-stderr mark_capped_block_for_forgiveness PullRequest 7 owner/repo
+    [ "${status}" -eq 0 ]
+    [ "$(recorded_state_changes)" = "state invocations --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7" ]
+    rm "${TEST_TMP}/cmd_args"
+    printf '5 0' > "${TEST_TMP}/stdout-invocations"
+    run --separate-stderr mark_capped_block_for_forgiveness PullRequest 7 owner/repo
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "" ]
+    [ "$(recorded_state_changes)" = "state invocations --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7
+state mark --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --kind runaway-blocked" ]
+    [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked" ]
+}
+
+@test "a stale rate-limit file the tool reports is removed through the tool, or in bash when it refuses (#252)" {
+    make_state_changes_stub
+    make_write_state
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/owner"
+    printf '5\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
+    printf '4' > "${TEST_TMP}/status-rate-limit"
+    ORCHESTRATOR_DOTNET_STATE=1
+    run --separate-stderr is_owner_rate_limited
+    [ "${status}" -eq 1 ]
+    [ "$(recorded_state_changes)" = "state rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner
+state clear-rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner" ]
+    [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
+    printf '3' > "${TEST_TMP}/status-clear-rate-limit"
+    run --separate-stderr is_owner_rate_limited
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"state clear-rate-limit failed (exit 3); removing it in bash instead"* ]]
+    [ ! -e "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
+}
+
+@test "the session-denials line the tool refuses is written in bash with the day and time it was given (#252)" {
+    make_state_changes_stub
+    make_write_state
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/owner"
+    printf '3' > "${TEST_TMP}/status"
+    printf '0' > "${TEST_TMP}/date-calls"
+    orchestrator_today() { printf '2026-11-28\n'; }
+    # A different time each call: the tool and the bash fallback must both see the first
+    date() {
+        local calls
+        calls=$(($(cat "${TEST_TMP}/date-calls") + 1))
+        printf '%s' "${calls}" > "${TEST_TMP}/date-calls"
+        printf '2026-11-28T10:00:0%s+00:00\n' "${calls}"
+    }
+    SESSION_DENIAL_COUNT=0
+    SESSION_TOOL_DENIED_QUIT=0
+    SESSION_DENIED_COMMANDS=""
+    ORCHESTRATOR_DOTNET_STATE=1
+    append_session_denials_line Issue 9 0 2> /dev/null
+    [ "$(cat "${TEST_TMP}/date-calls")" = 1 ]
+    grep -qx -- '--time' "${TEST_TMP}/cmd_args"
+    grep -qx -- '2026-11-28T10:00:01+00:00' "${TEST_TMP}/cmd_args"
+    [ "$(cat "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-28")" = $'2026-11-28T10:00:01+00:00\towner/repo\tIssue\t9\t0\t0\t0\t-' ]
 }

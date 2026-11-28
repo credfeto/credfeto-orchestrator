@@ -318,8 +318,9 @@ public sealed class StateQueries
         return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: NotFound);
     }
 
-    // A whole number bash's [ -ge ] takes the same way: digits only, at most LONGEST_SAFE_NUMBER after leading zeros
-    private static long SafeNumber(string text, string what)
+    // A whole number bash's [ -ge ], $(( )) and tail -n take the same way: digits only, at most LONGEST_SAFE_NUMBER
+    // after leading zeros
+    internal static long SafeNumber(string text, string what)
     {
         string significant = text.TrimStart('0');
 

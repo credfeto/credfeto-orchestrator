@@ -18,6 +18,9 @@ internal static class StateWritesParityFixture
     private const string DEFAULT_UMASK = "022";
     private const int OCTAL = 8;
 
+    // How a listed file still at the time it started with ends (StateWritesTree)
+    public const string OldSuffix = " old";
+
     public static async Task<TheoryData<int, string>> CaseNamesAsync()
     {
         using JsonDocument document = await LoadAsync(CancellationToken.None);
@@ -54,32 +57,39 @@ internal static class StateWritesParityFixture
         );
     }
 
-    // A left entry as StateWritesTree.ListAsync writes it: type, path, mode, and the content or link target
+    // A left entry as StateWritesTree.ListAsync writes it: type, path, mode, and the content or link target, then old
+    // for a file whose modification time is still the one it started with
     private static string Entry(JsonElement entry)
     {
         string type = Text(item: entry, name: "type");
         string detail = Optional(item: entry, name: "content") ?? Optional(item: entry, name: "target") ?? string.Empty;
-
-        return string.Join(
+        string listed = string.Join(
             separator: ' ',
             Text(item: entry, name: "type"),
             Text(item: entry, name: "path"),
             Optional(item: entry, name: "mode") ?? string.Empty,
             StringComparer.Ordinal.Equals(x: type, y: "d") ? string.Empty : detail
         );
+
+        return Flag(item: entry, name: "old") ? listed + OldSuffix : listed;
     }
 
     private static StateWritesParityFile ParseFile(JsonElement file)
     {
         return new(
             Path: Text(item: file, name: "path"),
-            Directory: file.TryGetProperty(propertyName: "dir", value: out JsonElement directory)
-                && directory.GetBoolean(),
+            Directory: Flag(item: file, name: "dir"),
             Link: Optional(item: file, name: "link"),
             HardLink: Optional(item: file, name: "hardlink"),
             Content: Optional(item: file, name: "content") ?? string.Empty,
-            Mode: Optional(item: file, name: "mode") ?? string.Empty
+            Mode: Optional(item: file, name: "mode") ?? string.Empty,
+            Old: Flag(item: file, name: "old")
         );
+    }
+
+    private static bool Flag(JsonElement item, string name)
+    {
+        return item.TryGetProperty(propertyName: name, value: out JsonElement value) && value.GetBoolean();
     }
 
     private static IReadOnlyDictionary<string, string> Globals(JsonElement item)
