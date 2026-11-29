@@ -45,8 +45,53 @@ public sealed class GitWriteCommandRunnerTests : TestBase
         );
     }
 
+    [Fact]
+    public async Task ADryRunPushIsLoggedAndNothingIsSentAsync()
+    {
+        FakeGitWriteRunner git = new();
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: ["git", "push-with-lease", "--repo", "/r", "--dry-run"],
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Empty(git.Ran);
+        Assert.Equal(
+            expected: "credfeto-orchestrator: git: dry run: git -C /r push --force-with-lease\n",
+            actual: error.ToString().ReplaceLineEndings("\n")
+        );
+    }
+
+    [Theory]
+    [InlineData("git|push-with-lease|--repo|/r", "push --force-with-lease", "write push --force-with-lease")]
+    [InlineData(
+        "git|stash-drop|--repo|/r|--ref|stash@{1}",
+        "stash drop -q stash@{1}",
+        "write-silent stash drop -q stash@{1}"
+    )]
+    public async Task APushOrStashDropExitsWithGitsStatusAsync(string args, string command, string ran)
+    {
+        FakeGitWriteRunner git = new FakeGitWriteRunner().Returns(command: command, exitCode: 1);
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: args.Split('|'),
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: [ran], actual: git.Ran);
+        Assert.Equal(expected: string.Empty, actual: error.ToString());
+    }
+
     [Theory]
     [InlineData("git|fetch-prune|--repo|")]
+    [InlineData("git|push-with-lease|--repo|")]
+    [InlineData("git|stash-push|--repo|/r|--message|m\uFFFD")]
     [InlineData("git|checkout-branch|--repo|/r|--branch|b\uFFFDx")]
     [InlineData("git|reset-origin-remote|--repo|/r\uFFFD|--url|u")]
     public async Task AWriteItCannotDoExactlyAsBashIsRefusedWithoutRunningGitAsync(string args)

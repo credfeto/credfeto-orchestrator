@@ -32,14 +32,20 @@ public sealed class GitWriteCommandRunner
                credfeto-orchestrator git rebase-onto --repo <dir> --upstream <ref> [--abort-on-failure] [--dry-run]
                credfeto-orchestrator git checkout-tracking-branch --repo <dir> --branch <branch> --fallback <branch>
                    [--dry-run]
+               credfeto-orchestrator git push-with-lease --repo <dir> [--dry-run]
+               credfeto-orchestrator git stash-push --repo <dir> --message <text> [--dry-run]
+               credfeto-orchestrator git stash-drop --repo <dir> --ref <stash> [--dry-run]
 
         Each write runs the git commands its lib/git function runs (git -C <dir>), in the same order, with git's
         stdout and stderr passed through (--hide-errors throws git's stderr away, as 2> /dev/null does), and exits
         with the status the function returns: reset-origin-remote reset_origin_remote, fetch-prune
         fetch_origin_prune, checkout-branch checkout_branch (force_checkout_branch with --force), rebase-onto
-        rebase_onto_origin_main (aborting a failed rebase with --abort-on-failure) and checkout-tracking-branch
-        checkout_tracking_branch. With --dry-run it changes nothing: it logs on stderr each git command it would run,
-        quoted as a shell needs it, the ones that only run after a failure marked "if that fails:".
+        rebase_onto_origin_main (aborting a failed rebase with --abort-on-failure), checkout-tracking-branch
+        checkout_tracking_branch, push-with-lease push_with_lease (push --force-with-lease), stash-push
+        stash_push_checkout (stash push --include-untracked, stdout hidden, with an identity when user.email is not
+        set) and stash-drop drop_stash (stash drop -q, stdout and stderr hidden). With --dry-run it changes nothing (a
+        push sends nothing): it logs on stderr each git command it would run, quoted as a shell needs it, with the
+        redirections that hide its output, the ones that only run after a failure marked "if that fails:".
 
         Exit codes: git's own status (0, 1, 128 or 129 as lib/git takes them; 0 for every dry run that logged); 2 a
         usage error; 3 the write cannot be done exactly as bash would (an empty --repo, an argument that is not UTF-8,
@@ -162,10 +168,43 @@ public sealed class GitWriteCommandRunner
                 dryRun: dryRun,
                 cancellationToken: cancellationToken
             ),
+            GitWrite.PUSH_WITH_LEASE or GitWrite.STASH_PUSH or GitWrite.STASH_DROP => this.PushOrStashAsync(
+                command: command,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
             _ => this._writes.CheckoutTrackingBranchAsync(
                 repository: command.Repository,
                 branch: command.Name,
                 fallback: command.Value,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+        };
+    }
+
+    private ValueTask<int> PushOrStashAsync(
+        GitWriteCommand command,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        return command.Write switch
+        {
+            GitWrite.PUSH_WITH_LEASE => this._writes.PushWithLeaseAsync(
+                repository: command.Repository,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+            GitWrite.STASH_PUSH => this._writes.StashPushAsync(
+                repository: command.Repository,
+                message: command.Value,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+            _ => this._writes.StashDropAsync(
+                repository: command.Repository,
+                stash: command.Value,
                 dryRun: dryRun,
                 cancellationToken: cancellationToken
             ),
