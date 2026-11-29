@@ -157,4 +157,56 @@ public sealed class GitWrites
 
         return status == 0 ? 0 : 1;
     }
+
+    // push_with_lease: push --force-with-lease, to the branch's upstream; a dry run sends nothing
+    public ValueTask<int> PushWithLeaseAsync(string repository, TextWriter? dryRun, CancellationToken cancellationToken)
+    {
+        return new GitWriteSteps(git: this._git, repository: repository, dryRun: dryRun).RunAsync(
+            arguments: ["push", "--force-with-lease"],
+            hideErrors: false,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // stash_push_checkout: config user.email > /dev/null 2>&1, and when that fails the stash is given an identity
+    // (-c user.name=orchestrator -c user.email=orchestrator@localhost before the command), then
+    // stash push --include-untracked -m <message> > /dev/null
+    public async ValueTask<int> StashPushAsync(
+        string repository,
+        string message,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        GitWriteSteps steps = new(git: this._git, repository: repository, dryRun: dryRun);
+        GitResult identity = await steps.ReadAsync(
+            arguments: [CONFIG, "user.email"],
+            cancellationToken: cancellationToken
+        );
+        IReadOnlyList<string> ident =
+            identity.ExitCode == 0 ? [] : ["-c", "user.name=orchestrator", "-c", "user.email=orchestrator@localhost"];
+
+        return await steps.RunAsync(
+            arguments: [.. ident, "stash", "push", "--include-untracked", "-m", message],
+            hideOutput: true,
+            hideErrors: false,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // drop_stash: stash drop -q <stash> > /dev/null 2>&1
+    public ValueTask<int> StashDropAsync(
+        string repository,
+        string stash,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        return new GitWriteSteps(git: this._git, repository: repository, dryRun: dryRun).RunAsync(
+            arguments: ["stash", "drop", "-q", stash],
+            hideOutput: true,
+            hideErrors: true,
+            cancellationToken: cancellationToken
+        );
+    }
 }

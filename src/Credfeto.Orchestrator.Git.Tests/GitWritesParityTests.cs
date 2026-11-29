@@ -247,6 +247,42 @@ public sealed class GitWritesParityTests : TestBase, IClassFixture<GitWritesPari
                 dryRun: null,
                 cancellationToken: cancellationToken
             ),
+            _ => await PushOrStashAsync(
+                writes: writes,
+                parity: parity,
+                repository: repository,
+                cancellationToken: cancellationToken
+            ),
+        };
+    }
+
+    // push_with_lease, stash_push_checkout <message> and drop_stash <ref>
+    private static ValueTask<int> PushOrStashAsync(
+        GitWrites writes,
+        GitWritesParityCase parity,
+        string repository,
+        CancellationToken cancellationToken
+    )
+    {
+        return parity.Function switch
+        {
+            "push_with_lease" => writes.PushWithLeaseAsync(
+                repository: repository,
+                dryRun: null,
+                cancellationToken: cancellationToken
+            ),
+            "stash_push_checkout" => writes.StashPushAsync(
+                repository: repository,
+                message: parity.Arguments[0],
+                dryRun: null,
+                cancellationToken: cancellationToken
+            ),
+            "drop_stash" => writes.StashDropAsync(
+                repository: repository,
+                stash: parity.Arguments[0],
+                dryRun: null,
+                cancellationToken: cancellationToken
+            ),
             _ => throw new InvalidOperationException("No write for " + parity.Function),
         };
     }

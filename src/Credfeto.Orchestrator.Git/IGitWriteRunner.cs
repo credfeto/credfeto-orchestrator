@@ -6,11 +6,13 @@ namespace Credfeto.Orchestrator.Git;
 
 public interface IGitWriteRunner
 {
-    // Runs git -C <repository> <arguments> with its stdout and stderr passed straight through (stderr thrown away when
-    // hideErrors is set, as bash's 2> /dev/null does) and returns its exit status
+    // Runs git -C <repository> <arguments> with its stdout and stderr passed straight through (stdout thrown away when
+    // hideOutput is set, as bash's > /dev/null does, and stderr when hideErrors is, as 2> /dev/null does) and returns
+    // its exit status
     ValueTask<int> WriteAsync(
         string repository,
         IReadOnlyList<string> arguments,
+        bool hideOutput,
         bool hideErrors,
         CancellationToken cancellationToken
     );
