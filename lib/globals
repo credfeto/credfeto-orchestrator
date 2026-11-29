@@ -137,7 +137,9 @@ ORCHESTRATOR_DOTNET_CHECKS="${ORCHESTRATOR_DOTNET_CHECKS:-0}"
 # the last diagnostic, the pre-check cache, the pull-duration baseline, the rate-limit check and the
 # session-denials summary), and the writes: the counters, the rate-limit reset, the pre-check record,
 # the last diagnostic, the markers, the removals, the pull-duration history, the session-denials line
-# and the pre-flight record; the digest rollover and prune stay in bash.
+# and the pre-flight record, and the daily digest's state: the first day due from the digest marker,
+# the marker write and the session-denials prune; the digest lock, the per-day loop and the sends stay
+# in bash.
 # shellcheck disable=SC2034  # read by lib/state after sourcing
 ORCHESTRATOR_DOTNET_STATE="${ORCHESTRATOR_DOTNET_STATE:-0}"
 # ORCHESTRATOR_DOTNET_AGENTS: the read-only ssh-agent query (whether the agent at SSH_AUTH_SOCK holds a key,

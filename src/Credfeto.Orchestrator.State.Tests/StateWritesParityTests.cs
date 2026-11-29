@@ -99,8 +99,10 @@ public sealed class StateWritesParityTests : TestBase
         byte[] input = StringComparer.Ordinal.Equals(x: parity.Function, y: "save_last_diagnostic")
             ? [.. PrintfEscapes.Decode(parity.Arguments[2]), (byte)'\n']
             : [];
-        StateCommandRunner runner = new(queries: new StateQueries(TimeProvider.System), input: () =>
-            new MemoryStream(input)
+        StateCommandRunner runner = new(
+            queries: new StateQueries(TimeProvider.System),
+            input: () => new MemoryStream(input),
+            environment: name => Variable(parity: parity, name: name)
         );
 
         NativeMethods.SetUmask(parity.Umask);
@@ -127,6 +129,14 @@ public sealed class StateWritesParityTests : TestBase
         {
             NativeMethods.SetUmask(BUILD_UMASK);
         }
+    }
+
+    // A case's TZ global is exported to bash and the tool; any other variable is the test's own
+    private static string? Variable(StateWritesParityCase parity, string name)
+    {
+        return parity.Globals.TryGetValue(key: name, value: out string? value)
+            ? value
+            : Environment.GetEnvironmentVariable(name);
     }
 
     // The commands the lib/state function runs the tool with

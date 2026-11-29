@@ -91,6 +91,7 @@ prompt precheck-section
 state append-session-denials
 state clear
 state clear-rate-limit
+state digest-due
 state env-unblock-attempts
 state infra-failures
 state invocations
@@ -98,10 +99,12 @@ state last-diagnostic
 state mark
 state marker
 state precheck-result
+state prune-session-denials
 state pull-duration-baseline
 state rate-limit
 state record-preflight-failure
 state record-pull-duration
+state save-digest-marker
 state save-env-unblock-attempts
 state save-infra-failures
 state save-invocations

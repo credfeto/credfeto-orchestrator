@@ -40,6 +40,8 @@ public static class StateCommandParser
     public const string Commands = "commands";
     public const string Image = "image";
     public const string Head = "head";
+    public const string Today = "today";
+    public const string RetentionDays = "retention-days";
 
     private const string OPTION_PREFIX = "--";
 
@@ -103,6 +105,12 @@ public static class StateCommandParser
         ["record-preflight-failure"] = new(
             StateQuery.RECORD_PREFLIGHT_FAILURE,
             [SessionDirectory, ItemType, ItemId, Image, Head]
+        ),
+        ["digest-due"] = new(StateQuery.DIGEST_DUE, [StateDirectory, Owner, Today, RetentionDays]),
+        ["save-digest-marker"] = new(StateQuery.SAVE_DIGEST_MARKER, [StateDirectory, Owner, Day]),
+        ["prune-session-denials"] = new(
+            StateQuery.PRUNE_SESSION_DENIALS,
+            [StateDirectory, Owner, Today, RetentionDays]
         ),
     };
 

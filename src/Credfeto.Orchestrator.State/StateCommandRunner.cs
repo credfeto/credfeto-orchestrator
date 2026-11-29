@@ -52,6 +52,9 @@ public sealed class StateCommandRunner
                    --quit <flag> --commands <names>
                credfeto-orchestrator state record-preflight-failure --session-dir <dir> --type <type> --id <id>
                    --image <sha> --head <sha>
+               credfeto-orchestrator state digest-due|prune-session-denials --state-dir <dir> --owner <owner>
+                   --today <day> --retention-days <n>
+               credfeto-orchestrator state save-digest-marker --state-dir <dir> --owner <owner> --day <day>
 
         Each query reads the state file its lib/state function reads (--session-dir is SESSION_BASE_DIR, --state-dir
         ORCHESTRATOR_STATE_DIR) and prints what the function prints, or leaves in its global: infra-failures
@@ -78,16 +81,25 @@ public sealed class StateCommandRunner
         append_session_denials_line's line, and record-preflight-failure updates record_preflight_failure's record and
         prints "<image> <failures>" as it does.
 
+        digest-due prints daily_digest_first_due_day's answer from the digest marker (nothing, or the first day the
+        daily digest is due for and, when the retention period moved it forward, "catch-up <marker date>"),
+        save-digest-marker writes save_daily_digest_marker's marker and prune-session-denials removes the files
+        prune_session_denials_files removes; the days are date's whole-day arithmetic in the time zone TZ gives.
+
         Exit codes: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is stale, so the caller
         removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an argument that is not
         UTF-8, a file that cannot be read or holds a NUL byte, or text bash reads by the locale's rules), so lib/state
         answers it, or a write a rename would leave differently from bash's (no directory yet, a link, a directory, a
         file with more than one link or that cannot be written, another owner or group, or a part of the file name
         holding a slash), or a marker, removal or append the shell command would make differently, so lib/state
-        writes it; 125 the answer or the file could not be written, and a file is as it was, apart from an append
-        that stopped part-way.
+        writes it, or a date date would reject or move (not a real date, a year outside 1000-9999, a midnight the
+        time zone skips, a TZ naming no zone, a day count that is not a plain number); 125 the answer or the file
+        could not be written, and a file is as it was, apart from an append or a prune that stopped part-way.
         """;
 
+    private const string TIME_ZONE = "TZ";
+
+    private readonly Func<string, string?> _environment;
     private readonly Func<Stream> _input;
     private readonly StateQueries _queries;
 
@@ -96,9 +108,14 @@ public sealed class StateCommandRunner
 
     // input opens what save-last-diagnostic reads its text from
     public StateCommandRunner(StateQueries queries, Func<Stream> input)
+        : this(queries: queries, input: input, environment: Environment.GetEnvironmentVariable) { }
+
+    // environment reads the variables the tool takes from bash's environment, which is only TZ, for the digest's days
+    public StateCommandRunner(StateQueries queries, Func<Stream> input, Func<string, string?> environment)
     {
         this._queries = queries;
         this._input = input;
+        this._environment = environment;
     }
 
     public static StateCommandRunner CreateDefault()
@@ -126,6 +143,11 @@ public sealed class StateCommandRunner
         try
         {
             RefuseReplacedArguments(command);
+
+            if (IsDigest(command.Query))
+            {
+                return await this.DigestAsync(command: command, output: output, cancellationToken: cancellationToken);
+            }
 
             if (StateWrites.Handles(command.Query))
             {
@@ -158,6 +180,30 @@ public sealed class StateCommandRunner
         ReadOnlyMemory<byte> printed = await StateWrites.WriteAsync(
             command: command,
             input: input,
+            cancellationToken: cancellationToken
+        );
+        await output.WriteAsync(printed, cancellationToken);
+        await output.FlushAsync(cancellationToken);
+
+        return StateQueries.Answered;
+    }
+
+    // The daily digest's state (StateDigest)
+    private static bool IsDigest(StateQuery query)
+    {
+        return query is StateQuery.DIGEST_DUE or StateQuery.SAVE_DIGEST_MARKER or StateQuery.PRUNE_SESSION_DENIALS;
+    }
+
+    private async ValueTask<int> DigestAsync(StateCommand command, Stream output, CancellationToken cancellationToken)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            throw new StateRefusedException("the digest state is only kept on Linux");
+        }
+
+        ReadOnlyMemory<byte> printed = await StateDigest.RunAsync(
+            command: command,
+            timeZone: this._environment(TIME_ZONE),
             cancellationToken: cancellationToken
         );
         await output.WriteAsync(printed, cancellationToken);
