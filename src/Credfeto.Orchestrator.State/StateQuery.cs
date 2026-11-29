@@ -26,4 +26,6 @@ public enum StateQuery
     DIGEST_DUE,
     SAVE_DIGEST_MARKER,
     PRUNE_SESSION_DENIALS,
+    ENSURE_ITEM_DIR,
+    LINK_PIVOT_DIR,
 }

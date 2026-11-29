@@ -10,35 +10,44 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// test/fixtures/state-writes-parity.json, embedded: the golden cases test/oneshot-state-writes-parity.bats checks the
-// shell version against
+// test/fixtures/state-writes-parity.json and state-dirs-parity.json, embedded: the golden cases
+// test/oneshot-state-writes-parity.bats checks the shell version against
 internal static class StateWritesParityFixture
 {
-    private const string RESOURCE_NAME = "state-writes-parity.json";
+    private static readonly string[] Fixtures = ["state-writes-parity.json", "state-dirs-parity.json"];
     private const string DEFAULT_UMASK = "022";
     private const int OCTAL = 8;
 
     // How a listed file still at the time it started with ends (StateWritesTree)
     public const string OldSuffix = " old";
 
-    public static async Task<TheoryData<int, string>> CaseNamesAsync()
+    // Each case as its fixture, its index there and its name
+    public static async Task<TheoryData<string, int, string>> CaseNamesAsync()
     {
-        using JsonDocument document = await LoadAsync(CancellationToken.None);
-        TheoryData<int, string> cases = [];
-        int index = 0;
+        TheoryData<string, int, string> cases = [];
 
-        foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
+        foreach (string fixture in Fixtures)
         {
-            cases.Add(p1: index, p2: Text(item: item, name: "name"));
-            index++;
+            using JsonDocument document = await LoadAsync(fixture: fixture, cancellationToken: CancellationToken.None);
+            int index = 0;
+
+            foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
+            {
+                cases.Add(p1: fixture, p2: index, p3: Text(item: item, name: "name"));
+                index++;
+            }
         }
 
         return cases;
     }
 
-    public static async Task<StateWritesParityCase> CaseAsync(int index, CancellationToken cancellationToken)
+    public static async Task<StateWritesParityCase> CaseAsync(
+        string fixture,
+        int index,
+        CancellationToken cancellationToken
+    )
     {
-        using JsonDocument document = await LoadAsync(cancellationToken);
+        using JsonDocument document = await LoadAsync(fixture: fixture, cancellationToken: cancellationToken);
         JsonElement item = document.RootElement.GetProperty("cases")[index];
 
         return new(
@@ -122,10 +131,10 @@ internal static class StateWritesParityFixture
         return value.GetString() ?? string.Empty;
     }
 
-    private static async Task<JsonDocument> LoadAsync(CancellationToken cancellationToken)
+    private static async Task<JsonDocument> LoadAsync(string fixture, CancellationToken cancellationToken)
     {
-        await using Stream stream = typeof(StateWritesParityFixture).Assembly.GetManifestResourceStream(RESOURCE_NAME)
-            ?? throw new InvalidOperationException("Missing embedded resource " + RESOURCE_NAME);
+        await using Stream stream = typeof(StateWritesParityFixture).Assembly.GetManifestResourceStream(fixture)
+            ?? throw new InvalidOperationException("Missing embedded resource " + fixture);
 
         return await JsonDocument.ParseAsync(utf8Json: stream, cancellationToken: cancellationToken);
     }

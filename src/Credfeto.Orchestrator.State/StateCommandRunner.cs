@@ -55,15 +55,17 @@ public sealed class StateCommandRunner
                credfeto-orchestrator state digest-due|prune-session-denials --state-dir <dir> --owner <owner>
                    --today <day> --retention-days <n>
                credfeto-orchestrator state save-digest-marker --state-dir <dir> --owner <owner> --day <day>
+               credfeto-orchestrator state ensure-item-dir --dir <dir>
+               credfeto-orchestrator state link-pivot-dir --issue-dir <dir> --pr-dir <path> --activity <path>
 
         Each query reads the state file its lib/state function reads (--session-dir is SESSION_BASE_DIR, --state-dir
         ORCHESTRATOR_STATE_DIR) and prints what the function prints, or leaves in its global: infra-failures
         load_infra_failure_count, invocations (--type PullRequest or Issue) load_pr_invocation_counts or
         load_issue_invocation_counts as "<total> <idle>", env-unblock-attempts load_env_unblock_attempts, marker
-        (--kind plan-block, blocked-replan or background-stall) issue_plan_block_marked, issue_blocked_replan_marked or
-        background_stall_marked, last-diagnostic load_last_diagnostic, precheck-result load_precheck_result,
-        pull-duration-baseline pull_duration_baseline, rate-limit is_owner_rate_limited and session-denials-summary
-        summarise_session_denials_day.
+        (--kind plan-block, blocked-replan, background-stall or runaway-blocked) issue_plan_block_marked,
+        issue_blocked_replan_marked, background_stall_marked or runaway_blocked_marked, last-diagnostic
+        load_last_diagnostic, precheck-result load_precheck_result, pull-duration-baseline pull_duration_baseline,
+        rate-limit is_owner_rate_limited and session-denials-summary summarise_session_denials_day.
 
         Each save- command writes the file its lib/state function writes, with the same bytes, and leaves it with the
         mode, owner and group that function's write leaves: save-infra-failures save_infra_failure_count,
@@ -86,6 +88,12 @@ public sealed class StateCommandRunner
         save-digest-marker writes save_daily_digest_marker's marker and prune-session-denials removes the files
         prune_session_denials_files removes; the days are date's whole-day arithmetic in the time zone TZ gives.
 
+        ensure-item-dir makes the directory, as mkdir -p does, and restricts it and its parent to the owner, as
+        ensure_item_state_dir does; link-pivot-dir takes link_pivot_pr_item_dir's steps: the Issue's directory made
+        the same way, the activity path touched (the Issue's directory itself, or a file in it), and the PR's path,
+        unless it is a link, something other than a directory or a directory that is not empty, made a relative link
+        to the Issue's directory; it prints "kept" when it kept the PR's own directory.
+
         Exit codes: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is stale, so the caller
         removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an argument that is not
         UTF-8, a file that cannot be read or holds a NUL byte, or text bash reads by the locale's rules), so lib/state
@@ -93,8 +101,10 @@ public sealed class StateCommandRunner
         file with more than one link or that cannot be written, another owner or group, or a part of the file name
         holding a slash), or a marker, removal or append the shell command would make differently, so lib/state
         writes it, or a date date would reject or move (not a real date, a year outside 1000-9999, a midnight the
-        time zone skips, a TZ naming no zone, a day count that is not a plain number); 125 the answer or the file
-        could not be written, and a file is as it was, apart from an append or a prune that stopped part-way.
+        time zone skips, a TZ naming no zone, a day count that is not a plain number), or a directory step mkdir -p,
+        chmod, touch or find would take differently (a link on the way, a parent not there yet, another owner, a
+        directory it cannot read); 125 the answer or the file could not be written, and a file is as it was, apart
+        from an append, a prune or a directory step that stopped part-way, which bash can take again.
         """;
 
     private const string TIME_ZONE = "TZ";
@@ -143,6 +153,11 @@ public sealed class StateCommandRunner
         try
         {
             RefuseReplacedArguments(command);
+
+            if (IsDirectories(command.Query))
+            {
+                return await DirectoriesAsync(command: command, output: output, cancellationToken: cancellationToken);
+            }
 
             if (IsDigest(command.Query))
             {
@@ -207,6 +222,29 @@ public sealed class StateCommandRunner
             cancellationToken: cancellationToken
         );
         await output.WriteAsync(printed, cancellationToken);
+        await output.FlushAsync(cancellationToken);
+
+        return StateQueries.Answered;
+    }
+
+    // The per-item state directories (StateDirectories)
+    private static bool IsDirectories(StateQuery query)
+    {
+        return query is StateQuery.ENSURE_ITEM_DIR or StateQuery.LINK_PIVOT_DIR;
+    }
+
+    private static async ValueTask<int> DirectoriesAsync(
+        StateCommand command,
+        Stream output,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            throw new StateRefusedException("the state directories are only kept on Linux");
+        }
+
+        await output.WriteAsync(StateDirectories.Run(command), cancellationToken);
         await output.FlushAsync(cancellationToken);
 
         return StateQueries.Answered;
