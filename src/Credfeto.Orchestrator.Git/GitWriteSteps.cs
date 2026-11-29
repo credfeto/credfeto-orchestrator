@@ -7,14 +7,17 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.Git;
 
 // The git commands one write runs in one repository. Each runs with its output passed through, or, in a dry run (a
-// log to write to), is only logged there, one line each, as a shell would need it typed, and reported as succeeding;
-// a command that only runs when the one before failed is logged with "if that fails:" in front. Reads run in both.
+// log to write to), is only logged there, one line each, as a shell would need it typed (with the redirections that
+// hide its output), and reported as succeeding; a command that only runs when the one before failed is logged with
+// "if that fails:" in front. Reads run in both.
 internal sealed class GitWriteSteps
 {
     public const string DryRunPrefix = "credfeto-orchestrator: git: dry run: ";
 
     private const string IF_THAT_FAILS = "if that fails: ";
     private const string HIDDEN_ERRORS = " 2> /dev/null";
+    private const string HIDDEN_OUTPUT = " > /dev/null";
+    private const string HIDDEN_OUTPUT_AND_ERRORS = " > /dev/null 2>&1";
 
     private readonly TextWriter? _dryRun;
     private readonly IGitWriteRunner _git;
@@ -27,8 +30,23 @@ internal sealed class GitWriteSteps
         this._dryRun = dryRun;
     }
 
+    public ValueTask<int> RunAsync(
+        IReadOnlyList<string> arguments,
+        bool hideErrors,
+        CancellationToken cancellationToken
+    )
+    {
+        return this.RunAsync(
+            arguments: arguments,
+            hideOutput: false,
+            hideErrors: hideErrors,
+            cancellationToken: cancellationToken
+        );
+    }
+
     public async ValueTask<int> RunAsync(
         IReadOnlyList<string> arguments,
+        bool hideOutput,
         bool hideErrors,
         CancellationToken cancellationToken
     )
@@ -38,7 +56,7 @@ internal sealed class GitWriteSteps
             await this.LogAsync(
                 condition: string.Empty,
                 arguments: arguments,
-                hideErrors: hideErrors,
+                redirections: Redirections(hideOutput: hideOutput, hideErrors: hideErrors),
                 cancellationToken: cancellationToken
             );
 
@@ -48,6 +66,7 @@ internal sealed class GitWriteSteps
         return await this._git.WriteAsync(
             repository: this._repository,
             arguments: arguments,
+            hideOutput: hideOutput,
             hideErrors: hideErrors,
             cancellationToken: cancellationToken
         );
@@ -66,7 +85,7 @@ internal sealed class GitWriteSteps
             await this.LogAsync(
                 condition: IF_THAT_FAILS,
                 arguments: arguments,
-                hideErrors: hideErrors,
+                redirections: Redirections(hideOutput: false, hideErrors: hideErrors),
                 cancellationToken: cancellationToken
             );
 
@@ -78,6 +97,7 @@ internal sealed class GitWriteSteps
             await this._git.WriteAsync(
                 repository: this._repository,
                 arguments: arguments,
+                hideOutput: false,
                 hideErrors: hideErrors,
                 cancellationToken: cancellationToken
             );
@@ -93,10 +113,21 @@ internal sealed class GitWriteSteps
         );
     }
 
+    // How bash hides the command's output: > /dev/null for stdout, 2> /dev/null for stderr, > /dev/null 2>&1 for both
+    private static string Redirections(bool hideOutput, bool hideErrors)
+    {
+        if (hideOutput)
+        {
+            return hideErrors ? HIDDEN_OUTPUT_AND_ERRORS : HIDDEN_OUTPUT;
+        }
+
+        return hideErrors ? HIDDEN_ERRORS : string.Empty;
+    }
+
     private async ValueTask LogAsync(
         string condition,
         IReadOnlyList<string> arguments,
-        bool hideErrors,
+        string redirections,
         CancellationToken cancellationToken
     )
     {
@@ -106,7 +137,7 @@ internal sealed class GitWriteSteps
         }
 
         string command = ShellQuoting.Join(["git", "-C", this._repository, .. arguments]);
-        string line = DryRunPrefix + condition + command + (hideErrors ? HIDDEN_ERRORS : string.Empty);
+        string line = DryRunPrefix + condition + command + redirections;
         await this._dryRun.WriteLineAsync(line.AsMemory(), cancellationToken);
         await this._dryRun.FlushAsync(cancellationToken);
     }
