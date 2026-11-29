@@ -112,6 +112,19 @@ public sealed class StateCommandParserTests : TestBase
         "day",
         "2026-11-29"
     )]
+    [InlineData("state|ensure-item-dir|--dir|/s/t/Issue_5", StateQuery.ENSURE_ITEM_DIR, "dir", "/s/t/Issue_5")]
+    [InlineData(
+        "state|link-pivot-dir|--activity|/s/t/Issue_5|--pr-dir|/s/t/PullRequest_7|--issue-dir|/s/t/Issue_5",
+        StateQuery.LINK_PIVOT_DIR,
+        "pr-dir",
+        "/s/t/PullRequest_7"
+    )]
+    [InlineData(
+        "state|marker|--session-dir|/s|--type|PullRequest|--id|5|--kind|runaway-blocked",
+        StateQuery.MARKER,
+        "kind",
+        "runaway-blocked"
+    )]
     public static void EachQueryTakesItsOptions(string args, StateQuery query, string option, string value)
     {
         StateCommand? command = StateCommandParser.Parse(args: args.Split('|'), error: out string error);
@@ -144,7 +157,7 @@ public sealed class StateCommandParserTests : TestBase
     )]
     [InlineData(
         "state|marker|--session-dir|/s|--type|Issue|--id|7|--kind|blocked",
-        "state marker --kind must be one of plan-block, blocked-replan, background-stall"
+        "state marker --kind must be one of plan-block, blocked-replan, background-stall, runaway-blocked"
     )]
     [InlineData(
         "state|mark|--session-dir|/s|--type|Issue|--id|7|--kind|blocked",
@@ -165,6 +178,11 @@ public sealed class StateCommandParserTests : TestBase
     [InlineData(
         "state|save-digest-marker|--state-dir|/t|--owner|o|--today|2026-11-28",
         "state save-digest-marker needs --state-dir <value> --owner <value> --day <value>"
+    )]
+    [InlineData("state|ensure-item-dir|--dir", "state ensure-item-dir needs --dir <value>, each once")]
+    [InlineData(
+        "state|link-pivot-dir|--issue-dir|/s/Issue_5|--pr-dir|/s/PullRequest_7",
+        "state link-pivot-dir needs --issue-dir <value> --pr-dir <value> --activity <value>"
     )]
     public static void AnythingElseIsAUsageError(string args, string expected)
     {
