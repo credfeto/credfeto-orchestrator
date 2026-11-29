@@ -3,8 +3,10 @@
 # container path mapping, and the git operations that keep the local checkout current.
 # The read-only checkout queries (current branch, uncommitted changes, origin branch, head commit,
 # commits behind, stale issue branch, porcelain status, changed file count, stash head, autostashes
-# beyond the keep) can be handed to Credfeto.Orchestrator.Cmd with ORCHESTRATOR_DOTNET_GIT=1 (#252);
-# everything that changes a checkout stays here.
+# beyond the keep) can be handed to Credfeto.Orchestrator.Cmd with ORCHESTRATOR_DOTNET_GIT=1 (#252), and the
+# writes that keep the checkout current (the origin remote reset, fetch --prune, branch switches, the rebase
+# onto origin/main, the tracking checkout of a PR branch) with ORCHESTRATOR_DOTNET_GIT_WRITES=1; push, the
+# clones and the stash writes stay here.
 
 # Maps a host file path to its container-internal equivalent.
 # Paths under REPO_WORK_DIR map to CONTAINER_REPO_PATH; paths under RULES_DIR
@@ -146,6 +148,142 @@ _git_tool_answers() {
     return 1
 }
 
+# Runs one lib/git write through Credfeto.Orchestrator.Cmd (ORCHESTRATOR_DOTNET_GIT_WRITES=1, #252) and returns 0
+# when the tool did it, leaving the status the shell function returns in git_tool_status (the caller declares it
+# local). The tool runs the same git commands, with git's stdout and stderr passed straight through, and exits with
+# the function's own status: 0, 1, 128 or 129. Any other status (2 a usage error, 3 a write it cannot do exactly as
+# bash would, 125 git could not be run, 126 or 127 the tool is missing, 130 and above a signal) warns and returns 1,
+# and the caller runs its bash version: every write is safe to run again (fetch, a checkout of the same branch,
+# checkout -B to the same commit, a rebase already done), so that ends where bash alone would.
+# With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the git commands
+# it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run failed).
+_git_tool_wrote() {
+    local command="$1" status
+    shift
+    orchestrator_cmd_supports git "${command}" || return 1
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" = 1 ]; then
+        "${ORCHESTRATOR_CMD}" git "${command}" "$@" --dry-run < /dev/null
+        status=$?
+        if [ "${status}" -ne 0 ]; then
+            warn "${ORCHESTRATOR_CMD} git ${command} --dry-run failed (exit ${status}); running git in bash"
+        fi
+        return 1
+    fi
+    "${ORCHESTRATOR_CMD}" git "${command}" "$@" < /dev/null
+    status=$?
+    case "${status}" in
+        0 | 1 | 128 | 129)
+            git_tool_status=${status}
+            return 0
+            ;;
+    esac
+    warn "${ORCHESTRATOR_CMD} git ${command} failed (exit ${status}); running git in bash instead"
+    return 1
+}
+
+# Resets the checkout's origin remote to the one SSH URL for OWNER/REPO: the agent running inside the container may
+# have changed the URL or added extra fetch/push URLs or url.*.insteadOf rules. --unset-all removes every entry
+# (--unset silently fails when multiple values exist), then exactly one correct URL is written. Returns 0 whatever git
+# says. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool does it (_git_tool_wrote), refusing a local config name that is
+# not plain printable ASCII, which grep would match by the locale.
+reset_origin_remote() {
+    local url="git@github.com:${OWNER}/${REPO}.git" git_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote reset-origin-remote --repo "${REPO_WORK_DIR}" --url "${url}"; then
+        return "${git_tool_status}"
+    fi
+    clean_local_git_url_rewrites "${REPO_WORK_DIR}"
+    git -C "${REPO_WORK_DIR}" config --unset-all remote.origin.url 2>/dev/null || true
+    git -C "${REPO_WORK_DIR}" config remote.origin.url "${url}"
+    git -C "${REPO_WORK_DIR}" config --unset-all remote.origin.pushurl 2>/dev/null || true
+}
+
+# Fetches origin, pruning the remote-tracking branches it no longer has, and returns git's status; with "quiet",
+# git's stderr is hidden. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool fetches (_git_tool_wrote).
+fetch_origin_prune() {
+    local quiet="${1:-}" git_tool_status
+    local -a hide=()
+    [ "${quiet}" = quiet ] && hide=(--hide-errors)
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote fetch-prune --repo "${REPO_WORK_DIR}" "${hide[@]+"${hide[@]}"}"; then
+        return "${git_tool_status}"
+    fi
+    if [ "${quiet}" = quiet ]; then
+        git -C "${REPO_WORK_DIR}" fetch --prune origin 2> /dev/null
+    else
+        git -C "${REPO_WORK_DIR}" fetch --prune origin
+    fi
+}
+
+# Switches the checkout to the branch in $1 (git checkout <branch>; with "force" second, checkout -f, discarding
+# local changes) and returns git's status; with "quiet" third, git's stderr is hidden. checkout_branch and
+# force_checkout_branch call it. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool switches (_git_tool_wrote).
+_switch_checkout_branch() {
+    local branch="$1" force="$2" quiet="$3" git_tool_status
+    local -a git_args=(checkout) tool_args=()
+    if [ "${force}" = force ]; then
+        git_args+=(-f)
+        tool_args+=(--force)
+    fi
+    [ "${quiet}" = quiet ] && tool_args+=(--hide-errors)
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote checkout-branch --repo "${REPO_WORK_DIR}" --branch "${branch}" "${tool_args[@]+"${tool_args[@]}"}"; then
+        return "${git_tool_status}"
+    fi
+    if [ "${quiet}" = quiet ]; then
+        git -C "${REPO_WORK_DIR}" "${git_args[@]}" "${branch}" 2> /dev/null
+    else
+        git -C "${REPO_WORK_DIR}" "${git_args[@]}" "${branch}"
+    fi
+}
+
+# git checkout <branch> ($1), returning git's status; with "quiet" second, git's stderr is hidden
+checkout_branch() {
+    _switch_checkout_branch "$1" "" "${2:-}"
+}
+
+# git checkout -f <branch> ($1), discarding local changes, returning git's status; with "quiet" second, git's stderr
+# is hidden
+force_checkout_branch() {
+    _switch_checkout_branch "$1" force "${2:-}"
+}
+
+# Rebases the checkout's branch onto origin/main and returns git's status. With "abort", a failed rebase is aborted
+# (git's stderr from the abort hidden, its status ignored) and this returns 1, leaving the checkout as it was. With
+# ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool rebases (_git_tool_wrote).
+rebase_onto_origin_main() {
+    local abort="${1:-}" git_tool_status
+    local -a tool_args=()
+    [ "${abort}" = abort ] && tool_args=(--abort-on-failure)
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote rebase-onto --repo "${REPO_WORK_DIR}" --upstream origin/main "${tool_args[@]+"${tool_args[@]}"}"; then
+        return "${git_tool_status}"
+    fi
+    if [ "${abort}" != abort ]; then
+        git -C "${REPO_WORK_DIR}" rebase origin/main
+        return
+    fi
+    if ! git -C "${REPO_WORK_DIR}" rebase origin/main; then
+        git -C "${REPO_WORK_DIR}" rebase --abort 2> /dev/null || true
+        return 1
+    fi
+}
+
+# Creates or resets the local branch $1 to track origin/<branch> and checks it out (git checkout -B <branch> --track
+# origin/<branch>), returning 0. When that fails the checkout is forced back to main (best effort, git's stderr from
+# that hidden) and this returns 1. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool does it (_git_tool_wrote).
+checkout_tracking_branch() {
+    local branch="$1" git_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote checkout-tracking-branch --repo "${REPO_WORK_DIR}" --branch "${branch}" --fallback main; then
+        return "${git_tool_status}"
+    fi
+    if ! git -C "${REPO_WORK_DIR}" checkout -B "${branch}" --track "origin/${branch}"; then
+        git -C "${REPO_WORK_DIR}" checkout -f main 2> /dev/null || true
+        return 1
+    fi
+}
+
 # Outputs the branch the checkout is on (git branch --show-current: nothing for a detached HEAD) and
 # returns git's status. With ORCHESTRATOR_DOTNET_GIT=1 the tool runs it (_git_tool_answers).
 checkout_current_branch() {
@@ -262,16 +400,10 @@ autostashes_beyond_keep() {
 # judged for every item in the repository, and an SDK-bump PR's branch then fails them all.
 ensure_repo_current() {
     if [ -d "${REPO_WORK_DIR}/.git" ]; then
-        # Reset the remote URL to SSH on every iteration. The agent running inside
-        # the container may have changed the URL or added extra fetch/push URLs.
-        # --unset-all removes every entry (--unset silently fails when multiple
-        # values exist), then we write exactly one correct URL for each slot.
-        clean_local_git_url_rewrites "${REPO_WORK_DIR}"
-        git -C "${REPO_WORK_DIR}" config --unset-all remote.origin.url 2>/dev/null || true
-        git -C "${REPO_WORK_DIR}" config remote.origin.url "git@github.com:${OWNER}/${REPO}.git"
-        git -C "${REPO_WORK_DIR}" config --unset-all remote.origin.pushurl 2>/dev/null || true
+        # Reset the remote URL to SSH on every iteration (reset_origin_remote).
+        reset_origin_remote
         info "Fetching latest changes for ${REPO_FULL}..."
-        if ! git -C "${REPO_WORK_DIR}" fetch --prune origin; then
+        if ! fetch_origin_prune; then
             warn "Failed to fetch from origin for ${REPO_FULL}"
             return 2
         fi
@@ -291,14 +423,13 @@ ensure_repo_current() {
             else
                 warn "Branch '${left_on}' no longer exists on origin for ${REPO_FULL} — returning to main"
             fi
-            if ! git -C "${REPO_WORK_DIR}" checkout main; then
+            if ! checkout_branch main; then
                 warn "Failed to switch to main from '${left_on}' for ${REPO_FULL}"
                 return 3
             fi
         fi
         info "Rebasing main with origin/main..."
-        if ! git -C "${REPO_WORK_DIR}" rebase origin/main; then
-            git -C "${REPO_WORK_DIR}" rebase --abort 2> /dev/null || true
+        if ! rebase_onto_origin_main abort; then
             warn "Failed to rebase main with origin/main for ${REPO_FULL}"
             return 3
         fi
@@ -321,7 +452,7 @@ checkout_item_branch() {
     [ -n "${target_branch}" ] || return 1
     if [ "${target_branch}" = "main" ]; then
         [ "$(checkout_current_branch 2> /dev/null)" = "main" ] && return 0
-        git -C "${REPO_WORK_DIR}" checkout main
+        checkout_branch main
         return
     fi
     if ! origin_branch_exists "${target_branch}"; then
@@ -329,10 +460,7 @@ checkout_item_branch() {
         return 1
     fi
     info "Checking out '${target_branch}' (tracking origin/${target_branch}) for ${REPO_FULL}..."
-    if ! git -C "${REPO_WORK_DIR}" checkout -B "${target_branch}" --track "origin/${target_branch}"; then
-        git -C "${REPO_WORK_DIR}" checkout -f main 2> /dev/null || true
-        return 1
-    fi
+    checkout_tracking_branch "${target_branch}"
 }
 
 # Outputs the commit the checkout is on, for the pre-flight failure record (lib/state). Returns 1
@@ -434,7 +562,7 @@ recover_orphaned_branch() {
     current_branch=$(checkout_current_branch 2> /dev/null) || return 1
     [ "${current_branch}" = "main" ] && return 1
 
-    git -C "${REPO_WORK_DIR}" fetch --prune origin 2>/dev/null || return 1
+    fetch_origin_prune quiet || return 1
 
     origin_branch_exists "${current_branch}" && return 1
 
@@ -448,9 +576,9 @@ $(printf '%s' "${dirty_status}" | head -20)"
     fi
 
     warn "Branch '${current_branch}' no longer exists on origin for ${REPO_FULL} — returning to main"
-    git -C "${REPO_WORK_DIR}" checkout -f main \
+    force_checkout_branch main \
         || die "Failed to switch to main after orphaned branch '${current_branch}' for ${REPO_FULL}"
-    git -C "${REPO_WORK_DIR}" rebase origin/main \
+    rebase_onto_origin_main \
         || die "Failed to rebase origin/main after orphaned branch recovery for ${REPO_FULL}"
     return 0
 }
@@ -517,28 +645,24 @@ try_nonagentic_rebase() {
 
     [ -n "${branch_name}" ] || return 1
 
-    clean_local_git_url_rewrites "${REPO_WORK_DIR}"
-    git -C "${REPO_WORK_DIR}" config --unset-all remote.origin.url 2>/dev/null || true
-    git -C "${REPO_WORK_DIR}" config remote.origin.url "git@github.com:${OWNER}/${REPO}.git"
-    git -C "${REPO_WORK_DIR}" config --unset-all remote.origin.pushurl 2>/dev/null || true
+    reset_origin_remote
 
-    if ! git -C "${REPO_WORK_DIR}" checkout "${branch_name}"; then
-        git -C "${REPO_WORK_DIR}" checkout main 2>/dev/null || true
+    if ! checkout_branch "${branch_name}"; then
+        checkout_branch main quiet || true
         return 1
     fi
 
-    if ! git -C "${REPO_WORK_DIR}" rebase origin/main; then
-        git -C "${REPO_WORK_DIR}" rebase --abort 2>/dev/null || true
-        git -C "${REPO_WORK_DIR}" checkout main 2>/dev/null || true
+    if ! rebase_onto_origin_main abort; then
+        checkout_branch main quiet || true
         return 1
     fi
 
     if ! git -C "${REPO_WORK_DIR}" push --force-with-lease; then
-        git -C "${REPO_WORK_DIR}" checkout main 2>/dev/null || true
+        checkout_branch main quiet || true
         return 1
     fi
 
-    git -C "${REPO_WORK_DIR}" checkout main 2>/dev/null || true
+    checkout_branch main quiet || true
     return 0
 }
 

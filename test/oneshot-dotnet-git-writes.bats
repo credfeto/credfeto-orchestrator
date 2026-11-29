@@ -1,0 +1,232 @@
+#!/usr/bin/env bats
+# shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable modifications are intentionally scoped
+# shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
+# shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
+
+# ORCHESTRATOR_DOTNET_GIT_WRITES (#252): off by default; when on, the lib/git writes that keep the checkout current ask
+# ORCHESTRATOR_CMD git to do them, take its status when it is git's own (0, 1, 128 or 129) and run their bash version,
+# with a warning, when it is not. With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, the tool is asked with
+# --dry-run and bash always does the write. test/oneshot-git-writes-parity.bats checks what both sides do.
+
+bats_require_minimum_version 1.5.0
+
+load test_helper
+load oneshot_helper
+
+# A stand-in for the tool: appends its arguments to ${TEST_TMP}/cmd_args (one a line, then ---), writes "tool stderr"
+# to stderr and exits with ${TEST_TMP}/status-<write> or ${TEST_TMP}/status (0 when neither is there)
+make_git_writes_cmd_stub() {
+    make_stub_multiline fake-orchestrator \
+        '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
+        'printf "tool stderr\n" >&2' \
+        'if [ -f "${TEST_TMP}/status-$2" ]; then exit "$(cat "${TEST_TMP}/status-$2")"; fi' \
+        'if [ -f "${TEST_TMP}/status" ]; then exit "$(cat "${TEST_TMP}/status")"; fi' \
+        'exit 0'
+    export ORCHESTRATOR_CMD=fake-orchestrator
+}
+
+# The writes the stand-in was asked for, one "<write> <options...>" line each
+_asked_writes() {
+    [ -f "${TEST_TMP}/cmd_args" ] || return 0
+    awk '$0 == "---" { print line; line = ""; next } { line = (line == "" ? $0 : line " " $0) }' "${TEST_TMP}/cmd_args" \
+        | sed 's/^git //'
+}
+
+# A real clone on main, pushed to a local origin, so the bash versions have something to change
+_setup_git_checkout() {
+    REPO_WORK_DIR="${TEST_TMP}/work/repo"
+    OWNER=org
+    REPO=repo
+    REPO_FULL=org/repo
+    setup_local_git_remote > /dev/null
+}
+
+@test "ORCHESTRATOR_DOTNET_GIT_WRITES and its dry run default to off (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN bash -c \
+        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s" "${ORCHESTRATOR_DOTNET_GIT_WRITES}" "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}"'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "0 0" ]
+}
+
+@test "the lib/git writes never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_GIT_WRITES is off, dry run or not (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    local dry_run
+    for dry_run in 0 1; do
+        ORCHESTRATOR_DOTNET_GIT_WRITES=0
+        ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${dry_run}"
+        reset_origin_remote
+        [ "$(git -C "${REPO_WORK_DIR}" config remote.origin.url)" = git@github.com:org/repo.git ]
+        git -C "${REPO_WORK_DIR}" remote set-url origin "${TEST_TMP}/remote.git"
+        fetch_origin_prune
+        fetch_origin_prune quiet
+        checkout_branch main 2> /dev/null
+        force_checkout_branch main quiet
+        rebase_onto_origin_main > /dev/null
+        rebase_onto_origin_main abort > /dev/null
+        checkout_tracking_branch main > /dev/null 2>&1
+    done
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+}
+
+@test "each lib/git write hands its write and options to ORCHESTRATOR_CMD git when switched on (#252)" {
+    make_git_writes_cmd_stub
+    REPO_WORK_DIR="/work/my repo"
+    OWNER=org
+    REPO=repo
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    reset_origin_remote
+    fetch_origin_prune
+    fetch_origin_prune quiet
+    checkout_branch "feat/1 x"
+    checkout_branch main quiet
+    force_checkout_branch main
+    force_checkout_branch main quiet
+    rebase_onto_origin_main
+    rebase_onto_origin_main abort
+    checkout_tracking_branch feat/2-y
+    [ "$(_asked_writes)" = "reset-origin-remote --repo /work/my repo --url git@github.com:org/repo.git
+fetch-prune --repo /work/my repo
+fetch-prune --repo /work/my repo --hide-errors
+checkout-branch --repo /work/my repo --branch feat/1 x
+checkout-branch --repo /work/my repo --branch main --hide-errors
+checkout-branch --repo /work/my repo --branch main --force
+checkout-branch --repo /work/my repo --branch main --force --hide-errors
+rebase-onto --repo /work/my repo --upstream origin/main
+rebase-onto --repo /work/my repo --upstream origin/main --abort-on-failure
+checkout-tracking-branch --repo /work/my repo --branch feat/2-y --fallback main" ]
+}
+
+@test "a lib/git write returns the tool's own status without running git, its output passed through (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    local exit_code head
+    head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
+    for exit_code in 0 1 128 129; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr checkout_branch no-such-branch
+        [ "${status}" -eq "${exit_code}" ]
+        [ "${stderr}" = "tool stderr" ]
+        run --separate-stderr checkout_tracking_branch no-such-branch
+        [ "${status}" -eq "${exit_code}" ]
+        run --separate-stderr fetch_origin_prune
+        [ "${status}" -eq "${exit_code}" ]
+    done
+    printf '1' > "${TEST_TMP}/status"
+    run --separate-stderr reset_origin_remote
+    [ "${status}" -eq 1 ]
+    [ "$(git -C "${REPO_WORK_DIR}" config remote.origin.url)" = "${TEST_TMP}/remote.git" ]
+    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
+    [ "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" = "${head}" ]
+}
+
+@test "a lib/git write runs in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    git -C "${REPO_WORK_DIR}" checkout -q -b feat/1-x
+    git -C "${REPO_WORK_DIR}" push -q origin feat/1-x
+    git -C "${REPO_WORK_DIR}" checkout -q main
+    local exit_code
+    for exit_code in 2 3 125 130 143; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr checkout_branch feat/1-x
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"fake-orchestrator git checkout-branch failed (exit ${exit_code}); running git in bash instead"* ]]
+        [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = feat/1-x ]
+        run --separate-stderr force_checkout_branch main quiet
+        [ "${status}" -eq 0 ]
+        [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
+        run --separate-stderr checkout_branch no-such-branch
+        [ "${status}" -eq 1 ]
+        [[ "${stderr}" == *"pathspec 'no-such-branch' did not match"* ]]
+    done
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr reset_origin_remote
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"no-such-tool git reset-origin-remote failed (exit 127); running git in bash instead"* ]]
+    [ "$(git -C "${REPO_WORK_DIR}" config remote.origin.url)" = git@github.com:org/repo.git ]
+}
+
+@test "a dry run asks the tool with --dry-run, then bash does the write, warning when the dry run failed (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1
+    run --separate-stderr reset_origin_remote
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "tool stderr" ]
+    [ "$(git -C "${REPO_WORK_DIR}" config remote.origin.url)" = git@github.com:org/repo.git ]
+    [ "$(_asked_writes)" = "reset-origin-remote --repo ${REPO_WORK_DIR} --url git@github.com:org/repo.git --dry-run" ]
+    git -C "${REPO_WORK_DIR}" remote set-url origin "${TEST_TMP}/remote.git"
+    printf '3' > "${TEST_TMP}/status"
+    run --separate-stderr checkout_branch no-such-branch
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"fake-orchestrator git checkout-branch --dry-run failed (exit 3); running git in bash"* ]]
+    [[ "${stderr}" == *"pathspec 'no-such-branch' did not match"* ]]
+    printf '0' > "${TEST_TMP}/status"
+    run --separate-stderr rebase_onto_origin_main abort
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" != *"failed"* ]]
+    [[ "${output}" == *"is up to date"* ]]
+}
+
+@test "the checkout writes ask the tool only for commands its capability list names (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_CMD_CHECKED=1
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''git head-sha'$'\n'
+    run --separate-stderr checkout_branch main
+    [ "${status}" -eq 0 ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+}
+
+@test "ensure_repo_current, checkout_item_branch, recover_orphaned_branch and try_nonagentic_rebase hand their writes to the tool when switched on (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    git -C "${REPO_WORK_DIR}" checkout -q -b feat/1-x
+    git -C "${REPO_WORK_DIR}" push -q origin feat/1-x
+    run ensure_repo_current
+    [ "${status}" -eq 0 ]
+    local repo="${REPO_WORK_DIR}"
+    [ "$(_asked_writes)" = "reset-origin-remote --repo ${repo} --url git@github.com:org/repo.git
+fetch-prune --repo ${repo}
+checkout-branch --repo ${repo} --branch main
+rebase-onto --repo ${repo} --upstream origin/main --abort-on-failure" ]
+    rm "${TEST_TMP}/cmd_args"
+    run checkout_item_branch feat/1-x
+    [ "${status}" -eq 0 ]
+    run checkout_item_branch main
+    [ "${status}" -eq 0 ]
+    [ "$(_asked_writes)" = "checkout-tracking-branch --repo ${repo} --branch feat/1-x --fallback main
+checkout-branch --repo ${repo} --branch main" ]
+    rm "${TEST_TMP}/cmd_args"
+    git -C "${REPO_WORK_DIR}" checkout -q -b gone/2
+    run recover_orphaned_branch
+    [ "${status}" -eq 0 ]
+    [ "$(_asked_writes)" = "fetch-prune --repo ${repo} --hide-errors
+checkout-branch --repo ${repo} --branch main --force
+rebase-onto --repo ${repo} --upstream origin/main" ]
+    rm "${TEST_TMP}/cmd_args"
+    printf '%s' 0 > "${TEST_TMP}/status"
+    run try_nonagentic_rebase gone/2
+    [ "$(_asked_writes | head -4)" = "reset-origin-remote --repo ${repo} --url git@github.com:org/repo.git
+checkout-branch --repo ${repo} --branch gone/2
+rebase-onto --repo ${repo} --upstream origin/main --abort-on-failure
+checkout-branch --repo ${repo} --branch main --hide-errors" ]
+}
+
+@test "try_nonagentic_rebase returns to main through the tool when its branch checkout fails (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    printf '1' > "${TEST_TMP}/status-checkout-branch"
+    run try_nonagentic_rebase feat/9-z
+    [ "${status}" -eq 1 ]
+    [ "$(_asked_writes)" = "reset-origin-remote --repo ${REPO_WORK_DIR} --url git@github.com:org/repo.git
+checkout-branch --repo ${REPO_WORK_DIR} --branch feat/9-z
+checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
+}

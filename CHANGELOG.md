@@ -17,6 +17,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE for the lib/state markers, removals and records
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE for the daily digest marker, first day due and prune
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE for the per-item state directories and pivot links
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_GIT_WRITES and its dry run for the checkout writes
 ### Fixed
 ### Changed
 ### Deprecated

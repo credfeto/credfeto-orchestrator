@@ -10,17 +10,20 @@ using Xunit;
 namespace Credfeto.Orchestrator.Git.Tests;
 
 // test/fixtures/git-parity.json, embedded: the scenario scripts that build throwaway repositories, and the golden cases
-// test/oneshot-git-parity.bats checks the shell version against
+// test/oneshot-git-parity.bats checks the shell version against; test/fixtures/git-writes-parity.json
+// (GitWritesParityFixture) has the same environment and scenario layout
 internal static class GitParityFixture
 {
     public const string ROOT_PLACEHOLDER = "@ROOT@";
 
-    private const string RESOURCE_NAME = "git-parity.json";
+    public const string READS = "git-parity.json";
+
+    public const string WRITES = "git-writes-parity.json";
 
     // The cases the tool is asked: the others are answered by bash before it would be
     public static async Task<TheoryData<int, string>> ToolCaseNamesAsync()
     {
-        using JsonDocument document = await LoadAsync(CancellationToken.None);
+        using JsonDocument document = await LoadAsync(resource: READS, cancellationToken: CancellationToken.None);
         TheoryData<int, string> cases = [];
         int index = 0;
 
@@ -39,7 +42,7 @@ internal static class GitParityFixture
 
     public static async Task<GitParityCase> CaseAsync(int index, CancellationToken cancellationToken)
     {
-        using JsonDocument document = await LoadAsync(cancellationToken);
+        using JsonDocument document = await LoadAsync(resource: READS, cancellationToken: cancellationToken);
         JsonElement item = document.RootElement.GetProperty("cases")[index];
 
         return new(
@@ -57,9 +60,12 @@ internal static class GitParityFixture
     }
 
     // The fixture's environment: its variables set, and those under unset removed (null)
-    public static async Task<IReadOnlyDictionary<string, string?>> EnvironmentAsync(CancellationToken cancellationToken)
+    public static async Task<IReadOnlyDictionary<string, string?>> EnvironmentAsync(
+        string resource,
+        CancellationToken cancellationToken
+    )
     {
-        using JsonDocument document = await LoadAsync(cancellationToken);
+        using JsonDocument document = await LoadAsync(resource: resource, cancellationToken: cancellationToken);
         Dictionary<string, string?> environment = [with(StringComparer.Ordinal)];
 
         foreach (JsonElement name in document.RootElement.GetProperty("unset").EnumerateArray())
@@ -77,10 +83,11 @@ internal static class GitParityFixture
 
     // Each scenario's name and the script that builds it: the prelude, then the scenario's setup
     public static async Task<IReadOnlyList<KeyValuePair<string, string>>> ScenarioScriptsAsync(
+        string resource,
         CancellationToken cancellationToken
     )
     {
-        using JsonDocument document = await LoadAsync(cancellationToken);
+        using JsonDocument document = await LoadAsync(resource: resource, cancellationToken: cancellationToken);
         string prelude = Text(item: document.RootElement, name: "prelude");
 
         return
@@ -95,15 +102,15 @@ internal static class GitParityFixture
         ];
     }
 
-    private static string Text(JsonElement item, string name)
+    public static string Text(JsonElement item, string name)
     {
         return item.GetProperty(name).GetString() ?? string.Empty;
     }
 
-    private static async Task<JsonDocument> LoadAsync(CancellationToken cancellationToken)
+    public static async Task<JsonDocument> LoadAsync(string resource, CancellationToken cancellationToken)
     {
-        await using Stream stream = typeof(GitParityFixture).Assembly.GetManifestResourceStream(RESOURCE_NAME)
-            ?? throw new InvalidOperationException("Missing embedded resource " + RESOURCE_NAME);
+        await using Stream stream = typeof(GitParityFixture).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException("Missing embedded resource " + resource);
 
         return await JsonDocument.ParseAsync(utf8Json: stream, cancellationToken: cancellationToken);
     }

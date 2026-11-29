@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Credfeto.Orchestrator.Git;
+
+// credfeto-orchestrator git <write> ...: runs a lib/git write itself, with the same git commands, git's stdout and
+// stderr passed straight through, and exits with the status the shell function returns; with --dry-run it only logs
+// the git commands it would run, on stderr, and changes nothing
+public sealed class GitWriteCommandRunner
+{
+    public const int Usage = 2;
+
+    // The write cannot be done exactly as bash would do it, so lib/git does it in bash; nothing has been changed
+    public const int Refused = 3;
+
+    // git could not be run
+    public const int Failed = 125;
+
+    public const int Cancelled = 130;
+
+    private const string PROGRAM = "credfeto-orchestrator";
+
+    private const string USAGE = """
+        Usage: credfeto-orchestrator git reset-origin-remote --repo <dir> --url <url> [--dry-run]
+               credfeto-orchestrator git fetch-prune --repo <dir> [--hide-errors] [--dry-run]
+               credfeto-orchestrator git checkout-branch --repo <dir> --branch <branch> [--force] [--hide-errors]
+                   [--dry-run]
+               credfeto-orchestrator git rebase-onto --repo <dir> --upstream <ref> [--abort-on-failure] [--dry-run]
+               credfeto-orchestrator git checkout-tracking-branch --repo <dir> --branch <branch> --fallback <branch>
+                   [--dry-run]
+
+        Each write runs the git commands its lib/git function runs (git -C <dir>), in the same order, with git's
+        stdout and stderr passed through (--hide-errors throws git's stderr away, as 2> /dev/null does), and exits
+        with the status the function returns: reset-origin-remote reset_origin_remote, fetch-prune
+        fetch_origin_prune, checkout-branch checkout_branch (force_checkout_branch with --force), rebase-onto
+        rebase_onto_origin_main (aborting a failed rebase with --abort-on-failure) and checkout-tracking-branch
+        checkout_tracking_branch. With --dry-run it changes nothing: it logs on stderr each git command it would run,
+        quoted as a shell needs it, the ones that only run after a failure marked "if that fails:".
+
+        Exit codes: git's own status (0, 1, 128 or 129 as lib/git takes them; 0 for every dry run that logged); 2 a
+        usage error; 3 the write cannot be done exactly as bash would (an empty --repo, an argument that is not UTF-8,
+        a local config name that is not plain printable ASCII), so lib/git does it; 125 git could not be run.
+        """;
+
+    private readonly GitWrites _writes;
+
+    public GitWriteCommandRunner(IGitWriteRunner git)
+    {
+        this._writes = new(git);
+    }
+
+    public static GitWriteCommandRunner CreateDefault()
+    {
+        return new(new GitProcessRunner());
+    }
+
+    public async ValueTask<int> RunAsync(
+        IReadOnlyList<string> args,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        GitWriteCommand? command = GitWriteCommandParser.Parse(args: args, error: out string problem);
+
+        if (command is null)
+        {
+            await error.WriteLineAsync($"{PROGRAM}: {problem}".AsMemory(), cancellationToken);
+            await error.WriteLineAsync(USAGE.AsMemory(), cancellationToken);
+
+            return Usage;
+        }
+
+        try
+        {
+            Check(args: args, command: command);
+
+            return await this.WriteAsync(
+                command: command,
+                dryRun: command.Flags.DryRun ? error : null,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (GitRefusedException exception)
+        {
+            return await FailAsync(
+                error: error,
+                message: exception.Message,
+                status: Refused,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (GitException exception)
+        {
+            return await FailAsync(
+                error: error,
+                message: exception.Message,
+                status: Failed,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (IOException exception)
+        {
+            return await FailAsync(
+                error: error,
+                message: exception.Message,
+                status: Failed,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            return Cancelled;
+        }
+    }
+
+    // An argument that was not UTF-8 reaches .NET with U+FFFD in it, and could not be handed on to git as it came;
+    // --repo is never empty in lib/git, and git -C "" would run in the current directory
+    private static void Check(IReadOnlyList<string> args, GitWriteCommand command)
+    {
+        if (args.Any(argument => argument.Contains(value: '�', comparisonType: StringComparison.Ordinal)))
+        {
+            throw new GitRefusedException("an argument is not UTF-8");
+        }
+
+        if (command.Repository.Length == 0)
+        {
+            throw new GitRefusedException("--repo is empty");
+        }
+    }
+
+    private ValueTask<int> WriteAsync(GitWriteCommand command, TextWriter? dryRun, CancellationToken cancellationToken)
+    {
+        return command.Write switch
+        {
+            GitWrite.RESET_ORIGIN_REMOTE => this._writes.ResetOriginRemoteAsync(
+                repository: command.Repository,
+                url: command.Value,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+            GitWrite.FETCH_PRUNE => this._writes.FetchPruneAsync(
+                repository: command.Repository,
+                hideErrors: command.Flags.HideErrors,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+            GitWrite.CHECKOUT_BRANCH => this._writes.CheckoutBranchAsync(
+                repository: command.Repository,
+                branch: command.Name,
+                flags: command.Flags,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+            GitWrite.REBASE_ONTO => this._writes.RebaseOntoAsync(
+                repository: command.Repository,
+                upstream: command.Value,
+                abortOnFailure: command.Flags.AbortOnFailure,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+            _ => this._writes.CheckoutTrackingBranchAsync(
+                repository: command.Repository,
+                branch: command.Name,
+                fallback: command.Value,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+        };
+    }
+
+    private static async ValueTask<int> FailAsync(
+        TextWriter error,
+        string message,
+        int status,
+        CancellationToken cancellationToken
+    )
+    {
+        await error.WriteLineAsync($"{PROGRAM}: git: {message}".AsMemory(), cancellationToken);
+
+        return status;
+    }
+}

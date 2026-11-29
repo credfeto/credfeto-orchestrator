@@ -1,0 +1,105 @@
+using FunFair.Test.Common;
+using Xunit;
+
+namespace Credfeto.Orchestrator.Git.Tests;
+
+public sealed class GitWriteCommandParserTests : TestBase
+{
+    [Theory]
+    [InlineData("git|reset-origin-remote|--repo|/r|--url|u", GitWrite.RESET_ORIGIN_REMOTE, "", "u", "")]
+    [InlineData("git|fetch-prune|--repo|/r", GitWrite.FETCH_PRUNE, "", "", "")]
+    [InlineData("git|fetch-prune|--hide-errors|--repo|/r", GitWrite.FETCH_PRUNE, "", "", "hide")]
+    [InlineData("git|checkout-branch|--repo|/r|--branch|main", GitWrite.CHECKOUT_BRANCH, "main", "", "")]
+    [InlineData(
+        "git|checkout-branch|--force|--repo|/r|--hide-errors|--branch|-q|--dry-run",
+        GitWrite.CHECKOUT_BRANCH,
+        "-q",
+        "",
+        "force,hide,dry"
+    )]
+    [InlineData("git|rebase-onto|--repo|/r|--upstream|origin/main", GitWrite.REBASE_ONTO, "", "origin/main", "")]
+    [InlineData(
+        "git|rebase-onto|--repo|/r|--upstream|origin/main|--abort-on-failure",
+        GitWrite.REBASE_ONTO,
+        "",
+        "origin/main",
+        "abort"
+    )]
+    [InlineData(
+        "git|checkout-tracking-branch|--repo|/r|--branch|feat/1|--fallback|main|--dry-run",
+        GitWrite.CHECKOUT_TRACKING_BRANCH,
+        "feat/1",
+        "main",
+        "dry"
+    )]
+    [InlineData("git|checkout-branch|--repo||--branch|", GitWrite.CHECKOUT_BRANCH, "", "", "")]
+    public static void AWriteIsParsedWithItsOptions(
+        string args,
+        GitWrite write,
+        string name,
+        string value,
+        string flags
+    )
+    {
+        GitWriteCommand? command = GitWriteCommandParser.Parse(args: args.Split('|'), error: out string error);
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(expected: write, actual: command.Write);
+        Assert.Equal(expected: name, actual: command.Name);
+        Assert.Equal(expected: value, actual: command.Value);
+        Assert.Equal(
+            expected: new GitWriteFlags(
+                Force: flags.Contains("force", System.StringComparison.Ordinal),
+                HideErrors: flags.Contains("hide", System.StringComparison.Ordinal),
+                AbortOnFailure: flags.Contains("abort", System.StringComparison.Ordinal),
+                DryRun: flags.Contains("dry", System.StringComparison.Ordinal)
+            ),
+            actual: command.Flags
+        );
+    }
+
+    [Theory]
+    [InlineData("git", "expected: git <write>")]
+    [InlineData("git|head-sha|--repo|/r", "expected: git <write>")]
+    [InlineData("state|fetch-prune|--repo|/r", "expected: git <write>")]
+    [InlineData("git|fetch-prune", "git fetch-prune needs --repo")]
+    [InlineData("git|reset-origin-remote|--repo|/r", "git reset-origin-remote needs --url")]
+    [InlineData("git|checkout-tracking-branch|--repo|/r|--branch|b", "git checkout-tracking-branch needs --fallback")]
+    [InlineData("git|fetch-prune|--repo|/r|--force", "unknown option '--force'")]
+    [InlineData("git|rebase-onto|--repo|/r|--upstream|u|--hide-errors", "unknown option '--hide-errors'")]
+    [InlineData("git|fetch-prune|--repo", "--repo needs a value")]
+    [InlineData("git|fetch-prune|--repo|/r|--repo|/s", "--repo given twice")]
+    [InlineData("git|fetch-prune|--repo|/r|--dry-run|--dry-run", "--dry-run given twice")]
+    public static void AMalformedWriteIsAUsageError(string args, string expected)
+    {
+        GitWriteCommand? command = GitWriteCommandParser.Parse(args: args.Split('|'), error: out string error);
+
+        Assert.Null(command);
+        Assert.StartsWith(
+            expectedStartString: expected,
+            actualString: error,
+            comparisonType: System.StringComparison.Ordinal
+        );
+    }
+
+    [Theory]
+    [InlineData("git|fetch-prune", true)]
+    [InlineData("git|checkout-tracking-branch|--repo", true)]
+    [InlineData("git|head-sha", false)]
+    [InlineData("git", false)]
+    [InlineData("podman|fetch-prune", false)]
+    public static void OnlyTheWriteNamesAreWrites(string args, bool expected)
+    {
+        Assert.Equal(expected: expected, actual: GitWriteCommandParser.IsWrite(args.Split('|')));
+    }
+
+    [Fact]
+    public static void TheNamesAreEveryWriteInOrdinalOrder()
+    {
+        Assert.Equal(
+            expected: "checkout-branch|checkout-tracking-branch|fetch-prune|rebase-onto|reset-origin-remote".Split('|'),
+            actual: GitWriteCommandParser.Names
+        );
+    }
+}

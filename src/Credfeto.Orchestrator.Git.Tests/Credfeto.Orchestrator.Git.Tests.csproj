@@ -36,6 +36,8 @@
   <ItemGroup>
     <!-- The golden cases test/oneshot-git-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/git-parity.json" LogicalName="git-parity.json" />
+    <!-- The golden cases test/oneshot-git-writes-parity.bats checks the shell writes against -->
+    <EmbeddedResource Include="../../test/fixtures/git-writes-parity.json" LogicalName="git-writes-parity.json" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Credfeto.Orchestrator.Git/Credfeto.Orchestrator.Git.csproj" />

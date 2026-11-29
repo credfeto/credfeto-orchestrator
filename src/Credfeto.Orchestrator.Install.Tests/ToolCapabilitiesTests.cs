@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Credfeto.Orchestrator.Agents;
 using Credfeto.Orchestrator.Commands;
 using Credfeto.Orchestrator.Discord;
+using Credfeto.Orchestrator.Git;
 using Credfeto.Orchestrator.Podman;
 using Credfeto.Orchestrator.Predicates;
 using Credfeto.Orchestrator.State;
@@ -88,6 +89,8 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("checks required-check-names")]
     [InlineData("discord payload work-item")]
     [InlineData("discord truncate")]
+    [InlineData("git checkout-tracking-branch")]
+    [InlineData("git head-sha")]
     [InlineData("podman denials-summary")]
     [InlineData("podman background-stall")]
     [InlineData("podman clean-review")]
@@ -146,6 +149,10 @@ public sealed partial class ToolCapabilitiesTests : TestBase
                 return error;
             case FingerprintCommandParser.Verb:
                 _ = FingerprintCommandParser.Parse(args: args, error: out error);
+
+                return error;
+            case GitCommandParser.Verb when GitWriteCommandParser.IsWrite(args):
+                _ = GitWriteCommandParser.Parse(args: args, error: out error);
 
                 return error;
             case GitCommandParser.Verb:

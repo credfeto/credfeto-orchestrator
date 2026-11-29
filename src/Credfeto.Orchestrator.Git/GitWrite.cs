@@ -1,0 +1,11 @@
+namespace Credfeto.Orchestrator.Git;
+
+// The lib/git writes the tool runs itself (ORCHESTRATOR_DOTNET_GIT_WRITES)
+public enum GitWrite
+{
+    RESET_ORIGIN_REMOTE,
+    FETCH_PRUNE,
+    CHECKOUT_BRANCH,
+    REBASE_ONTO,
+    CHECKOUT_TRACKING_BRANCH,
+}
