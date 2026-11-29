@@ -16,6 +16,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Register the build-python MCP server (Credfeto.Build.Python.Server) in the agent image (#1812)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE for the lib/state markers, removals and records
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE for the daily digest marker, first day due and prune
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE for the per-item state directories and pivot links
 ### Fixed
 ### Changed
 ### Deprecated
