@@ -4,10 +4,11 @@ using System.Runtime.Versioning;
 
 namespace Credfeto.Orchestrator.State;
 
-// lstat(2) through statx(2), whose buffer has the same layout on every architecture, and the system calls touch, rm and
-// >> make that .NET has no API for: setting a file's times to now without following a link, removing a name, and
-// appending through O_APPEND, each returning 0 or the errno it failed with. One class, so the generated LibraryImport
-// source holds one type.
+// lstat(2) through statx(2), whose buffer has the same layout on every architecture, and the system calls touch, rm,
+// >>, mkdir, chmod, rmdir and ln -s make that .NET has no API for: setting a file's times to now without following a
+// link, removing a name, appending through O_APPEND, making a directory with the umask's mode, setting permission
+// bits, removing an empty directory and making a symbolic link, each returning 0 or the errno it failed with, and the
+// effective user and access checks. One class, so the generated LibraryImport source holds one type.
 [SupportedOSPlatform("linux")]
 public static partial class UnixFiles
 {
@@ -34,6 +35,12 @@ public static partial class UnixFiles
     private const int NEW_FILE_MODE = 0x1B6;
 
     private const int INTERRUPTED = 4;
+
+    // 0777, as mkdir makes a directory: the umask takes away from it
+    private const uint NEW_DIRECTORY_MODE = 0x1FF;
+
+    // AT_EACCESS: faccessat checks as the effective user, as the system calls the tool goes on to make do
+    private const int EFFECTIVE_ACCESS = 0x200;
 
     // null when nothing is at the path (a dangling link is something); refused when the path cannot be looked at (a
     // directory on the way that cannot be searched, or a part of it that is not a directory)
@@ -130,6 +137,41 @@ public static partial class UnixFiles
         }
     }
 
+    // mkdir(path, 0777)
+    public static int MakeDirectory(string path)
+    {
+        return Result(CreateDirectory(path: path, mode: NEW_DIRECTORY_MODE));
+    }
+
+    // chmod(path, mode), which follows a link at the path
+    public static int SetMode(string path, uint mode)
+    {
+        return Result(ChangeMode(path: path, mode: mode));
+    }
+
+    // rmdir(path)
+    public static int RemoveDirectory(string path)
+    {
+        return Result(DeleteDirectory(path));
+    }
+
+    // symlink(target, path)
+    public static int MakeSymbolicLink(string target, string path)
+    {
+        return Result(CreateSymbolicLink(target: target, path: path));
+    }
+
+    public static uint EffectiveUser()
+    {
+        return EffectiveUserId();
+    }
+
+    // faccessat(AT_FDCWD, path, access, AT_EACCESS) == 0: access is R_OK (4), W_OK (2) and X_OK (1) added together
+    public static bool IsAccessible(string path, int access)
+    {
+        return AccessAt(directory: CURRENT_DIRECTORY, path: path, access: access, flags: EFFECTIVE_ACCESS) == 0;
+    }
+
     public static string Describe(int error)
     {
         return Marshal.GetPInvokeErrorMessage(error);
@@ -159,6 +201,31 @@ public static partial class UnixFiles
     [LibraryImport("libc", EntryPoint = "write", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial nint Write(int descriptor, ReadOnlySpan<byte> buffer, nint length);
+
+    [LibraryImport("libc", EntryPoint = "mkdir", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int CreateDirectory(string path, uint mode);
+
+    [LibraryImport("libc", EntryPoint = "chmod", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int ChangeMode(string path, uint mode);
+
+    [LibraryImport("libc", EntryPoint = "rmdir", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int DeleteDirectory(string path);
+
+    [LibraryImport("libc", EntryPoint = "symlink", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int CreateSymbolicLink(string target, string path);
+
+    // SetLastError only so the generator writes a stub here rather than a bare DllImport (CA1060); geteuid never fails
+    [LibraryImport("libc", EntryPoint = "geteuid", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial uint EffectiveUserId();
+
+    [LibraryImport("libc", EntryPoint = "faccessat", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int AccessAt(int directory, string path, int access, int flags);
 
     [LibraryImport("libc", EntryPoint = "close", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

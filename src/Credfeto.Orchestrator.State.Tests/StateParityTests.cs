@@ -138,6 +138,7 @@ public sealed class StateParityTests : TestBase
             "issue_plan_block_marked" => Marker(session: session, type: ISSUE, id: args[0], kind: "plan-block"),
             "issue_blocked_replan_marked" => Marker(session: session, type: ISSUE, id: args[0], kind: "blocked-replan"),
             "background_stall_marked" => Marker(session: session, type: args[0], id: args[1], kind: "background-stall"),
+            "runaway_blocked_marked" => Marker(session: session, type: args[0], id: args[1], kind: "runaway-blocked"),
             "load_last_diagnostic" => Item(query: "last-diagnostic", session: session, type: args[0], id: args[1]),
             "load_precheck_result" =>
             [

@@ -99,8 +99,8 @@ _state_parity_call() {
                 summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/${args[0]}"
                 printf '.%s' "$?"
                 ;;
-            issue_plan_block_marked | issue_blocked_replan_marked | background_stall_marked | load_last_diagnostic | \
-                load_precheck_result | pull_duration_baseline | is_owner_rate_limited)
+            issue_plan_block_marked | issue_blocked_replan_marked | background_stall_marked | runaway_blocked_marked | \
+                load_last_diagnostic | load_precheck_result | pull_duration_baseline | is_owner_rate_limited)
                 "${function}" "${args[@]}"
                 printf '.%s' "$?"
                 ;;
@@ -237,7 +237,7 @@ _state_parity_locales() {
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${STATE_FIXTURE}")" -gt 0 ]
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "refuses")] | length' "${STATE_FIXTURE}")" -gt 0 ]
     done
-    for function in issue_plan_block_marked issue_blocked_replan_marked background_stall_marked; do
+    for function in issue_plan_block_marked issue_blocked_replan_marked background_stall_marked runaway_blocked_marked; do
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${STATE_FIXTURE}")" -gt 0 ]
     done
     [ "$(jq '[.cases[] | select(.stdout == null or .status == null or .remaining == null)] | length' "${STATE_FIXTURE}")" -eq 0 ]

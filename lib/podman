@@ -1053,7 +1053,7 @@ add_codegraph_index_podman_args() {
         return 0
     fi
     index_dir=$(codegraph_index_dir_path "${item_type}" "${item_id}")
-    if ! ensure_item_state_dir "${index_dir}" 2>/dev/null; then
+    if ! ensure_item_state_dir "${index_dir}" quiet; then
         warn "Failed to create CodeGraph index directory: ${index_dir} - this session's index will not be kept"
         return 0
     fi

@@ -47,6 +47,14 @@ internal static class StateWritesTree
         {
             File.SetUnixFileMode(path: path, mode: StateWritesParityFixture.ParseMode(mode));
         }
+
+        // A directory's times last, as making anything in it sets them
+        foreach (StateWritesParityFile file in parity.Files.Where(file => file.Directory && file.Old))
+        {
+            string path = state + "/" + Decoded(file.Path);
+            Directory.SetLastAccessTimeUtc(path: path, lastAccessTimeUtc: OldTime);
+            Directory.SetLastWriteTimeUtc(path: path, lastWriteTimeUtc: OldTime);
+        }
     }
 
     private static async Task CreateAsync(
@@ -115,7 +123,8 @@ internal static class StateWritesTree
 
         if (status.IsDirectory)
         {
-            return $"d {name} {mode} ";
+            return $"d {name} {mode} "
+                + (Directory.GetLastWriteTimeUtc(path) == OldTime ? StateWritesParityFixture.OldSuffix : string.Empty);
         }
 
         byte[] content = await ReadAsync(path: path, cancellationToken: cancellationToken);

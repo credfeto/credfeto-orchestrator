@@ -1,0 +1,3749 @@
+{
+  "cases": [
+    {
+      "name": "ensure: a new transcript directory",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0755"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a new directory under umask 077",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0755"
+        }
+      ],
+      "tool": "answers",
+      "umask": "077",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a new directory under umask 002",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/PullRequest_4"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0775"
+        }
+      ],
+      "tool": "answers",
+      "umask": "002",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_4",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: an existing directory and root opened up",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0755"
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_1",
+          "dir": true,
+          "mode": "0750"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: an existing directory with transcripts",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_1/a.jsonl",
+          "content": "{}\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_1",
+          "dir": true,
+          "mode": "0500",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700",
+          "old": true
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1/a.jsonl",
+          "type": "f",
+          "mode": "0644",
+          "content": "{}\\n",
+          "old": true
+        }
+      ]
+    },
+    {
+      "name": "ensure: an existing read-only empty directory",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_1",
+          "dir": true,
+          "mode": "0400"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a read-only root with the directory there",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts/Issue_1",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: quiet",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1",
+        "quiet"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0755"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a CodeGraph index directory",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/codegraph/PullRequest_12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/codegraph",
+          "dir": true,
+          "mode": "0755"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/PullRequest_12",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: an odd directory name",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_ a\\tb"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_ a\\tb",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: an existing old directory keeps its times",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/codegraph/Issue_3"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/codegraph",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/codegraph/Issue_3",
+          "dir": true,
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/Issue_3",
+          "type": "d",
+          "mode": "0700",
+          "old": true
+        }
+      ]
+    },
+    {
+      "name": "ensure: no root yet",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: no session directory yet",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "no_session_dir": true,
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: no root yet, quiet",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1",
+        "quiet"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a link to a directory",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts/Issue_2",
+          "dir": true,
+          "mode": "0755"
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_1",
+          "link": "Issue_2"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "l",
+          "target": "Issue_2"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_2",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a dangling link",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_1",
+          "link": "missing"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "l",
+          "target": "missing"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a dangling link, quiet",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1",
+        "quiet"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_1",
+          "link": "missing"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "l",
+          "target": "missing"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a file in the way",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts/Issue_1",
+          "content": "x"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "f",
+          "mode": "0644",
+          "content": "x"
+        }
+      ]
+    },
+    {
+      "name": "ensure: the root a link",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/elsewhere",
+          "dir": true,
+          "mode": "0755"
+        },
+        {
+          "path": "owner/repo/transcripts",
+          "link": "elsewhere"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/elsewhere",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/elsewhere/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "l",
+          "target": "elsewhere"
+        }
+      ]
+    },
+    {
+      "name": "ensure: the root a file",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "content": "x"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "f",
+          "mode": "0644",
+          "content": "x"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a read-only root without the directory",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0555"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a read-only root without the directory, quiet",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1",
+        "quiet"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 1,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0555"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a trailing slash",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1/"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0755"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: ending in a dot",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/."
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0755"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: ending in two dots",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_1/.."
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0755"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_1",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "ensure: a name that is not UTF-8",
+      "function": "ensure_item_state_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_\\xff"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0755"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_\\xff",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: nothing yet but the root",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0755"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: nothing yet under umask 077",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "umask": "077",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0600",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: the Issue's transcripts are there",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5/s.jsonl",
+          "content": "{}\\n",
+          "old": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "content": "",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/s.jsonl",
+          "type": "f",
+          "mode": "0644",
+          "content": "{}\\n",
+          "old": true
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a live PR link",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "content": "",
+          "old": true
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12",
+          "link": "Issue_5"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a dangling PR link made live",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12",
+          "link": "Issue_5"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a PR link to another Issue",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_6",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12",
+          "link": "Issue_6"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_6",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_6"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: an empty PR directory replaced",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: an empty read-only PR directory replaced",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0755"
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12",
+          "dir": true,
+          "mode": "0500"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a PR directory with transcripts kept",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12/s.jsonl",
+          "content": "{}\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has transcripts of its own at @STATE@/owner/repo/transcripts/PullRequest_12, so they are kept and not linked to Issue #5\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12/s.jsonl",
+          "type": "f",
+          "mode": "0644",
+          "content": "{}\\n"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a PR directory with a dot-file kept",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12/.x",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has transcripts of its own at @STATE@/owner/repo/transcripts/PullRequest_12, so they are kept and not linked to Issue #5\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12/.x",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a PR directory with a subdirectory kept",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12/sub",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has transcripts of its own at @STATE@/owner/repo/transcripts/PullRequest_12, so they are kept and not linked to Issue #5\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12/sub",
+          "type": "d",
+          "mode": "0755"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a PR directory with a dangling link kept",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12/x",
+          "link": "missing"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has transcripts of its own at @STATE@/owner/repo/transcripts/PullRequest_12, so they are kept and not linked to Issue #5\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12/x",
+          "type": "l",
+          "target": "missing"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a file at the PR path",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12",
+          "content": "x"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "f",
+          "mode": "0644",
+          "content": "x"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a read-only root opened up",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts/Issue_5",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a read-only activity file of the user's",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "content": "",
+          "mode": "0444",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0444",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: the Issue directory locked down",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5",
+          "dir": true,
+          "mode": "0500"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: another activity file name",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "globals": {
+        "TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME": "pivot"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: no root yet",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: the Issue directory a link",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts/real",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5",
+          "link": "real"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "l",
+          "target": "real"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        },
+        {
+          "path": "./owner/repo/transcripts/real",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/real/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "transcripts: the Issue directory a dangling link",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5",
+          "link": "missing"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "l",
+          "target": "missing"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a file at the Issue path",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5",
+          "content": "x"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "f",
+          "mode": "0644",
+          "content": "x"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a read-only root without the Issue directory",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0555"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: the activity file a link",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "link": "notes"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "l",
+          "target": "notes"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/notes",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: the activity file a directory",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "dir": true,
+          "old": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: the root a link",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/elsewhere",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts",
+          "link": "elsewhere"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/elsewhere",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/elsewhere/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/elsewhere/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/elsewhere/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "l",
+          "target": "elsewhere"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: an activity name with a slash",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5/sub",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME": "sub/pivot"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/sub",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/sub/pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: an activity name missing its directory",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME": "sub/pivot"
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: an empty activity name",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5",
+          "dir": true,
+          "old": true
+        }
+      ],
+      "tool": "refuses",
+      "globals": {
+        "TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME": ""
+      },
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: an Issue id that is not UTF-8",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "\\xff",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_\\xff",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_\\xff/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_\\xff"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: a PR number that is not UTF-8",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5",
+        "1\\xff"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_1\\xff",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "transcripts: an Issue id with a slash",
+      "function": "link_pivot_pr_transcripts",
+      "args": [
+        "5/x",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/x",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/x/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "x"
+        }
+      ]
+    },
+    {
+      "name": "codegraph: nothing yet but the root",
+      "function": "link_pivot_pr_codegraph_index",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/codegraph",
+          "dir": true,
+          "mode": "0755"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "codegraph: the Issue's index touched",
+      "function": "link_pivot_pr_codegraph_index",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/codegraph",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/codegraph/Issue_5/codegraph.db",
+          "content": "x",
+          "old": true
+        },
+        {
+          "path": "owner/repo/codegraph/Issue_5",
+          "dir": true,
+          "mode": "0700",
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/Issue_5/codegraph.db",
+          "type": "f",
+          "mode": "0644",
+          "content": "x",
+          "old": true
+        },
+        {
+          "path": "./owner/repo/codegraph/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "codegraph: a live PR link and the Issue's index touched",
+      "function": "link_pivot_pr_codegraph_index",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/codegraph",
+          "dir": true,
+          "mode": "0700"
+        },
+        {
+          "path": "owner/repo/codegraph/Issue_5",
+          "dir": true,
+          "old": true
+        },
+        {
+          "path": "owner/repo/codegraph/PullRequest_12",
+          "link": "Issue_5"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "codegraph: an empty PR index directory replaced",
+      "function": "link_pivot_pr_codegraph_index",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/codegraph",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/codegraph/Issue_5",
+          "dir": true,
+          "old": true
+        },
+        {
+          "path": "owner/repo/codegraph/PullRequest_12",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "codegraph: a PR index of its own kept",
+      "function": "link_pivot_pr_codegraph_index",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/codegraph",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/codegraph/Issue_5",
+          "dir": true,
+          "old": true
+        },
+        {
+          "path": "owner/repo/codegraph/PullRequest_12/codegraph.db",
+          "content": "x"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has CodeGraph index files of its own at @STATE@/owner/repo/codegraph/PullRequest_12, so they are kept and not linked to Issue #5\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/PullRequest_12",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph/PullRequest_12/codegraph.db",
+          "type": "f",
+          "mode": "0644",
+          "content": "x"
+        }
+      ]
+    },
+    {
+      "name": "codegraph: a dangling PR link made live",
+      "function": "link_pivot_pr_codegraph_index",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/codegraph",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/codegraph/PullRequest_12",
+          "link": "Issue_5"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "codegraph: no root yet",
+      "function": "link_pivot_pr_codegraph_index",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "codegraph: the Issue directory a link",
+      "function": "link_pivot_pr_codegraph_index",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/codegraph/real",
+          "dir": true,
+          "old": true
+        },
+        {
+          "path": "owner/repo/codegraph/Issue_5",
+          "link": "real"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/codegraph/Issue_5",
+          "type": "l",
+          "target": "real"
+        },
+        {
+          "path": "./owner/repo/codegraph/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        },
+        {
+          "path": "./owner/repo/codegraph/real",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "codegraph: a read-only root without the Issue directory",
+      "function": "link_pivot_pr_codegraph_index",
+      "args": [
+        "5",
+        "12"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/codegraph",
+          "dir": true,
+          "mode": "0555"
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/codegraph",
+          "type": "d",
+          "mode": "0555"
+        }
+      ]
+    },
+    {
+      "name": "item: a new link",
+      "function": "link_pivot_pr_item_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_5",
+        "@STATE@/owner/repo/transcripts/PullRequest_12",
+        "5",
+        "12",
+        "transcripts",
+        "transcript",
+        "0"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "item: a new link, directory touched",
+      "function": "link_pivot_pr_item_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_5",
+        "@STATE@/owner/repo/transcripts/PullRequest_12",
+        "5",
+        "12",
+        "transcripts",
+        "transcript",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/Issue_5",
+          "dir": true,
+          "old": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "item: other names in the same directory",
+      "function": "link_pivot_pr_item_dir",
+      "args": [
+        "@STATE@/owner/repo/x/a b",
+        "@STATE@/owner/repo/x/c",
+        "5",
+        "12",
+        "things",
+        "thing",
+        "0"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/x",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/x",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/x/a b",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/x/a b/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/x/c",
+          "type": "l",
+          "target": "a b"
+        }
+      ]
+    },
+    {
+      "name": "item: a kept directory named in the message",
+      "function": "link_pivot_pr_item_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_5",
+        "@STATE@/owner/repo/transcripts/PullRequest_12",
+        "55",
+        "120",
+        "files",
+        "transcript",
+        "0"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12/f",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "stdout": "\\n\\xe2\\x86\\x92 PR #120 already has files of its own at @STATE@/owner/repo/transcripts/PullRequest_12, so they are kept and not linked to Issue #55\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12/f",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "item: a mtime flag other than 1 writes the file",
+      "function": "link_pivot_pr_item_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_5",
+        "@STATE@/owner/repo/transcripts/PullRequest_12",
+        "5",
+        "12",
+        "transcripts",
+        "transcript",
+        "yes"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        },
+        {
+          "path": "./owner/repo/transcripts/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        }
+      ]
+    },
+    {
+      "name": "item: the PR path in another directory",
+      "function": "link_pivot_pr_item_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_5",
+        "@STATE@/owner/repo/other/PullRequest_12",
+        "5",
+        "12",
+        "transcripts",
+        "transcript",
+        "0"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/other",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/other",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/other/PullRequest_12",
+          "type": "l",
+          "target": "Issue_5"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "item: the PR path in a directory that is not there",
+      "function": "link_pivot_pr_item_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_5",
+        "@STATE@/owner/repo/other/PullRequest_12",
+        "5",
+        "12",
+        "transcripts",
+        "transcript",
+        "0"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "item: the PR path the Issue's own",
+      "function": "link_pivot_pr_item_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_5",
+        "@STATE@/owner/repo/transcripts/Issue_5",
+        "5",
+        "12",
+        "transcripts",
+        "transcript",
+        "0"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has transcripts of its own at @STATE@/owner/repo/transcripts/Issue_5, so they are kept and not linked to Issue #5\\n",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    },
+    {
+      "name": "item: the Issue directory with a trailing slash",
+      "function": "link_pivot_pr_item_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_5/",
+        "@STATE@/owner/repo/transcripts/PullRequest_12",
+        "5",
+        "12",
+        "transcripts",
+        "transcript",
+        "1"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        }
+      ]
+    },
+    {
+      "name": "item: the PR path with a trailing slash",
+      "function": "link_pivot_pr_item_dir",
+      "args": [
+        "@STATE@/owner/repo/transcripts/Issue_5",
+        "@STATE@/owner/repo/transcripts/PullRequest_12/",
+        "5",
+        "12",
+        "transcripts",
+        "transcript",
+        "0"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/transcripts",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/transcripts/PullRequest_12",
+          "dir": true
+        }
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 0,
+      "left": [
+        {
+          "path": "./owner",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo",
+          "type": "d",
+          "mode": "0755"
+        },
+        {
+          "path": "./owner/repo/transcripts",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5",
+          "type": "d",
+          "mode": "0700"
+        },
+        {
+          "path": "./owner/repo/transcripts/Issue_5/.orchestrator-last-pivot",
+          "type": "f",
+          "mode": "0644",
+          "content": ""
+        }
+      ]
+    }
+  ]
+}

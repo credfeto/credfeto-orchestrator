@@ -24,17 +24,18 @@ public sealed class StateWritesParityTests : TestBase
     // The umask test/oneshot-state-writes-parity.bats builds the files under
     private const int BUILD_UMASK = 0x12;
 
-    public static Task<TheoryData<int, string>> CasesAsync()
+    public static Task<TheoryData<string, int, string>> CasesAsync()
     {
         return StateWritesParityFixture.CaseNamesAsync();
     }
 
     [Theory]
     [MemberData(nameof(CasesAsync))]
-    public async Task TheWriteMatchesTheShellFunctionAsync(int index, string name)
+    public async Task TheWriteMatchesTheShellFunctionAsync(string fixture, int index, string name)
     {
         CancellationToken cancellationToken = this.CancellationToken();
         StateWritesParityCase parity = await StateWritesParityFixture.CaseAsync(
+            fixture: fixture,
             index: index,
             cancellationToken: cancellationToken
         );
@@ -69,7 +70,10 @@ public sealed class StateWritesParityTests : TestBase
                 return;
             }
 
-            Assert.Equal(expected: $"{name}: printed {parity.Stdout}", actual: $"{name}: printed {printed}");
+            Assert.Equal(
+                expected: $"{name}: printed {StateDirectoriesArguments.Printed(parity)}",
+                actual: $"{name}: printed {printed}"
+            );
             Assert.Equal(
                 expected: $"{name}: status {StateWritesParityFixture.Invariant(parity.Status)}",
                 actual: $"{name}: status {StateWritesParityFixture.Invariant(status)}"
@@ -142,7 +146,9 @@ public sealed class StateWritesParityTests : TestBase
     // The commands the lib/state function runs the tool with
     private static IReadOnlyList<IReadOnlyList<string>> Commands(string state, StateWritesParityCase parity)
     {
-        return StateEditsArguments.Commands(state: state, parity: parity) ?? [Arguments(state: state, parity: parity)];
+        return StateEditsArguments.Commands(state: state, parity: parity)
+            ?? StateDirectoriesArguments.Commands(state: state, parity: parity)
+            ?? [Arguments(state: state, parity: parity)];
     }
 
     // What _state_tool_wrote passes for each lib/state function of the second slice

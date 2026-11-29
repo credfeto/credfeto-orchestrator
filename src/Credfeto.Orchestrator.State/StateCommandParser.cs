@@ -42,11 +42,21 @@ public static class StateCommandParser
     public const string Head = "head";
     public const string Today = "today";
     public const string RetentionDays = "retention-days";
+    public const string ItemDirectory = "dir";
+    public const string IssueDirectory = "issue-dir";
+    public const string PullRequestDirectory = "pr-dir";
+    public const string Activity = "activity";
 
     private const string OPTION_PREFIX = "--";
 
     // The markers lib/state tests with [ -f ]: <type>_<id>.<kind>
-    private static readonly string[] MarkerKinds = ["plan-block", "blocked-replan", "background-stall"];
+    private static readonly string[] MarkerKinds =
+    [
+        "plan-block",
+        "blocked-replan",
+        "background-stall",
+        "runaway-blocked",
+    ];
 
     // The markers lib/state touches: <type>_<id>.<kind>
     private static readonly string[] MarkKinds =
@@ -112,6 +122,8 @@ public static class StateCommandParser
             StateQuery.PRUNE_SESSION_DENIALS,
             [StateDirectory, Owner, Today, RetentionDays]
         ),
+        ["ensure-item-dir"] = new(StateQuery.ENSURE_ITEM_DIR, [ItemDirectory]),
+        ["link-pivot-dir"] = new(StateQuery.LINK_PIVOT_DIR, [IssueDirectory, PullRequestDirectory, Activity]),
     };
 
     public static string QueryNames => string.Join(separator: ", ", values: Queries.Keys);
