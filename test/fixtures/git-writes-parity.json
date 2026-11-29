@@ -1,5 +1,5 @@
 {
-  "description": "Golden cases for the lib/git writes the tool runs itself (#252, ORCHESTRATOR_DOTNET_GIT_WRITES), checked by test/oneshot-git-writes-parity.bats (the shell) and Credfeto.Orchestrator.Git.Tests (the tool). The scenario's setup runs once in an empty directory of the scenario's name, after the prelude, in the environment below with the variables under unset removed; the prelude and environment pin the identity and dates, so the commit ids are the same on every machine. Each case runs on a fresh copy of that directory, at the same path each time, from it, in the same environment plus GIT_CEILING_DIRECTORIES set to that directory (so git's not-a-repository message does not depend on the mounts above it), with OWNER and REPO set from owner and repo and REPO_WORK_DIR set to <directory>/<repo>, and records what the function prints on stdout and stderr, what it returns (status) and what the state script prints for the checkout afterwards, each with the directory written as @ROOT@. The state script leaves out what differs between git versions (origin/HEAD, the core settings git init writes). git's messages also change between versions, so stdout and stderr are only held against the fixture where git --version prints git_version, the version they were recorded with, and the switched-on run holds the tool against bash on the same machine. tool: answers (the tool must do the same) or refuses (the tool must exit 3 and change nothing, so bash does it). test/oneshot-git-writes-parity.bats regenerates git_version, stdout, stderr, status and state when GIT_WRITES_PARITY_REGENERATE is set",
+  "description": "Golden cases for the lib/git writes the tool runs itself (#252, ORCHESTRATOR_DOTNET_GIT_WRITES), checked by test/oneshot-git-writes-parity.bats (the shell) and Credfeto.Orchestrator.Git.Tests (the tool). The scenario's setup runs once in an empty directory of the scenario's name, after the prelude, in the environment below with the variables under unset removed; the prelude and environment pin the identity and dates, so the commit ids are the same on every machine. Each case runs on a fresh copy of that directory, at the same path each time, from it, in the same environment plus GIT_CEILING_DIRECTORIES set to that directory (so git's not-a-repository message does not depend on the mounts above it), with OWNER and REPO set from owner and repo and REPO_WORK_DIR set to <directory>/<repo>, and records what the function prints on stdout and stderr, what it returns (status) and what the state script prints for the checkout and the origin's refs afterwards, each with the directory written as @ROOT@. The state script leaves out what differs between git versions (origin/HEAD, the core settings git init writes). git's messages also change between versions, so stdout and stderr are only held against the fixture where git --version prints git_version, the version they were recorded with, and the switched-on run holds the tool against bash on the same machine. tool: answers (the tool must do the same) or refuses (the tool must exit 3 and change nothing, so bash does it). test/oneshot-git-writes-parity.bats regenerates git_version, stdout, stderr, status and state when GIT_WRITES_PARITY_REGENERATE is set",
   "environment": {
     "GIT_CONFIG_NOSYSTEM": "1",
     "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -26,11 +26,11 @@
   "owner": "org",
   "repo": "repo",
   "prelude": "export GIT_AUTHOR_NAME=Parity GIT_AUTHOR_EMAIL=parity@example.com GIT_COMMITTER_NAME=Parity GIT_COMMITTER_EMAIL=parity@example.com\nexport GIT_AUTHOR_DATE='1767225600 +0000' GIT_COMMITTER_DATE='1767225600 +0000'\ncommit() { git -C \"$1\" commit -q --allow-empty -m \"$2\"; }\ncommit_all() { git -C \"$1\" commit -q -a -m \"$2\"; }\nbranch_on() {\n    local seed=\"$1\" remote=\"$2\" branch=\"$3\" count=\"$4\" i\n    git -C \"${seed}\" checkout -q -b \"${branch}\" main\n    for ((i = 1; i <= count; i++)); do commit \"${seed}\" \"${branch} ${i}\"; done\n    git -C \"${seed}\" push -q \"${remote}\" \"${branch}\"\n    git -C \"${seed}\" checkout -q main\n}\n",
-  "state": "r=\"$1\"\nprintf 'HEAD '\ngit -C \"${r}\" symbolic-ref -q HEAD 2> /dev/null || git -C \"${r}\" rev-parse -q --verify HEAD 2> /dev/null || printf 'none\\n'\nprintf -- '-- refs\\n'\ngit -C \"${r}\" for-each-ref --format='%(refname) %(objectname) %(upstream)' 2> /dev/null | grep -v '^refs/remotes/origin/HEAD '\nprintf -- '-- status\\n'\ngit -C \"${r}\" status --porcelain=v1 --untracked-files=all 2> /dev/null\nprintf -- '-- config\\n'\ngit -C \"${r}\" config --local --list 2> /dev/null | grep -Ev '^core\\.(repositoryformatversion|filemode|bare|logallrefupdates)='\nprintf -- '-- rebase\\n'\nif [ -d \"${r}/.git/rebase-merge\" ] || [ -d \"${r}/.git/rebase-apply\" ]; then printf 'in progress\\n'; fi\nprintf -- '-- stash\\n'\ngit -C \"${r}\" stash list 2> /dev/null\n",
+  "state": "r=\"$1\"\nprintf 'HEAD '\ngit -C \"${r}\" symbolic-ref -q HEAD 2> /dev/null || git -C \"${r}\" rev-parse -q --verify HEAD 2> /dev/null || printf 'none\\n'\nprintf -- '-- refs\\n'\ngit -C \"${r}\" for-each-ref --format='%(refname) %(objectname) %(upstream)' 2> /dev/null | grep -v '^refs/remotes/origin/HEAD '\nprintf -- '-- status\\n'\ngit -C \"${r}\" status --porcelain=v1 --untracked-files=all 2> /dev/null\nprintf -- '-- config\\n'\ngit -C \"${r}\" config --local --list 2> /dev/null | grep -Ev '^core\\.(repositoryformatversion|filemode|bare|logallrefupdates)='\nprintf -- '-- rebase\\n'\nif [ -d \"${r}/.git/rebase-merge\" ] || [ -d \"${r}/.git/rebase-apply\" ]; then printf 'in progress\\n'; fi\nprintf -- '-- stash\\n'\ngit -C \"${r}\" stash list 2> /dev/null\nprintf -- '-- origin\\n'\ngit -C origin.git for-each-ref --format='%(refname) %(objectname)' 2> /dev/null\n",
   "scenarios": [
     {
       "name": "writes",
-      "setup": "git init -q --bare -b main origin.git\ngit clone -q origin.git seed 2> /dev/null\nprintf 'one\\n' > seed/file.txt\nprintf 'other\\n' > seed/other.txt\ngit -C seed add file.txt other.txt\ncommit seed initial\ngit -C seed push -q origin main\ngit -C seed checkout -q -b feat/1-x\nprintf 'feature\\n' > seed/file.txt\ncommit_all seed \"feature change\"\ngit -C seed push -q origin feat/1-x\ngit -C seed checkout -q main\nbranch_on seed origin gone/2 1\nclone() {\n    git clone -q origin.git \"$1\"\n    git -C \"$1\" remote set-url origin ../origin.git\n}\nfor name in clean behind fetched diverged conflicting dirty dirtyfeature untracked detached onfeature ongone \\\n    rewrites accented broken bare; do\n    clone \"${name}\"\ndone\ngit -C onfeature checkout -q -b feat/1-x --track origin/feat/1-x\ngit -C dirtyfeature checkout -q -b feat/1-x --track origin/feat/1-x\nprintf 'dirty\\n' > dirtyfeature/file.txt\ngit -C ongone checkout -q -b gone/2 --track origin/gone/2\ngit -C detached checkout -q --detach HEAD\nprintf 'dirty\\n' > dirty/file.txt\nprintf 'new\\n' > untracked/new.txt\nprintf 'mine\\n' > diverged/other.txt\ncommit_all diverged \"local other change\"\nprintf 'mine\\n' > conflicting/file.txt\ncommit_all conflicting \"local file change\"\ngit -C rewrites config url.https://example.com/.insteadOf git@github.com:\ngit -C rewrites config --add url.https://example.com/.insteadOf gh:\ngit -C rewrites config url.ssh://Mirror/.pushInsteadOf https://github.com/\ngit -C rewrites config --add remote.origin.url ../other.git\ngit -C rewrites config remote.origin.pushurl ../push.git\ngit -C rewrites config --add remote.origin.pushurl ../push2.git\ngit -C rewrites config core.keepme yes\ngit -C accented config url.https://caf\u00e9.example/.insteadOf git@github.com:\ngit -C broken remote set-url origin ../missing.git\ngit -C bare config core.bare true\nmkdir plain\nprintf 'origin moves\\n' > seed/file.txt\ncommit_all seed \"origin moves\"\ngit -C seed push -q origin main\ngit -C seed checkout -q feat/1-x\ncommit seed \"feature moves\"\ngit -C seed push -q origin feat/1-x\ngit -C seed checkout -q -b feat/4-new main\ncommit seed \"new branch\"\ngit -C seed push -q origin feat/4-new\ngit -C seed checkout -q main\ngit -C seed push -q origin --delete gone/2\nfor name in fetched diverged conflicting dirty dirtyfeature untracked detached onfeature ongone; do\n    git -C \"${name}\" fetch -q --prune origin\ndone\n"
+      "setup": "git init -q --bare -b main origin.git\ngit clone -q origin.git seed 2> /dev/null\nprintf 'one\\n' > seed/file.txt\nprintf 'other\\n' > seed/other.txt\ngit -C seed add file.txt other.txt\ncommit seed initial\ngit -C seed push -q origin main\ngit -C seed checkout -q -b feat/1-x\nprintf 'feature\\n' > seed/file.txt\ncommit_all seed \"feature change\"\ngit -C seed push -q origin feat/1-x\ngit -C seed checkout -q main\nbranch_on seed origin gone/2 1\nclone() {\n    git clone -q origin.git \"$1\"\n    git -C \"$1\" remote set-url origin ../origin.git\n}\nfor name in clean behind fetched diverged conflicting dirty dirtyfeature untracked detached onfeature ongone \\\n    rewrites accented broken bare; do\n    clone \"${name}\"\ndone\ngit -C onfeature checkout -q -b feat/1-x --track origin/feat/1-x\ngit -C dirtyfeature checkout -q -b feat/1-x --track origin/feat/1-x\nprintf 'dirty\\n' > dirtyfeature/file.txt\ngit -C ongone checkout -q -b gone/2 --track origin/gone/2\ngit -C detached checkout -q --detach HEAD\nprintf 'dirty\\n' > dirty/file.txt\nprintf 'new\\n' > untracked/new.txt\nprintf 'mine\\n' > diverged/other.txt\ncommit_all diverged \"local other change\"\nprintf 'mine\\n' > conflicting/file.txt\ncommit_all conflicting \"local file change\"\ngit -C rewrites config url.https://example.com/.insteadOf git@github.com:\ngit -C rewrites config --add url.https://example.com/.insteadOf gh:\ngit -C rewrites config url.ssh://Mirror/.pushInsteadOf https://github.com/\ngit -C rewrites config --add remote.origin.url ../other.git\ngit -C rewrites config remote.origin.pushurl ../push.git\ngit -C rewrites config --add remote.origin.pushurl ../push2.git\ngit -C rewrites config core.keepme yes\ngit -C accented config url.https://caf\u00e9.example/.insteadOf git@github.com:\ngit -C broken remote set-url origin ../missing.git\ngit -C bare config core.bare true\nmkdir plain\nprintf 'origin moves\\n' > seed/file.txt\ncommit_all seed \"origin moves\"\ngit -C seed push -q origin main\ngit -C seed checkout -q feat/1-x\ncommit seed \"feature moves\"\ngit -C seed push -q origin feat/1-x\ngit -C seed checkout -q -b feat/4-new main\ncommit seed \"new branch\"\ngit -C seed push -q origin feat/4-new\ngit -C seed checkout -q main\ngit -C seed push -q origin --delete gone/2\nfor name in fetched diverged conflicting dirty dirtyfeature untracked detached onfeature ongone; do\n    git -C \"${name}\" fetch -q --prune origin\ndone\nfor name in rewritten noupstream identity stashes; do\n    clone \"${name}\"\ndone\ngit -C rewritten checkout -q -b feat/1-x --track origin/feat/1-x\ngit -C rewritten commit -q --amend --allow-empty -m \"feature rewritten\"\ngit -C noupstream checkout -q -b feat/5-local\ncommit noupstream \"local only\"\ngit -C identity config user.email someone@example.com\nprintf 'dirty\\n' > identity/file.txt\nfor i in 1 2 3; do\n    printf '%s\\n' \"${i}\" > \"stashes/stash-${i}.txt\"\n    git -C stashes stash push -q --include-untracked -m \"orchestrator-autostash main ${i}: old\"\ndone\n"
     }
   ],
   "cases": [
@@ -44,7 +44,7 @@
       "stdout": "",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nremote.origin.url=git@github.com:org/repo.git\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nremote.origin.url=git@github.com:org/repo.git\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "reset the origin remote, dropping every url rewrite, extra url and push url",
@@ -56,7 +56,7 @@
       "stdout": "",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\ncore.keepme=yes\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nremote.origin.url=git@github.com:org/repo.git\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\ncore.keepme=yes\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nremote.origin.url=git@github.com:org/repo.git\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "reset the origin remote of a checkout with a non-ASCII rewrite rule",
@@ -68,7 +68,7 @@
       "stdout": "",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nremote.origin.url=git@github.com:org/repo.git\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nremote.origin.url=git@github.com:org/repo.git\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "reset the origin remote of a directory that is not a repository",
@@ -80,7 +80,7 @@
       "stdout": "",
       "stderr": "fatal: not in a git directory\n",
       "status": 0,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "reset the origin remote of a directory that is not there",
@@ -92,7 +92,7 @@
       "stdout": "",
       "stderr": "fatal: cannot change to '@ROOT@/missing': No such file or directory\n",
       "status": 0,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "reset the origin remote of a bare repository",
@@ -104,7 +104,7 @@
       "stdout": "",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nremote.origin.url=git@github.com:org/repo.git\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nremote.origin.url=git@github.com:org/repo.git\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "fetch a clone that is behind origin",
@@ -116,7 +116,7 @@
       "stdout": "",
       "stderr": "From ../origin\n - [deleted]         (none)     -> origin/gone/2\n   e9537d5..328b081  main       -> origin/main\n   e72a008..88f341c  feat/1-x   -> origin/feat/1-x\n * [new branch]      feat/4-new -> origin/feat/4-new\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "fetch a clone that is up to date",
@@ -128,7 +128,7 @@
       "stdout": "",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "fetch from an origin that is not there",
@@ -140,7 +140,7 @@
       "stdout": "",
       "stderr": "fatal: '../missing.git' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n",
       "status": 128,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../missing.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../missing.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "fetch in a directory that is not a repository",
@@ -152,7 +152,7 @@
       "stdout": "",
       "stderr": "fatal: not a git repository (or any of the parent directories): .git\n",
       "status": 128,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "fetch a clone that is behind origin quietly",
@@ -166,7 +166,7 @@
       "stdout": "",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "fetch a clone that is up to date quietly",
@@ -180,7 +180,7 @@
       "stdout": "",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "fetch from an origin that is not there quietly",
@@ -194,7 +194,7 @@
       "stdout": "",
       "stderr": "",
       "status": 128,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../missing.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../missing.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "fetch in a directory that is not a repository quietly",
@@ -208,7 +208,7 @@
       "stdout": "",
       "stderr": "",
       "status": 128,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "fetch in a directory that is not there",
@@ -220,7 +220,7 @@
       "stdout": "",
       "stderr": "fatal: cannot change to '@ROOT@/missing': No such file or directory\n",
       "status": 128,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "fetch a clone on a branch origin deleted",
@@ -232,7 +232,7 @@
       "stdout": "",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/gone/2\n-- refs\nrefs/heads/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 refs/remotes/origin/gone/2\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.gone/2.remote=origin\nbranch.gone/2.merge=refs/heads/gone/2\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/gone/2\n-- refs\nrefs/heads/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 refs/remotes/origin/gone/2\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.gone/2.remote=origin\nbranch.gone/2.merge=refs/heads/gone/2\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch main from a feature branch",
@@ -246,7 +246,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Switched to branch 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch main when already on it",
@@ -260,7 +260,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Already on 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch main over local changes the switch would overwrite",
@@ -274,7 +274,7 @@
       "stdout": "",
       "stderr": "error: Your local changes to the following files would be overwritten by checkout:\n\tfile.txt\nPlease commit your changes or stash them before you switch branches.\nAborting\n",
       "status": 1,
-      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch a branch that is nowhere",
@@ -288,7 +288,7 @@
       "stdout": "",
       "stderr": "error: pathspec 'no/such-branch' did not match any file(s) known to git\n",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch in a directory that is not a repository",
@@ -302,7 +302,7 @@
       "stdout": "",
       "stderr": "fatal: not a git repository (or any of the parent directories): .git\n",
       "status": 128,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch main from a feature branch quietly",
@@ -317,7 +317,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch main when already on it quietly",
@@ -332,7 +332,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch main over local changes the switch would overwrite quietly",
@@ -347,7 +347,7 @@
       "stdout": "",
       "stderr": "",
       "status": 1,
-      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch a branch that is nowhere quietly",
@@ -362,7 +362,7 @@
       "stdout": "",
       "stderr": "",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch in a directory that is not a repository quietly",
@@ -377,7 +377,7 @@
       "stdout": "",
       "stderr": "",
       "status": 128,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch main from a detached HEAD",
@@ -391,7 +391,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Switched to branch 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch a branch only origin has",
@@ -405,7 +405,7 @@
       "stdout": "branch 'feat/4-new' set up to track 'origin/feat/4-new'.\n",
       "stderr": "Switched to a new branch 'feat/4-new'\n",
       "status": 0,
-      "state": "HEAD refs/heads/feat/4-new\n-- refs\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c refs/remotes/origin/feat/4-new\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/4-new.remote=origin\nbranch.feat/4-new.merge=refs/heads/feat/4-new\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/feat/4-new\n-- refs\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c refs/remotes/origin/feat/4-new\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/4-new.remote=origin\nbranch.feat/4-new.merge=refs/heads/feat/4-new\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch main with an untracked file",
@@ -419,7 +419,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Already on 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? new.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? new.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch main from a branch origin deleted",
@@ -433,7 +433,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Switched to branch 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 refs/remotes/origin/gone/2\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.gone/2.remote=origin\nbranch.gone/2.merge=refs/heads/gone/2\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 refs/remotes/origin/gone/2\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.gone/2.remote=origin\nbranch.gone/2.merge=refs/heads/gone/2\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch main in a directory that is not there",
@@ -447,7 +447,7 @@
       "stdout": "",
       "stderr": "fatal: cannot change to '@ROOT@/missing': No such file or directory\n",
       "status": 128,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch a branch name that looks like an option",
@@ -461,7 +461,7 @@
       "stdout": "",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch main from a feature branch",
@@ -475,7 +475,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Switched to branch 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch main when already on it",
@@ -489,7 +489,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Already on 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch main over local changes the switch would overwrite",
@@ -503,7 +503,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Switched to branch 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch a branch that is nowhere",
@@ -517,7 +517,7 @@
       "stdout": "",
       "stderr": "error: pathspec 'no/such-branch' did not match any file(s) known to git\n",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch in a directory that is not a repository",
@@ -531,7 +531,7 @@
       "stdout": "",
       "stderr": "fatal: not a git repository (or any of the parent directories): .git\n",
       "status": 128,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch main from a feature branch quietly",
@@ -546,7 +546,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch main when already on it quietly",
@@ -561,7 +561,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch main over local changes the switch would overwrite quietly",
@@ -576,7 +576,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch a branch that is nowhere quietly",
@@ -591,7 +591,7 @@
       "stdout": "",
       "stderr": "",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch in a directory that is not a repository quietly",
@@ -606,7 +606,7 @@
       "stdout": "",
       "stderr": "",
       "status": 128,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch main from a detached HEAD",
@@ -620,7 +620,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Switched to branch 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch a branch only origin has",
@@ -634,7 +634,7 @@
       "stdout": "branch 'feat/4-new' set up to track 'origin/feat/4-new'.\n",
       "stderr": "Switched to a new branch 'feat/4-new'\n",
       "status": 0,
-      "state": "HEAD refs/heads/feat/4-new\n-- refs\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c refs/remotes/origin/feat/4-new\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/4-new.remote=origin\nbranch.feat/4-new.merge=refs/heads/feat/4-new\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/feat/4-new\n-- refs\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c refs/remotes/origin/feat/4-new\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/4-new.remote=origin\nbranch.feat/4-new.merge=refs/heads/feat/4-new\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch main with an untracked file",
@@ -648,7 +648,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Already on 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? new.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? new.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch main from a branch origin deleted",
@@ -662,7 +662,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Switched to branch 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 refs/remotes/origin/gone/2\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.gone/2.remote=origin\nbranch.gone/2.merge=refs/heads/gone/2\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 refs/remotes/origin/gone/2\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.gone/2.remote=origin\nbranch.gone/2.merge=refs/heads/gone/2\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch main in a directory that is not there",
@@ -676,7 +676,7 @@
       "stdout": "",
       "stderr": "fatal: cannot change to '@ROOT@/missing': No such file or directory\n",
       "status": 128,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "force_checkout_branch a branch name that looks like an option",
@@ -690,7 +690,7 @@
       "stdout": "",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch an existing local branch",
@@ -704,7 +704,7 @@
       "stdout": "Your branch is behind 'origin/feat/1-x' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "Already on 'feat/1-x'\n",
       "status": 0,
-      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "checkout_branch with a dirty file that the switch keeps",
@@ -718,7 +718,7 @@
       "stdout": "",
       "stderr": "error: Your local changes to the following files would be overwritten by checkout:\n\tfile.txt\nPlease commit your changes or stash them before you switch branches.\nAborting\n",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone that is up to date",
@@ -730,7 +730,7 @@
       "stdout": "Current branch main is up to date.\n",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone that is behind origin/main",
@@ -742,7 +742,7 @@
       "stdout": "",
       "stderr": "Successfully rebased and updated refs/heads/main.\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone with a local commit that applies",
@@ -754,7 +754,7 @@
       "stdout": "",
       "stderr": "Rebasing (1/1)\rSuccessfully rebased and updated refs/heads/main.\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 722026df8537ed2703d939d9640f9e22ecdcd2c5 refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 722026df8537ed2703d939d9640f9e22ecdcd2c5 refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone with a local commit that conflicts",
@@ -766,7 +766,7 @@
       "stdout": "Auto-merging file.txt\nCONFLICT (content): Merge conflict in file.txt\n",
       "stderr": "Rebasing (1/1)\rerror: could not apply 597b9d1... local file change\nhint: Resolve all conflicts manually, mark them as resolved with\nhint: \"git add/rm <conflicted_files>\", then run \"git rebase --continue\".\nhint: You can instead skip this commit: run \"git rebase --skip\".\nhint: To abort and get back to the state before \"git rebase\", run \"git rebase --abort\".\nhint: Disable this message with \"git config set advice.mergeConflict false\"\nCould not apply 597b9d1... # local file change\n",
       "status": 1,
-      "state": "HEAD 328b08112407aaab7725925f9e76e2292770fdbc\n-- refs\nrefs/heads/main 597b9d1d8a869f296c1a05915bf61eb06d812a60 refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\nUU file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\nin progress\n-- stash\n"
+      "state": "HEAD 328b08112407aaab7725925f9e76e2292770fdbc\n-- refs\nrefs/heads/main 597b9d1d8a869f296c1a05915bf61eb06d812a60 refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\nUU file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\nin progress\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone with unstaged changes",
@@ -778,7 +778,7 @@
       "stdout": "",
       "stderr": "error: cannot rebase: You have unstaged changes.\nerror: Please commit or stash them.\n",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone with an untracked file",
@@ -790,7 +790,7 @@
       "stdout": "",
       "stderr": "Successfully rebased and updated refs/heads/main.\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? new.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? new.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a feature branch onto origin/main",
@@ -802,7 +802,7 @@
       "stdout": "Auto-merging file.txt\nCONFLICT (content): Merge conflict in file.txt\n",
       "stderr": "Rebasing (1/1)\rerror: could not apply e72a008... feature change\nhint: Resolve all conflicts manually, mark them as resolved with\nhint: \"git add/rm <conflicted_files>\", then run \"git rebase --continue\".\nhint: You can instead skip this commit: run \"git rebase --skip\".\nhint: To abort and get back to the state before \"git rebase\", run \"git rebase --abort\".\nhint: Disable this message with \"git config set advice.mergeConflict false\"\nCould not apply e72a008... # feature change\n",
       "status": 1,
-      "state": "HEAD 328b08112407aaab7725925f9e76e2292770fdbc\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\nUU file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\nin progress\n-- stash\n"
+      "state": "HEAD 328b08112407aaab7725925f9e76e2292770fdbc\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\nUU file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\nin progress\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase in a directory that is not a repository",
@@ -814,7 +814,7 @@
       "stdout": "",
       "stderr": "fatal: not a git repository (or any of the parent directories): .git\n",
       "status": 128,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone that is up to date aborting on failure",
@@ -828,7 +828,7 @@
       "stdout": "Current branch main is up to date.\n",
       "stderr": "",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone that is behind origin/main aborting on failure",
@@ -842,7 +842,7 @@
       "stdout": "",
       "stderr": "Successfully rebased and updated refs/heads/main.\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone with a local commit that applies aborting on failure",
@@ -856,7 +856,7 @@
       "stdout": "",
       "stderr": "Rebasing (1/1)\rSuccessfully rebased and updated refs/heads/main.\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 722026df8537ed2703d939d9640f9e22ecdcd2c5 refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 722026df8537ed2703d939d9640f9e22ecdcd2c5 refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone with a local commit that conflicts aborting on failure",
@@ -870,7 +870,7 @@
       "stdout": "Auto-merging file.txt\nCONFLICT (content): Merge conflict in file.txt\n",
       "stderr": "Rebasing (1/1)\rerror: could not apply 597b9d1... local file change\nhint: Resolve all conflicts manually, mark them as resolved with\nhint: \"git add/rm <conflicted_files>\", then run \"git rebase --continue\".\nhint: You can instead skip this commit: run \"git rebase --skip\".\nhint: To abort and get back to the state before \"git rebase\", run \"git rebase --abort\".\nhint: Disable this message with \"git config set advice.mergeConflict false\"\nCould not apply 597b9d1... # local file change\n",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 597b9d1d8a869f296c1a05915bf61eb06d812a60 refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 597b9d1d8a869f296c1a05915bf61eb06d812a60 refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone with unstaged changes aborting on failure",
@@ -884,7 +884,7 @@
       "stdout": "",
       "stderr": "error: cannot rebase: You have unstaged changes.\nerror: Please commit or stash them.\n",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a clone with an untracked file aborting on failure",
@@ -898,7 +898,7 @@
       "stdout": "",
       "stderr": "Successfully rebased and updated refs/heads/main.\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? new.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? new.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a feature branch onto origin/main aborting on failure",
@@ -912,7 +912,7 @@
       "stdout": "Auto-merging file.txt\nCONFLICT (content): Merge conflict in file.txt\n",
       "stderr": "Rebasing (1/1)\rerror: could not apply e72a008... feature change\nhint: Resolve all conflicts manually, mark them as resolved with\nhint: \"git add/rm <conflicted_files>\", then run \"git rebase --continue\".\nhint: You can instead skip this commit: run \"git rebase --skip\".\nhint: To abort and get back to the state before \"git rebase\", run \"git rebase --abort\".\nhint: Disable this message with \"git config set advice.mergeConflict false\"\nCould not apply e72a008... # feature change\n",
       "status": 1,
-      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase in a directory that is not a repository aborting on failure",
@@ -926,7 +926,7 @@
       "stdout": "",
       "stderr": "fatal: not a git repository (or any of the parent directories): .git\n",
       "status": 1,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase a detached HEAD",
@@ -938,7 +938,7 @@
       "stdout": "",
       "stderr": "Successfully rebased and updated detached HEAD.\n",
       "status": 0,
-      "state": "HEAD 328b08112407aaab7725925f9e76e2292770fdbc\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD 328b08112407aaab7725925f9e76e2292770fdbc\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "rebase in a directory that is not there aborting on failure",
@@ -952,7 +952,7 @@
       "stdout": "",
       "stderr": "fatal: cannot change to '@ROOT@/missing': No such file or directory\n",
       "status": 1,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "track a branch the checkout does not have yet",
@@ -966,7 +966,7 @@
       "stdout": "branch 'feat/1-x' set up to track 'origin/feat/1-x'.\n",
       "stderr": "Switched to a new branch 'feat/1-x'\n",
       "status": 0,
-      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "track a branch the checkout has, resetting it to origin",
@@ -980,7 +980,7 @@
       "stdout": "branch 'feat/1-x' set up to track 'origin/feat/1-x'.\nYour branch is up to date with 'origin/feat/1-x'.\n",
       "stderr": "Reset branch 'feat/1-x'\n",
       "status": 0,
-      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "track a new origin branch",
@@ -994,7 +994,7 @@
       "stdout": "branch 'feat/4-new' set up to track 'origin/feat/4-new'.\n",
       "stderr": "Switched to a new branch 'feat/4-new'\n",
       "status": 0,
-      "state": "HEAD refs/heads/feat/4-new\n-- refs\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c refs/remotes/origin/feat/4-new\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/4-new.remote=origin\nbranch.feat/4-new.merge=refs/heads/feat/4-new\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/feat/4-new\n-- refs\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c refs/remotes/origin/feat/4-new\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/4-new.remote=origin\nbranch.feat/4-new.merge=refs/heads/feat/4-new\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "track a branch origin does not have, falling back to main",
@@ -1008,7 +1008,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "fatal: 'origin/no/such-branch' is not a commit and a branch 'no/such-branch' cannot be created from it\n",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "track a branch origin deleted, falling back to main",
@@ -1022,7 +1022,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "fatal: 'origin/gone/2' is not a commit and a branch 'gone/2' cannot be created from it\n",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 refs/remotes/origin/gone/2\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.gone/2.remote=origin\nbranch.gone/2.merge=refs/heads/gone/2\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 refs/remotes/origin/gone/2\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.gone/2.remote=origin\nbranch.gone/2.merge=refs/heads/gone/2\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "track a branch over local changes the switch would overwrite, forcing main",
@@ -1036,7 +1036,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "error: Your local changes to the following files would be overwritten by checkout:\n\tfile.txt\nPlease commit your changes or stash them before you switch branches.\nAborting\n",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "track a branch with a dirty file that the switch keeps",
@@ -1050,7 +1050,7 @@
       "stdout": "Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.\n  (use \"git pull\" to update your local branch)\n",
       "stderr": "error: Your local changes to the following files would be overwritten by checkout:\n\tfile.txt\nPlease commit your changes or stash them before you switch branches.\nAborting\n",
       "status": 1,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "track main from a detached HEAD",
@@ -1064,7 +1064,7 @@
       "stdout": "branch 'main' set up to track 'origin/main'.\nYour branch is up to date with 'origin/main'.\n",
       "stderr": "Previous HEAD position was e9537d5 initial\nSwitched to and reset branch 'main'\n",
       "status": 0,
-      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n"
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "track a branch in a directory that is not a repository",
@@ -1078,7 +1078,7 @@
       "stdout": "",
       "stderr": "fatal: not a git repository (or any of the parent directories): .git\n",
       "status": 1,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     },
     {
       "name": "track a branch in a directory that is not there",
@@ -1092,7 +1092,323 @@
       "stdout": "",
       "stderr": "fatal: cannot change to '@ROOT@/missing': No such file or directory\n",
       "status": 1,
-      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n"
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "push with a lease from a clone that is up to date",
+      "scenario": "writes",
+      "function": "push_with_lease",
+      "repo": "stashes",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "Everything up-to-date\n",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \nrefs/stash a65f70e3412598ac079307bef0205dcd89ec9b85 \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\nstash@{0}: On main: orchestrator-autostash main 3: old\nstash@{1}: On main: orchestrator-autostash main 2: old\nstash@{2}: On main: orchestrator-autostash main 1: old\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "push a rewritten branch whose lease still holds",
+      "scenario": "writes",
+      "function": "push_with_lease",
+      "repo": "rewritten",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "To ../origin.git\n + 88f341c...f351810 feat/1-x -> feat/1-x (forced update)\n",
+      "status": 0,
+      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x f3518101e6c187149df51d5628554597b59b9bbe refs/remotes/origin/feat/1-x\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x f3518101e6c187149df51d5628554597b59b9bbe \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x f3518101e6c187149df51d5628554597b59b9bbe\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "push main with a local commit over the moved origin",
+      "scenario": "writes",
+      "function": "push_with_lease",
+      "repo": "diverged",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "To ../origin.git\n + 328b081...d5e7a91 main -> main (forced update)\n",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main d5e7a917e8000c39c943754a90ed24d0e04adbba refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main d5e7a917e8000c39c943754a90ed24d0e04adbba \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main d5e7a917e8000c39c943754a90ed24d0e04adbba\n"
+    },
+    {
+      "name": "push with a stale lease, which git rejects",
+      "scenario": "writes",
+      "function": "push_with_lease",
+      "repo": "behind",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "To ../origin.git\n ! [rejected]        main -> main (stale info)\nerror: failed to push some refs to '../origin.git'\n",
+      "status": 1,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "push a branch with no upstream",
+      "scenario": "writes",
+      "function": "push_with_lease",
+      "repo": "noupstream",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "fatal: The current branch feat/5-local has no upstream branch.\nTo push the current branch and set the remote as upstream, use\n\n    git push --set-upstream origin feat/5-local\n\nTo have this happen automatically for branches without a tracking\nupstream, see 'push.autoSetupRemote' in 'git help config'.\n\n",
+      "status": 128,
+      "state": "HEAD refs/heads/feat/5-local\n-- refs\nrefs/heads/feat/5-local 4b7107f69474337ad48df6b89306be433708fba6 \nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "push from a detached HEAD",
+      "scenario": "writes",
+      "function": "push_with_lease",
+      "repo": "detached",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "fatal: You are not currently on a branch.\nTo push the history leading to the current (detached HEAD)\nstate now, use\n\n    git push origin HEAD:<name-of-remote-branch>\n\n",
+      "status": 128,
+      "state": "HEAD e9537d5a6e594b301517b2fbd7b679f57eca8acb\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "push a branch whose upstream origin deleted",
+      "scenario": "writes",
+      "function": "push_with_lease",
+      "repo": "ongone",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "To ../origin.git\n * [new branch]      gone/2 -> gone/2\n",
+      "status": 0,
+      "state": "HEAD refs/heads/gone/2\n-- refs\nrefs/heads/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 refs/remotes/origin/gone/2\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.gone/2.remote=origin\nbranch.gone/2.merge=refs/heads/gone/2\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "push through push URLs that cannot be reached",
+      "scenario": "writes",
+      "function": "push_with_lease",
+      "repo": "rewrites",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "fatal: '../push.git' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\ncore.keepme=yes\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nremote.origin.url=../other.git\nremote.origin.pushurl=../push.git\nremote.origin.pushurl=../push2.git\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nurl.https://example.com/.insteadof=git@github.com:\nurl.https://example.com/.insteadof=gh:\nurl.ssh://Mirror/.pushinsteadof=https://github.com/\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "push to an origin that is missing",
+      "scenario": "writes",
+      "function": "push_with_lease",
+      "repo": "broken",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "fatal: '../missing.git' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../missing.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "push from a directory that is not a repository",
+      "scenario": "writes",
+      "function": "push_with_lease",
+      "repo": "plain",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "fatal: not a git repository (or any of the parent directories): .git\n",
+      "status": 128,
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "stash a tracked change",
+      "scenario": "writes",
+      "function": "stash_push_checkout",
+      "repo": "dirty",
+      "args": [
+        "orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \nrefs/stash 01823a74ce6556f73c9a157f01b784e9262d1965 \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\nstash@{0}: On main: orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "stash an untracked file",
+      "scenario": "writes",
+      "function": "stash_push_checkout",
+      "repo": "untracked",
+      "args": [
+        "orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \nrefs/stash 832cb5d323bd8ec9855603500656f63896aa92c9 \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\nstash@{0}: On main: orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "stash a clean checkout",
+      "scenario": "writes",
+      "function": "stash_push_checkout",
+      "repo": "clean",
+      "args": [
+        "orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "stash with user.email configured, so no identity is added",
+      "scenario": "writes",
+      "function": "stash_push_checkout",
+      "repo": "identity",
+      "args": [
+        "orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \nrefs/stash c706f6014d365720d950f2499cfee526e983b5ce \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nuser.email=someone@example.com\n-- rebase\n-- stash\nstash@{0}: On main: orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "stash under a message that needs quoting",
+      "scenario": "writes",
+      "function": "stash_push_checkout",
+      "repo": "dirtyfeature",
+      "args": [
+        "orchestrator-autostash feat/1-x 2026-01-01T00:00:00Z: it's \"quoted\" $HOME"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \nrefs/stash a65cdcb5c0c77a56f95d240e491dafec75edde1c \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\nstash@{0}: On feat/1-x: orchestrator-autostash feat/1-x 2026-01-01T00:00:00Z: it's \"quoted\" $HOME\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "stash in a bare repository",
+      "scenario": "writes",
+      "function": "stash_push_checkout",
+      "repo": "bare",
+      "args": [
+        "orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "fatal: this operation must be run in a work tree\n",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "stash in a directory that is not a repository",
+      "scenario": "writes",
+      "function": "stash_push_checkout",
+      "repo": "plain",
+      "args": [
+        "orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "fatal: not a git repository (or any of the parent directories): .git\n",
+      "status": 128,
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "drop the middle stash",
+      "scenario": "writes",
+      "function": "drop_stash",
+      "repo": "stashes",
+      "args": [
+        "stash@{1}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \nrefs/stash a65f70e3412598ac079307bef0205dcd89ec9b85 \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\nstash@{0}: On main: orchestrator-autostash main 3: old\nstash@{1}: On main: orchestrator-autostash main 1: old\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "drop the newest stash",
+      "scenario": "writes",
+      "function": "drop_stash",
+      "repo": "stashes",
+      "args": [
+        "stash@{0}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \nrefs/stash 4d7a8a14ffe017cab8249784e4eaff61f4cbe225 \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\nstash@{0}: On main: orchestrator-autostash main 2: old\nstash@{1}: On main: orchestrator-autostash main 1: old\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "drop a stash that does not exist",
+      "scenario": "writes",
+      "function": "drop_stash",
+      "repo": "stashes",
+      "args": [
+        "stash@{7}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \nrefs/stash a65f70e3412598ac079307bef0205dcd89ec9b85 \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\nstash@{0}: On main: orchestrator-autostash main 3: old\nstash@{1}: On main: orchestrator-autostash main 2: old\nstash@{2}: On main: orchestrator-autostash main 1: old\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "drop an empty stash ref",
+      "scenario": "writes",
+      "function": "drop_stash",
+      "repo": "stashes",
+      "args": [
+        ""
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \nrefs/stash a65f70e3412598ac079307bef0205dcd89ec9b85 \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\nstash@{0}: On main: orchestrator-autostash main 3: old\nstash@{1}: On main: orchestrator-autostash main 2: old\nstash@{2}: On main: orchestrator-autostash main 1: old\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "drop a ref that is not a stash",
+      "scenario": "writes",
+      "function": "drop_stash",
+      "repo": "stashes",
+      "args": [
+        "main"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \nrefs/stash a65f70e3412598ac079307bef0205dcd89ec9b85 \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\nstash@{0}: On main: orchestrator-autostash main 3: old\nstash@{1}: On main: orchestrator-autostash main 2: old\nstash@{2}: On main: orchestrator-autostash main 1: old\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "drop a stash from a checkout with none",
+      "scenario": "writes",
+      "function": "drop_stash",
+      "repo": "clean",
+      "args": [
+        "stash@{0}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
+    },
+    {
+      "name": "drop a stash in a directory that is not a repository",
+      "scenario": "writes",
+      "function": "drop_stash",
+      "repo": "plain",
+      "args": [
+        "stash@{0}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n"
     }
   ]
 }
