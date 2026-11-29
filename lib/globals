@@ -167,6 +167,13 @@ ORCHESTRATOR_DOTNET_GIT="${ORCHESTRATOR_DOTNET_GIT:-0}"
 ORCHESTRATOR_DOTNET_GIT_WRITES="${ORCHESTRATOR_DOTNET_GIT_WRITES:-0}"
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN:-0}"
+# ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN: the push's own dry run (push_with_lease, the push after a
+# non-agentic rebase), ON (1) by default: while it is anything but 0 the tool only logs the push and bash
+# pushes, whatever ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN says, so the checkout and stash writes can go
+# live with the push still dry. The tool pushes only with ORCHESTRATOR_DOTNET_GIT_WRITES=1,
+# ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=0 and this set to 0.
+# shellcheck disable=SC2034  # read by lib/git after sourcing
+ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN:-1}"
 
 # ORCHESTRATOR_DOTNET_PODMAN: the read-only lib/podman queries (the agent image's IMAGE_SHA, whether the
 # agent container exists or runs, whether the image is cached), which the tool answers by running the
