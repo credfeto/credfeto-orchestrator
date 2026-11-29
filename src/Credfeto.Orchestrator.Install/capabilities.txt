@@ -44,10 +44,13 @@ git fetch-prune
 git head-sha
 git origin-branch-exists
 git porcelain-status
+git push-with-lease
 git rebase-onto
 git reset-origin-remote
 git stale-issue-branch
+git stash-drop
 git stash-head
+git stash-push
 git uncommitted-changes
 github branch-behind-by
 github branch-requires-status-checks
