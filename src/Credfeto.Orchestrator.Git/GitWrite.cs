@@ -8,4 +8,7 @@ public enum GitWrite
     CHECKOUT_BRANCH,
     REBASE_ONTO,
     CHECKOUT_TRACKING_BRANCH,
+    PUSH_WITH_LEASE,
+    STASH_PUSH,
+    STASH_DROP,
 }

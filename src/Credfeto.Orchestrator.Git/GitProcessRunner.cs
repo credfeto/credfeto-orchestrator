@@ -77,6 +77,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
             repository: repository,
             arguments: arguments,
             capture: true,
+            discardOutput: false,
             discardErrors: this._discardErrors,
             cancellationToken: cancellationToken
         );
@@ -92,6 +93,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
             repository: repository,
             arguments: arguments,
             capture: true,
+            discardOutput: false,
             discardErrors: true,
             cancellationToken: cancellationToken
         );
@@ -100,6 +102,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
     public async ValueTask<int> WriteAsync(
         string repository,
         IReadOnlyList<string> arguments,
+        bool hideOutput,
         bool hideErrors,
         CancellationToken cancellationToken
     )
@@ -108,6 +111,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
             repository: repository,
             arguments: arguments,
             capture: false,
+            discardOutput: hideOutput,
             discardErrors: hideErrors,
             cancellationToken: cancellationToken
         );
@@ -115,11 +119,13 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
         return result.ExitCode;
     }
 
-    // capture keeps stdout for the answer; otherwise it goes to the write tests' output, or straight through
+    // capture keeps stdout for the answer; otherwise it is thrown away (discardOutput) or goes to the write tests'
+    // output, or straight through
     private async ValueTask<GitResult> RunProcessAsync(
         string repository,
         IReadOnlyList<string> arguments,
         bool capture,
+        bool discardOutput,
         bool discardErrors,
         CancellationToken cancellationToken
     )
@@ -128,7 +134,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
 
         Stream? errorSink = discardErrors ? Stream.Null : this._errors;
         using MemoryStream captured = new();
-        Stream? outputSink = capture ? captured : this._output;
+        Stream? outputSink = capture ? captured : OutputSink(discardOutput: discardOutput, output: this._output);
 
         using Process process = new();
         process.StartInfo = this.StartInfo(
@@ -165,6 +171,11 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
 
             throw;
         }
+    }
+
+    private static Stream? OutputSink(bool discardOutput, Stream? output)
+    {
+        return discardOutput ? Stream.Null : output;
     }
 
     private ProcessStartInfo StartInfo(
