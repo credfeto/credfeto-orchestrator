@@ -5471,6 +5471,208 @@
         "./owner/repo",
         "./owner/session-denials.\\xff"
       ]
+    },
+    {
+      "name": "runaway_blocked: present",
+      "function": "runaway_blocked_marked",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "remaining": [
+        "./owner",
+        "./owner/repo",
+        "./owner/repo/PullRequest_7.runaway-blocked"
+      ]
+    },
+    {
+      "name": "runaway_blocked: missing",
+      "function": "runaway_blocked_marked",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "remaining": [
+        "./owner",
+        "./owner/repo"
+      ]
+    },
+    {
+      "name": "runaway_blocked: a directory",
+      "function": "runaway_blocked_marked",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "dir": true
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "remaining": [
+        "./owner",
+        "./owner/repo",
+        "./owner/repo/PullRequest_7.runaway-blocked"
+      ]
+    },
+    {
+      "name": "runaway_blocked: a link to a file",
+      "function": "runaway_blocked_marked",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/target",
+          "content": ""
+        },
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "link": "target"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "remaining": [
+        "./owner",
+        "./owner/repo",
+        "./owner/repo/PullRequest_7.runaway-blocked",
+        "./owner/repo/target"
+      ]
+    },
+    {
+      "name": "runaway_blocked: a link to a directory",
+      "function": "runaway_blocked_marked",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/target-dir",
+          "dir": true
+        },
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "link": "target-dir"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "remaining": [
+        "./owner",
+        "./owner/repo",
+        "./owner/repo/PullRequest_7.runaway-blocked",
+        "./owner/repo/target-dir"
+      ]
+    },
+    {
+      "name": "runaway_blocked: a dangling link",
+      "function": "runaway_blocked_marked",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "link": "missing"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "remaining": [
+        "./owner",
+        "./owner/repo",
+        "./owner/repo/PullRequest_7.runaway-blocked"
+      ]
+    },
+    {
+      "name": "runaway_blocked: holding text",
+      "function": "runaway_blocked_marked",
+      "args": [
+        "PullRequest",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "content": "x\\x00\\xff\\n"
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "remaining": [
+        "./owner",
+        "./owner/repo",
+        "./owner/repo/PullRequest_7.runaway-blocked"
+      ]
+    },
+    {
+      "name": "runaway_blocked: another item type only",
+      "function": "runaway_blocked_marked",
+      "args": [
+        "Issue",
+        "7"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/PullRequest_7.runaway-blocked",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "remaining": [
+        "./owner",
+        "./owner/repo",
+        "./owner/repo/PullRequest_7.runaway-blocked"
+      ]
+    },
+    {
+      "name": "runaway_blocked: an Issue",
+      "function": "runaway_blocked_marked",
+      "args": [
+        "Issue",
+        "9"
+      ],
+      "files": [
+        {
+          "path": "owner/repo/Issue_9.runaway-blocked",
+          "content": ""
+        }
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "remaining": [
+        "./owner",
+        "./owner/repo",
+        "./owner/repo/Issue_9.runaway-blocked"
+      ]
     }
   ]
 }

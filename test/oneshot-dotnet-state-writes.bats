@@ -558,3 +558,129 @@ state prune-session-denials --state-dir ${d} --owner owner --today 2026-11-28 --
     [[ "${stderr}" == *"Daily digest for owner: could not work out the day before 2026-11-28, skipping the digest"* ]]
     [ "$(recorded_state_changes | tail -n 1)" = "state prune-session-denials --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --today 2026-11-28 --retention-days 2" ]
 }
+
+# The per-item state directories (#252): a transcript and a CodeGraph index directory made, then the pivot's links,
+# through make_state_changes_stub
+run_every_state_directory_change() {
+    umask 022
+    ensure_item_state_dir "${SESSION_BASE_DIR}/transcripts/Issue_3"
+    ensure_item_state_dir "${SESSION_BASE_DIR}/codegraph/Issue_3" quiet
+    link_pivot_pr_transcripts 5 12
+    link_pivot_pr_codegraph_index 5 12
+}
+
+# Every path under SESSION_BASE_DIR, sorted: type, mode, path, and a link's target after the colon
+print_state_directories() {
+    (cd "${SESSION_BASE_DIR}" && find . -mindepth 1 -printf '%y %m %p:%l\n' | LC_ALL=C sort)
+}
+
+# What bash leaves: both roots and directories the owner's only, the transcript pivot's activity file and both links
+BASH_STATE_DIRECTORIES="d 700 ./codegraph:
+d 700 ./codegraph/Issue_3:
+d 700 ./codegraph/Issue_5:
+d 700 ./transcripts:
+d 700 ./transcripts/Issue_3:
+d 700 ./transcripts/Issue_5:
+f 644 ./transcripts/Issue_5/.orchestrator-last-pivot:
+l 777 ./codegraph/PullRequest_12:Issue_5
+l 777 ./transcripts/PullRequest_12:Issue_5"
+
+@test "the per-item state directories never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
+    make_state_changes_stub
+    make_write_state
+    mkdir -p "${SESSION_BASE_DIR}"
+    ORCHESTRATOR_DOTNET_STATE=0
+    run --separate-stderr run_every_state_directory_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "" ]
+    [ "${stderr}" = "" ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(print_state_directories | LC_ALL=C sort -k3)" = "$(LC_ALL=C sort -k3 <<< "${BASH_STATE_DIRECTORIES}")" ]
+}
+
+@test "the per-item state directories hand their paths to ORCHESTRATOR_CMD state and leave them to it when switched on (#252)" {
+    make_state_changes_stub
+    make_write_state
+    mkdir -p "${SESSION_BASE_DIR}"
+    local s="${SESSION_BASE_DIR}"
+    ORCHESTRATOR_DOTNET_STATE=1
+    run --separate-stderr run_every_state_directory_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "" ]
+    [ "${stderr}" = "" ]
+    [ "$(recorded_state_changes)" = "state ensure-item-dir --dir ${s}/transcripts/Issue_3
+state ensure-item-dir --dir ${s}/codegraph/Issue_3
+state link-pivot-dir --issue-dir ${s}/transcripts/Issue_5 --pr-dir ${s}/transcripts/PullRequest_12 --activity ${s}/transcripts/Issue_5/.orchestrator-last-pivot
+state link-pivot-dir --issue-dir ${s}/codegraph/Issue_5 --pr-dir ${s}/codegraph/PullRequest_12 --activity ${s}/codegraph/Issue_5" ]
+    [ "$(print_state_directories)" = "" ]
+}
+
+@test "the pivot shows the kept line when the tool prints kept, and nothing else it prints (#252)" {
+    make_state_changes_stub
+    make_write_state
+    mkdir -p "${SESSION_BASE_DIR}"
+    local s="${SESSION_BASE_DIR}"
+    ORCHESTRATOR_DOTNET_STATE=1
+    printf 'kept\n' > "${TEST_TMP}/stdout-link-pivot-dir"
+    run --separate-stderr link_pivot_pr_transcripts 5 12
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'\n'"→ PR #12 already has transcripts of its own at ${s}/transcripts/PullRequest_12, so they are kept and not linked to Issue #5" ]
+    run --separate-stderr link_pivot_pr_codegraph_index 5 12
+    [ "${output}" = $'\n'"→ PR #12 already has CodeGraph index files of its own at ${s}/codegraph/PullRequest_12, so they are kept and not linked to Issue #5" ]
+    printf 'linked\n' > "${TEST_TMP}/stdout-link-pivot-dir"
+    run --separate-stderr link_pivot_pr_transcripts 5 12
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "" ]
+    [ "${stderr}" = "" ]
+}
+
+@test "the per-item state directories warn and are made in bash when the tool does not make them (#252)" {
+    local tool_status
+    for tool_status in 1 2 3 125; do
+        rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
+        make_state_changes_stub
+        make_write_state
+        mkdir -p "${SESSION_BASE_DIR}"
+        printf '%s' "${tool_status}" > "${TEST_TMP}/status"
+        ORCHESTRATOR_DOTNET_STATE=1
+        run --separate-stderr run_every_state_directory_change
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "" ]
+        [ "$(grep -c "fake-orchestrator state ensure-item-dir failed (exit ${tool_status}); writing it in bash instead" <<< "${stderr}")" -eq 2 ]
+        [ "$(grep -c "fake-orchestrator state link-pivot-dir failed (exit ${tool_status}); writing it in bash instead" <<< "${stderr}")" -eq 2 ]
+        # The pivot's fallback makes the Issue's directory in bash without asking the tool again
+        [ "$(recorded_state_changes | wc -l)" -eq 4 ]
+        [ "$(print_state_directories | LC_ALL=C sort -k3)" = "$(LC_ALL=C sort -k3 <<< "${BASH_STATE_DIRECTORIES}")" ]
+    done
+}
+
+@test "the per-item state directories are made in bash, with a warning, when ORCHESTRATOR_CMD is missing (#252)" {
+    make_write_state
+    mkdir -p "${SESSION_BASE_DIR}"
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    ORCHESTRATOR_DOTNET_STATE=1
+    run --separate-stderr run_every_state_directory_change
+    [ "${status}" -eq 0 ]
+    [ "$(grep -c "no-such-tool state [a-z-]* failed (exit 127); writing it in bash instead" <<< "${stderr}")" -eq 4 ]
+    [ "$(print_state_directories | LC_ALL=C sort -k3)" = "$(LC_ALL=C sort -k3 <<< "${BASH_STATE_DIRECTORIES}")" ]
+}
+
+@test "the CodeGraph mount shows the tool's fallback warning but not the messages of mkdir and chmod (#252)" {
+    make_state_changes_stub
+    make_write_state
+    mkdir -p "${SESSION_BASE_DIR}"
+    checkout_tracks_codegraph() { return 1; }
+    printf '3' > "${TEST_TMP}/status"
+    ORCHESTRATOR_DOTNET_STATE=1
+    run --separate-stderr add_codegraph_index_podman_args PullRequest 7
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator state ensure-item-dir failed (exit 3); writing it in bash instead"* ]]
+    [ -d "${SESSION_BASE_DIR}/codegraph/PullRequest_7" ]
+    rm -rf "${SESSION_BASE_DIR}/codegraph"
+    : > "${SESSION_BASE_DIR}/codegraph"
+    run --separate-stderr add_codegraph_index_podman_args PullRequest 7
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator state ensure-item-dir failed (exit 3); writing it in bash instead"* ]]
+    [[ "${stderr}" == *"Failed to create CodeGraph index directory: ${SESSION_BASE_DIR}/codegraph/PullRequest_7"* ]]
+    [[ "${stderr}" != *"mkdir:"* ]]
+}
