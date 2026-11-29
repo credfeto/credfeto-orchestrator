@@ -9,14 +9,17 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.Git;
 
 // Runs the git command line, as lib/git does: git finds the same config, ssh and credential helpers, and its
-// stderr goes straight to this process's stderr, so a caller sees exactly what bash's git would have written there
-public sealed class GitProcessRunner : IGitRunner
+// stderr goes straight to this process's stderr, so a caller sees exactly what bash's git would have written there.
+// A write's stdout goes straight to this process's stdout too.
+public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
 {
     private const string GIT = "git";
 
     private readonly bool _discardErrors;
     private readonly IReadOnlyDictionary<string, string?> _environment;
+    private readonly Stream? _errors;
     private readonly string _executable;
+    private readonly Stream? _output;
     private readonly string? _workingDirectory;
 
     public GitProcessRunner()
@@ -40,37 +43,121 @@ public sealed class GitProcessRunner : IGitRunner
         this._executable = executable;
         this._workingDirectory = workingDirectory;
         this._environment = environment;
+        this._output = null;
+        this._errors = null;
     }
 
-    public async ValueTask<GitResult> RunAsync(
+    // The write tests' constructor: what a write's git prints on stdout and stderr is copied to output and errors
+    // instead of this process's own (stderr a write hides is still thrown away)
+    public GitProcessRunner(
+        string executable,
+        string? workingDirectory,
+        IReadOnlyDictionary<string, string?> environment,
+        Stream output,
+        Stream errors
+    )
+        : this(
+            executable: executable,
+            workingDirectory: workingDirectory,
+            environment: environment,
+            discardErrors: false
+        )
+    {
+        this._output = output;
+        this._errors = errors;
+    }
+
+    public ValueTask<GitResult> RunAsync(
         string repository,
         IReadOnlyList<string> arguments,
         CancellationToken cancellationToken
     )
     {
+        return this.RunProcessAsync(
+            repository: repository,
+            arguments: arguments,
+            capture: true,
+            discardErrors: this._discardErrors,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    public ValueTask<GitResult> ReadAsync(
+        string repository,
+        IReadOnlyList<string> arguments,
+        CancellationToken cancellationToken
+    )
+    {
+        return this.RunProcessAsync(
+            repository: repository,
+            arguments: arguments,
+            capture: true,
+            discardErrors: true,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    public async ValueTask<int> WriteAsync(
+        string repository,
+        IReadOnlyList<string> arguments,
+        bool hideErrors,
+        CancellationToken cancellationToken
+    )
+    {
+        GitResult result = await this.RunProcessAsync(
+            repository: repository,
+            arguments: arguments,
+            capture: false,
+            discardErrors: hideErrors,
+            cancellationToken: cancellationToken
+        );
+
+        return result.ExitCode;
+    }
+
+    // capture keeps stdout for the answer; otherwise it goes to the write tests' output, or straight through
+    private async ValueTask<GitResult> RunProcessAsync(
+        string repository,
+        IReadOnlyList<string> arguments,
+        bool capture,
+        bool discardErrors,
+        CancellationToken cancellationToken
+    )
+    {
         cancellationToken.ThrowIfCancellationRequested();
 
+        Stream? errorSink = discardErrors ? Stream.Null : this._errors;
+        using MemoryStream captured = new();
+        Stream? outputSink = capture ? captured : this._output;
+
         using Process process = new();
-        process.StartInfo = this.StartInfo(repository: repository, arguments: arguments);
+        process.StartInfo = this.StartInfo(
+            repository: repository,
+            arguments: arguments,
+            redirectOutput: outputSink is not null,
+            redirectErrors: errorSink is not null
+        );
         Start(process);
 
         try
         {
-            using MemoryStream output = new();
-            Task errors = this._discardErrors
-                ? process.StandardError.BaseStream.CopyToAsync(
-                    destination: Stream.Null,
-                    cancellationToken: cancellationToken
-                )
-                : Task.CompletedTask;
-            await process.StandardOutput.BaseStream.CopyToAsync(
-                destination: output,
-                cancellationToken: cancellationToken
+            await Task.WhenAll(
+                errorSink is null
+                    ? Task.CompletedTask
+                    : process.StandardError.BaseStream.CopyToAsync(
+                        destination: errorSink,
+                        cancellationToken: cancellationToken
+                    ),
+                outputSink is null
+                    ? Task.CompletedTask
+                    : process.StandardOutput.BaseStream.CopyToAsync(
+                        destination: outputSink,
+                        cancellationToken: cancellationToken
+                    )
             );
-            await errors;
             await process.WaitForExitAsync(cancellationToken);
 
-            return new(ExitCode: process.ExitCode, Output: output.ToArray());
+            return new(ExitCode: process.ExitCode, Output: captured.ToArray());
         }
         catch (OperationCanceledException)
         {
@@ -80,14 +167,19 @@ public sealed class GitProcessRunner : IGitRunner
         }
     }
 
-    private ProcessStartInfo StartInfo(string repository, IReadOnlyList<string> arguments)
+    private ProcessStartInfo StartInfo(
+        string repository,
+        IReadOnlyList<string> arguments,
+        bool redirectOutput,
+        bool redirectErrors
+    )
     {
         ProcessStartInfo info = new(this._executable)
         {
             UseShellExecute = false,
             RedirectStandardInput = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = this._discardErrors,
+            RedirectStandardOutput = redirectOutput,
+            RedirectStandardError = redirectErrors,
         };
 
         if (this._workingDirectory is not null)

@@ -4,6 +4,7 @@ using System.Linq;
 using Credfeto.Orchestrator.Agents;
 using Credfeto.Orchestrator.Commands;
 using Credfeto.Orchestrator.Discord;
+using Credfeto.Orchestrator.Git;
 using Credfeto.Orchestrator.Podman;
 using Credfeto.Orchestrator.Predicates;
 using Credfeto.Orchestrator.State;
@@ -41,6 +42,7 @@ public static class ToolCapabilities
             .. Prefixed(verb: DiscoveryCommandParser.Verb, names: DiscoveryCommandParser.Names),
             .. Prefixed(verb: FingerprintCommandParser.Verb, names: FingerprintCommandParser.Names),
             .. Prefixed(verb: GitCommandParser.Verb, names: GitCommandParser.Names),
+            .. Prefixed(verb: GitWriteCommandParser.Verb, names: GitWriteCommandParser.Names),
             .. Prefixed(verb: GitHubCommandParser.Verb, names: GitHubCommandParser.Names),
             .. Prefixed(verb: PodmanCommandParser.Verb, names: PodmanCommandParser.Names),
             .. Prefixed(verb: PodmanCommandParser.Verb, names: PodmanTextCommandParser.Names),

@@ -1,0 +1,114 @@
+using System.IO;
+using System.Threading.Tasks;
+using FunFair.Test.Common;
+using Xunit;
+
+namespace Credfeto.Orchestrator.Git.Tests;
+
+public sealed class GitWriteCommandRunnerTests : TestBase
+{
+    [Fact]
+    public async Task AWriteExitsWithTheStatusItsShellFunctionReturnsAsync()
+    {
+        FakeGitWriteRunner git = new FakeGitWriteRunner().Returns(command: "fetch --prune origin", exitCode: 128);
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: ["git", "fetch-prune", "--repo", "/r", "--hide-errors"],
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 128, actual: status);
+        Assert.Equal(expected: ["write-quiet fetch --prune origin"], actual: git.Ran);
+        Assert.Equal(expected: "/r", actual: git.Repository);
+        Assert.Equal(expected: string.Empty, actual: error.ToString());
+    }
+
+    [Fact]
+    public async Task ADryRunLogsOnStderrAndExitsZeroAsync()
+    {
+        FakeGitWriteRunner git = new FakeGitWriteRunner().Returns(command: "checkout -f main", exitCode: 1);
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: ["git", "checkout-branch", "--repo", "/r", "--branch", "main", "--force", "--dry-run"],
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Empty(git.Ran);
+        Assert.Equal(
+            expected: "credfeto-orchestrator: git: dry run: git -C /r checkout -f main\n",
+            actual: error.ToString().ReplaceLineEndings("\n")
+        );
+    }
+
+    [Theory]
+    [InlineData("git|fetch-prune|--repo|")]
+    [InlineData("git|checkout-branch|--repo|/r|--branch|b\uFFFDx")]
+    [InlineData("git|reset-origin-remote|--repo|/r\uFFFD|--url|u")]
+    public async Task AWriteItCannotDoExactlyAsBashIsRefusedWithoutRunningGitAsync(string args)
+    {
+        FakeGitWriteRunner git = new();
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: args.Split('|'),
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: GitWriteCommandRunner.Refused, actual: status);
+        Assert.Empty(git.Ran);
+        Assert.StartsWith(
+            expectedStartString: "credfeto-orchestrator: git: ",
+            actualString: error.ToString(),
+            comparisonType: System.StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AMalformedWriteIsAUsageErrorAsync()
+    {
+        FakeGitWriteRunner git = new();
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: ["git", "fetch-prune"],
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: GitWriteCommandRunner.Usage, actual: status);
+        Assert.Empty(git.Ran);
+        Assert.Contains(
+            expectedSubstring: "Usage: credfeto-orchestrator git reset-origin-remote",
+            actualString: error.ToString(),
+            comparisonType: System.StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task GitThatCannotBeRunFailsTheWriteAsync()
+    {
+        GitWriteCommandRunner runner = new(
+            new GitProcessRunner(
+                executable: "/no/such/git-for-the-writes-test",
+                workingDirectory: null,
+                environment: new System.Collections.Generic.Dictionary<string, string?>(System.StringComparer.Ordinal),
+                discardErrors: false
+            )
+        );
+        await using StringWriter error = new();
+
+        int status = await runner.RunAsync(
+            args: ["git", "fetch-prune", "--repo", "/r"],
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: GitWriteCommandRunner.Failed, actual: status);
+    }
+}

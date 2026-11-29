@@ -10,6 +10,7 @@ using Credfeto.Orchestrator.Commands;
 using Credfeto.Orchestrator.Discord;
 using Credfeto.Orchestrator.Discovery;
 using Credfeto.Orchestrator.Fingerprints;
+using Credfeto.Orchestrator.Git;
 using Credfeto.Orchestrator.GitHub;
 using Credfeto.Orchestrator.Install;
 using Credfeto.Orchestrator.Podman;
@@ -154,9 +155,17 @@ public static class Program
                 .AsTask();
     }
 
-    // git has its own runner: it writes the bytes git printed to stdout untouched, not through Console.Out
+    // git has its own runner: it writes the bytes git printed to stdout untouched, not through Console.Out; a write
+    // runs git with this process's stdout and stderr, so git writes there itself
     private static async Task<int> RunGitAsync(string[] args, CancellationToken cancellationToken)
     {
+        if (GitWriteCommandParser.IsWrite(args))
+        {
+            return await GitWriteCommandRunner
+                .CreateDefault()
+                .RunAsync(args: args, error: Console.Error, cancellationToken: cancellationToken);
+        }
+
         await using Stream output = Console.OpenStandardOutput();
 
         return await GitCommandRunner
