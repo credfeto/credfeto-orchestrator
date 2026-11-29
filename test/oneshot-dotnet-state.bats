@@ -343,3 +343,41 @@ owner" ]
     [ "$(grep -c '^runaway-blocked$' "${TEST_TMP}/cmd_args")" -eq 1 ]
     [ ! -e "${SESSION_BASE_DIR}/PullRequest_8.runaway-blocked" ]
 }
+
+@test "runaway_blocked_marked asks ORCHESTRATOR_CMD state marker when switched on, and the capped reset follows its answer (#252)" {
+    make_state_cmd_stub
+    make_bash_state
+    ORCHESTRATOR_DOTNET_STATE=0
+    run runaway_blocked_marked PullRequest 7
+    [ "${status}" -eq 1 ]
+    : > "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked"
+    run runaway_blocked_marked PullRequest 7
+    [ "${status}" -eq 0 ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    ORCHESTRATOR_DOTNET_STATE=1
+    _tool_answers "" 1
+    run --separate-stderr runaway_blocked_marked PullRequest 7
+    [ "${status}" -eq 1 ]
+    [ "${stderr}" = "" ]
+    [ "$(cat "${TEST_TMP}/cmd_args")" = "state
+marker
+--session-dir
+${SESSION_BASE_DIR}
+--type
+PullRequest
+--id
+7
+--kind
+runaway-blocked
+---" ]
+    # The tool finds no marker, so the reset neither re-checks the label live nor resets anything
+    item_confirmed_not_blocked_live() { printf 'live re-check\n'; }
+    run --separate-stderr reset_pr_invocation_counts_if_capped 7 owner/repo
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "" ]
+    [ "$(cat "${SESSION_BASE_DIR}/PullRequest_7.invocations")" = "5 3" ]
+    _tool_answers "" 3
+    run --separate-stderr runaway_blocked_marked PullRequest 7
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator state marker failed (exit 3); answering in bash instead"* ]]
+}

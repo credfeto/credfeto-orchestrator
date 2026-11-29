@@ -375,15 +375,25 @@ mark_capped_block_for_forgiveness() {
 # below — identical for both item types except which save_*_invocation_counts to call once the
 # reset is confirmed.
 _reset_invocation_counts_if_capped() {
-    local item_type="$1" item_id="$2" item_repo="$3" marker_file
-    marker_file=$(runaway_blocked_marker_file_path "${item_type}" "${item_id}")
-    [ -f "${marker_file}" ] || return 0
+    local item_type="$1" item_id="$2" item_repo="$3"
+    runaway_blocked_marked "${item_type}" "${item_id}" || return 0
     item_confirmed_not_blocked_live "${item_type}" "${item_id}" "${item_repo}" || return 1
     case "${item_type}" in
         PullRequest) save_pr_invocation_counts "${item_id}" 0 0 ;;
         Issue) save_issue_invocation_counts "${item_id}" 0 0 ;;
     esac
     clear_runaway_blocked_marker "${item_type}" "${item_id}"
+}
+
+# Returns 0 (true) when the item's runaway-blocked marker (runaway_blocked_marker_file_path) is present. With
+# ORCHESTRATOR_DOTNET_STATE=1 the tool looks (_state_tool_answers), as for the other markers.
+runaway_blocked_marked() {
+    local item_type="$1" item_id="$2" state_tool_output state_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers marker --session-dir "${SESSION_BASE_DIR}" \
+        --type "${item_type}" --id "${item_id}" --kind runaway-blocked; then
+        return "${state_tool_status}"
+    fi
+    [ -f "$(runaway_blocked_marker_file_path "${item_type}" "${item_id}")" ]
 }
 
 # Removes the item's runaway-blocked marker (runaway_blocked_marker_file_path).
@@ -1121,9 +1131,18 @@ checkout_tracks_codegraph() {
 # Creates a per-item state directory (a transcript or CodeGraph index directory) and restricts
 # both it and its root to the owner, because transcripts hold verbatim command text and output
 # and the index holds the repository's code. Returns non-zero on failure and leaves the caller
-# to decide whether that is fatal.
+# to decide whether that is fatal. With quiet as the second argument, the messages of mkdir and
+# chmod are not shown, for a caller that warns itself. With ORCHESTRATOR_DOTNET_STATE=1 the tool
+# makes it (_state_tool_wrote), and its warning when it does not is shown either way.
 ensure_item_state_dir() {
-    local dir="$1"
+    local dir="$1" quiet="${2:-}"
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote ensure-item-dir --dir "${dir}" < /dev/null; then
+        return 0
+    fi
+    if [ "${quiet}" = quiet ]; then
+        { mkdir -p "${dir}" && chmod 0700 "${dir%/*}" "${dir}"; } 2> /dev/null
+        return
+    fi
     mkdir -p "${dir}" && chmod 0700 "${dir%/*}" "${dir}"
 }
 
@@ -1147,11 +1166,18 @@ ensure_item_state_dir() {
 # noun names the contents in messages ("transcripts") and adjective the directory and link
 # ("transcript").
 # Best-effort: a failure only means the pivoted sessions get a directory of their own.
+# With ORCHESTRATOR_DOTNET_STATE=1 the tool does every step (_state_tool_wrote) and prints kept when it kept the PR's
+# own directory, so the same line is shown; when it does not do them, bash does them all, as each is safe to repeat.
 link_pivot_pr_item_dir() {
     local issue_dir="$1" pr_path="$2" issue_id="$3" pr_number="$4" noun="$5" adjective="$6" dir_mtime_counts="$7"
-    local activity_path="${issue_dir}/${TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME}"
+    local activity_path="${issue_dir}/${TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME}" outcome
     [ "${dir_mtime_counts}" = "1" ] && activity_path="${issue_dir}"
-    if ! ensure_item_state_dir "${issue_dir}" 2>/dev/null; then
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && outcome=$(_state_tool_wrote link-pivot-dir --issue-dir "${issue_dir}" \
+        --pr-dir "${pr_path}" --activity "${activity_path}" < /dev/null); then
+        [ "${outcome}" != kept ] || _report_pivot_pr_dir_kept "${pr_number}" "${noun}" "${pr_path}" "${issue_id}"
+        return 0
+    fi
+    if ! ORCHESTRATOR_DOTNET_STATE=0 ensure_item_state_dir "${issue_dir}" quiet; then
         warn "Failed to create ${adjective} directory ${issue_dir}, so PR #${pr_number} ${noun} will not be linked to Issue #${issue_id}"
         return 0
     fi
@@ -1162,7 +1188,7 @@ link_pivot_pr_item_dir() {
     if [ -d "${pr_path}" ]; then
         # find without following links sees dot-files too; a failed read counts as non-empty.
         if [ -n "$(find "${pr_path}" -mindepth 1 -print -quit 2>/dev/null || printf 'unreadable')" ]; then
-            info "PR #${pr_number} already has ${noun} of its own at ${pr_path}, so they are kept and not linked to Issue #${issue_id}"
+            _report_pivot_pr_dir_kept "${pr_number}" "${noun}" "${pr_path}" "${issue_id}"
             return 0
         fi
         if ! rmdir "${pr_path}" 2>/dev/null; then
@@ -1175,6 +1201,12 @@ link_pivot_pr_item_dir() {
     ln -s "${issue_dir##*/}" "${pr_path}" 2>/dev/null \
         || warn "Failed to link PR #${pr_number} ${noun} to Issue #${issue_id}, so they will be kept in a directory of their own"
     return 0
+}
+
+# The line link_pivot_pr_item_dir shows when the PR's own directory is kept. Arguments: pr_number, noun, pr_path,
+# issue_id.
+_report_pivot_pr_dir_kept() {
+    info "PR #$1 already has $2 of its own at $3, so they are kept and not linked to Issue #$4"
 }
 
 # Links the PR's transcript directory to the Issue's on the pivot (link_pivot_pr_item_dir).

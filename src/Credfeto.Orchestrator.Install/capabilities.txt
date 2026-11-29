@@ -92,10 +92,12 @@ state append-session-denials
 state clear
 state clear-rate-limit
 state digest-due
+state ensure-item-dir
 state env-unblock-attempts
 state infra-failures
 state invocations
 state last-diagnostic
+state link-pivot-dir
 state mark
 state marker
 state precheck-result

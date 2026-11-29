@@ -3,14 +3,17 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2329  # stand-in functions are called by the lib/state functions under test
 
-# Golden parity cases for the lib/state writes in the .NET rewrite (#252). test/fixtures/state-writes-parity.json holds,
-# for each case, the lib/state function, its arguments, the umask it runs under (022 unless given), the files it finds
+# Golden parity cases for the lib/state writes in the .NET rewrite (#252). test/fixtures/state-writes-parity.json and
+# test/fixtures/state-dirs-parity.json (the per-item state directories, in a file of their own for the commit hook's
+# size cap) hold, for each case, the lib/state function, its arguments, the umask it runs under (022 unless given), the files it finds
 # under ORCHESTRATOR_STATE_DIR (each a regular file with its content and mode, a directory with its mode, a symbolic
 # link or a hard link to another of the files; owner/repo, which is SESSION_BASE_DIR, is made first unless the case
-# says no_session_dir; a regular file marked old has its times set to 2001-01-01), the globals it reads, and what it
-# printed (stdout), returned (status) and left behind (left: every path under ORCHESTRATOR_STATE_DIR afterwards, with
-# its type (f, d or l), the mode of a file or directory, the content of a file and the target of a link, and old on a
-# file whose modification time is still 2001-01-01, so a touch shows). The globals PARITY_IMAGE_SHA (printf %b text),
+# says no_session_dir; a regular file or directory marked old has its times set to 2001-01-01, a directory's once
+# every file is made), the globals it reads, and what it printed (stdout), returned (status) and left behind (left:
+# every path under ORCHESTRATOR_STATE_DIR afterwards, with its type (f, d or l), the mode of a file or directory, the
+# content of a file and the target of a link, and old on a file or directory whose modification time is still
+# 2001-01-01, so a touch shows). @STATE@ in an argument stands for the state directory's path, as does @STATE@ in the
+# recorded stdout. The globals PARITY_IMAGE_SHA (printf %b text),
 # PARITY_DAY and PARITY_NOW stand in for current_agent_image_sha, orchestrator_today and date -Iseconds, and a TZ
 # global is exported, so date and the tool both see it (the digest cases' time zones); a case with date_rejects is
 # only checked where date, in that time zone, rejects that day as the recording host's did (older coreutils move a
@@ -22,14 +25,18 @@
 # (or fail on without touching anything), so bash writes it.
 #
 # To regenerate the recorded results after a change to the cases, run the last test with STATE_WRITES_PARITY_REGENERATE
-# set to the file to write; it keeps the fixture's cases and records what the shell prints, returns and leaves behind.
+# set to a directory; it writes each fixture there under its own name, keeping its cases and recording what the shell
+# prints, returns and leaves behind.
 
 bats_require_minimum_version 1.5.0
 
 load test_helper
 load oneshot_helper
 
-STATE_WRITES_FIXTURE="${BATS_TEST_DIRNAME}/fixtures/state-writes-parity.json"
+# The fixtures, each run in turn as STATE_WRITES_FIXTURE
+STATE_WRITES_FIXTURES=("${BATS_TEST_DIRNAME}/fixtures/state-writes-parity.json"
+    "${BATS_TEST_DIRNAME}/fixtures/state-dirs-parity.json")
+STATE_WRITES_FIXTURE="${STATE_WRITES_FIXTURES[0]}"
 
 # The time a file marked old starts with: 2001-01-01T00:00:00Z
 STATE_WRITES_OLD_TIME=978307200
@@ -42,7 +49,8 @@ STATE_WRITES_FUNCTIONS=(save_infra_failure_count save_pr_invocation_counts save_
     clear_issue_blocked_replan_marker clear_background_stall_marker clear_last_diagnostic clear_blocked_marker
     reset_env_unblock_attempts rearm_closed_issue_markers clear_owner_rate_limit record_pull_duration
     append_session_denials_line record_preflight_failure daily_digest_first_due_day save_daily_digest_marker
-    prune_session_denials_files)
+    prune_session_denials_files ensure_item_state_dir link_pivot_pr_item_dir link_pivot_pr_transcripts
+    link_pivot_pr_codegraph_index)
 
 # Prints field $2 (a jq path) of case $1
 _state_writes_case() {
@@ -60,15 +68,18 @@ _state_writes_decode() {
 }
 
 # Builds case $2's files under the state directory $1, then sets their modes, last file first, so a directory's own
-# mode comes after the files made in it
+# mode comes after the files made in it, and last the times of each directory marked old
 _state_writes_files() {
-    local state_dir="$1" index="$2" count file path target modes=()
+    local state_dir="$1" index="$2" count file path target modes=() old_dirs=()
     count=$(_state_writes_case "${index}" '.files | length')
     for ((file = 0; file < count; file++)); do
         path="${state_dir}/$(_state_writes_decode "$(_state_writes_case "${index}" ".files[${file}].path")")"
         mkdir -p "${path%/*}"
         if [ "$(_state_writes_case "${index}" ".files[${file}].dir // false")" = true ]; then
             mkdir -p "${path}"
+            if [ "$(_state_writes_case "${index}" ".files[${file}].old // false")" = true ]; then
+                old_dirs+=("${path}")
+            fi
         elif target=$(_state_writes_case "${index}" ".files[${file}].link // empty") && [ -n "${target}" ]; then
             ln -s "$(_state_writes_decode "${target}")" "${path}"
         elif target=$(_state_writes_case "${index}" ".files[${file}].hardlink // empty") && [ -n "${target}" ]; then
@@ -86,6 +97,9 @@ _state_writes_files() {
         [ -z "${modes[0]}" ] || chmod "${modes[0]}" "${modes[1]}"
         modes=("${modes[@]:2}")
     done
+    for path in "${old_dirs[@]}"; do
+        touch -d "@${STATE_WRITES_OLD_TIME}" "${path}"
+    done
 }
 
 # Removes directory $1 and everything under it, read-only directories included
@@ -95,8 +109,9 @@ _state_writes_clear() {
     rm -rf "$1"
 }
 
-# Runs case $2's lib/state function over its files, built afresh in directory $1, under the case's umask. Prints what
-# the function printed, then a dot and its status (1 when it died); its stderr goes to $3.
+# Runs case $2's lib/state function over its files, built afresh in directory $1, under the case's umask, with @STATE@
+# in an argument standing for the state directory. Prints what the function printed, the state directory's path as
+# @STATE@, then a dot and its status (1 when it died); its stderr goes to $3.
 _state_writes_call() {
     local root="$1" index="$2" stderr_file="$3" function count arg decoded args=() name value case_umask output
     function=$(_state_writes_case "${index}" '.function')
@@ -105,7 +120,7 @@ _state_writes_call() {
     for ((arg = 0; arg < count; arg++)); do
         # printf -v keeps an argument's trailing newlines, which a command substitution would drop
         printf -v decoded '%b' "$(_state_writes_case "${index}" ".args[${arg}]")"
-        args+=("${decoded}")
+        args+=("${decoded//@STATE@/${root}/state}")
     done
     _state_writes_clear "${root}"
     umask 022
@@ -148,7 +163,7 @@ _state_writes_call() {
         ) 2> "${stderr_file}"
         printf '.%s' "$?"
     )
-    printf '%s' "${output}"
+    printf '%s' "${output//"${root}/state"/@STATE@}"
 }
 
 # Prints stdin as printf %b text: printable ASCII as itself (a backslash doubled), \n, \r and \t, and any other byte
@@ -171,27 +186,27 @@ _state_writes_escape() {
 }
 
 # Prints every path under the state directory $1 (links not followed) as one compact JSON array of {path, type, mode,
-# content} (a file, with old: true while its modification time is STATE_WRITES_OLD_TIME), {path, type, mode} (a
-# directory) or {path, type, target} (a link), sorted bytewise by path, the names, contents and targets as printf %b
-# text
+# content} (a file) or {path, type, mode} (a directory), each with old: true while its modification time is
+# STATE_WRITES_OLD_TIME, or {path, type, target} (a link), sorted bytewise by path, the names, contents and targets as
+# printf %b text
 _state_writes_left() {
     local path type mode old
     while IFS= read -r -d '' path; do
         type=$(cd "$1" && find "${path}" -maxdepth 0 -printf '%y')
         mode=$(cd "$1" && find "${path}" -maxdepth 0 -printf '%m')
+        old=false
+        if [ "$(cd "$1" && find "${path}" -maxdepth 0 -printf '%Ts')" = "${STATE_WRITES_OLD_TIME}" ]; then
+            old=true
+        fi
         case "${type}" in
             f)
-                old=false
-                if [ "$(cd "$1" && find "${path}" -maxdepth 0 -printf '%Ts')" = "${STATE_WRITES_OLD_TIME}" ]; then
-                    old=true
-                fi
                 jq -n -c --arg path "$(printf '%s' "${path}" | _state_writes_escape)" --arg mode "$(printf '%04d' "${mode}")" \
                     --arg content "$(_state_writes_escape < "$1/${path}")" --argjson old "${old}" \
                     '{path: $path, type: "f", mode: $mode, content: $content} + if $old then {old: true} else {} end'
                 ;;
             d)
                 jq -n -c --arg path "$(printf '%s' "${path}" | _state_writes_escape)" --arg mode "$(printf '%04d' "${mode}")" \
-                    '{path: $path, type: "d", mode: $mode}'
+                    --argjson old "${old}" '{path: $path, type: "d", mode: $mode} + if $old then {old: true} else {} end'
                 ;;
             *)
                 jq -n -c --arg path "$(printf '%s' "${path}" | _state_writes_escape)" --arg type "${type}" \
@@ -280,13 +295,15 @@ _state_writes_skip_root() {
     local root="${BATS_TEST_TMPDIR}/root" locale
     mkdir -p "${root}"
     ORCHESTRATOR_DOTNET_STATE=0
-    while IFS= read -r locale; do
-        LC_ALL="${locale}" run _check_state_writes_cases "${root}"
-        if [ "${status}" -ne 0 ]; then
-            printf '%s: %s\n' "${locale}" "${output}"
-        fi
-        [ "${status}" -eq 0 ]
-    done < <(_state_writes_locales)
+    for STATE_WRITES_FIXTURE in "${STATE_WRITES_FIXTURES[@]}"; do
+        while IFS= read -r locale; do
+            LC_ALL="${locale}" run _check_state_writes_cases "${root}"
+            if [ "${status}" -ne 0 ]; then
+                printf '%s %s: %s\n' "${STATE_WRITES_FIXTURE##*/}" "${locale}" "${output}"
+            fi
+            [ "${status}" -eq 0 ]
+        done < <(_state_writes_locales)
+    done
 }
 
 # The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
@@ -297,18 +314,20 @@ _state_writes_skip_root() {
     _state_writes_skip_root
     local root="${BATS_TEST_TMPDIR}/root" locale
     mkdir -p "${root}"
-    while IFS= read -r locale; do
-        ORCHESTRATOR_DOTNET_STATE=0
-        LC_ALL="${locale}" run _check_state_writes_cases "${root}"
-        [ "${status}" -eq 0 ]
-        ORCHESTRATOR_DOTNET_STATE=1
-        ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
-        LC_ALL="${locale}" run _check_state_writes_cases "${root}"
-        if [ "${status}" -ne 0 ]; then
-            printf '%s: %s\n' "${locale}" "${output}"
-        fi
-        [ "${status}" -eq 0 ]
-    done < <(_state_writes_locales)
+    for STATE_WRITES_FIXTURE in "${STATE_WRITES_FIXTURES[@]}"; do
+        while IFS= read -r locale; do
+            ORCHESTRATOR_DOTNET_STATE=0
+            LC_ALL="${locale}" run _check_state_writes_cases "${root}"
+            [ "${status}" -eq 0 ]
+            ORCHESTRATOR_DOTNET_STATE=1
+            ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
+            LC_ALL="${locale}" run _check_state_writes_cases "${root}"
+            if [ "${status}" -ne 0 ]; then
+                printf '%s %s: %s\n' "${STATE_WRITES_FIXTURE##*/}" "${locale}" "${output}"
+            fi
+            [ "${status}" -eq 0 ]
+        done < <(_state_writes_locales)
+    done
 }
 
 # The whole daily digest rollover (send_daily_digest_if_due), switched off and on: builds scenario $2's files under
@@ -424,29 +443,31 @@ DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers fa
 @test "the state writes parity fixture covers every lib/state write the tool makes, each written and refused (#252)" {
     local function
     for function in "${STATE_WRITES_FUNCTIONS[@]}"; do
-        [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${STATE_WRITES_FIXTURE}")" -gt 0 ]
-        [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "refuses")] | length' "${STATE_WRITES_FIXTURE}")" -gt 0 ]
+        [ "$(jq -s --arg f "${function}" '[.[].cases[] | select(.function == $f and .tool == "answers")] | length' "${STATE_WRITES_FIXTURES[@]}")" -gt 0 ]
+        [ "$(jq -s --arg f "${function}" '[.[].cases[] | select(.function == $f and .tool == "refuses")] | length' "${STATE_WRITES_FIXTURES[@]}")" -gt 0 ]
     done
-    [ "$(jq '[.cases[] | select(.stdout == null or .status == null or .left == null)] | length' "${STATE_WRITES_FIXTURE}")" -eq 0 ]
+    [ "$(jq -s '[.[].cases[] | select(.stdout == null or .status == null or .left == null)] | length' "${STATE_WRITES_FIXTURES[@]}")" -eq 0 ]
 }
 
-# Rewrites the fixture's recorded results from the shell functions: STATE_WRITES_PARITY_REGENERATE names the file to
-# write.
+# Rewrites the fixtures' recorded results from the shell functions: STATE_WRITES_PARITY_REGENERATE names the directory
+# each is written to, under its own name.
 @test "regenerate the state writes parity fixture when STATE_WRITES_PARITY_REGENERATE is set (#252)" {
     [ -n "${STATE_WRITES_PARITY_REGENERATE:-}" ] || skip "STATE_WRITES_PARITY_REGENERATE is not set"
     _state_writes_skip_root
     local root="${BATS_TEST_TMPDIR}/root" count index result results="${BATS_TEST_TMPDIR}/results"
-    mkdir -p "${root}"
+    mkdir -p "${root}" "${STATE_WRITES_PARITY_REGENERATE}"
     ORCHESTRATOR_DOTNET_STATE=0
-    count=$(jq '.cases | length' "${STATE_WRITES_FIXTURE}")
-    : > "${results}"
-    for ((index = 0; index < count; index++)); do
-        result=$(LC_ALL=C.UTF-8 _state_writes_call "${root}/case" "${index}" /dev/null)
-        jq -n -c --arg stdout "$(printf '%s' "${result%.*}" | _state_writes_escape)" --argjson status "${result##*.}" \
-            --argjson left "$(_state_writes_left "${root}/case/state")" \
-            '{stdout: $stdout, status: $status, left: $left}' >> "${results}"
+    for STATE_WRITES_FIXTURE in "${STATE_WRITES_FIXTURES[@]}"; do
+        count=$(jq '.cases | length' "${STATE_WRITES_FIXTURE}")
+        : > "${results}"
+        for ((index = 0; index < count; index++)); do
+            result=$(LC_ALL=C.UTF-8 _state_writes_call "${root}/case" "${index}" /dev/null)
+            jq -n -c --arg stdout "$(printf '%s' "${result%.*}" | _state_writes_escape)" --argjson status "${result##*.}" \
+                --argjson left "$(_state_writes_left "${root}/case/state")" \
+                '{stdout: $stdout, status: $status, left: $left}' >> "${results}"
+        done
+        _state_writes_clear "${root}/case"
+        jq --slurpfile r "${results}" '.cases |= [to_entries[] | .value + $r[.key]]' "${STATE_WRITES_FIXTURE}" \
+            > "${STATE_WRITES_PARITY_REGENERATE}/${STATE_WRITES_FIXTURE##*/}"
     done
-    _state_writes_clear "${root}/case"
-    jq --slurpfile r "${results}" '.cases |= [to_entries[] | .value + $r[.key]]' "${STATE_WRITES_FIXTURE}" \
-        > "${STATE_WRITES_PARITY_REGENERATE}"
 }
