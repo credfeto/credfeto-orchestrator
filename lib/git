@@ -157,11 +157,16 @@ _git_tool_answers() {
 # checkout -B to the same commit, a rebase already done), so that ends where bash alone would.
 # With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the git commands
 # it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run failed).
+# The push (push-with-lease) has its own dry run as well: it is asked with --dry-run while
+# ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN is anything but 0 (1 by default), so the other writes can go live first.
 _git_tool_wrote() {
-    local command="$1" status
+    local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}"
     shift
     orchestrator_cmd_supports git "${command}" || return 1
-    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" = 1 ]; then
+    if [ "${command}" = push-with-lease ] && [ "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}" != 0 ]; then
+        dry_run=1
+    fi
+    if [ "${dry_run}" = 1 ]; then
         "${ORCHESTRATOR_CMD}" git "${command}" "$@" --dry-run < /dev/null
         status=$?
         if [ "${status}" -ne 0 ]; then
@@ -286,7 +291,8 @@ checkout_tracking_branch() {
 
 # Pushes the checkout's branch to its upstream with git push --force-with-lease (the push after a rebase), git's stdout
 # and stderr shown, and returns git's status. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool pushes (_git_tool_wrote);
-# with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well it only logs the push, and bash pushes.
+# with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1, or ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN anything but 0 (its default
+# is 1), it only logs the push, and bash pushes.
 push_with_lease() {
     local git_tool_status
     if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
