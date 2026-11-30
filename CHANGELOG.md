@@ -27,6 +27,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Fixed
 - Raise the hook shellcheck memory cap to 6 GiB in the agent and pre-check containers (#2118)
 ### Changed
+- Hook denials say whether to retry in the named form or stop and report, never route around (#1538)
 ### Deprecated
 ### Removed
 ### Deployment Changes
