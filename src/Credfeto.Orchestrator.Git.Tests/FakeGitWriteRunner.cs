@@ -16,10 +16,11 @@ internal sealed class FakeGitWriteRunner : IGitWriteRunner
 
     public IReadOnlyList<string> Ran => this._ran;
 
-    public string Repository { get; private set; } = string.Empty;
+    // The repository the last command ran in: null for one run in no repository (git without -C)
+    public string? Repository { get; private set; } = string.Empty;
 
     public ValueTask<int> WriteAsync(
-        string repository,
+        string? repository,
         IReadOnlyList<string> arguments,
         bool hideOutput,
         bool hideErrors,
@@ -36,7 +37,7 @@ internal sealed class FakeGitWriteRunner : IGitWriteRunner
     }
 
     public ValueTask<GitResult> ReadAsync(
-        string repository,
+        string? repository,
         IReadOnlyList<string> arguments,
         CancellationToken cancellationToken
     )

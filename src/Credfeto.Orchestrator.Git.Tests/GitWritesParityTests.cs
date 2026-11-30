@@ -113,7 +113,12 @@ public sealed class GitWritesParityTests : TestBase, IClassFixture<GitWritesPari
                 errors: errors
             )
         );
-        int status = await WriteAsync(writes: writes, parity: parity, repository: repository, cancellationToken);
+        // An argument may name a path in the copy (@ROOT@), as the bats harness gives it
+        GitWritesParityCase rooted = parity with
+        {
+            Arguments = [.. parity.Arguments.Select(argument => Rooted(text: argument, directory: directory))],
+        };
+        int status = await WriteAsync(writes: writes, parity: rooted, repository: repository, cancellationToken);
         string state = await StateAsync(
             directory: directory,
             repository: repository,
@@ -133,6 +138,15 @@ public sealed class GitWritesParityTests : TestBase, IClassFixture<GitWritesPari
     {
         return $"{name}: status {outcome.Status.ToString(CultureInfo.InvariantCulture)}, stdout [{outcome.Stdout}], "
             + $"stderr [{outcome.Stderr}], state [{outcome.State}]";
+    }
+
+    private static string Rooted(string text, string directory)
+    {
+        return text.Replace(
+            oldValue: GitParityFixture.ROOT_PLACEHOLDER,
+            newValue: directory,
+            comparisonType: StringComparison.Ordinal
+        );
     }
 
     private static string Placeholder(string text, string directory)
@@ -280,6 +294,42 @@ public sealed class GitWritesParityTests : TestBase, IClassFixture<GitWritesPari
             "drop_stash" => writes.StashDropAsync(
                 repository: repository,
                 stash: parity.Arguments[0],
+                dryRun: null,
+                cancellationToken: cancellationToken
+            ),
+            _ => CloneOrPullAsync(writes: writes, parity: parity, cancellationToken: cancellationToken),
+        };
+    }
+
+    // clone_repository <url> <dir>, pull_fast_forward <dir> and checkout_branch_in <dir> <branch> [quiet]
+    private static ValueTask<int> CloneOrPullAsync(
+        GitWrites writes,
+        GitWritesParityCase parity,
+        CancellationToken cancellationToken
+    )
+    {
+        return parity.Function switch
+        {
+            "clone_repository" => writes.CloneAsync(
+                url: parity.Arguments[0],
+                directory: parity.Arguments[1],
+                dryRun: null,
+                cancellationToken: cancellationToken
+            ),
+            "pull_fast_forward" => writes.PullFastForwardAsync(
+                repository: parity.Arguments[0],
+                dryRun: null,
+                cancellationToken: cancellationToken
+            ),
+            "checkout_branch_in" => writes.CheckoutBranchAsync(
+                repository: parity.Arguments[0],
+                branch: parity.Arguments[1],
+                flags: new(
+                    Force: false,
+                    HideErrors: parity.Arguments.Skip(2).Contains(value: "quiet", comparer: StringComparer.Ordinal),
+                    AbortOnFailure: false,
+                    DryRun: false
+                ),
                 dryRun: null,
                 cancellationToken: cancellationToken
             ),

@@ -4,11 +4,13 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
 # ORCHESTRATOR_DOTNET_GIT_WRITES (#252): off by default; when on, the lib/git writes (those that keep the checkout
-# current, the push after a non-agentic rebase and the autostash push and drop) ask
+# current, the push after a non-agentic rebase, the autostash push and drop, the clones and the rules checkout's update)
+# ask
 # ORCHESTRATOR_CMD git to do them, take its status when it is git's own (0, 1, 128 or 129) and run their bash version,
 # with a warning, when it is not. With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, the tool is asked with
 # --dry-run and bash always does the write; the push is a dry run too while ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN is
-# anything but 0 (on by default). test/oneshot-git-writes-parity.bats checks what both sides do.
+# anything but 0 (on by default), and the clones and the pull while ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN is 1 (off by
+# default). test/oneshot-git-writes-parity.bats checks what both sides do.
 
 bats_require_minimum_version 1.5.0
 
@@ -43,12 +45,14 @@ _setup_git_checkout() {
     setup_local_git_remote > /dev/null
 }
 
-@test "ORCHESTRATOR_DOTNET_GIT_WRITES and its dry run default to off, and the push's own dry run to on (#252)" {
+@test "ORCHESTRATOR_DOTNET_GIT_WRITES and its dry run default to off, the push's own dry run to on and the clones' to off (#252)" {
     run env -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN \
-        -u ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s" \
-            "${ORCHESTRATOR_DOTNET_GIT_WRITES}" "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}"'
+        -u ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN -u ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN bash -c \
+        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s" "${ORCHESTRATOR_DOTNET_GIT_WRITES}" \
+            "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}" \
+            "${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0 0 1" ]
+    [ "${output}" = "0 0 1 0" ]
 }
 
 @test "the lib/git writes never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_GIT_WRITES is off, dry run or not (#252)" {
@@ -59,6 +63,11 @@ _setup_git_checkout() {
         ORCHESTRATOR_DOTNET_GIT_WRITES=0
         ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${dry_run}"
         ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN="${dry_run}"
+        ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN="${dry_run}"
+        clone_repository "${TEST_TMP}/remote.git" "${TEST_TMP}/clones/${dry_run}/clone" 2> /dev/null
+        [ -d "${TEST_TMP}/clones/${dry_run}/clone/.git" ]
+        pull_fast_forward "${TEST_TMP}/clones/${dry_run}/clone" > /dev/null 2>&1
+        checkout_branch_in "${TEST_TMP}/clones/${dry_run}/clone" main quiet
         reset_origin_remote
         [ "$(git -C "${REPO_WORK_DIR}" config remote.origin.url)" = git@github.com:org/repo.git ]
         git -C "${REPO_WORK_DIR}" remote set-url origin "${TEST_TMP}/remote.git"
@@ -98,6 +107,10 @@ _setup_git_checkout() {
     push_with_lease
     stash_push_checkout "orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch"
     drop_stash 'stash@{3}'
+    clone_repository git@github.com:org/repo.git "/work/my clone"
+    pull_fast_forward "/work/my rules"
+    checkout_branch_in "/work/my rules" main
+    checkout_branch_in "/work/my rules" main quiet
     [ "$(_asked_writes)" = "reset-origin-remote --repo /work/my repo --url git@github.com:org/repo.git
 fetch-prune --repo /work/my repo
 fetch-prune --repo /work/my repo --hide-errors
@@ -110,7 +123,11 @@ rebase-onto --repo /work/my repo --upstream origin/main --abort-on-failure
 checkout-tracking-branch --repo /work/my repo --branch feat/2-y --fallback main
 push-with-lease --repo /work/my repo
 stash-push --repo /work/my repo --message orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch
-stash-drop --repo /work/my repo --ref stash@{3}" ]
+stash-drop --repo /work/my repo --ref stash@{3}
+clone --repo /work/my clone --url git@github.com:org/repo.git
+pull-ff-only --repo /work/my rules
+checkout-branch --repo /work/my rules --branch main
+checkout-branch --repo /work/my rules --branch main --hide-errors" ]
 }
 
 @test "a lib/git write returns the tool's own status without running git, its output passed through (#252)" {
@@ -426,4 +443,147 @@ stash-drop --repo ${REPO_WORK_DIR} --ref stash@{1}" ]
     [ "$(_asked_writes)" = "reset-origin-remote --repo ${REPO_WORK_DIR} --url git@github.com:org/repo.git
 checkout-branch --repo ${REPO_WORK_DIR} --branch feat/9-z
 checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
+}
+
+@test "clone_repository and pull_fast_forward return the tool's own status without running git (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    advance_remote_main "${TEST_TMP}/remote.git"
+    local exit_code head
+    head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
+    for exit_code in 0 1 128 129; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr clone_repository "${TEST_TMP}/remote.git" "${TEST_TMP}/new/clone"
+        [ "${status}" -eq "${exit_code}" ]
+        [ "${stderr}" = "tool stderr" ]
+        run --separate-stderr pull_fast_forward "${REPO_WORK_DIR}"
+        [ "${status}" -eq "${exit_code}" ]
+    done
+    [ ! -e "${TEST_TMP}/new" ]
+    [ "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" = "${head}" ]
+}
+
+@test "clone_repository and pull_fast_forward run in bash, with a warning, when the tool does not do them (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    advance_remote_main "${TEST_TMP}/remote.git"
+    local exit_code
+    for exit_code in 2 3 125 130; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr clone_repository "${TEST_TMP}/remote.git" "${TEST_TMP}/new/${exit_code}/clone"
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"fake-orchestrator git clone failed (exit ${exit_code}); running git in bash instead"* ]]
+        [ "$(git -C "${TEST_TMP}/new/${exit_code}/clone" rev-parse HEAD)" = "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" ]
+    done
+    run --separate-stderr pull_fast_forward "${REPO_WORK_DIR}"
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator git pull-ff-only failed (exit 130); running git in bash instead"* ]]
+    [ "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" = "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" ]
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    printf 'not a directory\n' > "${TEST_TMP}/afile"
+    run --separate-stderr clone_repository "${TEST_TMP}/remote.git" "${TEST_TMP}/afile/clone"
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"no-such-tool git clone failed (exit 127); running git in bash instead"* ]]
+    [[ "${stderr}" == *"mkdir: "* ]]
+    run --separate-stderr clone_repository "${TEST_TMP}/missing.git" "${TEST_TMP}/new/missing"
+    [ "${status}" -eq 128 ]
+    [ ! -e "${TEST_TMP}/new/missing" ]
+}
+
+@test "the clones and the pull are dry runs when either ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN or the writes' dry run is on, the checkout only with the writes' (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    local writes_dry_run clone_dry_run clone_flag checkout_flag target
+    for writes_dry_run in 0 1; do
+        for clone_dry_run in 0 1 yes; do
+            rm -f "${TEST_TMP}/cmd_args"
+            ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${writes_dry_run}"
+            ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN="${clone_dry_run}"
+            target="${TEST_TMP}/dry/${writes_dry_run}-${clone_dry_run}/clone"
+            clone_flag=""
+            checkout_flag=""
+            if [ "${writes_dry_run}" = 1 ] || [ "${clone_dry_run}" = 1 ]; then
+                clone_flag=" --dry-run"
+            fi
+            if [ "${writes_dry_run}" = 1 ]; then
+                checkout_flag=" --dry-run"
+            fi
+            run --separate-stderr clone_repository "${TEST_TMP}/remote.git" "${target}"
+            [ "${status}" -eq 0 ]
+            if [ -n "${clone_flag}" ]; then
+                # the tool only logged the clone, and bash cloned
+                [ -d "${target}/.git" ]
+            else
+                # the tool (the stand-in) cloned, so git did not
+                [ ! -e "${target}" ]
+            fi
+            run --separate-stderr pull_fast_forward "${REPO_WORK_DIR}"
+            [ "${status}" -eq 0 ]
+            run --separate-stderr checkout_branch_in "${REPO_WORK_DIR}" main
+            [ "${status}" -eq 0 ]
+            [ "$(_asked_writes)" = "clone --repo ${target} --url ${TEST_TMP}/remote.git${clone_flag}
+pull-ff-only --repo ${REPO_WORK_DIR}${clone_flag}
+checkout-branch --repo ${REPO_WORK_DIR} --branch main${checkout_flag}" ]
+        done
+    done
+}
+
+@test "ensure_rules_current and ensure_repo_current hand their clones, checkout and pull to the tool when switched on (#252)" {
+    make_git_writes_cmd_stub
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    RULES_DIR="${TEST_TMP}/work/org/repo/rules"
+    REPO_WORK_DIR="${TEST_TMP}/work/org/repo/repo"
+    OWNER=org
+    REPO=repo
+    REPO_FULL=org/repo
+    run ensure_rules_current
+    [ "${status}" -eq 0 ]
+    run ensure_repo_current
+    [ "${status}" -eq 0 ]
+    mkdir -p "${RULES_DIR}/.git"
+    run ensure_rules_current
+    [ "${status}" -eq 0 ]
+    [ "$(_asked_writes)" = "clone --repo ${RULES_DIR} --url git@github.com:credfeto/cs-template.git
+clone --repo ${REPO_WORK_DIR} --url git@github.com:org/repo.git
+checkout-branch --repo ${RULES_DIR} --branch main
+pull-ff-only --repo ${RULES_DIR}" ]
+    rm "${TEST_TMP}/cmd_args"
+    printf '1' > "${TEST_TMP}/status-pull-ff-only"
+    run ensure_rules_current
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Failed to update cs-template at ${RULES_DIR}"* ]]
+    printf '1' > "${TEST_TMP}/status-checkout-branch"
+    run ensure_rules_current
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Failed to switch cs-template to main at ${RULES_DIR}"* ]]
+    rm -r "${RULES_DIR}"
+    printf '128' > "${TEST_TMP}/status-clone"
+    run ensure_rules_current
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Failed to clone cs-template to ${RULES_DIR}"* ]]
+    run ensure_repo_current
+    [ "${status}" -ne 0 ]
+    [[ "${output}" == *"Failed to clone org/repo to ${REPO_WORK_DIR}"* ]]
+}
+
+@test "ensure_rules_current and ensure_repo_current still say when the parent directory cannot be made, the tool refusing (#252)" {
+    make_git_writes_cmd_stub
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    printf 'not a directory\n' > "${TEST_TMP}/afile"
+    RULES_DIR="${TEST_TMP}/afile/rules"
+    REPO_WORK_DIR="${TEST_TMP}/afile/repo"
+    OWNER=org
+    REPO=repo
+    REPO_FULL=org/repo
+    printf '3' > "${TEST_TMP}/status-clone"
+    run ensure_rules_current
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"fake-orchestrator git clone failed (exit 3); running git in bash instead"* ]]
+    [[ "${output}" == *"Failed to create parent directory for ${RULES_DIR}"* ]]
+    run ensure_repo_current
+    [ "${status}" -ne 0 ]
+    [[ "${output}" == *"Failed to create parent directory for ${REPO_WORK_DIR}"* ]]
 }

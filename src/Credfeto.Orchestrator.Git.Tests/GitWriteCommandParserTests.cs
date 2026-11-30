@@ -38,6 +38,10 @@ public sealed class GitWriteCommandParserTests : TestBase
     [InlineData("git|stash-push|--message|a: b|--repo|/r", GitWrite.STASH_PUSH, "", "a: b", "")]
     [InlineData("git|stash-push|--repo|/r|--message||--dry-run", GitWrite.STASH_PUSH, "", "", "dry")]
     [InlineData("git|stash-drop|--repo|/r|--ref|stash@{2}", GitWrite.STASH_DROP, "", "stash@{2}", "")]
+    [InlineData("git|clone|--url|git@github.com:o/r.git|--repo|/w/r", GitWrite.CLONE, "", "git@github.com:o/r.git", "")]
+    [InlineData("git|clone|--repo|/w/r|--url|u|--dry-run", GitWrite.CLONE, "", "u", "dry")]
+    [InlineData("git|pull-ff-only|--repo|/w/rules", GitWrite.PULL_FAST_FORWARD, "", "", "")]
+    [InlineData("git|pull-ff-only|--dry-run|--repo|/w/rules", GitWrite.PULL_FAST_FORWARD, "", "", "dry")]
     public static void AWriteIsParsedWithItsOptions(
         string args,
         GitWrite write,
@@ -76,6 +80,10 @@ public sealed class GitWriteCommandParserTests : TestBase
     [InlineData("git|stash-drop|--repo|/r", "git stash-drop needs --ref")]
     [InlineData("git|push-with-lease|--repo|/r|--hide-errors", "unknown option '--hide-errors'")]
     [InlineData("git|stash-drop|--repo|/r|--ref|a|--ref|b", "--ref given twice")]
+    [InlineData("git|clone|--repo|/r", "git clone needs --url")]
+    [InlineData("git|clone|--url|u", "git clone needs --repo")]
+    [InlineData("git|clone|--repo|/r|--url|u|--hide-errors", "unknown option '--hide-errors'")]
+    [InlineData("git|pull-ff-only|--repo|/r|--force", "unknown option '--force'")]
     [InlineData("git|rebase-onto|--repo|/r|--upstream|u|--hide-errors", "unknown option '--hide-errors'")]
     [InlineData("git|fetch-prune|--repo", "--repo needs a value")]
     [InlineData("git|fetch-prune|--repo|/r|--repo|/s", "--repo given twice")]
@@ -96,6 +104,8 @@ public sealed class GitWriteCommandParserTests : TestBase
     [InlineData("git|fetch-prune", true)]
     [InlineData("git|checkout-tracking-branch|--repo", true)]
     [InlineData("git|head-sha", false)]
+    [InlineData("git|clone", true)]
+    [InlineData("git|pull-ff-only", true)]
     [InlineData("git", false)]
     [InlineData("podman|fetch-prune", false)]
     public static void OnlyTheWriteNamesAreWrites(string args, bool expected)
@@ -108,8 +118,8 @@ public sealed class GitWriteCommandParserTests : TestBase
     {
         Assert.Equal(
             expected: (
-                "checkout-branch|checkout-tracking-branch|fetch-prune|push-with-lease|rebase-onto|reset-origin-remote|"
-                + "stash-drop|stash-push"
+                "checkout-branch|checkout-tracking-branch|clone|fetch-prune|pull-ff-only|push-with-lease|rebase-onto|"
+                + "reset-origin-remote|stash-drop|stash-push"
             ).Split('|'),
             actual: GitWriteCommandParser.Names
         );

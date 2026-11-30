@@ -38,12 +38,14 @@ git autostashes-beyond-keep
 git changed-file-count
 git checkout-branch
 git checkout-tracking-branch
+git clone
 git commits-behind
 git current-branch
 git fetch-prune
 git head-sha
 git origin-branch-exists
 git porcelain-status
+git pull-ff-only
 git push-with-lease
 git rebase-onto
 git reset-origin-remote

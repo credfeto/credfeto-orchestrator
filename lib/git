@@ -5,8 +5,8 @@
 # commits behind, stale issue branch, porcelain status, changed file count, stash head, autostashes
 # beyond the keep) can be handed to Credfeto.Orchestrator.Cmd with ORCHESTRATOR_DOTNET_GIT=1 (#252), and the
 # writes that keep the checkout current (the origin remote reset, fetch --prune, branch switches, the rebase
-# onto origin/main, the tracking checkout of a PR branch), the push after a non-agentic rebase and the stash writes
-# with ORCHESTRATOR_DOTNET_GIT_WRITES=1; the clones and the rules checkout's pull stay here.
+# onto origin/main, the tracking checkout of a PR branch), the push after a non-agentic rebase, the stash writes, the
+# clones and the rules checkout's update with ORCHESTRATOR_DOTNET_GIT_WRITES=1.
 
 # Maps a host file path to its container-internal equivalent.
 # Paths under REPO_WORK_DIR map to CONTAINER_REPO_PATH; paths under RULES_DIR
@@ -73,23 +73,26 @@ set_repo_context() {
 # in the cycle, #1090). A stale or absent rules checkout is handled gracefully downstream by
 # find_ai_instructions, which already has its own "no .ai-instructions found" fallback.
 ensure_rules_current() {
+    local status
     if [ -d "${RULES_DIR}/.git" ]; then
         info "Updating rules (cs-template) at ${RULES_DIR}..."
-        if ! git -C "${RULES_DIR}" checkout main; then
+        if ! checkout_branch_in "${RULES_DIR}" main; then
             warn "Failed to switch cs-template to main at ${RULES_DIR}"
             return 1
         fi
-        if ! git -C "${RULES_DIR}" pull --ff-only; then
+        if ! pull_fast_forward "${RULES_DIR}"; then
             warn "Failed to update cs-template at ${RULES_DIR}"
             return 1
         fi
     else
         info "Cloning rules (cs-template) to ${RULES_DIR}..."
-        if ! mkdir -p "$(dirname "${RULES_DIR}")"; then
+        status=0
+        clone_repository git@github.com:credfeto/cs-template.git "${RULES_DIR}" || status=$?
+        if [ "${status}" -eq 2 ]; then
             warn "Failed to create parent directory for ${RULES_DIR}"
             return 1
         fi
-        if ! git clone git@github.com:credfeto/cs-template.git "${RULES_DIR}"; then
+        if [ "${status}" -ne 0 ]; then
             warn "Failed to clone cs-template to ${RULES_DIR}"
             return 1
         fi
@@ -158,7 +161,9 @@ _git_tool_answers() {
 # With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the git commands
 # it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run failed).
 # The push (push-with-lease) has its own dry run as well: it is asked with --dry-run while
-# ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN is anything but 0 (1 by default), so the other writes can go live first.
+# ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN is anything but 0 (1 by default), so the other writes can go live first. The
+# clones and the rules checkout's pull (clone, pull-ff-only) have theirs too: they are asked with --dry-run when
+# ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN=1 (0 by default), so they can be watched while the other writes are live.
 _git_tool_wrote() {
     local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}"
     shift
@@ -166,6 +171,9 @@ _git_tool_wrote() {
     if [ "${command}" = push-with-lease ] && [ "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}" != 0 ]; then
         dry_run=1
     fi
+    case "${command}" in
+        clone | pull-ff-only) [ "${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN}" = 1 ] && dry_run=1 ;;
+    esac
     if [ "${dry_run}" = 1 ]; then
         "${ORCHESTRATOR_CMD}" git "${command}" "$@" --dry-run < /dev/null
         status=$?
@@ -220,11 +228,12 @@ fetch_origin_prune() {
     fi
 }
 
-# Switches the checkout to the branch in $1 (git checkout <branch>; with "force" second, checkout -f, discarding
-# local changes) and returns git's status; with "quiet" third, git's stderr is hidden. checkout_branch and
-# force_checkout_branch call it. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool switches (_git_tool_wrote).
+# Switches the checkout in the directory $1 to the branch in $2 (git checkout <branch>; with "force" third, checkout
+# -f, discarding local changes) and returns git's status; with "quiet" fourth, git's stderr is hidden.
+# checkout_branch, force_checkout_branch and checkout_branch_in call it. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the
+# tool switches (_git_tool_wrote).
 _switch_checkout_branch() {
-    local branch="$1" force="$2" quiet="$3" git_tool_status
+    local dir="$1" branch="$2" force="$3" quiet="$4" git_tool_status
     local -a git_args=(checkout) tool_args=()
     if [ "${force}" = force ]; then
         git_args+=(-f)
@@ -232,25 +241,31 @@ _switch_checkout_branch() {
     fi
     [ "${quiet}" = quiet ] && tool_args+=(--hide-errors)
     if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
-        && _git_tool_wrote checkout-branch --repo "${REPO_WORK_DIR}" --branch "${branch}" "${tool_args[@]+"${tool_args[@]}"}"; then
+        && _git_tool_wrote checkout-branch --repo "${dir}" --branch "${branch}" "${tool_args[@]+"${tool_args[@]}"}"; then
         return "${git_tool_status}"
     fi
     if [ "${quiet}" = quiet ]; then
-        git -C "${REPO_WORK_DIR}" "${git_args[@]}" "${branch}" 2> /dev/null
+        git -C "${dir}" "${git_args[@]}" "${branch}" 2> /dev/null
     else
-        git -C "${REPO_WORK_DIR}" "${git_args[@]}" "${branch}"
+        git -C "${dir}" "${git_args[@]}" "${branch}"
     fi
 }
 
 # git checkout <branch> ($1), returning git's status; with "quiet" second, git's stderr is hidden
 checkout_branch() {
-    _switch_checkout_branch "$1" "" "${2:-}"
+    _switch_checkout_branch "${REPO_WORK_DIR}" "$1" "" "${2:-}"
 }
 
 # git checkout -f <branch> ($1), discarding local changes, returning git's status; with "quiet" second, git's stderr
 # is hidden
 force_checkout_branch() {
-    _switch_checkout_branch "$1" force "${2:-}"
+    _switch_checkout_branch "${REPO_WORK_DIR}" "$1" force "${2:-}"
+}
+
+# git checkout <branch> ($2) in the checkout in the directory $1 (the rules checkout), returning git's status; with
+# "quiet" third, git's stderr is hidden
+checkout_branch_in() {
+    _switch_checkout_branch "$1" "$2" "" "${3:-}"
 }
 
 # Rebases the checkout's branch onto origin/main and returns git's status. With "abort", a failed rebase is aborted
@@ -328,6 +343,32 @@ drop_stash() {
         return "${git_tool_status}"
     fi
     git -C "${REPO_WORK_DIR}" stash drop -q "${ref}" > /dev/null 2>&1
+}
+
+# Clones the repository at the URL in $1 into the directory $2 (git clone <url> <dir>, not run inside a repository),
+# creating its parent first as mkdir -p "$(dirname <dir>)" does, with git's stdout and stderr shown. Returns git's
+# status, or 2, with mkdir's error shown, when the parent cannot be created (git's own are 0, 1, 128 and 129), so the
+# caller can tell the two apart. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool clones (_git_tool_wrote), refusing
+# when it cannot create the parent, so bash's mkdir shows why.
+clone_repository() {
+    local url="$1" dir="$2" git_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote clone --repo "${dir}" --url "${url}"; then
+        return "${git_tool_status}"
+    fi
+    mkdir -p "$(dirname "${dir}")" || return 2
+    git clone "${url}" "${dir}"
+}
+
+# Fast-forwards the checkout in the directory $1 to its upstream (git pull --ff-only, git's stdout and stderr shown)
+# and returns git's status. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool pulls (_git_tool_wrote).
+pull_fast_forward() {
+    local dir="$1" git_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote pull-ff-only --repo "${dir}"; then
+        return "${git_tool_status}"
+    fi
+    git -C "${dir}" pull --ff-only
 }
 
 # Outputs the branch the checkout is on (git branch --show-current: nothing for a detached HEAD) and
@@ -481,8 +522,10 @@ ensure_repo_current() {
         fi
     else
         info "Cloning ${REPO_FULL} to ${REPO_WORK_DIR}..."
-        mkdir -p "$(dirname "${REPO_WORK_DIR}")" || die "Failed to create parent directory for ${REPO_WORK_DIR}"
-        git clone "git@github.com:${OWNER}/${REPO}.git" "${REPO_WORK_DIR}" || die "Failed to clone ${REPO_FULL} to ${REPO_WORK_DIR}"
+        local status=0
+        clone_repository "git@github.com:${OWNER}/${REPO}.git" "${REPO_WORK_DIR}" || status=$?
+        [ "${status}" -eq 2 ] && die "Failed to create parent directory for ${REPO_WORK_DIR}"
+        [ "${status}" -eq 0 ] || die "Failed to clone ${REPO_FULL} to ${REPO_WORK_DIR}"
     fi
 }
 

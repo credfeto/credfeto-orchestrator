@@ -11,4 +11,6 @@ public enum GitWrite
     PUSH_WITH_LEASE,
     STASH_PUSH,
     STASH_DROP,
+    CLONE,
+    PULL_FAST_FORWARD,
 }
