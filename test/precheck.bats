@@ -542,7 +542,7 @@ write_marker_run_body() {
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
 }
 
-@test "a failed pre-check's container is removed through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on (#252)" {
+@test "a failed pre-check's launch prunes, pulls and removes its container through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on (#252)" {
     setup_precheck_repo
     stub_precheck_podman
     write_marker_run_body 137
@@ -555,7 +555,10 @@ write_marker_run_body() {
     ensure_precheck_result "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> /dev/null
 
     [ "${PRECHECK_STATUS}" = "timeout" ]
-    [ "$(cat "${TEST_TMP}/cmd_args")" = "podman remove-container --name orchestrator-${OWNER} --hide-output" ]
+    # The launch's pre-flight (ensure_agent_container_ready) asks for the prune (a dry run by default) and the pull
+    [ "$(cat "${TEST_TMP}/cmd_args")" = "podman prune-images --dry-run
+podman pull-image --image ${ORCHESTRATOR_IMAGE}
+podman remove-container --name orchestrator-${OWNER} --hide-output" ]
     [ ! -f "${TEST_TMP}/podman_rm" ]
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
 }

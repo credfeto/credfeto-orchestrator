@@ -3,14 +3,16 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 
 # Golden parity cases for the lib/podman writes in the .NET rewrite (#252): remove_container, the podman rm -f of a
-# leftover, failed pre-check or timed-out agent container. test/fixtures/podman-writes-parity.json holds, for each case,
-# the function, its container name (printf %b text, so it can hold bytes that are not UTF-8), whether it is called
-# "quiet", the podman calls it may make with what each prints and returns, and what the function printed (stdout and
-# stderr, printf %b text), returned (status) and called (calls) in bash. podman is the stand-in of
-# test/fixtures/podman-parity.json: no real container is touched. dry_run is the line the tool logs for a case it
-# answers when asked with --dry-run. This file checks the shell function against the fixture, and
-# Credfeto.Orchestrator.Podman.Tests (src/) runs the tool's write with the same stand-in and checks it against the
-# same file. A case marked "refuses" is one the tool must refuse, so bash does it.
+# leftover, failed pre-check or timed-out agent container; pull_image, the podman pull of the agent image; and
+# cleanup_dangling_images, the podman image prune --force before a launch and after a session.
+# test/fixtures/podman-writes-parity.json holds, for each case, the function, its argument (the container name or the
+# image, printf %b text, so it can hold bytes that are not UTF-8; cleanup_dangling_images takes none), whether it is
+# called "quiet", the podman calls it may make with what each prints and returns, and what the function printed (stdout
+# and stderr, printf %b text), returned (status) and called (calls) in bash. podman is the stand-in of
+# test/fixtures/podman-parity.json: no real container or image is touched. dry_run is the line the tool logs for a case
+# it answers when asked with --dry-run. This file checks the shell function against the fixture, and
+# Credfeto.Orchestrator.Podman.Tests (src/) runs the tool's write with the same stand-in and checks it against the same
+# file. A case marked "refuses" is one the tool must refuse, so bash does it.
 #
 # To regenerate the recorded results after a change to the cases, run the last test with PODMAN_WRITES_PARITY_REGENERATE
 # set to the file to write; it keeps the fixture's cases and records what the shell prints, returns and calls.
@@ -56,7 +58,10 @@ _podman_writes_parity_responses() {
 _podman_writes_parity_call() {
     local dir="$1" index="$2" stderr_file="$3" function arg mode
     function=$(_podman_writes_case "${index}" '.function')
-    [ "${function}" = remove_container ] || return 1
+    case "${function}" in
+        remove_container | pull_image | cleanup_dangling_images) ;;
+        *) return 1 ;;
+    esac
     mode=$(_podman_writes_case "${index}" '.mode')
     arg=$(
         printf '%b' "$(_podman_writes_case "${index}" '.arg')"
@@ -68,10 +73,12 @@ _podman_writes_parity_call() {
     _podman_writes_parity_responses "${dir}" "${index}"
     (
         export PODMAN_PARITY_DIR="${dir}"
-        if [ -n "${mode}" ]; then
-            remove_container "${arg}" "${mode}"
+        if [ "${function}" = cleanup_dangling_images ]; then
+            cleanup_dangling_images
+        elif [ -n "${mode}" ]; then
+            "${function}" "${arg}" "${mode}"
         else
-            remove_container "${arg}"
+            "${function}" "${arg}"
         fi
         printf '.%s' "$?"
     ) 2> "${stderr_file}"
@@ -105,21 +112,43 @@ _podman_writes_parity_calls() {
     jq -R -c 'rtrimstr("\u001f") | split("\u001f")' "$1/calls" | jq -s -c '.'
 }
 
+# Whether the tool is asked with --dry-run for a case of function $1 as the caller has set the dry-run settings (as
+# _podman_tool_wrote decides): every write with ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1, the removal while
+# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN is anything but 0, the prune while
+# ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN is anything but 0, and the pull only with the area's dry run
+_podman_writes_parity_is_dry() {
+    [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 1 ] && return 0
+    case "$1" in
+        remove_container) [ "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}" != 0 ] ;;
+        cleanup_dangling_images) [ "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}" != 0 ] ;;
+        *) return 1 ;;
+    esac
+}
+
 # Runs every case, as the caller has set the switches, and prints one line for each whose output, status, stderr or
-# podman calls differ from the fixture. $2 says what the tool is to do: "off" (switched off: stderr as recorded),
-# "live" (the tool removes: it must do exactly the "answers" cases, with stderr as recorded) or "dry" (the tool only
-# logs: for an "answers" case its dry_run line comes first, then the stderr bash left; a "refuses" case warns that the
-# dry run failed). podman's calls must be those recorded in every mode: the tool refuses before it calls podman, and a
-# dry run calls none.
+# podman calls differ from the fixture. $2 says what the tool is to do: "off" (switched off: stderr as recorded) or
+# "on", where each case is "live" or "dry" as the dry-run settings make it (_podman_writes_parity_is_dry). Live, the
+# tool must do exactly the "answers" cases, with stderr as recorded; in a dry run it only logs: for an "answers" case
+# its dry_run line comes first, then the stderr bash left, and a "refuses" case warns that the dry run failed.
+# podman's calls must be those recorded in every mode: the tool refuses before it calls podman, and a dry run calls
+# none.
 _check_podman_writes_parity_cases() {
-    local root="$1" kind="$2" count index name tool result expected expected_status expected_stderr stderr calls
-    local failures=0 warned
+    local root="$1" mode="$2" count index name tool result expected expected_status expected_stderr stderr calls
+    local failures=0 warned kind function
     count=$(jq '.cases | length' "${PODMAN_WRITES_FIXTURE}")
     [ "${count}" -gt 0 ] || return 1
     _podman_writes_parity_stub
     for ((index = 0; index < count; index++)); do
         name=$(_podman_writes_case "${index}" '.name')
         tool=$(_podman_writes_case "${index}" '.tool')
+        function=$(_podman_writes_case "${index}" '.function')
+        kind="${mode}"
+        if [ "${mode}" = on ]; then
+            kind=live
+            if _podman_writes_parity_is_dry "${function}"; then
+                kind=dry
+            fi
+        fi
         expected=$(
             printf '%b' "$(_podman_writes_case "${index}" '.stdout')"
             printf x
@@ -158,7 +187,7 @@ _check_podman_writes_parity_cases() {
                             "${expected_stderr}"
                         failures=$((failures + 1))
                     fi
-                elif ! grep -q 'remove-container --dry-run failed (exit 3); running podman in bash' "${root}/stderr"; then
+                elif ! grep -q -- '--dry-run failed (exit 3); running podman in bash' "${root}/stderr"; then
                     printf 'case %d (%s): the tool did not refuse the dry run\n' "${index}" "${name}"
                     failures=$((failures + 1))
                 fi
@@ -181,7 +210,7 @@ _check_podman_writes_parity_cases() {
     [ "${failures}" -eq 0 ]
 }
 
-@test "remove_container prints, returns and calls what the fixture records for every podman writes parity case (#252)" {
+@test "each podman write prints, returns and calls what the fixture records for every podman writes parity case (#252)" {
     local root="${BATS_TEST_TMPDIR}/root"
     mkdir -p "${root}"
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
@@ -193,17 +222,19 @@ _check_podman_writes_parity_cases() {
 }
 
 # The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
-# as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), live
-# and in each dry run. Skipped when it is not set, as in CI, which has no tool on PATH.
+# as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), live,
+# in the area's dry run and in each write's own dry run. Skipped when it is not set, as in CI, which has no tool on
+# PATH.
 @test "every podman writes parity case prints, returns and calls the same through ORCHESTRATOR_CMD when switched on (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
-    local root="${BATS_TEST_TMPDIR}/root" pass kind
+    local root="${BATS_TEST_TMPDIR}/root" pass
     mkdir -p "${root}"
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
-    for pass in "live 0 0" "dry 0 1" "dry 1 0"; do
-        read -r kind ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN <<< "${pass}"
-        run _check_podman_writes_parity_cases "${root}" "${kind}"
+    for pass in "0 0 0" "0 1 0" "0 0 1" "0 1 1" "1 0 0"; do
+        read -r ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN \
+            ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN <<< "${pass}"
+        run _check_podman_writes_parity_cases "${root}" on
         if [ "${status}" -ne 0 ]; then
             printf '%s: %s\n' "${pass}" "${output}"
         fi
@@ -211,15 +242,19 @@ _check_podman_writes_parity_cases() {
     done
 }
 
-@test "the podman writes parity fixture covers remove_container shown and quiet, answered and refused (#252)" {
-    local mode tool
-    for mode in "" quiet; do
+@test "the podman writes parity fixture covers each write, answered and refused where it can refuse (#252)" {
+    local function mode tool
+    for function in "remove_container " "remove_container quiet" "pull_image " "cleanup_dangling_images "; do
+        read -r function mode <<< "${function}"
         for tool in answers refuses; do
-            [ "$(jq --arg m "${mode}" --arg t "${tool}" \
-                '[.cases[] | select(.function == "remove_container" and .mode == $m and .tool == $t)] | length' \
+            [ "${function}" = cleanup_dangling_images ] && [ "${tool}" = refuses ] && continue
+            [ "$(jq --arg f "${function}" --arg m "${mode}" --arg t "${tool}" \
+                '[.cases[] | select(.function == $f and .mode == $m and .tool == $t)] | length' \
                 "${PODMAN_WRITES_FIXTURE}")" -gt 0 ]
         done
     done
+    [ "$(jq '[.cases[] | select(.function == "cleanup_dangling_images" and .tool != "answers")] | length' \
+        "${PODMAN_WRITES_FIXTURE}")" -eq 0 ]
     [ "$(jq '[.cases[] | select(.stdout == null or .stderr == null or .status == null or .calls == null)] | length' \
         "${PODMAN_WRITES_FIXTURE}")" -eq 0 ]
     [ "$(jq '[.cases[] | select(.tool == "answers" and (.dry_run | type) != "string")] | length' \
