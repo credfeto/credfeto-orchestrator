@@ -9,14 +9,17 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.Podman;
 
 // Runs the podman command line, as lib/podman does: podman finds the same configuration, storage and socket, and its
-// stderr goes straight to this process's stderr, so a caller sees exactly what bash's podman would have written there
-public sealed class PodmanProcessRunner : IPodmanRunner
+// stderr goes straight to this process's stderr, so a caller sees exactly what bash's podman would have written there.
+// A write's stdout goes straight to this process's stdout too.
+public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
 {
     private const string PODMAN = "podman";
 
     private readonly bool _discardErrors;
     private readonly IReadOnlyDictionary<string, string?> _environment;
+    private readonly Stream? _errors;
     private readonly string _executable;
+    private readonly Stream? _output;
     private readonly string? _workingDirectory;
 
     public PodmanProcessRunner()
@@ -40,6 +43,28 @@ public sealed class PodmanProcessRunner : IPodmanRunner
         this._executable = executable;
         this._workingDirectory = workingDirectory;
         this._environment = environment;
+        this._output = null;
+        this._errors = null;
+    }
+
+    // The write tests' constructor: what a write's podman prints on stdout and stderr is copied to output and errors
+    // instead of this process's own (output a write hides is still thrown away)
+    public PodmanProcessRunner(
+        string executable,
+        string? workingDirectory,
+        IReadOnlyDictionary<string, string?> environment,
+        Stream output,
+        Stream errors
+    )
+        : this(
+            executable: executable,
+            workingDirectory: workingDirectory,
+            environment: environment,
+            discardErrors: false
+        )
+    {
+        this._output = output;
+        this._errors = errors;
     }
 
     public async ValueTask<PodmanResult> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -76,14 +101,73 @@ public sealed class PodmanProcessRunner : IPodmanRunner
         }
     }
 
+    public async ValueTask<int> WriteAsync(
+        IReadOnlyList<string> arguments,
+        bool hideOutput,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Stream? outputSink = hideOutput ? Stream.Null : this._output;
+        Stream? errorSink = hideOutput ? Stream.Null : this._errors;
+
+        using Process process = new();
+        process.StartInfo = this.StartInfo(
+            arguments: arguments,
+            redirectOutput: outputSink is not null,
+            redirectErrors: errorSink is not null
+        );
+        Start(process);
+
+        try
+        {
+            await Task.WhenAll(
+                CopyAsync(
+                    source: process,
+                    errors: false,
+                    destination: outputSink,
+                    cancellationToken: cancellationToken
+                ),
+                CopyAsync(source: process, errors: true, destination: errorSink, cancellationToken: cancellationToken)
+            );
+            await process.WaitForExitAsync(cancellationToken);
+
+            return process.ExitCode;
+        }
+        catch (OperationCanceledException)
+        {
+            Kill(process);
+
+            throw;
+        }
+    }
+
+    private static Task CopyAsync(Process source, bool errors, Stream? destination, CancellationToken cancellationToken)
+    {
+        if (destination is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        Stream stream = errors ? source.StandardError.BaseStream : source.StandardOutput.BaseStream;
+
+        return stream.CopyToAsync(destination: destination, cancellationToken: cancellationToken);
+    }
+
     private ProcessStartInfo StartInfo(IReadOnlyList<string> arguments)
+    {
+        return this.StartInfo(arguments: arguments, redirectOutput: true, redirectErrors: this._discardErrors);
+    }
+
+    private ProcessStartInfo StartInfo(IReadOnlyList<string> arguments, bool redirectOutput, bool redirectErrors)
     {
         ProcessStartInfo info = new(this._executable)
         {
             UseShellExecute = false,
             RedirectStandardInput = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = this._discardErrors,
+            RedirectStandardOutput = redirectOutput,
+            RedirectStandardError = redirectErrors,
         };
 
         if (this._workingDirectory is not null)

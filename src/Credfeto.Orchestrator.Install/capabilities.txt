@@ -78,6 +78,7 @@ podman denied-command-names
 podman diagnostic-refusal
 podman image-exists
 podman image-sha
+podman remove-container
 podman review-result-marker
 podman tool-denied-quit
 predicate issue-has-human-plan-approval

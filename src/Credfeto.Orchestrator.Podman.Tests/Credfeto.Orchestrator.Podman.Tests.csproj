@@ -40,6 +40,8 @@
     <EmbeddedResource Include="../../test/fixtures/podman-result-parity.json" LogicalName="podman-result-parity.json" />
     <!-- The golden cases test/oneshot-podman-text-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/podman-text-parity.json" LogicalName="podman-text-parity.json" />
+    <!-- The golden cases test/oneshot-podman-writes-parity.bats checks the shell version against -->
+    <EmbeddedResource Include="../../test/fixtures/podman-writes-parity.json" LogicalName="podman-writes-parity.json" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Credfeto.Orchestrator.Podman/Credfeto.Orchestrator.Podman.csproj" />

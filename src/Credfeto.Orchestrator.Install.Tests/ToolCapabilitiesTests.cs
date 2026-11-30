@@ -95,6 +95,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("podman background-stall")]
     [InlineData("podman clean-review")]
     [InlineData("podman diagnostic-refusal")]
+    [InlineData("podman remove-container")]
     [InlineData("podman review-result-marker")]
     [InlineData("podman tool-denied-quit")]
     public static void ACommandFromEachOfAVerbsParsersIsListed(string line)
@@ -180,6 +181,10 @@ public sealed partial class ToolCapabilitiesTests : TestBase
                 return error;
             case ChecksCommandParser.Verb:
                 _ = ChecksCommandParser.Parse(args: args, error: out error);
+
+                return error;
+            case PodmanCommandParser.Verb when PodmanWriteCommandParser.IsWrite(args):
+                _ = PodmanWriteCommandParser.Parse(args: args, error: out error);
 
                 return error;
             case PodmanCommandParser.Verb when PodmanTextCommandParser.IsQuery(args):
