@@ -671,7 +671,13 @@ setup_cgroup_leaf() {
 # Only untagged images are pruned — the current ORCHESTRATOR_IMAGE is always
 # tagged and is never removed.  Suppresses errors so that a failure to prune
 # (e.g. no images to prune, podman storage not initialised) is never fatal.
+# With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool prunes them (_podman_tool_wrote); while
+# ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN is on (its default) it only logs the prune, and bash prunes.
 cleanup_dangling_images() {
+    local podman_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] && _podman_tool_wrote prune-images; then
+        return 0
+    fi
     podman image prune --force > /dev/null 2>&1 || true
 }
 
@@ -1569,7 +1575,7 @@ pull_agent_image_once() {
         info "Pulling latest image ${ORCHESTRATOR_IMAGE}..." >&2
         local pull_start_unix pull_end_unix pull_duration_secs
         pull_start_unix=$(date +%s)
-        if podman pull "${ORCHESTRATOR_IMAGE}" >&2; then
+        if pull_image "${ORCHESTRATOR_IMAGE}"; then
             ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=1
             pull_end_unix=$(date +%s)
             pull_duration_secs=$(( pull_end_unix - pull_start_unix ))
@@ -1875,19 +1881,22 @@ _podman_tool_answers() {
 # stdout is sent to stderr here, as every lib/podman write sends podman's), and exits with the function's own status,
 # 0 or 1. Any other status (2 a usage error, 3 a write it cannot do exactly as bash would, 125 podman could not be
 # run, 126 or 127 the tool is missing, 130 and above a signal) warns and returns 1, and the caller runs its bash
-# version: a podman rm -f of a container already removed changes nothing, so that ends where bash alone would.
+# version: a podman rm -f of a container already removed, a pull of an image already pulled and a prune with nothing
+# left to prune change nothing, so that ends where bash alone would.
 # With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the podman
 # command it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run
-# failed). Container removal (remove-container) has its own dry run as well: it is asked with --dry-run while
-# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN is anything but 0 (1 by default), since a removed container cannot be got
-# back.
+# failed). Container removal (remove-container) and the dangling-image prune (prune-images) have their own dry runs as
+# well: each is asked with --dry-run while ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN or
+# ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN is anything but 0 (1 by default), since a removed container or a pruned
+# image cannot be got back. The pull (pull-image) follows the area's dry run alone.
 _podman_tool_wrote() {
     local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}"
     shift
     orchestrator_cmd_supports podman "${command}" || return 1
-    if [ "${command}" = remove-container ] && [ "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}" != 0 ]; then
-        dry_run=1
-    fi
+    case "${command}" in
+        remove-container) [ "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}" = 0 ] || dry_run=1 ;;
+        prune-images) [ "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}" = 0 ] || dry_run=1 ;;
+    esac
     if [ "${dry_run}" = 1 ]; then
         "${ORCHESTRATOR_CMD}" podman "${command}" "$@" --dry-run < /dev/null >&2
         status=$?
@@ -1929,6 +1938,18 @@ remove_container() {
     else
         podman rm -f "${name}" >&2 || return 1
     fi
+}
+
+# Pulls the image named in $1 (podman pull) and returns 0 when podman did, 1 when it failed. podman's stdout goes to
+# stderr and its stderr is shown, as pull_agent_image_once has always shown them. With
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool pulls it (_podman_tool_wrote); with
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 it only logs the pull, and bash pulls.
+pull_image() {
+    local image="$1" podman_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] && _podman_tool_wrote pull-image --image "${image}"; then
+        return "${podman_tool_status}"
+    fi
+    podman pull "${image}" >&2 || return 1
 }
 
 # Returns 0 when podman can inspect the name in $1 (podman inspect: a container, or any other object of that name) and

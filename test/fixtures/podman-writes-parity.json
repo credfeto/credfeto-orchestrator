@@ -1,5 +1,5 @@
 {
-  "description": "Golden parity cases for the lib/podman writes (#252): each case runs remove_container (podman rm -f) on arg, shown or with mode quiet, with the podman stand-in of test/fixtures/podman-parity.json answering the scripted calls; arg, every podman argument and the scripted stdout and stderr are printf %b text. dry_run is the line the tool logs when asked with --dry-run. stdout, stderr (printf %b text), status and calls are recorded from bash by test/oneshot-podman-writes-parity.bats.",
+  "description": "Golden parity cases for the lib/podman writes (#252): each case runs remove_container (podman rm -f) on arg, shown or with mode quiet, pull_image (podman pull) on arg, or cleanup_dangling_images (podman image prune --force, no arg), with the podman stand-in of test/fixtures/podman-parity.json answering the scripted calls; arg, every podman argument and the scripted stdout and stderr are printf %b text. dry_run is the line the tool logs when asked with --dry-run. stdout, stderr (printf %b text), status and calls are recorded from bash by test/oneshot-podman-writes-parity.bats.",
   "cases": [
     {
       "name": "a stopped container is removed, podman printing its name",
@@ -1232,6 +1232,955 @@
           "rm",
           "-f",
           ""
+        ]
+      ]
+    },
+    {
+      "name": "pull: the image is pulled, podman printing its progress and the image id",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+          "stderr": "Trying to pull ghcr.io/credfeto/development-agent:latest...\\nGetting image source signatures\\nCopying blob sha256:0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c\\nCopying config sha256:3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\nWriting manifest to image destination\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\nTrying to pull ghcr.io/credfeto/development-agent:latest...\\nGetting image source signatures\\nCopying blob sha256:0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c\\nCopying config sha256:3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\nWriting manifest to image destination\\n",
+      "status": 0,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: the image is already current, podman skipping every blob",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+          "stderr": "Trying to pull ghcr.io/credfeto/development-agent:latest...\\nGetting image source signatures\\nCopying blob sha256:0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c skipped: already exists\\nCopying config sha256:3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\nWriting manifest to image destination\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\nTrying to pull ghcr.io/credfeto/development-agent:latest...\\nGetting image source signatures\\nCopying blob sha256:0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c skipped: already exists\\nCopying config sha256:3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\nWriting manifest to image destination\\n",
+      "status": 0,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: podman pulls and prints nothing",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: podman prints the image id with no final newline",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c",
+      "status": 0,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: podman pulls and prints bytes that are not UTF-8",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "image-\\xff\\xfe\\n",
+          "stderr": "warning \\xc3(\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "image-\\xff\\xfe\\nwarning \\xc3(\\n",
+      "status": 0,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: the registry cannot be reached",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "",
+          "stderr": "Trying to pull ghcr.io/credfeto/development-agent:latest...\\nError: initializing source docker://ghcr.io/credfeto/development-agent:latest: pinging container registry ghcr.io: Get \"https://ghcr.io/v2/\": dial tcp: lookup ghcr.io: no such host\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Trying to pull ghcr.io/credfeto/development-agent:latest...\\nError: initializing source docker://ghcr.io/credfeto/development-agent:latest: pinging container registry ghcr.io: Get \"https://ghcr.io/v2/\": dial tcp: lookup ghcr.io: no such host\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: the registry refuses the credentials",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "",
+          "stderr": "Trying to pull ghcr.io/credfeto/development-agent:latest...\\nError: initializing source docker://ghcr.io/credfeto/development-agent:latest: reading manifest latest in ghcr.io/credfeto/development-agent: unauthorized: authentication required\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Trying to pull ghcr.io/credfeto/development-agent:latest...\\nError: initializing source docker://ghcr.io/credfeto/development-agent:latest: reading manifest latest in ghcr.io/credfeto/development-agent: unauthorized: authentication required\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: the tag does not exist",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:no-such-tag",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:no-such-tag",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:no-such-tag"
+          ],
+          "stdout": "",
+          "stderr": "Trying to pull ghcr.io/credfeto/development-agent:no-such-tag...\\nError: initializing source docker://ghcr.io/credfeto/development-agent:no-such-tag: reading manifest no-such-tag in ghcr.io/credfeto/development-agent: manifest unknown\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Trying to pull ghcr.io/credfeto/development-agent:no-such-tag...\\nError: initializing source docker://ghcr.io/credfeto/development-agent:no-such-tag: reading manifest no-such-tag in ghcr.io/credfeto/development-agent: manifest unknown\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:no-such-tag"
+        ]
+      ]
+    },
+    {
+      "name": "pull: podman fails with status 1",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "",
+          "stderr": "Error: something failed\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: something failed\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: podman fails with status 2",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "",
+          "stderr": "Error: something failed\\n",
+          "status": 2
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: something failed\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: podman is killed part-way through the pull",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "",
+          "stderr": "Trying to pull ghcr.io/credfeto/development-agent:latest...\\nGetting image source signatures\\nCopying blob sha256:0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c\\n",
+          "status": 137
+        }
+      ],
+      "stdout": "",
+      "stderr": "Trying to pull ghcr.io/credfeto/development-agent:latest...\\nGetting image source signatures\\nCopying blob sha256:0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: podman cannot write the image to storage",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "",
+          "stderr": "Trying to pull ghcr.io/credfeto/development-agent:latest...\\nGetting image source signatures\\nCopying blob sha256:0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c\\nCopying config sha256:3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\nError: writing blob: storing blob to file \"/var/tmp/storage\": write /var/tmp/storage: no space left on device\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Trying to pull ghcr.io/credfeto/development-agent:latest...\\nGetting image source signatures\\nCopying blob sha256:0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c\\nCopying config sha256:3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\nError: writing blob: storing blob to file \"/var/tmp/storage\": write /var/tmp/storage: no space left on device\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: podman pulls and prints on both streams, then fails",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+          "stderr": "Error: committing the finished image: image not known\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\nError: committing the finished image: image not known\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: no podman response is scripted, so podman fails",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [],
+      "stdout": "",
+      "stderr": "podman parity stub: no response scripted for: pull ghcr.io/credfeto/development-agent:latest\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: an image named by digest",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent@sha256:3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent@sha256:3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent@sha256:3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c"
+          ],
+          "stdout": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+      "status": 0,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent@sha256:3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c"
+        ]
+      ]
+    },
+    {
+      "name": "pull: an image on a registry with a port",
+      "function": "pull_image",
+      "arg": "localhost:5000/development-agent:dev",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull localhost:5000/development-agent:dev",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "localhost:5000/development-agent:dev"
+          ],
+          "stdout": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+      "status": 0,
+      "calls": [
+        [
+          "pull",
+          "localhost:5000/development-agent:dev"
+        ]
+      ]
+    },
+    {
+      "name": "pull: a short image name",
+      "function": "pull_image",
+      "arg": "development-agent",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull development-agent",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "development-agent"
+          ],
+          "stdout": "",
+          "stderr": "Error: short-name \"development-agent\" did not resolve to an alias and no unqualified-search registries are defined in \"/etc/containers/registries.conf\"\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: short-name \"development-agent\" did not resolve to an alias and no unqualified-search registries are defined in \"/etc/containers/registries.conf\"\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "development-agent"
+        ]
+      ]
+    },
+    {
+      "name": "pull: an image holding spaces and quotes",
+      "function": "pull_image",
+      "arg": "it's an \"image\"",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull 'it'\\''s an \"image\"'",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "it's an \"image\""
+          ],
+          "stdout": "",
+          "stderr": "Error: invalid reference format\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: invalid reference format\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "it's an \"image\""
+        ]
+      ]
+    },
+    {
+      "name": "pull: an image holding a backslash and a dollar",
+      "function": "pull_image",
+      "arg": "agent\\\\$HOME:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull 'agent\\$HOME:latest'",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "agent\\\\$HOME:latest"
+          ],
+          "stdout": "",
+          "stderr": "Error: invalid reference format\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: invalid reference format\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "agent\\$HOME:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: an image that is UTF-8 but not ASCII",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/ag\\xc3\\xa9nt:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull 'ghcr.io/credfeto/agént:latest'",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/ag\\xc3\\xa9nt:latest"
+          ],
+          "stdout": "",
+          "stderr": "Error: invalid reference format: repository name must be lowercase\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: invalid reference format: repository name must be lowercase\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/agént:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: an image that starts with a dash",
+      "function": "pull_image",
+      "arg": "--tls-verify=false",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull --tls-verify=false",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "--tls-verify=false"
+          ],
+          "stdout": "",
+          "stderr": "Error: requires exactly 1 arg(s), only received 0\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: requires exactly 1 arg(s), only received 0\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "--tls-verify=false"
+        ]
+      ]
+    },
+    {
+      "name": "pull: an image that is not UTF-8",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/agent-\\xff",
+      "mode": "",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/agent-\\xff"
+          ],
+          "stdout": "",
+          "stderr": "Error: invalid reference format\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: invalid reference format\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/agent-�"
+        ]
+      ]
+    },
+    {
+      "name": "pull: an image holding a bad UTF-8 sequence",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/agent-\\xc3(",
+      "mode": "",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/agent-\\xc3("
+          ],
+          "stdout": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+      "status": 0,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/agent-�("
+        ]
+      ]
+    },
+    {
+      "name": "pull: an empty image",
+      "function": "pull_image",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ''",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            ""
+          ],
+          "stdout": "",
+          "stderr": "Error: invalid reference format\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: invalid reference format\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "prune: dangling images are pruned, podman printing their ids",
+      "function": "cleanup_dangling_images",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman image prune --force > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "image",
+            "prune",
+            "--force"
+          ],
+          "stdout": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "image",
+          "prune",
+          "--force"
+        ]
+      ]
+    },
+    {
+      "name": "prune: there is nothing to prune",
+      "function": "cleanup_dangling_images",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman image prune --force > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "image",
+            "prune",
+            "--force"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "image",
+          "prune",
+          "--force"
+        ]
+      ]
+    },
+    {
+      "name": "prune: podman warns on stderr and still prunes",
+      "function": "cleanup_dangling_images",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman image prune --force > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "image",
+            "prune",
+            "--force"
+          ],
+          "stdout": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+          "stderr": "time=\"2026-11-30T12:00:00Z\" level=warning msg=\"image used by a stopped container\"\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "image",
+          "prune",
+          "--force"
+        ]
+      ]
+    },
+    {
+      "name": "prune: podman prints bytes that are not UTF-8",
+      "function": "cleanup_dangling_images",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman image prune --force > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "image",
+            "prune",
+            "--force"
+          ],
+          "stdout": "image-\\xff\\n",
+          "stderr": "\\xc3(\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "image",
+          "prune",
+          "--force"
+        ]
+      ]
+    },
+    {
+      "name": "prune: podman fails with a storage error",
+      "function": "cleanup_dangling_images",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman image prune --force > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "image",
+            "prune",
+            "--force"
+          ],
+          "stdout": "",
+          "stderr": "Error: database is locked\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "image",
+          "prune",
+          "--force"
+        ]
+      ]
+    },
+    {
+      "name": "prune: podman fails with status 1",
+      "function": "cleanup_dangling_images",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman image prune --force > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "image",
+            "prune",
+            "--force"
+          ],
+          "stdout": "",
+          "stderr": "Error: something failed\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "image",
+          "prune",
+          "--force"
+        ]
+      ]
+    },
+    {
+      "name": "prune: podman fails with status 2",
+      "function": "cleanup_dangling_images",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman image prune --force > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "image",
+            "prune",
+            "--force"
+          ],
+          "stdout": "",
+          "stderr": "Error: something failed\\n",
+          "status": 2
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "image",
+          "prune",
+          "--force"
+        ]
+      ]
+    },
+    {
+      "name": "prune: podman is killed",
+      "function": "cleanup_dangling_images",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman image prune --force > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "image",
+            "prune",
+            "--force"
+          ],
+          "stdout": "3f2b8c1d9e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c\\n",
+          "stderr": "",
+          "status": 137
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "image",
+          "prune",
+          "--force"
+        ]
+      ]
+    },
+    {
+      "name": "prune: podman cannot run its runtime",
+      "function": "cleanup_dangling_images",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman image prune --force > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "image",
+            "prune",
+            "--force"
+          ],
+          "stdout": "",
+          "stderr": "Error: cannot find the OCI runtime\\n",
+          "status": 127
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "image",
+          "prune",
+          "--force"
+        ]
+      ]
+    },
+    {
+      "name": "prune: no podman response is scripted, so podman fails",
+      "function": "cleanup_dangling_images",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman image prune --force > /dev/null 2>&1",
+      "podman": [],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "image",
+          "prune",
+          "--force"
         ]
       ]
     }

@@ -23,6 +23,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_GIT_WRITES runs the clones and rules pull, own dry run
 - .NET rewrite (#252): GIT_WRITES runs the clean and pre-check checkout, own dry run on by default
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_PODMAN_WRITES for container removal, dry run on by default
+- .NET rewrite (#252): PODMAN_WRITES runs the image pull and dangling-image prune, prune dry run on
 ### Fixed
 - Raise the hook shellcheck memory cap to 6 GiB in the agent and pre-check containers (#2118)
 ### Changed

@@ -24,15 +24,54 @@ public sealed class PodmanWrites
     }
 
     // remove_container: podman rm -f <name>, returning 0 when podman did and 1 when it failed, whatever its status
-    public async ValueTask<int> RemoveContainerAsync(
+    public ValueTask<int> RemoveContainerAsync(
         string name,
         bool hideOutput,
         TextWriter? dryRun,
         CancellationToken cancellationToken
     )
     {
-        IReadOnlyList<string> arguments = ["rm", "-f", name];
+        return this.RunAsync(
+            arguments: ["rm", "-f", name],
+            hideOutput: hideOutput,
+            dryRun: dryRun,
+            cancellationToken: cancellationToken
+        );
+    }
 
+    // pull_image: podman pull <image>, its output shown, returning 0 when podman did and 1 when it failed, whatever its
+    // status
+    public ValueTask<int> PullImageAsync(string image, TextWriter? dryRun, CancellationToken cancellationToken)
+    {
+        return this.RunAsync(
+            arguments: ["pull", image],
+            hideOutput: false,
+            dryRun: dryRun,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // cleanup_dangling_images: podman image prune --force, its output hidden, returning 0 whatever podman's status (a
+    // failed prune is never fatal, and the function returns 0)
+    public async ValueTask<int> PruneImagesAsync(TextWriter? dryRun, CancellationToken cancellationToken)
+    {
+        _ = await this.RunAsync(
+            arguments: ["image", "prune", "--force"],
+            hideOutput: true,
+            dryRun: dryRun,
+            cancellationToken: cancellationToken
+        );
+
+        return 0;
+    }
+
+    private async ValueTask<int> RunAsync(
+        IReadOnlyList<string> arguments,
+        bool hideOutput,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
         if (dryRun is not null)
         {
             string line = DryRunPrefix + ShellQuoting.Join(["podman", .. arguments]);

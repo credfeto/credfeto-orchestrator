@@ -4,4 +4,6 @@ namespace Credfeto.Orchestrator.Podman;
 public enum PodmanWrite
 {
     REMOVE_CONTAINER,
+    PULL_IMAGE,
+    PRUNE_IMAGES,
 }
