@@ -122,8 +122,17 @@ export LC_ALL=C
 # The message says the command never ran (not "blocked mid-run") because a denial is easy to
 # misread as "started, now wait for it" - which then waits forever, since a denied call never
 # started in the first place (#1281).
+# Two denial classes (#1538). block: no permitted form exists, so the agent stops and reports
+# the message verbatim rather than reaching the same outcome another way. block_retry: the
+# reason names the exact form to retry in (git -C <dir>, run_in_background: true, a literal or
+# absolute path, a named replacement tool), and only that form may be retried.
 block() {
-  printf 'Blocked (command did not run - fix and retry, do not wait for it): %s\n' "$1" >&2
+  printf 'Blocked outright (command did not run - stop and report this message verbatim, do not wait for it; do not reach the same outcome by another tool, language, container or file rewrite): %s\n' "$1" >&2
+  exit 2
+}
+
+block_retry() {
+  printf 'Blocked (command did not run - fix and retry only in the exact form this message names, do not wait for it): %s\n' "$1" >&2
   exit 2
 }
 
@@ -424,7 +433,7 @@ PWD_RESOLVED=0
 # git repository at the hook's own $PWD, or a $PWD that is not writable.
 maybe_autocorrect_or_block() {
   local offset="$1" msg='git commands must use "git -C <dir>" format'
-  [ "$HAS_CD" = "true" ] && block "$msg"
+  [ "$HAS_CD" = "true" ] && block_retry "$msg"
   if [ "$PWD_RESOLVED" -eq 0 ]; then
     if git rev-parse --show-toplevel > /dev/null 2>&1 && [ -w "$PWD" ]; then
       INJECT_DIR="$PWD"
@@ -433,7 +442,7 @@ maybe_autocorrect_or_block() {
       PWD_RESOLVED=2
     fi
   fi
-  [ "$PWD_RESOLVED" -eq 2 ] && block "$msg"
+  [ "$PWD_RESOLVED" -eq 2 ] && block_retry "$msg"
   INSERT_OFFSETS+=("$offset")
 }
 
@@ -503,10 +512,10 @@ check_hook_bypass_flags() {
         return 0
         ;;
       "$ANSI_C_ESCAPE_MARKER")
-        block "git ${sub}: an ANSI-C quoted (\$'...') argument with escape sequences cannot be checked for a hook-bypass flag - spell it out plainly instead"
+        block_retry "git ${sub}: an ANSI-C quoted (\$'...') argument with escape sequences cannot be checked for a hook-bypass flag - spell it out plainly instead"
         ;;
       "$OPAQUE_MARKER")
-        block "git ${sub}: an argument containing a dynamic expansion (\$VAR, \$(...), etc.) cannot be checked for a hook-bypass flag - spell it out plainly instead"
+        block_retry "git ${sub}: an argument containing a dynamic expansion (\$VAR, \$(...), etc.) cannot be checked for a hook-bypass flag - spell it out plainly instead"
         ;;
       --no-verify | --no-v | --no-ve | --no-ver | --no-veri | --no-verif)
         block "git ${sub} --no-verify is not permitted - hook bypass is blocked"
@@ -563,7 +572,7 @@ while IFS= read -r words_line && IFS= read -r ends_line && IFS= read -r resolved
 
   case "${words[0]}" in
     eval | source | .)
-      block "git hardening cannot be verified inside ${words[0]} - use a plain git -C <dir> command instead"
+      block_retry "git hardening cannot be verified inside ${words[0]} - use a plain git -C <dir> command instead"
       ;;
   esac
 

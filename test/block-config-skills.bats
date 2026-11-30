@@ -194,3 +194,8 @@ run_raw_payload() {
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'jq is not available'* ]]
 }
+
+@test "a config-editing skill is blocked outright, not fix-and-retry (#1538)" {
+    run_skill update-config
+    assert_outright_block
+}

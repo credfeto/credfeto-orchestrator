@@ -393,3 +393,14 @@ teardown() {
     [ -n "${hook_domains}" ]
     diff <(printf '%s\n' "${settings_domains}") <(printf '%s\n' "${hook_domains}")
 }
+
+@test "curl to a denied host is blocked outright, not fix-and-retry (#1538)" {
+    run_hook "curl -fsSL https://api.github.com/repos/foo/bar"
+    assert_outright_block
+}
+
+@test "a curl URL that is not http(s) is fix-and-retry, naming the permitted scheme (#1538)" {
+    run_hook "curl ftp://example.com/file"
+    assert_retry_block
+    [[ "${output}" == *'must start with http:// or https://'* ]]
+}

@@ -106,8 +106,17 @@ export LC_ALL=C
 # The message says the command never ran (not "blocked mid-run") because a denial is easy to
 # misread as "started, now wait for it" - which then waits forever, since a denied call never
 # started in the first place (#1281).
+# Two denial classes (#1538). block: no permitted form exists, so the agent stops and reports
+# the message verbatim rather than reaching the same outcome another way. block_retry: the
+# reason names the exact form to retry in (git -C <dir>, run_in_background: true, a literal or
+# absolute path, a named replacement tool), and only that form may be retried.
 block() {
-  printf 'Blocked (command did not run - fix and retry, do not wait for it): %s\n' "$1" >&2
+  printf 'Blocked outright (command did not run - stop and report this message verbatim, do not wait for it; do not reach the same outcome by another tool, language, container or file rewrite): %s\n' "$1" >&2
+  exit 2
+}
+
+block_retry() {
+  printf 'Blocked (command did not run - fix and retry only in the exact form this message names, do not wait for it): %s\n' "$1" >&2
   exit 2
 }
 
@@ -254,10 +263,10 @@ while IFS= read -r call_line; do
 
     target="${words[$((i + 1))]:-}"
 
-    [ -z "$target" ] && block 'ssh requires a target - only "ssh user@host ..." is permitted'
-    [ "$target" = "$MARKER" ] && block 'ssh target could not be verified (non-literal argument)'
+    [ -z "$target" ] && block_retry 'ssh requires a target - only "ssh user@host ..." is permitted'
+    [ "$target" = "$MARKER" ] && block_retry 'ssh target could not be verified (non-literal argument)'
     case "$target" in
-      -*) block 'ssh flags are not permitted - only "ssh user@host ..." is permitted' ;;
+      -*) block_retry 'ssh flags are not permitted - only "ssh user@host ..." is permitted' ;;
     esac
     target_allowed "$target" || block "ssh target '${target}' is not in the allowed user@*.lan form"
 
@@ -279,9 +288,9 @@ while IFS= read -r call_line; do
     # target itself, since it could evaluate to a leading '-' at runtime
     # even though shfmt could not determine that statically.
     next="${words[$((i + 2))]:-}"
-    [ "$next" = "$MARKER" ] && block 'the word immediately after the target could not be verified (non-literal argument) - it could evaluate to an ssh flag at runtime'
+    [ "$next" = "$MARKER" ] && block_retry 'the word immediately after the target could not be verified (non-literal argument) - it could evaluate to an ssh flag at runtime'
     case "$next" in
-      -*) block 'a flag immediately after the target is not permitted - only "ssh user@host command..." is permitted' ;;
+      -*) block_retry 'a flag immediately after the target is not permitted - only "ssh user@host command..." is permitted' ;;
     esac
 
     # shfmt parses syntax, not bash's runtime word-splitting: brace
@@ -301,7 +310,7 @@ while IFS= read -r call_line; do
     # is at risk).
     case "$next" in
       *"\\"* | *'{'* | *'}'* | *'~'* | *'*'* | *'?'* | *'['* | *']'*)
-        block 'the word immediately after the target contains a character that could expand into more than one word at runtime - only "ssh user@host command..." is permitted' ;;
+        block_retry 'the word immediately after the target contains a character that could expand into more than one word at runtime - only "ssh user@host command..." is permitted' ;;
     esac
 
     require_ssh_key

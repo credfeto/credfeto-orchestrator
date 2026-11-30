@@ -1225,3 +1225,28 @@ stub_shfmt_rewriting() {
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'command words could not be decoded'* ]]
 }
+
+@test "a non-ASCII command is fix-and-retry, naming plain ASCII (#1538)" {
+    run_hook $'git -C . commit -m "caf\xc3\xa9"'
+    assert_retry_block
+    [[ "${output}" == *'rewrite it in plain ASCII'* ]]
+}
+
+@test "a blocklisted name with no named replacement is blocked outright, container execution included (#1538)" {
+    local command
+    for command in "eval true" "podman run alpine" "bash script.sh"; do
+        run_hook "${command}"
+        assert_outright_block
+    done
+}
+
+@test "a blocklisted name whose reason names its replacement is fix-and-retry (#1538)" {
+    run_hook "gh pr list"
+    assert_retry_block
+    [[ "${output}" == *'use cfwf'* ]]
+}
+
+@test "a command off the allowlist is blocked outright, not fix-and-retry (#1538)" {
+    run_hook "frobnicate --now"
+    assert_outright_block
+}

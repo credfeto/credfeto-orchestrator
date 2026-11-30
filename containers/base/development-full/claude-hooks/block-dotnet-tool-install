@@ -61,8 +61,17 @@ export LC_ALL=C
 # The message says the command never ran (not "blocked mid-run") because a denial is easy to
 # misread as "started, now wait for it" - which then waits forever, since a denied call never
 # started in the first place (#1281).
+# Two denial classes (#1538). block: no permitted form exists, so the agent stops and reports
+# the message verbatim rather than reaching the same outcome another way. block_retry: the
+# reason names the exact form to retry in (git -C <dir>, run_in_background: true, a literal or
+# absolute path, a named replacement tool), and only that form may be retried.
 block() {
-  printf 'Blocked (command did not run - fix and retry, do not wait for it): %s\n' "$1" >&2
+  printf 'Blocked outright (command did not run - stop and report this message verbatim, do not wait for it; do not reach the same outcome by another tool, language, container or file rewrite): %s\n' "$1" >&2
+  exit 2
+}
+
+block_retry() {
+  printf 'Blocked (command did not run - fix and retry only in the exact form this message names, do not wait for it): %s\n' "$1" >&2
   exit 2
 }
 
@@ -149,8 +158,8 @@ declare -A USE_INSTEAD=(
 check_covered() {
   local name="$1" shown="$2"
   [ -z "$name" ] && return 0
-  [ "$name" = "$OPAQUE_MARKER" ] && block "dotnet with an unresolved word in the subcommand position is not permitted - it could resolve to a command that is denied here; write the subcommand as a plain word"
-  [ -n "${USE_INSTEAD[$name]+set}" ] && block "${shown} is not permitted - use ${USE_INSTEAD[$name]} instead; ${MCP_FALLBACK}"
+  [ "$name" = "$OPAQUE_MARKER" ] && block_retry "dotnet with an unresolved word in the subcommand position is not permitted - it could resolve to a command that is denied here; write the subcommand as a plain word"
+  [ -n "${USE_INSTEAD[$name]+set}" ] && block_retry "${shown} is not permitted - use ${USE_INSTEAD[$name]} instead; ${MCP_FALLBACK}"
   return 0
 }
 
@@ -176,7 +185,7 @@ while IFS= read -r call_line; do
       # command, but one before a subcommand (or before an assembly to run)
       # would let the Bash(dotnet --*) allow reach any denied subcommand.
       if [[ "$sub" == -* ]]; then
-        [ $((j + 1)) -lt "${#words[@]}" ] && block "dotnet options before the subcommand are not permitted (they would reach commands that are denied here, e.g. dotnet --diagnostics build) - run dotnet --info, --version, --list-sdks or --list-runtimes on their own, and put other options after the subcommand"
+        [ $((j + 1)) -lt "${#words[@]}" ] && block_retry "dotnet options before the subcommand are not permitted (they would reach commands that are denied here, e.g. dotnet --diagnostics build) - run dotnet --info, --version, --list-sdks or --list-runtimes on their own, and put other options after the subcommand"
         continue
       fi
 
@@ -184,7 +193,7 @@ while IFS= read -r call_line; do
         case "$next" in
           install) block "dotnet tool install is prohibited in this repo - ${TOOL_INSTALL_REASON}" ;;
           exec | execute) block "dotnet tool ${next} is prohibited in this repo - it downloads and runs a package the image does not pin; ${TOOL_INSTALL_REASON}" ;;
-          "$OPAQUE_MARKER") block "dotnet tool with an unresolved subcommand word is not permitted - it could resolve to install or exec at runtime; write the subcommand as a plain word" ;;
+          "$OPAQUE_MARKER") block_retry "dotnet tool with an unresolved subcommand word is not permitted - it could resolve to install or exec at runtime; write the subcommand as a plain word" ;;
           run)
             # dotnet tool run [--allow-roll-forward] <command> [args]
             k=$((j + 2))
@@ -203,7 +212,7 @@ while IFS= read -r call_line; do
 
       if [ "$sub" = "package" ]; then
         { [ "$next" = "search" ] || [ "$next" = "$OPAQUE_MARKER" ]; } \
-          && block "dotnet package search is not permitted - use the build-dotnet MCP server's package_versions tool (mcp__build-dotnet__package_versions) instead; ${MCP_FALLBACK}"
+          && block_retry "dotnet package search is not permitted - use the build-dotnet MCP server's package_versions tool (mcp__build-dotnet__package_versions) instead; ${MCP_FALLBACK}"
         continue
       fi
 

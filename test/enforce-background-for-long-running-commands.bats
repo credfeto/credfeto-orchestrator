@@ -380,3 +380,14 @@ teardown() {
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'command did not run'* ]]
 }
+
+@test "a foreground git commit is fix-and-retry, naming run_in_background (#1538)" {
+    run_hook "git -C . commit -m test"
+    assert_retry_block
+    [[ "${output}" == *'run_in_background: true'* ]]
+}
+
+@test "a command that does not parse is blocked outright, not fix-and-retry (#1538)" {
+    run_hook "if"
+    assert_outright_block
+}

@@ -1,5 +1,6 @@
 # Known-bad command names for the reject-obfuscated-commands hook.
-# Format: name<TAB>message-suffix — the hook prints "Blocked: <name> <suffix>".
+# Format: name<TAB>message-suffix — the hook blocks with the reason "<name> <suffix>":
+# outright, unless the suffix names its replacement with " use " (then fix-and-retry, #1538).
 # The suffix is optional; the default is
 # "is not permitted - no legitimate need for it in this workflow".
 # Blank lines and #-comments are ignored. This list wins over command-allowlist.

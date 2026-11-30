@@ -282,3 +282,8 @@ EOF"
     printf '# nothing\n\n' > "${HOOK_DIR}/secret-files"
     assert_blocked "cat src/readme.txt" "lists no pattern"
 }
+
+@test "naming a secret file is blocked outright, not fix-and-retry (#1538)" {
+    run_hook_in_dir "cat .env" "${ROOT}"
+    assert_outright_block
+}

@@ -382,3 +382,14 @@ run_hook() {
         fi
     done
 }
+
+@test "dotnet tool install is blocked outright, not fix-and-retry (#1538)" {
+    run_hook "dotnet tool install Foo.Bar"
+    assert_outright_block
+}
+
+@test "an option before the dotnet subcommand is fix-and-retry, naming the permitted form (#1538)" {
+    run_hook "dotnet --diagnostics build"
+    assert_retry_block
+    [[ "${output}" == *'put other options after the subcommand'* ]]
+}

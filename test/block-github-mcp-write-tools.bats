@@ -60,3 +60,14 @@ run_hook() {
     run bash -c 'printf "not json" | "$1"' _ "$HOOK"
     [ "${status}" -eq 2 ]
 }
+
+@test "a write-capable mcp__github__ tool is fix-and-retry, naming local git commands (#1538)" {
+    run_hook mcp__github__push_files
+    assert_retry_block
+    [[ "${output}" == *'use local git commands instead'* ]]
+}
+
+@test "an unreadable payload is blocked outright, not fix-and-retry (#1538)" {
+    run_hook ""
+    assert_outright_block
+}
