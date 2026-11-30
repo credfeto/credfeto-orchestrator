@@ -1273,7 +1273,7 @@ EOF'
     printf '%s\n' '# nothing classified' 'cat' > "${HOOK_DIR}/command-allowlist"
     assert_each 2 'classifies no command' "cat README.md"
     rm -f "${HOOK_DIR}/command-allowlist"
-    assert_each 2 'could not be read' "cat README.md"
+    assert_each 2 'hook data file command-allowlist is missing or unreadable' "cat README.md"
 }
 
 @test "exactly set -e is read-only, as reject-obfuscated-commands allows it" {
@@ -1695,8 +1695,14 @@ EOF'
 }
 
 @test "no allowed roots fails closed for a writer but not for a read-only command" {
-    rm -f "${HOOK_DIR}/allowed-dirs"
+    printf '%s\n' '# nothing here' > "${HOOK_DIR}/allowed-dirs"
     assert_each 2 'no allowed directories are configured' "touch out.txt" "echo x > out.txt"
+    assert_each 0 '' "cat README.md" "echo x > /dev/null"
+}
+
+@test "a missing allowed-dirs fails closed for a writer but not for a read-only command (#1613)" {
+    rm -f "${HOOK_DIR}/allowed-dirs"
+    assert_each 2 'hook data file allowed-dirs is missing or unreadable' "touch out.txt" "echo x > out.txt"
     assert_each 0 '' "cat README.md" "echo x > /dev/null"
 }
 
