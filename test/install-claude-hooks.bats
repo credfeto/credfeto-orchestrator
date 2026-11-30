@@ -905,6 +905,15 @@ kb_token_privacy_predicates() {
     [ -z "${output}" ]
 }
 
+@test "the Dockerfile raises the pre-commit hook's shellcheck memory cap to 6 GiB and its sanity block pins it (#2118)" {
+    local dockerfile="${SOURCE_DIR}/Dockerfile"
+    grep -qxF 'ENV SHELLCHECK_MEMORY_LIMIT_BYTES=6442450944' "${dockerfile}"
+    # shellcheck disable=SC2016  # the literal ${...} the sanity block's shell expands
+    grep -qF '[ "${SHELLCHECK_MEMORY_LIMIT_BYTES}" = "6442450944" ]' "${dockerfile}"
+    # The upstream acceptance suite tests the hook's own default, so it runs without the raised cap.
+    grep -qF 'env -u SHELLCHECK_MEMORY_LIMIT_BYTES su developer -c /tmp/pre-commit-test/acceptance-test;' "${dockerfile}"
+}
+
 @test "the Dockerfile sanity block pins the codegraph allow rule and requires the binary" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
     grep -qF "jq -e '.permissions.allow | index(\"mcp__codegraph__*\")' /etc/claude-code/managed-settings.json" "${dockerfile}"

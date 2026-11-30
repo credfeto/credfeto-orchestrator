@@ -326,6 +326,15 @@ RUN : "${CREDFETO_PRECOMMIT_CACHE_BUST}"; \
 # The directory is root-owned (traversable but not writable by the agent user).
 ENV PATH="/opt/pre-commit/src/scripts:${PATH}"
 
+# The hook's shellcheck step (run-shellcheck) caps each shellcheck process's
+# address space (prlimit --as), 2 GiB by default. shellcheck -x on a large
+# script such as oneshot (about 11,000 lines) runs out of memory at 2 GiB and
+# at 4 GiB, so the commit fails or looks hung; it passes at 6 GiB (#2118). Set
+# here, in the image that ships the hook, so the agent image and the pre-commit
+# pre-check (which runs the same image) both inherit it. The cap is on address
+# space, not resident memory, so it sits within the container's --memory limit.
+ENV SHELLCHECK_MEMORY_LIMIT_BYTES=6442450944
+
 # ---- Repo-local scripts (scripts/) -------------------------------------------
 # Small standalone wrapper scripts maintained in this repo, installed next to
 # every other custom binary this image bakes in (agent-entrypoint, sqlcmd,
@@ -480,6 +489,8 @@ RUN set -e; \
         command -v "$wrapper" >/dev/null 2>&1 \
             || { echo "FATAL sanity: $wrapper not on PATH — /opt/pre-commit/src/scripts/ missing from PATH?" >&2; exit 1; }; \
     done; \
+    [ "${SHELLCHECK_MEMORY_LIMIT_BYTES}" = "6442450944" ] \
+        || { echo "FATAL sanity: SHELLCHECK_MEMORY_LIMIT_BYTES must be 6442450944 (6 GiB), so the hook's shellcheck step can lint large scripts such as oneshot" >&2; exit 1; }; \
     echo "== Claude Code settings/policy-limits/hooks wiring =="; \
     for f in /home/developer/.claude/settings.json /home/developer/.claude/policy-limits.json /etc/claude-code/managed-settings.json /etc/claude-code/managed-mcp.json; do \
         [ "$(stat -c '%U:%G %a' "$f")" = "root:root 444" ] \
@@ -633,6 +644,8 @@ RUN set -e; \
 # Copy to /tmp and run as developer (tools are installed in developer's
 # per-user profile); strip .env from the copy so the orchestrator's
 # network-dependent freshness check is silently skipped for non-freshness tests.
+# The suite runs without the image's SHELLCHECK_MEMORY_LIMIT_BYTES: its
+# run-shellcheck tests check the hook's own 2 GiB default.
 # Once the suite passes, prune the upstream install scripts and their lib/
 # helpers: the suite needs them, but they describe a ~/.local/bin symlink setup
 # this image does not use (PATH is wired directly via ENV).
@@ -641,7 +654,7 @@ RUN set -e; \
     cp -a /opt/pre-commit /tmp/pre-commit-test; \
     rm -f /tmp/pre-commit-test/.env; \
     chown -R developer:developer /tmp/pre-commit-test; \
-    su developer -c /tmp/pre-commit-test/acceptance-test; \
+    env -u SHELLCHECK_MEMORY_LIMIT_BYTES su developer -c /tmp/pre-commit-test/acceptance-test; \
     rm -rf /tmp/pre-commit-test \
            /opt/pre-commit/install \
            /opt/pre-commit/install-deps-arch \

@@ -42,6 +42,11 @@ operation safe. The container is that something:
   out-of-memory killer never has to pick a victim outside the container.
   `ORCHESTRATOR_CONTAINER_MEMORY` (for example `4g`) sets the limit outright. If the host's
   memory cannot be read, the limit stays at the old fixed 12 GB and a warning is logged.
+- The image sets `SHELLCHECK_MEMORY_LIMIT_BYTES=6442450944` (#2118), so the global pre-commit
+  hook's shellcheck step caps each shellcheck process's address space at 6 GiB instead of its
+  2 GiB default, which is too small for a large script such as `oneshot`. The agent session and
+  the pre-commit pre-check both inherit it. It caps address space (`prlimit --as`), not resident
+  memory, so it does not compete with the `--memory` limit above.
 - The container is destroyed (`--rm`) the instant the session ends — a fresh container, with a
   fresh session, for every single invocation. Nothing an agent does inside one session can
   persist into the next except via the state directories explicitly listed above, or (the whole
