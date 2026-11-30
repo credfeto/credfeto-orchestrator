@@ -335,6 +335,12 @@ The upstream hook orchestrator is cloned from `$PRECOMMIT_UPSTREAM` (default: `h
 - The HEAD SHA is recorded in `/opt/pre-commit/.env` (`SHA=<sha>`) for provenance.
 - The build asserts that `src/.pre-commit-config.yaml` exists; the build fails if it has been renamed or deleted upstream.
 
+The image sets `ENV SHELLCHECK_MEMORY_LIMIT_BYTES=6442450944` (6 GiB). The hook's shellcheck step caps each
+shellcheck process's address space (`prlimit --as`) at this value, 2 GiB when it is unset, and `shellcheck -x` on a
+large script such as `oneshot` runs out of memory at 2 GiB and 4 GiB (#2118). Both the agent session and the
+pre-commit pre-check run this image, so both inherit it. The cap is on address space, not resident memory, so it sits
+within the container's `--memory` limit.
+
 ### Global hooks shim
 
 `/opt/git-global-hooks/pre-commit` is a one-line shim that delegates to `/opt/pre-commit/src/hooks/pre-commit`. This directory is referenced by `core.hooksPath` in the system-wide gitconfig so that every repository the agent works in runs the full pre-commit chain automatically.
@@ -475,6 +481,7 @@ Executed as root. Fails the build immediately if anything is missing or broken.
 - `/opt/pre-commit/.env` must exist.
 - `/opt/pre-commit/src/.pre-commit-config.yaml` must exist.
 - `/opt/git-global-hooks/pre-commit` must be executable.
+- `SHELLCHECK_MEMORY_LIMIT_BYTES` must be `6442450944` (6 GiB).
 
 **Claude Code settings/policy-limits/hooks wiring**: `/home/developer/.claude/settings.json`,
 `/home/developer/.claude/policy-limits.json`, `/etc/claude-code/managed-settings.json` and
