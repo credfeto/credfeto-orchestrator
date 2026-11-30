@@ -278,6 +278,21 @@ EOF"
     assert_blocked "cat src/readme.txt" "failing closed"
 }
 
+@test "a missing or dangling-symlink pattern list names the file but not its host path (#1613)" {
+    assert_allowed "cat src/readme.txt"
+    rm "${HOOK_DIR}/secret-files"
+    assert_blocked "cat src/readme.txt" "secret-files is missing or unreadable"
+    [[ "${output}" != *"${HOOK_DIR}"* ]]
+    ln -s "${TEST_TMP}/moved-checkout/secret-files" "${HOOK_DIR}/secret-files"
+    assert_blocked "cat src/readme.txt" "secret-files is missing or unreadable"
+}
+
+@test "an unreadable pattern list fails closed (#1613)" {
+    [ "$(id -u)" -ne 0 ] || skip "root can read a mode-000 file"
+    chmod 000 "${HOOK_DIR}/secret-files"
+    assert_blocked "cat src/readme.txt" "secret-files is missing or unreadable"
+}
+
 @test "a pattern list with no pattern fails closed" {
     printf '# nothing\n\n' > "${HOOK_DIR}/secret-files"
     assert_blocked "cat src/readme.txt" "lists no pattern"

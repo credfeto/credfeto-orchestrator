@@ -1225,3 +1225,104 @@ stub_shfmt_rewriting() {
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'command words could not be decoded'* ]]
 }
+
+# --- data files (#1613) -------------------------------------------------------
+
+DATA_FILES=(env-var-blocklist command-blocklist command-allowlist)
+
+# Copies the hook and its three data files into a fresh private directory,
+# since the hook looks its data files up next to itself, and points HOOK at
+# the copy. run_hook_in_dir runs it through bash, so a noexec TEST_TMP is fine.
+use_private_hook_copy() {
+    local source_dir="${REPO_ROOT}/containers/base/development-full/claude-hooks" name
+    PRIVATE_HOOK_DIR="${TEST_TMP}/hooks"
+    rm -rf "${PRIVATE_HOOK_DIR}"
+    mkdir -p "${PRIVATE_HOOK_DIR}"
+    cp "${source_dir}/reject-obfuscated-commands" "${PRIVATE_HOOK_DIR}/reject-obfuscated-commands"
+    for name in "${DATA_FILES[@]}"; do
+        cp "${source_dir}/${name}" "${PRIVATE_HOOK_DIR}/${name}"
+    done
+    HOOK="${PRIVATE_HOOK_DIR}/reject-obfuscated-commands"
+}
+
+# assert_data_file_denied <file name> - git push, which the intact copy
+# allows, is denied with a message that names the file but not its host path.
+assert_data_file_denied() {
+    run_hook_in_dir "git push"
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == *"hook data file $1 is missing or unreadable"* ]]
+    [[ "${output}" != *"${PRIVATE_HOOK_DIR}"* ]]
+}
+
+@test "the private copy of the hook with all its data files allows git push (#1613)" {
+    use_private_hook_copy
+    run_hook_in_dir "git push"
+    [ "${status}" -eq 0 ]
+}
+
+@test "a missing data file denies a command that would otherwise be allowed (#1613)" {
+    local name
+    for name in "${DATA_FILES[@]}"; do
+        use_private_hook_copy
+        rm -f "${PRIVATE_HOOK_DIR}/${name}"
+        assert_data_file_denied "${name}"
+        run_hook_in_dir ""
+        [ "${status}" -eq 2 ]
+    done
+}
+
+@test "a data file that is a dangling symlink into a moved checkout denies the command (#1613)" {
+    local name
+    for name in "${DATA_FILES[@]}"; do
+        use_private_hook_copy
+        rm -f "${PRIVATE_HOOK_DIR}/${name}"
+        ln -s "${TEST_TMP}/moved-checkout/${name}" "${PRIVATE_HOOK_DIR}/${name}"
+        assert_data_file_denied "${name}"
+    done
+}
+
+@test "a data file replaced by a directory denies the command (#1613)" {
+    local name
+    for name in "${DATA_FILES[@]}"; do
+        use_private_hook_copy
+        rm -f "${PRIVATE_HOOK_DIR}/${name}"
+        mkdir "${PRIVATE_HOOK_DIR}/${name}"
+        assert_data_file_denied "${name}"
+    done
+}
+
+@test "an unreadable data file denies a command that would otherwise be allowed (#1613)" {
+    [ "$(id -u)" -ne 0 ] || skip "root can read a mode-000 file"
+    local name
+    for name in "${DATA_FILES[@]}"; do
+        use_private_hook_copy
+        chmod 000 "${PRIVATE_HOOK_DIR}/${name}"
+        assert_data_file_denied "${name}"
+        chmod 600 "${PRIVATE_HOOK_DIR}/${name}"
+    done
+}
+
+@test "a read error on a data file that is present denies the command (#1613)" {
+    use_private_hook_copy
+    make_stub grep 'exit 2'
+    assert_data_file_denied env-var-blocklist
+}
+
+@test "an empty or comment-only blocklist is not an error (#1613)" {
+    use_private_hook_copy
+    : > "${PRIVATE_HOOK_DIR}/env-var-blocklist"
+    printf '%s\n' '# nothing blocked' '' '   ' > "${PRIVATE_HOOK_DIR}/command-blocklist"
+    run_hook_in_dir "git push"
+    [ "${status}" -eq 0 ]
+    run_hook_in_dir "GIT_AUTHOR_NAME=x git push"
+    [ "${status}" -eq 0 ]
+}
+
+@test "an empty command-allowlist is not an error, it allows no command (#1613)" {
+    use_private_hook_copy
+    : > "${PRIVATE_HOOK_DIR}/command-allowlist"
+    run_hook_in_dir "git push"
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == *"not on the known-good command allowlist"* ]]
+    [[ "${output}" != *"is missing or unreadable"* ]]
+}
