@@ -13,8 +13,8 @@
 # checks the shell functions against the fixture, and Credfeto.Orchestrator.Git.Tests (src/) runs the tool's writes
 # over the same repositories and checks them against the same file. A case marked "refuses" is one the tool must
 # refuse without changing anything, so bash does it. git's messages change between git versions, so what a case
-# prints is only held against the fixture where git is the version it was recorded with (git_version); the status
-# and the state are held against it everywhere.
+# prints is only held against the fixture where git is the version it was recorded with (git_version), and the stderr
+# of a case marked stderr_varies (mkdir's message) never is; the status and the state are held against it everywhere.
 #
 # To regenerate the fixture after a change to its scenario or cases, run the last test with
 # GIT_WRITES_PARITY_REGENERATE set to the file to write; it keeps everything but the recorded results.
@@ -140,6 +140,11 @@ _check_git_writes_cases() {
         for field in status state stdout stderr; do
             jq -j --argjson i "${index}" --arg f "${field}" '.cases[$i][$f] | tostring' "${GIT_WRITES_FIXTURE}" > "${out}.expected"
             if [[ "${field}" == std* ]] && { [ "${same_git}" != 1 ] || [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ]; }; then
+                continue
+            fi
+            # another program's message (mkdir's) differs between its implementations, whatever git's version
+            if [ "${field}" = stderr ] \
+                && [ "$(jq -r --argjson i "${index}" '.cases[$i].stderr_varies // false' "${GIT_WRITES_FIXTURE}")" = true ]; then
                 continue
             fi
             if _git_writes_differs "${index}" "${name}" "${field}" "${out}.${field}" "${out}.expected"; then
