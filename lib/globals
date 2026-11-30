@@ -158,8 +158,8 @@ ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.mar
 ORCHESTRATOR_DOTNET_GIT="${ORCHESTRATOR_DOTNET_GIT:-0}"
 # ORCHESTRATOR_DOTNET_GIT_WRITES: the lib/git writes that keep the checkout current (resetting the origin
 # remote, fetch --prune, switching branches, rebasing onto origin/main, checking out a PR branch to track
-# origin, the push after a non-agentic rebase, the autostash push and drop), which the tool runs itself with
-# the same git commands; the clones and the rules checkout's pull stay in bash.
+# origin, the push after a non-agentic rebase, the autostash push and drop, the clones of the checkout and the
+# rules checkout, and the rules checkout's update), which the tool runs itself with the same git commands.
 # With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, the tool only logs the git commands it would run
 # and changes nothing (a push sends nothing), and bash runs them, so the tool's plan can be watched before
 # it is let act.
@@ -174,6 +174,13 @@ ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN
 # ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=0 and this set to 0.
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN:-1}"
+# ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN: the clones' own dry run (clone_repository, for the checkout and the
+# rules checkout, and pull_fast_forward, the rules checkout's pull), off (0) by default like the other
+# settings: with it exactly 1 the tool only logs the clone or the pull and bash runs it, so they can be
+# watched while the checkout and stash writes are live. ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 makes them
+# dry runs too.
+# shellcheck disable=SC2034  # read by lib/git after sourcing
+ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN:-0}"
 
 # ORCHESTRATOR_DOTNET_PODMAN: the read-only lib/podman queries (the agent image's IMAGE_SHA, whether the
 # agent container exists or runs, whether the image is cached), which the tool answers by running the

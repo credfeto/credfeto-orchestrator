@@ -6,8 +6,10 @@
 # test/fixtures/git-writes-parity.json holds a scenario script that builds throwaway repositories (an origin, and clones
 # behind it, diverged from it, conflicting with it, dirty, detached, on a branch origin deleted, with url rewrites and
 # extra URLs, with a broken origin, with a rewritten branch, with no upstream, with stashes; a directory that is not a
-# repository), and for each case the lib/git function, its REPO_WORK_DIR and arguments, and what the function prints on
-# stdout and stderr, returns, and leaves behind (the state script's view of the checkout and the origin's refs). Each case runs on a fresh copy of the scenario, always at the same path. This file
+# repository, an empty directory and a file), and for each case the lib/git function, its REPO_WORK_DIR and arguments
+# (@ROOT@ in one standing for the copy's directory), and what the function prints on stdout and stderr, returns, and
+# leaves behind (the state script's view of the checkout, the origin's refs and whether the checkout's directory is
+# there). Each case runs on a fresh copy of the scenario, always at the same path. This file
 # checks the shell functions against the fixture, and Credfeto.Orchestrator.Git.Tests (src/) runs the tool's writes
 # over the same repositories and checks them against the same file. A case marked "refuses" is one the tool must
 # refuse without changing anything, so bash does it. git's messages change between git versions, so what a case
@@ -72,16 +74,17 @@ _git_writes_call() {
     function=$(jq -r --argjson i "${index}" '.cases[$i].function' "${GIT_WRITES_FIXTURE}")
     scenario=$(jq -r --argjson i "${index}" '.cases[$i].scenario' "${GIT_WRITES_FIXTURE}")
     repo=$(jq -r --argjson i "${index}" '.cases[$i].repo' "${GIT_WRITES_FIXTURE}")
+    dir="${run}/${scenario}"
     while IFS= read -r -d '' arg; do
-        args+=("${arg}")
+        args+=("${arg//@ROOT@/${dir}}")
     done < <(jq -j --argjson i "${index}" '.cases[$i].args[] | "\(.)\u0000"' "${GIT_WRITES_FIXTURE}")
     case "${function}" in
         reset_origin_remote | fetch_origin_prune | checkout_branch | force_checkout_branch) ;;
         rebase_onto_origin_main | checkout_tracking_branch) ;;
         push_with_lease | stash_push_checkout | drop_stash) ;;
+        clone_repository | pull_fast_forward | checkout_branch_in) ;;
         *) return 1 ;;
     esac
-    dir="${run}/${scenario}"
     rm -rf "${run}"
     mkdir -p "${run}"
     cp -a "${templates}/${scenario}" "${dir}"
@@ -121,7 +124,7 @@ _git_writes_differs() {
 # cases (lib/git warns when bash does it instead), and in a dry run that the tool logged at least one git command and
 # that what is left after its log is bash's own stderr.
 _check_git_writes_cases() {
-    local templates="$1" run="$2" refs="$3" count index name tool out ref failures=0 warned field same_git=0
+    local templates="$1" run="$2" refs="$3" count index name tool out ref failures=0 warned field same_git=0 function
     count=$(jq '.cases | length' "${GIT_WRITES_FIXTURE}")
     [ "${count}" -gt 0 ] || return 1
     if [ "$(git --version)" = "$(jq -r '.git_version' "${GIT_WRITES_FIXTURE}")" ]; then
@@ -160,10 +163,12 @@ _check_git_writes_cases() {
             failures=$((failures + 1))
         fi
         [ "${warned}" = answers ] || continue
+        function=$(jq -r --argjson i "${index}" '.cases[$i].function' "${GIT_WRITES_FIXTURE}")
         if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" = 1 ] \
-            || { [ "$(jq -r --argjson i "${index}" '.cases[$i].function' "${GIT_WRITES_FIXTURE}")" = push_with_lease ] \
-                && [ "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}" != 0 ]; }; then
-            if ! grep -q '^credfeto-orchestrator: git: dry run: git -C ' "${out}.stderr"; then
+            || { [ "${function}" = push_with_lease ] && [ "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}" != 0 ]; } \
+            || { [ "${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN}" = 1 ] \
+                && { [ "${function}" = clone_repository ] || [ "${function}" = pull_fast_forward ]; }; }; then
+            if ! grep -q '^credfeto-orchestrator: git: dry run: git ' "${out}.stderr"; then
                 printf 'case %d (%s): the dry run logged no git command\n' "${index}" "${name}"
                 failures=$((failures + 1))
             fi
@@ -191,8 +196,9 @@ _check_git_writes_cases() {
 # The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
 # as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), with
 # what it prints compared with the switched-off run's, then again with only the push in dry run
-# (ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN, its default), and then in dry run, where the tool changes nothing and bash does
-# every write. Skipped when it is not set, as in CI, which has no tool on PATH.
+# (ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN, its default), with only the clones and the pull in dry run
+# (ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN), and then in dry run, where the tool changes nothing and bash does every
+# write. Skipped when it is not set, as in CI, which has no tool on PATH.
 @test "every git writes parity case prints, returns and leaves the same through ORCHESTRATOR_CMD when switched on (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
     local templates="${BATS_TEST_TMPDIR}/templates"
@@ -203,6 +209,7 @@ _check_git_writes_cases() {
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
     ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=0
     ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN=0
     ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
     run _check_git_writes_cases "${templates}" "${BATS_TEST_TMPDIR}/run" "${BATS_TEST_TMPDIR}/refs"
     if [ "${status}" -ne 0 ]; then
@@ -210,6 +217,13 @@ _check_git_writes_cases() {
     fi
     [ "${status}" -eq 0 ]
     ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=1
+    run _check_git_writes_cases "${templates}" "${BATS_TEST_TMPDIR}/run" "${BATS_TEST_TMPDIR}/refs"
+    if [ "${status}" -ne 0 ]; then
+        printf '%s\n' "${output}"
+    fi
+    [ "${status}" -eq 0 ]
+    ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN=1
     run _check_git_writes_cases "${templates}" "${BATS_TEST_TMPDIR}/run" "${BATS_TEST_TMPDIR}/refs"
     if [ "${status}" -ne 0 ]; then
         printf '%s\n' "${output}"
@@ -226,7 +240,8 @@ _check_git_writes_cases() {
 @test "the git writes parity fixture covers every lib/git write the tool does, with a refused case (#252)" {
     local function
     for function in reset_origin_remote fetch_origin_prune checkout_branch force_checkout_branch \
-        rebase_onto_origin_main checkout_tracking_branch push_with_lease stash_push_checkout drop_stash; do
+        rebase_onto_origin_main checkout_tracking_branch push_with_lease stash_push_checkout drop_stash \
+        clone_repository pull_fast_forward checkout_branch_in; do
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${GIT_WRITES_FIXTURE}")" -gt 0 ]
     done
     [ "$(jq '[.cases[] | select(.tool == "refuses")] | length' "${GIT_WRITES_FIXTURE}")" -gt 0 ]
