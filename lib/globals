@@ -159,7 +159,8 @@ ORCHESTRATOR_DOTNET_GIT="${ORCHESTRATOR_DOTNET_GIT:-0}"
 # ORCHESTRATOR_DOTNET_GIT_WRITES: the lib/git writes that keep the checkout current (resetting the origin
 # remote, fetch --prune, switching branches, rebasing onto origin/main, checking out a PR branch to track
 # origin, the push after a non-agentic rebase, the autostash push and drop, the clones of the checkout and the
-# rules checkout, and the rules checkout's update), which the tool runs itself with the same git commands.
+# rules checkout, the rules checkout's update, the clean of ignored files after each session, and the pre-check's
+# detached checkout and restore), which the tool runs itself with the same git commands.
 # With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, the tool only logs the git commands it would run
 # and changes nothing (a push sends nothing), and bash runs them, so the tool's plan can be watched before
 # it is let act.
@@ -181,6 +182,13 @@ ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN:-1}
 # dry runs too.
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN:-0}"
+# ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN: the own dry run of the writes that throw work away (clean_ignored_files,
+# the git clean -fdX after every session, and restore_checkout, the pre-check's reset --hard, clean and switch
+# back), ON (1) by default like the push's: while it is anything but 0 the tool only logs them and bash runs them,
+# whatever ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN says, since what they remove cannot be got back. The tool runs
+# them only with ORCHESTRATOR_DOTNET_GIT_WRITES=1, ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=0 and this set to 0.
+# shellcheck disable=SC2034  # read by lib/git after sourcing
+ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN:-1}"
 
 # ORCHESTRATOR_DOTNET_PODMAN: the read-only lib/podman queries (the agent image's IMAGE_SHA, whether the
 # agent container exists or runs, whether the image is cached), which the tool answers by running the

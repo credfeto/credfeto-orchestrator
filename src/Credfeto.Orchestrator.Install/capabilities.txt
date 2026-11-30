@@ -37,7 +37,9 @@ fingerprint pr
 git autostashes-beyond-keep
 git changed-file-count
 git checkout-branch
+git checkout-detached
 git checkout-tracking-branch
+git clean-ignored
 git clone
 git commits-behind
 git current-branch
@@ -49,6 +51,7 @@ git pull-ff-only
 git push-with-lease
 git rebase-onto
 git reset-origin-remote
+git restore-checkout
 git stale-issue-branch
 git stash-drop
 git stash-head

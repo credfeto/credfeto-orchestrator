@@ -13,4 +13,7 @@ public enum GitWrite
     STASH_DROP,
     CLONE,
     PULL_FAST_FORWARD,
+    CLEAN_IGNORED,
+    CHECKOUT_DETACHED,
+    RESTORE_CHECKOUT,
 }

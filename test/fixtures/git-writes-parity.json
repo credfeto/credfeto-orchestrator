@@ -26,11 +26,11 @@
   "owner": "org",
   "repo": "repo",
   "prelude": "export GIT_AUTHOR_NAME=Parity GIT_AUTHOR_EMAIL=parity@example.com GIT_COMMITTER_NAME=Parity GIT_COMMITTER_EMAIL=parity@example.com\nexport GIT_AUTHOR_DATE='1767225600 +0000' GIT_COMMITTER_DATE='1767225600 +0000'\ncommit() { git -C \"$1\" commit -q --allow-empty -m \"$2\"; }\ncommit_all() { git -C \"$1\" commit -q -a -m \"$2\"; }\nbranch_on() {\n    local seed=\"$1\" remote=\"$2\" branch=\"$3\" count=\"$4\" i\n    git -C \"${seed}\" checkout -q -b \"${branch}\" main\n    for ((i = 1; i <= count; i++)); do commit \"${seed}\" \"${branch} ${i}\"; done\n    git -C \"${seed}\" push -q \"${remote}\" \"${branch}\"\n    git -C \"${seed}\" checkout -q main\n}\n",
-  "state": "r=\"$1\"\nprintf 'HEAD '\ngit -C \"${r}\" symbolic-ref -q HEAD 2> /dev/null || git -C \"${r}\" rev-parse -q --verify HEAD 2> /dev/null || printf 'none\\n'\nprintf -- '-- refs\\n'\ngit -C \"${r}\" for-each-ref --format='%(refname) %(objectname) %(upstream)' 2> /dev/null | grep -v '^refs/remotes/origin/HEAD '\nprintf -- '-- status\\n'\ngit -C \"${r}\" status --porcelain=v1 --untracked-files=all 2> /dev/null\nprintf -- '-- config\\n'\ngit -C \"${r}\" config --local --list 2> /dev/null | grep -Ev '^core\\.(repositoryformatversion|filemode|bare|logallrefupdates)='\nprintf -- '-- rebase\\n'\nif [ -d \"${r}/.git/rebase-merge\" ] || [ -d \"${r}/.git/rebase-apply\" ]; then printf 'in progress\\n'; fi\nprintf -- '-- stash\\n'\ngit -C \"${r}\" stash list 2> /dev/null\nprintf -- '-- origin\\n'\ngit -C origin.git for-each-ref --format='%(refname) %(objectname)' 2> /dev/null\nprintf -- '-- directory\\n'\nif [ -d \"${r}\" ]; then printf 'there\\n'; elif [ -d \"${r%/*}\" ]; then printf 'parent only\\n'; else printf 'none\\n'; fi\n",
+  "state": "r=\"$1\"\nprintf 'HEAD '\ngit -C \"${r}\" symbolic-ref -q HEAD 2> /dev/null || git -C \"${r}\" rev-parse -q --verify HEAD 2> /dev/null || printf 'none\\n'\nprintf -- '-- refs\\n'\ngit -C \"${r}\" for-each-ref --format='%(refname) %(objectname) %(upstream)' 2> /dev/null | grep -v '^refs/remotes/origin/HEAD '\nprintf -- '-- status\\n'\ngit -C \"${r}\" status --porcelain=v1 --untracked-files=all --ignored 2> /dev/null\nprintf -- '-- config\\n'\ngit -C \"${r}\" config --local --list 2> /dev/null | grep -Ev '^core\\.(repositoryformatversion|filemode|bare|logallrefupdates)='\nprintf -- '-- rebase\\n'\nif [ -d \"${r}/.git/rebase-merge\" ] || [ -d \"${r}/.git/rebase-apply\" ]; then printf 'in progress\\n'; fi\nprintf -- '-- stash\\n'\ngit -C \"${r}\" stash list 2> /dev/null\nprintf -- '-- origin\\n'\ngit -C origin.git for-each-ref --format='%(refname) %(objectname)' 2> /dev/null\nprintf -- '-- directory\\n'\nif [ -d \"${r}\" ]; then printf 'there\\n'; elif [ -d \"${r%/*}\" ]; then printf 'parent only\\n'; else printf 'none\\n'; fi\n",
   "scenarios": [
     {
       "name": "writes",
-      "setup": "git init -q --bare -b main origin.git\ngit clone -q origin.git seed 2> /dev/null\nprintf 'one\\n' > seed/file.txt\nprintf 'other\\n' > seed/other.txt\ngit -C seed add file.txt other.txt\ncommit seed initial\ngit -C seed push -q origin main\ngit -C seed checkout -q -b feat/1-x\nprintf 'feature\\n' > seed/file.txt\ncommit_all seed \"feature change\"\ngit -C seed push -q origin feat/1-x\ngit -C seed checkout -q main\nbranch_on seed origin gone/2 1\nclone() {\n    git clone -q origin.git \"$1\"\n    git -C \"$1\" remote set-url origin ../origin.git\n}\nfor name in clean behind fetched diverged conflicting dirty dirtyfeature untracked detached onfeature ongone \\\n    rewrites accented broken bare; do\n    clone \"${name}\"\ndone\ngit -C onfeature checkout -q -b feat/1-x --track origin/feat/1-x\ngit -C dirtyfeature checkout -q -b feat/1-x --track origin/feat/1-x\nprintf 'dirty\\n' > dirtyfeature/file.txt\ngit -C ongone checkout -q -b gone/2 --track origin/gone/2\ngit -C detached checkout -q --detach HEAD\nprintf 'dirty\\n' > dirty/file.txt\nprintf 'new\\n' > untracked/new.txt\nprintf 'mine\\n' > diverged/other.txt\ncommit_all diverged \"local other change\"\nprintf 'mine\\n' > conflicting/file.txt\ncommit_all conflicting \"local file change\"\ngit -C rewrites config url.https://example.com/.insteadOf git@github.com:\ngit -C rewrites config --add url.https://example.com/.insteadOf gh:\ngit -C rewrites config url.ssh://Mirror/.pushInsteadOf https://github.com/\ngit -C rewrites config --add remote.origin.url ../other.git\ngit -C rewrites config remote.origin.pushurl ../push.git\ngit -C rewrites config --add remote.origin.pushurl ../push2.git\ngit -C rewrites config core.keepme yes\ngit -C accented config url.https://caf\u00e9.example/.insteadOf git@github.com:\ngit -C broken remote set-url origin ../missing.git\ngit -C bare config core.bare true\nmkdir plain\nprintf 'origin moves\\n' > seed/file.txt\ncommit_all seed \"origin moves\"\ngit -C seed push -q origin main\ngit -C seed checkout -q feat/1-x\ncommit seed \"feature moves\"\ngit -C seed push -q origin feat/1-x\ngit -C seed checkout -q -b feat/4-new main\ncommit seed \"new branch\"\ngit -C seed push -q origin feat/4-new\ngit -C seed checkout -q main\ngit -C seed push -q origin --delete gone/2\nfor name in fetched diverged conflicting dirty dirtyfeature untracked detached onfeature ongone; do\n    git -C \"${name}\" fetch -q --prune origin\ndone\nfor name in rewritten noupstream identity stashes; do\n    clone \"${name}\"\ndone\ngit -C rewritten checkout -q -b feat/1-x --track origin/feat/1-x\ngit -C rewritten commit -q --amend --allow-empty -m \"feature rewritten\"\ngit -C noupstream checkout -q -b feat/5-local\ncommit noupstream \"local only\"\ngit -C identity config user.email someone@example.com\nprintf 'dirty\\n' > identity/file.txt\nfor i in 1 2 3; do\n    printf '%s\\n' \"${i}\" > \"stashes/stash-${i}.txt\"\n    git -C stashes stash push -q --include-untracked -m \"orchestrator-autostash main ${i}: old\"\ndone\nmkdir emptydir\nprintf 'not a directory\\n' > afile\n"
+      "setup": "git init -q --bare -b main origin.git\ngit clone -q origin.git seed 2> /dev/null\nprintf 'one\\n' > seed/file.txt\nprintf 'other\\n' > seed/other.txt\ngit -C seed add file.txt other.txt\ncommit seed initial\ngit -C seed push -q origin main\ngit -C seed checkout -q -b feat/1-x\nprintf 'feature\\n' > seed/file.txt\ncommit_all seed \"feature change\"\ngit -C seed push -q origin feat/1-x\ngit -C seed checkout -q main\nbranch_on seed origin gone/2 1\nclone() {\n    git clone -q origin.git \"$1\"\n    git -C \"$1\" remote set-url origin ../origin.git\n}\nfor name in clean behind fetched diverged conflicting dirty dirtyfeature untracked detached onfeature ongone \\\n    rewrites accented broken bare; do\n    clone \"${name}\"\ndone\ngit -C onfeature checkout -q -b feat/1-x --track origin/feat/1-x\ngit -C dirtyfeature checkout -q -b feat/1-x --track origin/feat/1-x\nprintf 'dirty\\n' > dirtyfeature/file.txt\ngit -C ongone checkout -q -b gone/2 --track origin/gone/2\ngit -C detached checkout -q --detach HEAD\nprintf 'dirty\\n' > dirty/file.txt\nprintf 'new\\n' > untracked/new.txt\nprintf 'mine\\n' > diverged/other.txt\ncommit_all diverged \"local other change\"\nprintf 'mine\\n' > conflicting/file.txt\ncommit_all conflicting \"local file change\"\ngit -C rewrites config url.https://example.com/.insteadOf git@github.com:\ngit -C rewrites config --add url.https://example.com/.insteadOf gh:\ngit -C rewrites config url.ssh://Mirror/.pushInsteadOf https://github.com/\ngit -C rewrites config --add remote.origin.url ../other.git\ngit -C rewrites config remote.origin.pushurl ../push.git\ngit -C rewrites config --add remote.origin.pushurl ../push2.git\ngit -C rewrites config core.keepme yes\ngit -C accented config url.https://caf\u00e9.example/.insteadOf git@github.com:\ngit -C broken remote set-url origin ../missing.git\ngit -C bare config core.bare true\nmkdir plain\nprintf 'origin moves\\n' > seed/file.txt\ncommit_all seed \"origin moves\"\ngit -C seed push -q origin main\ngit -C seed checkout -q feat/1-x\ncommit seed \"feature moves\"\ngit -C seed push -q origin feat/1-x\ngit -C seed checkout -q -b feat/4-new main\ncommit seed \"new branch\"\ngit -C seed push -q origin feat/4-new\ngit -C seed checkout -q main\ngit -C seed push -q origin --delete gone/2\nfor name in fetched diverged conflicting dirty dirtyfeature untracked detached onfeature ongone; do\n    git -C \"${name}\" fetch -q --prune origin\ndone\nfor name in rewritten noupstream identity stashes; do\n    clone \"${name}\"\ndone\ngit -C rewritten checkout -q -b feat/1-x --track origin/feat/1-x\ngit -C rewritten commit -q --amend --allow-empty -m \"feature rewritten\"\ngit -C noupstream checkout -q -b feat/5-local\ncommit noupstream \"local only\"\ngit -C identity config user.email someone@example.com\nprintf 'dirty\\n' > identity/file.txt\nfor i in 1 2 3; do\n    printf '%s\\n' \"${i}\" > \"stashes/stash-${i}.txt\"\n    git -C stashes stash push -q --include-untracked -m \"orchestrator-autostash main ${i}: old\"\ndone\nmkdir emptydir\nprintf 'not a directory\\n' > afile\nfor name in ignoring prechecked; do\n    clone \"${name}\"\n    mkdir -p \"${name}/.git/info\" \"${name}/bin\" \"${name}/sub/deep\"\n    printf 'bin/\\n*.log\\n' > \"${name}/.git/info/exclude\"\n    printf 'built\\n' > \"${name}/bin/out.dll\"\n    printf 'log\\n' > \"${name}/build.log\"\n    printf 'log\\n' > \"${name}/sub/deep/run.log\"\n    printf 'kept\\n' > \"${name}/sub/notes.txt\"\ndone\nprintf 'fixed by a hook\\n' > ignoring/file.txt\ngit -C prechecked checkout -q --detach HEAD~1\nprintf 'fixed by a hook\\n' > prechecked/file.txt\n"
     }
   ],
   "cases": [
@@ -1752,6 +1752,290 @@
         "@ROOT@/plain",
         "main",
         "quiet"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "clean the ignored files and directories of a checkout, keeping its untracked and changed files",
+      "scenario": "writes",
+      "function": "clean_ignored_files",
+      "repo": "ignoring",
+      "args": [],
+      "tool": "answers",
+      "stdout": "Removing bin/\nRemoving build.log\nRemoving sub/deep/\n",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n?? sub/notes.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "clean a checkout with nothing ignored",
+      "scenario": "writes",
+      "function": "clean_ignored_files",
+      "repo": "clean",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "clean a bare repository, which has no work tree",
+      "scenario": "writes",
+      "function": "clean_ignored_files",
+      "repo": "bare",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "fatal: this operation must be run in a work tree\n",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "clean in a directory that is not a repository",
+      "scenario": "writes",
+      "function": "clean_ignored_files",
+      "repo": "plain",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "fatal: not a git repository (or any of the parent directories): .git\n",
+      "status": 128,
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "clean in a directory that is not there",
+      "scenario": "writes",
+      "function": "clean_ignored_files",
+      "repo": "nothere",
+      "args": [],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "fatal: cannot change to '@ROOT@/nothere': No such file or directory\n",
+      "status": 128,
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nparent only\n"
+    },
+    {
+      "name": "detach a checkout at a commit it has fetched",
+      "scenario": "writes",
+      "function": "checkout_detached",
+      "repo": "fetched",
+      "args": [
+        "328b08112407aaab7725925f9e76e2292770fdbc"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD 328b08112407aaab7725925f9e76e2292770fdbc\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "detach a checkout at the commit it is on",
+      "scenario": "writes",
+      "function": "checkout_detached",
+      "repo": "clean",
+      "args": [
+        "e9537d5a6e594b301517b2fbd7b679f57eca8acb"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD e9537d5a6e594b301517b2fbd7b679f57eca8acb\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "detach a checkout at a commit it does not have",
+      "scenario": "writes",
+      "function": "checkout_detached",
+      "repo": "clean",
+      "args": [
+        "328b08112407aaab7725925f9e76e2292770fdbc"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "detach a dirty checkout whose change the commit would overwrite",
+      "scenario": "writes",
+      "function": "checkout_detached",
+      "repo": "dirty",
+      "args": [
+        "328b08112407aaab7725925f9e76e2292770fdbc"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "detach a checkout with an untracked file, which stays",
+      "scenario": "writes",
+      "function": "checkout_detached",
+      "repo": "untracked",
+      "args": [
+        "328b08112407aaab7725925f9e76e2292770fdbc"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD 328b08112407aaab7725925f9e76e2292770fdbc\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? new.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "detach a checkout whose change the commit would overwrite, with ignored files",
+      "scenario": "writes",
+      "function": "checkout_detached",
+      "repo": "ignoring",
+      "args": [
+        "e9537d5a6e594b301517b2fbd7b679f57eca8acb"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n M file.txt\n?? sub/notes.txt\n!! bin/out.dll\n!! build.log\n!! sub/deep/run.log\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "detach at an empty commit",
+      "scenario": "writes",
+      "function": "checkout_detached",
+      "repo": "clean",
+      "args": [
+        ""
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "detach in a directory that is not a repository",
+      "scenario": "writes",
+      "function": "checkout_detached",
+      "repo": "plain",
+      "args": [
+        "e9537d5a6e594b301517b2fbd7b679f57eca8acb"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD none\n-- refs\n-- status\n-- config\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "restore a pre-checked checkout to its branch",
+      "scenario": "writes",
+      "function": "restore_checkout",
+      "repo": "prechecked",
+      "args": [
+        "main"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? sub/notes.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "restore a pre-checked checkout to the commit it was on",
+      "scenario": "writes",
+      "function": "restore_checkout",
+      "repo": "prechecked",
+      "args": [
+        "328b08112407aaab7725925f9e76e2292770fdbc"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD 328b08112407aaab7725925f9e76e2292770fdbc\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? sub/notes.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "restore a pre-checked checkout to a branch that is not there",
+      "scenario": "writes",
+      "function": "restore_checkout",
+      "repo": "prechecked",
+      "args": [
+        "no-such-branch"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "state": "HEAD e9537d5a6e594b301517b2fbd7b679f57eca8acb\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? sub/notes.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "restore a pre-checked checkout to an empty ref",
+      "scenario": "writes",
+      "function": "restore_checkout",
+      "repo": "prechecked",
+      "args": [
+        ""
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD e9537d5a6e594b301517b2fbd7b679f57eca8acb\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? sub/notes.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "restore a checkout on its branch with a change and ignored files",
+      "scenario": "writes",
+      "function": "restore_checkout",
+      "repo": "ignoring",
+      "args": [
+        "main"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01 \nrefs/remotes/origin/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c \nrefs/remotes/origin/main 328b08112407aaab7725925f9e76e2292770fdbc \n-- status\n?? sub/notes.txt\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "restore a checkout to a branch only origin has",
+      "scenario": "writes",
+      "function": "restore_checkout",
+      "repo": "clean",
+      "args": [
+        "feat/1-x"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "state": "HEAD refs/heads/feat/1-x\n-- refs\nrefs/heads/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 refs/remotes/origin/feat/1-x\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feat/1-x.remote=origin\nbranch.feat/1-x.merge=refs/heads/feat/1-x\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "restore a bare repository",
+      "scenario": "writes",
+      "function": "restore_checkout",
+      "repo": "bare",
+      "args": [
+        "main"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "stderr": "",
+      "status": 128,
+      "state": "HEAD refs/heads/main\n-- refs\nrefs/heads/main e9537d5a6e594b301517b2fbd7b679f57eca8acb refs/remotes/origin/main\nrefs/remotes/origin/feat/1-x e72a00859c728c1b8ee5f80e15dcd258e2d9c083 \nrefs/remotes/origin/gone/2 3537eaf4a820e3e21783e95ce8f9b5d9360c2b92 \nrefs/remotes/origin/main e9537d5a6e594b301517b2fbd7b679f57eca8acb \n-- status\n-- config\nremote.origin.url=../origin.git\nremote.origin.fetch=+refs/heads/*:refs/remotes/origin/*\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n-- rebase\n-- stash\n-- origin\nrefs/heads/feat/1-x 88f341cbe47c6841b7615c9c279719f5cb73ea01\nrefs/heads/feat/4-new 1131042a077b680cdecb3e52a144130933009d8c\nrefs/heads/main 328b08112407aaab7725925f9e76e2292770fdbc\n-- directory\nthere\n"
+    },
+    {
+      "name": "restore in a directory that is not a repository",
+      "scenario": "writes",
+      "function": "restore_checkout",
+      "repo": "plain",
+      "args": [
+        "main"
       ],
       "tool": "answers",
       "stdout": "",

@@ -6,7 +6,8 @@
 # beyond the keep) can be handed to Credfeto.Orchestrator.Cmd with ORCHESTRATOR_DOTNET_GIT=1 (#252), and the
 # writes that keep the checkout current (the origin remote reset, fetch --prune, branch switches, the rebase
 # onto origin/main, the tracking checkout of a PR branch), the push after a non-agentic rebase, the stash writes, the
-# clones and the rules checkout's update with ORCHESTRATOR_DOTNET_GIT_WRITES=1.
+# clones and the rules checkout's update, the clean after each session and the pre-check's checkout and restore with
+# ORCHESTRATOR_DOTNET_GIT_WRITES=1.
 
 # Maps a host file path to its container-internal equivalent.
 # Paths under REPO_WORK_DIR map to CONTAINER_REPO_PATH; paths under RULES_DIR
@@ -163,7 +164,10 @@ _git_tool_answers() {
 # The push (push-with-lease) has its own dry run as well: it is asked with --dry-run while
 # ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN is anything but 0 (1 by default), so the other writes can go live first. The
 # clones and the rules checkout's pull (clone, pull-ff-only) have theirs too: they are asked with --dry-run when
-# ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN=1 (0 by default), so they can be watched while the other writes are live.
+# ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN=1 (0 by default), so they can be watched while the other writes are live. The
+# writes that throw work away (clean-ignored, restore-checkout: git clean -fdX and the pre-check's reset --hard) have
+# theirs as well: they are asked with --dry-run while ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is anything but 0 (1 by
+# default), as the push is.
 _git_tool_wrote() {
     local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}"
     shift
@@ -173,6 +177,7 @@ _git_tool_wrote() {
     fi
     case "${command}" in
         clone | pull-ff-only) [ "${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN}" = 1 ] && dry_run=1 ;;
+        clean-ignored | restore-checkout) [ "${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN}" != 0 ] && dry_run=1 ;;
     esac
     if [ "${dry_run}" = 1 ]; then
         "${ORCHESTRATOR_CMD}" git "${command}" "$@" --dry-run < /dev/null
@@ -369,6 +374,47 @@ pull_fast_forward() {
         return "${git_tool_status}"
     fi
     git -C "${dir}" pull --ff-only
+}
+
+# Removes the files and directories git ignores from the checkout (git clean -fdX, git's stdout and stderr shown) and
+# returns git's status: the clean after every session (oneshot), so build output a session left never reaches the
+# next one. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool cleans (_git_tool_wrote); while
+# ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is on (its default) it only logs the clean, and bash cleans.
+clean_ignored_files() {
+    local git_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote clean-ignored --repo "${REPO_WORK_DIR}"; then
+        return "${git_tool_status}"
+    fi
+    git -C "${REPO_WORK_DIR}" clean -fdX
+}
+
+# Checks the checkout out detached at the commit in $1 (git checkout -q --detach <commit>, git's stderr hidden) and
+# returns git's status: the pre-check's checkout of the SHA it checks (ensure_precheck_result, lib/podman). With
+# ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool does it (_git_tool_wrote).
+checkout_detached() {
+    local commit="$1" git_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote checkout-detached --repo "${REPO_WORK_DIR}" --commit "${commit}"; then
+        return "${git_tool_status}"
+    fi
+    git -C "${REPO_WORK_DIR}" checkout -q --detach "${commit}" 2> /dev/null
+}
+
+# Puts the checkout back on the branch or commit in $1 after the pre-check (ensure_precheck_result, lib/podman): the
+# changes the hooks' fixers made are thrown away (git reset -q --hard) and the ignored build output is removed (git
+# clean -q -fdX), both with git's stderr hidden and their status ignored, then git checkout -q <ref>, its stderr
+# hidden, whose status this returns. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool does it (_git_tool_wrote); while
+# ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is on (its default) it only logs the three commands, and bash runs them.
+restore_checkout() {
+    local ref="$1" git_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote restore-checkout --repo "${REPO_WORK_DIR}" --ref "${ref}"; then
+        return "${git_tool_status}"
+    fi
+    git -C "${REPO_WORK_DIR}" reset -q --hard 2> /dev/null || true
+    git -C "${REPO_WORK_DIR}" clean -q -fdX 2> /dev/null || true
+    git -C "${REPO_WORK_DIR}" checkout -q "${ref}" 2> /dev/null
 }
 
 # Outputs the branch the checkout is on (git branch --show-current: nothing for a detached HEAD) and

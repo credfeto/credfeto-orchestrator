@@ -242,6 +242,59 @@ public sealed class GitWrites
         );
     }
 
+    // clean_ignored_files: clean -fdX, the files and directories git ignores removed, its output shown
+    public ValueTask<int> CleanIgnoredAsync(string repository, TextWriter? dryRun, CancellationToken cancellationToken)
+    {
+        return new GitWriteSteps(git: this._git, repository: repository, dryRun: dryRun).RunAsync(
+            arguments: ["clean", "-fdX"],
+            hideErrors: false,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // checkout_detached: checkout -q --detach <commit> 2> /dev/null
+    public ValueTask<int> CheckoutDetachedAsync(
+        string repository,
+        string commit,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        return new GitWriteSteps(git: this._git, repository: repository, dryRun: dryRun).RunAsync(
+            arguments: ["checkout", "-q", "--detach", commit],
+            hideErrors: true,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // restore_checkout: reset -q --hard 2> /dev/null and clean -q -fdX 2> /dev/null, their status ignored, then
+    // checkout -q <ref> 2> /dev/null, whose status the write returns
+    public async ValueTask<int> RestoreCheckoutAsync(
+        string repository,
+        string reference,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        GitWriteSteps steps = new(git: this._git, repository: repository, dryRun: dryRun);
+        await steps.RunAsync(
+            arguments: ["reset", "-q", "--hard"],
+            hideErrors: true,
+            cancellationToken: cancellationToken
+        );
+        await steps.RunAsync(
+            arguments: ["clean", "-q", "-fdX"],
+            hideErrors: true,
+            cancellationToken: cancellationToken
+        );
+
+        return await steps.RunAsync(
+            arguments: ["checkout", "-q", reference],
+            hideErrors: true,
+            cancellationToken: cancellationToken
+        );
+    }
+
     // drop_stash: stash drop -q <stash> > /dev/null 2>&1
     public ValueTask<int> StashDropAsync(
         string repository,
