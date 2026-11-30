@@ -1713,7 +1713,7 @@ main() {
 
         invoke_claude "${prompt}" "${item_type}" "${item_id}" "${claude_md_content}"
         invoke_claude_exit=$?
-        git -C "${REPO_WORK_DIR}" clean -fdX
+        clean_ignored_files
 
         if [ "${invoke_claude_exit}" -eq 2 ]; then
             # Container failed before Claude ever ran (e.g. an entrypoint.sh pre-flight check —

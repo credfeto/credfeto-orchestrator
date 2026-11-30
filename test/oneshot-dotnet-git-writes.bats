@@ -4,12 +4,12 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
 # ORCHESTRATOR_DOTNET_GIT_WRITES (#252): off by default; when on, the lib/git writes (those that keep the checkout
-# current, the push after a non-agentic rebase, the autostash push and drop, the clones and the rules checkout's update)
-# ask
-# ORCHESTRATOR_CMD git to do them, take its status when it is git's own (0, 1, 128 or 129) and run their bash version,
+# current, the push after a non-agentic rebase, the autostash push and drop, the clones and the rules checkout's update,
+# the clean after each session and the pre-check's detached checkout and restore) ask ORCHESTRATOR_CMD git to do them, take its status when it is git's own (0, 1, 128 or 129) and run their bash version,
 # with a warning, when it is not. With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, the tool is asked with
 # --dry-run and bash always does the write; the push is a dry run too while ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN is
-# anything but 0 (on by default), and the clones and the pull while ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN is 1 (off by
+# anything but 0 (on by default), the clones and the pull while ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN is 1 (off by
+# default), and the clean and the restore while ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is anything but 0 (on by
 # default). test/oneshot-git-writes-parity.bats checks what both sides do.
 
 bats_require_minimum_version 1.5.0
@@ -45,14 +45,22 @@ _setup_git_checkout() {
     setup_local_git_remote > /dev/null
 }
 
-@test "ORCHESTRATOR_DOTNET_GIT_WRITES and its dry run default to off, the push's own dry run to on and the clones' to off (#252)" {
+# Commits a tracked file, tracked.txt, to the checkout _setup_git_checkout made, so a change to it can be reset
+_commit_tracked_file() {
+    printf 'one\n' > "${REPO_WORK_DIR}/tracked.txt"
+    git -C "${REPO_WORK_DIR}" add tracked.txt
+    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q -m tracked
+}
+
+@test "ORCHESTRATOR_DOTNET_GIT_WRITES and its dry run default to off, the push's and the clean's own dry runs to on and the clones' to off (#252)" {
     run env -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN \
-        -u ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN -u ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN bash -c \
-        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s" "${ORCHESTRATOR_DOTNET_GIT_WRITES}" \
+        -u ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN -u ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN \
+        -u ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN bash -c \
+        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s %s" "${ORCHESTRATOR_DOTNET_GIT_WRITES}" \
             "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}" \
-            "${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN}"'
+            "${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN}" "${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0 0 1 0" ]
+    [ "${output}" = "0 0 1 0 1" ]
 }
 
 @test "the lib/git writes never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_GIT_WRITES is off, dry run or not (#252)" {
@@ -64,6 +72,7 @@ _setup_git_checkout() {
         ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${dry_run}"
         ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN="${dry_run}"
         ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN="${dry_run}"
+        ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${dry_run}"
         clone_repository "${TEST_TMP}/remote.git" "${TEST_TMP}/clones/${dry_run}/clone" 2> /dev/null
         [ -d "${TEST_TMP}/clones/${dry_run}/clone/.git" ]
         pull_fast_forward "${TEST_TMP}/clones/${dry_run}/clone" > /dev/null 2>&1
@@ -82,6 +91,15 @@ _setup_git_checkout() {
         printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
         stash_push_checkout "autostash ${dry_run}"
         drop_stash 'stash@{0}'
+        printf 'built\n' > "${REPO_WORK_DIR}/out.log"
+        printf '*.log\n' > "${REPO_WORK_DIR}/.git/info/exclude"
+        checkout_detached "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)"
+        restore_checkout main
+        [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
+        [ ! -e "${REPO_WORK_DIR}/out.log" ]
+        printf 'built\n' > "${REPO_WORK_DIR}/out.log"
+        clean_ignored_files > /dev/null
+        [ ! -e "${REPO_WORK_DIR}/out.log" ]
     done
     [ ! -f "${TEST_TMP}/cmd_args" ]
     [ -z "$(git -C "${REPO_WORK_DIR}" stash list)" ]
@@ -94,6 +112,7 @@ _setup_git_checkout() {
     REPO=repo
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
     ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
     reset_origin_remote
     fetch_origin_prune
     fetch_origin_prune quiet
@@ -111,6 +130,9 @@ _setup_git_checkout() {
     pull_fast_forward "/work/my rules"
     checkout_branch_in "/work/my rules" main
     checkout_branch_in "/work/my rules" main quiet
+    clean_ignored_files
+    checkout_detached 0123456789abcdef0123456789abcdef01234567
+    restore_checkout "feat/1 x"
     [ "$(_asked_writes)" = "reset-origin-remote --repo /work/my repo --url git@github.com:org/repo.git
 fetch-prune --repo /work/my repo
 fetch-prune --repo /work/my repo --hide-errors
@@ -127,7 +149,10 @@ stash-drop --repo /work/my repo --ref stash@{3}
 clone --repo /work/my clone --url git@github.com:org/repo.git
 pull-ff-only --repo /work/my rules
 checkout-branch --repo /work/my rules --branch main
-checkout-branch --repo /work/my rules --branch main --hide-errors" ]
+checkout-branch --repo /work/my rules --branch main --hide-errors
+clean-ignored --repo /work/my repo
+checkout-detached --repo /work/my repo --commit 0123456789abcdef0123456789abcdef01234567
+restore-checkout --repo /work/my repo --ref feat/1 x" ]
 }
 
 @test "a lib/git write returns the tool's own status without running git, its output passed through (#252)" {
@@ -586,4 +611,155 @@ pull-ff-only --repo ${RULES_DIR}" ]
     run ensure_repo_current
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"Failed to create parent directory for ${REPO_WORK_DIR}"* ]]
+}
+
+@test "clean_ignored_files, checkout_detached and restore_checkout return the tool's own status without running git (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
+    local exit_code head
+    head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
+    _commit_tracked_file
+    printf '*.log\n' > "${REPO_WORK_DIR}/.git/info/exclude"
+    printf 'built\n' > "${REPO_WORK_DIR}/out.log"
+    printf 'changed\n' >> "${REPO_WORK_DIR}/tracked.txt"
+    for exit_code in 0 1 128 129; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr clean_ignored_files
+        [ "${status}" -eq "${exit_code}" ]
+        [ "${stderr}" = "tool stderr" ]
+        run --separate-stderr checkout_detached "${head}"
+        [ "${status}" -eq "${exit_code}" ]
+        run --separate-stderr restore_checkout no-such-branch
+        [ "${status}" -eq "${exit_code}" ]
+    done
+    [ -f "${REPO_WORK_DIR}/out.log" ]
+    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
+    [ -n "$(git -C "${REPO_WORK_DIR}" status --porcelain --untracked-files=no)" ]
+}
+
+@test "clean_ignored_files, checkout_detached and restore_checkout run in bash, with a warning, when the tool does not do them (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
+    local head
+    _commit_tracked_file
+    head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
+    printf '*.log\n' > "${REPO_WORK_DIR}/.git/info/exclude"
+    printf 'built\n' > "${REPO_WORK_DIR}/out.log"
+    printf '3' > "${TEST_TMP}/status"
+    run --separate-stderr clean_ignored_files
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator git clean-ignored failed (exit 3); running git in bash instead"* ]]
+    [ "${output}" = "Removing out.log" ]
+    [ ! -e "${REPO_WORK_DIR}/out.log" ]
+    printf '125' > "${TEST_TMP}/status"
+    run --separate-stderr checkout_detached "${head}"
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator git checkout-detached failed (exit 125); running git in bash instead"* ]]
+    [ -z "$(git -C "${REPO_WORK_DIR}" branch --show-current)" ]
+    run --separate-stderr checkout_detached no-such-commit
+    [ "${status}" -ne 0 ]
+    [[ "${stderr}" != *"no-such-commit"* ]]
+    printf 'built\n' > "${REPO_WORK_DIR}/out.log"
+    printf 'changed\n' >> "${REPO_WORK_DIR}/tracked.txt"
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr restore_checkout main
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"no-such-tool git restore-checkout failed (exit 127); running git in bash instead"* ]]
+    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
+    [ ! -e "${REPO_WORK_DIR}/out.log" ]
+    [ -z "$(git -C "${REPO_WORK_DIR}" status --porcelain)" ]
+    run --separate-stderr restore_checkout no-such-branch
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" != *"no-such-branch"* ]]
+}
+
+@test "the clean and the restore are dry runs unless ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is exactly 0, the detached checkout only with the writes' (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    local writes_dry_run clean_dry_run clean_flag checkout_flag head
+    head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
+    printf '*.log\n' > "${REPO_WORK_DIR}/.git/info/exclude"
+    for writes_dry_run in 0 1; do
+        for clean_dry_run in 0 1 yes ''; do
+            rm -f "${TEST_TMP}/cmd_args"
+            ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${writes_dry_run}"
+            ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${clean_dry_run}"
+            clean_flag=""
+            checkout_flag=""
+            if [ "${writes_dry_run}" = 1 ] || [ "${clean_dry_run}" != 0 ]; then
+                clean_flag=" --dry-run"
+            fi
+            if [ "${writes_dry_run}" = 1 ]; then
+                checkout_flag=" --dry-run"
+            fi
+            printf 'built\n' > "${REPO_WORK_DIR}/out.log"
+            run --separate-stderr clean_ignored_files
+            [ "${status}" -eq 0 ]
+            if [ -n "${clean_flag}" ]; then
+                # the tool only logged the clean, and bash cleaned
+                [ ! -e "${REPO_WORK_DIR}/out.log" ]
+            else
+                # the tool (the stand-in) cleaned, so git did not
+                [ -f "${REPO_WORK_DIR}/out.log" ]
+            fi
+            run --separate-stderr checkout_detached "${head}"
+            [ "${status}" -eq 0 ]
+            run --separate-stderr restore_checkout main
+            [ "${status}" -eq 0 ]
+            [ "$(_asked_writes)" = "clean-ignored --repo ${REPO_WORK_DIR}${clean_flag}
+checkout-detached --repo ${REPO_WORK_DIR} --commit ${head}${checkout_flag}
+restore-checkout --repo ${REPO_WORK_DIR} --ref main${clean_flag}" ]
+            git -C "${REPO_WORK_DIR}" checkout -q main
+        done
+    done
+}
+
+@test "ensure_precheck_result checks out and restores the clone through the tool when switched on (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
+    SESSION_BASE_DIR="${TEST_TMP}/session"
+    PRECHECK_TIMEOUT_MINUTES=20
+    run_precommit_precheck() { PRECHECK_STATUS=pass; }
+    local head
+    head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
+    ensure_precheck_result "PullRequest_7" "${head}" PullRequest 7 2> /dev/null
+    [ "${PRECHECK_STATUS}" = pass ]
+    [ "$(_asked_writes)" = "checkout-detached --repo ${REPO_WORK_DIR} --commit ${head}
+restore-checkout --repo ${REPO_WORK_DIR} --ref main" ]
+    rm "${TEST_TMP}/cmd_args"
+    printf '1' > "${TEST_TMP}/status-restore-checkout"
+    ensure_precheck_result "PullRequest_8" "${head}" PullRequest 8 2> "${TEST_TMP}/stderr"
+    grep -q "Failed to return org/repo to main after the pre-check" "${TEST_TMP}/stderr"
+    rm "${TEST_TMP}/cmd_args"
+    printf '1' > "${TEST_TMP}/status-checkout-detached"
+    ensure_precheck_result "PullRequest_9" "${head}" PullRequest 9 2> /dev/null
+    [ "${PRECHECK_STATUS}" = error ]
+    [ "${PRECHECK_ERROR}" = "commit ${head} could not be checked out" ]
+    [ "$(_asked_writes)" = "checkout-detached --repo ${REPO_WORK_DIR} --commit ${head}" ]
+}
+
+@test "main hands the clean after a session to the tool when switched on (#252)" {
+    setup_main_mocks
+    make_git_writes_cmd_stub
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    local git_log="${TEST_TMP}/git_calls"
+    make_stub_multiline git "printf '%s\n' \"\$*\" >> \"${git_log}\"" 'exit 0'
+    run main
+    [ "${status}" -eq 0 ]
+    [ "$(_asked_writes)" = "clean-ignored --repo ${REPO_WORK_DIR}" ]
+    run grep -q "clean -fdX" "${git_log}"
+    [ "${status}" -ne 0 ]
 }

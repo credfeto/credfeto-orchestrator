@@ -5,13 +5,14 @@
 # Golden parity cases for the lib/git writes the .NET rewrite runs itself (#252, ORCHESTRATOR_DOTNET_GIT_WRITES).
 # test/fixtures/git-writes-parity.json holds a scenario script that builds throwaway repositories (an origin, and clones
 # behind it, diverged from it, conflicting with it, dirty, detached, on a branch origin deleted, with url rewrites and
-# extra URLs, with a broken origin, with a rewritten branch, with no upstream, with stashes; a directory that is not a
-# repository, an empty directory and a file), and for each case the lib/git function, its REPO_WORK_DIR and arguments
-# (@ROOT@ in one standing for the copy's directory), and what the function prints on stdout and stderr, returns, and
-# leaves behind (the state script's view of the checkout, the origin's refs and whether the checkout's directory is
-# there). Each case runs on a fresh copy of the scenario, always at the same path. This file
-# checks the shell functions against the fixture, and Credfeto.Orchestrator.Git.Tests (src/) runs the tool's writes
-# over the same repositories and checks them against the same file. A case marked "refuses" is one the tool must
+# extra URLs, with a broken origin, with a rewritten branch, with no upstream, with stashes, with ignored files, left
+# detached by a pre-check; a directory that is not a repository, an empty directory and a file), and for each case the
+# lib/git function, its REPO_WORK_DIR and arguments (@ROOT@ in one standing for the copy's directory), and what the
+# function prints on stdout and stderr, returns, and leaves behind (the state script's view of the checkout, with its
+# ignored files, the origin's refs and whether the checkout's directory is there). Each case runs on a fresh copy of
+# the scenario, always at the same path. This file checks the shell functions against the fixture, and
+# Credfeto.Orchestrator.Git.Tests (src/) runs the tool's writes over the same repositories and checks them against the
+# same file. A case marked "refuses" is one the tool must
 # refuse without changing anything, so bash does it. git's messages change between git versions, so what a case
 # prints is only held against the fixture where git is the version it was recorded with (git_version), and the stderr
 # of a case marked stderr_varies (mkdir's message) never is; the status and the state are held against it everywhere.
@@ -83,6 +84,7 @@ _git_writes_call() {
         rebase_onto_origin_main | checkout_tracking_branch) ;;
         push_with_lease | stash_push_checkout | drop_stash) ;;
         clone_repository | pull_fast_forward | checkout_branch_in) ;;
+        clean_ignored_files | checkout_detached | restore_checkout) ;;
         *) return 1 ;;
     esac
     rm -rf "${run}"
@@ -172,7 +174,9 @@ _check_git_writes_cases() {
         if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" = 1 ] \
             || { [ "${function}" = push_with_lease ] && [ "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}" != 0 ]; } \
             || { [ "${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN}" = 1 ] \
-                && { [ "${function}" = clone_repository ] || [ "${function}" = pull_fast_forward ]; }; }; then
+                && { [ "${function}" = clone_repository ] || [ "${function}" = pull_fast_forward ]; }; } \
+            || { [ "${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN}" != 0 ] \
+                && { [ "${function}" = clean_ignored_files ] || [ "${function}" = restore_checkout ]; }; }; then
             if ! grep -q '^credfeto-orchestrator: git: dry run: git ' "${out}.stderr"; then
                 printf 'case %d (%s): the dry run logged no git command\n' "${index}" "${name}"
                 failures=$((failures + 1))
@@ -202,8 +206,9 @@ _check_git_writes_cases() {
 # as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), with
 # what it prints compared with the switched-off run's, then again with only the push in dry run
 # (ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN, its default), with only the clones and the pull in dry run
-# (ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN), and then in dry run, where the tool changes nothing and bash does every
-# write. Skipped when it is not set, as in CI, which has no tool on PATH.
+# (ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN), with only the clean and the restore in dry run
+# (ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN, its default), and then in dry run, where the tool changes nothing and bash
+# does every write. Skipped when it is not set, as in CI, which has no tool on PATH.
 @test "every git writes parity case prints, returns and leaves the same through ORCHESTRATOR_CMD when switched on (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
     local templates="${BATS_TEST_TMPDIR}/templates"
@@ -215,6 +220,7 @@ _check_git_writes_cases() {
     ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=0
     ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
     ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
     ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
     run _check_git_writes_cases "${templates}" "${BATS_TEST_TMPDIR}/run" "${BATS_TEST_TMPDIR}/refs"
     if [ "${status}" -ne 0 ]; then
@@ -234,6 +240,13 @@ _check_git_writes_cases() {
         printf '%s\n' "${output}"
     fi
     [ "${status}" -eq 0 ]
+    ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=1
+    run _check_git_writes_cases "${templates}" "${BATS_TEST_TMPDIR}/run" "${BATS_TEST_TMPDIR}/refs"
+    if [ "${status}" -ne 0 ]; then
+        printf '%s\n' "${output}"
+    fi
+    [ "${status}" -eq 0 ]
     ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1
     run _check_git_writes_cases "${templates}" "${BATS_TEST_TMPDIR}/run" "${BATS_TEST_TMPDIR}/refs"
     if [ "${status}" -ne 0 ]; then
@@ -246,7 +259,8 @@ _check_git_writes_cases() {
     local function
     for function in reset_origin_remote fetch_origin_prune checkout_branch force_checkout_branch \
         rebase_onto_origin_main checkout_tracking_branch push_with_lease stash_push_checkout drop_stash \
-        clone_repository pull_fast_forward checkout_branch_in; do
+        clone_repository pull_fast_forward checkout_branch_in clean_ignored_files checkout_detached \
+        restore_checkout; do
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${GIT_WRITES_FIXTURE}")" -gt 0 ]
     done
     [ "$(jq '[.cases[] | select(.tool == "refuses")] | length' "${GIT_WRITES_FIXTURE}")" -gt 0 ]

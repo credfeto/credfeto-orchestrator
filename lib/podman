@@ -1462,12 +1462,10 @@ ensure_precheck_result() {
     else
         orig_ref=$(git -C "${REPO_WORK_DIR}" symbolic-ref -q --short HEAD 2> /dev/null) \
             || orig_ref=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD 2> /dev/null)
-        if git -C "${REPO_WORK_DIR}" checkout -q --detach "${sha}" 2> /dev/null; then
+        if checkout_detached "${sha}"; then
             mkdir -p "${SESSION_BASE_DIR}" 2> /dev/null
             run_precommit_precheck "${item_type}" "${item_id}" "${cache_file}.log.tmp"
-            git -C "${REPO_WORK_DIR}" reset -q --hard 2> /dev/null || true
-            git -C "${REPO_WORK_DIR}" clean -q -fdX 2> /dev/null || true
-            git -C "${REPO_WORK_DIR}" checkout -q "${orig_ref}" 2> /dev/null \
+            restore_checkout "${orig_ref}" \
                 || warn "Failed to return ${REPO_FULL} to ${orig_ref} after the pre-check"
         else
             PRECHECK_STATUS="error"
