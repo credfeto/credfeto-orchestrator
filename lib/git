@@ -5,8 +5,8 @@
 # commits behind, stale issue branch, porcelain status, changed file count, stash head, autostashes
 # beyond the keep) can be handed to Credfeto.Orchestrator.Cmd with ORCHESTRATOR_DOTNET_GIT=1 (#252), and the
 # writes that keep the checkout current (the origin remote reset, fetch --prune, branch switches, the rebase
-# onto origin/main, the tracking checkout of a PR branch) with ORCHESTRATOR_DOTNET_GIT_WRITES=1; push, the
-# clones and the stash writes stay here.
+# onto origin/main, the tracking checkout of a PR branch), the push after a non-agentic rebase and the stash writes
+# with ORCHESTRATOR_DOTNET_GIT_WRITES=1; the clones and the rules checkout's pull stay here.
 
 # Maps a host file path to its container-internal equivalent.
 # Paths under REPO_WORK_DIR map to CONTAINER_REPO_PATH; paths under RULES_DIR
@@ -157,11 +157,16 @@ _git_tool_answers() {
 # checkout -B to the same commit, a rebase already done), so that ends where bash alone would.
 # With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the git commands
 # it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run failed).
+# The push (push-with-lease) has its own dry run as well: it is asked with --dry-run while
+# ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN is anything but 0 (1 by default), so the other writes can go live first.
 _git_tool_wrote() {
-    local command="$1" status
+    local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}"
     shift
     orchestrator_cmd_supports git "${command}" || return 1
-    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" = 1 ]; then
+    if [ "${command}" = push-with-lease ] && [ "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}" != 0 ]; then
+        dry_run=1
+    fi
+    if [ "${dry_run}" = 1 ]; then
         "${ORCHESTRATOR_CMD}" git "${command}" "$@" --dry-run < /dev/null
         status=$?
         if [ "${status}" -ne 0 ]; then
@@ -282,6 +287,47 @@ checkout_tracking_branch() {
         git -C "${REPO_WORK_DIR}" checkout -f main 2> /dev/null || true
         return 1
     fi
+}
+
+# Pushes the checkout's branch to its upstream with git push --force-with-lease (the push after a rebase), git's stdout
+# and stderr shown, and returns git's status. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool pushes (_git_tool_wrote);
+# with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1, or ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN anything but 0 (its default
+# is 1), it only logs the push, and bash pushes.
+push_with_lease() {
+    local git_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote push-with-lease --repo "${REPO_WORK_DIR}"; then
+        return "${git_tool_status}"
+    fi
+    git -C "${REPO_WORK_DIR}" push --force-with-lease
+}
+
+# Stashes the checkout's changes, untracked files included, under the message in $1 (git stash push
+# --include-untracked -m <message>, git's stdout hidden) and returns git's status. A stash is a commit: when the
+# checkout has no user.email configured, it is given an identity (orchestrator <orchestrator@localhost>) rather than
+# failing on "Please tell me who you are". With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool stashes (_git_tool_wrote).
+stash_push_checkout() {
+    local message="$1" git_tool_status
+    local -a ident=()
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote stash-push --repo "${REPO_WORK_DIR}" --message "${message}"; then
+        return "${git_tool_status}"
+    fi
+    if ! git -C "${REPO_WORK_DIR}" config user.email > /dev/null 2>&1; then
+        ident=(-c user.name=orchestrator -c user.email=orchestrator@localhost)
+    fi
+    git -C "${REPO_WORK_DIR}" "${ident[@]+"${ident[@]}"}" stash push --include-untracked -m "${message}" > /dev/null
+}
+
+# Drops the stash named in $1 (git stash drop -q <ref>, git's stdout and stderr hidden) and returns git's status. With
+# ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool drops it (_git_tool_wrote).
+drop_stash() {
+    local ref="$1" git_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
+        && _git_tool_wrote stash-drop --repo "${REPO_WORK_DIR}" --ref "${ref}"; then
+        return "${git_tool_status}"
+    fi
+    git -C "${REPO_WORK_DIR}" stash drop -q "${ref}" > /dev/null 2>&1
 }
 
 # Outputs the branch the checkout is on (git branch --show-current: nothing for a detached HEAD) and
@@ -505,17 +551,11 @@ autostash_dirty_checkout() {
     local dirty_branch="$1"
     local label="${dirty_branch:-detached}" shown="${dirty_branch:-a detached HEAD}"
     local file_count stamp message before after
-    local -a ident=()
     file_count=$(checkout_changed_file_count)
     stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     message="${AUTOSTASH_MESSAGE_PREFIX} ${label} ${stamp}: dirty tree on unowned branch"
-    # A stash is a commit: give it an identity when the host has none configured, rather than
-    # failing on "Please tell me who you are".
-    if ! git -C "${REPO_WORK_DIR}" config user.email > /dev/null 2>&1; then
-        ident=(-c user.name=orchestrator -c user.email=orchestrator@localhost)
-    fi
     before=$(checkout_stash_head)
-    if ! git -C "${REPO_WORK_DIR}" "${ident[@]+"${ident[@]}"}" stash push --include-untracked -m "${message}" > /dev/null; then
+    if ! stash_push_checkout "${message}"; then
         warn "Failed to stash the uncommitted changes on '${shown}' for ${REPO_FULL}"
         return 1
     fi
@@ -543,7 +583,7 @@ prune_autostashes() {
     for entry in "${excess[@]+"${excess[@]}"}"; do
         ref="${entry%%$'\t'*}"
         subject="${entry#*$'\t'}"
-        if git -C "${REPO_WORK_DIR}" stash drop -q "${ref}" > /dev/null 2>&1; then
+        if drop_stash "${ref}"; then
             warn "Dropped old autostash ${ref} for ${REPO_FULL} (keeping the newest ${AUTOSTASH_KEEP}): ${subject#On *: }"
         else
             warn "Failed to drop old autostash ${ref} for ${REPO_FULL}: ${subject#On *: }"
@@ -657,7 +697,7 @@ try_nonagentic_rebase() {
         return 1
     fi
 
-    if ! git -C "${REPO_WORK_DIR}" push --force-with-lease; then
+    if ! push_with_lease; then
         checkout_branch main quiet || true
         return 1
     fi

@@ -9,6 +9,9 @@ namespace Credfeto.Orchestrator.Git;
 // git checkout-branch --repo <dir> --branch <branch> [--force] [--hide-errors] [--dry-run]
 // git rebase-onto --repo <dir> --upstream <ref> [--abort-on-failure] [--dry-run]
 // git checkout-tracking-branch --repo <dir> --branch <branch> --fallback <branch> [--dry-run]
+// git push-with-lease --repo <dir> [--dry-run]
+// git stash-push --repo <dir> --message <text> [--dry-run]
+// git stash-drop --repo <dir> --ref <stash> [--dry-run]
 // Options come in any order, each at most once; every option with a value is required and may be empty, as the lib/git
 // function's argument may be (the runner refuses an empty --repo)
 public static class GitWriteCommandParser
@@ -20,13 +23,16 @@ public static class GitWriteCommandParser
     private const string BRANCH = "--branch";
     private const string UPSTREAM = "--upstream";
     private const string FALLBACK = "--fallback";
+    private const string MESSAGE = "--message";
+    private const string REF = "--ref";
     private const string FORCE = "--force";
     private const string HIDE_ERRORS = "--hide-errors";
     private const string ABORT_ON_FAILURE = "--abort-on-failure";
     private const string DRY_RUN = "--dry-run";
 
     private const string WRITES =
-        "reset-origin-remote, fetch-prune, checkout-branch, rebase-onto or checkout-tracking-branch";
+        "reset-origin-remote, fetch-prune, checkout-branch, rebase-onto, checkout-tracking-branch, push-with-lease, "
+        + "stash-push or stash-drop";
 
     // Every write name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, GitWrite> ByName = new Dictionary<string, GitWrite>(
@@ -38,6 +44,9 @@ public static class GitWriteCommandParser
         ["checkout-branch"] = GitWrite.CHECKOUT_BRANCH,
         ["rebase-onto"] = GitWrite.REBASE_ONTO,
         ["checkout-tracking-branch"] = GitWrite.CHECKOUT_TRACKING_BRANCH,
+        ["push-with-lease"] = GitWrite.PUSH_WITH_LEASE,
+        ["stash-push"] = GitWrite.STASH_PUSH,
+        ["stash-drop"] = GitWrite.STASH_DROP,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -92,6 +101,8 @@ public static class GitWriteCommandParser
             GitWrite.CHECKOUT_BRANCH => [REPO, BRANCH],
             GitWrite.REBASE_ONTO => [REPO, UPSTREAM],
             GitWrite.CHECKOUT_TRACKING_BRANCH => [REPO, BRANCH, FALLBACK],
+            GitWrite.STASH_PUSH => [REPO, MESSAGE],
+            GitWrite.STASH_DROP => [REPO, REF],
             _ => [REPO],
         };
     }
@@ -185,6 +196,8 @@ public static class GitWriteCommandParser
             GitWrite.RESET_ORIGIN_REMOTE => options[URL],
             GitWrite.REBASE_ONTO => options[UPSTREAM],
             GitWrite.CHECKOUT_TRACKING_BRANCH => options[FALLBACK],
+            GitWrite.STASH_PUSH => options[MESSAGE],
+            GitWrite.STASH_DROP => options[REF],
             _ => string.Empty,
         };
     }

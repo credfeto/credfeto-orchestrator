@@ -7,8 +7,8 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.Git.Tests;
 
 // Answers each git command line (its arguments joined by spaces) from a script, 0 when it has none (128 for a read),
-// and records every command line it ran: a write as "write <args>" ("write-quiet <args>" when its stderr is hidden), a
-// read as "read <args>"
+// and records every command line it ran: a write as "write <args>" ("write-quiet <args>" when its stderr is hidden,
+// "write-no-output <args>" when its stdout is, "write-silent <args>" when both are), a read as "read <args>"
 internal sealed class FakeGitWriteRunner : IGitWriteRunner
 {
     private readonly Dictionary<string, GitResult> _results = [with(StringComparer.Ordinal)];
@@ -21,13 +21,14 @@ internal sealed class FakeGitWriteRunner : IGitWriteRunner
     public ValueTask<int> WriteAsync(
         string repository,
         IReadOnlyList<string> arguments,
+        bool hideOutput,
         bool hideErrors,
         CancellationToken cancellationToken
     )
     {
         string command = string.Join(separator: ' ', values: arguments);
         this.Repository = repository;
-        this._ran.Add((hideErrors ? "write-quiet " : "write ") + command);
+        this._ran.Add(Kind(hideOutput: hideOutput, hideErrors: hideErrors) + command);
 
         return ValueTask.FromResult(
             this._results.TryGetValue(key: command, value: out GitResult? result) ? result.ExitCode : 0
@@ -49,6 +50,16 @@ internal sealed class FakeGitWriteRunner : IGitWriteRunner
                 ? result
                 : new GitResult(ExitCode: 128, Output: ReadOnlyMemory<byte>.Empty)
         );
+    }
+
+    private static string Kind(bool hideOutput, bool hideErrors)
+    {
+        if (hideOutput)
+        {
+            return hideErrors ? "write-silent " : "write-no-output ";
+        }
+
+        return hideErrors ? "write-quiet " : "write ";
     }
 
     public FakeGitWriteRunner Returns(string command, int exitCode, string output = "")

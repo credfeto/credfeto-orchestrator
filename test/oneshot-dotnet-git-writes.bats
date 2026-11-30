@@ -3,10 +3,12 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# ORCHESTRATOR_DOTNET_GIT_WRITES (#252): off by default; when on, the lib/git writes that keep the checkout current ask
+# ORCHESTRATOR_DOTNET_GIT_WRITES (#252): off by default; when on, the lib/git writes (those that keep the checkout
+# current, the push after a non-agentic rebase and the autostash push and drop) ask
 # ORCHESTRATOR_CMD git to do them, take its status when it is git's own (0, 1, 128 or 129) and run their bash version,
 # with a warning, when it is not. With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, the tool is asked with
-# --dry-run and bash always does the write. test/oneshot-git-writes-parity.bats checks what both sides do.
+# --dry-run and bash always does the write; the push is a dry run too while ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN is
+# anything but 0 (on by default). test/oneshot-git-writes-parity.bats checks what both sides do.
 
 bats_require_minimum_version 1.5.0
 
@@ -41,11 +43,12 @@ _setup_git_checkout() {
     setup_local_git_remote > /dev/null
 }
 
-@test "ORCHESTRATOR_DOTNET_GIT_WRITES and its dry run default to off (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN bash -c \
-        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s" "${ORCHESTRATOR_DOTNET_GIT_WRITES}" "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}"'
+@test "ORCHESTRATOR_DOTNET_GIT_WRITES and its dry run default to off, and the push's own dry run to on (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN \
+        -u ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s" \
+            "${ORCHESTRATOR_DOTNET_GIT_WRITES}" "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0 0" ]
+    [ "${output}" = "0 0 1" ]
 }
 
 @test "the lib/git writes never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_GIT_WRITES is off, dry run or not (#252)" {
@@ -55,6 +58,7 @@ _setup_git_checkout() {
     for dry_run in 0 1; do
         ORCHESTRATOR_DOTNET_GIT_WRITES=0
         ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${dry_run}"
+        ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN="${dry_run}"
         reset_origin_remote
         [ "$(git -C "${REPO_WORK_DIR}" config remote.origin.url)" = git@github.com:org/repo.git ]
         git -C "${REPO_WORK_DIR}" remote set-url origin "${TEST_TMP}/remote.git"
@@ -65,8 +69,13 @@ _setup_git_checkout() {
         rebase_onto_origin_main > /dev/null
         rebase_onto_origin_main abort > /dev/null
         checkout_tracking_branch main > /dev/null 2>&1
+        push_with_lease 2> /dev/null
+        printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
+        stash_push_checkout "autostash ${dry_run}"
+        drop_stash 'stash@{0}'
     done
     [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ -z "$(git -C "${REPO_WORK_DIR}" stash list)" ]
 }
 
 @test "each lib/git write hands its write and options to ORCHESTRATOR_CMD git when switched on (#252)" {
@@ -75,6 +84,7 @@ _setup_git_checkout() {
     OWNER=org
     REPO=repo
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
     reset_origin_remote
     fetch_origin_prune
     fetch_origin_prune quiet
@@ -85,6 +95,9 @@ _setup_git_checkout() {
     rebase_onto_origin_main
     rebase_onto_origin_main abort
     checkout_tracking_branch feat/2-y
+    push_with_lease
+    stash_push_checkout "orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch"
+    drop_stash 'stash@{3}'
     [ "$(_asked_writes)" = "reset-origin-remote --repo /work/my repo --url git@github.com:org/repo.git
 fetch-prune --repo /work/my repo
 fetch-prune --repo /work/my repo --hide-errors
@@ -94,7 +107,10 @@ checkout-branch --repo /work/my repo --branch main --force
 checkout-branch --repo /work/my repo --branch main --force --hide-errors
 rebase-onto --repo /work/my repo --upstream origin/main
 rebase-onto --repo /work/my repo --upstream origin/main --abort-on-failure
-checkout-tracking-branch --repo /work/my repo --branch feat/2-y --fallback main" ]
+checkout-tracking-branch --repo /work/my repo --branch feat/2-y --fallback main
+push-with-lease --repo /work/my repo
+stash-push --repo /work/my repo --message orchestrator-autostash main 2026-01-01T00:00:00Z: dirty tree on unowned branch
+stash-drop --repo /work/my repo --ref stash@{3}" ]
 }
 
 @test "a lib/git write returns the tool's own status without running git, its output passed through (#252)" {
@@ -187,6 +203,7 @@ checkout-tracking-branch --repo /work/my repo --branch feat/2-y --fallback main"
     make_git_writes_cmd_stub
     _setup_git_checkout
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
     git -C "${REPO_WORK_DIR}" checkout -q -b feat/1-x
     git -C "${REPO_WORK_DIR}" push -q origin feat/1-x
     run ensure_repo_current
@@ -213,10 +230,190 @@ rebase-onto --repo ${repo} --upstream origin/main" ]
     rm "${TEST_TMP}/cmd_args"
     printf '%s' 0 > "${TEST_TMP}/status"
     run try_nonagentic_rebase gone/2
-    [ "$(_asked_writes | head -4)" = "reset-origin-remote --repo ${repo} --url git@github.com:org/repo.git
+    [ "${status}" -eq 0 ]
+    [ "$(_asked_writes)" = "reset-origin-remote --repo ${repo} --url git@github.com:org/repo.git
 checkout-branch --repo ${repo} --branch gone/2
 rebase-onto --repo ${repo} --upstream origin/main --abort-on-failure
+push-with-lease --repo ${repo}
 checkout-branch --repo ${repo} --branch main --hide-errors" ]
+}
+
+@test "try_nonagentic_rebase returns 1 and goes back to main when the tool's push fails (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
+    printf '1' > "${TEST_TMP}/status-push-with-lease"
+    run try_nonagentic_rebase feat/1-x
+    [ "${status}" -eq 1 ]
+    [ "$(_asked_writes | tail -2)" = "push-with-lease --repo ${REPO_WORK_DIR}
+checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
+}
+
+@test "push_with_lease, stash_push_checkout and drop_stash return the tool's own status without running git (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
+    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m local
+    local exit_code head
+    head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
+    printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
+    for exit_code in 0 1 128 129; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr push_with_lease
+        [ "${status}" -eq "${exit_code}" ]
+        [ "${stderr}" = "tool stderr" ]
+        run --separate-stderr stash_push_checkout message
+        [ "${status}" -eq "${exit_code}" ]
+        run --separate-stderr drop_stash 'stash@{0}'
+        [ "${status}" -eq "${exit_code}" ]
+    done
+    [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" != "${head}" ]
+    [ -f "${REPO_WORK_DIR}/new.txt" ]
+    [ -z "$(git -C "${REPO_WORK_DIR}" stash list)" ]
+}
+
+@test "push_with_lease, stash_push_checkout and drop_stash run in bash, with a warning, when the tool does not do them (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
+    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m local
+    printf '3' > "${TEST_TMP}/status"
+    run --separate-stderr push_with_lease
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator git push-with-lease failed (exit 3); running git in bash instead"* ]]
+    [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" = "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" ]
+    printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
+    printf '125' > "${TEST_TMP}/status"
+    run --separate-stderr stash_push_checkout "kept by bash"
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator git stash-push failed (exit 125); running git in bash instead"* ]]
+    [ "${output}" = "" ]
+    [ ! -f "${REPO_WORK_DIR}/new.txt" ]
+    [ "$(git -C "${REPO_WORK_DIR}" stash list --format=%gs)" = "On main: kept by bash" ]
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr drop_stash 'stash@{0}'
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"no-such-tool git stash-drop failed (exit 127); running git in bash instead"* ]]
+    [ -z "$(git -C "${REPO_WORK_DIR}" stash list)" ]
+    run --separate-stderr drop_stash 'stash@{0}'
+    [ "${status}" -ne 0 ]
+    [ "${output}" = "" ]
+}
+
+@test "a dry run of push_with_lease, stash_push_checkout and drop_stash logs through the tool, then bash does the write (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1
+    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m local
+    run --separate-stderr push_with_lease
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == "tool stderr"* ]]
+    [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" = "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" ]
+    printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
+    run --separate-stderr stash_push_checkout "dry run"
+    [ "${status}" -eq 0 ]
+    [ "$(git -C "${REPO_WORK_DIR}" stash list --format=%gs)" = "On main: dry run" ]
+    printf '3' > "${TEST_TMP}/status"
+    run --separate-stderr drop_stash 'stash@{0}'
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator git stash-drop --dry-run failed (exit 3); running git in bash"* ]]
+    [ -z "$(git -C "${REPO_WORK_DIR}" stash list)" ]
+    [ "$(_asked_writes)" = "push-with-lease --repo ${REPO_WORK_DIR} --dry-run
+stash-push --repo ${REPO_WORK_DIR} --message dry run --dry-run
+stash-drop --repo ${REPO_WORK_DIR} --ref stash@{0} --dry-run" ]
+}
+
+@test "push_with_lease is a dry run when either dry run setting is on, the stash writes only with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    local writes_dry_run push_dry_run push_flag stash_flag head
+    for writes_dry_run in 0 1; do
+        for push_dry_run in 0 1; do
+            rm -f "${TEST_TMP}/cmd_args"
+            ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${writes_dry_run}"
+            ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN="${push_dry_run}"
+            push_flag=""
+            stash_flag=""
+            if [ "${writes_dry_run}" = 1 ] || [ "${push_dry_run}" = 1 ]; then
+                push_flag=" --dry-run"
+            fi
+            if [ "${writes_dry_run}" = 1 ]; then
+                stash_flag=" --dry-run"
+            fi
+            git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m "local ${writes_dry_run} ${push_dry_run}"
+            head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
+            run --separate-stderr push_with_lease
+            [ "${status}" -eq 0 ]
+            if [ -n "${push_flag}" ]; then
+                # the tool only logged the push, and bash pushed
+                [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" = "${head}" ]
+            else
+                # the tool (the stand-in) pushed, so git did not
+                [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" != "${head}" ]
+            fi
+            printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
+            run --separate-stderr stash_push_checkout "combination ${writes_dry_run} ${push_dry_run}"
+            [ "${status}" -eq 0 ]
+            run --separate-stderr drop_stash 'stash@{0}'
+            rm -f "${REPO_WORK_DIR}/new.txt"
+            [ "$(_asked_writes)" = "push-with-lease --repo ${REPO_WORK_DIR}${push_flag}
+stash-push --repo ${REPO_WORK_DIR} --message combination ${writes_dry_run} ${push_dry_run}${stash_flag}
+stash-drop --repo ${REPO_WORK_DIR} --ref stash@{0}${stash_flag}" ]
+        done
+    done
+    [ -z "$(git -C "${REPO_WORK_DIR}" stash list)" ]
+}
+
+@test "push_with_lease stays a dry run unless ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN is exactly 0 (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=0
+    local value
+    for value in 1 yes ''; do
+        ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN="${value}"
+        push_with_lease 2> /dev/null
+    done
+    unset ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN
+    push_with_lease 2> /dev/null
+    [ "$(_asked_writes)" = "push-with-lease --repo ${REPO_WORK_DIR} --dry-run
+push-with-lease --repo ${REPO_WORK_DIR} --dry-run
+push-with-lease --repo ${REPO_WORK_DIR} --dry-run
+push-with-lease --repo ${REPO_WORK_DIR} --dry-run" ]
+}
+
+@test "autostash_dirty_checkout and prune_autostashes hand their stash writes to the tool when switched on (#252)" {
+    make_git_writes_cmd_stub
+    _setup_git_checkout
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    AUTOSTASH_MESSAGE_PREFIX=orchestrator-autostash
+    AUTOSTASH_KEEP=1
+    local i
+    for i in 1 2 3; do
+        printf '%s\n' "${i}" > "${REPO_WORK_DIR}/file-${i}.txt"
+        git -C "${REPO_WORK_DIR}" stash push -q --include-untracked -m "orchestrator-autostash main ${i}: old"
+    done
+    printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
+    printf '1' > "${TEST_TMP}/status-stash-push"
+    run --separate-stderr autostash_dirty_checkout main
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"Failed to stash the uncommitted changes on 'main' for org/repo"* ]]
+    [[ "$(_asked_writes)" =~ ^"stash-push --repo ${REPO_WORK_DIR} --message orchestrator-autostash main "[0-9TZ:-]+": dirty tree on unowned branch"$ ]]
+    rm "${TEST_TMP}/cmd_args"
+    run --separate-stderr prune_autostashes
+    [ "${status}" -eq 0 ]
+    [ "$(_asked_writes)" = "stash-drop --repo ${REPO_WORK_DIR} --ref stash@{2}
+stash-drop --repo ${REPO_WORK_DIR} --ref stash@{1}" ]
+    [[ "${stderr}" == *"Dropped old autostash stash@{2} for org/repo (keeping the newest 1): orchestrator-autostash main 1: old"* ]]
+    [ "$(git -C "${REPO_WORK_DIR}" stash list | wc -l)" -eq 3 ]
+    printf '1' > "${TEST_TMP}/status-stash-drop"
+    run --separate-stderr prune_autostashes
+    [[ "${stderr}" == *"Failed to drop old autostash stash@{2} for org/repo: orchestrator-autostash main 1: old"* ]]
 }
 
 @test "try_nonagentic_rebase returns to main through the tool when its branch checkout fails (#252)" {

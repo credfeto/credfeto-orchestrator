@@ -33,6 +33,11 @@ public sealed class GitWriteCommandParserTests : TestBase
         "dry"
     )]
     [InlineData("git|checkout-branch|--repo||--branch|", GitWrite.CHECKOUT_BRANCH, "", "", "")]
+    [InlineData("git|push-with-lease|--repo|/r", GitWrite.PUSH_WITH_LEASE, "", "", "")]
+    [InlineData("git|push-with-lease|--dry-run|--repo|/r", GitWrite.PUSH_WITH_LEASE, "", "", "dry")]
+    [InlineData("git|stash-push|--message|a: b|--repo|/r", GitWrite.STASH_PUSH, "", "a: b", "")]
+    [InlineData("git|stash-push|--repo|/r|--message||--dry-run", GitWrite.STASH_PUSH, "", "", "dry")]
+    [InlineData("git|stash-drop|--repo|/r|--ref|stash@{2}", GitWrite.STASH_DROP, "", "stash@{2}", "")]
     public static void AWriteIsParsedWithItsOptions(
         string args,
         GitWrite write,
@@ -67,6 +72,10 @@ public sealed class GitWriteCommandParserTests : TestBase
     [InlineData("git|reset-origin-remote|--repo|/r", "git reset-origin-remote needs --url")]
     [InlineData("git|checkout-tracking-branch|--repo|/r|--branch|b", "git checkout-tracking-branch needs --fallback")]
     [InlineData("git|fetch-prune|--repo|/r|--force", "unknown option '--force'")]
+    [InlineData("git|stash-push|--repo|/r", "git stash-push needs --message")]
+    [InlineData("git|stash-drop|--repo|/r", "git stash-drop needs --ref")]
+    [InlineData("git|push-with-lease|--repo|/r|--hide-errors", "unknown option '--hide-errors'")]
+    [InlineData("git|stash-drop|--repo|/r|--ref|a|--ref|b", "--ref given twice")]
     [InlineData("git|rebase-onto|--repo|/r|--upstream|u|--hide-errors", "unknown option '--hide-errors'")]
     [InlineData("git|fetch-prune|--repo", "--repo needs a value")]
     [InlineData("git|fetch-prune|--repo|/r|--repo|/s", "--repo given twice")]
@@ -98,7 +107,10 @@ public sealed class GitWriteCommandParserTests : TestBase
     public static void TheNamesAreEveryWriteInOrdinalOrder()
     {
         Assert.Equal(
-            expected: "checkout-branch|checkout-tracking-branch|fetch-prune|rebase-onto|reset-origin-remote".Split('|'),
+            expected: (
+                "checkout-branch|checkout-tracking-branch|fetch-prune|push-with-lease|rebase-onto|reset-origin-remote|"
+                + "stash-drop|stash-push"
+            ).Split('|'),
             actual: GitWriteCommandParser.Names
         );
     }
