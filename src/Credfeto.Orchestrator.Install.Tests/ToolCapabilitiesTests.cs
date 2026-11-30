@@ -95,6 +95,8 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("podman background-stall")]
     [InlineData("podman clean-review")]
     [InlineData("podman diagnostic-refusal")]
+    [InlineData("podman prune-images")]
+    [InlineData("podman pull-image")]
     [InlineData("podman remove-container")]
     [InlineData("podman review-result-marker")]
     [InlineData("podman tool-denied-quit")]

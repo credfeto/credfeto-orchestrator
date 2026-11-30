@@ -26,17 +26,21 @@ public sealed class PodmanWriteCommandRunner
 
     private const string USAGE = """
         Usage: credfeto-orchestrator podman remove-container --name <name> [--hide-output] [--dry-run]
+               credfeto-orchestrator podman pull-image --image <image> [--dry-run]
+               credfeto-orchestrator podman prune-images [--dry-run]
 
         Each write runs the podman command its lib/podman function runs, with podman's stdout and stderr passed
         through (lib/podman sends the tool's stdout to stderr, as it sends podman's), and exits with the status the
         function returns: remove-container remove_container (podman rm -f <name>; --hide-output throws podman's stdout
-        and stderr away, as > /dev/null 2>&1 does). With --dry-run it changes nothing (no container is removed): it
-        logs on stderr the command it would run, quoted as a shell needs it, with the redirection that hides its
-        output.
+        and stderr away, as > /dev/null 2>&1 does), pull-image pull_image (podman pull <image>), prune-images
+        cleanup_dangling_images (podman image prune --force, its stdout and stderr thrown away; the function returns 0
+        whatever podman's status). With --dry-run it changes nothing (no container is removed, no image pulled or
+        pruned): it logs on stderr the command it would run, quoted as a shell needs it, with the redirection that
+        hides its output.
 
-        Exit codes: 0 podman succeeded (and for every dry run that logged); 1 podman failed, whatever its status; 2 a
-        usage error; 3 the write cannot be done exactly as bash would (an argument that is not UTF-8), so lib/podman
-        does it; 125 podman could not be run.
+        Exit codes: 0 podman succeeded (and for every dry run that logged, and every prune podman ran); 1 podman
+        failed, whatever its status; 2 a usage error; 3 the write cannot be done exactly as bash would (an argument
+        that is not UTF-8), so lib/podman does it; 125 podman could not be run.
         """;
 
     private readonly PodmanWrites _writes;
@@ -80,9 +84,8 @@ public sealed class PodmanWriteCommandRunner
 
         try
         {
-            return await this._writes.RemoveContainerAsync(
-                name: command.Name,
-                hideOutput: command.HideOutput,
+            return await this.WriteAsync(
+                command: command,
                 dryRun: command.DryRun ? error : null,
                 cancellationToken: cancellationToken
             );
@@ -108,6 +111,38 @@ public sealed class PodmanWriteCommandRunner
         catch (OperationCanceledException)
         {
             return Cancelled;
+        }
+    }
+
+    private ValueTask<int> WriteAsync(
+        PodmanWriteCommand command,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        switch (command.Write)
+        {
+            case PodmanWrite.REMOVE_CONTAINER:
+                return this._writes.RemoveContainerAsync(
+                    name: command.Target,
+                    hideOutput: command.HideOutput,
+                    dryRun: dryRun,
+                    cancellationToken: cancellationToken
+                );
+            case PodmanWrite.PULL_IMAGE:
+                return this._writes.PullImageAsync(
+                    image: command.Target,
+                    dryRun: dryRun,
+                    cancellationToken: cancellationToken
+                );
+            case PodmanWrite.PRUNE_IMAGES:
+                return this._writes.PruneImagesAsync(dryRun: dryRun, cancellationToken: cancellationToken);
+            default:
+                throw new ArgumentOutOfRangeException(
+                    paramName: nameof(command),
+                    actualValue: command.Write,
+                    message: null
+                );
         }
     }
 

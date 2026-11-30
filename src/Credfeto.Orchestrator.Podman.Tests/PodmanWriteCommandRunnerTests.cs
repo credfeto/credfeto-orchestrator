@@ -22,7 +22,17 @@ public sealed class PodmanWriteCommandRunnerTests : TestBase
     [InlineData("podman|remove-container|--name|c", 125, 1, "rm -f c")]
     [InlineData("podman|remove-container|--name|c", 137, 1, "rm -f c")]
     [InlineData("podman|remove-container|--name|", 1, 1, "rm -f ")]
-    public async Task RemoveContainerRunsPodmanRmAndSaysWhetherItSucceededAsync(
+    [InlineData("podman|pull-image|--image|ghcr.io/credfeto/agent:latest", 0, 0, "pull ghcr.io/credfeto/agent:latest")]
+    [InlineData("podman|pull-image|--image|i", 1, 1, "pull i")]
+    [InlineData("podman|pull-image|--image|i", 2, 1, "pull i")]
+    [InlineData("podman|pull-image|--image|i", 125, 1, "pull i")]
+    [InlineData("podman|pull-image|--image|i", 137, 1, "pull i")]
+    [InlineData("podman|pull-image|--image|", 125, 1, "pull ")]
+    [InlineData("podman|prune-images", 0, 0, "image prune --force (hidden)")]
+    [InlineData("podman|prune-images", 1, 0, "image prune --force (hidden)")]
+    [InlineData("podman|prune-images", 125, 0, "image prune --force (hidden)")]
+    [InlineData("podman|prune-images", 137, 0, "image prune --force (hidden)")]
+    public async Task EachWriteRunsPodmanAndReturnsTheFunctionsStatusAsync(
         string args,
         int podmanStatus,
         int expected,
@@ -47,6 +57,13 @@ public sealed class PodmanWriteCommandRunnerTests : TestBase
     [InlineData("podman|remove-container|--name|it's a name|--dry-run", @"podman rm -f 'it'\''s a name'")]
     [InlineData("podman|remove-container|--name||--dry-run", "podman rm -f ''")]
     [InlineData("podman|remove-container|--name|caf\u00E9|--dry-run", "podman rm -f 'caf\u00E9'")]
+    [InlineData(
+        "podman|pull-image|--image|ghcr.io/credfeto/agent:latest|--dry-run",
+        "podman pull ghcr.io/credfeto/agent:latest"
+    )]
+    [InlineData("podman|pull-image|--dry-run|--image|a b", "podman pull 'a b'")]
+    [InlineData("podman|pull-image|--image||--dry-run", "podman pull ''")]
+    [InlineData("podman|prune-images|--dry-run", "podman image prune --force > /dev/null 2>&1")]
     public async Task ADryRunOnlyLogsTheCommandAsync(string args, string logged)
     {
         FakePodmanWriteRunner podman = new() { Status = 1 };
@@ -61,6 +78,8 @@ public sealed class PodmanWriteCommandRunnerTests : TestBase
     [Theory]
     [InlineData("podman|remove-container|--name|orchestrator-\uFFFD")]
     [InlineData("podman|remove-container|--name|orchestrator-\uFFFD|--dry-run")]
+    [InlineData("podman|pull-image|--image|agent-\uFFFD")]
+    [InlineData("podman|pull-image|--image|agent-\uFFFD|--dry-run")]
     public async Task AnArgumentThatIsNotUtf8IsRefusedAsync(string args)
     {
         FakePodmanWriteRunner podman = new();
@@ -93,12 +112,15 @@ public sealed class PodmanWriteCommandRunnerTests : TestBase
         Assert.Empty(podman.Ran);
     }
 
-    [Fact]
-    public async Task APodmanThatCannotRunExits125Async()
+    [Theory]
+    [InlineData("podman|remove-container|--name|c")]
+    [InlineData("podman|pull-image|--image|i")]
+    [InlineData("podman|prune-images")]
+    public async Task APodmanThatCannotRunExits125Async(string args)
     {
         FakePodmanWriteRunner podman = new() { Failure = new PodmanException("podman could not be started: missing") };
 
-        (int status, string error) = await this.RunAsync(podman: podman, args: "podman|remove-container|--name|c");
+        (int status, string error) = await this.RunAsync(podman: podman, args: args);
 
         Assert.Equal(expected: PodmanWriteCommandRunner.Failed, actual: status);
         Assert.Equal(expected: "credfeto-orchestrator: podman: podman could not be started: missing\n", actual: error);

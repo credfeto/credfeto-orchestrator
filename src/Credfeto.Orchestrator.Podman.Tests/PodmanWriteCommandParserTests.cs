@@ -23,8 +23,47 @@ public sealed class PodmanWriteCommandParserTests : TestBase
         Assert.Equal(
             expected: new PodmanWriteCommand(
                 Write: PodmanWrite.REMOVE_CONTAINER,
-                Name: name,
+                Target: name,
                 HideOutput: hideOutput,
+                DryRun: dryRun
+            ),
+            actual: command
+        );
+        Assert.Equal(expected: string.Empty, actual: error);
+    }
+
+    [Theory]
+    [InlineData("podman|pull-image|--image|ghcr.io/credfeto/agent:latest", "ghcr.io/credfeto/agent:latest", false)]
+    [InlineData("podman|pull-image|--dry-run|--image|--dry-run", "--dry-run", true)]
+    [InlineData("podman|pull-image|--image||--dry-run", "", true)]
+    public static void PullImageTakesItsImageAndDryRun(string args, string image, bool dryRun)
+    {
+        PodmanWriteCommand? command = PodmanWriteCommandParser.Parse(args: args.Split('|'), error: out string error);
+
+        Assert.Equal(
+            expected: new PodmanWriteCommand(
+                Write: PodmanWrite.PULL_IMAGE,
+                Target: image,
+                HideOutput: false,
+                DryRun: dryRun
+            ),
+            actual: command
+        );
+        Assert.Equal(expected: string.Empty, actual: error);
+    }
+
+    [Theory]
+    [InlineData("podman|prune-images", false)]
+    [InlineData("podman|prune-images|--dry-run", true)]
+    public static void PruneImagesTakesOnlyDryRun(string args, bool dryRun)
+    {
+        PodmanWriteCommand? command = PodmanWriteCommandParser.Parse(args: args.Split('|'), error: out string error);
+
+        Assert.Equal(
+            expected: new PodmanWriteCommand(
+                Write: PodmanWrite.PRUNE_IMAGES,
+                Target: string.Empty,
+                HideOutput: false,
                 DryRun: dryRun
             ),
             actual: command
@@ -42,6 +81,17 @@ public sealed class PodmanWriteCommandParserTests : TestBase
     [InlineData("podman|remove-container|--name|a|--dry-run|--dry-run", "--dry-run given twice")]
     [InlineData("podman|remove-container|--name|a|--force", "unknown option '--force'")]
     [InlineData("podman|remove-container|c", "unknown option 'c'")]
+    [InlineData("podman|remove-container|--image|i", "unknown option '--image'")]
+    [InlineData("podman|pull-image", "podman pull-image needs --image")]
+    [InlineData("podman|pull-image|--dry-run", "podman pull-image needs --image")]
+    [InlineData("podman|pull-image|--image", "--image needs a value")]
+    [InlineData("podman|pull-image|--image|a|--image|b", "--image given twice")]
+    [InlineData("podman|pull-image|--name|a", "unknown option '--name'")]
+    [InlineData("podman|pull-image|--image|a|--hide-output", "unknown option '--hide-output'")]
+    [InlineData("podman|prune-images|--hide-output", "unknown option '--hide-output'")]
+    [InlineData("podman|prune-images|--image|a", "unknown option '--image'")]
+    [InlineData("podman|prune-images|--dry-run|--dry-run", "--dry-run given twice")]
+    [InlineData("podman|prune-images|--force", "unknown option '--force'")]
     public static void AnythingElseIsAUsageError(string args, string expected)
     {
         PodmanWriteCommand? command = PodmanWriteCommandParser.Parse(args: args.Split('|'), error: out string error);
@@ -53,6 +103,9 @@ public sealed class PodmanWriteCommandParserTests : TestBase
     [Theory]
     [InlineData("podman|remove-container", true)]
     [InlineData("podman|remove-container|--name|c", true)]
+    [InlineData("podman|pull-image", true)]
+    [InlineData("podman|prune-images", true)]
+    [InlineData("podman|image-exists|--image|i", false)]
     [InlineData("podman|container-exists|--name|c", false)]
     [InlineData("podman", false)]
     [InlineData("git|remove-container", false)]
@@ -64,6 +117,9 @@ public sealed class PodmanWriteCommandParserTests : TestBase
     [Fact]
     public static void TheWritesAreListedByName()
     {
-        Assert.Equal(expected: ["remove-container"], actual: PodmanWriteCommandParser.Names);
+        Assert.Equal(
+            expected: ["prune-images", "pull-image", "remove-container"],
+            actual: PodmanWriteCommandParser.Names
+        );
     }
 }
