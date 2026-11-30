@@ -84,7 +84,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
     }
 
     public ValueTask<GitResult> ReadAsync(
-        string repository,
+        string? repository,
         IReadOnlyList<string> arguments,
         CancellationToken cancellationToken
     )
@@ -100,7 +100,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
     }
 
     public async ValueTask<int> WriteAsync(
-        string repository,
+        string? repository,
         IReadOnlyList<string> arguments,
         bool hideOutput,
         bool hideErrors,
@@ -122,7 +122,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
     // capture keeps stdout for the answer; otherwise it is thrown away (discardOutput) or goes to the write tests'
     // output, or straight through
     private async ValueTask<GitResult> RunProcessAsync(
-        string repository,
+        string? repository,
         IReadOnlyList<string> arguments,
         bool capture,
         bool discardOutput,
@@ -179,7 +179,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
     }
 
     private ProcessStartInfo StartInfo(
-        string repository,
+        string? repository,
         IReadOnlyList<string> arguments,
         bool redirectOutput,
         bool redirectErrors
@@ -198,8 +198,11 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
             info.WorkingDirectory = this._workingDirectory;
         }
 
-        info.ArgumentList.Add("-C");
-        info.ArgumentList.Add(repository);
+        if (repository is not null)
+        {
+            info.ArgumentList.Add("-C");
+            info.ArgumentList.Add(repository);
+        }
 
         foreach (string argument in arguments)
         {

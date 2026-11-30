@@ -12,6 +12,8 @@ namespace Credfeto.Orchestrator.Git;
 // git push-with-lease --repo <dir> [--dry-run]
 // git stash-push --repo <dir> --message <text> [--dry-run]
 // git stash-drop --repo <dir> --ref <stash> [--dry-run]
+// git clone --repo <dir> --url <url> [--dry-run]
+// git pull-ff-only --repo <dir> [--dry-run]
 // Options come in any order, each at most once; every option with a value is required and may be empty, as the lib/git
 // function's argument may be (the runner refuses an empty --repo)
 public static class GitWriteCommandParser
@@ -32,7 +34,7 @@ public static class GitWriteCommandParser
 
     private const string WRITES =
         "reset-origin-remote, fetch-prune, checkout-branch, rebase-onto, checkout-tracking-branch, push-with-lease, "
-        + "stash-push or stash-drop";
+        + "stash-push, stash-drop, clone or pull-ff-only";
 
     // Every write name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, GitWrite> ByName = new Dictionary<string, GitWrite>(
@@ -47,6 +49,8 @@ public static class GitWriteCommandParser
         ["push-with-lease"] = GitWrite.PUSH_WITH_LEASE,
         ["stash-push"] = GitWrite.STASH_PUSH,
         ["stash-drop"] = GitWrite.STASH_DROP,
+        ["clone"] = GitWrite.CLONE,
+        ["pull-ff-only"] = GitWrite.PULL_FAST_FORWARD,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -97,7 +101,7 @@ public static class GitWriteCommandParser
     {
         return write switch
         {
-            GitWrite.RESET_ORIGIN_REMOTE => [REPO, URL],
+            GitWrite.RESET_ORIGIN_REMOTE or GitWrite.CLONE => [REPO, URL],
             GitWrite.CHECKOUT_BRANCH => [REPO, BRANCH],
             GitWrite.REBASE_ONTO => [REPO, UPSTREAM],
             GitWrite.CHECKOUT_TRACKING_BRANCH => [REPO, BRANCH, FALLBACK],
@@ -193,7 +197,7 @@ public static class GitWriteCommandParser
     {
         return write switch
         {
-            GitWrite.RESET_ORIGIN_REMOTE => options[URL],
+            GitWrite.RESET_ORIGIN_REMOTE or GitWrite.CLONE => options[URL],
             GitWrite.REBASE_ONTO => options[UPSTREAM],
             GitWrite.CHECKOUT_TRACKING_BRANCH => options[FALLBACK],
             GitWrite.STASH_PUSH => options[MESSAGE],

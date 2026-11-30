@@ -6,10 +6,10 @@ using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Git;
 
-// The git commands one write runs in one repository. Each runs with its output passed through, or, in a dry run (a
-// log to write to), is only logged there, one line each, as a shell would need it typed (with the redirections that
-// hide its output), and reported as succeeding; a command that only runs when the one before failed is logged with
-// "if that fails:" in front. Reads run in both.
+// The git commands one write runs in one repository (or, for a clone, in none: git without -C). Each runs with its
+// output passed through, or, in a dry run (a log to write to), is only logged there, one line each, as a shell would
+// need it typed (with the redirections that hide its output), and reported as succeeding; a command that only runs
+// when the one before failed is logged with "if that fails:" in front. Reads run in both.
 internal sealed class GitWriteSteps
 {
     public const string DryRunPrefix = "credfeto-orchestrator: git: dry run: ";
@@ -21,9 +21,9 @@ internal sealed class GitWriteSteps
 
     private readonly TextWriter? _dryRun;
     private readonly IGitWriteRunner _git;
-    private readonly string _repository;
+    private readonly string? _repository;
 
-    public GitWriteSteps(IGitWriteRunner git, string repository, TextWriter? dryRun)
+    public GitWriteSteps(IGitWriteRunner git, string? repository, TextWriter? dryRun)
     {
         this._git = git;
         this._repository = repository;
@@ -113,6 +113,26 @@ internal sealed class GitWriteSteps
         );
     }
 
+    // mkdir -p <directory>: in a dry run only logged; otherwise the directory and any missing parents are made, as
+    // mkdir -p makes them (CloneParent), when missing says it is not there
+    public async ValueTask MakeDirectoryAsync(string directory, bool missing, CancellationToken cancellationToken)
+    {
+        if (this._dryRun is not null)
+        {
+            await this.LogLineAsync(
+                line: ShellQuoting.Join(["mkdir", "-p", directory]),
+                cancellationToken: cancellationToken
+            );
+
+            return;
+        }
+
+        if (missing)
+        {
+            CloneParent.Create(directory);
+        }
+    }
+
     // How bash hides the command's output: > /dev/null for stdout, 2> /dev/null for stderr, > /dev/null 2>&1 for both
     private static string Redirections(bool hideOutput, bool hideErrors)
     {
@@ -124,21 +144,28 @@ internal sealed class GitWriteSteps
         return hideErrors ? HIDDEN_ERRORS : string.Empty;
     }
 
-    private async ValueTask LogAsync(
+    private ValueTask LogAsync(
         string condition,
         IReadOnlyList<string> arguments,
         string redirections,
         CancellationToken cancellationToken
     )
     {
+        string command = ShellQuoting.Join(
+            this._repository is null ? ["git", .. arguments] : ["git", "-C", this._repository, .. arguments]
+        );
+
+        return this.LogLineAsync(line: condition + command + redirections, cancellationToken: cancellationToken);
+    }
+
+    private async ValueTask LogLineAsync(string line, CancellationToken cancellationToken)
+    {
         if (this._dryRun is null)
         {
             return;
         }
 
-        string command = ShellQuoting.Join(["git", "-C", this._repository, .. arguments]);
-        string line = DryRunPrefix + condition + command + redirections;
-        await this._dryRun.WriteLineAsync(line.AsMemory(), cancellationToken);
+        await this._dryRun.WriteLineAsync((DryRunPrefix + line).AsMemory(), cancellationToken);
         await this._dryRun.FlushAsync(cancellationToken);
     }
 }

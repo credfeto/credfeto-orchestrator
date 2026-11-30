@@ -88,9 +88,53 @@ public sealed class GitWriteCommandRunnerTests : TestBase
         Assert.Equal(expected: string.Empty, actual: error.ToString());
     }
 
+    [Fact]
+    public async Task ADryRunCloneLogsTheMkdirAndTheCloneWithoutAnyGitAsync()
+    {
+        FakeGitWriteRunner git = new();
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: ["git", "clone", "--repo", "/clone", "--url", "u", "--dry-run"],
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Empty(git.Ran);
+        Assert.Equal(
+            expected: "credfeto-orchestrator: git: dry run: mkdir -p /\n"
+                + "credfeto-orchestrator: git: dry run: git clone u /clone\n",
+            actual: error.ToString().ReplaceLineEndings("\n")
+        );
+    }
+
+    [Theory]
+    [InlineData("git|clone|--repo|/clone|--url|u", "clone u /clone", "write clone u /clone")]
+    [InlineData("git|pull-ff-only|--repo|/r", "pull --ff-only", "write pull --ff-only")]
+    public async Task ACloneOrPullExitsWithGitsStatusAsync(string args, string command, string ran)
+    {
+        FakeGitWriteRunner git = new FakeGitWriteRunner().Returns(command: command, exitCode: 128);
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: args.Split('|'),
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 128, actual: status);
+        Assert.Equal(expected: [ran], actual: git.Ran);
+        Assert.Equal(expected: string.Empty, actual: error.ToString());
+    }
+
     [Theory]
     [InlineData("git|fetch-prune|--repo|")]
     [InlineData("git|push-with-lease|--repo|")]
+    [InlineData("git|clone|--repo||--url|u")]
+    [InlineData("git|clone|--repo|/clone|--url|u\uFFFD")]
+    [InlineData("git|clone|--repo|/proc/version/clone|--url|u")]
+    [InlineData("git|pull-ff-only|--repo|")]
     [InlineData("git|stash-push|--repo|/r|--message|m\uFFFD")]
     [InlineData("git|checkout-branch|--repo|/r|--branch|b\uFFFDx")]
     [InlineData("git|reset-origin-remote|--repo|/r\uFFFD|--url|u")]

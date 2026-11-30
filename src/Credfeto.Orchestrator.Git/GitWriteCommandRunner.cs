@@ -35,6 +35,8 @@ public sealed class GitWriteCommandRunner
                credfeto-orchestrator git push-with-lease --repo <dir> [--dry-run]
                credfeto-orchestrator git stash-push --repo <dir> --message <text> [--dry-run]
                credfeto-orchestrator git stash-drop --repo <dir> --ref <stash> [--dry-run]
+               credfeto-orchestrator git clone --repo <dir> --url <url> [--dry-run]
+               credfeto-orchestrator git pull-ff-only --repo <dir> [--dry-run]
 
         Each write runs the git commands its lib/git function runs (git -C <dir>), in the same order, with git's
         stdout and stderr passed through (--hide-errors throws git's stderr away, as 2> /dev/null does), and exits
@@ -43,13 +45,16 @@ public sealed class GitWriteCommandRunner
         rebase_onto_origin_main (aborting a failed rebase with --abort-on-failure), checkout-tracking-branch
         checkout_tracking_branch, push-with-lease push_with_lease (push --force-with-lease), stash-push
         stash_push_checkout (stash push --include-untracked, stdout hidden, with an identity when user.email is not
-        set) and stash-drop drop_stash (stash drop -q, stdout and stderr hidden). With --dry-run it changes nothing (a
-        push sends nothing): it logs on stderr each git command it would run, quoted as a shell needs it, with the
-        redirections that hide its output, the ones that only run after a failure marked "if that fails:".
+        set), stash-drop drop_stash (stash drop -q, stdout and stderr hidden), clone clone_repository (mkdir -p of
+        the parent of --repo, then git clone <url> <dir>, run in no repository) and pull-ff-only pull_fast_forward
+        (pull --ff-only). With --dry-run it changes nothing (a push sends nothing, a clone makes nothing): it logs on
+        stderr each command it would run, quoted as a shell needs it, with the redirections that hide its output, the
+        ones that only run after a failure marked "if that fails:".
 
         Exit codes: git's own status (0, 1, 128 or 129 as lib/git takes them; 0 for every dry run that logged); 2 a
         usage error; 3 the write cannot be done exactly as bash would (an empty --repo, an argument that is not UTF-8,
-        a local config name that is not plain printable ASCII), so lib/git does it; 125 git could not be run.
+        a local config name that is not plain printable ASCII, a clone's parent directory it cannot make as mkdir -p
+        would), so lib/git does it; 125 git could not be run.
         """;
 
     private readonly GitWrites _writes;
@@ -173,6 +178,11 @@ public sealed class GitWriteCommandRunner
                 dryRun: dryRun,
                 cancellationToken: cancellationToken
             ),
+            GitWrite.CLONE or GitWrite.PULL_FAST_FORWARD => this.CloneOrPullAsync(
+                command: command,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
             _ => this._writes.CheckoutTrackingBranchAsync(
                 repository: command.Repository,
                 branch: command.Name,
@@ -209,6 +219,29 @@ public sealed class GitWriteCommandRunner
                 cancellationToken: cancellationToken
             ),
         };
+    }
+
+    private ValueTask<int> CloneOrPullAsync(
+        GitWriteCommand command,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        if (command.Write == GitWrite.CLONE)
+        {
+            return this._writes.CloneAsync(
+                url: command.Value,
+                directory: command.Repository,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            );
+        }
+
+        return this._writes.PullFastForwardAsync(
+            repository: command.Repository,
+            dryRun: dryRun,
+            cancellationToken: cancellationToken
+        );
     }
 
     private static async ValueTask<int> FailAsync(

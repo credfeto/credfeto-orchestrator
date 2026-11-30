@@ -15,10 +15,16 @@ public sealed class GitWrites
     private const string UNSET_ALL = "--unset-all";
 
     private readonly IGitWriteRunner _git;
+    private readonly Func<CancellationToken, ValueTask<int?>> _umask;
 
     public GitWrites(IGitWriteRunner git)
+        : this(git: git, umask: ProcessUmask.ReadAsync) { }
+
+    // The tests' constructor: umask answers what the process's umask is (null when it cannot be read)
+    public GitWrites(IGitWriteRunner git, Func<CancellationToken, ValueTask<int?>> umask)
     {
         this._git = git;
+        this._umask = umask;
     }
 
     // reset_origin_remote: clean_local_git_url_rewrites (when <repository>/.git is a directory), then
@@ -189,6 +195,48 @@ public sealed class GitWrites
         return await steps.RunAsync(
             arguments: [.. ident, "stash", "push", "--include-untracked", "-m", message],
             hideOutput: true,
+            hideErrors: false,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // clone_repository: mkdir -p "$(dirname <directory>)", then clone <url> <directory>, run in no repository (no -C),
+    // returning git's status. A parent the tool cannot make as mkdir -p would is refused before anything changes, or
+    // when making it fails (CloneParent), so bash's mkdir runs and says why
+    public async ValueTask<int> CloneAsync(
+        string url,
+        string directory,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        string parent = CloneParent.Of(directory);
+        bool missing = !Directory.Exists(parent);
+        CloneParent.Check(
+            parent: parent,
+            missing: missing,
+            umask: missing ? await this._umask(cancellationToken) : null
+        );
+
+        GitWriteSteps steps = new(git: this._git, repository: null, dryRun: dryRun);
+        await steps.MakeDirectoryAsync(directory: parent, missing: missing, cancellationToken: cancellationToken);
+
+        return await steps.RunAsync(
+            arguments: ["clone", url, directory],
+            hideErrors: false,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // pull_fast_forward: pull --ff-only
+    public ValueTask<int> PullFastForwardAsync(
+        string repository,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        return new GitWriteSteps(git: this._git, repository: repository, dryRun: dryRun).RunAsync(
+            arguments: ["pull", "--ff-only"],
             hideErrors: false,
             cancellationToken: cancellationToken
         );
