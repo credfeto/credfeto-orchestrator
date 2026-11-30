@@ -24,6 +24,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): GIT_WRITES runs the clean and pre-check checkout, own dry run on by default
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_PODMAN_WRITES for container removal, dry run on by default
 ### Fixed
+- Claude hooks now fail closed when required data files are missing or unreadable (#1613)
 ### Changed
 ### Deprecated
 ### Removed
