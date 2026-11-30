@@ -1,0 +1,1239 @@
+{
+  "description": "Golden parity cases for the lib/podman writes (#252): each case runs remove_container (podman rm -f) on arg, shown or with mode quiet, with the podman stand-in of test/fixtures/podman-parity.json answering the scripted calls; arg, every podman argument and the scripted stdout and stderr are printf %b text. dry_run is the line the tool logs when asked with --dry-run. stdout, stderr (printf %b text), status and calls are recorded from bash by test/oneshot-podman-writes-parity.bats.",
+  "cases": [
+    {
+      "name": "a stopped container is removed, podman printing its name",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "orchestrator-credfeto\\n",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "a container is removed, podman printing its full id",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0\\n",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman warns on stderr and still removes the container",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto\\n",
+          "stderr": "time=\"2026-11-30T12:00:00Z\" level=warning msg=\"StopSignal SIGTERM failed to stop container orchestrator-credfeto in 10 seconds, resorting to SIGKILL\"\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "orchestrator-credfeto\\ntime=\"2026-11-30T12:00:00Z\" level=warning msg=\"StopSignal SIGTERM failed to stop container orchestrator-credfeto in 10 seconds, resorting to SIGKILL\"\\n",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman prints nothing and succeeds",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman prints the name with no final newline",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "orchestrator-credfeto",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman prints bytes that are not UTF-8",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "\\xff\\xfe orchestrator\\r\\n",
+          "stderr": "\\xc3(\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "\\xff\\xfe orchestrator\\r\\n\\xc3(\\n",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "there is no such container",
+      "function": "remove_container",
+      "arg": "orchestrator-gone",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-gone",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-gone"
+          ],
+          "stdout": "",
+          "stderr": "Error: no container with name or ID \"orchestrator-gone\" found: no such container\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: no container with name or ID \"orchestrator-gone\" found: no such container\\n",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-gone"
+        ]
+      ]
+    },
+    {
+      "name": "the container cannot be removed while it is running",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: cannot remove container 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0 as it is running - running or paused containers cannot be removed without force: container state improper\\n",
+          "status": 2
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: cannot remove container 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0 as it is running - running or paused containers cannot be removed without force: container state improper\\n",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman fails with a storage error",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: removing container 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0 from runtime: unlinkat /var/lib/containers: device or resource busy\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: removing container 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0 from runtime: unlinkat /var/lib/containers: device or resource busy\\n",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman is killed",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 137
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman cannot run its runtime",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: crun: executable file not found in $PATH\\n",
+          "status": 127
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: crun: executable file not found in $PATH\\n",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman removes and prints on both streams",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto\\n",
+          "stderr": "WARN[0000] cleanup\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "orchestrator-credfeto\\nWARN[0000] cleanup\\n",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman fails after printing the name",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto\\n",
+          "stderr": "Error: unmounting storage: busy\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "orchestrator-credfeto\\nError: unmounting storage: busy\\n",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "no podman response is scripted, so podman fails",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto",
+      "podman": [],
+      "stdout": "",
+      "stderr": "podman parity stub: no response scripted for: rm -f orchestrator-credfeto\\n",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "a name holding spaces and quotes",
+      "function": "remove_container",
+      "arg": "it's a \"name\"",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f 'it'\\''s a \"name\"'",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "it's a \"name\""
+          ],
+          "stdout": "it's a \"name\"\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "it's a \"name\"\\n",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "it's a \"name\""
+        ]
+      ]
+    },
+    {
+      "name": "a name holding a backslash and a dollar",
+      "function": "remove_container",
+      "arg": "orch\\\\estrator-$OWNER",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f 'orch\\estrator-$OWNER'",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orch\\\\estrator-$OWNER"
+          ],
+          "stdout": "orch\\\\estrator-$OWNER\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "orch\\\\estrator-$OWNER\\n",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orch\\estrator-$OWNER"
+        ]
+      ]
+    },
+    {
+      "name": "a name that is UTF-8 but not ASCII",
+      "function": "remove_container",
+      "arg": "orchestrator-caf\\xc3\\xa9",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f 'orchestrator-café'",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-caf\\xc3\\xa9"
+          ],
+          "stdout": "orchestrator-caf\\xc3\\xa9\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "orchestrator-caf\\xc3\\xa9\\n",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-café"
+        ]
+      ]
+    },
+    {
+      "name": "a name that starts with a dash",
+      "function": "remove_container",
+      "arg": "--orchestrator",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f --orchestrator",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "--orchestrator"
+          ],
+          "stdout": "",
+          "stderr": "Error: unknown flag: --orchestrator\\nSee 'podman rm --help'\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: unknown flag: --orchestrator\\nSee 'podman rm --help'\\n",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "--orchestrator"
+        ]
+      ]
+    },
+    {
+      "name": "a name that is not UTF-8",
+      "function": "remove_container",
+      "arg": "orchestrator-\\xff",
+      "mode": "",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-\\xff"
+          ],
+          "stdout": "orchestrator-\\xff\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "orchestrator-\\xff\\n",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-�"
+        ]
+      ]
+    },
+    {
+      "name": "a name holding a bad UTF-8 sequence",
+      "function": "remove_container",
+      "arg": "orchestrator-\\xc3(",
+      "mode": "",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-\\xc3("
+          ],
+          "stdout": "",
+          "stderr": "Error: no such container\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: no such container\\n",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-�("
+        ]
+      ]
+    },
+    {
+      "name": "an empty name",
+      "function": "remove_container",
+      "arg": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f ''",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            ""
+          ],
+          "stdout": "",
+          "stderr": "Error: no container with name or ID \"\" found: no such container\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: no container with name or ID \"\" found: no such container\\n",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "a stopped container is removed, podman printing its name (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "a container is removed, podman printing its full id (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman warns on stderr and still removes the container (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto\\n",
+          "stderr": "time=\"2026-11-30T12:00:00Z\" level=warning msg=\"StopSignal SIGTERM failed to stop container orchestrator-credfeto in 10 seconds, resorting to SIGKILL\"\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman prints nothing and succeeds (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman prints the name with no final newline (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman prints bytes that are not UTF-8 (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "\\xff\\xfe orchestrator\\r\\n",
+          "stderr": "\\xc3(\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "there is no such container (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-gone",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-gone > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-gone"
+          ],
+          "stdout": "",
+          "stderr": "Error: no container with name or ID \"orchestrator-gone\" found: no such container\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-gone"
+        ]
+      ]
+    },
+    {
+      "name": "the container cannot be removed while it is running (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: cannot remove container 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0 as it is running - running or paused containers cannot be removed without force: container state improper\\n",
+          "status": 2
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman fails with a storage error (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: removing container 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0 from runtime: unlinkat /var/lib/containers: device or resource busy\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman is killed (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 137
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman cannot run its runtime (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: crun: executable file not found in $PATH\\n",
+          "status": 127
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman removes and prints on both streams (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto\\n",
+          "stderr": "WARN[0000] cleanup\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "podman fails after printing the name (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto\\n",
+          "stderr": "Error: unmounting storage: busy\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "no podman response is scripted, so podman fails (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-credfeto",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "a name holding spaces and quotes (quiet)",
+      "function": "remove_container",
+      "arg": "it's a \"name\"",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f 'it'\\''s a \"name\"' > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "it's a \"name\""
+          ],
+          "stdout": "it's a \"name\"\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "it's a \"name\""
+        ]
+      ]
+    },
+    {
+      "name": "a name holding a backslash and a dollar (quiet)",
+      "function": "remove_container",
+      "arg": "orch\\\\estrator-$OWNER",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f 'orch\\estrator-$OWNER' > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orch\\\\estrator-$OWNER"
+          ],
+          "stdout": "orch\\\\estrator-$OWNER\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orch\\estrator-$OWNER"
+        ]
+      ]
+    },
+    {
+      "name": "a name that is UTF-8 but not ASCII (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-caf\\xc3\\xa9",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f 'orchestrator-café' > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-caf\\xc3\\xa9"
+          ],
+          "stdout": "orchestrator-caf\\xc3\\xa9\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-café"
+        ]
+      ]
+    },
+    {
+      "name": "a name that starts with a dash (quiet)",
+      "function": "remove_container",
+      "arg": "--orchestrator",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f --orchestrator > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "--orchestrator"
+          ],
+          "stdout": "",
+          "stderr": "Error: unknown flag: --orchestrator\\nSee 'podman rm --help'\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "--orchestrator"
+        ]
+      ]
+    },
+    {
+      "name": "a name that is not UTF-8 (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-\\xff",
+      "mode": "quiet",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-\\xff"
+          ],
+          "stdout": "orchestrator-\\xff\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-�"
+        ]
+      ]
+    },
+    {
+      "name": "a name holding a bad UTF-8 sequence (quiet)",
+      "function": "remove_container",
+      "arg": "orchestrator-\\xc3(",
+      "mode": "quiet",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            "orchestrator-\\xc3("
+          ],
+          "stdout": "",
+          "stderr": "Error: no such container\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          "orchestrator-�("
+        ]
+      ]
+    },
+    {
+      "name": "an empty name (quiet)",
+      "function": "remove_container",
+      "arg": "",
+      "mode": "quiet",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman rm -f '' > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "rm",
+            "-f",
+            ""
+          ],
+          "stdout": "",
+          "stderr": "Error: no container with name or ID \"\" found: no such container\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "rm",
+          "-f",
+          ""
+        ]
+      ]
+    }
+  ]
+}

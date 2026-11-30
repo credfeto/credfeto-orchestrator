@@ -542,6 +542,24 @@ write_marker_run_body() {
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
 }
 
+@test "a failed pre-check's container is removed through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on (#252)" {
+    setup_precheck_repo
+    stub_precheck_podman
+    write_marker_run_body 137
+    # shellcheck disable=SC2016  # the body is a script for the stub, expanded when it runs
+    make_stub fake-orchestrator 'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_args"; exit 0'
+    ORCHESTRATOR_CMD=fake-orchestrator
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0
+
+    ensure_precheck_result "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> /dev/null
+
+    [ "${PRECHECK_STATUS}" = "timeout" ]
+    [ "$(cat "${TEST_TMP}/cmd_args")" = "podman remove-container --name orchestrator-${OWNER} --hide-output" ]
+    [ ! -f "${TEST_TMP}/podman_rm" ]
+    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
+}
+
 # --- the check could not run ------------------------------------------------------------------
 
 @test "an image without the pre-check mode is reported as no result and not cached (#1785)" {

@@ -304,24 +304,27 @@ self_install_orchestrator_cmd() {
 # The line --capabilities prints first; a binary that prints anything else lists nothing
 _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 
-# Returns 0 when the ORCHESTRATOR_DOTNET_<AREA> switch for the tool verb in $1 is on, 1 when it is off
+# Returns 0 when the ORCHESTRATOR_DOTNET_<AREA> switch for the tool verb in $1 is on, or for git and podman their
+# writes' switch (ORCHESTRATOR_DOTNET_GIT_WRITES, ORCHESTRATOR_DOTNET_PODMAN_WRITES), which ask the same verb; 1 when
+# they are off
 _orchestrator_cmd_area_on() {
-    local switch
+    local switch writes=""
     case "$1" in
         agent) switch=ORCHESTRATOR_DOTNET_AGENTS ;;
         checks) switch=ORCHESTRATOR_DOTNET_CHECKS ;;
         discord) switch=ORCHESTRATOR_DOTNET_DISCORD ;;
         discovery) switch=ORCHESTRATOR_DOTNET_DISCOVERY ;;
         fingerprint) switch=ORCHESTRATOR_DOTNET_FINGERPRINTS ;;
-        git) switch=ORCHESTRATOR_DOTNET_GIT ;;
+        git) switch=ORCHESTRATOR_DOTNET_GIT writes=ORCHESTRATOR_DOTNET_GIT_WRITES ;;
         github) switch=ORCHESTRATOR_DOTNET_GITHUB ;;
-        podman) switch=ORCHESTRATOR_DOTNET_PODMAN ;;
+        podman) switch=ORCHESTRATOR_DOTNET_PODMAN writes=ORCHESTRATOR_DOTNET_PODMAN_WRITES ;;
         predicate) switch=ORCHESTRATOR_DOTNET_PREDICATES ;;
         prompt) switch=ORCHESTRATOR_DOTNET_PROMPTS ;;
         state) switch=ORCHESTRATOR_DOTNET_STATE ;;
         *) return 1 ;;
     esac
-    [ "${!switch:-0}" = 1 ]
+    [ "${!switch:-0}" = 1 ] && return 0
+    [ -n "${writes}" ] && [ "${!writes:-0}" = 1 ]
 }
 
 # Checks, once a run, which commands the self-installed binary has (#2095). The bash checkout updates itself within

@@ -39,7 +39,11 @@ public sealed class PodmanParityTests : TestBase, IClassFixture<PodmanParityStub
             cancellationToken: cancellationToken
         );
         string directory = this._stub.NewCaseDirectory();
-        await ScriptResponsesAsync(directory: directory, parity: parity, cancellationToken: cancellationToken);
+        await PodmanParityStub.ScriptResponsesAsync(
+            directory: directory,
+            responses: parity.Responses,
+            cancellationToken: cancellationToken
+        );
         PodmanQueries queries = new(
             new PodmanProcessRunner(
                 executable: this._stub.Executable,
@@ -77,60 +81,13 @@ public sealed class PodmanParityTests : TestBase, IClassFixture<PodmanParityStub
         );
         Assert.Equal(
             expected: parity.Calls,
-            actual: await CallsAsync(directory: directory, cancellationToken: cancellationToken)
+            actual: await PodmanParityStub.CallsAsync(directory: directory, cancellationToken: cancellationToken)
         );
     }
 
     private static string Describe(string name, int status, ReadOnlySpan<byte> stdout)
     {
         return $"{name}: status {status.ToString(CultureInfo.InvariantCulture)}, printed {Convert.ToHexString(stdout)}";
-    }
-
-    // The files the stub answers from, written as test/oneshot-podman-parity.bats writes them
-    private static async Task ScriptResponsesAsync(
-        string directory,
-        PodmanParityCase parity,
-        CancellationToken cancellationToken
-    )
-    {
-        for (int index = 0; index < parity.Responses.Count; index++)
-        {
-            PodmanParityResponse response = parity.Responses[index];
-            string prefix = Path.Combine(
-                path1: directory,
-                path2: "response-" + index.ToString(CultureInfo.InvariantCulture)
-            );
-            byte[] arguments =
-            [
-                .. response.Arguments.SelectMany(argument => PrintfEscapes.Decode(argument).Append((byte)0)),
-            ];
-            await File.WriteAllBytesAsync(
-                path: prefix + ".args",
-                bytes: arguments,
-                cancellationToken: cancellationToken
-            );
-            await File.WriteAllTextAsync(path: prefix + ".stdout", contents: response.Stdout, cancellationToken);
-            await File.WriteAllTextAsync(path: prefix + ".stderr", contents: response.Stderr, cancellationToken);
-            await File.WriteAllTextAsync(
-                path: prefix + ".status",
-                contents: response.Status.ToString(CultureInfo.InvariantCulture),
-                cancellationToken: cancellationToken
-            );
-        }
-    }
-
-    private static async Task<IReadOnlyList<string>> CallsAsync(string directory, CancellationToken cancellationToken)
-    {
-        string calls = Path.Combine(path1: directory, path2: "calls");
-
-        if (!File.Exists(calls))
-        {
-            return [];
-        }
-
-        string text = await File.ReadAllTextAsync(path: calls, encoding: Encoding.UTF8, cancellationToken);
-
-        return [.. text.Split('\n').SkipLast(1)];
     }
 
     private static async Task<PodmanResult> AskAsync(

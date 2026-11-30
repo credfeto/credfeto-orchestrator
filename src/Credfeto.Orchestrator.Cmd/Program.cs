@@ -173,9 +173,17 @@ public static class Program
             .RunAsync(args: args, output: output, error: Console.Error, cancellationToken: cancellationToken);
     }
 
-    // podman has its own runner: it writes the bytes podman printed to stdout untouched, not through Console.Out
+    // podman has its own runner: it writes the bytes podman printed to stdout untouched, not through Console.Out; a
+    // write runs podman with this process's stdout and stderr, so podman writes there itself
     private static async Task<int> RunPodmanAsync(string[] args, CancellationToken cancellationToken)
     {
+        if (PodmanWriteCommandParser.IsWrite(args))
+        {
+            return await PodmanWriteCommandRunner
+                .CreateDefault()
+                .RunAsync(args: args, error: Console.Error, cancellationToken: cancellationToken);
+        }
+
         await using Stream output = Console.OpenStandardOutput();
 
         return await PodmanCommandRunner
