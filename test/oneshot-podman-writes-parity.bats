@@ -1,0 +1,248 @@
+#!/usr/bin/env bats
+# shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable modifications are intentionally scoped
+# shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
+
+# Golden parity cases for the lib/podman writes in the .NET rewrite (#252): remove_container, the podman rm -f of a
+# leftover, failed pre-check or timed-out agent container. test/fixtures/podman-writes-parity.json holds, for each case,
+# the function, its container name (printf %b text, so it can hold bytes that are not UTF-8), whether it is called
+# "quiet", the podman calls it may make with what each prints and returns, and what the function printed (stdout and
+# stderr, printf %b text), returned (status) and called (calls) in bash. podman is the stand-in of
+# test/fixtures/podman-parity.json: no real container is touched. dry_run is the line the tool logs for a case it
+# answers when asked with --dry-run. This file checks the shell function against the fixture, and
+# Credfeto.Orchestrator.Podman.Tests (src/) runs the tool's write with the same stand-in and checks it against the
+# same file. A case marked "refuses" is one the tool must refuse, so bash does it.
+#
+# To regenerate the recorded results after a change to the cases, run the last test with PODMAN_WRITES_PARITY_REGENERATE
+# set to the file to write; it keeps the fixture's cases and records what the shell prints, returns and calls.
+
+bats_require_minimum_version 1.5.0
+
+load test_helper
+load oneshot_helper
+
+PODMAN_WRITES_FIXTURE="${BATS_TEST_DIRNAME}/fixtures/podman-writes-parity.json"
+PODMAN_STUB_FIXTURE="${BATS_TEST_DIRNAME}/fixtures/podman-parity.json"
+
+# Prints field $2 (a jq path) of case $1
+_podman_writes_case() {
+    jq -j --argjson i "$1" ".cases[\$i]$2" "${PODMAN_WRITES_FIXTURE}"
+}
+
+# Writes the podman stand-in over the podman stub in STUB_BIN
+_podman_writes_parity_stub() {
+    jq -j '.stub' "${PODMAN_STUB_FIXTURE}" > "${STUB_BIN}/podman"
+    chmod +x "${STUB_BIN}/podman"
+}
+
+# Scripts case $2's podman responses into the empty directory $1, as the stand-in reads them
+_podman_writes_parity_responses() {
+    local dir="$1" index="$2" count response arg
+    count=$(_podman_writes_case "${index}" '.podman | length')
+    for ((response = 0; response < count; response++)); do
+        : > "${dir}/response-${response}.args"
+        while IFS= read -r -d '' arg; do
+            printf '%b\0' "${arg}" >> "${dir}/response-${response}.args"
+        done < <(jq -j --argjson i "${index}" --argjson r "${response}" \
+            '.cases[$i].podman[$r].args[] | "\(.)\u0000"' "${PODMAN_WRITES_FIXTURE}")
+        _podman_writes_case "${index}" ".podman[${response}].stdout" > "${dir}/response-${response}.stdout"
+        _podman_writes_case "${index}" ".podman[${response}].stderr" > "${dir}/response-${response}.stderr"
+        _podman_writes_case "${index}" ".podman[${response}].status" > "${dir}/response-${response}.status"
+    done
+}
+
+# Runs case $2's lib/podman function with the stand-in answering from directory $1 (emptied first), the case's name
+# decoded from printf %b text. Prints the function's output, then a dot and its status; its stderr goes to $3, and the
+# stand-in logs the podman calls to $1/calls.
+_podman_writes_parity_call() {
+    local dir="$1" index="$2" stderr_file="$3" function arg mode
+    function=$(_podman_writes_case "${index}" '.function')
+    [ "${function}" = remove_container ] || return 1
+    mode=$(_podman_writes_case "${index}" '.mode')
+    arg=$(
+        printf '%b' "$(_podman_writes_case "${index}" '.arg')"
+        printf x
+    )
+    arg=${arg%x}
+    rm -rf "${dir}"
+    mkdir -p "${dir}"
+    _podman_writes_parity_responses "${dir}" "${index}"
+    (
+        export PODMAN_PARITY_DIR="${dir}"
+        if [ -n "${mode}" ]; then
+            remove_container "${arg}" "${mode}"
+        else
+            remove_container "${arg}"
+        fi
+        printf '.%s' "$?"
+    ) 2> "${stderr_file}"
+}
+
+# Prints stdin as printf %b text: printable ASCII as itself (a backslash doubled), \n, \r and \t, and any other byte
+# as \xHH, so a recorded output can hold bytes that are not UTF-8
+_podman_writes_parity_escape() {
+    local hex byte
+    hex=$(od -An -v -tx1 | tr -d ' \n')
+    while [ -n "${hex}" ]; do
+        byte=${hex:0:2}
+        hex=${hex:2}
+        case "${byte}" in
+            0a) printf '\\n' ;;
+            0d) printf '\\r' ;;
+            09) printf '\\t' ;;
+            5c) printf '%s' "\\\\" ;;
+            2[0-9a-f] | [3-6][0-9a-f] | 7[0-9a-e]) printf '%b' "\\x${byte}" ;;
+            *) printf '\\x%s' "${byte}" ;;
+        esac
+    done
+}
+
+# Prints the podman calls the stand-in logged in directory $1 as one compact JSON array of argument arrays
+_podman_writes_parity_calls() {
+    if [ ! -f "$1/calls" ]; then
+        printf '[]'
+        return 0
+    fi
+    jq -R -c 'rtrimstr("\u001f") | split("\u001f")' "$1/calls" | jq -s -c '.'
+}
+
+# Runs every case, as the caller has set the switches, and prints one line for each whose output, status, stderr or
+# podman calls differ from the fixture. $2 says what the tool is to do: "off" (switched off: stderr as recorded),
+# "live" (the tool removes: it must do exactly the "answers" cases, with stderr as recorded) or "dry" (the tool only
+# logs: for an "answers" case its dry_run line comes first, then the stderr bash left; a "refuses" case warns that the
+# dry run failed). podman's calls must be those recorded in every mode: the tool refuses before it calls podman, and a
+# dry run calls none.
+_check_podman_writes_parity_cases() {
+    local root="$1" kind="$2" count index name tool result expected expected_status expected_stderr stderr calls
+    local failures=0 warned
+    count=$(jq '.cases | length' "${PODMAN_WRITES_FIXTURE}")
+    [ "${count}" -gt 0 ] || return 1
+    _podman_writes_parity_stub
+    for ((index = 0; index < count; index++)); do
+        name=$(_podman_writes_case "${index}" '.name')
+        tool=$(_podman_writes_case "${index}" '.tool')
+        expected=$(
+            printf '%b' "$(_podman_writes_case "${index}" '.stdout')"
+            printf x
+        )
+        expected_status=$(_podman_writes_case "${index}" '.status')
+        expected_stderr=$(_podman_writes_case "${index}" '.stderr')
+        result=$(_podman_writes_parity_call "${root}/case" "${index}" "${root}/stderr")
+        if [ "${result%.*}x" != "${expected}" ] || [ "${result##*.}" != "${expected_status}" ]; then
+            printf 'case %d (%s): printed [%s] status %s, expected [%s] status %s\n' "${index}" "${name}" \
+                "$(printf '%s' "${result%.*}" | _podman_writes_parity_escape)" "${result##*.}" \
+                "$(_podman_writes_case "${index}" '.stdout')" "${expected_status}"
+            failures=$((failures + 1))
+        fi
+        stderr=$(_podman_writes_parity_escape < "${root}/stderr")
+        case "${kind}" in
+            live)
+                warned=answers
+                if grep -q 'running podman in bash instead' "${root}/stderr"; then
+                    warned=refuses
+                fi
+                if [ "${warned}" != "${tool}" ]; then
+                    printf 'case %d (%s): the tool %s it, not %s\n' "${index}" "${name}" "${warned}" "${tool}"
+                    failures=$((failures + 1))
+                fi
+                if [ "${warned}" = answers ] && [ "${stderr}" != "${expected_stderr}" ]; then
+                    printf 'case %d (%s): stderr [%s], expected [%s]\n' "${index}" "${name}" "${stderr}" \
+                        "${expected_stderr}"
+                    failures=$((failures + 1))
+                fi
+                ;;
+            dry)
+                if [ "${tool}" = answers ]; then
+                    expected_stderr="$(_podman_writes_case "${index}" '.dry_run' | _podman_writes_parity_escape)\\n${expected_stderr}"
+                    if [ "${stderr}" != "${expected_stderr}" ]; then
+                        printf 'case %d (%s): stderr [%s], expected [%s]\n' "${index}" "${name}" "${stderr}" \
+                            "${expected_stderr}"
+                        failures=$((failures + 1))
+                    fi
+                elif ! grep -q 'remove-container --dry-run failed (exit 3); running podman in bash' "${root}/stderr"; then
+                    printf 'case %d (%s): the tool did not refuse the dry run\n' "${index}" "${name}"
+                    failures=$((failures + 1))
+                fi
+                ;;
+            *)
+                if [ "${stderr}" != "${expected_stderr}" ]; then
+                    printf 'case %d (%s): stderr [%s], expected [%s]\n' "${index}" "${name}" "${stderr}" \
+                        "${expected_stderr}"
+                    failures=$((failures + 1))
+                fi
+                ;;
+        esac
+        calls=$(_podman_writes_parity_calls "${root}/case")
+        if [ "${calls}" != "$(_podman_writes_case "${index}" '.calls | tojson')" ]; then
+            printf 'case %d (%s): called podman %s, expected %s\n' "${index}" "${name}" "${calls}" \
+                "$(_podman_writes_case "${index}" '.calls | tojson')"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}
+
+@test "remove_container prints, returns and calls what the fixture records for every podman writes parity case (#252)" {
+    local root="${BATS_TEST_TMPDIR}/root"
+    mkdir -p "${root}"
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
+    run _check_podman_writes_parity_cases "${root}" off
+    if [ "${status}" -ne 0 ]; then
+        printf '%s\n' "${output}"
+    fi
+    [ "${status}" -eq 0 ]
+}
+
+# The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
+# as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), live
+# and in each dry run. Skipped when it is not set, as in CI, which has no tool on PATH.
+@test "every podman writes parity case prints, returns and calls the same through ORCHESTRATOR_CMD when switched on (#252)" {
+    [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
+    local root="${BATS_TEST_TMPDIR}/root" pass kind
+    mkdir -p "${root}"
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
+    for pass in "live 0 0" "dry 0 1" "dry 1 0"; do
+        read -r kind ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN <<< "${pass}"
+        run _check_podman_writes_parity_cases "${root}" "${kind}"
+        if [ "${status}" -ne 0 ]; then
+            printf '%s: %s\n' "${pass}" "${output}"
+        fi
+        [ "${status}" -eq 0 ]
+    done
+}
+
+@test "the podman writes parity fixture covers remove_container shown and quiet, answered and refused (#252)" {
+    local mode tool
+    for mode in "" quiet; do
+        for tool in answers refuses; do
+            [ "$(jq --arg m "${mode}" --arg t "${tool}" \
+                '[.cases[] | select(.function == "remove_container" and .mode == $m and .tool == $t)] | length' \
+                "${PODMAN_WRITES_FIXTURE}")" -gt 0 ]
+        done
+    done
+    [ "$(jq '[.cases[] | select(.stdout == null or .stderr == null or .status == null or .calls == null)] | length' \
+        "${PODMAN_WRITES_FIXTURE}")" -eq 0 ]
+    [ "$(jq '[.cases[] | select(.tool == "answers" and (.dry_run | type) != "string")] | length' \
+        "${PODMAN_WRITES_FIXTURE}")" -eq 0 ]
+}
+
+# Rewrites the fixture's recorded results from the shell function: PODMAN_WRITES_PARITY_REGENERATE names the file to
+# write.
+@test "regenerate the podman writes parity fixture when PODMAN_WRITES_PARITY_REGENERATE is set (#252)" {
+    [ -n "${PODMAN_WRITES_PARITY_REGENERATE:-}" ] || skip "PODMAN_WRITES_PARITY_REGENERATE is not set"
+    local root="${BATS_TEST_TMPDIR}/root" count index result results="${BATS_TEST_TMPDIR}/results"
+    mkdir -p "${root}"
+    _podman_writes_parity_stub
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
+    count=$(jq '.cases | length' "${PODMAN_WRITES_FIXTURE}")
+    : > "${results}"
+    for ((index = 0; index < count; index++)); do
+        result=$(LC_ALL=C.UTF-8 _podman_writes_parity_call "${root}/case" "${index}" "${root}/stderr")
+        jq -n -c --arg stdout "$(printf '%s' "${result%.*}" | _podman_writes_parity_escape)" \
+            --arg stderr "$(_podman_writes_parity_escape < "${root}/stderr")" --argjson status "${result##*.}" \
+            --argjson calls "$(_podman_writes_parity_calls "${root}/case")" \
+            '{stdout: $stdout, stderr: $stderr, status: $status, calls: $calls}' >> "${results}"
+    done
+    jq --slurpfile r "${results}" '.cases |= [to_entries[] | .value + $r[.key]]' "${PODMAN_WRITES_FIXTURE}" \
+        > "${PODMAN_WRITES_PARITY_REGENERATE}"
+}
