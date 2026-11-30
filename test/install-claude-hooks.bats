@@ -910,6 +910,8 @@ kb_token_privacy_predicates() {
     grep -qxF 'ENV SHELLCHECK_MEMORY_LIMIT_BYTES=6442450944' "${dockerfile}"
     # shellcheck disable=SC2016  # the literal ${...} the sanity block's shell expands
     grep -qF '[ "${SHELLCHECK_MEMORY_LIMIT_BYTES}" = "6442450944" ]' "${dockerfile}"
+    # The upstream acceptance suite tests the hook's own default, so it runs without the raised cap.
+    grep -qF 'env -u SHELLCHECK_MEMORY_LIMIT_BYTES su developer -c /tmp/pre-commit-test/acceptance-test;' "${dockerfile}"
 }
 
 @test "the Dockerfile sanity block pins the codegraph allow rule and requires the binary" {
