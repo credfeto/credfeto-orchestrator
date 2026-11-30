@@ -39,7 +39,6 @@ public sealed class PodmanWritesParityTests : TestBase, IClassFixture<PodmanPari
             index: index,
             cancellationToken: cancellationToken
         );
-        Assert.Equal(expected: "remove_container", actual: parity.Function);
         Assert.Equal(expected: string.Empty, actual: parity.Stdout);
 
         (int status, string error, byte[] output, IReadOnlyList<string> calls) = await this.RunAsync(
@@ -99,6 +98,29 @@ public sealed class PodmanWritesParityTests : TestBase, IClassFixture<PodmanPari
         return $"{name}: status {status.ToString(CultureInfo.InvariantCulture)}, printed {Convert.ToHexString(output)}";
     }
 
+    // The tool command lib/podman asks for the case's function; an argument that is not UTF-8 reaches .NET with the bad
+    // bytes replaced, as it would on the command line
+    private static List<string> Arguments(PodmanWritesParityCase parity)
+    {
+        string argument = Encoding.UTF8.GetString(PrintfEscapes.Decode(parity.Argument));
+
+        if (StringComparer.Ordinal.Equals(x: parity.Function, y: "pull_image"))
+        {
+            return ["podman", "pull-image", "--image", argument];
+        }
+
+        if (StringComparer.Ordinal.Equals(x: parity.Function, y: "cleanup_dangling_images"))
+        {
+            return ["podman", "prune-images"];
+        }
+
+        Assert.Equal(expected: "remove_container", actual: parity.Function);
+
+        return StringComparer.Ordinal.Equals(x: parity.Mode, y: "quiet")
+            ? ["podman", "remove-container", "--name", argument, "--hide-output"]
+            : ["podman", "remove-container", "--name", argument];
+    }
+
     // Runs the case's write through the command runner, with podman's stdout and stderr copied to one stream in the
     // order they reach it (the stand-in prints its stdout before its stderr, as the recorded stderr holds them)
     private async Task<(int Status, string Error, byte[] Output, IReadOnlyList<string> Calls)> RunAsync(
@@ -123,19 +145,7 @@ public sealed class PodmanWritesParityTests : TestBase, IClassFixture<PodmanPari
             errors: errors
         );
 
-        // An argument that is not UTF-8 reaches .NET with the bad bytes replaced, as it would on the command line
-        List<string> args =
-        [
-            "podman",
-            "remove-container",
-            "--name",
-            Encoding.UTF8.GetString(PrintfEscapes.Decode(parity.Argument)),
-        ];
-
-        if (StringComparer.Ordinal.Equals(x: parity.Mode, y: "quiet"))
-        {
-            args.Add("--hide-output");
-        }
+        List<string> args = Arguments(parity);
 
         if (dryRun)
         {

@@ -5,17 +5,20 @@ using System.Linq;
 namespace Credfeto.Orchestrator.Podman;
 
 // podman remove-container --name <name> [--hide-output] [--dry-run]
-// Options come in any order, each at most once; --name is required and may be empty, as the lib/podman function's
-// argument may be
+// podman pull-image --image <image> [--dry-run]
+// podman prune-images [--dry-run]
+// Options come in any order, each at most once; a write's one value option (--name, --image) is required and may be
+// empty, as the lib/podman function's argument may be; an option the write does not take is unknown
 public static class PodmanWriteCommandParser
 {
     public const string Verb = "podman";
 
     private const string NAME = "--name";
+    private const string IMAGE = "--image";
     private const string HIDE_OUTPUT = "--hide-output";
     private const string DRY_RUN = "--dry-run";
 
-    private const string WRITES = "remove-container";
+    private const string WRITES = "prune-images, pull-image or remove-container";
 
     // Every write name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, PodmanWrite> ByName = new Dictionary<string, PodmanWrite>(
@@ -23,6 +26,8 @@ public static class PodmanWriteCommandParser
     )
     {
         ["remove-container"] = PodmanWrite.REMOVE_CONTAINER,
+        ["pull-image"] = PodmanWrite.PULL_IMAGE,
+        ["prune-images"] = PodmanWrite.PRUNE_IMAGES,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -43,29 +48,59 @@ public static class PodmanWriteCommandParser
         }
 
         PodmanWrite write = ByName[args[1]];
-        Dictionary<string, string>? options = ParseOptions(args: args, error: out error);
+        string? valueOption = ValueOption(write);
+        Dictionary<string, string>? options = ParseOptions(
+            args: args,
+            valueOption: valueOption,
+            takesHideOutput: write == PodmanWrite.REMOVE_CONTAINER,
+            error: out error
+        );
 
         if (options is null)
         {
             return null;
         }
 
-        if (!options.TryGetValue(key: NAME, value: out string? name))
-        {
-            error = $"podman {args[1]} needs {NAME}";
+        string target = string.Empty;
 
-            return null;
+        if (valueOption is not null)
+        {
+            if (!options.TryGetValue(key: valueOption, value: out string? value))
+            {
+                error = $"podman {args[1]} needs {valueOption}";
+
+                return null;
+            }
+
+            target = value;
         }
 
         return new(
             Write: write,
-            Name: name,
+            Target: target,
             HideOutput: options.ContainsKey(HIDE_OUTPUT),
             DryRun: options.ContainsKey(DRY_RUN)
         );
     }
 
-    private static Dictionary<string, string>? ParseOptions(IReadOnlyList<string> args, out string error)
+    // The option naming what the write acts on, or null when it takes none
+    private static string? ValueOption(PodmanWrite write)
+    {
+        return write switch
+        {
+            PodmanWrite.REMOVE_CONTAINER => NAME,
+            PodmanWrite.PULL_IMAGE => IMAGE,
+            PodmanWrite.PRUNE_IMAGES => null,
+            _ => throw new ArgumentOutOfRangeException(paramName: nameof(write), actualValue: write, message: null),
+        };
+    }
+
+    private static Dictionary<string, string>? ParseOptions(
+        IReadOnlyList<string> args,
+        string? valueOption,
+        bool takesHideOutput,
+        out string error
+    )
     {
         Dictionary<string, string> options = [with(StringComparer.Ordinal)];
         int index = 2;
@@ -74,10 +109,10 @@ public static class PodmanWriteCommandParser
         {
             string option = args[index];
             bool isFlag =
-                StringComparer.Ordinal.Equals(x: option, y: HIDE_OUTPUT)
+                takesHideOutput && StringComparer.Ordinal.Equals(x: option, y: HIDE_OUTPUT)
                 || StringComparer.Ordinal.Equals(x: option, y: DRY_RUN);
 
-            if (!isFlag && !StringComparer.Ordinal.Equals(x: option, y: NAME))
+            if (!isFlag && !StringComparer.Ordinal.Equals(x: option, y: valueOption))
             {
                 error = $"unknown option '{option}'";
 
