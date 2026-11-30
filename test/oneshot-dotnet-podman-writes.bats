@@ -4,13 +4,15 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # stand-in functions defined in test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES (#252): off by default; when on, the lib/podman writes (so far remove_container,
-# the podman rm -f of a leftover agent container, of a failed pre-check's container and of a timed-out agent
-# container) ask ORCHESTRATOR_CMD podman to do them, take its status when it is the function's own (0 or 1) and run
-# their bash version, with a warning, when it is not. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1, or while
-# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN is anything but 0 (on by default), the tool is asked with --dry-run and
-# bash always does the removal. test/oneshot-podman-writes-parity.bats checks what both sides do. No real container
-# is ever touched: podman is a stand-in throughout.
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES (#252): off by default; when on, the lib/podman writes (remove_container, the
+# podman rm -f of a leftover agent container, of a failed pre-check's container and of a timed-out agent container;
+# pull_image, the podman pull of the agent image; cleanup_dangling_images, the podman image prune --force) ask
+# ORCHESTRATOR_CMD podman to do them, take its status when it is the function's own (0 or 1) and run their bash
+# version, with a warning, when it is not. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1, or for the removal while
+# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN and for the prune while ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN is
+# anything but 0 (both on by default), the tool is asked with --dry-run and bash always does the write.
+# test/oneshot-podman-writes-parity.bats checks what both sides do. No real container or image is ever touched: podman
+# is a stand-in throughout.
 
 bats_require_minimum_version 1.5.0
 
@@ -46,19 +48,32 @@ _asked_writes() {
         | sed 's/^podman //'
 }
 
+# A podman stand-in for the pull and the prune: logs each call's arguments as one line to ${TEST_TMP}/podman_args,
+# prints "podman stdout" on stdout and "podman stderr" on stderr, and exits with ${TEST_TMP}/podman_status (0 when
+# absent)
+make_podman_image_stub() {
+    make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"
+        printf "podman stdout\n"
+        printf "podman stderr\n" >&2
+        if [ -f "${TEST_TMP}/podman_status" ]; then exit "$(cat "${TEST_TMP}/podman_status")"; fi
+        exit 0'
+}
+
 _live() {
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
     ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=0
 }
 
-@test "ORCHESTRATOR_DOTNET_PODMAN_WRITES and its dry run default to off, container removal's own dry run to on (#252)" {
+@test "ORCHESTRATOR_DOTNET_PODMAN_WRITES and its dry run default to off, the removal's and the prune's own dry runs to on (#252)" {
     run env -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
-        -u ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN bash -c \
-        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" \
-            "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}"'
+        -u ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN bash -c \
+        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" \
+            "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}" \
+            "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0 0 1" ]
+    [ "${output}" = "0 0 1 1" ]
 }
 
 @test "remove_container never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN_WRITES is off, dry run or not (#252)" {
@@ -288,5 +303,254 @@ rm -f orchestrator-org" ]
     [ "${status}" -ne 0 ]
     [[ "${stderr}" == *"timed out after 1 minutes"* ]]
     [ "$(_asked_writes)" = "remove-container --name orchestrator-org --hide-output" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "pull_image and cleanup_dangling_images never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN_WRITES is off (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    local dry_run
+    for dry_run in 0 1; do
+        ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
+        ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
+        ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN="${dry_run}"
+        run --separate-stderr pull_image ghcr.io/credfeto/agent:latest
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "podman stdout
+podman stderr" ]
+        run --separate-stderr cleanup_dangling_images
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ -z "${stderr}" ]
+    done
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "pull ghcr.io/credfeto/agent:latest
+image prune --force
+pull ghcr.io/credfeto/agent:latest
+image prune --force" ]
+}
+
+@test "pull_image returns 1 for any podman failure, and cleanup_dangling_images always 0, while switched off (#252)" {
+    make_podman_image_stub
+    local exit_code
+    for exit_code in 1 2 125 137; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/podman_status"
+        run --separate-stderr pull_image agent
+        [ "${status}" -eq 1 ]
+        run --separate-stderr cleanup_dangling_images
+        [ "${status}" -eq 0 ]
+        [ -z "${stderr}" ]
+    done
+}
+
+@test "pull_image and cleanup_dangling_images hand their writes to ORCHESTRATOR_CMD podman when switched on (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    _live
+    pull_image ghcr.io/credfeto/agent:latest 2> /dev/null
+    pull_image "an image" 2> /dev/null
+    pull_image "" 2> /dev/null
+    cleanup_dangling_images 2> /dev/null
+    [ "$(_asked_writes | sed -n 1,2p)" = "pull-image --image ghcr.io/credfeto/agent:latest
+pull-image --image an image" ]
+    [ "$(_asked_writes | sed -n 3p)" = "pull-image --image " ]
+    [ "$(_asked_writes | sed -n 4p)" = "prune-images" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "pull_image returns the tool's own status, cleanup_dangling_images 0, without running podman, the tool's stdout sent to stderr (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    _live
+    local exit_code
+    for exit_code in 0 1; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr pull_image agent
+        [ "${status}" -eq "${exit_code}" ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "tool stdout
+tool stderr" ]
+        run --separate-stderr cleanup_dangling_images
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "tool stdout
+tool stderr" ]
+    done
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "pull_image and cleanup_dangling_images run podman in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    _live
+    local exit_code
+    for exit_code in 2 3 125 130 143; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr pull_image agent
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"fake-orchestrator podman pull-image failed (exit ${exit_code}); running podman in bash instead"* ]]
+        [[ "${stderr}" == *$'podman stdout\npodman stderr' ]]
+        printf '1' > "${TEST_TMP}/podman_status"
+        run --separate-stderr pull_image agent
+        [ "${status}" -eq 1 ]
+        run --separate-stderr cleanup_dangling_images
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"fake-orchestrator podman prune-images failed (exit ${exit_code}); running podman in bash instead" ]]
+        [[ "${stderr}" != *"podman stderr"* ]]
+        rm -f "${TEST_TMP}/podman_status"
+    done
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr pull_image agent
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"no-such-tool podman pull-image failed (exit 127); running podman in bash instead"* ]]
+    run --separate-stderr cleanup_dangling_images
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"no-such-tool podman prune-images failed (exit 127); running podman in bash instead"* ]]
+    [ "$(grep -c '^pull agent$' "${TEST_TMP}/podman_args")" -eq 11 ]
+    [ "$(grep -c '^image prune --force$' "${TEST_TMP}/podman_args")" -eq 6 ]
+}
+
+@test "the prune is a dry run by default: the tool is asked with --dry-run, then bash prunes (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    # Every dry-run setting keeps the default lib/globals gave it
+    [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 0 ]
+    [ "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}" = 1 ]
+    run --separate-stderr cleanup_dangling_images
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    [ "${stderr}" = "tool stdout
+tool stderr" ]
+    [ "$(_asked_writes)" = "prune-images --dry-run" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "image prune --force" ]
+}
+
+@test "the prune stays a dry run unless ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN is exactly 0, or with the writes' dry run (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0
+    local prune
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
+    for prune in 1 "" yes 00 off; do
+        ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN="${prune}"
+        cleanup_dangling_images 2> /dev/null
+    done
+    ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
+    cleanup_dangling_images 2> /dev/null
+    [ "$(_asked_writes | grep -c -- '^prune-images --dry-run$')" -eq 6 ]
+    [ "$(grep -c '^image prune --force$' "${TEST_TMP}/podman_args")" -eq 6 ]
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
+    cleanup_dangling_images 2> /dev/null
+    [ "$(_asked_writes | tail -n 1)" = "prune-images" ]
+    [ "$(grep -c '^image prune --force$' "${TEST_TMP}/podman_args")" -eq 6 ]
+}
+
+@test "the pull follows only the writes' dry run, not the removal's or the prune's (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=1
+    ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=1
+    run --separate-stderr pull_image agent
+    [ "${status}" -eq 0 ]
+    [ "$(_asked_writes)" = "pull-image --image agent" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
+    printf '1' > "${TEST_TMP}/podman_status"
+    run --separate-stderr pull_image agent
+    [ "${status}" -eq 1 ]
+    [ "${stderr}" = "tool stdout
+tool stderr
+podman stdout
+podman stderr" ]
+    [ "$(_asked_writes | tail -n 1)" = "pull-image --image agent --dry-run" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "pull agent" ]
+}
+
+@test "a pull or prune dry run that fails warns, and bash still does the write (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
+    printf '3' > "${TEST_TMP}/status"
+    printf '2' > "${TEST_TMP}/podman_status"
+    run --separate-stderr pull_image agent
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"fake-orchestrator podman pull-image --dry-run failed (exit 3); running podman in bash"* ]]
+    run --separate-stderr cleanup_dangling_images
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator podman prune-images --dry-run failed (exit 3); running podman in bash" ]]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "pull agent
+image prune --force" ]
+}
+
+@test "pull_image and cleanup_dangling_images ask the tool only when its capability list names the command (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    _live
+    ORCHESTRATOR_CMD_CHECKED=1
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman remove-container'$'\n'
+    run --separate-stderr pull_image agent
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "podman stdout
+podman stderr" ]
+    run --separate-stderr cleanup_dangling_images
+    [ -z "${stderr}" ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "pull agent
+image prune --force" ]
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman pull-image'$'\n''podman prune-images'$'\n'
+    run --separate-stderr pull_image agent
+    run --separate-stderr cleanup_dangling_images
+    [ "$(_asked_writes)" = "pull-image --image agent
+prune-images" ]
+}
+
+@test "pull_agent_image_once pulls through the tool when switched on, and falls back to the cached image when the tool says the pull failed (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    pull_duration_exceeds_baseline() { return 1; }
+    record_pull_duration() { printf '%s\n' "$1" >> "${TEST_TMP}/durations"; }
+    agent_image_cached() { printf '%s\n' "$1" >> "${TEST_TMP}/cached"; }
+    notify_discord_pull_failed() { printf '%s\n' "$*" >> "${TEST_TMP}/notified"; }
+    ORCHESTRATOR_IMAGE=ghcr.io/credfeto/agent:latest
+    ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=0
+    _live
+    pull_agent_image_once Issue 7 2> "${TEST_TMP}/stderr"
+    [ "${ORCHESTRATOR_IMAGE_PULLED_THIS_RUN}" = 1 ]
+    [ "$(_asked_writes)" = "pull-image --image ghcr.io/credfeto/agent:latest" ]
+    [ "$(wc -l < "${TEST_TMP}/durations")" -eq 1 ]
+    grep -q "Pulling latest image ghcr.io/credfeto/agent:latest" "${TEST_TMP}/stderr"
+    # The tool says podman failed: the cached image is used and the next item retries the pull
+    ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=0
+    printf '1' > "${TEST_TMP}/status"
+    run --separate-stderr pull_agent_image_once Issue 7
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"Failed to pull ghcr.io/credfeto/agent:latest — falling back to the cached local image"* ]]
+    [ "$(cat "${TEST_TMP}/cached")" = "ghcr.io/credfeto/agent:latest" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+    [ ! -f "${TEST_TMP}/notified" ]
+}
+
+@test "ensure_agent_container_ready prunes and pulls through the tool when switched on (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    agent_container_exists() { return 1; }
+    prune_transcripts() { return 0; }
+    prune_codegraph_indexes() { return 0; }
+    pull_duration_exceeds_baseline() { return 1; }
+    record_pull_duration() { return 0; }
+    ORCHESTRATOR_IMAGE=ghcr.io/credfeto/agent:latest
+    ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=0
+    _live
+    run --separate-stderr ensure_agent_container_ready orchestrator-org Issue 7
+    [ "${status}" -eq 0 ]
+    [ "$(_asked_writes)" = "prune-images
+pull-image --image ghcr.io/credfeto/agent:latest" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }

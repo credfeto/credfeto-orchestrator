@@ -192,8 +192,8 @@ ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN:-
 
 # ORCHESTRATOR_DOTNET_PODMAN: the read-only lib/podman queries (the agent image's IMAGE_SHA, whether the
 # agent container exists or runs, whether the image is cached), which the tool answers by running the
-# same podman commands (removing a container is ORCHESTRATOR_DOTNET_PODMAN_WRITES's; anything that starts or pulls
-# stays in bash), and the two reads of the
+# same podman commands (removing a container, pulling the image and pruning dangling images are
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES's; anything that starts a container stays in bash), and the two reads of the
 # permission denials in a Claude JSON result (the summary and the denied command names), which it
 # answers by running the same jq programs itself, and the session-outcome text heuristics over a
 # final message (background stall, diagnostic refusal, tool-denied quit, review result line, clean
@@ -201,8 +201,9 @@ ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN:-
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN="${ORCHESTRATOR_DOTNET_PODMAN:-0}"
 # ORCHESTRATOR_DOTNET_PODMAN_WRITES: the lib/podman writes (so far remove_container: the podman rm -f of a leftover
-# agent container, of a failed pre-check's container and of a timed-out agent container), which the tool runs itself
-# with the same podman commands. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 as well, the tool only logs the
+# agent container, of a failed pre-check's container and of a timed-out agent container; pull_image: the podman pull
+# of the agent image; cleanup_dangling_images: the podman image prune --force), which the tool runs itself with the
+# same podman commands. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 as well, the tool only logs the
 # podman commands it would run and changes nothing, and bash runs them, so the tool's plan can be watched before it is
 # let act.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
@@ -216,6 +217,12 @@ ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_WRITES_D
 # this set to 0.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN:-1}"
+# ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN: the dangling-image prune's own dry run (cleanup_dangling_images), ON (1) by
+# default like container removal's: while it is anything but 0 the tool only logs the podman image prune and bash
+# prunes, whatever ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN says, since a pruned image cannot be got back. The pull
+# has no dry run of its own: it follows ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN.
+# shellcheck disable=SC2034  # read by lib/podman after sourcing
+ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN:-1}"
 
 # ORCHESTRATOR_DOTNET_SELF_INSTALL (see ORCHESTRATOR_CMD above) and where it installs from. The feed URL is the
 # flat container (PackageBaseAddress) and the registration URL the registration base (RegistrationsBaseUrl) of a
