@@ -22,6 +22,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN, on by default, for the push alone
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_GIT_WRITES runs the clones and rules pull, own dry run
 - .NET rewrite (#252): GIT_WRITES runs the clean and pre-check checkout, own dry run on by default
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_PODMAN_WRITES for container removal, dry run on by default
 ### Fixed
 ### Changed
 ### Deprecated
