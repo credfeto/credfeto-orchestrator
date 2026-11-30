@@ -129,7 +129,76 @@ public sealed class GitWriteCommandRunnerTests : TestBase
     }
 
     [Theory]
+    [InlineData("git|clean-ignored|--repo|/r", "clean -fdX", "write clean -fdX")]
+    [InlineData(
+        "git|checkout-detached|--repo|/r|--commit|0123abc",
+        "checkout -q --detach 0123abc",
+        "write-quiet checkout -q --detach 0123abc"
+    )]
+    public async Task ACleanOrDetachedCheckoutExitsWithGitsStatusAsync(string args, string command, string ran)
+    {
+        FakeGitWriteRunner git = new FakeGitWriteRunner().Returns(command: command, exitCode: 128);
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: args.Split('|'),
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 128, actual: status);
+        Assert.Equal(expected: [ran], actual: git.Ran);
+        Assert.Equal(expected: "/r", actual: git.Repository);
+        Assert.Equal(expected: string.Empty, actual: error.ToString());
+    }
+
+    [Fact]
+    public async Task ARestoreExitsWithTheStatusOfItsCheckoutAsync()
+    {
+        FakeGitWriteRunner git = new FakeGitWriteRunner()
+            .Returns(command: "reset -q --hard", exitCode: 128)
+            .Returns(command: "checkout -q main", exitCode: 1);
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: ["git", "restore-checkout", "--repo", "/r", "--ref", "main"],
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(
+            expected: ["write-quiet reset -q --hard", "write-quiet clean -q -fdX", "write-quiet checkout -q main"],
+            actual: git.Ran
+        );
+        Assert.Equal(expected: string.Empty, actual: error.ToString());
+    }
+
+    [Fact]
+    public async Task ADryRunCleanIsLoggedAndNothingIsRemovedAsync()
+    {
+        FakeGitWriteRunner git = new();
+        await using StringWriter error = new();
+
+        int status = await new GitWriteCommandRunner(git).RunAsync(
+            args: ["git", "clean-ignored", "--repo", "/r", "--dry-run"],
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Empty(git.Ran);
+        Assert.Equal(
+            expected: "credfeto-orchestrator: git: dry run: git -C /r clean -fdX\n",
+            actual: error.ToString().ReplaceLineEndings("\n")
+        );
+    }
+
+    [Theory]
     [InlineData("git|fetch-prune|--repo|")]
+    [InlineData("git|clean-ignored|--repo|")]
+    [InlineData("git|checkout-detached|--repo|/r|--commit|a\uFFFD")]
+    [InlineData("git|restore-checkout|--repo||--ref|main")]
     [InlineData("git|push-with-lease|--repo|")]
     [InlineData("git|clone|--repo||--url|u")]
     [InlineData("git|clone|--repo|/clone|--url|u\uFFFD")]

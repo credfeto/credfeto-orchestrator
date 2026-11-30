@@ -37,6 +37,9 @@ public sealed class GitWriteCommandRunner
                credfeto-orchestrator git stash-drop --repo <dir> --ref <stash> [--dry-run]
                credfeto-orchestrator git clone --repo <dir> --url <url> [--dry-run]
                credfeto-orchestrator git pull-ff-only --repo <dir> [--dry-run]
+               credfeto-orchestrator git clean-ignored --repo <dir> [--dry-run]
+               credfeto-orchestrator git checkout-detached --repo <dir> --commit <commit> [--dry-run]
+               credfeto-orchestrator git restore-checkout --repo <dir> --ref <ref> [--dry-run]
 
         Each write runs the git commands its lib/git function runs (git -C <dir>), in the same order, with git's
         stdout and stderr passed through (--hide-errors throws git's stderr away, as 2> /dev/null does), and exits
@@ -46,10 +49,13 @@ public sealed class GitWriteCommandRunner
         checkout_tracking_branch, push-with-lease push_with_lease (push --force-with-lease), stash-push
         stash_push_checkout (stash push --include-untracked, stdout hidden, with an identity when user.email is not
         set), stash-drop drop_stash (stash drop -q, stdout and stderr hidden), clone clone_repository (mkdir -p of
-        the parent of --repo, then git clone <url> <dir>, run in no repository) and pull-ff-only pull_fast_forward
-        (pull --ff-only). With --dry-run it changes nothing (a push sends nothing, a clone makes nothing): it logs on
-        stderr each command it would run, quoted as a shell needs it, with the redirections that hide its output, the
-        ones that only run after a failure marked "if that fails:".
+        the parent of --repo, then git clone <url> <dir>, run in no repository), pull-ff-only pull_fast_forward
+        (pull --ff-only), clean-ignored clean_ignored_files (clean -fdX), checkout-detached checkout_detached
+        (checkout -q --detach, stderr hidden) and restore-checkout restore_checkout (reset -q --hard and clean -q
+        -fdX, their status ignored, then checkout -q <ref>, stderr hidden throughout). With --dry-run it changes
+        nothing (a push sends nothing, a clone makes nothing, a clean removes nothing): it logs on stderr each
+        command it would run, quoted as a shell needs it, with the redirections that hide its output, the ones that
+        only run after a failure marked "if that fails:".
 
         Exit codes: git's own status (0, 1, 128 or 129 as lib/git takes them; 0 for every dry run that logged); 2 a
         usage error; 3 the write cannot be done exactly as bash would (an empty --repo, an argument that is not UTF-8,
@@ -183,6 +189,8 @@ public sealed class GitWriteCommandRunner
                 dryRun: dryRun,
                 cancellationToken: cancellationToken
             ),
+            GitWrite.CLEAN_IGNORED or GitWrite.CHECKOUT_DETACHED or GitWrite.RESTORE_CHECKOUT =>
+                this.CleanOrPrecheckAsync(command: command, dryRun: dryRun, cancellationToken: cancellationToken),
             _ => this._writes.CheckoutTrackingBranchAsync(
                 repository: command.Repository,
                 branch: command.Name,
@@ -242,6 +250,34 @@ public sealed class GitWriteCommandRunner
             dryRun: dryRun,
             cancellationToken: cancellationToken
         );
+    }
+
+    private ValueTask<int> CleanOrPrecheckAsync(
+        GitWriteCommand command,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        return command.Write switch
+        {
+            GitWrite.CLEAN_IGNORED => this._writes.CleanIgnoredAsync(
+                repository: command.Repository,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+            GitWrite.CHECKOUT_DETACHED => this._writes.CheckoutDetachedAsync(
+                repository: command.Repository,
+                commit: command.Value,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+            _ => this._writes.RestoreCheckoutAsync(
+                repository: command.Repository,
+                reference: command.Value,
+                dryRun: dryRun,
+                cancellationToken: cancellationToken
+            ),
+        };
     }
 
     private static async ValueTask<int> FailAsync(

@@ -297,7 +297,12 @@ public sealed class GitWritesParityTests : TestBase, IClassFixture<GitWritesPari
                 dryRun: null,
                 cancellationToken: cancellationToken
             ),
-            _ => CloneOrPullAsync(writes: writes, parity: parity, cancellationToken: cancellationToken),
+            _ => CloneOrPullAsync(
+                writes: writes,
+                parity: parity,
+                repository: repository,
+                cancellationToken: cancellationToken
+            ),
         };
     }
 
@@ -305,6 +310,7 @@ public sealed class GitWritesParityTests : TestBase, IClassFixture<GitWritesPari
     private static ValueTask<int> CloneOrPullAsync(
         GitWrites writes,
         GitWritesParityCase parity,
+        string repository,
         CancellationToken cancellationToken
     )
     {
@@ -330,6 +336,42 @@ public sealed class GitWritesParityTests : TestBase, IClassFixture<GitWritesPari
                     AbortOnFailure: false,
                     DryRun: false
                 ),
+                dryRun: null,
+                cancellationToken: cancellationToken
+            ),
+            _ => CleanOrPrecheckAsync(
+                writes: writes,
+                parity: parity,
+                repository: repository,
+                cancellationToken: cancellationToken
+            ),
+        };
+    }
+
+    // clean_ignored_files, checkout_detached <commit> and restore_checkout <ref>, in REPO_WORK_DIR
+    private static ValueTask<int> CleanOrPrecheckAsync(
+        GitWrites writes,
+        GitWritesParityCase parity,
+        string repository,
+        CancellationToken cancellationToken
+    )
+    {
+        return parity.Function switch
+        {
+            "clean_ignored_files" => writes.CleanIgnoredAsync(
+                repository: repository,
+                dryRun: null,
+                cancellationToken: cancellationToken
+            ),
+            "checkout_detached" => writes.CheckoutDetachedAsync(
+                repository: repository,
+                commit: parity.Arguments[0],
+                dryRun: null,
+                cancellationToken: cancellationToken
+            ),
+            "restore_checkout" => writes.RestoreCheckoutAsync(
+                repository: repository,
+                reference: parity.Arguments[0],
                 dryRun: null,
                 cancellationToken: cancellationToken
             ),

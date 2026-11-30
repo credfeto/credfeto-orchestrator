@@ -42,6 +42,18 @@ public sealed class GitWriteCommandParserTests : TestBase
     [InlineData("git|clone|--repo|/w/r|--url|u|--dry-run", GitWrite.CLONE, "", "u", "dry")]
     [InlineData("git|pull-ff-only|--repo|/w/rules", GitWrite.PULL_FAST_FORWARD, "", "", "")]
     [InlineData("git|pull-ff-only|--dry-run|--repo|/w/rules", GitWrite.PULL_FAST_FORWARD, "", "", "dry")]
+    [InlineData("git|clean-ignored|--repo|/r", GitWrite.CLEAN_IGNORED, "", "", "")]
+    [InlineData("git|clean-ignored|--dry-run|--repo|/r", GitWrite.CLEAN_IGNORED, "", "", "dry")]
+    [InlineData("git|checkout-detached|--commit|0123abc|--repo|/r", GitWrite.CHECKOUT_DETACHED, "", "0123abc", "")]
+    [InlineData("git|checkout-detached|--repo|/r|--commit||--dry-run", GitWrite.CHECKOUT_DETACHED, "", "", "dry")]
+    [InlineData("git|restore-checkout|--repo|/r|--ref|main", GitWrite.RESTORE_CHECKOUT, "", "main", "")]
+    [InlineData(
+        "git|restore-checkout|--ref|0123abc|--repo|/r|--dry-run",
+        GitWrite.RESTORE_CHECKOUT,
+        "",
+        "0123abc",
+        "dry"
+    )]
     public static void AWriteIsParsedWithItsOptions(
         string args,
         GitWrite write,
@@ -85,6 +97,11 @@ public sealed class GitWriteCommandParserTests : TestBase
     [InlineData("git|clone|--repo|/r|--url|u|--hide-errors", "unknown option '--hide-errors'")]
     [InlineData("git|pull-ff-only|--repo|/r|--force", "unknown option '--force'")]
     [InlineData("git|rebase-onto|--repo|/r|--upstream|u|--hide-errors", "unknown option '--hide-errors'")]
+    [InlineData("git|clean-ignored|--repo|/r|--hide-errors", "unknown option '--hide-errors'")]
+    [InlineData("git|checkout-detached|--repo|/r", "git checkout-detached needs --commit")]
+    [InlineData("git|checkout-detached|--repo|/r|--ref|main", "unknown option '--ref'")]
+    [InlineData("git|restore-checkout|--repo|/r", "git restore-checkout needs --ref")]
+    [InlineData("git|restore-checkout|--repo|/r|--ref|main|--force", "unknown option '--force'")]
     [InlineData("git|fetch-prune|--repo", "--repo needs a value")]
     [InlineData("git|fetch-prune|--repo|/r|--repo|/s", "--repo given twice")]
     [InlineData("git|fetch-prune|--repo|/r|--dry-run|--dry-run", "--dry-run given twice")]
@@ -106,6 +123,9 @@ public sealed class GitWriteCommandParserTests : TestBase
     [InlineData("git|head-sha", false)]
     [InlineData("git|clone", true)]
     [InlineData("git|pull-ff-only", true)]
+    [InlineData("git|clean-ignored", true)]
+    [InlineData("git|checkout-detached", true)]
+    [InlineData("git|restore-checkout", true)]
     [InlineData("git", false)]
     [InlineData("podman|fetch-prune", false)]
     public static void OnlyTheWriteNamesAreWrites(string args, bool expected)
@@ -118,8 +138,8 @@ public sealed class GitWriteCommandParserTests : TestBase
     {
         Assert.Equal(
             expected: (
-                "checkout-branch|checkout-tracking-branch|clone|fetch-prune|pull-ff-only|push-with-lease|rebase-onto|"
-                + "reset-origin-remote|stash-drop|stash-push"
+                "checkout-branch|checkout-detached|checkout-tracking-branch|clean-ignored|clone|fetch-prune|"
+                + "pull-ff-only|push-with-lease|rebase-onto|reset-origin-remote|restore-checkout|stash-drop|stash-push"
             ).Split('|'),
             actual: GitWriteCommandParser.Names
         );
