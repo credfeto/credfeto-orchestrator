@@ -290,6 +290,24 @@ run_hook_in_dir() {
     run bash -c 'cd "$3" && printf "%s" "$1" | bash "$2"' _ "$payload" "$HOOK" "${dir}"
 }
 
+# bats' run assigns these; declared here so shellcheck, which does not see run, knows them.
+declare -g status output
+
+# The two denial classes a blocking claude-hook prints (#1538), checked after run_hook,
+# run_hook_in_dir or any other `run` of a hook: outright (stop and report the message
+# verbatim, never reach the same outcome another way) or fix-and-retry (retry only in the
+# form the reason names). test/claude-hooks-denial-classes.bats pins the same wording in
+# every hook's block() and block_retry().
+assert_outright_block() {
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == 'Blocked outright (command did not run - stop and report this message verbatim, do not wait for it; do not reach the same outcome by another tool, language, container or file rewrite): '* ]]
+}
+
+assert_retry_block() {
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == 'Blocked (command did not run - fix and retry only in the exact form this message names, do not wait for it): '* ]]
+}
+
 # Runs the script under test (a *.bats file must set $SCRIPT before calling
 # this) with cwd set to $1.
 run_script() {

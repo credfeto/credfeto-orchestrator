@@ -451,3 +451,16 @@ with_valid_key() {
     run_hook ""
     [ "${status}" -eq 0 ]
 }
+
+@test "an ssh target outside the allowed form is blocked outright, not fix-and-retry (#1538)" {
+    with_valid_key
+    run_hook "ssh dns-01.lan"
+    assert_outright_block
+}
+
+@test "an ssh flag is fix-and-retry, naming the ssh user@host form (#1538)" {
+    with_valid_key
+    run_hook "ssh -p 22 user@dns-01.lan"
+    assert_retry_block
+    [[ "${output}" == *'only "ssh user@host ..." is permitted'* ]]
+}

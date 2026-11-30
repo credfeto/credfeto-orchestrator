@@ -387,13 +387,22 @@ COMMAND_ALLOWLIST="${HOOK_DIR}/command-allowlist"
 # The message says the command never ran (not "blocked mid-run") because a denial is easy to
 # misread as "started, now wait for it" - which then waits forever, since a denied call never
 # started in the first place (#1281).
+# Two denial classes (#1538). block: no permitted form exists, so the agent stops and reports
+# the message verbatim rather than reaching the same outcome another way. block_retry: the
+# reason names the exact form to retry in (git -C <dir>, run_in_background: true, a literal or
+# absolute path, a named replacement tool), and only that form may be retried.
 block() {
-  printf 'Blocked (command did not run - fix and retry, do not wait for it): %s\n' "$1" >&2
+  printf 'Blocked outright (command did not run - stop and report this message verbatim, do not wait for it; do not reach the same outcome by another tool, language, container or file rewrite): %s\n' "$1" >&2
+  exit 2
+}
+
+block_retry() {
+  printf 'Blocked (command did not run - fix and retry only in the exact form this message names, do not wait for it): %s\n' "$1" >&2
   exit 2
 }
 
 block_not_yet_existing() {
-  block "${1} argument '${2}' does not exist yet, and an earlier command in this call can create symlinks - run it as a separate command so the path can be checked as it will actually resolve"
+  block_retry "${1} argument '${2}' does not exist yet, and an earlier command in this call can create symlinks - run it as a separate command so the path can be checked as it will actually resolve"
 }
 
 block_config_write() {
@@ -733,7 +742,7 @@ names_protected_config_once_decoded() {
 # are both `.2c`), and the letters of `claude` are hex digits themselves, so
 # no single decoding can be trusted.
 block_unicode_escape() {
-  [[ "$1" =~ \\u[0-9A-Fa-f] ]] && block "${2} '${1}' contains a \\u escape, whose decoded characters this check cannot predict - spell the text without it"
+  [[ "$1" =~ \\u[0-9A-Fa-f] ]] && block_retry "${2} '${1}' contains a \\u escape, whose decoded characters this check cannot predict - spell the text without it"
   return 0
 }
 
@@ -961,11 +970,11 @@ PREPARED_ABS=""
 PREPARED_GLOB=""
 prepare_word() {
   local word="$1" flags="$2" label="$3" base="${4:-$BASE_DIR}" relative_ok="${5:-$RELATIVE_OK}" prefix
-  [ "$flags" = N ] && block "${label} argument could not be verified (non-literal argument)"
+  [ "$flags" = N ] && block_retry "${label} argument could not be verified (non-literal argument)"
   case "$word" in
     *$'\n'* | *$'\t'* | *$'\r'*) block "${label} argument contains a control character" ;;
   esac
-  [[ "$flags" == *r* ]] && block "${label} argument '${word}' was written with a character that could expand into a different path at runtime (brace, tilde or backslash)"
+  [[ "$flags" == *r* ]] && block_retry "${label} argument '${word}' was written with a character that could expand into a different path at runtime (brace, tilde or backslash)"
   prefix="$word"
   PREPARED_GLOB=""
   if [[ "$flags" == *g* ]]; then
@@ -983,7 +992,7 @@ prepare_word() {
     PREPARED_GLOB="$word"
   fi
   if [[ "$prefix" != /* ]]; then
-    [ "$relative_ok" = 1 ] || block "${label} argument '${word}' is relative, but a directory change earlier in this command makes the working directory unknowable - use an absolute path"
+    [ "$relative_ok" = 1 ] || block_retry "${label} argument '${word}' is relative, but a directory change earlier in this command makes the working directory unknowable - use an absolute path"
     prefix="${base}/${prefix}"
   fi
   if [ -n "$PREPARED_GLOB" ] && [[ "$PREPARED_GLOB" != /* ]]; then
@@ -1072,7 +1081,7 @@ queue_write_target() {
 # Checks word $1 (flags $2), program text labelled $3, against the protected
 # names only. Non-literal program text could name anything, so it blocks.
 check_program_text() {
-  [ "$2" = N ] && block "${3} could not be verified (non-literal) - a program can name files it writes"
+  [ "$2" = N ] && block_retry "${3} could not be verified (non-literal) - a program can name files it writes"
   { names_unresolved_config "$1" || names_git_config "$1"; } && block_config_write "$1"
   return 0
 }
@@ -1135,19 +1144,19 @@ resolve_queued_paths() {
 CD_TARGET=""
 check_cd() {
   local name="${words[$i]}" arg="${words[$((i + 1))]:-}" argc=$((${#words[@]} - i - 1))
-  [ "$name" = "popd" ] && block 'popd changes to a directory this hook cannot see - use cd <absolute dir>'
+  [ "$name" = "popd" ] && block_retry 'popd changes to a directory this hook cannot see - use cd <absolute dir>'
   # Count words rather than test their content: a quoted "" is still an
   # argument to bash, which rejects `cd DIR ""` as too many arguments and
   # `cd ""` as a null directory, staying where it is in both cases.
   [ "$argc" -eq 0 ] && block "${name} requires a directory - a bare ${name} goes to \$HOME, which is not an allowed directory"
-  [ "$argc" -gt 1 ] && block "${name} takes exactly one argument (no flags)"
+  [ "$argc" -gt 1 ] && block_retry "${name} takes exactly one argument (no flags)"
   [ -z "$arg" ] && block "${name} target is empty - bash rejects a null directory, so the cd would fail and leave the working directory unknown"
   case "$arg" in
-    -*) block "${name} flags (including 'cd -') are not permitted - use ${name} <absolute dir>" ;;
+    -*) block_retry "${name} flags (including 'cd -') are not permitted - use ${name} <absolute dir>" ;;
   esac
   # A glob could change into any match, so the directory later relative
   # paths resolve against would be unknown.
-  [[ "${wflags[$((i + 1))]}" == *g* ]] && block "${name} target '${arg}' is a glob - name the directory exactly"
+  [[ "${wflags[$((i + 1))]}" == *g* ]] && block_retry "${name} target '${arg}' is a glob - name the directory exactly"
   require_roots
   prepare_word "$arg" "${wflags[$((i + 1))]}" "$name"
   # bash's cd is logical: it removes `x/..` as text and only then follows
@@ -1216,7 +1225,7 @@ check_git() {
     # a local cursor, never the globals; paths after the subcommand are
     # relative to the last one.
     case "$tok" in
-      "$MARKER") block 'a git global option could not be verified (non-literal argument)' ;;
+      "$MARKER") block_retry 'a git global option could not be verified (non-literal argument)' ;;
       -C)
         [ "$((j + 1))" -lt "${#words[@]}" ] || block 'git -C requires a directory'
         require_under_root "${words[$((j + 1))]}" "${wflags[$((j + 1))]}" "git -C" "$base" "$relative_ok"
@@ -1229,7 +1238,7 @@ check_git() {
       -c)
         [ "$((j + 1))" -lt "${#words[@]}" ] || block "git -c requires a key=value argument"
         keyval="${words[$((j + 1))]}"
-        [ "$keyval" = "$MARKER" ] && block "git -c key could not be verified (non-literal argument)"
+        [ "$keyval" = "$MARKER" ] && block_retry "git -c key could not be verified (non-literal argument)"
         is_git_inert_config "$keyval" || block "git -c ${keyval%%=*} is not permitted - only display/behaviour keys may be overridden per call; git config is otherwise read-only here"
         j=$((j + 2))
         continue
@@ -1286,10 +1295,10 @@ check_node() {
   local j=$((i + 1)) tok actions_dir
   while [ "$j" -lt "${#words[@]}" ]; do
     tok="${words[$j]}"
-    { [ "$tok" = "$MARKER" ] || [ "${wflags[$j]}" = N ]; } && block 'node argument could not be verified (non-literal argument)'
+    { [ "$tok" = "$MARKER" ] || [ "${wflags[$j]}" = N ]; } && block_retry 'node argument could not be verified (non-literal argument)'
     case "$tok" in
       --check)
-        [ "$j" -eq $((i + 1)) ] || block 'node --check is permitted only as the first argument'
+        [ "$j" -eq $((i + 1)) ] || block_retry 'node --check is permitted only as the first argument'
         ;;
       -?*)
         block "node option '${tok}' is not permitted - only a leading --check may come before the script (options such as -r/--require, --import, --loader and --inspect load code from outside it)"
@@ -1298,9 +1307,9 @@ check_node() {
     esac
     j=$((j + 1))
   done
-  [ "$j" -lt "${#words[@]}" ] || block 'node requires a script path under .github/actions/'
-  [ "${words[$j]}" = "-" ] && block 'node - (a program read from stdin) is not permitted - run a script under .github/actions/'
-  [[ "${wflags[$j]}" == *g* ]] && block "node script '${words[$j]}' contains a glob - name the script exactly"
+  [ "$j" -lt "${#words[@]}" ] || block_retry 'node requires a script path under .github/actions/'
+  [ "${words[$j]}" = "-" ] && block_retry 'node - (a program read from stdin) is not permitted - run a script under .github/actions/'
+  [[ "${wflags[$j]}" == *g* ]] && block_retry "node script '${words[$j]}' contains a glob - name the script exactly"
   require_under_root "${words[$j]}" "${wflags[$j]}" "node script"
   actions_dir=$(realpath -m -- "${BASE_DIR}/.github/actions" 2>/dev/null) || block 'node script directory .github/actions could not be resolved'
   [[ "$RESOLVED" == "${actions_dir}/"* ]] || block "node script '${words[$j]}' resolves to '${RESOLVED}', which is not under .github/actions/"
@@ -1361,7 +1370,7 @@ check_find() {
   # Denied actions anywhere in the expression.
   while [ "$j" -lt "${#words[@]}" ]; do
     tok="${words[$j]}"
-    in_list "$tok" "${FIND_DENIED_ACTIONS[@]}" && block "find ${tok} is not permitted - it runs a program or deletes/writes files from inside find; pipe the results to a checked command instead"
+    in_list "$tok" "${FIND_DENIED_ACTIONS[@]}" && block_retry "find ${tok} is not permitted - it runs a program or deletes/writes files from inside find; pipe the results to a checked command instead"
     j=$((j + 1))
   done
   return 0
@@ -1408,7 +1417,7 @@ backup_option() {
 }
 
 block_backup_option() {
-  block "${1} ${2} makes a backup, which is not available to agents: a backup renames an existing file to its name plus a suffix, which can create a protected path no word on the command line names - copy, move or link without a backup"
+  block_retry "${1} ${2} makes a backup, which is not available to agents: a backup renames an existing file to its name plus a suffix, which can create a protected path no word on the command line names - copy, move or link without a backup"
 }
 
 # Whether cp/mv option word $1 takes the next word as its value, which is
@@ -1450,7 +1459,7 @@ target_directory_option() {
       [ -n "$name" ] || return 1
       [[ "target-directory" == "$name"* ]] || return 1
       case "$tok" in
-        *=) block "${tok} names an empty target directory - name the directory exactly" ;;
+        *=) block_retry "${tok} names an empty target directory - name the directory exactly" ;;
         *=*) TARGET_DIR_VALUE="${tok#*=}" ;;
       esac
       return 0
@@ -1504,7 +1513,7 @@ check_operand() {
 queue_source_in_directory() {
   local dest="$1" dflags="$2" src="$3" sflags="$4" label="$5" match base dir
   local -a bases=() dirs=()
-  { [ "$dflags" = N ] || [ "$sflags" = N ]; } && block "${label} argument could not be verified (non-literal argument)"
+  { [ "$dflags" = N ] || [ "$sflags" = N ]; } && block_retry "${label} argument could not be verified (non-literal argument)"
   if [[ "$sflags" == *g* ]]; then
     prepare_word "$src" "$sflags" "$label"
     while IFS= read -r match; do
@@ -1557,7 +1566,7 @@ count_glob_matches() {
 block_glob_target_dir() {
   count_glob_matches "$1" "$2" "${3} --target-directory"
   if [ "$GLOB_MATCH_COUNT" -gt 1 ]; then
-    block "${3} --target-directory '${1}' is a glob that matches ${GLOB_MATCH_COUNT} names, so which one is the directory cannot be checked - name the directory exactly"
+    block_retry "${3} --target-directory '${1}' is a glob that matches ${GLOB_MATCH_COUNT} names, so which one is the directory cannot be checked - name the directory exactly"
   fi
   return 0
 }
@@ -1573,7 +1582,7 @@ block_glob_destination() {
   [ "${#target_dirs[@]}" -eq 0 ] && [ "${#operands[@]}" -gt 0 ] || return 0
   count_glob_matches "${operands[-1]}" "${operand_flags[-1]}" "${1} operand"
   if [ "$GLOB_MATCH_COUNT" -gt 1 ]; then
-    block "${1} destination '${operands[-1]}' is a glob that matches ${GLOB_MATCH_COUNT} names, so which one is the destination cannot be checked - name the destination explicitly, or use --target-directory"
+    block_retry "${1} destination '${operands[-1]}' is a glob that matches ${GLOB_MATCH_COUNT} names, so which one is the destination cannot be checked - name the destination explicitly, or use --target-directory"
   fi
   return 0
 }
@@ -1597,7 +1606,7 @@ check_rm_mv_cp() {
           # blocks in every abbreviation getopt accepts (--pa and longer;
           # --p is ambiguous with --preserve). mv and ln have no equivalent.
           if [ "$name" = "cp" ] && [[ "$tok" == --pa* && "--parents" == "${tok%%=*}"* ]]; then
-            block "cp ${tok} recreates each source's whole path under the destination, which this hook does not check - copy to the full destination path instead"
+            block_retry "cp ${tok} recreates each source's whole path under the destination, which this hook does not check - copy to the full destination path instead"
           fi
           # mv/cp write into a directory named by --target-directory, which
           # getopt also accepts as any unique abbreviation (--t, --target,
@@ -1951,7 +1960,7 @@ queue_all_arguments() {
               # queue one path per character.
               for ((k = 2; k < ${#tok}; k++)); do
                 [ "$k" -eq 2 ] || [ "${tok:k-1:1}" != / ] || break
-                [ "$k" -le "$MAX_SHORT_OPTION_TAILS" ] || block "${name} ${tok:0:2} argument '${tok:0:40}...' glues more than ${MAX_SHORT_OPTION_TAILS} characters to the option before any '/' - separate the option value from the option (${tok:0:2} VALUE)"
+                [ "$k" -le "$MAX_SHORT_OPTION_TAILS" ] || block_retry "${name} ${tok:0:2} argument '${tok:0:40}...' glues more than ${MAX_SHORT_OPTION_TAILS} characters to the option before any '/' - separate the option value from the option (${tok:0:2} VALUE)"
                 queue_write_target "${tok:k}" "$flags" "${name} ${tok:0:2}" "$base" "$relative_ok"
               done
               ;;
@@ -1971,7 +1980,7 @@ queue_all_arguments() {
 git_stash_write_targets() {
   local k=$((GIT_SUBCOMMAND_INDEX + 1)) action
   action="${words[$k]:-}"
-  { [ "$action" = "$MARKER" ] || [ "${wflags[$k]:-}" = N ]; } && block 'git stash subcommand could not be verified (non-literal argument)'
+  { [ "$action" = "$MARKER" ] || [ "${wflags[$k]:-}" = N ]; } && block_retry 'git stash subcommand could not be verified (non-literal argument)'
   in_list "$action" "${GIT_STASH_NO_PATH_ACTIONS[@]}" && return 0
   case "$action" in
     push) k=$((k + 1)) ;;
@@ -1987,7 +1996,7 @@ git_stash_write_targets() {
 git_worktree_write_targets() {
   local k=$((GIT_SUBCOMMAND_INDEX + 1)) action j has_path=0 operands_only=0
   action="${words[$k]:-}"
-  { [ "$action" = "$MARKER" ] || [ "${wflags[$k]:-}" = N ]; } && block 'git worktree subcommand could not be verified (non-literal argument)'
+  { [ "$action" = "$MARKER" ] || [ "${wflags[$k]:-}" = N ]; } && block_retry 'git worktree subcommand could not be verified (non-literal argument)'
   in_list "$action" "${GIT_WORKTREE_READ_ONLY[@]}" && return 0
   in_list "$action" "${GIT_WORKTREE_WRITERS[@]}" || block "git worktree '${action}' is not a worktree subcommand this hook can check - failing closed"
   if [ "$action" = repair ]; then
@@ -2002,7 +2011,7 @@ git_worktree_write_targets() {
       fi
       has_path=1
     done
-    [ "$has_path" -eq 1 ] || block 'git worktree repair with no path rewrites every registered worktree, which this hook cannot check - name each worktree path'
+    [ "$has_path" -eq 1 ] || block_retry 'git worktree repair with no path rewrites every registered worktree, which this hook cannot check - name each worktree path'
   fi
   note_writer git "$GIT_BASE" "$GIT_RELATIVE_OK"
   queue_all_arguments $((k + 1)) "$GIT_BASE" "$GIT_RELATIVE_OK" "${GIT_WORKTREE_TEXT_VALUE_OPTIONS[@]}"
@@ -2031,7 +2040,7 @@ git_write_targets() {
     # so every prefix from 3 characters blocks, failing closed.
     if in_list "$GIT_SUBCOMMAND" "${GIT_PATHSPEC_FILE_WRITERS[@]}" && [ "${#opt}" -ge 3 ] \
       && [[ "--pathspec-from-file" == "${opt}"* || "--pathspec-file-nul" == "${opt}"* ]]; then
-      block "git ${GIT_SUBCOMMAND} ${opt} reads paths from a file or stdin, which this hook cannot check - name each path on the command line instead"
+      block_retry "git ${GIT_SUBCOMMAND} ${opt} reads paths from a file or stdin, which this hook cannot check - name each path on the command line instead"
     fi
   done
   if [ "$GIT_SUBCOMMAND" = stash ] && [ "$writes" -eq 0 ]; then
@@ -2191,13 +2200,13 @@ gh_queue_clone_default_dirs() {
 dotnet_write_targets() {
   local j separators_removed
   local -a text_value_options=()
-  [ "${assign_count:-1}" = 0 ] || block "dotnet runs in a command that assigns a variable, and MSBuild reads environment variables as properties (OutputPath, PublishDir, ...) - pass the setting as an argument (-p:Name=value) instead"
+  [ "${assign_count:-1}" = 0 ] || block_retry "dotnet runs in a command that assigns a variable, and MSBuild reads environment variables as properties (OutputPath, PublishDir, ...) - pass the setting as an argument (-p:Name=value) instead"
   for ((j = i + 1; j < ${#words[@]}; j++)); do
     [ "${wflags[$j]}" = N ] && continue
-    [[ "${words[$j]}" == @* ]] && block "dotnet argument '${words[$j]:0:80}' names a response file, whose switches this check cannot see - pass the switches as arguments instead"
+    [[ "${words[$j]}" == @* ]] && block_retry "dotnet argument '${words[$j]:0:80}' names a response file, whose switches this check cannot see - pass the switches as arguments instead"
     separators_removed="${words[$j]//%3[Bb]/}"
     separators_removed="${separators_removed//%2[Cc]/}"
-    [[ "$separators_removed" =~ %[0-9A-Fa-f]{2} ]] && block "dotnet argument '${words[$j]:0:80}' contains a %XX escape other than %3B or %2C, which MSBuild decodes - name the path without it"
+    [[ "$separators_removed" =~ %[0-9A-Fa-f]{2} ]] && block_retry "dotnet argument '${words[$j]:0:80}' contains a %XX escape other than %3B or %2C, which MSBuild decodes - name the path without it"
   done
   for ((j = i + 1; j < ${#words[@]}; j++)); do
     case "${words[$j]}" in
@@ -2252,9 +2261,9 @@ mktemp_write_targets() {
       done
     fi
   done
-  { [ "$t_option" -eq 1 ] || [ -n "$last_dir" ]; } && [[ "$template" == */* ]] && block "mktemp template '${template}' contains '/' but is joined to a directory option (-p, -t or --tmpdir), so it could climb out of that directory - name the directory in the template instead"
+  { [ "$t_option" -eq 1 ] || [ -n "$last_dir" ]; } && [[ "$template" == */* ]] && block_retry "mktemp template '${template}' contains '/' but is joined to a directory option (-p, -t or --tmpdir), so it could climb out of that directory - name the directory in the template instead"
   { [ "$t_option" -eq 1 ] || [ "$last_dir" = implicit ] || { [ -z "$template" ] && [ -z "$last_dir" ]; }; } && uses_tmpdir=1
-  [ "$uses_tmpdir" -eq 1 ] && [ "${assign_count:-1}" != 0 ] && block "mktemp writes into \$TMPDIR here, in a command that assigns a variable, so the directory it uses cannot be verified - name the directory with -p DIR (without -t) instead"
+  [ "$uses_tmpdir" -eq 1 ] && [ "${assign_count:-1}" != 0 ] && block_retry "mktemp writes into \$TMPDIR here, in a command that assigns a variable, so the directory it uses cannot be verified - name the directory with -p DIR (without -t) instead"
   queue_all_arguments $((i + 1))
   [ "$uses_tmpdir" -eq 1 ] && queue_write_target "${TMPDIR:-/tmp}" "" "mktemp (implicit \$TMPDIR)"
   return 0
@@ -2270,9 +2279,9 @@ mktemp_write_targets() {
 # write through the link would reach it, so it blocks.
 check_ln_target() {
   local word="$1" flags="$2"
-  [ "$flags" = N ] && block "ln target could not be verified (non-literal argument) - a symbolic link target must be a literal path"
+  [ "$flags" = N ] && block_retry "ln target could not be verified (non-literal argument) - a symbolic link target must be a literal path"
   { names_unresolved_config "$word" || names_config_tree "$word" || names_git_tree "$word"; } && block_config_write "$word"
-  [[ "$flags" == *r* && "$word" == *'{'* ]] && block "ln target '${word}' contains a brace expansion, which could name Claude Code configuration once expanded - write each target out in full"
+  [[ "$flags" == *r* && "$word" == *'{'* ]] && block_retry "ln target '${word}' contains a brace expansion, which could name Claude Code configuration once expanded - write each target out in full"
   if [[ "$flags" == *g* ]]; then
     prepare_word "$word" "$flags" "ln target"
     queue_glob_matches "ln target" "$word" t
@@ -2816,7 +2825,7 @@ require_ascii() {
     offset=$((offset + ${range#*:}))
   done
   printf -v bad_hex '%02x' "'$bad_byte"
-  block "command contains non-ASCII or non-printable bytes (first offending byte 0x${bad_hex} at offset ${offset}) and includes a directory-taking or file-writing command - rewrite it in plain ASCII (other text may appear only in the body of a heredoc with a quoted, alphanumeric delimiter, e.g. <<\"EOF\")"
+  block_retry "command contains non-ASCII or non-printable bytes (first offending byte 0x${bad_hex} at offset ${offset}) and includes a directory-taking or file-writing command - rewrite it in plain ASCII (other text may appear only in the body of a heredoc with a quoted, alphanumeric delimiter, e.g. <<\"EOF\")"
 }
 
 # Runs the checks for the call currently accumulated in `words`, then, after

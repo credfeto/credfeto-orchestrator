@@ -755,3 +755,15 @@ assert_blocked() {
     make_stub realpath 'exit 1'
     assert_blocked "git -C ${ROOT} status"
 }
+
+@test "a path outside the allowed directories is blocked outright, not fix-and-retry (#1538)" {
+    run_hook_in_dir "cd /etc" "${ROOT}"
+    assert_outright_block
+    [[ "${output}" == *'outside the allowed directories'* ]]
+}
+
+@test "cd - is fix-and-retry, naming the absolute-directory form (#1538)" {
+    run_hook_in_dir "cd -" "${ROOT}"
+    assert_retry_block
+    [[ "${output}" == *'use cd <absolute dir>'* ]]
+}

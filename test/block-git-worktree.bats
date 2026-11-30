@@ -417,3 +417,14 @@ run_hook_enter_worktree() {
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'command structure could not be analyzed'* ]]
 }
+
+@test "git worktree add is fix-and-retry, naming a normal branch checkout (#1538)" {
+    run_hook "git worktree add ../foo -b feature/x"
+    assert_retry_block
+    [[ "${output}" == *'use a normal branch checkout instead'* ]]
+}
+
+@test "git worktree move is blocked outright, not fix-and-retry (#1538)" {
+    run_hook "git worktree move ../foo ../bar"
+    assert_outright_block
+}

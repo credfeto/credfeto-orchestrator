@@ -1134,3 +1134,15 @@ line two" && git -C . push'
     run_hook_in_dir 'git -C . commit -- -- --no-verify'
     [ "${status}" -eq 0 ]
 }
+
+@test "a missing git -C is fix-and-retry, naming the git -C <dir> form (#1538)" {
+    run_hook_in_dir "git push"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir>'* ]]
+}
+
+@test "a git subcommand that is not permitted is blocked outright, not fix-and-retry (#1538)" {
+    run_hook_in_dir "git -C . apply --cached change.patch"
+    assert_outright_block
+    [[ "${output}" == *"git subcommand 'apply' is not permitted"* ]]
+}
