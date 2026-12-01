@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.Versioning;
 using System.Threading;
@@ -22,6 +24,13 @@ public sealed class TimeoutProcessRunnerTests : TestBase, IClassFixture<PodmanRu
     [Fact]
     public async Task StoppingTheRunSendsTimeoutSigtermAndStillWaitsForItsStatusAsync()
     {
+        // What this timeout exits with when it is sent SIGTERM itself (GNU timeout ends on the signal it passed on,
+        // 143; other builds report 124): the runner must hand back exactly that
+        int expected = await SignalledTimeoutStatusAsync(
+            directory: await this.ScriptAsync(behaviour: "sleep"),
+            environment: this.Environment,
+            cancellationToken: this.CancellationToken()
+        );
         string directory = await this.ScriptAsync(behaviour: "sleep");
         await using MemoryStream output = new();
         await using MemoryStream errors = new();
@@ -33,16 +42,13 @@ public sealed class TimeoutProcessRunnerTests : TestBase, IClassFixture<PodmanRu
         );
         using CancellationTokenSource stop = new();
 
-        ValueTask<int> run = runner.RunAsync(
-            arguments: ["--kill-after=10s", "60", "podman", "run"],
-            cancellationToken: stop.Token
-        );
+        ValueTask<int> run = runner.RunAsync(arguments: Arguments, cancellationToken: stop.Token);
         await WaitForStandInAsync(directory: directory, cancellationToken: this.CancellationToken());
         await stop.CancelAsync();
         int status = await run;
 
-        // timeout passes SIGTERM to podman, which ends on it, and then ends itself on the same signal: 128 + 15
-        Assert.Equal(expected: 143, actual: status);
+        Assert.Contains(expected: expected, collection: [124, 143]);
+        Assert.Equal(expected: expected, actual: status);
         Assert.Equal(expected: "out"u8.ToArray(), actual: output.ToArray());
     }
 
@@ -61,6 +67,50 @@ public sealed class TimeoutProcessRunnerTests : TestBase, IClassFixture<PodmanRu
         await Assert.ThrowsAsync<PodmanException>(async () =>
             await runner.RunAsync(arguments: ["1", "podman"], cancellationToken: this.CancellationToken())
         );
+    }
+
+    private static readonly IReadOnlyList<string> Arguments = ["--kill-after=10s", "60", "podman", "run"];
+
+    // Runs timeout as the runner would, sends it SIGTERM with kill(1) once the stand-in runs, and returns its status
+    private static async Task<int> SignalledTimeoutStatusAsync(
+        string directory,
+        Func<string, Dictionary<string, string?>> environment,
+        CancellationToken cancellationToken
+    )
+    {
+        using Process timeout = new();
+        timeout.StartInfo = new("timeout") { UseShellExecute = false, RedirectStandardOutput = true };
+
+        foreach (string argument in Arguments)
+        {
+            timeout.StartInfo.ArgumentList.Add(argument);
+        }
+
+        foreach ((string name, string? value) in environment(directory))
+        {
+            timeout.StartInfo.Environment[name] = value;
+        }
+
+        timeout.Start();
+        await Task.WhenAll(
+            timeout.StandardOutput.BaseStream.CopyToAsync(destination: Stream.Null, cancellationToken),
+            TerminateWhenStandInRunsAsync(directory: directory, pid: timeout.Id, cancellationToken: cancellationToken),
+            timeout.WaitForExitAsync(cancellationToken)
+        );
+
+        return timeout.ExitCode;
+    }
+
+    private static async Task TerminateWhenStandInRunsAsync(
+        string directory,
+        int pid,
+        CancellationToken cancellationToken
+    )
+    {
+        await WaitForStandInAsync(directory: directory, cancellationToken: cancellationToken);
+
+        using Process kill = Process.Start("kill", ["-TERM", pid.ToString(CultureInfo.InvariantCulture)]);
+        await kill.WaitForExitAsync(cancellationToken);
     }
 
     private async Task<string> ScriptAsync(string behaviour)
