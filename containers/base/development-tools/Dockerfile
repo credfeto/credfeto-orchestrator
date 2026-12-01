@@ -455,7 +455,7 @@ RUN install -d -m 0755 /etc/apt/keyrings \
 # (e.g. net9.0 + net10.0). Without the STS channel, builds against net9.0
 # fail with "framework not found" at restore/build time.
 # dotnet tools are installed per-user into /home/developer/.dotnet/tools via
-# `su developer -c "dotnet tool install -g ..."` so the developer user can
+# `su developer -c "dotnet tool install -g --allow-roll-forward ..."` so the developer user can
 # invoke them without root. The PATH ENV below and the profile.d snippet
 # ensure the tools directory is visible to login shells and non-login shells
 # started by the entrypoint.

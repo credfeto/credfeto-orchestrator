@@ -37,45 +37,49 @@ LABEL credfeto.tools-version-hash="${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}"
 # text (no-op shell `:` discards it) so the buildkit cache key for every layer
 # includes the cache-bust value — the layers re-install in lockstep when the
 # ARG changes (i.e. when any one of these tools ships a new version).
-RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.Changelog.Cmd"
+# `--allow-roll-forward` writes rollForward into each tool's runtimeconfig, so
+# a tool built for an older .NET runtime than the image ships (for example a tool
+# that targets net8.0 when the image has no .NET 8) still starts on the newer runtimes, for
+# every caller, with no extra environment.
+RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.Changelog.Cmd"
 # hadolint ignore=DL3059
-RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.DotNet.Code.Analysis.Overrides.Cmd"
+RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.DotNet.Code.Analysis.Overrides.Cmd"
 # hadolint ignore=DL3059
-RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g FunFair.BuildCheck"
+RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward FunFair.BuildCheck"
 # hadolint ignore=DL3059
-RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g FunFair.BuildVersion"
+RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward FunFair.BuildVersion"
 # hadolint ignore=DL3059
-RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.DotNet.Repo.Formatter"
+RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.DotNet.Repo.Formatter"
 # The .NET build/test/coverage MCP server (credfeto-build-dotnet), registered for
 # agent sessions as the build-dotnet server in development-full's managed-mcp.json,
 # whose build-dotnet-mcp wrapper starts it from its global tool path,
 # /home/developer/.dotnet/tools/credfeto-build-dotnet.
 # hadolint ignore=DL3059
-RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.Build.Dotnet.Server"
+RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.Build.Dotnet.Server"
 # The Node build/test/coverage MCP server (credfeto-build-node), registered for
 # agent sessions as the build-node server in development-full's managed-mcp.json,
 # whose build-node-mcp wrapper starts it from its global tool path,
 # /home/developer/.dotnet/tools/credfeto-build-node.
 # hadolint ignore=DL3059
-RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.Build.Node.Server"
+RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.Build.Node.Server"
 # The Python build/test/coverage MCP server (credfeto-build-python), registered
 # for agent sessions as the build-python server in development-full's
 # managed-mcp.json, whose build-python-mcp wrapper starts it from its global
 # tool path, /home/developer/.dotnet/tools/credfeto-build-python.
 # hadolint ignore=DL3059
-RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.Build.Python.Server"
+RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.Build.Python.Server"
 # The CHANGELOG.md MCP server (changelog-mcp), registered for agent sessions as
 # the changelog server in development-full's managed-mcp.json, whose
 # changelog-mcp wrapper starts it from its global tool path,
 # /home/developer/.dotnet/tools/changelog-mcp.
 # hadolint ignore=DL3059
-RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.ChangeLog.Mcp"
+RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.ChangeLog.Mcp"
 # The git MCP server (credfeto-git-mcp), registered for agent sessions as the
 # git server in development-full's managed-mcp.json, whose git-mcp wrapper
 # starts it from its global tool path,
 # /home/developer/.dotnet/tools/credfeto-git-mcp.
 # hadolint ignore=DL3059
-RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.Git.Mcp"
+RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.Git.Mcp"
 
 # dotnet- subcommand aliases. Several tools install only as `<name>` but
 # agents invoke them via `dotnet <name>` subcommand syntax — which makes
