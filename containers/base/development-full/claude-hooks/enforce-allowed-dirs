@@ -351,7 +351,11 @@
 # and a `$NAME` prefix to that environment variable - a line whose variable
 # is unset or empty is skipped rather than resolving to `/`. Each surviving
 # line is itself passed through `realpath -m`. No usable roots at all fails
-# closed: every check that needs one is blocked.
+# closed: every check that needs one is blocked. So does an `allowed-dirs`
+# (or the `.local` file chosen instead) that is missing or unreadable when a
+# check needs it: a broken install is not an empty policy. The roots are
+# loaded only when a check needs them, so a command with no path to check
+# never reads the file.
 #
 # Parses the command with shfmt (mvdan/sh) and walks the resulting AST with
 # a single jq pass that emits a header (how many cd-family calls, is the
@@ -370,8 +374,10 @@
 # command would do, not a syntax slip a rewrite could fix.
 #
 # Fails closed: jq, shfmt or realpath missing, the payload or the command not
-# parsing, an unclassified or unreadable command-allowlist, a realpath
-# failure, or no usable allowed roots all block.
+# parsing, an unclassified, missing or unreadable command-allowlist, a
+# missing or unreadable allowed-dirs, a realpath failure, or no usable
+# allowed roots all block. A data file is named in the message by its file
+# name only, never by the host path it was looked up at.
 
 # Byte-exact pattern semantics regardless of the host locale.
 export LC_ALL=C
@@ -885,7 +891,9 @@ COMMENT_LINE_RE='^[[:space:]]*(#|$)'
 # blocked.
 load_classes() {
   local line
-  [ -r "$COMMAND_ALLOWLIST" ] || block "${COMMAND_ALLOWLIST##*/} could not be read - failing closed"
+  if [ ! -f "$COMMAND_ALLOWLIST" ] || [ ! -r "$COMMAND_ALLOWLIST" ]; then
+    block "hook data file ${COMMAND_ALLOWLIST##*/} is missing or unreadable - the hook set-up is broken, failing closed"
+  fi
   while IFS= read -r line || [ -n "$line" ]; do
     [[ "$line" =~ $COMMENT_LINE_RE ]] && continue
     [[ "$line" =~ $CLASSIFIED_LINE_RE ]] || continue
@@ -901,7 +909,9 @@ load_roots() {
   local file="${HOOK_DIR}/allowed-dirs" line expanded resolved name rest
   [ -f "${HOOK_DIR}/allowed-dirs.local" ] && file="${HOOK_DIR}/allowed-dirs.local"
   ALLOWED_DIRS_FILE="$file"
-  [ -r "$file" ] || return 0
+  if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+    block "hook data file ${file##*/} is missing or unreadable - the hook set-up is broken, failing closed"
+  fi
   while IFS= read -r line || [ -n "$line" ]; do
     line="${line%%#*}"
     line="${line#"${line%%[![:space:]]*}"}"
@@ -935,7 +945,7 @@ require_roots() {
     load_roots
     ROOTS_LOADED=1
   fi
-  [ "${#ROOTS[@]}" -gt 0 ] || block "no allowed directories are configured (${ALLOWED_DIRS_FILE}) - failing closed"
+  [ "${#ROOTS[@]}" -gt 0 ] || block "no allowed directories are configured (${ALLOWED_DIRS_FILE##*/}) - failing closed"
 }
 
 is_root() { in_list "$1" "${ROOTS[@]}"; }

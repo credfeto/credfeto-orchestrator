@@ -477,11 +477,56 @@ assert_blocked() {
 
 # --- allowlist file handling -----------------------------------------------------
 
-@test "a missing or comment-only allowed-dirs file fails closed for checked calls" {
-    rm -f "${HOOK_DIR}/allowed-dirs"
-    assert_blocked "git -C ${ROOT} status" 'no allowed directories are configured'
+@test "a comment-only allowed-dirs file fails closed for checked calls" {
     printf '%s\n' '# nothing here' '' '   ' > "${HOOK_DIR}/allowed-dirs"
-    assert_blocked "git -C ${ROOT} status" 'no allowed directories are configured'
+    assert_blocked "git -C ${ROOT} status" 'no allowed directories are configured (allowed-dirs)'
+    [[ "${output}" != *"${HOOK_DIR}"* ]]
+}
+
+@test "a missing allowed-dirs file fails closed for checked calls, naming the file but not its host path (#1613)" {
+    assert_allowed "git -C ${ROOT} status"
+    rm -f "${HOOK_DIR}/allowed-dirs"
+    assert_blocked "git -C ${ROOT} status" 'hook data file allowed-dirs is missing or unreadable'
+    [[ "${output}" != *"${HOOK_DIR}"* ]]
+}
+
+@test "an allowed-dirs that is a dangling symlink or a directory fails closed (#1613)" {
+    rm -f "${HOOK_DIR}/allowed-dirs"
+    ln -s "${TEST_TMP}/moved-checkout/allowed-dirs" "${HOOK_DIR}/allowed-dirs"
+    assert_blocked "git -C ${ROOT} status" 'hook data file allowed-dirs is missing or unreadable'
+    rm -f "${HOOK_DIR}/allowed-dirs"
+    mkdir "${HOOK_DIR}/allowed-dirs"
+    assert_blocked "git -C ${ROOT} status" 'hook data file allowed-dirs is missing or unreadable'
+}
+
+@test "an unreadable allowed-dirs file fails closed for checked calls (#1613)" {
+    [ "$(id -u)" -ne 0 ] || skip "root can read a mode-000 file"
+    chmod 000 "${HOOK_DIR}/allowed-dirs"
+    assert_blocked "git -C ${ROOT} status" 'hook data file allowed-dirs is missing or unreadable'
+    [[ "${output}" != *"${HOOK_DIR}"* ]]
+}
+
+@test "an unreadable allowed-dirs.local fails closed rather than falling back to allowed-dirs (#1613)" {
+    [ "$(id -u)" -ne 0 ] || skip "root can read a mode-000 file"
+    printf '%s\n' "${ROOT}" > "${HOOK_DIR}/allowed-dirs.local"
+    chmod 000 "${HOOK_DIR}/allowed-dirs.local"
+    assert_blocked "git -C ${ROOT} status" 'hook data file allowed-dirs.local is missing or unreadable'
+}
+
+@test "a missing or directory command-allowlist fails closed, naming the file but not its host path (#1613)" {
+    assert_allowed "git -C ${ROOT} status"
+    rm -f "${HOOK_DIR}/command-allowlist"
+    assert_blocked "git -C ${ROOT} status" 'hook data file command-allowlist is missing or unreadable'
+    [[ "${output}" != *"${HOOK_DIR}"* ]]
+    assert_blocked "echo hello" 'hook data file command-allowlist is missing or unreadable'
+    mkdir "${HOOK_DIR}/command-allowlist"
+    assert_blocked "echo hello" 'hook data file command-allowlist is missing or unreadable'
+}
+
+@test "an unreadable command-allowlist fails closed (#1613)" {
+    [ "$(id -u)" -ne 0 ] || skip "root can read a mode-000 file"
+    chmod 000 "${HOOK_DIR}/command-allowlist"
+    assert_blocked "echo hello" 'hook data file command-allowlist is missing or unreadable'
 }
 
 @test "allowed-dirs.local takes precedence over allowed-dirs when present" {

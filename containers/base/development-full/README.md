@@ -89,7 +89,9 @@ LD_*, GIT_*, ...) are all rejected categorically. Surviving command names are th
 two data files baked in alongside the hook: names on `claude-hooks/command-blocklist` (eval, sub-shells,
 wrapper commands like sudo/env/nice/timeout) are rejected with a per-name message, and anything not on
 `claude-hooks/command-allowlist` (known-good tools, matched by basename for path-qualified invocations) is
-rejected too — extending policy is a one-line data-file change, not hook logic. Known interpreters
+rejected too — extending policy is a one-line data-file change, not hook logic. A data file that is
+missing or unreadable (a dangling symlink into a moved checkout, say) rejects every command rather than
+being read as an empty policy; the message names the file, not its host path. Known interpreters
 (python3, ...) are additionally refused inline-code flags (`-c`/`-e`/...). `enforce-allowed-dirs` runs
 second, on the already-normalised command: every directory- or path-taking argument of `cd`/`pushd`,
 `git -C`, `npm --prefix`, `find` (starting points), `rm`/`mv`/`cp` (operands) and the `node` script
@@ -109,7 +111,9 @@ the hook in place the per-subcommand wildcard entries are gone from `permissions
 are also listed in `permissions.deny` as belt-and-braces. See `claude-hooks.instructions.md` for the path
 resolution rules and the host-side `allowed-dirs.local` override. `enforce-git-policy` uses the
 same shfmt-parsed AST and blocks git commands that don't use `git -C <dir>` (plus `eval`/`source`, whose
-arguments it cannot verify); both hooks fail closed if shfmt is missing or the command does not parse.
+arguments it cannot verify); both hooks fail closed if shfmt is missing or the command does not parse,
+and `enforce-allowed-dirs` also fails closed when `command-allowlist`, or `allowed-dirs` for a check that
+needs roots, is missing or unreadable.
 `block-secret-file-reads` runs after `enforce-allowed-dirs`, and is also registered for
 `Edit|Write|NotebookEdit` and `Read`: it blocks any tool call that reads or writes a file whose basename
 matches a pattern in `claude-hooks/secret-files` (`.env`, `.env.*`, `*.env` and `.database` by default;

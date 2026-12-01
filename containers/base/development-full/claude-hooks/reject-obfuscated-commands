@@ -15,6 +15,11 @@
 # anything that does not parse into plain-literal command words is rejected
 # by shape, not by enumerating tricks.
 #
+# Before any layer runs, each of the three data files env-var-blocklist,
+# command-blocklist and command-allowlist must exist and be readable, and
+# reading it must not fail; otherwise every command is rejected. A file
+# with no entries is not an error.
+#
 # Decision layers, in order (all fail closed):
 #   0. A fixed, small table of known-benign Unicode punctuation (em/en dash,
 #      curly quotes, arrows, ellipsis, non-breaking space) is normalized to
@@ -162,6 +167,35 @@ is_inline_code_flag() {
 command -v jq > /dev/null 2>&1 || block 'jq is not available to parse the tool payload - failing closed'
 command -v base64 > /dev/null 2>&1 || block 'base64 is not available to decode the command words - failing closed'
 
+# A missing or unreadable data file means the hook's set-up is broken (a
+# symlink into a moved or deleted checkout, say), not that the policy is
+# empty: an empty blocklist would let every assignment and command through.
+# Only the file's name is reported, never the host path it was looked up at.
+data_file_broken() {
+  block "hook data file ${1##*/} is missing or unreadable - the hook set-up is broken, failing closed"
+}
+
+for data_file in "$ENV_VAR_BLOCKLIST" "$COMMAND_BLOCKLIST" "$COMMAND_ALLOWLIST"; do
+  if [ ! -f "$data_file" ] || [ ! -r "$data_file" ]; then
+    data_file_broken "$data_file"
+  fi
+done
+
+# Sets the global DATA_LINES to the entries of data file $1, skipping blank
+# and comment lines; a file with no entries gives an empty array. Called as a
+# plain statement, never in $(...) or a pipeline, so that block's exit ends
+# the hook rather than a subshell. grep exits 1 when it selects no line, which
+# is fine; anything above that is a read error.
+load_data_lines() {
+  local lines status
+  lines=$(grep -vE '^[[:space:]]*(#|$)' "$1" 2> /dev/null)
+  status=$?
+  [ "$status" -le 1 ] || data_file_broken "$1"
+  DATA_LINES=()
+  [ -n "$lines" ] && mapfile -t DATA_LINES <<< "$lines"
+  return 0
+}
+
 input=$(cat)
 raw_cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // .command // ""') || block 'tool payload could not be parsed by jq - failing closed'
 
@@ -267,7 +301,8 @@ JQ_RESOLVE_PARTS='
 # given op_src, a copy of the parsed command with every byte outside
 # printable ASCII replaced by `?`, keeping each byte offset a valid index. An
 # operator that cannot be read is treated as an assignment to an unknown name.
-mapfile -t env_var_patterns < <(grep -vE '^[[:space:]]*(#|$)' "$ENV_VAR_BLOCKLIST" 2> /dev/null)
+load_data_lines "$ENV_VAR_BLOCKLIST"
+env_var_patterns=("${DATA_LINES[@]}")
 op_src=$(printf '%s' "$cmd" | tr -c ' -~\t\n\r' '?')
 
 assign_targets=$(printf '%s' "$ast" | jq -r --arg op_src "$op_src" "${JQ_RESOLVE_PARTS}"'
@@ -436,9 +471,15 @@ calls=$(printf '%s' "$ast" | jq -c "${JQ_RESOLVE_PARTS}"'
 NAME_RE='^(\[|[A-Za-z0-9_./][A-Za-z0-9_./-]*)$'
 
 # Loaded once, not re-read from disk per CallExpr.
-mapfile -t command_blocklist_lines < <(grep -vE '^[[:space:]]*(#|$)' "$COMMAND_BLOCKLIST" 2> /dev/null)
+load_data_lines "$COMMAND_BLOCKLIST"
+command_blocklist_lines=("${DATA_LINES[@]}")
 # Each line is "<name> <classification>"; keep only the name.
-mapfile -t command_allowlist < <(sed -nE '/^[[:space:]]*(#|$)/d; s/^[[:space:]]*([^[:space:]]+).*/\1/p' "$COMMAND_ALLOWLIST" 2> /dev/null)
+load_data_lines "$COMMAND_ALLOWLIST"
+command_allowlist=()
+for allowlist_line in "${DATA_LINES[@]}"; do
+  allowlist_line="${allowlist_line#"${allowlist_line%%[![:space:]]*}"}"
+  command_allowlist+=("${allowlist_line%%[[:space:]]*}")
+done
 
 is_allowlisted() {
   local w
