@@ -28,6 +28,23 @@ GITHUB_HEALTH_SERIOUS_IMPACTS=("major" "critical")
 # incident's impact. degraded_performance (a slowdown) does not.
 # shellcheck disable=SC2034  # read by lib/github-health after sourcing
 GITHUB_HEALTH_OUTAGE_STATUSES=("partial_outage" "major_outage")
+# The registry gate (#1965): while a GITHUB_REGISTRY_COMPONENTS component (Packages, GitHub's
+# container registry) meets the pause rule above, oneshot skips pull requests in the container
+# repositories of these owners, whose images are published there. Issues, other repositories and
+# the repositories of owners not listed here carry on as usual.
+# shellcheck disable=SC2034  # read by lib/github-health after sourcing
+GITHUB_REGISTRY_OWNERS=("credfeto")
+# shellcheck disable=SC2034  # read by lib/github-health after sourcing
+GITHUB_REGISTRY_COMPONENTS=("Packages")
+# The registry gate's per-tick caches (lib/github-health): whether each repository (owner/name) is a
+# container repository (1 or 0), and the Packages incident ("" until read, then "open" or "clear")
+# with the open incident's name.
+# shellcheck disable=SC2034  # read by lib/github-health after sourcing
+declare -gA CONTAINER_REPOSITORY_CACHE=()
+# shellcheck disable=SC2034  # read by lib/github-health after sourcing
+GITHUB_PACKAGES_INCIDENT_STATE=""
+# shellcheck disable=SC2034  # read by lib/github-health and oneshot after sourcing
+GITHUB_PACKAGES_INCIDENT_NAME=""
 # The start of the agent entrypoint's pre-flight message when GitHub refuses the SSH key
 # (containers/agent/entrypoint.sh, verify_ssh_signing). run_claude_fresh (lib/podman) looks for it
 # in a failed container's stderr; during an outage GitHub refuses keys that are fine, so oneshot

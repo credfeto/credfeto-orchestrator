@@ -181,6 +181,21 @@ in a tick the gate stops, so no idle budget is charged and no PR is parked.
   the status page never stops the fleet on its own.
 - `GITHUB_STATUS_URL` overrides the status URL (the tests point it at a local `file://` fixture).
 
+An incident on GitHub's **Packages** component (the container registry) only breaks the
+repositories that build containers, so it does not stop the tick. Instead, while Packages meets the
+same rule (major or critical impact, or the component in partial or major outage), `oneshot` skips
+**pull requests** in container repositories of the owners listed in `GITHUB_REGISTRY_OWNERS`
+(`lib/globals`; `credfeto` by default), logging one line for each:
+
+```text
+GitHub Packages incident open (<incident name>) - skipping PR #<number> in <owner>/<repo> (container repository)
+```
+
+A repository is a container repository when its local work clone tracks a `Dockerfile*` or
+`Containerfile*` at any depth (`git ls-files`, no API call; a repository with no clone yet is not
+one). Issues keep running, other repositories carry on, and a minor Packages incident (the
+component only degraded) skips nothing. The skipped PR is looked at again on the next tick.
+
 The agent container's pre-flight SSH check can still fail during an outage that githubstatus.com
 has not reported yet. Its "SSH key is not authorized to access GitHub" message therefore says
 that this can also be a GitHub Git Operations outage, and to check githubstatus.com before

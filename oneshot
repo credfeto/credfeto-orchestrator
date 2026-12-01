@@ -117,7 +117,8 @@ source "${ONESHOT_DIR}/lib/self-install" \
 # issue_blocked_without_plan_needs_replan,
 # block_issue_for_idle_exhausted_no_progress, and block_issue_for_idle_exhausted_no_plan are
 # declared in lib/github-status.
-# github_incident_open is declared in lib/github-health.
+# github_incident_open, repo_is_container_repository, github_packages_incident_open and
+# pr_waits_for_github_registry are declared in lib/github-health.
 # find_ai_instructions is declared in lib/git.
 
 # Workflow project cache globals (_WF_PROJECT_ID, _WF_STATUS_FIELD_ID, _WF_OPTION_IDS,
@@ -1344,6 +1345,19 @@ main() {
         fi
 
         # ---- Work block: item_type and item_id are resolved ----
+
+        # The registry gate (#1965): while GitHub Packages (the container registry) has a serious
+        # incident, a pull request in a container repository of a GITHUB_REGISTRY_OWNERS owner can
+        # neither build, push nor pull its images, so its session would only burn idle budget. It is
+        # skipped here, before anything for the session is written, and evaluated again next tick.
+        # The repository stays marked active, as an open PR keeps it, so its issues run exactly as
+        # they would without the incident; issues themselves are never checked.
+        if [ "${item_type}" = "PullRequest" ] && pr_waits_for_github_registry "${item_repo}" "${REPO_WORK_DIR}"; then
+            warn "GitHub Packages incident open (${GITHUB_PACKAGES_INCIDENT_NAME}) - skipping PR #${item_id} in ${item_repo} (container repository)"
+            item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "GitHub Packages incident - container repository PR skipped")")
+            continue
+        fi
+
         info "Found actionable ${item_type} #${item_id} in ${item_repo} — preparing..."
 
         merge_state=""

@@ -88,3 +88,65 @@ github_incident_open() {
     [ "${result%%$'\t'*}" = "serious" ] && return 0
     return 3
 }
+
+# The registry gate (#1965). Returns 0 when the repository $1 (owner/name), whose work clone is $2,
+# is a container repository: the clone tracks a file named Dockerfile* or Containerfile* at any
+# depth. git ls-files decides it, so untracked files do not count and no API call is made. Returns 1
+# when the clone tracks none, when there is no clone yet, or when git cannot list it, so the
+# repository is then worked as usual. The answer is kept in CONTAINER_REPOSITORY_CACHE (lib/globals)
+# for the rest of the tick.
+repo_is_container_repository() {
+    local repo="$1" clone="$2" tracked
+    if [ -z "${CONTAINER_REPOSITORY_CACHE["${repo}"]+set}" ]; then
+        CONTAINER_REPOSITORY_CACHE["${repo}"]=0
+        if [ -e "${clone}/.git" ] \
+            && tracked=$(git -C "${clone}" ls-files -- ':(glob)**/Dockerfile*' ':(glob)**/Containerfile*' 2> /dev/null) \
+            && [ -n "${tracked}" ]; then
+            CONTAINER_REPOSITORY_CACHE["${repo}"]=1
+        fi
+    fi
+    [ "${CONTAINER_REPOSITORY_CACHE["${repo}"]}" = 1 ]
+}
+
+# Returns 0, and sets GITHUB_PACKAGES_INCIDENT_NAME to its name, while githubstatus.com has a serious
+# unresolved incident on a GITHUB_REGISTRY_COMPONENTS component (Packages). It is judged by
+# github_incident_open itself, with the used components narrowed to those, so the pause rule is the
+# health gate's: major or critical impact, or the component in partial or major outage. A minor
+# incident, none at all and a status that cannot be read (fail open) return 1. The status is read at
+# most once a tick (GITHUB_PACKAGES_INCIDENT_STATE), so call this directly: in a command substitution
+# the cached answer would be lost with the subshell.
+github_packages_incident_open() {
+    if [ -z "${GITHUB_PACKAGES_INCIDENT_STATE}" ]; then
+        local incident incident_rc=0
+        # shellcheck disable=SC2034  # read by github_incident_open, which sees this local copy
+        local -a GITHUB_HEALTH_COMPONENTS=("${GITHUB_REGISTRY_COMPONENTS[@]}")
+        incident=$(github_incident_open) || incident_rc=$?
+        GITHUB_PACKAGES_INCIDENT_STATE=clear
+        # shellcheck disable=SC2034  # read by oneshot after sourcing
+        GITHUB_PACKAGES_INCIDENT_NAME=""
+        if [ "${incident_rc}" -eq 0 ]; then
+            GITHUB_PACKAGES_INCIDENT_STATE=open
+            # shellcheck disable=SC2034  # read by oneshot after sourcing
+            GITHUB_PACKAGES_INCIDENT_NAME="${incident%%$'\t'*}"
+        fi
+    fi
+    [ "${GITHUB_PACKAGES_INCIDENT_STATE}" = open ]
+}
+
+# Returns 0 when a pull request in the repository $1 (owner/name), whose work clone is $2, must wait
+# for the registry: the owner is one of GITHUB_REGISTRY_OWNERS (compared case-insensitively, as GitHub
+# does), the repository is a container repository, and Packages has a serious incident open. The
+# checks run in that order, so the status is read only for a container repository of a listed owner.
+pr_waits_for_github_registry() {
+    local repo="$1" clone="$2" owner listed_owner listed=false
+    owner="${1%%/*}"
+    for listed_owner in "${GITHUB_REGISTRY_OWNERS[@]}"; do
+        if [ "${listed_owner,,}" = "${owner,,}" ]; then
+            listed=true
+            break
+        fi
+    done
+    [ "${listed}" = true ] || return 1
+    repo_is_container_repository "${repo}" "${clone}" || return 1
+    github_packages_incident_open
+}
