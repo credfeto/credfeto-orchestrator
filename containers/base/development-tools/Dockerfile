@@ -74,9 +74,9 @@ ARG TRIVY_SHA256_AMD64=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54
 ARG TRIVY_SHA256_ARM64=ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3
 # codegraph: pinned to a specific release for reproducible, verifiable builds.
 # Update CODEGRAPH_VERSION and both SHA256 ARGs together when bumping.
-ARG CODEGRAPH_VERSION=1.6.5
-ARG CODEGRAPH_SHA256_AMD64=fc217463ca176eb87247a8506736b9593049513a9bd4e29feffda11d726b3e50
-ARG CODEGRAPH_SHA256_ARM64=e8835b97ef8b1b95c06ef15682d6a7c3465350fefc9d3a447c2a52da1f05247f
+ARG CODEGRAPH_VERSION=1.6.7
+ARG CODEGRAPH_SHA256_AMD64=55910bef8053997c5ffd0224e87d6543a498f0ad7ac320458fb33df662217a16
+ARG CODEGRAPH_SHA256_ARM64=bc1628a1c1aed58db08976fcbf7f297c9a166b6a112c09ca08c588549c4e4dec
 # bats: bats-core publishes no release assets or checksums, so it is pinned to a
 # release tag plus the commit that tag resolves to (the peeled commit, not the
 # annotated tag object). Update BATS_REF and BATS_COMMIT together when bumping.
