@@ -205,19 +205,26 @@ while IFS= read -r call_line; do
 
     if [ "$tok" = "git" ] || [[ "$tok" == */git ]]; then
       j=$((i + 1))
-      # skip "-c <key>=<value>" / "-C <dir>" / "--config-env <key>=<env>" global
-      # option pairs and the one-word "--config-env=<key>=<env>" form before the
-      # subcommand, in any order - e.g. `git -c core.pager=cat -C . commit ...`.
-      # This hook must find commit on its own, whichever other hooks are installed.
+      # Skip git's global options before the subcommand, in any order - e.g.
+      # `git -c core.pager=cat -C . --no-pager commit ...`: the pairs that take the
+      # next word as their value, the single-word options git accepts with no value,
+      # and the one-word --key=value forms. This hook must find commit on its own,
+      # whichever other hooks are installed, so an unskipped option here would hide
+      # the commit behind it.
       while :; do
         case "${words[$j]:-}" in
           -c | -C | --config-env) j=$((j + 2)) ;;
-          --config-env=*) j=$((j + 1)) ;;
+          -p | -P | --paginate | --no-pager | --bare | --no-optional-locks | \
+            --literal-pathspecs | --no-literal-pathspecs | --glob-pathspecs | --noglob-pathspecs | \
+            --icase-pathspecs | --no-advice | --no-lazy-fetch | --no-replace-objects | \
+            --config-env=* | --git-dir=* | --work-tree=* | --namespace=* | --attr-source=* | --exec-path=*)
+            j=$((j + 1))
+            ;;
           *) break ;;
         esac
       done
       { [ "${words[$j]:-}" = "commit" ] || [ "${words[$j]:-}" = "$OPAQUE_MARKER" ]; } \
-        && block_retry 'git commit must run with run_in_background: true (its pre-commit hook run has no bounded duration; this also fires on an unresolved subcommand right after -c/-C options, which could resolve to commit at runtime, so this fails closed)'
+        && block_retry 'git commit must run with run_in_background: true (its pre-commit hook run has no bounded duration; this also fires on an unresolved subcommand right after the global options, which could resolve to commit at runtime, so this fails closed)'
     fi
 
     # Unlike git/npm/bun above and below, this loop deliberately does NOT also match
