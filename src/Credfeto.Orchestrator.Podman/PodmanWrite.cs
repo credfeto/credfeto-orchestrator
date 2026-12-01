@@ -6,4 +6,6 @@ public enum PodmanWrite
     REMOVE_CONTAINER,
     PULL_IMAGE,
     PRUNE_IMAGES,
+    REMOVE_SECRETS,
+    CREATE_SECRET,
 }

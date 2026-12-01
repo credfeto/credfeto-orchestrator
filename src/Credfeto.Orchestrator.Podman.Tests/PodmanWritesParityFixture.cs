@@ -36,11 +36,13 @@ internal static class PodmanWritesParityFixture
         return new(
             Function: Text(item: item, name: "function"),
             Argument: Text(item: item, name: "arg"),
+            Names: item.TryGetProperty(propertyName: "args", value: out JsonElement names)
+                ? [.. names.EnumerateArray().Select(Text)]
+                : [],
+            Input: Optional(item: item, name: "input"),
             Mode: Text(item: item, name: "mode"),
             Tool: Text(item: item, name: "tool"),
-            DryRun: item.TryGetProperty(propertyName: "dry_run", value: out JsonElement dryRun)
-                ? Text(dryRun)
-                : string.Empty,
+            DryRun: Optional(item: item, name: "dry_run"),
             Responses:
             [
                 .. item.GetProperty("podman")
@@ -62,8 +64,14 @@ internal static class PodmanWritesParityFixture
                     .Select(call =>
                         string.Concat(call.EnumerateArray().Select(argument => Text(argument) + CALL_SEPARATOR))
                     ),
-            ]
+            ],
+            StdinRead: Optional(item: item, name: "stdin")
         );
+    }
+
+    private static string Optional(JsonElement item, string name)
+    {
+        return item.TryGetProperty(propertyName: name, value: out JsonElement value) ? Text(value) : string.Empty;
     }
 
     private static string Text(JsonElement item, string name)

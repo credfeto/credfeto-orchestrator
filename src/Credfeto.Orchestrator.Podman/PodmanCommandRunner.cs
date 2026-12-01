@@ -26,7 +26,7 @@ public sealed class PodmanCommandRunner
 
     private const string USAGE = """
         Usage: credfeto-orchestrator podman image-sha|image-exists --image <image>
-               credfeto-orchestrator podman container-exists|container-running --name <name>
+               credfeto-orchestrator podman container-exists|container-running|has-container --name <name>
                credfeto-orchestrator podman denials-summary|denied-command-names --result <file>
                credfeto-orchestrator podman background-stall|diagnostic-refusal --ctype <locale> --collate <locale>
                    --pattern <ere>
@@ -39,8 +39,9 @@ public sealed class PodmanCommandRunner
 
         Each query runs the podman command its lib/podman function runs, prints what the function prints and exits
         with the status it returns: image-sha current_agent_image_sha (the image's IMAGE_SHA_DEVELOPMENT_AGENT),
-        container-exists agent_container_exists, container-running agent_container_running and image-exists
-        agent_image_cached. podman's stderr is passed through. denials-summary
+        container-exists agent_container_exists, container-running agent_container_running, has-container
+        container_exists (podman container exists, its output thrown away) and image-exists agent_image_cached.
+        podman's stderr is passed through. denials-summary
         (claude_result_permission_denials_summary) and denied-command-names (claude_result_denied_command_names)
         run no podman: they print what the function's jq program prints for the Claude JSON result in <file>.
         The text queries read a session's final message on stdin, sent as a here-string, and answer as their
@@ -208,6 +209,10 @@ public sealed class PodmanCommandRunner
                 cancellationToken: cancellationToken
             ),
             PodmanQuery.CONTAINER_RUNNING => this._queries.ContainerRunningAsync(
+                name: command.Argument,
+                cancellationToken: cancellationToken
+            ),
+            PodmanQuery.HAS_CONTAINER => this._queries.HasContainerAsync(
                 name: command.Argument,
                 cancellationToken: cancellationToken
             ),

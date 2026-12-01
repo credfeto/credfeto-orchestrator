@@ -10,7 +10,8 @@ namespace Credfeto.Orchestrator.Podman;
 
 // Runs the podman command line, as lib/podman does: podman finds the same configuration, storage and socket, and its
 // stderr goes straight to this process's stderr, so a caller sees exactly what bash's podman would have written there.
-// A write's stdout goes straight to this process's stdout too.
+// A write's stdout goes straight to this process's stdout too, and a write's podman reads this process's stdin (the
+// secret create-secret's podman reads), which this process never reads itself.
 public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
 {
     private const string PODMAN = "podman";
@@ -19,6 +20,7 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
     private readonly IReadOnlyDictionary<string, string?> _environment;
     private readonly Stream? _errors;
     private readonly string _executable;
+    private readonly Stream? _input;
     private readonly Stream? _output;
     private readonly string? _workingDirectory;
 
@@ -45,6 +47,7 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
         this._environment = environment;
         this._output = null;
         this._errors = null;
+        this._input = null;
     }
 
     // The write tests' constructor: what a write's podman prints on stdout and stderr is copied to output and errors
@@ -65,6 +68,27 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
     {
         this._output = output;
         this._errors = errors;
+    }
+
+    // The secret tests' constructor: as the write tests' one, with a write's podman reading input as its stdin instead
+    // of this process's (closed once input is copied, or once podman stops reading)
+    public PodmanProcessRunner(
+        string executable,
+        string? workingDirectory,
+        IReadOnlyDictionary<string, string?> environment,
+        Stream output,
+        Stream errors,
+        Stream input
+    )
+        : this(
+            executable: executable,
+            workingDirectory: workingDirectory,
+            environment: environment,
+            output: output,
+            errors: errors
+        )
+    {
+        this._input = input;
     }
 
     public async ValueTask<PodmanResult> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -118,11 +142,13 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
             redirectOutput: outputSink is not null,
             redirectErrors: errorSink is not null
         );
+        process.StartInfo.RedirectStandardInput = this._input is not null;
         Start(process);
 
         try
         {
             await Task.WhenAll(
+                this.FeedInputAsync(process: process, cancellationToken: cancellationToken),
                 CopyAsync(
                     source: process,
                     errors: false,
@@ -140,6 +166,25 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
             Kill(process);
 
             throw;
+        }
+    }
+
+    // Copies the test input to podman's stdin and closes it; podman exiting before it has read everything ends the copy
+    private async Task FeedInputAsync(Process process, CancellationToken cancellationToken)
+    {
+        if (this._input is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await using Stream stdin = process.StandardInput.BaseStream;
+            await this._input.CopyToAsync(destination: stdin, cancellationToken: cancellationToken);
+        }
+        catch (IOException)
+        {
+            // podman closed its stdin without reading all of it
         }
     }
 

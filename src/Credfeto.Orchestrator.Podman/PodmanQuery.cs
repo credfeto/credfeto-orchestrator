@@ -8,4 +8,5 @@ public enum PodmanQuery
     IMAGE_EXISTS,
     DENIALS_SUMMARY,
     DENIED_COMMAND_NAMES,
+    HAS_CONTAINER,
 }

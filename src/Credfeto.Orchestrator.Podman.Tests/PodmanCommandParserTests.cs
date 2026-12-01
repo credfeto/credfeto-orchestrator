@@ -9,6 +9,8 @@ public sealed class PodmanCommandParserTests : TestBase
     [InlineData("podman|image-sha|--image|img:latest", PodmanQuery.IMAGE_SHA, "img:latest")]
     [InlineData("podman|container-exists|--name|orchestrator-org", PodmanQuery.CONTAINER_EXISTS, "orchestrator-org")]
     [InlineData("podman|container-running|--name|a name", PodmanQuery.CONTAINER_RUNNING, "a name")]
+    [InlineData("podman|has-container|--name|orchestrator-org", PodmanQuery.HAS_CONTAINER, "orchestrator-org")]
+    [InlineData("podman|has-container|--name|", PodmanQuery.HAS_CONTAINER, "")]
     [InlineData("podman|image-exists|--image|--image", PodmanQuery.IMAGE_EXISTS, "--image")]
     [InlineData("podman|image-exists|--image|", PodmanQuery.IMAGE_EXISTS, "")]
     [InlineData("podman|denials-summary|--result|/tmp/r.json", PodmanQuery.DENIALS_SUMMARY, "/tmp/r.json")]
@@ -30,6 +32,8 @@ public sealed class PodmanCommandParserTests : TestBase
     [InlineData("podman|image-sha|--name|img", "podman image-sha needs --image <value>, and nothing else")]
     [InlineData("podman|container-exists|--image|c", "podman container-exists needs --name <value>, and nothing else")]
     [InlineData("podman|container-running|--name|c|--name|d", "podman container-running needs --name <value>")]
+    [InlineData("podman|has-container|--image|c", "podman has-container needs --name <value>, and nothing else")]
+    [InlineData("podman|has-container", "podman has-container needs --name <value>, and nothing else")]
     [InlineData("podman|denials-summary|--name|r", "podman denials-summary needs --result <value>, and nothing else")]
     [InlineData("podman|denied-command-names", "podman denied-command-names needs --result <value>")]
     public static void AnythingElseIsAUsageError(string args, string expected)

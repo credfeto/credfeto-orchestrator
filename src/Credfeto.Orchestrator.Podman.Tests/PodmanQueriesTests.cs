@@ -95,6 +95,9 @@ public sealed class PodmanQueriesTests : TestBase
         await Assert.ThrowsAsync<PodmanRefusedException>(async () =>
             await queries.ImageExistsAsync(image: argument, cancellationToken: this.CancellationToken())
         );
+        await Assert.ThrowsAsync<PodmanRefusedException>(async () =>
+            await queries.HasContainerAsync(name: argument, cancellationToken: this.CancellationToken())
+        );
         Assert.Empty(podman.Ran);
     }
 
@@ -118,6 +121,35 @@ public sealed class PodmanQueriesTests : TestBase
 
         Assert.Equal(expected: status, actual: result.ExitCode);
         Assert.Equal(expected: 0, actual: result.Output.Length);
+    }
+
+    [Theory]
+    [InlineData(0, "", 0)]
+    [InlineData(0, "orchestrator-org\n", 0)]
+    [InlineData(1, "", 1)]
+    [InlineData(2, "", 1)]
+    [InlineData(125, "Error\n", 1)]
+    [InlineData(137, "", 1)]
+    public async Task HasContainerIsPodmanContainerExistsSuccessPrintingNothingAsync(
+        int podmanStatus,
+        string podmanOutput,
+        int status
+    )
+    {
+        FakePodmanRunner podman = new FakePodmanRunner().Returns(
+            command: "container exists orchestrator-org",
+            exitCode: podmanStatus,
+            output: podmanOutput
+        );
+
+        PodmanResult result = await new PodmanQueries(podman).HasContainerAsync(
+            name: "orchestrator-org",
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: status, actual: result.ExitCode);
+        Assert.Equal(expected: 0, actual: result.Output.Length);
+        Assert.Equal(expected: ["container exists orchestrator-org"], actual: podman.Ran);
     }
 
     [Theory]

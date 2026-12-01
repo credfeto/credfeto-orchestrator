@@ -115,6 +115,7 @@ public sealed class PodmanParityTests : TestBase, IClassFixture<PodmanParityStub
                 image: argument,
                 cancellationToken: cancellationToken
             ),
+            "container_exists" => await queries.HasContainerAsync(name: argument, cancellationToken: cancellationToken),
             _ => throw new InvalidOperationException("No query for " + function),
         };
     }
