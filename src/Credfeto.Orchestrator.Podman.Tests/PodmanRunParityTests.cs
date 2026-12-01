@@ -44,11 +44,6 @@ public sealed class PodmanRunParityTests : TestBase, IClassFixture<PodmanRunPari
             cancellationToken: cancellationToken
         );
 
-        if (parity.TimeoutDependent && !await SameTimeoutAsync(cancellationToken))
-        {
-            return;
-        }
-
         RunResult run = await this.RunAsync(parity: parity, dryRun: false, cancellationToken: cancellationToken);
 
         if (StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses"))
@@ -57,6 +52,11 @@ public sealed class PodmanRunParityTests : TestBase, IClassFixture<PodmanRunPari
             Assert.Equal(expected: string.Empty, actual: run.ArgvSha256);
             Assert.Equal(expected: string.Empty, actual: run.StatusFile);
 
+            return;
+        }
+
+        if (parity.TimeoutDependent && !await SameTimeoutAsync(cancellationToken))
+        {
             return;
         }
 

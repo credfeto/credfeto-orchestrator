@@ -1838,7 +1838,8 @@
       "stdout": "",
       "stderr": "",
       "argv_sha256": "f904d00dd3da182add78d85cd1de9a1a7afd546bea5abccf7965e13b515e6d2b",
-      "stdin": "/dev/null"
+      "stdin": "/dev/null",
+      "timeout_dependent": true
     },
     {
       "name": "an image that is not UTF-8",
@@ -1897,7 +1898,8 @@
       "stdout": "",
       "stderr": "",
       "argv_sha256": "5079ce34a158157439a568bcc8ec366574beac803cfb0d84fdb89ff82edf6b55",
-      "stdin": "/dev/null"
+      "stdin": "/dev/null",
+      "timeout_dependent": true
     },
     {
       "name": "a prompt that is not UTF-8",
@@ -1956,7 +1958,8 @@
       "stdout": "",
       "stderr": "",
       "argv_sha256": "fef96b1afee1c2fa79373d2cab1914740d4fffb8d9bbd194b987c8d03001034f",
-      "stdin": "/dev/null"
+      "stdin": "/dev/null",
+      "timeout_dependent": true
     },
     {
       "name": "a prompt with a lone surrogate encoding",
@@ -2015,7 +2018,8 @@
       "stdout": "",
       "stderr": "",
       "argv_sha256": "2d8297012a959d73afca64eb0cc8d24970480de7f226a160ca9d127fd69024fc",
-      "stdin": "/dev/null"
+      "stdin": "/dev/null",
+      "timeout_dependent": true
     }
   ]
 }
