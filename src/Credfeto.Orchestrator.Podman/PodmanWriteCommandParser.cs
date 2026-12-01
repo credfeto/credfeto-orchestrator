@@ -7,8 +7,11 @@ namespace Credfeto.Orchestrator.Podman;
 // podman remove-container --name <name> [--hide-output] [--dry-run]
 // podman pull-image --image <image> [--dry-run]
 // podman prune-images [--dry-run]
-// Options come in any order, each at most once; a write's one value option (--name, --image) is required and may be
-// empty, as the lib/podman function's argument may be; an option the write does not take is unknown
+// podman remove-secrets --name <name> [--name <name>...] [--dry-run]
+// podman create-secret --name <name> [--dry-run]
+// Options come in any order, each at most once but for remove-secrets' --name, which it takes one or more times; a
+// write's value option (--name, --image) is required and may be empty, as the lib/podman function's argument may be;
+// an option the write does not take is unknown
 public static class PodmanWriteCommandParser
 {
     public const string Verb = "podman";
@@ -18,7 +21,7 @@ public static class PodmanWriteCommandParser
     private const string HIDE_OUTPUT = "--hide-output";
     private const string DRY_RUN = "--dry-run";
 
-    private const string WRITES = "prune-images, pull-image or remove-container";
+    private const string WRITES = "create-secret, prune-images, pull-image, remove-container or remove-secrets";
 
     // Every write name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, PodmanWrite> ByName = new Dictionary<string, PodmanWrite>(
@@ -28,6 +31,8 @@ public static class PodmanWriteCommandParser
         ["remove-container"] = PodmanWrite.REMOVE_CONTAINER,
         ["pull-image"] = PodmanWrite.PULL_IMAGE,
         ["prune-images"] = PodmanWrite.PRUNE_IMAGES,
+        ["remove-secrets"] = PodmanWrite.REMOVE_SECRETS,
+        ["create-secret"] = PodmanWrite.CREATE_SECRET,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -49,38 +54,37 @@ public static class PodmanWriteCommandParser
 
         PodmanWrite write = ByName[args[1]];
         string? valueOption = ValueOption(write);
-        Dictionary<string, string>? options = ParseOptions(
+        List<string> values = [];
+        HashSet<string>? flags = ParseOptions(
             args: args,
             valueOption: valueOption,
-            takesHideOutput: write == PodmanWrite.REMOVE_CONTAINER,
+            write: write,
+            values: values,
             error: out error
         );
 
-        if (options is null)
+        if (flags is null)
         {
             return null;
         }
 
-        string target = string.Empty;
-
-        if (valueOption is not null)
+        if (valueOption is not null && values.Count == 0)
         {
-            if (!options.TryGetValue(key: valueOption, value: out string? value))
-            {
-                error = $"podman {args[1]} needs {valueOption}";
+            error = $"podman {args[1]} needs {valueOption}";
 
-                return null;
-            }
-
-            target = value;
+            return null;
         }
 
-        return new(
+        bool many = write == PodmanWrite.REMOVE_SECRETS;
+
+        PodmanWriteCommand command = new(
             Write: write,
-            Target: target,
-            HideOutput: options.ContainsKey(HIDE_OUTPUT),
-            DryRun: options.ContainsKey(DRY_RUN)
+            Target: many || values.Count == 0 ? string.Empty : values[0],
+            HideOutput: flags.Contains(HIDE_OUTPUT),
+            DryRun: flags.Contains(DRY_RUN)
         );
+
+        return many ? command with { Names = values } : command;
     }
 
     // The option naming what the write acts on, or null when it takes none
@@ -88,21 +92,25 @@ public static class PodmanWriteCommandParser
     {
         return write switch
         {
-            PodmanWrite.REMOVE_CONTAINER => NAME,
+            PodmanWrite.REMOVE_CONTAINER or PodmanWrite.REMOVE_SECRETS or PodmanWrite.CREATE_SECRET => NAME,
             PodmanWrite.PULL_IMAGE => IMAGE,
             PodmanWrite.PRUNE_IMAGES => null,
             _ => throw new ArgumentOutOfRangeException(paramName: nameof(write), actualValue: write, message: null),
         };
     }
 
-    private static Dictionary<string, string>? ParseOptions(
+    // The flags given; each value of the value option is added to values in order
+    private static HashSet<string>? ParseOptions(
         IReadOnlyList<string> args,
         string? valueOption,
-        bool takesHideOutput,
+        PodmanWrite write,
+        List<string> values,
         out string error
     )
     {
-        Dictionary<string, string> options = [with(StringComparer.Ordinal)];
+        HashSet<string> flags = [with(StringComparer.Ordinal)];
+        bool takesHideOutput = write == PodmanWrite.REMOVE_CONTAINER;
+        bool repeatsValue = write == PodmanWrite.REMOVE_SECRETS;
         int index = 2;
 
         while (index < args.Count)
@@ -112,26 +120,32 @@ public static class PodmanWriteCommandParser
                 takesHideOutput && StringComparer.Ordinal.Equals(x: option, y: HIDE_OUTPUT)
                 || StringComparer.Ordinal.Equals(x: option, y: DRY_RUN);
 
-            if (!isFlag && !StringComparer.Ordinal.Equals(x: option, y: valueOption))
+            if (isFlag)
+            {
+                if (!flags.Add(option))
+                {
+                    error = $"{option} given twice";
+
+                    return null;
+                }
+
+                index++;
+
+                continue;
+            }
+
+            if (!StringComparer.Ordinal.Equals(x: option, y: valueOption))
             {
                 error = $"unknown option '{option}'";
 
                 return null;
             }
 
-            if (options.ContainsKey(option))
+            if (values.Count != 0 && !repeatsValue)
             {
                 error = $"{option} given twice";
 
                 return null;
-            }
-
-            if (isFlag)
-            {
-                options[option] = string.Empty;
-                index++;
-
-                continue;
             }
 
             if (index + 1 >= args.Count)
@@ -141,12 +155,12 @@ public static class PodmanWriteCommandParser
                 return null;
             }
 
-            options[option] = args[index + 1];
+            values.Add(args[index + 1]);
             index += 2;
         }
 
         error = string.Empty;
 
-        return options;
+        return flags;
     }
 }

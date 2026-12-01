@@ -17,4 +17,7 @@ public interface IPodmanQueries
 
     // agent_image_cached
     ValueTask<PodmanResult> ImageExistsAsync(string image, CancellationToken cancellationToken);
+
+    // container_exists
+    ValueTask<PodmanResult> HasContainerAsync(string name, CancellationToken cancellationToken);
 }

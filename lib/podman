@@ -1136,7 +1136,37 @@ cleanup_claude_invocation_tmpfiles() {
 remove_podman_secret() {
     local secret_name="$1"
     [ -n "${secret_name}" ] || return 0
-    podman secret rm "${secret_name}" >/dev/null 2>&1 || true
+    remove_podman_secrets "${secret_name}"
+}
+
+# Removes the podman secrets named in the arguments with one podman secret rm, its output hidden, and returns 0
+# whatever podman does (a secret already gone is not a failure). With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool
+# removes them (_podman_tool_wrote); while ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is on (its default) it only
+# logs the removal, and bash removes them.
+remove_podman_secrets() {
+    local name podman_tool_status
+    local -a tool_args=()
+    for name in "$@"; do
+        tool_args+=(--name "${name}")
+    done
+    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] && _podman_tool_wrote remove-secrets "${tool_args[@]}"; then
+        return 0
+    fi
+    podman secret rm "$@" > /dev/null 2>&1 || true
+}
+
+# Creates the podman secret named in $1 from what stdin holds (podman secret create <name> -), podman's output passed
+# through, and returns 0 when podman did and 1 when it failed. With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool
+# creates it (_podman_tool_wrote): podman inherits the tool's stdin, so the secret goes from the caller's pipe straight
+# to podman and the tool never reads it; a tool that refuses or cannot start podman leaves stdin unread, so bash then
+# reads the whole secret. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 it only logs the command, and bash creates
+# the secret.
+create_secret() {
+    local name="$1" podman_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] && _podman_tool_wrote create-secret --name "${name}"; then
+        return "${podman_tool_status}"
+    fi
+    podman secret create "${name}" - || return 1
 }
 
 # Recreates the podman secret <secret_name> from <token> and appends its --secret argument
@@ -1147,7 +1177,7 @@ remove_podman_secret() {
 create_podman_secret() {
     local item_type="$1" item_id="$2" secret_name="$3" token="$4" options="$5" label="$6"
     remove_podman_secret "${secret_name}"
-    printf '%s' "${token}" | podman secret create "${secret_name}" - \
+    printf '%s' "${token}" | create_secret "${secret_name}" \
         || { notify_discord_claude_error "${item_type}" "${item_id}" "Failed to create Podman secret for ${label}"; die "Failed to create Podman secret for ${label}"; }
     PODMAN_RUN_ARGS+=( --secret "${secret_name},${options}" )
 }
@@ -1416,7 +1446,7 @@ run_precommit_precheck() {
         exit "${run_exit}"
     ) || podman_exit=$?
 
-    if [ "${podman_exit}" -ne 0 ] && podman container exists "${container_name}" > /dev/null 2>&1; then
+    if [ "${podman_exit}" -ne 0 ] && container_exists "${container_name}"; then
         remove_container "${container_name}" quiet \
             || warn "Failed to remove the pre-check container ${container_name} (pre-check exit ${podman_exit}); the agent launch may find it still there"
     fi
@@ -1795,7 +1825,7 @@ prepare_claude_container_args() {
     # Secrets created under the pre-rename names (claude-oauth-<owner>, gh-enterprise-token)
     # by a run that crashed between create and its EXIT trap would otherwise never be swept
     # again after the self-update, leaving a live token in the store. Best-effort, every launch.
-    podman secret rm "claude-oauth-${OWNER}" "gh-enterprise-token" >/dev/null 2>&1 || true
+    remove_podman_secrets "claude-oauth-${OWNER}" "gh-enterprise-token"
     # Removed on every launch, token or not: a run killed before its EXIT trap leaves the secret
     # behind, and once the owner's token file is gone nothing else would ever sweep it.
     remove_podman_secret "claude-oauth-${container_name}"
@@ -1881,14 +1911,21 @@ _podman_tool_answers() {
 # stdout is sent to stderr here, as every lib/podman write sends podman's), and exits with the function's own status,
 # 0 or 1. Any other status (2 a usage error, 3 a write it cannot do exactly as bash would, 125 podman could not be
 # run, 126 or 127 the tool is missing, 130 and above a signal) warns and returns 1, and the caller runs its bash
-# version: a podman rm -f of a container already removed, a pull of an image already pulled and a prune with nothing
-# left to prune change nothing, so that ends where bash alone would.
+# version: a podman rm -f of a container already removed, a pull of an image already pulled, a prune with nothing
+# left to prune and a podman secret rm of secrets already gone change nothing, so that ends where bash alone would. A
+# create-secret the tool refused, or whose podman it could not start, has not read stdin, so bash still reads the whole
+# secret.
 # With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the podman
 # command it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run
-# failed). Container removal (remove-container) and the dangling-image prune (prune-images) have their own dry runs as
-# well: each is asked with --dry-run while ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN or
-# ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN is anything but 0 (1 by default), since a removed container or a pruned
-# image cannot be got back. The pull (pull-image) follows the area's dry run alone.
+# failed). Container removal (remove-container), the dangling-image prune (prune-images) and the secret removal
+# (remove-secrets) have their own dry runs as well: each is asked with --dry-run while
+# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN, ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN or
+# ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is anything but 0 (1 by default), since a removed container, a
+# pruned image or a removed secret cannot be got back. The pull (pull-image) and the secret's creation
+# (create-secret) follow the area's dry run alone.
+# create-secret is the one write that reads stdin: the tool is run with the caller's stdin, which holds the secret,
+# and its stdout left as the caller's, as bash's podman secret create has them; podman inherits both from the tool, so
+# the secret goes straight to podman. A dry run is given /dev/null as stdin, so no secret ever reaches the tool.
 _podman_tool_wrote() {
     local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}"
     shift
@@ -1896,6 +1933,7 @@ _podman_tool_wrote() {
     case "${command}" in
         remove-container) [ "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}" = 0 ] || dry_run=1 ;;
         prune-images) [ "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}" = 0 ] || dry_run=1 ;;
+        remove-secrets) [ "${ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN}" = 0 ] || dry_run=1 ;;
     esac
     if [ "${dry_run}" = 1 ]; then
         "${ORCHESTRATOR_CMD}" podman "${command}" "$@" --dry-run < /dev/null >&2
@@ -1905,7 +1943,11 @@ _podman_tool_wrote() {
         fi
         return 1
     fi
-    "${ORCHESTRATOR_CMD}" podman "${command}" "$@" < /dev/null >&2
+    if [ "${command}" = create-secret ]; then
+        "${ORCHESTRATOR_CMD}" podman "${command}" "$@"
+    else
+        "${ORCHESTRATOR_CMD}" podman "${command}" "$@" < /dev/null >&2
+    fi
     status=$?
     case "${status}" in
         0 | 1)
@@ -1962,6 +2004,19 @@ agent_container_exists() {
         return "${podman_tool_status}"
     fi
     podman inspect "${name}" > /dev/null 2>&1 || return 1
+}
+
+# Returns 0 when podman has a container named in $1 (podman container exists, which, unlike agent_container_exists'
+# podman inspect, matches only a container) and 1 when it has not or podman fails, printing nothing.
+# run_precommit_precheck asks it about a failed pre-check's container. With ORCHESTRATOR_DOTNET_PODMAN=1 the tool runs
+# it (_podman_tool_answers).
+container_exists() {
+    local name="$1" podman_tool_output podman_tool_status
+    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] \
+        && _podman_tool_answers quiet has-container --name "${name}"; then
+        return "${podman_tool_status}"
+    fi
+    podman container exists "${name}" > /dev/null 2>&1 || return 1
 }
 
 # Returns 0 when podman reports the container named in $1 as running (its .State.Running is exactly true, trailing

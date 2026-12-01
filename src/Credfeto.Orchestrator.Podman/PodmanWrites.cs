@@ -65,6 +65,37 @@ public sealed class PodmanWrites
         return 0;
     }
 
+    // remove_podman_secrets: one podman secret rm of every name, its output hidden, returning 0 whatever podman's status
+    // (a secret already gone is not a failure, and the function returns 0)
+    public async ValueTask<int> RemoveSecretsAsync(
+        IReadOnlyList<string> names,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        _ = await this.RunAsync(
+            arguments: ["secret", "rm", .. names],
+            hideOutput: true,
+            dryRun: dryRun,
+            cancellationToken: cancellationToken
+        );
+
+        return 0;
+    }
+
+    // create_secret: podman secret create <name> -, its output shown, returning 0 when podman did and 1 when it failed,
+    // whatever its status. podman reads the secret from the stdin it inherits from this process, so the secret never
+    // passes through the tool; a dry run logs the command and reads nothing.
+    public ValueTask<int> CreateSecretAsync(string name, TextWriter? dryRun, CancellationToken cancellationToken)
+    {
+        return this.RunAsync(
+            arguments: ["secret", "create", name, "-"],
+            hideOutput: false,
+            dryRun: dryRun,
+            cancellationToken: cancellationToken
+        );
+    }
+
     private async ValueTask<int> RunAsync(
         IReadOnlyList<string> arguments,
         bool hideOutput,

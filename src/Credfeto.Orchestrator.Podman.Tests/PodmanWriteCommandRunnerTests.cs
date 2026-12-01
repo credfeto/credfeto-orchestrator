@@ -32,6 +32,14 @@ public sealed class PodmanWriteCommandRunnerTests : TestBase
     [InlineData("podman|prune-images", 1, 0, "image prune --force (hidden)")]
     [InlineData("podman|prune-images", 125, 0, "image prune --force (hidden)")]
     [InlineData("podman|prune-images", 137, 0, "image prune --force (hidden)")]
+    [InlineData("podman|remove-secrets|--name|s", 0, 0, "secret rm s (hidden)")]
+    [InlineData("podman|remove-secrets|--name|a|--name|b c|--name|", 1, 0, "secret rm a b c  (hidden)")]
+    [InlineData("podman|remove-secrets|--name|s", 125, 0, "secret rm s (hidden)")]
+    [InlineData("podman|remove-secrets|--name|s", 137, 0, "secret rm s (hidden)")]
+    [InlineData("podman|create-secret|--name|s", 0, 0, "secret create s -")]
+    [InlineData("podman|create-secret|--name|s", 1, 1, "secret create s -")]
+    [InlineData("podman|create-secret|--name|s", 125, 1, "secret create s -")]
+    [InlineData("podman|create-secret|--name|", 125, 1, "secret create  -")]
     public async Task EachWriteRunsPodmanAndReturnsTheFunctionsStatusAsync(
         string args,
         int podmanStatus,
@@ -64,6 +72,13 @@ public sealed class PodmanWriteCommandRunnerTests : TestBase
     [InlineData("podman|pull-image|--dry-run|--image|a b", "podman pull 'a b'")]
     [InlineData("podman|pull-image|--image||--dry-run", "podman pull ''")]
     [InlineData("podman|prune-images|--dry-run", "podman image prune --force > /dev/null 2>&1")]
+    [InlineData(
+        "podman|remove-secrets|--name|claude-oauth-org|--name|gh-enterprise-token|--dry-run",
+        "podman secret rm claude-oauth-org gh-enterprise-token > /dev/null 2>&1"
+    )]
+    [InlineData("podman|remove-secrets|--dry-run|--name|it's", @"podman secret rm 'it'\''s' > /dev/null 2>&1")]
+    [InlineData("podman|create-secret|--name|claude-oauth-org|--dry-run", "podman secret create claude-oauth-org -")]
+    [InlineData("podman|create-secret|--name||--dry-run", "podman secret create '' -")]
     public async Task ADryRunOnlyLogsTheCommandAsync(string args, string logged)
     {
         FakePodmanWriteRunner podman = new() { Status = 1 };
@@ -80,6 +95,10 @@ public sealed class PodmanWriteCommandRunnerTests : TestBase
     [InlineData("podman|remove-container|--name|orchestrator-\uFFFD|--dry-run")]
     [InlineData("podman|pull-image|--image|agent-\uFFFD")]
     [InlineData("podman|pull-image|--image|agent-\uFFFD|--dry-run")]
+    [InlineData("podman|remove-secrets|--name|a|--name|secret-\uFFFD")]
+    [InlineData("podman|remove-secrets|--name|secret-\uFFFD|--dry-run")]
+    [InlineData("podman|create-secret|--name|secret-\uFFFD")]
+    [InlineData("podman|create-secret|--name|secret-\uFFFD|--dry-run")]
     public async Task AnArgumentThatIsNotUtf8IsRefusedAsync(string args)
     {
         FakePodmanWriteRunner podman = new();
@@ -116,6 +135,8 @@ public sealed class PodmanWriteCommandRunnerTests : TestBase
     [InlineData("podman|remove-container|--name|c")]
     [InlineData("podman|pull-image|--image|i")]
     [InlineData("podman|prune-images")]
+    [InlineData("podman|remove-secrets|--name|s")]
+    [InlineData("podman|create-secret|--name|s")]
     public async Task APodmanThatCannotRunExits125Async(string args)
     {
         FakePodmanWriteRunner podman = new() { Failure = new PodmanException("podman could not be started: missing") };

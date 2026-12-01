@@ -24,6 +24,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): GIT_WRITES runs the clean and pre-check checkout, own dry run on by default
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_PODMAN_WRITES for container removal, dry run on by default
 - .NET rewrite (#252): PODMAN_WRITES runs the image pull and dangling-image prune, prune dry run on
+- .NET rewrite (#252): podman secrets and the pre-check container check, secret rm dry run on
 ### Fixed
 - Raise the hook shellcheck memory cap to 6 GiB in the agent and pre-check containers (#2118)
 - Claude hooks now fail closed when required data files are missing or unreadable (#1613)

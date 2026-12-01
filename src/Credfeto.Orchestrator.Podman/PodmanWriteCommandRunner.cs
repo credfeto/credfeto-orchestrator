@@ -28,19 +28,24 @@ public sealed class PodmanWriteCommandRunner
         Usage: credfeto-orchestrator podman remove-container --name <name> [--hide-output] [--dry-run]
                credfeto-orchestrator podman pull-image --image <image> [--dry-run]
                credfeto-orchestrator podman prune-images [--dry-run]
+               credfeto-orchestrator podman remove-secrets --name <name> [--name <name>...] [--dry-run]
+               credfeto-orchestrator podman create-secret --name <name> [--dry-run]
 
         Each write runs the podman command its lib/podman function runs, with podman's stdout and stderr passed
-        through (lib/podman sends the tool's stdout to stderr, as it sends podman's), and exits with the status the
-        function returns: remove-container remove_container (podman rm -f <name>; --hide-output throws podman's stdout
-        and stderr away, as > /dev/null 2>&1 does), pull-image pull_image (podman pull <image>), prune-images
-        cleanup_dangling_images (podman image prune --force, its stdout and stderr thrown away; the function returns 0
-        whatever podman's status). With --dry-run it changes nothing (no container is removed, no image pulled or
-        pruned): it logs on stderr the command it would run, quoted as a shell needs it, with the redirection that
-        hides its output.
+        through (lib/podman sends the tool's stdout to stderr, as it sends podman's, except for create-secret), and
+        exits with the status the function returns: remove-container remove_container (podman rm -f <name>;
+        --hide-output throws podman's stdout and stderr away, as > /dev/null 2>&1 does), pull-image pull_image (podman
+        pull <image>), prune-images cleanup_dangling_images (podman image prune --force, its stdout and stderr thrown
+        away; the function returns 0 whatever podman's status), remove-secrets remove_podman_secrets (one podman secret
+        rm of every name, its stdout and stderr thrown away; the function returns 0 whatever podman's status) and
+        create-secret create_secret (podman secret create <name> -: podman reads the secret from the stdin it inherits
+        from the tool, which never reads it). With --dry-run it changes nothing (no container is removed, no image
+        pulled or pruned, no secret removed or created, and stdin is not read): it logs on stderr the command it would
+        run, quoted as a shell needs it, with the redirection that hides its output.
 
-        Exit codes: 0 podman succeeded (and for every dry run that logged, and every prune podman ran); 1 podman
-        failed, whatever its status; 2 a usage error; 3 the write cannot be done exactly as bash would (an argument
-        that is not UTF-8), so lib/podman does it; 125 podman could not be run.
+        Exit codes: 0 podman succeeded (and for every dry run that logged, and every prune or secret removal podman
+        ran); 1 podman failed, whatever its status; 2 a usage error; 3 the write cannot be done exactly as bash would
+        (an argument that is not UTF-8), so lib/podman does it, stdin unread; 125 podman could not be run.
         """;
 
     private readonly PodmanWrites _writes;
@@ -137,6 +142,18 @@ public sealed class PodmanWriteCommandRunner
                 );
             case PodmanWrite.PRUNE_IMAGES:
                 return this._writes.PruneImagesAsync(dryRun: dryRun, cancellationToken: cancellationToken);
+            case PodmanWrite.REMOVE_SECRETS:
+                return this._writes.RemoveSecretsAsync(
+                    names: command.Names,
+                    dryRun: dryRun,
+                    cancellationToken: cancellationToken
+                );
+            case PodmanWrite.CREATE_SECRET:
+                return this._writes.CreateSecretAsync(
+                    name: command.Target,
+                    dryRun: dryRun,
+                    cancellationToken: cancellationToken
+                );
             default:
                 throw new ArgumentOutOfRangeException(
                     paramName: nameof(command),

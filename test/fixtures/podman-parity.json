@@ -1,6 +1,6 @@
 {
-  "description": "Golden parity cases for the read-only lib/podman queries (#252): each case runs its lib/podman function with a podman stand-in (stub) that answers the scripted calls; arg, every podman argument and the scripted stdout and stderr are printf %b text. stdout, status and calls (what the function printed, returned and the podman calls it made) are recorded from bash by test/oneshot-podman-parity.bats.",
-  "stub": "#!/usr/bin/env bash\n# The podman stand-in of test/fixtures/podman-parity.json: logs each call to ${PODMAN_PARITY_DIR}/calls (the arguments,\n# each ended by \\x1f, one call a line), then answers with the response scripted for exactly those arguments: the\n# response-<n>.stdout and .stderr files hold printf %b text and .status the exit status\ndir=\"${PODMAN_PARITY_DIR:?}\"\n{\n    printf '%s\\x1f' \"$@\"\n    printf '\\n'\n} >> \"${dir}/calls\"\ncall=\"${dir}/call.$$\"\nprintf '%s\\0' \"$@\" > \"${call}\"\nfor args in \"${dir}\"/response-*.args; do\n    [ -f \"${args}\" ] || continue\n    cmp -s \"${args}\" \"${call}\" || continue\n    rm -f \"${call}\"\n    response=\"${args%.args}\"\n    text=\"\"\n    IFS= read -r -d '' text < \"${response}.stdout\"\n    printf '%b' \"${text}\"\n    text=\"\"\n    IFS= read -r -d '' text < \"${response}.stderr\"\n    printf '%b' \"${text}\" >&2\n    exit \"$(cat \"${response}.status\")\"\ndone\nrm -f \"${call}\"\nprintf 'podman parity stub: no response scripted for: %s\\n' \"$*\" >&2\nexit 125\n",
+  "description": "Golden parity cases for the read-only lib/podman queries (#252): each case runs its lib/podman function (container_exists is the pre-check's podman container exists) with a podman stand-in (stub) that answers the scripted calls; arg, every podman argument and the scripted stdout and stderr are printf %b text. stdout, status and calls (what the function printed, returned and the podman calls it made) are recorded from bash by test/oneshot-podman-parity.bats.",
+  "stub": "#!/usr/bin/env bash\n# The podman stand-in of test/fixtures/podman-parity.json: logs each call to ${PODMAN_PARITY_DIR}/calls (the arguments,\n# each ended by \\x1f, one call a line) and what a secret create reads on stdin to ${PODMAN_PARITY_DIR}/stdin, then answers with the response scripted for exactly those arguments: the\n# response-<n>.stdout and .stderr files hold printf %b text and .status the exit status\ndir=\"${PODMAN_PARITY_DIR:?}\"\n{\n    printf '%s\\x1f' \"$@\"\n    printf '\\n'\n} >> \"${dir}/calls\"\n# podman secret create <name> - reads the secret on stdin: keep what it read in ${dir}/stdin\nif [ \"${1:-}\" = secret ] && [ \"${2:-}\" = create ]; then\n    cat >> \"${dir}/stdin\"\nfi\ncall=\"${dir}/call.$$\"\nprintf '%s\\0' \"$@\" > \"${call}\"\nfor args in \"${dir}\"/response-*.args; do\n    [ -f \"${args}\" ] || continue\n    cmp -s \"${args}\" \"${call}\" || continue\n    rm -f \"${call}\"\n    response=\"${args%.args}\"\n    text=\"\"\n    IFS= read -r -d '' text < \"${response}.stdout\"\n    printf '%b' \"${text}\"\n    text=\"\"\n    IFS= read -r -d '' text < \"${response}.stderr\"\n    printf '%b' \"${text}\" >&2\n    exit \"$(cat \"${response}.status\")\"\ndone\nrm -f \"${call}\"\nprintf 'podman parity stub: no response scripted for: %s\\n' \"$*\" >&2\nexit 125\n",
   "cases": [
     {
       "name": "the image env holds the sha among other variables",
@@ -2046,6 +2046,400 @@
           "image",
           "exists",
           "registry.example/�"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: podman has the container",
+      "function": "container_exists",
+      "arg": "orchestrator-credfeto",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "status": 0,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: podman has no such container",
+      "function": "container_exists",
+      "arg": "orchestrator-credfeto",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "status": 1,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: podman fails with a storage error",
+      "function": "container_exists",
+      "arg": "orchestrator-credfeto",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: database is locked\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "status": 1,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: podman fails with status 2",
+      "function": "container_exists",
+      "arg": "orchestrator-credfeto",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: bad arguments\\n",
+          "status": 2
+        }
+      ],
+      "stdout": "",
+      "status": 1,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: podman is killed",
+      "function": "container_exists",
+      "arg": "orchestrator-credfeto",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 137
+        }
+      ],
+      "stdout": "",
+      "status": 1,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: podman prints on both streams and has it",
+      "function": "container_exists",
+      "arg": "orchestrator-credfeto",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "orchestrator-credfeto\\n",
+          "stderr": "WARN[0000] note\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "status": 0,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: podman prints on both streams and has not",
+      "function": "container_exists",
+      "arg": "orchestrator-credfeto",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "nothing\\n",
+          "stderr": "WARN[0000] note\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "status": 1,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: podman prints bytes that are not UTF-8 and has it",
+      "function": "container_exists",
+      "arg": "orchestrator-credfeto",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-credfeto"
+          ],
+          "stdout": "\\xff\\xfe\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "status": 0,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: no podman response is scripted, so podman fails",
+      "function": "container_exists",
+      "arg": "orchestrator-credfeto",
+      "tool": "answers",
+      "podman": [],
+      "stdout": "",
+      "status": 1,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: an empty name",
+      "function": "container_exists",
+      "arg": "",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            ""
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "status": 1,
+      "calls": [
+        [
+          "container",
+          "exists",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "container exists: a name holding spaces and quotes",
+      "function": "container_exists",
+      "arg": "it's a \"name\"",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "it's a \"name\""
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "status": 0,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "it's a \"name\""
+        ]
+      ]
+    },
+    {
+      "name": "container exists: a name that is UTF-8 but not ASCII",
+      "function": "container_exists",
+      "arg": "orchestrator-caf\\xc3\\xa9",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-caf\\xc3\\xa9"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "status": 0,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-café"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: a name that starts with a dash",
+      "function": "container_exists",
+      "arg": "--all",
+      "tool": "answers",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "--all"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "status": 0,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "--all"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: a name that is not UTF-8",
+      "function": "container_exists",
+      "arg": "orchestrator-\\xff",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-\\xff"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "status": 0,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-�"
+        ]
+      ]
+    },
+    {
+      "name": "container exists: a name holding a bad UTF-8 sequence",
+      "function": "container_exists",
+      "arg": "orchestrator-\\xc3(",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "container",
+            "exists",
+            "orchestrator-\\xc3("
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "status": 1,
+      "calls": [
+        [
+          "container",
+          "exists",
+          "orchestrator-�("
         ]
       ]
     }

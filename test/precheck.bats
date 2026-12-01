@@ -542,7 +542,7 @@ write_marker_run_body() {
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
 }
 
-@test "a failed pre-check's launch prunes, pulls and removes its container through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on (#252)" {
+@test "a failed pre-check's launch prunes, pulls, sweeps its secrets and removes its container through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on (#252)" {
     setup_precheck_repo
     stub_precheck_podman
     write_marker_run_body 137
@@ -555,9 +555,14 @@ write_marker_run_body() {
     ensure_precheck_result "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> /dev/null
 
     [ "${PRECHECK_STATUS}" = "timeout" ]
-    # The launch's pre-flight (ensure_agent_container_ready) asks for the prune (a dry run by default) and the pull
+    # The launch's pre-flight (ensure_agent_container_ready) asks for the prune (a dry run by default) and the pull,
+    # and prepare_claude_container_args for the removal of the secrets each launch sweeps (a dry run by default)
     [ "$(cat "${TEST_TMP}/cmd_args")" = "podman prune-images --dry-run
 podman pull-image --image ${ORCHESTRATOR_IMAGE}
+podman remove-secrets --name claude-oauth-${OWNER} --name gh-enterprise-token --dry-run
+podman remove-secrets --name claude-oauth-orchestrator-${OWNER} --dry-run
+podman remove-secrets --name gh-enterprise-token-orchestrator-${OWNER} --dry-run
+podman remove-secrets --name kb-mcp-token-orchestrator-${OWNER} --dry-run
 podman remove-container --name orchestrator-${OWNER} --hide-output" ]
     [ ! -f "${TEST_TMP}/podman_rm" ]
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]

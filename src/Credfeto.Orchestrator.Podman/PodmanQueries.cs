@@ -58,6 +58,19 @@ public sealed class PodmanQueries : IPodmanQueries
         return new(ExitCode: inspect.ExitCode == 0 ? 0 : 1, Output: ReadOnlyMemory<byte>.Empty);
     }
 
+    // podman container exists <name> with its output thrown away: 0 when podman succeeds and 1 otherwise. Unlike
+    // podman inspect, it matches only a container, not an image or volume of that name.
+    public async ValueTask<PodmanResult> HasContainerAsync(string name, CancellationToken cancellationToken)
+    {
+        RefuseArgument(argument: name, option: "name");
+        PodmanResult exists = await this._podman.RunAsync(
+            arguments: ["container", "exists", name],
+            cancellationToken: cancellationToken
+        );
+
+        return new(ExitCode: exists.ExitCode == 0 ? 0 : 1, Output: ReadOnlyMemory<byte>.Empty);
+    }
+
     // 0 when podman inspect --format {{.State.Running}} <name> prints exactly true, once its trailing newlines are
     // dropped, whatever podman's status, and 1 otherwise
     public async ValueTask<PodmanResult> ContainerRunningAsync(string name, CancellationToken cancellationToken)

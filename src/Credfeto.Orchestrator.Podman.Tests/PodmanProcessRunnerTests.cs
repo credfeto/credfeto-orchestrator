@@ -118,6 +118,73 @@ public sealed class PodmanProcessRunnerTests : TestBase, IDisposable
         );
     }
 
+    [Fact]
+    public async Task AWritesPodmanReadsTheGivenInputAsItsStdinAsync()
+    {
+        string script = await this.ScriptAsync(
+            name: "reads-stdin",
+            body: "#!/usr/bin/env bash\nprintf '[%s]' \"$*\"\nod -An -tx1 | tr -d ' \\n'\nprintf 'err\\n' >&2\nexit 1\n"
+        );
+        await using MemoryStream output = new();
+        await using MemoryStream errors = new();
+        await using MemoryStream input = new([0x61, 0x0a, 0x00, 0xff, 0x62]);
+        PodmanProcessRunner podman = new(
+            executable: script,
+            workingDirectory: this._directory,
+            environment: new Dictionary<string, string?>(StringComparer.Ordinal),
+            output: output,
+            errors: errors,
+            input: input
+        );
+
+        int status = await podman.WriteAsync(
+            arguments: ["secret", "create", "s", "-"],
+            hideOutput: false,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "[secret create s -]610a00ff62", actual: Encoding.UTF8.GetString(output.ToArray()));
+        Assert.Equal(expected: "err\n", actual: Encoding.UTF8.GetString(errors.ToArray()));
+    }
+
+    [Fact]
+    public async Task AWritesPodmanThatStopsWithoutReadingItsInputStillGivesItsStatusAsync()
+    {
+        string script = await this.ScriptAsync(name: "ignores-stdin", body: "#!/usr/bin/env bash\nexec 0<&-\nexit 3\n");
+        await using MemoryStream output = new();
+        await using MemoryStream errors = new();
+        await using MemoryStream input = new(new byte[1024 * 1024]);
+        PodmanProcessRunner podman = new(
+            executable: script,
+            workingDirectory: this._directory,
+            environment: new Dictionary<string, string?>(StringComparer.Ordinal),
+            output: output,
+            errors: errors,
+            input: input
+        );
+
+        int status = await podman.WriteAsync(
+            arguments: ["secret", "create", "s", "-"],
+            hideOutput: true,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 3, actual: status);
+    }
+
+    private async Task<string> ScriptAsync(string name, string body)
+    {
+        string script = Path.Combine(path1: this._directory, path2: name);
+        await File.WriteAllTextAsync(path: script, contents: body, cancellationToken: this.CancellationToken());
+        File.SetUnixFileMode(
+            path: script,
+            mode: UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+        );
+
+        return script;
+    }
+
     private async Task<PodmanProcessRunner> RunnerAsync(IReadOnlyDictionary<string, string?> environment)
     {
         string script = Path.Combine(path1: this._directory, path2: "podman");

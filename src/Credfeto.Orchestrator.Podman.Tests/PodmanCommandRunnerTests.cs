@@ -35,6 +35,9 @@ public sealed class PodmanCommandRunnerTests : TestBase
     [InlineData("podman|container-exists|--name|c", "inspect c", 0, 0)]
     [InlineData("podman|container-exists|--name|c", "inspect c", 125, 1)]
     [InlineData("podman|container-running|--name|c", "inspect --format {{.State.Running}} c", 0, 1)]
+    [InlineData("podman|has-container|--name|c", "container exists c", 0, 0)]
+    [InlineData("podman|has-container|--name|c", "container exists c", 1, 1)]
+    [InlineData("podman|has-container|--name|c", "container exists c", 125, 1)]
     [InlineData("podman|image-exists|--image|img", "image exists img", 0, 0)]
     [InlineData("podman|image-exists|--image|img", "image exists img", 1, 1)]
     public async Task EachQueryRunsItsPodmanCommandAsync(string args, string command, int podmanStatus, int status)

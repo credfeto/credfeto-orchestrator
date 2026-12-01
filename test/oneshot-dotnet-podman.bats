@@ -481,3 +481,91 @@ C.UTF-8" ]
     [ "$(cat "${TEST_TMP}/text_calls")" = 1 ]
     [ "$(grep -c 'matching it in bash instead' <<< "${stderr}")" -eq 1 ]
 }
+
+# A podman for container_exists: podman container exists says orchestrator-org is there and anything else is not,
+# writing "podman stdout" and "podman stderr" and logging each call to ${TEST_TMP}/podman_args
+make_container_exists_podman_stub() {
+    make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"
+        printf "podman stdout\n"
+        printf "podman stderr\n" >&2
+        [ "$*" = "container exists orchestrator-org" ]'
+}
+
+@test "container_exists runs podman container exists, output hidden, while ORCHESTRATOR_DOTNET_PODMAN is off (#252)" {
+    make_podman_cmd_stub
+    make_container_exists_podman_stub
+    ORCHESTRATOR_DOTNET_PODMAN=0
+    run --separate-stderr container_exists orchestrator-org
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    [ -z "${stderr}" ]
+    run --separate-stderr container_exists orchestrator-gone
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [ -z "${stderr}" ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "container exists orchestrator-org
+container exists orchestrator-gone" ]
+}
+
+@test "container_exists asks ORCHESTRATOR_CMD podman has-container when switched on, and takes its status (#252)" {
+    make_podman_cmd_stub
+    make_container_exists_podman_stub
+    ORCHESTRATOR_DOTNET_PODMAN=1
+    local exit_code
+    for exit_code in 0 1; do
+        _tool_answers "" "${exit_code}"
+        run --separate-stderr container_exists "a name"
+        [ "${status}" -eq "${exit_code}" ]
+        [ -z "${output}" ]
+        [ -z "${stderr}" ]
+    done
+    [ "$(cat "${TEST_TMP}/cmd_args")" = "podman
+has-container
+--name
+a name
+---
+podman
+has-container
+--name
+a name
+---" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "container_exists runs podman in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+    make_podman_cmd_stub
+    make_container_exists_podman_stub
+    ORCHESTRATOR_DOTNET_PODMAN=1
+    local exit_code
+    for exit_code in 2 3 125 130; do
+        _tool_answers "" "${exit_code}"
+        run --separate-stderr container_exists orchestrator-org
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [[ "${stderr}" == *"fake-orchestrator podman has-container failed (exit ${exit_code}); running podman in bash instead"* ]]
+        [[ "${stderr}" != *"podman stderr"* ]]
+    done
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr container_exists orchestrator-gone
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"no-such-tool podman has-container failed (exit 127); running podman in bash instead"* ]]
+    [ "$(grep -c '^container exists ' "${TEST_TMP}/podman_args")" -eq 5 ]
+}
+
+@test "container_exists asks the tool only when its capability list names has-container (#252)" {
+    make_podman_cmd_stub
+    make_container_exists_podman_stub
+    ORCHESTRATOR_DOTNET_PODMAN=1
+    ORCHESTRATOR_CMD_CHECKED=1
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman container-exists'$'\n'
+    run --separate-stderr container_exists orchestrator-org
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman has-container'$'\n'
+    _tool_answers "" 1
+    run --separate-stderr container_exists orchestrator-org
+    [ "${status}" -eq 1 ]
+    [ "$(grep -c '^has-container$' "${TEST_TMP}/cmd_args")" -eq 1 ]
+}
