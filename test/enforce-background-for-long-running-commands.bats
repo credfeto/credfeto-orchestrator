@@ -48,6 +48,37 @@ teardown() {
     [[ "${output}" == *'git commit must run with run_in_background: true'* ]]
 }
 
+@test "git commit behind a no-value global option is still blocked" {
+    run_hook "git -P commit -m x"
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == *'git commit must run with run_in_background: true'* ]]
+    run_hook "git -C . --no-pager commit -m x"
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == *'git commit must run with run_in_background: true'* ]]
+    run_hook "git --no-optional-locks --literal-pathspecs -p -C . commit -m x"
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == *'git commit must run with run_in_background: true'* ]]
+}
+
+@test "git commit behind a --key=value global option is still blocked" {
+    run_hook "git --git-dir=.git --work-tree=. commit -m x"
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == *'git commit must run with run_in_background: true'* ]]
+    run_hook "git -C . --namespace=ns --attr-source=HEAD --exec-path=/usr/lib/git-core commit -m x"
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == *'git commit must run with run_in_background: true'* ]]
+}
+
+@test "git commit behind a global option is allowed with run_in_background true" {
+    run_hook "git --no-pager -C . commit -m x" true
+    [ "${status}" -eq 0 ]
+}
+
+@test "a non-commit subcommand behind a global option is allowed" {
+    run_hook "git --no-pager -C . status"
+    [ "${status}" -eq 0 ]
+}
+
 @test "a bare git commit prefixed with sudo is blocked" {
     run_hook "sudo git commit -m test"
     [ "${status}" -eq 2 ]

@@ -590,10 +590,18 @@ while IFS= read -r words_line && IFS= read -r ends_line && IFS= read -r resolved
       has_C=0
       # One walk over the global options, so a rule added for one of them applies
       # whether it comes before or after -C. A second -C is left as the
-      # subcommand, which the allowlist below rejects.
+      # subcommand, which the allowlist below rejects. Only the single-word options
+      # that take no value are skipped: a --key=value option such as --git-dir= or
+      # --exec-path= changes which repository or git binary runs, so it is left as
+      # the subcommand and rejected the same way.
       while :; do
         case "${words[$j]:-}" in
           -c) j=$((j + 2)) ;;
+          -p | -P | --paginate | --no-pager | --bare | --no-optional-locks | \
+            --literal-pathspecs | --no-literal-pathspecs | --glob-pathspecs | --noglob-pathspecs | \
+            --icase-pathspecs | --no-advice | --no-lazy-fetch | --no-replace-objects)
+            j=$((j + 1))
+            ;;
           -C)
             [ "$has_C" = 1 ] && break
             has_C=1
