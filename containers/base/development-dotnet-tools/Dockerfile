@@ -103,15 +103,11 @@ RUN su developer -c ": ${STABLE_TOOLS_CACHE_BUST}; dotnet tool install -g --allo
 # hadolint ignore=DL3059
 RUN su developer -c ": ${STABLE_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward CWM.RoslynNavigator"
 # hadolint ignore=DL3059
-RUN su developer -c ": ${STABLE_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward dotnet-ef"
-# hadolint ignore=DL3059
 RUN su developer -c ": ${STABLE_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward ilspycmd"
 # hadolint ignore=DL3059
 RUN su developer -c ": ${STABLE_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Microsoft.SqlPackage"
 # hadolint ignore=DL3059
 RUN su developer -c ": ${STABLE_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward dotnet-script"
-# hadolint ignore=DL3059
-RUN su developer -c ": ${STABLE_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward dotnet-reportgenerator-globaltool"
 
 # dotnet- subcommand aliases. Several tools install only as `<name>` but
 # agents invoke them via `dotnet <name>` subcommand syntax — which makes
@@ -123,8 +119,7 @@ RUN su developer -c '\
     ln -sf cwm-roslyn-navigator  /home/developer/.dotnet/tools/dotnet-cwm-roslyn-navigator && \
     ln -sf ilspycmd              /home/developer/.dotnet/tools/dotnet-ilspycmd && \
     ln -sf sqlpackage            /home/developer/.dotnet/tools/dotnet-sqlpackage && \
-    ln -sf tsqllint              /home/developer/.dotnet/tools/dotnet-tsqllint && \
-    ln -sf reportgenerator       /home/developer/.dotnet/tools/dotnet-reportgenerator'
+    ln -sf tsqllint              /home/developer/.dotnet/tools/dotnet-tsqllint'
 
 # ---- Installed-versions report ------------------------------------------------
 # Overwrites (not appends) the report inherited from development-python, so
@@ -136,7 +131,7 @@ RUN su developer -c "dotnet tool list -g" > /tmp/dotnet-tools-list.txt \
     && { \
       claude_version="$(claude --version 2>&1)" || claude_version="version unknown"; \
       echo "claude-code: ${claude_version}"; \
-      for tool in tsqllint cwm.roslynnavigator dotnet-ef ilspycmd microsoft.sqlpackage dotnet-script dotnet-reportgenerator-globaltool; do \
+      for tool in tsqllint cwm.roslynnavigator ilspycmd microsoft.sqlpackage dotnet-script; do \
         awk -v t="$tool" '{if (tolower($1)==t) print $1": "$2}' /tmp/dotnet-tools-list.txt; \
       done; \
     } > /opt/installed-versions.txt \
@@ -157,7 +152,7 @@ RUN set -e; \
     claude --version >/dev/null 2>&1 || claude --help >/dev/null 2>&1 \
         || { echo "FATAL sanity: 'claude' is not functional" >&2; exit 1; }; \
     echo "== dotnet tools =="; \
-    for tool in tsqllint cwm.roslynnavigator dotnet-ef ilspycmd microsoft.sqlpackage dotnet-script dotnet-reportgenerator-globaltool; do \
+    for tool in tsqllint cwm.roslynnavigator ilspycmd microsoft.sqlpackage dotnet-script; do \
         if ! su developer -c "dotnet tool list -g" | awk '{print tolower($1)}' | grep -Fxq "$tool"; then \
             echo "FATAL sanity: dotnet tool '$tool' is missing" >&2; exit 1; \
         fi; \
@@ -168,7 +163,4 @@ RUN set -e; \
     echo "== tsqllint functional probe (net8.0 tool, runs only through --allow-roll-forward) =="; \
     su developer -c "dotnet tsqllint --help >/dev/null 2>&1" \
         || { echo "FATAL sanity: dotnet tsqllint --help did not exit 0" >&2; exit 1; }; \
-    echo "== reportgenerator functional probe =="; \
-    su developer -c "dotnet reportgenerator -h >/dev/null 2>&1" \
-        || { echo "FATAL sanity: dotnet reportgenerator -h did not exit 0" >&2; exit 1; }; \
     echo "== all build-time checks passed =="

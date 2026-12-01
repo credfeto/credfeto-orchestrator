@@ -57,13 +57,16 @@ targets `net8.0` and the image has no .NET 8 runtime, so without the flag it exi
 | --- | --- |
 | `TSQLLint` | `tsqllint`, `dotnet-tsqllint` |
 | `CWM.RoslynNavigator` | `cwm-roslyn-navigator`, `dotnet-cwm-roslyn-navigator` |
-| `dotnet-ef` | `dotnet-ef` |
 | `ilspycmd` | `ilspycmd`, `dotnet-ilspycmd` |
 | `Microsoft.SqlPackage` | `sqlpackage`, `dotnet-sqlpackage` |
 | `dotnet-script` | `dotnet-script` |
-| `dotnet-reportgenerator-globaltool` | `reportgenerator`, `dotnet-reportgenerator` |
 
 Each tool installs its latest release.
+
+`dotnet-ef` and `dotnet-reportgenerator-globaltool` are not installed: nothing in the agent
+workflow uses them (coverage reports come from the build-dotnet MCP server, which parses the
+coverage files itself), and `reportgenerator` ships a legacy roll-forward setting that the .NET
+host refuses alongside `--allow-roll-forward`.
 
 `dotnet <name>` subcommand aliases (e.g. `dotnet-tsqllint`) are created via `ln -sf` so the
 dotnet CLI can locate tools invoked through subcommand syntax.
@@ -73,8 +76,7 @@ dotnet CLI can locate tools invoked through subcommand syntax.
 `STABLE_TOOLS_CACHE_BUST` is resolved by `build-development-dotnet-tools.yml` via the
 `.github/actions/nuget-latest-versions` composite action: it queries the NuGet flat-container
 API for the latest stable (non-pre-release) version of every package this image installs (`TSQLLint`,
-`CWM.RoslynNavigator`, `dotnet-ef`, `ilspycmd`, `Microsoft.SqlPackage`,
-`dotnet-script`, `dotnet-reportgenerator-globaltool`) and hashes them together. Pre-release
+`CWM.RoslynNavigator`, `ilspycmd`, `Microsoft.SqlPackage`, `dotnet-script`) and hashes them together. Pre-release
 versions (any version with a `-` suffix) are ignored, because `dotnet tool install -g` without
 `--version` only installs stable releases; a package with no stable release is hashed as `none`
 and logged as a warning instead of failing the build. The value only changes when one of those
@@ -87,11 +89,10 @@ The build-time sanity `RUN` step verifies everything this stage adds and fails t
 the container at runtime) if anything is missing:
 
 - `claude` is present and responds to `--version`/`--help`.
-- Each of the seven .NET tools above is present in `dotnet tool list -g`.
+- Each of the five .NET tools above is present in `dotnet tool list -g`.
 - `cwm-roslyn-navigator --help` exits `0`.
 - `dotnet tsqllint --help` exits `0` (a `net8.0` tool, so this proves `--allow-roll-forward`
   took effect).
-- `dotnet reportgenerator -h` exits `0`.
 
 `development-full`'s own build-time sanity check still probes the full inherited toolchain
 end-to-end as an integration test — this stage's check exists to fail fast, at this layer,

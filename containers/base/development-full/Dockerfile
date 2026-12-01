@@ -444,7 +444,7 @@ RUN set -e; \
     claude --version >/dev/null 2>&1 || claude --help >/dev/null 2>&1 \
         || { echo "FATAL sanity: 'claude' is not functional" >&2; exit 1; }; \
     echo "== dotnet tools =="; \
-    for tool in credfeto.changelog.cmd credfeto.dotnet.code.analysis.overrides.cmd tsqllint funfair.buildcheck funfair.buildversion cwm.roslynnavigator dotnet-ef ilspycmd microsoft.sqlpackage credfeto.dotnet.repo.formatter dotnet-script dotnet-reportgenerator-globaltool credfeto.build.dotnet.server credfeto.build.node.server; do \
+    for tool in credfeto.changelog.cmd credfeto.dotnet.code.analysis.overrides.cmd tsqllint funfair.buildcheck funfair.buildversion cwm.roslynnavigator ilspycmd microsoft.sqlpackage credfeto.dotnet.repo.formatter dotnet-script credfeto.build.dotnet.server credfeto.build.node.server; do \
         if ! su developer -c "dotnet tool list -g" | awk '{print tolower($1)}' | grep -Fxq "$tool"; then \
             echo "FATAL sanity: dotnet tool '$tool' is missing" >&2; exit 1; \
         fi; \
@@ -452,9 +452,6 @@ RUN set -e; \
     echo "== cwm-roslyn-navigator functional probe =="; \
     su developer -c "cwm-roslyn-navigator --help >/dev/null 2>&1" \
         || { echo "FATAL sanity: cwm-roslyn-navigator --help did not exit 0" >&2; exit 1; }; \
-    echo "== tsqllint functional probe (net8.0 tool, runs only through --allow-roll-forward) =="; \
-    su developer -c "dotnet tsqllint --help >/dev/null 2>&1" \
-        || { echo "FATAL sanity: dotnet tsqllint --help did not exit 0" >&2; exit 1; }; \
     echo "== gpg + sqlite3 self-check =="; \
     echo "probe" | gpg --dearmor >/dev/null 2>&1 || gpg --version >/dev/null; \
     sqlite3 :memory: "SELECT 1;" | grep -q 1; \

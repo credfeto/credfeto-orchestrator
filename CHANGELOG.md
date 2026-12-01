@@ -33,6 +33,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Hook denials say whether to retry in the named form or stop and report, never route around (#1538)
 ### Deprecated
 ### Removed
+- Drop the unused dotnet-ef and reportgenerator tools from the agent images (#1669)
 ### Deployment Changes
 
 <!--
