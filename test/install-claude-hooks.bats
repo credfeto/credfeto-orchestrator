@@ -1046,7 +1046,7 @@ run_dockerfile_mcp_checks() {
 @test "development-credfeto-tools installs Credfeto.Build.Dotnet.Server behind the cache bust and its sanity check requires it (#1818)" {
     local dockerfile="${REPO_ROOT}/containers/base/development-credfeto-tools/Dockerfile"
     # shellcheck disable=SC2016  # the literal ${...} of the Dockerfile's ARG substitution
-    grep -qxF 'RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.Build.Dotnet.Server"' "${dockerfile}"
+    grep -qxF 'RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.Build.Dotnet.Server"' "${dockerfile}"
     # Both the installed-versions report and the sanity check list the package.
     [ "$(grep -cE 'for tool in .* credfeto\.build\.dotnet\.server( .*)?; do' "${dockerfile}")" -eq 2 ]
     grep -qF '[ -x /home/developer/.dotnet/tools/credfeto-build-dotnet ]' "${dockerfile}"
@@ -1059,7 +1059,7 @@ run_dockerfile_mcp_checks() {
 @test "development-credfeto-tools installs Credfeto.Build.Node.Server behind the cache bust and its sanity check requires it (#1970)" {
     local dockerfile="${REPO_ROOT}/containers/base/development-credfeto-tools/Dockerfile"
     # shellcheck disable=SC2016  # the literal ${...} of the Dockerfile's ARG substitution
-    grep -qxF 'RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.Build.Node.Server"' "${dockerfile}"
+    grep -qxF 'RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.Build.Node.Server"' "${dockerfile}"
     # Both the installed-versions report and the sanity check list the package.
     [ "$(grep -cE 'for tool in .* credfeto\.build\.node\.server( .*)?; do' "${dockerfile}")" -eq 2 ]
     grep -qF '[ -x /home/developer/.dotnet/tools/credfeto-build-node ]' "${dockerfile}"
@@ -1072,7 +1072,7 @@ run_dockerfile_mcp_checks() {
 @test "development-credfeto-tools installs Credfeto.Build.Python.Server behind the cache bust and its sanity check requires it (#1812)" {
     local dockerfile="${REPO_ROOT}/containers/base/development-credfeto-tools/Dockerfile"
     # shellcheck disable=SC2016  # the literal ${...} of the Dockerfile's ARG substitution
-    grep -qxF 'RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.Build.Python.Server"' "${dockerfile}"
+    grep -qxF 'RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.Build.Python.Server"' "${dockerfile}"
     # Both the installed-versions report and the sanity check list the package.
     [ "$(grep -cE 'for tool in .* credfeto\.build\.python\.server( .*)?; do' "${dockerfile}")" -eq 2 ]
     grep -qF '[ -x /home/developer/.dotnet/tools/credfeto-build-python ]' "${dockerfile}"
@@ -1085,7 +1085,7 @@ run_dockerfile_mcp_checks() {
 @test "development-credfeto-tools installs Credfeto.ChangeLog.Mcp behind the cache bust and its sanity check requires it" {
     local dockerfile="${REPO_ROOT}/containers/base/development-credfeto-tools/Dockerfile"
     # shellcheck disable=SC2016  # the literal ${...} of the Dockerfile's ARG substitution
-    grep -qxF 'RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.ChangeLog.Mcp"' "${dockerfile}"
+    grep -qxF 'RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.ChangeLog.Mcp"' "${dockerfile}"
     # Both the installed-versions report and the sanity check list the package.
     [ "$(grep -cE 'for tool in .* credfeto\.changelog\.mcp( .*)?; do' "${dockerfile}")" -eq 2 ]
     grep -qF '[ -x /home/developer/.dotnet/tools/changelog-mcp ]' "${dockerfile}"
@@ -1099,7 +1099,7 @@ run_dockerfile_mcp_checks() {
     local dockerfile="${REPO_ROOT}/containers/base/development-credfeto-tools/Dockerfile"
     # Like every other tool there, it installs the latest stable release: no version pin.
     # shellcheck disable=SC2016  # the literal ${...} of the Dockerfile's ARG substitution
-    grep -qxF 'RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g Credfeto.Git.Mcp"' "${dockerfile}"
+    grep -qxF 'RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.Git.Mcp"' "${dockerfile}"
     [ "$(grep -c 'CREDFETO_GIT_MCP_VERSION' "${dockerfile}")" -eq 0 ]
     # Both the installed-versions report and the sanity check list the package.
     [ "$(grep -cE 'for tool in .* credfeto\.git\.mcp( .*)?; do' "${dockerfile}")" -eq 2 ]
