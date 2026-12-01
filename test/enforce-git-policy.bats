@@ -217,6 +217,42 @@ make_writable_repo() {
     [ "${status}" -eq 2 ]
 }
 
+@test "no-value global options before or after -C are skipped" {
+    run_hook_in_dir "git -C /repo --no-pager status"
+    [ "${status}" -eq 0 ]
+    run_hook_in_dir "git -P --no-optional-locks -C . log"
+    [ "${status}" -eq 0 ]
+    run_hook_in_dir "git --paginate -p --bare --literal-pathspecs --no-literal-pathspecs --glob-pathspecs --noglob-pathspecs --icase-pathspecs --no-advice --no-lazy-fetch --no-replace-objects -C . status"
+    [ "${status}" -eq 0 ]
+}
+
+@test "a no-value global option does not stand in for -C" {
+    run_hook_in_dir "git --no-pager status"
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == *'git commands must use "git -C <dir>" format'* ]]
+}
+
+@test "a disallowed subcommand behind a no-value global option is still blocked" {
+    run_hook_in_dir "git -C . --no-pager remote -v"
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == *"subcommand 'remote' is not permitted"* ]]
+}
+
+@test "a hook-bypass flag behind a no-value global option is still blocked" {
+    run_hook_in_dir "git -C . --no-pager commit --no-verify -m x"
+    [ "${status}" -eq 2 ]
+}
+
+@test "--key=value global options are left as the subcommand and blocked" {
+    run_hook_in_dir "git -C . --git-dir=.git status"
+    [ "${status}" -eq 2 ]
+    [[ "${output}" == *"subcommand '--git-dir=.git' is not permitted"* ]]
+    run_hook_in_dir "git -C . --work-tree=. status"
+    [ "${status}" -eq 2 ]
+    run_hook_in_dir "git -C . --exec-path=/tmp status"
+    [ "${status}" -eq 2 ]
+}
+
 @test "a second -C is left as the subcommand and blocked" {
     run_hook_in_dir "git -C . -C . log"
     [ "${status}" -eq 2 ]

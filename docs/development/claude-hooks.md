@@ -93,7 +93,7 @@ It blocks `git commit`, `fetch`, `pull`, `rebase`, `merge`, `cherry-pick`, `reve
 
 ### enforce-git-policy
 
-It requires every `git` call to use `git -C <dir>` (except `clone` and `config`, which have their own policy) and only allows the subcommands in its `GIT_ALLOWED_SUBCOMMANDS` array (for example `remote` is refused). It blocks `eval`, `source` and `.`, all `git config` writes at any scope, `--no-verify` (and its abbreviations, and `-n` on `commit`) and a `HUSKY=0` override. A bare `git` call is rewritten to `-C "$PWD"` when the command contains no `cd`/`pushd`/`popd` and `$PWD` is inside a writable git checkout; otherwise it is blocked.
+It requires every `git` call to use `git -C <dir>` (except `clone` and `config`, which have their own policy) and only allows the subcommands in its `GIT_ALLOWED_SUBCOMMANDS` array (for example `remote` is refused). It blocks `eval`, `source` and `.`, all `git config` writes at any scope, `--no-verify` (and its abbreviations, and `-n` on `commit`) and a `HUSKY=0` override. It skips git's single-word global options that take no value (such as `--no-pager` or `-P`) when finding the subcommand, but leaves a one-word `--key=value` option such as `--git-dir=` as the subcommand, so it is refused. A bare `git` call is rewritten to `-C "$PWD"` when the command contains no `cd`/`pushd`/`popd` and `$PWD` is inside a writable git checkout; otherwise it is blocked.
 
 ### block-git-worktree
 
@@ -121,7 +121,7 @@ It allows curl only with the flags in `ALLOWED_NOARG_FLAGS` and `ALLOWED_ARG_FLA
 
 ### enforce-background-for-long-running-commands
 
-It blocks `git commit`, `pre-commit`, `pre-commit-check`, `buildtest`, `npm test` and `bun test` unless `run_in_background` is exactly `true`, and fails closed on an unresolved (non-literal) subcommand in the same position, since it could resolve to one of those at runtime. `git push` is not in its list.
+It blocks `git commit`, `pre-commit`, `pre-commit-check`, `buildtest`, `npm test` and `bun test` unless `run_in_background` is exactly `true`, and fails closed on an unresolved (non-literal) subcommand in the same position, since it could resolve to one of those at runtime. It finds the git subcommand by skipping git's global options first (`-c`/`-C`/`--config-env` pairs, the single-word options such as `-P` or `--no-pager`, and the one-word `--key=value` forms such as `--git-dir=`), so `git -P commit` is blocked too. `git push` is not in its list.
 
 ### cache-gh-lookups
 
