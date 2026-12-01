@@ -210,8 +210,8 @@ ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN:-
 # ORCHESTRATOR_DOTNET_PODMAN: the read-only lib/podman queries (the agent image's IMAGE_SHA, whether the
 # agent container exists or runs, whether the pre-check's container is still there, whether the image is cached),
 # which the tool answers by running the same podman commands (removing a container, pulling the image, pruning
-# dangling images and the secrets are ORCHESTRATOR_DOTNET_PODMAN_WRITES's; anything that starts a container stays in
-# bash), and the two reads of the
+# dangling images, the secrets and running a container are ORCHESTRATOR_DOTNET_PODMAN_WRITES's), and the two reads of
+# the
 # permission denials in a Claude JSON result (the summary and the denied command names), which it
 # answers by running the same jq programs itself, and the session-outcome text heuristics over a
 # final message (background stall, diagnostic refusal, tool-denied quit, review result line, clean
@@ -222,7 +222,10 @@ ORCHESTRATOR_DOTNET_PODMAN="${ORCHESTRATOR_DOTNET_PODMAN:-0}"
 # agent container, of a failed pre-check's container and of a timed-out agent container; pull_image: the podman pull
 # of the agent image; cleanup_dangling_images: the podman image prune --force; remove_podman_secrets: the podman
 # secret rm of the launch's secrets; create_secret: the podman secret create of each, the secret passed from bash's
-# pipe straight to podman, never read by the tool), which the tool runs itself with the same podman commands. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 as well, the tool only logs the
+# pipe straight to podman, never read by the tool; run_container_with_timeout: the timeout ... podman run of the agent
+# session and of the pre-check, its arguments, the prompt among them, passed to the tool on stdin and never logged),
+# which the tool runs itself with the same podman commands. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 as well,
+# the tool only logs the
 # podman commands it would run and changes nothing, and bash runs them, so the tool's plan can be watched before it is
 # let act.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
@@ -248,6 +251,14 @@ ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY
 # back by the tool. Creating a secret has no dry run of its own: it follows ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN:-1}"
+# ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN: the container run's own dry run (run_container_with_timeout), ON (1) by
+# default like container removal's: while it is anything but 0 the tool only logs the timeout ... podman run (the run
+# arguments and the image, never the command's arguments or the prompt) and bash runs the container, whatever
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN says, since a session that has run cannot be taken back. The tool runs
+# containers only with ORCHESTRATOR_DOTNET_PODMAN_WRITES=1, ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0 and this set
+# to 0.
+# shellcheck disable=SC2034  # read by lib/podman after sourcing
+ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN:-1}"
 
 # ORCHESTRATOR_DOTNET_SELF_INSTALL (see ORCHESTRATOR_CMD above) and where it installs from. The feed URL is the
 # flat container (PackageBaseAddress) and the registration URL the registration base (RegistrationsBaseUrl) of a
@@ -343,6 +354,11 @@ PRECHECK_TIMEOUT_MINUTES="${PRECHECK_TIMEOUT_MINUTES:-20}"
 [[ "${PRECHECK_TIMEOUT_MINUTES}" =~ ^(0|[1-9][0-9]*)$ ]] || PRECHECK_TIMEOUT_MINUTES=20
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 PRECHECK_TIMEOUT_SECS=$((PRECHECK_TIMEOUT_MINUTES * 60))
+# How long timeout waits after its SIGTERM before it SIGKILLs a container that outlived AGENT_TIMEOUT_SECS or
+# PRECHECK_TIMEOUT_SECS (timeout --kill-after, run_container_with_timeout in lib/podman); timeout then exits 137
+# rather than 124.
+# shellcheck disable=SC2034  # read by lib/podman after sourcing
+AGENT_CONTAINER_KILL_AFTER="60s"
 # How much of a failing pre-check the prompt quotes: up to PRECHECK_SUMMARY_LINES error lines
 # for each failing hook, and at most PRECHECK_SUMMARY_MAX_HOOKS hooks. The agent reads the
 # rest from the full log at PRECHECK_CONTAINER_LOG.
