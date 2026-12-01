@@ -45,20 +45,28 @@ Installed via `apt-get` (the keyring and apt sources entry were added in `develo
 ### .NET global tools
 
 Installed into the `developer` user's global tool path (`/home/developer/.dotnet/tools`) via
-`su developer -c "dotnet tool install -g ..."`. Each tool gets its own layer to keep individual
-blob sizes manageable and to avoid cascading cache invalidation.
+`su developer -c "dotnet tool install -g --allow-roll-forward ..."`. Each tool gets its own layer
+to keep individual blob sizes manageable and to avoid cascading cache invalidation.
+
+`--allow-roll-forward` writes a roll-forward setting into each tool's own runtime configuration,
+so a tool built for an older .NET runtime than the image ships still starts on the newer runtimes,
+for every caller (a repository's own hooks included), with no extra environment. `TSQLLint`
+targets `net8.0` and the image has no .NET 8 runtime, so without the flag it exits 150 at launch.
 
 | Package ID | Command(s) |
 | --- | --- |
 | `TSQLLint` | `tsqllint`, `dotnet-tsqllint` |
 | `CWM.RoslynNavigator` | `cwm-roslyn-navigator`, `dotnet-cwm-roslyn-navigator` |
-| `dotnet-ef` | `dotnet-ef` |
 | `ilspycmd` | `ilspycmd`, `dotnet-ilspycmd` |
 | `Microsoft.SqlPackage` | `sqlpackage`, `dotnet-sqlpackage` |
 | `dotnet-script` | `dotnet-script` |
-| `dotnet-reportgenerator-globaltool` | `reportgenerator`, `dotnet-reportgenerator` |
 
 Each tool installs its latest release.
+
+`dotnet-ef` and `dotnet-reportgenerator-globaltool` are not installed: nothing in the agent
+workflow uses them (coverage reports come from the build-dotnet MCP server, which parses the
+coverage files itself), and `reportgenerator` ships a legacy roll-forward setting that the .NET
+host refuses alongside `--allow-roll-forward`.
 
 `dotnet <name>` subcommand aliases (e.g. `dotnet-tsqllint`) are created via `ln -sf` so the
 dotnet CLI can locate tools invoked through subcommand syntax.
@@ -68,8 +76,7 @@ dotnet CLI can locate tools invoked through subcommand syntax.
 `STABLE_TOOLS_CACHE_BUST` is resolved by `build-development-dotnet-tools.yml` via the
 `.github/actions/nuget-latest-versions` composite action: it queries the NuGet flat-container
 API for the latest stable (non-pre-release) version of every package this image installs (`TSQLLint`,
-`CWM.RoslynNavigator`, `dotnet-ef`, `ilspycmd`, `Microsoft.SqlPackage`,
-`dotnet-script`, `dotnet-reportgenerator-globaltool`) and hashes them together. Pre-release
+`CWM.RoslynNavigator`, `ilspycmd`, `Microsoft.SqlPackage`, `dotnet-script`) and hashes them together. Pre-release
 versions (any version with a `-` suffix) are ignored, because `dotnet tool install -g` without
 `--version` only installs stable releases; a package with no stable release is hashed as `none`
 and logged as a warning instead of failing the build. The value only changes when one of those
@@ -82,9 +89,10 @@ The build-time sanity `RUN` step verifies everything this stage adds and fails t
 the container at runtime) if anything is missing:
 
 - `claude` is present and responds to `--version`/`--help`.
-- Each of the seven .NET tools above is present in `dotnet tool list -g`.
+- Each of the five .NET tools above is present in `dotnet tool list -g`.
 - `cwm-roslyn-navigator --help` exits `0`.
-- `dotnet reportgenerator -h` exits `0`.
+- `dotnet tsqllint --help` exits `0` (a `net8.0` tool, so this proves `--allow-roll-forward`
+  took effect).
 
 `development-full`'s own build-time sanity check still probes the full inherited toolchain
 end-to-end as an integration test — this stage's check exists to fail fast, at this layer,

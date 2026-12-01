@@ -29,8 +29,11 @@ NuGet.Config, `NUGET_PACKAGES`, and `claude-code` are already baked in by
 ### .NET global tools
 
 Installed into the `developer` user's global tool path (`/home/developer/.dotnet/tools`) via
-`su developer -c "dotnet tool install -g ..."`. Each tool gets its own layer to keep individual
-blob sizes manageable and to avoid cascading cache invalidation.
+`su developer -c "dotnet tool install -g --allow-roll-forward ..."`. Each tool gets its own layer
+to keep individual blob sizes manageable and to avoid cascading cache invalidation.
+`--allow-roll-forward` writes a roll-forward setting into each tool's own runtime configuration,
+so a tool built for an older .NET runtime than the image ships still starts on the newer runtimes
+for every caller, with no extra environment.
 
 | Package ID | Command(s) |
 | --- | --- |

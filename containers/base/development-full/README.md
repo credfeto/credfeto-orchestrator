@@ -371,7 +371,9 @@ The `developer` user, the NuGet configuration, and the .NET global tools are all
 the `development-tools` / `development-python` / `development-dotnet-tools` / `development-credfeto-tools`
 chain — see those images' own READMEs for details. All `dotnet tool install -g` commands upstream
 are run as `developer` via `su developer -c "..."` so that the tools land in the correct per-user
-profile and are executable by the agent at runtime.
+profile and are executable by the agent at runtime, and all pass `--allow-roll-forward` so a tool
+built for an older .NET runtime than the image ships (such as `tsqllint`) still starts on the newer
+runtimes for every caller.
 
 ---
 
@@ -468,7 +470,7 @@ Executed as root. Fails the build immediately if anything is missing or broken.
 
 **dotnet global tool verification** — `dotnet tool list -g` is run as `developer` and each of the following package IDs must appear (case-insensitive):
 
-`credfeto.changelog.cmd`, `credfeto.dotnet.code.analysis.overrides.cmd`, `tsqllint`, `funfair.buildcheck`, `funfair.buildversion`, `cwm.roslynnavigator`, `dotnet-ef`, `ilspycmd`, `microsoft.sqlpackage`, `credfeto.dotnet.repo.formatter`, `dotnet-script`, `dotnet-reportgenerator-globaltool`, `credfeto.build.dotnet.server`, `credfeto.build.node.server`
+`credfeto.changelog.cmd`, `credfeto.dotnet.code.analysis.overrides.cmd`, `tsqllint`, `funfair.buildcheck`, `funfair.buildversion`, `cwm.roslynnavigator`, `ilspycmd`, `microsoft.sqlpackage`, `credfeto.dotnet.repo.formatter`, `dotnet-script`, `credfeto.build.dotnet.server`, `credfeto.build.node.server`
 
 **cwm-roslyn-navigator functional probe** — `cwm-roslyn-navigator --help` is run as `developer` and must exit 0.
 

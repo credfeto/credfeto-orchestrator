@@ -28,10 +28,12 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Fixed
 - Raise the hook shellcheck memory cap to 6 GiB in the agent and pre-check containers (#2118)
 - Claude hooks now fail closed when required data files are missing or unreadable (#1613)
+- Images install every dotnet tool with --allow-roll-forward so net8.0 tools like tsqllint start
 ### Changed
 - Hook denials say whether to retry in the named form or stop and report, never route around (#1538)
 ### Deprecated
 ### Removed
+- Drop the unused dotnet-ef and reportgenerator tools from the agent images (#1669)
 ### Deployment Changes
 
 <!--

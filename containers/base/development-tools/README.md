@@ -146,7 +146,7 @@ and runtime consumers are expected to switch to the `developer` user for
 workload execution. The `developer` home directory is referenced in two ways:
 
 - `PATH` includes `/home/developer/.dotnet/tools` (set via `ENV`) so that
-  `dotnet tool install -g` tools installed by the `developer` user are
+  `dotnet tool install -g --allow-roll-forward` tools installed by the `developer` user are
   automatically on `PATH` for processes started by the container entrypoint.
 - `/etc/profile.d/development-tools-paths.sh` re-augments `PATH` for login
   shells (e.g. those started by `bash --login`, `sshd` sessions, or some
