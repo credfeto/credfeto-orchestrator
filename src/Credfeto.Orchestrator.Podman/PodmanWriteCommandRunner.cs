@@ -30,6 +30,8 @@ public sealed class PodmanWriteCommandRunner
                credfeto-orchestrator podman prune-images [--dry-run]
                credfeto-orchestrator podman remove-secrets --name <name> [--name <name>...] [--dry-run]
                credfeto-orchestrator podman create-secret --name <name> [--dry-run]
+               credfeto-orchestrator podman run-container --timeout <duration> --kill-after <duration>
+                   --logged-arguments <n> --status-file <file> [--dry-run]   (podman's arguments on stdin)
 
         Each write runs the podman command its lib/podman function runs, with podman's stdout and stderr passed
         through (lib/podman sends the tool's stdout to stderr, as it sends podman's, except for create-secret), and
@@ -43,21 +45,56 @@ public sealed class PodmanWriteCommandRunner
         pulled or pruned, no secret removed or created, and stdin is not read): it logs on stderr the command it would
         run, quoted as a shell needs it, with the redirection that hides its output.
 
+        run-container is run_container_with_timeout: it reads podman's arguments from stdin, each ended by a NUL (the
+        run arguments, the image and the command's arguments, the prompt among them), puts /dev/null on stdin, runs
+        timeout --kill-after=<duration> <duration> podman <arguments> with its stdout and stderr passed through, and
+        exits with timeout's status as it is (0, the container's status, 124 when the duration ran out, 137 when
+        timeout had to SIGKILL it, 125 to 127 from timeout, 128 + n for a signal). Just before timeout starts it writes
+        "started" to the status file, and timeout's status on a second line once it has ended; SIGTERM or SIGINT then
+        sends timeout SIGTERM and still waits for it. The arguments on stdin are never written anywhere: --dry-run
+        reads them, logs the command with only the first --logged-arguments of them shown and the rest counted, and
+        starts nothing.
+
         Exit codes: 0 podman succeeded (and for every dry run that logged, and every prune or secret removal podman
         ran); 1 podman failed, whatever its status; 2 a usage error; 3 the write cannot be done exactly as bash would
         (an argument that is not UTF-8), so lib/podman does it, stdin unread; 125 podman could not be run.
+        run-container exits with timeout's status once the status file says "started"; before that, 2 is a usage
+        error, 3 a run it cannot do exactly as bash would (an argument that is not UTF-8, stdin not NUL-ended or
+        empty, --logged-arguments above the arguments given, a status file it cannot write), 125 timeout could not be
+        started, and the status file is left empty.
         """;
 
+    private readonly Func<Stream> _input;
+    private readonly PodmanRun? _run;
     private readonly PodmanWrites _writes;
 
+    // A runner for every write but run-container, which it reports as a failure to run podman
     public PodmanWriteCommandRunner(IPodmanWriteRunner podman)
     {
         this._writes = new(podman);
+        this._run = null;
+        this._input = static () => Stream.Null;
     }
 
+    // input opens the stream run-container reads podman's arguments from
+    public PodmanWriteCommandRunner(IPodmanWriteRunner podman, IPodmanSessionRunner session, Func<Stream> input)
+    {
+        this._writes = new(podman);
+        this._run = new(session);
+        this._input = input;
+    }
+
+    // Containers run on Linux only (the session runner puts /dev/null on stdin and signals timeout through libc)
     public static PodmanWriteCommandRunner CreateDefault()
     {
-        return new(new PodmanProcessRunner());
+        PodmanProcessRunner podman = new();
+
+        if (!OperatingSystem.IsLinux())
+        {
+            return new(podman);
+        }
+
+        return new(podman: podman, session: new TimeoutProcessRunner(), input: Console.OpenStandardInput);
     }
 
     public async ValueTask<int> RunAsync(
@@ -95,16 +132,16 @@ public sealed class PodmanWriteCommandRunner
                 cancellationToken: cancellationToken
             );
         }
-        catch (PodmanException exception)
+        catch (PodmanRefusedException exception)
         {
             return await FailAsync(
                 error: error,
                 message: exception.Message,
-                status: Failed,
+                status: Refused,
                 cancellationToken: cancellationToken
             );
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is PodmanException or IOException)
         {
             return await FailAsync(
                 error: error,
@@ -127,6 +164,8 @@ public sealed class PodmanWriteCommandRunner
     {
         switch (command.Write)
         {
+            case PodmanWrite.RUN_CONTAINER:
+                return this.RunContainerAsync(command: command, dryRun: dryRun, cancellationToken: cancellationToken);
             case PodmanWrite.REMOVE_CONTAINER:
                 return this._writes.RemoveContainerAsync(
                     name: command.Target,
@@ -161,6 +200,32 @@ public sealed class PodmanWriteCommandRunner
                     message: null
                 );
         }
+    }
+
+    private async ValueTask<int> RunContainerAsync(
+        PodmanWriteCommand command,
+        TextWriter? dryRun,
+        CancellationToken cancellationToken
+    )
+    {
+        if (this._run is null || command.Run is null)
+        {
+            throw new PodmanException("this runner cannot run containers");
+        }
+
+        IReadOnlyList<string> arguments;
+
+        await using (Stream input = this._input())
+        {
+            arguments = await PodmanRunArguments.ReadAsync(input: input, cancellationToken: cancellationToken);
+        }
+
+        return await this._run.RunAsync(
+            options: command.Run,
+            arguments: arguments,
+            dryRun: dryRun,
+            cancellationToken: cancellationToken
+        );
     }
 
     private static async ValueTask<int> FailAsync(

@@ -102,6 +102,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("podman remove-container")]
     [InlineData("podman remove-secrets")]
     [InlineData("podman review-result-marker")]
+    [InlineData("podman run-container")]
     [InlineData("podman tool-denied-quit")]
     public static void ACommandFromEachOfAVerbsParsersIsListed(string line)
     {

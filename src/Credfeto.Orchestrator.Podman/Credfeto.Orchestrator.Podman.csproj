@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AnalysisLevel>latest</AnalysisLevel>
     <AnalysisMode>AllEnabledByDefault</AnalysisMode>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
     <DebuggerSupport>true</DebuggerSupport>
-    <Description>Credfeto Orchestrator podman: the read-only agent image and container queries, answered by running the podman command line, the reads of the permission denials in a Claude JSON result, the session-outcome text heuristics over a final message, and the container removal, image pull and dangling-image prune it runs itself</Description>
+    <Description>Credfeto Orchestrator podman: the read-only agent image and container queries, answered by running the podman command line, the reads of the permission denials in a Claude JSON result, the session-outcome text heuristics over a final message, and the container removal, image pull, dangling-image prune, secrets and container run it runs itself</Description>
     <DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
