@@ -55,7 +55,7 @@ _podman_parity_call() {
     local dir="$1" index="$2" stderr_file="$3" function arg
     function=$(_podman_case "${index}" '.function')
     case "${function}" in
-        current_agent_image_sha | agent_container_exists | agent_container_running | agent_image_cached) ;;
+        current_agent_image_sha | agent_container_exists | agent_container_running | agent_image_cached | container_exists) ;;
         *) return 1 ;;
     esac
     arg=$(
@@ -196,7 +196,8 @@ _podman_parity_locales() {
 
 @test "the podman parity fixture covers every lib/podman query the tool answers, each answered and refused (#252)" {
     local function
-    for function in current_agent_image_sha agent_container_exists agent_container_running agent_image_cached; do
+    for function in current_agent_image_sha agent_container_exists agent_container_running agent_image_cached \
+        container_exists; do
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${PODMAN_FIXTURE}")" -gt 0 ]
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "refuses")] | length' "${PODMAN_FIXTURE}")" -gt 0 ]
     done

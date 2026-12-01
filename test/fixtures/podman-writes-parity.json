@@ -1,5 +1,5 @@
 {
-  "description": "Golden parity cases for the lib/podman writes (#252): each case runs remove_container (podman rm -f) on arg, shown or with mode quiet, pull_image (podman pull) on arg, or cleanup_dangling_images (podman image prune --force, no arg), with the podman stand-in of test/fixtures/podman-parity.json answering the scripted calls; arg, every podman argument and the scripted stdout and stderr are printf %b text. dry_run is the line the tool logs when asked with --dry-run. stdout, stderr (printf %b text), status and calls are recorded from bash by test/oneshot-podman-writes-parity.bats.",
+  "description": "Golden parity cases for the lib/podman writes (#252): each case runs remove_container (podman rm -f) on arg, shown or with mode quiet, pull_image (podman pull) on arg, cleanup_dangling_images (podman image prune --force, no arg), remove_podman_secrets (one podman secret rm of every name in args, output hidden) or create_secret (podman secret create arg -, given input on stdin), with the podman stand-in of test/fixtures/podman-parity.json answering the scripted calls; arg, args, input, every podman argument and the scripted stdout and stderr are printf %b text. dry_run is the line the tool logs when asked with --dry-run. stdout, stderr (printf %b text), status, calls and, for create_secret, stdin (what podman read, printf %b text) are recorded from bash by test/oneshot-podman-writes-parity.bats.",
   "cases": [
     {
       "name": "a stopped container is removed, podman printing its name",
@@ -2183,6 +2183,1440 @@
           "--force"
         ]
       ]
+    },
+    {
+      "name": "secret rm: the secret is removed, podman printing its id",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-orchestrator-credfeto"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-orchestrator-credfeto"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: there is no such secret",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-orchestrator-credfeto"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: no secret with name or id \"claude-oauth-orchestrator-credfeto\": no such secret\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: both pre-rename secrets are removed in one call",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-credfeto",
+        "gh-enterprise-token"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-credfeto gh-enterprise-token > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-credfeto",
+            "gh-enterprise-token"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\na1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-credfeto",
+          "gh-enterprise-token"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: the first of two secrets is gone, the second removed",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-credfeto",
+        "gh-enterprise-token"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-credfeto gh-enterprise-token > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-credfeto",
+            "gh-enterprise-token"
+          ],
+          "stdout": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c\\n",
+          "stderr": "Error: no secret with name or id \"claude-oauth-credfeto\": no such secret\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-credfeto",
+          "gh-enterprise-token"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: neither of two secrets is there",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-credfeto",
+        "gh-enterprise-token"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-credfeto gh-enterprise-token > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-credfeto",
+            "gh-enterprise-token"
+          ],
+          "stdout": "",
+          "stderr": "Error: no secret with name or id \"claude-oauth-credfeto\": no such secret\\nError: no secret with name or id \"gh-enterprise-token\": no such secret\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-credfeto",
+          "gh-enterprise-token"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: three secrets are removed",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-orchestrator-credfeto",
+        "gh-enterprise-orchestrator-credfeto",
+        "kb-mcp-orchestrator-credfeto"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-orchestrator-credfeto gh-enterprise-orchestrator-credfeto kb-mcp-orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-orchestrator-credfeto",
+            "gh-enterprise-orchestrator-credfeto",
+            "kb-mcp-orchestrator-credfeto"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\na1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c\\n6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-orchestrator-credfeto",
+          "gh-enterprise-orchestrator-credfeto",
+          "kb-mcp-orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: podman fails with a storage error",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-orchestrator-credfeto"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: secrets file is locked\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: podman fails with status 2",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-orchestrator-credfeto"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "Error: bad arguments\\n",
+          "status": 2
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: podman is killed",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-orchestrator-credfeto"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 137
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: podman prints nothing and succeeds",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-orchestrator-credfeto"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-orchestrator-credfeto"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: podman prints bytes that are not UTF-8",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-orchestrator-credfeto"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-orchestrator-credfeto"
+          ],
+          "stdout": "\\xff\\xfe\\n",
+          "stderr": "\\xc3\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: no podman response is scripted, so podman fails",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-orchestrator-credfeto"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm claude-oauth-orchestrator-credfeto > /dev/null 2>&1",
+      "podman": [],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-orchestrator-credfeto"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: an empty name",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        ""
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm '' > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            ""
+          ],
+          "stdout": "",
+          "stderr": "Error: no secret with name or id : no such secret\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: a name holding spaces and quotes",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "it's a \"secret\""
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm 'it'\\''s a \"secret\"' > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "it's a \"secret\""
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "it's a \"secret\""
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: a name holding a backslash and a dollar",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude\\\\oauth-$OWNER"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm 'claude\\oauth-$OWNER' > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude\\\\oauth-$OWNER"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude\\oauth-$OWNER"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: a name that is UTF-8 but not ASCII",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-caf\\xc3\\xa9"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm 'claude-oauth-café' > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-caf\\xc3\\xa9"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-café"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: a name that starts with a dash",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "--all"
+      ],
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret rm --all > /dev/null 2>&1",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "--all"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "--all"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: a name that is not UTF-8",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-\\xff"
+      ],
+      "mode": "",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-\\xff"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-�"
+        ]
+      ]
+    },
+    {
+      "name": "secret rm: the second of two names is not UTF-8",
+      "function": "remove_podman_secrets",
+      "arg": "",
+      "args": [
+        "claude-oauth-orchestrator-credfeto",
+        "gh-enterprise-\\xc3"
+      ],
+      "mode": "",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "rm",
+            "claude-oauth-orchestrator-credfeto",
+            "gh-enterprise-\\xc3"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\na1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "rm",
+          "claude-oauth-orchestrator-credfeto",
+          "gh-enterprise-�"
+        ]
+      ]
+    },
+    {
+      "name": "secret create: the secret is created, podman printing its id",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: a secret of that name is still there",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "Error: claude-oauth-orchestrator-credfeto: secret name in use\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: claude-oauth-orchestrator-credfeto: secret name in use\\n",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: podman fails with status 1",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "Error: something failed\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: something failed\\n",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: podman is killed",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 137
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: podman prints nothing and succeeds",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: podman prints the id with no final newline",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: podman prints bytes that are not UTF-8",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "\\xff\\n",
+          "stderr": "\\xfe\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "\\xff\\n",
+      "stderr": "\\xfe\\n",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: podman warns on stderr and still creates it",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "WARN[0000] secret driver is file\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "WARN[0000] secret driver is file\\n",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: no podman response is scripted, so podman fails",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [],
+      "stdout": "",
+      "stderr": "podman parity stub: no response scripted for: secret create claude-oauth-orchestrator-credfeto -\\n",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: an empty secret is refused by podman",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "Error: secret data must be larger than 0 and less than 512000 bytes\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: secret data must be larger than 0 and less than 512000 bytes\\n",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": ""
+    },
+    {
+      "name": "secret create: a secret with a final newline",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "not-a-real-secret-value\\n",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value\\n"
+    },
+    {
+      "name": "secret create: a secret of several lines",
+      "function": "create_secret",
+      "arg": "gh-enterprise-orchestrator-credfeto",
+      "input": "line one\\nline two\\n\\nline four",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create gh-enterprise-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "gh-enterprise-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "gh-enterprise-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "line one\\nline two\\n\\nline four"
+    },
+    {
+      "name": "secret create: a secret holding tabs, carriage returns and a backslash",
+      "function": "create_secret",
+      "arg": "gh-enterprise-orchestrator-credfeto",
+      "input": "a\\tb\\rc\\\\d",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create gh-enterprise-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "gh-enterprise-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "gh-enterprise-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "a\\tb\\rc\\\\d"
+    },
+    {
+      "name": "secret create: a secret that is not UTF-8",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "\\xff\\xfe\\x80token",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "\\xff\\xfe\\x80token"
+    },
+    {
+      "name": "secret create: a secret holding a NUL byte",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "before\\x00after",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "before\\x00after"
+    },
+    {
+      "name": "secret create: a long secret",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij"
+    },
+    {
+      "name": "secret create: a secret holding quotes and a dollar",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "it's \"$HOME\" `id`",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "it's \"$HOME\" `id`"
+    },
+    {
+      "name": "secret create: a name holding spaces and quotes",
+      "function": "create_secret",
+      "arg": "it's a \"secret\"",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create 'it'\\''s a \"secret\"' -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "it's a \"secret\"",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "it's a \"secret\"",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: a name holding a backslash and a dollar",
+      "function": "create_secret",
+      "arg": "claude\\\\oauth-$OWNER",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create 'claude\\oauth-$OWNER' -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude\\\\oauth-$OWNER",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude\\oauth-$OWNER",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: a name that is UTF-8 but not ASCII",
+      "function": "create_secret",
+      "arg": "claude-oauth-caf\\xc3\\xa9",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create 'claude-oauth-café' -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-caf\\xc3\\xa9",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-café",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: a name that starts with a dash",
+      "function": "create_secret",
+      "arg": "--replace",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create --replace -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "--replace",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "--replace",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: an empty name",
+      "function": "create_secret",
+      "arg": "",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create '' -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "Error: secret name cannot be empty\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "Error: secret name cannot be empty\\n",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: a name that is not UTF-8",
+      "function": "create_secret",
+      "arg": "claude-oauth-\\xff",
+      "input": "not-a-real-secret-value",
+      "mode": "",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-\\xff",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-�",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value"
+    },
+    {
+      "name": "secret create: a name holding a bad UTF-8 sequence",
+      "function": "create_secret",
+      "arg": "claude-oauth-\\xc3(",
+      "input": "not-a-real-secret-value\\n",
+      "mode": "",
+      "tool": "refuses",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-\\xc3(",
+            "-"
+          ],
+          "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "6f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f\\n",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-�(",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-secret-value\\n"
     }
   ]
 }

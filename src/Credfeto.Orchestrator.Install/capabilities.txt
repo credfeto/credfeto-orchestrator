@@ -73,14 +73,17 @@ podman background-stall
 podman clean-review
 podman container-exists
 podman container-running
+podman create-secret
 podman denials-summary
 podman denied-command-names
 podman diagnostic-refusal
+podman has-container
 podman image-exists
 podman image-sha
 podman prune-images
 podman pull-image
 podman remove-container
+podman remove-secrets
 podman review-result-marker
 podman tool-denied-quit
 predicate issue-has-human-plan-approval

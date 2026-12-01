@@ -6,11 +6,13 @@
 
 # ORCHESTRATOR_DOTNET_PODMAN_WRITES (#252): off by default; when on, the lib/podman writes (remove_container, the
 # podman rm -f of a leftover agent container, of a failed pre-check's container and of a timed-out agent container;
-# pull_image, the podman pull of the agent image; cleanup_dangling_images, the podman image prune --force) ask
-# ORCHESTRATOR_CMD podman to do them, take its status when it is the function's own (0 or 1) and run their bash
+# pull_image, the podman pull of the agent image; cleanup_dangling_images, the podman image prune --force;
+# remove_podman_secrets, the podman secret rm of the launch's secrets; create_secret, the podman secret create of each)
+# ask ORCHESTRATOR_CMD podman to do them, take its status when it is the function's own (0 or 1) and run their bash
 # version, with a warning, when it is not. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1, or for the removal while
-# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN and for the prune while ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN is
-# anything but 0 (both on by default), the tool is asked with --dry-run and bash always does the write.
+# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN, for the prune while ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN and for the
+# secret removal while ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is anything but 0 (all on by default), the tool
+# is asked with --dry-run and bash always does the write.
 # test/oneshot-podman-writes-parity.bats checks what both sides do. No real container or image is ever touched: podman
 # is a stand-in throughout.
 
@@ -20,10 +22,14 @@ load test_helper
 load oneshot_helper
 
 # A stand-in for the tool: appends its arguments to ${TEST_TMP}/cmd_args (one a line, then ---), writes "tool stdout"
-# to stdout and "tool stderr" to stderr, and exits with ${TEST_TMP}/status (0 when absent)
+# to stdout and "tool stderr" to stderr, and exits with ${TEST_TMP}/status (0 when absent). Asked for create-secret
+# with that status 0 or 1 (podman ran), it appends what it reads on stdin, as the real tool's podman would read it, to
+# ${TEST_TMP}/tool_stdin; with any other status it reads nothing, as the real tool reads nothing when it refuses.
 make_podman_writes_cmd_stub() {
     make_stub_multiline fake-orchestrator \
         '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
+        'tool_status=0; if [ -f "${TEST_TMP}/status" ]; then tool_status=$(cat "${TEST_TMP}/status"); fi' \
+        'if [ "$2" = create-secret ] && { [ "${tool_status}" = 0 ] || [ "${tool_status}" = 1 ]; }; then cat >> "${TEST_TMP}/tool_stdin"; fi' \
         'printf "tool stdout\n"' \
         'printf "tool stderr\n" >&2' \
         'if [ -f "${TEST_TMP}/status" ]; then exit "$(cat "${TEST_TMP}/status")"; fi' \
@@ -64,16 +70,18 @@ _live() {
     ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
     ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0
     ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN=0
 }
 
-@test "ORCHESTRATOR_DOTNET_PODMAN_WRITES and its dry run default to off, the removal's and the prune's own dry runs to on (#252)" {
+@test "ORCHESTRATOR_DOTNET_PODMAN_WRITES and its dry run default to off, the removal's, prune's and secret removal's own dry runs to on (#252)" {
     run env -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
-        -u ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN bash -c \
-        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" \
+        -u ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN \
+        -u ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN bash -c \
+        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s %s" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" \
             "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}" \
-            "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}"'
+            "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}" "${ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0 0 1 1" ]
+    [ "${output}" = "0 0 1 1 1" ]
 }
 
 @test "remove_container never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN_WRITES is off, dry run or not (#252)" {
@@ -552,5 +560,273 @@ prune-images" ]
     [ "${status}" -eq 0 ]
     [ "$(_asked_writes)" = "prune-images
 pull-image --image ghcr.io/credfeto/agent:latest" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+# A podman stand-in for the secrets: logs each call's arguments as one line to ${TEST_TMP}/podman_args, appends what a
+# secret create reads on stdin to ${TEST_TMP}/podman_stdin, prints "podman stdout" on stdout and "podman stderr" on
+# stderr, and exits with ${TEST_TMP}/podman_status (0 when absent)
+make_podman_secret_stub() {
+    make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"
+        if [ "$1 $2" = "secret create" ]; then cat >> "${TEST_TMP}/podman_stdin"; fi
+        printf "podman stdout\n"
+        printf "podman stderr\n" >&2
+        if [ -f "${TEST_TMP}/podman_status" ]; then exit "$(cat "${TEST_TMP}/podman_status")"; fi
+        exit 0'
+}
+
+# A secret with a final newline, a tab and no trailing newline of its own: the pipe must carry it byte for byte
+_test_secret() {
+    printf 'not-a-real\tsecret\nsecond line'
+}
+
+@test "the secret writes never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN_WRITES is off, dry run or not (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    local dry_run
+    for dry_run in 0 1; do
+        ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
+        ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
+        ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN="${dry_run}"
+        run --separate-stderr remove_podman_secrets claude-oauth-org "gh enterprise"
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ -z "${stderr}" ]
+        _test_secret > "${TEST_TMP}/secret"
+        run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "podman stdout" ]
+        [ "${stderr}" = "podman stderr" ]
+    done
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org gh enterprise
+secret create claude-oauth-org -
+secret rm claude-oauth-org gh enterprise
+secret create claude-oauth-org -" ]
+    [ "$(cat "${TEST_TMP}/podman_stdin")" = "$(_test_secret)$(_test_secret)" ]
+}
+
+@test "remove_podman_secrets returns 0 for any podman failure, and create_secret 1, while switched off (#252)" {
+    make_podman_secret_stub
+    local exit_code
+    for exit_code in 1 2 125 137; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/podman_status"
+        run --separate-stderr remove_podman_secrets claude-oauth-org
+        [ "${status}" -eq 0 ]
+        [ -z "${stderr}" ]
+        _test_secret > "${TEST_TMP}/secret"
+        run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+        [ "${status}" -eq 1 ]
+        [ "${stderr}" = "podman stderr" ]
+    done
+}
+
+@test "remove_podman_secret does nothing for an empty name and removes one name through remove_podman_secrets (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    _live
+    remove_podman_secret "" 2> /dev/null
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    remove_podman_secret claude-oauth-org 2> /dev/null
+    [ "$(_asked_writes)" = "remove-secrets --name claude-oauth-org" ]
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
+    remove_podman_secret "" 2> /dev/null
+    remove_podman_secret claude-oauth-org 2> /dev/null
+    [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org" ]
+}
+
+@test "remove_podman_secrets hands every name to ORCHESTRATOR_CMD podman remove-secrets and returns 0 (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    _live
+    local exit_code
+    for exit_code in 0 1; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr remove_podman_secrets "" claude-oauth-org "gh enterprise"
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "tool stdout
+tool stderr" ]
+    done
+    [ "$(_asked_writes)" = "remove-secrets --name  --name claude-oauth-org --name gh enterprise
+remove-secrets --name  --name claude-oauth-org --name gh enterprise" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "create_secret hands the secret to ORCHESTRATOR_CMD podman create-secret on stdin, its stdout kept, and returns its status (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    _live
+    local exit_code
+    for exit_code in 0 1; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        _test_secret > "${TEST_TMP}/secret"
+        run --separate-stderr create_secret "claude oauth" < "${TEST_TMP}/secret"
+        [ "${status}" -eq "${exit_code}" ]
+        [ "${output}" = "tool stdout" ]
+        [ "${stderr}" = "tool stderr" ]
+    done
+    [ "$(_asked_writes)" = "create-secret --name claude oauth
+create-secret --name claude oauth" ]
+    [ "$(cat "${TEST_TMP}/tool_stdin")" = "$(_test_secret)$(_test_secret)" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "the secret writes run podman in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    _live
+    local exit_code
+    _test_secret > "${TEST_TMP}/secret"
+    for exit_code in 2 3 125 130 143; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr remove_podman_secrets claude-oauth-org
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"fake-orchestrator podman remove-secrets failed (exit ${exit_code}); running podman in bash instead" ]]
+        run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+        [ "${status}" -eq 0 ]
+        [[ "${output}" == *"podman stdout" ]]
+        [[ "${stderr}" == *"fake-orchestrator podman create-secret failed (exit ${exit_code}); running podman in bash instead"* ]]
+        [[ "${stderr}" == *"podman stderr" ]]
+    done
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"no-such-tool podman create-secret failed (exit 127); running podman in bash instead"* ]]
+    run --separate-stderr remove_podman_secrets claude-oauth-org
+    [[ "${stderr}" == *"no-such-tool podman remove-secrets failed (exit 127); running podman in bash instead"* ]]
+    [ "$(grep -c '^secret rm claude-oauth-org$' "${TEST_TMP}/podman_args")" -eq 6 ]
+    [ "$(grep -c '^secret create claude-oauth-org -$' "${TEST_TMP}/podman_args")" -eq 6 ]
+    # The tool read nothing, so bash's podman read the whole secret each time
+    [ ! -f "${TEST_TMP}/tool_stdin" ]
+    [ "$(cat "${TEST_TMP}/podman_stdin")" = "$(for _ in 1 2 3 4 5 6; do _test_secret; done)" ]
+}
+
+@test "the secret removal is a dry run by default: the tool is asked with --dry-run, then bash removes the secrets (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    # Every dry-run setting keeps the default lib/globals gave it
+    [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 0 ]
+    [ "${ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN}" = 1 ]
+    run --separate-stderr remove_podman_secrets claude-oauth-org gh-enterprise-token
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    [ "${stderr}" = "tool stdout
+tool stderr" ]
+    [ "$(_asked_writes)" = "remove-secrets --name claude-oauth-org --name gh-enterprise-token --dry-run" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org gh-enterprise-token" ]
+}
+
+@test "the secret removal stays a dry run unless ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is exactly 0, or with the writes' dry run (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=0
+    local remove
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
+    for remove in 1 "" yes 00 off; do
+        ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN="${remove}"
+        remove_podman_secrets claude-oauth-org 2> /dev/null
+    done
+    ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
+    remove_podman_secrets claude-oauth-org 2> /dev/null
+    [ "$(_asked_writes | grep -c -- '^remove-secrets --name claude-oauth-org --dry-run$')" -eq 6 ]
+    [ "$(grep -c '^secret rm claude-oauth-org$' "${TEST_TMP}/podman_args")" -eq 6 ]
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
+    remove_podman_secrets claude-oauth-org 2> /dev/null
+    [ "$(_asked_writes | tail -n 1)" = "remove-secrets --name claude-oauth-org" ]
+    [ "$(grep -c '^secret rm claude-oauth-org$' "${TEST_TMP}/podman_args")" -eq 6 ]
+}
+
+@test "the secret's creation follows only the writes' dry run, and a dry run gives the tool no secret (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
+    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=1
+    ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=1
+    ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN=1
+    _test_secret > "${TEST_TMP}/secret"
+    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+    [ "${status}" -eq 0 ]
+    [ "$(_asked_writes)" = "create-secret --name claude-oauth-org" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+    rm -f "${TEST_TMP}/tool_stdin"
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
+    printf '1' > "${TEST_TMP}/podman_status"
+    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+    [ "${status}" -eq 1 ]
+    [ "${output}" = "podman stdout" ]
+    [ "${stderr}" = "tool stdout
+tool stderr
+podman stderr" ]
+    [ "$(_asked_writes | tail -n 1)" = "create-secret --name claude-oauth-org --dry-run" ]
+    # The dry run's stdin was /dev/null: the tool read nothing, and bash's podman read the whole secret
+    [ ! -s "${TEST_TMP}/tool_stdin" ]
+    [ "$(cat "${TEST_TMP}/podman_stdin")" = "$(_test_secret)" ]
+}
+
+@test "a secret write's dry run that fails warns, and bash still does the write (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
+    printf '3' > "${TEST_TMP}/status"
+    _test_secret > "${TEST_TMP}/secret"
+    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator podman create-secret --dry-run failed (exit 3); running podman in bash"* ]]
+    run --separate-stderr remove_podman_secrets claude-oauth-org
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator podman remove-secrets --dry-run failed (exit 3); running podman in bash" ]]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "secret create claude-oauth-org -
+secret rm claude-oauth-org" ]
+    [ "$(cat "${TEST_TMP}/podman_stdin")" = "$(_test_secret)" ]
+}
+
+@test "the secret writes ask the tool only when its capability list names the command (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    _live
+    ORCHESTRATOR_CMD_CHECKED=1
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman remove-container'$'\n'
+    _test_secret > "${TEST_TMP}/secret"
+    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "podman stderr" ]
+    run --separate-stderr remove_podman_secrets claude-oauth-org
+    [ -z "${stderr}" ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "secret create claude-oauth-org -
+secret rm claude-oauth-org" ]
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman create-secret'$'\n''podman remove-secrets'$'\n'
+    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+    run --separate-stderr remove_podman_secrets claude-oauth-org
+    [ "$(_asked_writes)" = "create-secret --name claude-oauth-org
+remove-secrets --name claude-oauth-org" ]
+}
+
+@test "create_podman_secret pipes the token to the tool and adds the --secret argument, and dies when the tool says podman failed (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    notify_discord_claude_error() { printf '%s\n' "$*" >> "${TEST_TMP}/notified"; }
+    _live
+    PODMAN_RUN_ARGS=()
+    create_podman_secret Issue 7 claude-oauth-org "not-a-real-token" "type=env,target=X" "Claude OAuth token" \
+        > /dev/null 2>&1
+    [ "${PODMAN_RUN_ARGS[*]}" = "--secret claude-oauth-org,type=env,target=X" ]
+    [ "$(_asked_writes)" = "remove-secrets --name claude-oauth-org
+create-secret --name claude-oauth-org" ]
+    [ "$(cat "${TEST_TMP}/tool_stdin")" = "not-a-real-token" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+    printf '1' > "${TEST_TMP}/status"
+    run --separate-stderr create_podman_secret Issue 7 claude-oauth-org "not-a-real-token" "type=env,target=X" \
+        "Claude OAuth token"
+    [ "${status}" -ne 0 ]
+    [[ "${stderr}" == *"Failed to create Podman secret for Claude OAuth token"* ]]
+    grep -q "Failed to create Podman secret for Claude OAuth token" "${TEST_TMP}/notified"
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
