@@ -341,6 +341,10 @@ main() {
 
     info "Found ${item_count} open work item(s) — scanning for actionable work..."
 
+    # Every item's id, itemType, repository and priority, four array entries an item: read once here
+    # by the tool when it is switched on, otherwise item by item in the loop with jq (#252).
+    read_work_item_fields "${items_json}" "${item_count}" || true
+
     local -a skip_repos=()
     declare -gA reported_rate_limited=()
     local count_blocked=0
@@ -367,7 +371,7 @@ main() {
     # 'local' inside a while loop is a no-op after the first iteration in bash,
     # so initialising them here (and resetting where needed at the top of each
     # iteration) avoids stale-value bugs.
-    local item item_repo item_id item_type item_priority item_title
+    local item_repo item_id item_type item_priority item_title
     local skip_repo is_skipped original_issue_id pr_idle_advance issue_idle_advance
     local open_pr pr_json pr_state pr_fp saved_fp merge_state branch_name pr_review_comments pr_issue_comments pivot_closing_issue
     local issue_json issue_state issue_fp saved_issue_fp plan_approved plan_approved_or_later
@@ -384,13 +388,14 @@ main() {
     local -a _filtered_repos
 
     while [ "${item_index}" -lt "${item_count}" ]; do
-        item=$(printf '%s' "${items_json}" | jq -c --argjson idx "${item_index}" '.[$idx]')
+        if [ "${#_WORK_ITEM_FIELDS[@]}" -le $((item_index * 4)) ]; then
+            read_work_item_fields_with_jq "${items_json}" "${item_index}"
+        fi
+        item_id="${_WORK_ITEM_FIELDS[item_index * 4]}"
+        item_type="${_WORK_ITEM_FIELDS[item_index * 4 + 1]}"
+        item_repo="${_WORK_ITEM_FIELDS[item_index * 4 + 2]}"
+        item_priority="${_WORK_ITEM_FIELDS[item_index * 4 + 3]}"
         item_index=$((item_index + 1))
-
-        item_repo=$(printf '%s' "${item}" | jq -r '.repository')
-        item_id=$(printf '%s' "${item}" | jq -r '.id')
-        item_type=$(printf '%s' "${item}" | jq -r '.itemType')
-        item_priority=$(printf '%s' "${item}" | jq -r '.priority')
 
         # A single malformed entry from the priorities API must not brick every future cycle by
         # dying on the same bad item every tick (#1090) — warn and skip just this one instead.

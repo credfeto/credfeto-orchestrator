@@ -560,6 +560,71 @@ make_orchestrator_discovery_stub() {
     [ "${output}" = "0" ]
 }
 
+# A stand-in for `discovery work-items`: records its arguments and stdin, prints
+# ${TEST_TMP}/work_items_output (NUL-separated fields) and exits with ${TEST_TMP}/discovery_rc.
+make_orchestrator_work_items_stub() {
+    make_stub_multiline fake-orchestrator \
+        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
+        'cat > "${TEST_TMP}/cmd_stdin"' \
+        '[ -f "${TEST_TMP}/work_items_output" ] && cat "${TEST_TMP}/work_items_output"' \
+        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
+    export ORCHESTRATOR_CMD=fake-orchestrator
+}
+
+@test "read_work_item_fields leaves the work list to the loop's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+    make_orchestrator_work_items_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    _WORK_ITEM_FIELDS=(stale)
+    run_and_keep() { read_work_item_fields '[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"}]' 1; }
+    status=0
+    run_and_keep || status=$?
+    [ "${status}" -eq 1 ]
+    [ "${#_WORK_ITEM_FIELDS[@]}" -eq 0 ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+
+    read_work_item_fields_with_jq '[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"}]' 0
+    [ "$(printf '%s|' "${_WORK_ITEM_FIELDS[@]}")" = "1|Issue|o/r|High|" ]
+}
+
+@test "read_work_item_fields hands the work list to ORCHESTRATOR_CMD discovery work-items on stdin when switched on (#252)" {
+    make_orchestrator_work_items_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    local items='[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"},{"id":2}]'
+    printf '1\0Issue\0o/r\0High\0002\0null\0two\nlines\0null\0' > "${TEST_TMP}/work_items_output"
+    read_work_item_fields "${items}" 2
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|work-items|" ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${items}" ]
+    [ "${#_WORK_ITEM_FIELDS[@]}" -eq 8 ]
+    [ "${_WORK_ITEM_FIELDS[4]}" = "2" ]
+    [ "${_WORK_ITEM_FIELDS[6]}" = $'two\nlines' ]
+    [ "${_WORK_ITEM_FIELDS[7]}" = "null" ]
+}
+
+@test "read_work_item_fields falls back to the loop's jq calls when ORCHESTRATOR_CMD discovery work-items refuses, fails or miscounts (#252)" {
+    make_orchestrator_work_items_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    local items='[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"}]'
+
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_work_item_fields "${items}" 1
+    [ "${status}" -eq 1 ]
+    [ -z "${stderr}" ]
+
+    printf '1' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_work_item_fields "${items}" 1
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery work-items failed (exit 1)"* ]]
+
+    printf '0' > "${TEST_TMP}/discovery_rc"
+    printf '1\0Issue\0' > "${TEST_TMP}/work_items_output"
+    run --separate-stderr read_work_item_fields "${items}" 1
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"printed 2 field(s) for 1 item(s)"* ]]
+
+    read_work_item_fields "${items}" 1 2> /dev/null || true
+    [ "${#_WORK_ITEM_FIELDS[@]}" -eq 0 ]
+}
+
 @test "work discovery never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
     make_orchestrator_discovery_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=0

@@ -167,6 +167,51 @@ _discovery_with_orchestrator_cmd() {
     ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" discovery "$@" < /dev/null
 }
 
+# Fills _WORK_ITEM_FIELDS with the main loop's per-item fields for the priorities list <items_json>
+# of <item_count> items: for each item, in order, what $(jq -r '.id'), '.itemType', '.repository'
+# and '.priority' give, four entries an item. With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads the
+# list once (`ORCHESTRATOR_CMD discovery work-items`, the list on stdin, each field ended by a NUL).
+# When the switch is off, or the tool refuses (exit 3: a list only jq reads the same way), fails or
+# answers with the wrong number of fields, the array is left empty and the loop reads each item as it
+# reaches it with read_work_item_fields_with_jq, so the fields are the same either way and an early
+# exit from the loop still reads no further than it did (#252).
+read_work_item_fields() {
+    local items_json="$1" item_count="$2" fields_file cmd_rc=0
+    _WORK_ITEM_FIELDS=()
+
+    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] && orchestrator_cmd_supports discovery work-items \
+        && fields_file=$(mktemp); then
+        printf '%s' "${items_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
+            "${ORCHESTRATOR_CMD}" discovery work-items > "${fields_file}" || cmd_rc=$?
+        if [ "${cmd_rc}" -eq 0 ]; then
+            mapfile -d '' -t _WORK_ITEM_FIELDS < "${fields_file}"
+        fi
+        rm -f "${fields_file}"
+        if [ "${cmd_rc}" -eq 0 ] && [ "${#_WORK_ITEM_FIELDS[@]}" -eq $((item_count * 4)) ]; then
+            return 0
+        fi
+        if [ "${cmd_rc}" -eq 0 ]; then
+            warn "${ORCHESTRATOR_CMD} discovery work-items printed ${#_WORK_ITEM_FIELDS[@]} field(s) for ${item_count} item(s) — reading them with jq instead"
+        elif [ "${cmd_rc}" -ne 3 ]; then
+            warn "${ORCHESTRATOR_CMD} discovery work-items failed (exit ${cmd_rc}) — reading the work list with jq instead"
+        fi
+        _WORK_ITEM_FIELDS=()
+    fi
+    return 1
+}
+
+# Appends the four fields of item <index> of the priorities list <items_json> to _WORK_ITEM_FIELDS
+# with the loop's original jq calls: the item picked out with jq -c, then its id, itemType, repository
+# and priority, each as $(jq -r) gives it.
+read_work_item_fields_with_jq() {
+    local items_json="$1" index="$2" item
+    item=$(printf '%s' "${items_json}" | jq -c --argjson idx "${index}" '.[$idx]')
+    _WORK_ITEM_FIELDS+=("$(printf '%s' "${item}" | jq -r '.id')")
+    _WORK_ITEM_FIELDS+=("$(printf '%s' "${item}" | jq -r '.itemType')")
+    _WORK_ITEM_FIELDS+=("$(printf '%s' "${item}" | jq -r '.repository')")
+    _WORK_ITEM_FIELDS+=("$(printf '%s' "${item}" | jq -r '.priority')")
+}
+
 # Resolves the current GitHub login into the cached _GH_ME, retrying a few times on failure.
 # Returns 0 with _GH_ME set on success; on ultimate failure warns and returns 1 WITHOUT dying —
 # a transient identity-lookup blip should skip the current item, not abort the whole run (#1085).
