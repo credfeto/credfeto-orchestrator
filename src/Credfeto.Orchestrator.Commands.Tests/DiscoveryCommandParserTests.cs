@@ -118,6 +118,20 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Fact]
+    public static void AWorkListTakesAnOptionalOwner()
+    {
+        DiscoveryCommand? all = Parse("discovery", "work-list");
+        DiscoveryCommand? owned = Parse("discovery", "work-list", "--owner", "credfeto");
+
+        Assert.NotNull(all);
+        Assert.Equal(expected: DiscoveryRead.WORK_LIST, actual: all.Read);
+        Assert.Null(all.Owner);
+        Assert.NotNull(owned);
+        Assert.Equal(expected: DiscoveryRead.WORK_LIST, actual: owned.Read);
+        Assert.Equal(expected: "credfeto", actual: owned.Owner);
+    }
+
+    [Fact]
     public static void WorkItemsTakeNoOptions()
     {
         DiscoveryCommand? command = Parse("discovery", "work-items");
@@ -145,13 +159,16 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Theory]
-    [InlineData("expected: discovery priorities|trusted-logins|github-incident|work-items [options]", "discovery")]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list [options]",
+        "discovery"
+    )]
+    [InlineData(
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident or work-items",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items or work-list",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
@@ -163,6 +180,8 @@ public sealed class DiscoveryCommandParserTests : TestBase
     [InlineData("--url is required", "discovery|github-incident")]
     [InlineData("--url must be an absolute URL", "discovery|github-incident|--url|summary.json")]
     [InlineData("unknown option '--url'", "discovery|work-items|--url|https://feed.example/p")]
+    [InlineData("unknown option '--user'", "discovery|work-list|--user|me")]
+    [InlineData("--owner needs a value", "discovery|work-list|--owner")]
     public static void AnInvalidCommandIsAUsageError(string expected, string args)
     {
         Assert.Null(DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error));

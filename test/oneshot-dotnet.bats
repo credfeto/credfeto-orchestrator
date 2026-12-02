@@ -625,6 +625,89 @@ make_orchestrator_work_items_stub() {
     [ "${#_WORK_ITEM_FIELDS[@]}" -eq 0 ]
 }
 
+# A stand-in for `discovery work-list`: records its arguments and stdin, prints
+# ${TEST_TMP}/work_list_output and exits with ${TEST_TMP}/discovery_rc.
+make_orchestrator_work_list_stub() {
+    make_stub_multiline fake-orchestrator \
+        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
+        'cat > "${TEST_TMP}/cmd_stdin"' \
+        '[ -f "${TEST_TMP}/work_list_output" ] && cat "${TEST_TMP}/work_list_output"' \
+        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
+    export ORCHESTRATOR_CMD=fake-orchestrator
+}
+
+@test "read_work_list filters and counts the work list with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+    make_orchestrator_work_list_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    read_work_list '[{"repository":"o/r","id":1},{"repository":"x/r"}]' o
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "${_WORK_LIST_COUNT}" = "1" ]
+    [ "${_WORK_LIST_JSON}" = '[{"repository":"o/r","id":1}]' ]
+
+    read_work_list '[{"repository":"o/r"},{"repository":"x/r"}]' ""
+    [ "${_WORK_LIST_COUNT}" = "2" ]
+    [ "${_WORK_LIST_JSON}" = '[{"repository":"o/r"},{"repository":"x/r"}]' ]
+}
+
+@test "read_work_list hands the work list and owner to ORCHESTRATOR_CMD discovery work-list on stdin when switched on (#252)" {
+    make_orchestrator_work_list_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    local items='[{"repository":"o/r"},{"repository":"x/r"}]'
+    printf '1\n[{"repository":"o/r","from":"tool"}]\n' > "${TEST_TMP}/work_list_output"
+    read_work_list "${items}" o
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|work-list|--owner|o|" ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${items}" ]
+    [ "${_WORK_LIST_COUNT}" = "1" ]
+    [ "${_WORK_LIST_JSON}" = '[{"repository":"o/r","from":"tool"}]' ]
+
+    printf '7\n' > "${TEST_TMP}/work_list_output"
+    read_work_list "${items}" ""
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|work-list|" ]
+    [ "${_WORK_LIST_COUNT}" = "7" ]
+    [ "${_WORK_LIST_JSON}" = "${items}" ]
+}
+
+@test "read_work_list falls back to jq when ORCHESTRATOR_CMD discovery work-list refuses, fails or answers badly (#252)" {
+    make_orchestrator_work_list_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    local items='[{"repository":"o/r"},{"repository":"x/r"}]' answer
+
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_work_list "${items}" o
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+
+    printf '1' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_work_list "${items}" o
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"discovery work-list failed (exit 1)"* ]]
+
+    printf '0' > "${TEST_TMP}/discovery_rc"
+    for answer in '1' 'one\n[]' '1\n[]\n[]' '1\n'; do
+        printf '%b' "${answer}" > "${TEST_TMP}/work_list_output"
+        run --separate-stderr read_work_list "${items}" o
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"discovery work-list printed an answer the shell cannot read"* ]]
+    done
+    printf '2\n[]\n' > "${TEST_TMP}/work_list_output"
+    run --separate-stderr read_work_list "${items}" ""
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"discovery work-list printed an answer the shell cannot read"* ]]
+
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    read_work_list "${items}" o
+    [ "${_WORK_LIST_COUNT}" = "1" ]
+    [ "${_WORK_LIST_JSON}" = '[{"repository":"o/r"}]' ]
+}
+
+@test "read_work_list returns 1 when the owner filter fails and 2 when the count is not a whole number (#252)" {
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    run read_work_list '[null]' o
+    [ "${status}" -eq 1 ]
+    run read_work_list '' ''
+    [ "${status}" -eq 2 ]
+}
+
 @test "work discovery never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
     make_orchestrator_discovery_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=0

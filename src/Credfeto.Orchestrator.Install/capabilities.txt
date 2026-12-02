@@ -33,6 +33,7 @@ discovery github-incident
 discovery priorities
 discovery trusted-logins
 discovery work-items
+discovery work-list
 fingerprint issue
 fingerprint pr
 git autostashes-beyond-keep

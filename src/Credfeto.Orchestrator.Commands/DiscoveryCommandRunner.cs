@@ -39,6 +39,10 @@ public sealed class DiscoveryCommandRunner
                 message: "work-items reads the list on stdin: call WorkItems",
                 paramName: nameof(command)
             ),
+            DiscoveryRead.WORK_LIST => throw new ArgumentException(
+                message: "work-list reads the list on stdin: call WorkList",
+                paramName: nameof(command)
+            ),
             _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
         };
     }
@@ -55,6 +59,20 @@ public sealed class DiscoveryCommandRunner
                 Problem: "refusing the work list, which the shell reads itself: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: fields);
+    }
+
+    // read_work_list's count and, with an owner, the filtered list, or exit 3 so the shell filters and counts it itself
+    public static DiscoveryOutcome WorkList(string items, string? owner)
+    {
+        string? printed = Discovery.WorkList.Render(items: items, owner: owner, problem: out string problem);
+
+        return printed is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "refusing the work list, which the shell filters and counts itself: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
 
     // jq -c prints the filtered feed with a newline, and nothing for a body without a JSON value

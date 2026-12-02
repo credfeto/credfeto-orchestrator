@@ -35,6 +35,63 @@ public sealed class DiscoveryParityTests : TestBase
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.TrustedLogins);
     }
 
+    public static Task<TheoryData<int, string>> WorkListCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.WorkList);
+    }
+
+    [Theory]
+    [MemberData(nameof(WorkListCasesAsync))]
+    public async Task TheWorkListMatchesTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.WorkList,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        string owner = DiscoveryParityFixture.Text(element: parity, name: "owner");
+        List<string> args = ["discovery", "work-list"];
+
+        if (owner.Length != 0)
+        {
+            args.AddRange(["--owner", owner]);
+        }
+
+        Result result = await this.RunAsync(
+            urls: new(),
+            mcp: Unused(),
+            args: args,
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "items")
+        );
+
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        {
+            // read_work_list leaves a refused list to its jq calls
+            Assert.Equal(
+                expected: name + ": 3",
+                actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            Assert.Equal(expected: string.Empty, actual: result.Output);
+
+            return;
+        }
+
+        // the runner drops the trailing newline, as the shell's command substitution does
+        string expected = DiscoveryParityFixture.Text(element: parity, name: "count");
+
+        if (owner.Length != 0)
+        {
+            expected += "\n" + DiscoveryParityFixture.Text(element: parity, name: "list");
+        }
+
+        Assert.Equal(
+            expected: name + ": 0",
+            actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(expected: name + ": " + expected, actual: name + ": " + result.Output);
+    }
+
     public static Task<TheoryData<int, string>> WorkItemsCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.WorkItems);
