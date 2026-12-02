@@ -1286,5 +1286,265 @@
       "list": "[{\"repository\":\"org/r\",\"t\":\"�\"}]",
       "tool": "refuses"
     }
+  ],
+  "itemGates": [
+    {
+      "name": "every gate in one list",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":\"x\",\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Epic\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":3,\"itemType\":\"PullRequest\",\"repository\":\"org\",\"priority\":\"High\"},{\"id\":4,\"itemType\":\"PullRequest\",\"repository\":\"org/skipped\",\"priority\":\"High\"}]",
+      "skipRepos": "org/skipped",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "bad-id",
+        "bad-type",
+        "bad-repo",
+        "skip-setting"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "an empty setting skips nothing",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"PullRequest\",\"repository\":\"other/r\",\"priority\":\"High\"}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "the setting matches without regard to case",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"credfeto/repo\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"Credfeto/Other\",\"priority\":\"High\"}]",
+      "skipRepos": "Credfeto/Repo credfeto/OTHER",
+      "ignored": [],
+      "gates": [
+        "skip-setting",
+        "skip-setting"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "commas and whitespace split the setting as read -a does",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"c/d\",\"priority\":\"High\"},{\"id\":3,\"itemType\":\"Issue\",\"repository\":\"e/f\",\"priority\":\"High\"}]",
+      "skipRepos": "  a/b ,\t c/d\n",
+      "ignored": [],
+      "gates": [
+        "skip-setting",
+        "skip-setting",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "two commas in a row give an empty, ignored entry",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"c/d\",\"priority\":\"High\"}]",
+      "skipRepos": "a/b,,c/d",
+      "ignored": [
+        ""
+      ],
+      "gates": [
+        "skip-setting",
+        "skip-setting"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a leading comma gives an empty, ignored entry",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "skipRepos": ",a/b",
+      "ignored": [
+        ""
+      ],
+      "gates": [
+        "skip-setting"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a trailing comma gives no entry",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "skipRepos": "a/b,",
+      "ignored": [],
+      "gates": [
+        "skip-setting"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "trailing commas give one empty entry",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "skipRepos": "a/b,,",
+      "ignored": [
+        ""
+      ],
+      "gates": [
+        "skip-setting"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a lone comma",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "skipRepos": ",",
+      "ignored": [
+        ""
+      ],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "only whitespace",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "skipRepos": " \t \n ",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "commas around spaces",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"c/d\",\"priority\":\"High\"}]",
+      "skipRepos": "a/b , , c/d",
+      "ignored": [
+        ""
+      ],
+      "gates": [
+        "skip-setting",
+        "skip-setting"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "invalid entries are listed in order, duplicates too",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "skipRepos": "x,owner/,/name,o/n/x,x,a\\b,--x/y",
+      "ignored": [
+        "x",
+        "owner/",
+        "/name",
+        "o/n/x",
+        "x",
+        "a\\b",
+        "--x/y"
+      ],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "entry patterns as the repository rule reads them",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/_n\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"o.x/n-y_z.1\",\"priority\":\"High\"},{\"id\":3,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "skipRepos": "o/_n _o/n o/.n o.x/n-y_z.1 9/9",
+      "ignored": [
+        "_o/n",
+        "o/.n"
+      ],
+      "gates": [
+        "skip-setting",
+        "skip-setting",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "ids the shell reads as whole numbers",
+      "items": "[{\"id\":0,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":\"007\",\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":\"12\",\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":1000.0,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok",
+        "ok",
+        "bad-id"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "ids that are not whole numbers",
+      "items": "[{\"id\":-1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":1.5,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":\"\",\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":\"12a\",\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":null,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":true,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":\" 1\",\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":\"1\\n2\",\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "bad-id",
+        "bad-id",
+        "bad-id",
+        "bad-id",
+        "bad-id",
+        "bad-id",
+        "bad-id",
+        "bad-id"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a whole-number float prints with its point",
+      "items": "[{\"id\":3.0,\"itemType\":\"Issue\",\"repository\":\"a/b\"},{\"id\":1e3,\"itemType\":\"Issue\",\"repository\":\"a/b\"}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "bad-id",
+        "bad-id"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "item types",
+      "items": "[{\"id\":1,\"itemType\":\"issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue \",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":3,\"itemType\":null,\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":4,\"itemType\":\"PullRequest\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":5,\"itemType\":\"Pullrequest\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "bad-type",
+        "bad-type",
+        "bad-type",
+        "ok",
+        "bad-type"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "repositories",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/r\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"-o/r\",\"priority\":\"High\"},{\"id\":3,\"itemType\":\"Issue\",\"repository\":\"o/-r\",\"priority\":\"High\"},{\"id\":4,\"itemType\":\"Issue\",\"repository\":\"o/_r\",\"priority\":\"High\"},{\"id\":5,\"itemType\":\"Issue\",\"repository\":\"_o/r\",\"priority\":\"High\"},{\"id\":6,\"itemType\":\"Issue\",\"repository\":\"o/r/x\",\"priority\":\"High\"},{\"id\":7,\"itemType\":\"Issue\",\"repository\":\"o r/x\",\"priority\":\"High\"},{\"id\":8,\"itemType\":\"Issue\",\"repository\":null,\"priority\":\"High\"},{\"id\":9,\"itemType\":\"Issue\",\"repository\":\"o/r\\nx\",\"priority\":\"High\"},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"o/r\\n\",\"priority\":\"High\"},{\"id\":11,\"itemType\":\"Issue\",\"repository\":{\"o\":\"r\"},\"priority\":\"High\"}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "bad-repo",
+        "bad-repo",
+        "ok",
+        "bad-repo",
+        "bad-repo",
+        "bad-repo",
+        "bad-repo",
+        "bad-repo",
+        "ok",
+        "bad-repo"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a missing field and a null item",
+      "items": "[{\"itemType\":\"Issue\",\"repository\":\"a/b\"},null,{\"id\":5}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "bad-id",
+        "bad-id",
+        "bad-type"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a refused list leaves every gate to the shell",
+      "items": "{\"id\":1}",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [],
+      "tool": "refuses"
+    }
   ]
 }

@@ -37,6 +37,7 @@ public sealed class CommandRunner
                    [--serious-impact <impact>]... [--outage-status <status>]...
                credfeto-orchestrator discovery work-items
                credfeto-orchestrator discovery work-list [--owner <owner>]
+               credfeto-orchestrator discovery item-gates [--skip-repos <list>]
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
                credfeto-orchestrator checks has-running-check-runs --repo <owner/repo> --sha <commit>
@@ -73,7 +74,10 @@ public sealed class CommandRunner
         $(jq -r '.<field>') gives them, each ended by a NUL (exit 3, refusing, for a list the shell must read
         itself); work-list reads the priorities list on stdin and prints how many items it holds and, with
         --owner, the items of that owner's repositories as compact JSON on the next line (exit 3, refusing,
-        for a list the shell must filter and count itself).
+        for a list the shell must filter and count itself); item-gates reads the priorities list on stdin and
+        prints, each ended by a NUL, how many --skip-repos entries are not owner/name, those entries, and for
+        each item ok, bad-id, bad-type, bad-repo or skip-setting (exit 3, refusing, for a list the shell must
+        check itself).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
@@ -307,23 +311,26 @@ public sealed class CommandRunner
         }
     }
 
-    // work-items and work-list read the list on stdin; every other read ignores it
+    // work-items, work-list and item-gates read the list on stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
         Stream input,
         CancellationToken cancellationToken
     )
     {
-        if (command.Read is not (DiscoveryRead.WORK_ITEMS or DiscoveryRead.WORK_LIST))
+        if (command.Read is not (DiscoveryRead.WORK_ITEMS or DiscoveryRead.WORK_LIST or DiscoveryRead.ITEM_GATES))
         {
             return await this._discovery.RunAsync(command: command, cancellationToken: cancellationToken);
         }
 
         string items = await ReadAllAsync(input: input, cancellationToken: cancellationToken);
 
-        return command.Read == DiscoveryRead.WORK_ITEMS
-            ? DiscoveryCommandRunner.WorkItems(items)
-            : DiscoveryCommandRunner.WorkList(items: items, owner: command.Owner);
+        return command.Read switch
+        {
+            DiscoveryRead.WORK_ITEMS => DiscoveryCommandRunner.WorkItems(items),
+            DiscoveryRead.WORK_LIST => DiscoveryCommandRunner.WorkList(items: items, owner: command.Owner),
+            _ => DiscoveryCommandRunner.ItemGates(items: items, skipRepos: command.SkipRepos),
+        };
     }
 
     private ValueTask<int> RunChecksReadAsync(

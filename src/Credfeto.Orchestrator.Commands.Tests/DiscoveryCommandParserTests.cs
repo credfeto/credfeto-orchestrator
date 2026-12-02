@@ -132,6 +132,20 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Fact]
+    public static void ItemGatesTakeAnOptionalSkipList()
+    {
+        DiscoveryCommand? none = Parse("discovery", "item-gates");
+        DiscoveryCommand? listed = Parse("discovery", "item-gates", "--skip-repos", "--a/b, c/d");
+
+        Assert.NotNull(none);
+        Assert.Equal(expected: DiscoveryRead.ITEM_GATES, actual: none.Read);
+        Assert.Equal(expected: string.Empty, actual: none.SkipRepos);
+        Assert.NotNull(listed);
+        Assert.Equal(expected: DiscoveryRead.ITEM_GATES, actual: listed.Read);
+        Assert.Equal(expected: "--a/b, c/d", actual: listed.SkipRepos);
+    }
+
+    [Fact]
     public static void WorkItemsTakeNoOptions()
     {
         DiscoveryCommand? command = Parse("discovery", "work-items");
@@ -160,15 +174,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items or work-list",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list or item-gates",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
@@ -182,6 +196,8 @@ public sealed class DiscoveryCommandParserTests : TestBase
     [InlineData("unknown option '--url'", "discovery|work-items|--url|https://feed.example/p")]
     [InlineData("unknown option '--user'", "discovery|work-list|--user|me")]
     [InlineData("--owner needs a value", "discovery|work-list|--owner")]
+    [InlineData("unknown option '--owner'", "discovery|item-gates|--owner|o")]
+    [InlineData("--skip-repos needs a value", "discovery|item-gates|--skip-repos")]
     public static void AnInvalidCommandIsAUsageError(string expected, string args)
     {
         Assert.Null(DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error));

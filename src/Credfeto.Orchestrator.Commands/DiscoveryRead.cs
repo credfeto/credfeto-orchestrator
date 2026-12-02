@@ -7,4 +7,5 @@ public enum DiscoveryRead
     GITHUB_INCIDENT,
     WORK_ITEMS,
     WORK_LIST,
+    ITEM_GATES,
 }

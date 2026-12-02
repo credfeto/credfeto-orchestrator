@@ -13,6 +13,7 @@ namespace Credfeto.Orchestrator.Commands;
 //     [--outage-status <status>]...
 // discovery work-items (the priorities list on stdin)
 // discovery work-list [--owner <owner>] (the priorities list on stdin)
+// discovery item-gates [--skip-repos <list>] (the priorities list on stdin)
 // A single-valued option given more than once takes its last value; a list option given at all replaces its default
 public static class DiscoveryCommandParser
 {
@@ -24,6 +25,7 @@ public static class DiscoveryCommandParser
     private const string DELAY_SECS = "--delay-secs";
     private const string REPO = "--repo";
     private const string OWNER = "--owner";
+    private const string SKIP_REPOS = "--skip-repos";
     private const string WHITELIST = "--whitelist";
     private const string CREATOR = "--creator";
     private const string COMPONENT = "--component";
@@ -34,7 +36,7 @@ public static class DiscoveryCommandParser
     private const int DEFAULT_ATTEMPTS = 3;
     private const int DEFAULT_DELAY_SECS = 2;
 
-    private const string READS = "priorities, trusted-logins, github-incident, work-items or work-list";
+    private const string READS = "priorities, trusted-logins, github-incident, work-items, work-list or item-gates";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, DiscoveryRead> ByName = new Dictionary<string, DiscoveryRead>(
@@ -46,6 +48,7 @@ public static class DiscoveryCommandParser
         ["github-incident"] = DiscoveryRead.GITHUB_INCIDENT,
         ["work-items"] = DiscoveryRead.WORK_ITEMS,
         ["work-list"] = DiscoveryRead.WORK_LIST,
+        ["item-gates"] = DiscoveryRead.ITEM_GATES,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -54,7 +57,8 @@ public static class DiscoveryCommandParser
     {
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
-            error = "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list [options]";
+            error =
+                "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates [options]";
 
             return null;
         }
@@ -85,6 +89,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.TRUSTED_LOGINS => TrustedLogins(options: options, error: out error),
             DiscoveryRead.WORK_ITEMS => WorkItems,
             DiscoveryRead.WORK_LIST => WorkList(options),
+            DiscoveryRead.ITEM_GATES => ItemGates(options),
             _ => GitHubIncident(options: options, error: out error),
         };
     }
@@ -102,6 +107,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.TRUSTED_LOGINS => [REPO, OWNER, WHITELIST, CREATOR, ATTEMPTS, DELAY_SECS],
             DiscoveryRead.WORK_ITEMS => [],
             DiscoveryRead.WORK_LIST => [OWNER],
+            DiscoveryRead.ITEM_GATES => [SKIP_REPOS],
             _ => [URL, COMPONENT, SERIOUS_IMPACT, OUTAGE_STATUS],
         };
     }
@@ -191,6 +197,16 @@ public static class DiscoveryCommandParser
         {
             Read = DiscoveryRead.WORK_LIST,
             Owner = owner.Length == 0 ? null : owner,
+        };
+    }
+
+    // The list comes on stdin; --skip-repos is ORCHESTRATOR_SKIP_REPOS as the shell holds it, empty when missing
+    private static DiscoveryCommand ItemGates(Dictionary<string, List<string>> options)
+    {
+        return WorkItems with
+        {
+            Read = DiscoveryRead.ITEM_GATES,
+            SkipRepos = Optional(options: options, option: SKIP_REPOS),
         };
     }
 

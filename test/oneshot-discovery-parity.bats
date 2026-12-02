@@ -7,7 +7,7 @@
 # holds, for each case, what the shell function reads (the githubstatus.com summary body, the priorities
 # feed's response to each attempt, the repository's collaborators) and what it must print and return.
 # This file checks github_incident_open (lib/github-health), fetch_all_priorities, get_trusted_logins
-# read_work_list_with_jq and read_work_item_fields_with_jq (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
+# read_work_list_with_jq, read_work_item_fields_with_jq and item_gate_with_shell (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
 # same file, so a change to what either side prints fails that side's own suite until the fixture and
 # the other side agree. A null body or response means that read fails.
 
@@ -203,6 +203,37 @@ make_parity_collaborators_stub() {
         actual=$(jq -cn --argjson rc "${status}" --arg count "${_WORK_LIST_COUNT}" --arg list "${list}" '[$rc, $count, $list]')
         if [ "${actual}" != "${expected}" ]; then
             printf 'work list case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}
+
+@test "item_gate_with_shell gives the golden gates for every item gates parity case (#252)" {
+    local count i k name items n expected actual failures=0
+    local -a gates
+    count=$(jq '.itemGates | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".itemGates[${i}].name")
+        items=$(_parity ".itemGates[${i}].items")
+        ORCHESTRATOR_SKIP_REPOS=$(_parity ".itemGates[${i}].skipRepos")
+        _SKIP_REPOS_PARSED=0
+        gates=()
+        if [ "$(printf '%s' "${items}" | jq -r type 2> /dev/null)" = array ]; then
+            n=$(printf '%s' "${items}" | jq length)
+            _WORK_ITEM_FIELDS=()
+            for ((k = 0; k < n; k++)); do
+                read_work_item_fields_with_jq "${items}" "${k}" 2> /dev/null || true
+                item_gate_with_shell "${_WORK_ITEM_FIELDS[k * 4]}" "${_WORK_ITEM_FIELDS[k * 4 + 1]}" \
+                    "${_WORK_ITEM_FIELDS[k * 4 + 2]}" 2> /dev/null
+                gates+=("${_ITEM_GATE}")
+            done
+        fi
+        expected=$(jq -c ".itemGates[${i}].gates" "${PARITY_FIXTURE}")
+        actual=$(jq -cn '$ARGS.positional' --args "${gates[@]+"${gates[@]}"}")
+        if [ "${actual}" != "${expected}" ]; then
+            printf 'item gates case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
             failures=$((failures + 1))
         fi
     done

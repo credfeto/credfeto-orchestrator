@@ -270,6 +270,102 @@ read_work_item_fields_with_jq() {
     _WORK_ITEM_FIELDS+=("$(printf '%s' "${item}" | jq -r '.priority')")
 }
 
+# Fills _ITEM_GATES with the main loop's per-item gate for the priorities list <items_json> of <item_count>
+# items, as item_gate_with_shell would decide it for each item in order: ok, bad-id, bad-type, bad-repo or
+# skip-setting, and _ITEM_GATES_IGNORED with the ORCHESTRATOR_SKIP_REPOS entries that are not owner/name.
+# With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads the list once (`ORCHESTRATOR_CMD discovery item-gates`,
+# the list on stdin; it prints the ignored-entry count, those entries and the gates, each ended by a NUL).
+# When the switch is off, or the tool refuses (exit 3: a list or setting the shell reads by locale), fails or
+# answers badly, both arrays are left empty and item_gate checks each item in the shell (#252).
+read_item_gates() {
+    local items_json="$1" item_count="$2" gates_file cmd_rc=0 ignored_count gate
+    local -a answer=()
+    _ITEM_GATES=()
+    _ITEM_GATES_IGNORED=()
+    _ITEM_GATES_WARNED=0
+
+    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] && orchestrator_cmd_supports discovery item-gates \
+        && gates_file=$(mktemp); then
+        printf '%s' "${items_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
+            "${ORCHESTRATOR_CMD}" discovery item-gates --skip-repos "${ORCHESTRATOR_SKIP_REPOS}" > "${gates_file}" \
+            || cmd_rc=$?
+        if [ "${cmd_rc}" -eq 0 ]; then
+            mapfile -d '' -t answer < "${gates_file}"
+        fi
+        rm -f "${gates_file}"
+        if [ "${cmd_rc}" -eq 0 ]; then
+            ignored_count="${answer[0]-}"
+            if [[ "${ignored_count}" =~ ^[0-9]+$ ]] && [ "${#answer[@]}" -eq $((1 + ignored_count + item_count)) ]; then
+                _ITEM_GATES=("${answer[@]:$((1 + ignored_count))}")
+                for gate in "${_ITEM_GATES[@]+"${_ITEM_GATES[@]}"}"; do
+                    case "${gate}" in
+                        ok|bad-id|bad-type|bad-repo|skip-setting) ;;
+                        *)
+                            _ITEM_GATES=()
+                            break
+                            ;;
+                    esac
+                done
+                if [ "${#_ITEM_GATES[@]}" -eq "${item_count}" ]; then
+                    _ITEM_GATES_IGNORED=("${answer[@]:1:ignored_count}")
+                    return 0
+                fi
+            fi
+            warn "${ORCHESTRATOR_CMD} discovery item-gates printed an answer the shell cannot read — checking each item in the shell instead"
+        elif [ "${cmd_rc}" -ne 3 ]; then
+            warn "${ORCHESTRATOR_CMD} discovery item-gates failed (exit ${cmd_rc}) — checking each item in the shell instead"
+        fi
+        _ITEM_GATES=()
+    fi
+    return 1
+}
+
+# Sets _ITEM_GATE for item <index> (from 0) of the work list, whose fields are <id>, <type> and <repo>: the
+# tool's gate from _ITEM_GATES when read_item_gates filled it, otherwise item_gate_with_shell's. The first item
+# whose gate reaches the ORCHESTRATOR_SKIP_REPOS check (ok or skip-setting) prints the warnings for the setting's
+# entries that are not owner/name, as repo_skipped_by_setting does at its first call.
+item_gate() {
+    local index="$1" id="$2" type="$3" repo="$4" entry
+    if [ "${#_ITEM_GATES[@]}" -gt "${index}" ]; then
+        _ITEM_GATE="${_ITEM_GATES[index]}"
+        if [ "${_ITEM_GATES_WARNED}" != 1 ] && { [ "${_ITEM_GATE}" = ok ] || [ "${_ITEM_GATE}" = skip-setting ]; }; then
+            for entry in "${_ITEM_GATES_IGNORED[@]+"${_ITEM_GATES_IGNORED[@]}"}"; do
+                warn "ORCHESTRATOR_SKIP_REPOS entry '${entry}' is not owner/name; ignoring it"
+            done
+            _ITEM_GATES_WARNED=1
+        fi
+        return 0
+    fi
+    item_gate_with_shell "${id}" "${type}" "${repo}"
+}
+
+# The main loop's original per-item gate: sets _ITEM_GATE to bad-id when <id> is not a whole number, bad-type
+# when <type> is neither Issue nor PullRequest, bad-repo when <repo> is not owner/name, skip-setting when
+# repo_skipped_by_setting lists <repo>, and ok otherwise.
+item_gate_with_shell() {
+    local id="$1" type="$2" repo="$3"
+    if [[ ! "${id}" =~ ^[0-9]+$ ]]; then
+        _ITEM_GATE=bad-id
+        return 0
+    fi
+    case "${type}" in
+        Issue|PullRequest) ;;
+        *)
+            _ITEM_GATE=bad-type
+            return 0
+            ;;
+    esac
+    if [[ ! "${repo}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9_][a-zA-Z0-9._-]*$ ]]; then
+        _ITEM_GATE=bad-repo
+        return 0
+    fi
+    if repo_skipped_by_setting "${repo}"; then
+        _ITEM_GATE=skip-setting
+        return 0
+    fi
+    _ITEM_GATE=ok
+}
+
 # Resolves the current GitHub login into the cached _GH_ME, retrying a few times on failure.
 # Returns 0 with _GH_ME set on success; on ultimate failure warns and returns 1 WITHOUT dying —
 # a transient identity-lookup blip should skip the current item, not abort the whole run (#1085).

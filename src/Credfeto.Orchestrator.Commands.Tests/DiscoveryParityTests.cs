@@ -35,6 +35,67 @@ public sealed class DiscoveryParityTests : TestBase
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.TrustedLogins);
     }
 
+    public static Task<TheoryData<int, string>> ItemGatesCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.ItemGates);
+    }
+
+    [Theory]
+    [MemberData(nameof(ItemGatesCasesAsync))]
+    public async Task TheItemGatesMatchTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.ItemGates,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Result result = await this.RunAsync(
+            urls: new(),
+            mcp: Unused(),
+            args:
+            [
+                "discovery",
+                "item-gates",
+                "--skip-repos",
+                DiscoveryParityFixture.Text(element: parity, name: "skipRepos"),
+            ],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "items")
+        );
+
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        {
+            // item_gate leaves a refused list to the shell's own checks
+            Assert.Equal(
+                expected: name + ": 3",
+                actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            Assert.Equal(expected: string.Empty, actual: result.Output);
+
+            return;
+        }
+
+        List<string> expected = [];
+        List<string> ignored =
+        [
+            .. parity.GetProperty("ignored").EnumerateArray().Select(entry => entry.GetString() ?? string.Empty),
+        ];
+        expected.Add(ignored.Count.ToString(CultureInfo.InvariantCulture));
+        expected.AddRange(ignored);
+        expected.AddRange(
+            parity.GetProperty("gates").EnumerateArray().Select(gate => gate.GetString() ?? string.Empty)
+        );
+
+        Assert.Equal(
+            expected: name + ": 0",
+            actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(
+            expected: name + ": " + string.Concat(expected.Select(entry => entry + "\0")),
+            actual: name + ": " + result.Output
+        );
+    }
+
     public static Task<TheoryData<int, string>> WorkListCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.WorkList);
