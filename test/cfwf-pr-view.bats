@@ -5,6 +5,7 @@ bats_require_minimum_version 1.5.0
 
 load test_helper
 load cfwf_helper
+load cfwf_mcp_stub
 
 # --- pr list --------------------------------------------------------------------
 
@@ -454,6 +455,9 @@ has_eight_field_lines() {
 }
 
 # --- pr view --------------------------------------------------------------------
+# pr view reads through the workflow MCP server's pr_view tool (#1995), played by cfwf_mcp_stub;
+# pr status and closing-issue-labels still read through gh, from write_pull_request's fixture.
+
 # Writes PR 42 as gh pr view --json answers it: open, ready, with no review decision, no labels, no
 # assignees, one commit and one changed file. $1, when given, is a jq filter that changes it. It
 # holds every field cfwf can ask for; the stub hands over only those a call names in --json.
@@ -469,16 +473,33 @@ write_pull_request() {
         body: "Summary\n"} | '"${1:-.}" > "${GH_FIXTURES}/pr-view.json"
 }
 
-# Makes the pull request read fail with the error text $1.
+# Makes the gh pull request read fail with the error text $1.
 fail_pull_request() {
     printf '%s\n' "$1" > "${GH_FIXTURES}/pr-view.fail"
+}
+
+# Writes PR 42 as the pr_view tool answers it, the same pull request write_pull_request writes:
+# each field by its camelCase name, already in the form cfwf prints. $1, when given, is a jq filter
+# that changes it. The stub hands over only the fields a call asks for, and pr.
+write_view_result() {
+    jq -n --arg url "${PR_URL}" --arg sha "${HEAD_SHA}" --arg created "${CREATED_AT}" '{
+        pr: 42, state: "OPEN", draft: "no", title: "feat: add a thing", url: $url,
+        base: "main", head: "feat/thing", headSha: $sha, autoMerge: "off", reviewDecision: "",
+        mergeState: "BLOCKED", mergeable: "MERGEABLE", createdAt: $created, mergedAt: "", mergeCommit: "",
+        labels: "", assignees: "", author: "prpixie", commitAuthors: "credfeto",
+        changedFiles: 1, files: ["README.md"], body: "Summary\n"} | '"${1:-.}" > "${MCP_FIXTURES}/tool-pr_view.json"
+}
+
+# Makes the pr_view tool answer an error result with the text $1.
+fail_view_result() {
+    printf '%s' "$1" > "${MCP_FIXTURES}/tool-pr_view.error"
 }
 
 run_pr_view() {
     run --separate-stderr "${SCRIPT}" pr view --repo "${REPO}" --pr 42 "$@"
 }
 
-# Prints the default output of the pull request write_pull_request writes with no filter, with the
+# Prints the default output of the pull request write_view_result writes with no filter, with the
 # values given as name=value in place of its own.
 default_view() {
     local -A values=(
@@ -506,12 +527,22 @@ body_prints() {
     cmp "${TEST_TMP}/expected-body" "${TEST_TMP}/printed-body"
 }
 
-# Succeeds when gh was called exactly once, as pr view of PR 42 asking for exactly the fields $1.
+# Succeeds when gh was never called and the server was called with pr_view exactly once, for PR 42
+# of REPO, asking for exactly the fields given as arguments, in that order.
 read_once_asking_for() {
-    [ "$(wc -l < "${GH_LOG}")" -eq 1 ] && [ "$(gh_call_count "pr view 42 --repo ${REPO} --json $1 --jq ")" -eq 1 ]
+    [ ! -f "${GH_LOG}" ] || return 1
+    [ "$(mcp_tool_call_count)" -eq 1 ] || return 1
+    # $repo and $ARGS are jq variables, not shell ones.
+    # shellcheck disable=SC2016
+    [ "$(mcp_tool_arguments pr_view)" = "$(jq -nc --arg repo "${REPO}" '{repo: $repo, pr: 42, fields: $ARGS.positional}' --args "$@")" ]
 }
 
-@test "pr view help, from help pr view, pr view --help and pr view -h, lists every field and exit code and calls no gh" {
+# Succeeds when pr view reached neither gh nor the workflow MCP server.
+called_nothing() {
+    [ ! -f "${GH_LOG}" ] && [ ! -f "${CURL_LOG}" ]
+}
+
+@test "pr view help, from help pr view, pr view --help and pr view -h, lists every field and exit code and calls nothing" {
     local flag name
     for flag in "pr view --help" "pr view -h" "help pr view"; do
         # shellcheck disable=SC2086  # each invocation is split into its words on purpose
@@ -522,10 +553,14 @@ read_once_asking_for() {
         for name in "${VIEW_LINE_FIELDS[@]}" files body; do
             grep -qE "^  ${name} +[A-Za-z]" <<< "${output}" || { echo "not listed: ${name}" >&2; return 1; }
         done
-        [[ "${output}" == *"Exit codes: 0 printed; 9 the pull request does not exist (the number of an issue included); 1 a"* ]]
+        [[ "${output}" == *"Exit codes: 0 printed; 9 the pull request does not exist (the number of an issue included); 8 the"$'\n'"server refused the read; 1 a runtime failure, such as no server configured"* ]]
         [[ "${output}" == *"2 a usage error."* ]]
         [[ "${output}" == *"--json, --jq and --template are not options"* ]]
         [[ "${output}" == *"only when asked for alone"* ]]
+        [[ "${output}" == *"workflow MCP server's pr_view tool, never gh"* ]]
+        [[ "${output}" == *"CFWF_MCP_URL"*"CFWF_MCP_CONFIG"*"/etc/claude-code/managed-mcp.json"* ]]
+        [[ "${output}" == *"GH_ENTERPRISE_TOKEN, or else"$'\n'"GH_TOKEN"* ]]
+        [[ "${output}" == *"there is no fallback to gh"* ]]
     done
 
     # Help comes before any other option is looked at.
@@ -538,11 +573,11 @@ read_once_asking_for() {
         [ "${status}" -eq 0 ]
         [[ "${output}" == "Usage: cfwf pr checks"*"Run 'cfwf pr view --help' for pr view"* ]]
     done
-    [ ! -f "${GH_LOG}" ]
+    called_nothing
 }
 
 @test "pr view prints every field but files and body for an open pull request, in the fixed order, empty where there is no value" {
-    write_pull_request
+    write_view_result
     run_pr_view
     [ "${status}" -eq 0 ]
     [ "${output}" = "$(default_view)" ]
@@ -555,17 +590,28 @@ read_once_asking_for() {
     [ "$(grep -cx $'merge-commit\t' <<< "${output}")" -eq 1 ]
 }
 
+@test "pr view prints a field the server leaves out, as it does a null, as empty" {
+    write_view_result 'del(.reviewDecision, .mergedAt, .mergeCommit, .labels)'
+    run_pr_view
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "$(default_view)" ]
+
+    write_view_result '.mergedAt = null'
+    run_pr_view --field merged-at
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "merged-at"$'\t' ]
+}
+
 @test "pr view prints a draft pull request" {
-    write_pull_request '.isDraft = true | .mergeStateStatus = "DRAFT" | .reviewDecision = "REVIEW_REQUIRED"'
+    write_view_result '.draft = "yes" | .mergeState = "DRAFT" | .reviewDecision = "REVIEW_REQUIRED"'
     run_pr_view
     [ "${status}" -eq 0 ]
     [ "${output}" = "$(default_view draft=yes merge-state=DRAFT review-decision=REVIEW_REQUIRED)" ]
 }
 
 @test "pr view prints a merged pull request, with when it merged and the merge commit's SHA" {
-    write_pull_request '.state = "MERGED" | .mergedAt = "'"${MERGED_AT}"'" | .mergeCommit = {oid: "'"${MERGE_SHA}"'"}
-        | .reviewDecision = "APPROVED" | .mergeStateStatus = "UNKNOWN" | .mergeable = "UNKNOWN"
-        | .autoMergeRequest = {enabledAt: "2026-10-02T09:00:00Z", mergeMethod: "MERGE"}'
+    write_view_result '.state = "MERGED" | .mergedAt = "'"${MERGED_AT}"'" | .mergeCommit = "'"${MERGE_SHA}"'"
+        | .reviewDecision = "APPROVED" | .mergeState = "UNKNOWN" | .mergeable = "UNKNOWN" | .autoMerge = "on"'
     run_pr_view
     [ "${status}" -eq 0 ]
     [ "${output}" = "$(default_view state=MERGED merged-at="${MERGED_AT}" merge-commit="${MERGE_SHA}" \
@@ -573,7 +619,7 @@ read_once_asking_for() {
 }
 
 @test "pr view prints a closed pull request, which has no merge time and no merge commit" {
-    write_pull_request '.state = "CLOSED" | .mergeStateStatus = "DIRTY" | .mergeable = "CONFLICTING" | .reviewDecision = "CHANGES_REQUESTED"'
+    write_view_result '.state = "CLOSED" | .mergeState = "DIRTY" | .mergeable = "CONFLICTING" | .reviewDecision = "CHANGES_REQUESTED"'
     run_pr_view
     [ "${status}" -eq 0 ]
     [ "${output}" = "$(default_view state=CLOSED merge-state=DIRTY mergeable=CONFLICTING review-decision=CHANGES_REQUESTED)" ]
@@ -581,54 +627,53 @@ read_once_asking_for() {
     [ "$(grep -cx $'merge-commit\t' <<< "${output}")" -eq 1 ]
 }
 
-@test "pr view --field prints each field alone, asking gh for that field only" {
+@test "pr view --field prints each field alone, asking the server for that field only and never calling gh" {
     local -a cases=(
-        "state|state|MERGED"
-        "draft|isDraft|no"
-        "title|title|feat: add a thing"
-        "url|url|${PR_URL}"
-        "base|baseRefName|main"
-        "head|headRefName|feat/thing"
-        "head-sha|headRefOid|${HEAD_SHA}"
-        "auto-merge|autoMergeRequest|on"
-        "review-decision|reviewDecision|APPROVED"
-        "merge-state|mergeStateStatus|BLOCKED"
-        "mergeable|mergeable|MERGEABLE"
-        "created-at|createdAt|${CREATED_AT}"
-        "merged-at|mergedAt|${MERGED_AT}"
-        "merge-commit|mergeCommit|${MERGE_SHA}"
-        "labels|labels|AI-Work,High"
-        "assignees|assignees|credfeto,prpixie"
-        "author|author|prpixie"
-        "commit-authors|commits|credfeto"
+        "state|MERGED"
+        "draft|no"
+        "title|feat: add a thing"
+        "url|${PR_URL}"
+        "base|main"
+        "head|feat/thing"
+        "head-sha|${HEAD_SHA}"
+        "auto-merge|on"
+        "review-decision|APPROVED"
+        "merge-state|BLOCKED"
+        "mergeable|MERGEABLE"
+        "created-at|${CREATED_AT}"
+        "merged-at|${MERGED_AT}"
+        "merge-commit|${MERGE_SHA}"
+        "labels|AI-Work,High"
+        "assignees|credfeto,prpixie"
+        "author|prpixie"
+        "commit-authors|zoe,credfeto,amy"
     )
-    local case name rest
-    write_pull_request '.state = "MERGED" | .mergedAt = "'"${MERGED_AT}"'" | .mergeCommit = {oid: "'"${MERGE_SHA}"'"}
-        | .reviewDecision = "APPROVED" | .autoMergeRequest = {mergeMethod: "MERGE"}
-        | .labels = [{name: "AI-Work"}, {name: "High"}] | .assignees = [{login: "credfeto"}, {login: "prpixie"}]'
+    local case name
+    write_view_result '.state = "MERGED" | .mergedAt = "'"${MERGED_AT}"'" | .mergeCommit = "'"${MERGE_SHA}"'"
+        | .reviewDecision = "APPROVED" | .autoMerge = "on" | .labels = "AI-Work,High" | .assignees = "credfeto,prpixie"
+        | .commitAuthors = "zoe,credfeto,amy"'
     for case in "${cases[@]}"; do
         name="${case%%|*}"
-        rest="${case#*|}"
-        rm -f "${GH_LOG}"
+        reset_mcp_logs
         run_pr_view --field "${name}"
         [ "${status}" -eq 0 ] || { echo "${name}: ${status} ${stderr}" >&2; return 1; }
-        [ "${output}" = "${name}"$'\t'"${rest#*|}" ] || { echo "${name}: ${output}" >&2; return 1; }
-        read_once_asking_for "${rest%%|*}" || { echo "${name}: $(cat "${GH_LOG}")" >&2; return 1; }
+        [ "${output}" = "${name}"$'\t'"${case#*|}" ] || { echo "${name}: ${output}" >&2; return 1; }
+        read_once_asking_for "${name}" || { echo "${name}: $(cat "${CURL_BODY_LOG}")" >&2; return 1; }
     done
 }
 
 @test "pr view --field prints several fields in the fixed order, not the order given, and a repeated one once" {
-    write_pull_request
+    write_view_result
     run_pr_view --field mergeable --field head-sha --field state --field draft
     [ "${status}" -eq 0 ]
     [ "${output}" = "state"$'\t'"OPEN"$'\n'"draft"$'\t'"no"$'\n'"head-sha"$'\t'"${HEAD_SHA}"$'\n'"mergeable"$'\t'"MERGEABLE" ]
-    read_once_asking_for "state,isDraft,headRefOid,mergeable"
+    read_once_asking_for state draft head-sha mergeable
 
-    rm -f "${GH_LOG}"
+    reset_mcp_logs
     run_pr_view --field state --field title --field state --field state
     [ "${status}" -eq 0 ]
     [ "${output}" = "state"$'\t'"OPEN"$'\n'"title"$'\t'"feat: add a thing" ]
-    read_once_asking_for "state,title"
+    read_once_asking_for state title
 
     # The last line keeps its tab when its value is empty.
     run_pr_view --field merge-commit --field state
@@ -636,149 +681,121 @@ read_once_asking_for() {
     [ "${output}" = "state"$'\t'"OPEN"$'\n'"merge-commit"$'\t' ]
 }
 
-@test "pr view asks gh only for the fields the request needs: no body or files by default, and commits only for commit-authors" {
-    write_pull_request
+@test "pr view asks the server only for the fields the request needs: no body or files by default" {
+    write_view_result
     run_pr_view
     [ "${status}" -eq 0 ]
-    read_once_asking_for "${DEFAULT_JSON_FIELDS}"
-    [[ ",${DEFAULT_JSON_FIELDS}," != *",body,"* && ",${DEFAULT_JSON_FIELDS}," != *",files,"* ]]
+    read_once_asking_for "${VIEW_LINE_FIELDS[@]}"
 
-    rm -f "${GH_LOG}"
+    reset_mcp_logs
     run_pr_view --field state
     [ "${status}" -eq 0 ]
-    read_once_asking_for "state"
+    read_once_asking_for state
 
-    rm -f "${GH_LOG}"
+    reset_mcp_logs
     run_pr_view --field body
     [ "${status}" -eq 0 ]
-    read_once_asking_for "body"
+    read_once_asking_for body
 
-    rm -f "${GH_LOG}"
+    reset_mcp_logs
     run_pr_view --field files
     [ "${status}" -eq 0 ]
-    read_once_asking_for "files,changedFiles"
-
-    # No other gh command, and no pass-through of the caller's own filter.
-    [ "$(gh_call_count " api ")" -eq 0 ]
+    read_once_asking_for files
 }
 
-@test "pr view prints auto-merge as on or off and draft as yes or no" {
-    write_pull_request
-    run_pr_view --field auto-merge --field draft
-    [ "${output}" = "draft"$'\t'"no"$'\n'"auto-merge"$'\t'"off" ]
-
-    write_pull_request '.isDraft = true | .autoMergeRequest = {enabledAt: "2026-10-02T09:00:00Z", enabledBy: {login: "credfeto"}, mergeMethod: "SQUASH"}'
-    run_pr_view --field auto-merge --field draft
+@test "pr view prints labels, assignees and commit authors as the server joins them, and an empty value when there are none" {
+    write_view_result
+    run_pr_view --field labels --field assignees --field commit-authors
     [ "${status}" -eq 0 ]
-    [ "${output}" = "draft"$'\t'"yes"$'\n'"auto-merge"$'\t'"on" ]
-}
+    [ "${output}" = "labels"$'\t'$'\n'"assignees"$'\t'$'\n'"commit-authors"$'\t'"credfeto" ]
 
-@test "pr view comma-joins labels and assignees, and prints an empty value when there are none" {
-    write_pull_request
-    run_pr_view --field labels --field assignees
+    write_view_result '.labels = "AI-Work,Tech Debt,C#" | .assignees = "credfeto,prpixie,dependabot[bot]" | .commitAuthors = ""'
+    run_pr_view --field labels --field assignees --field commit-authors
     [ "${status}" -eq 0 ]
-    [ "${output}" = "labels"$'\t'$'\n'"assignees"$'\t' ]
-
-    write_pull_request '.labels = [{name: "AI-Work", color: "ffa500"}, {name: "Tech Debt"}, {name: "C#"}]
-        | .assignees = [{login: "credfeto", name: "Mark"}, {login: "prpixie"}, {login: "dependabot[bot]"}]'
-    run_pr_view --field labels --field assignees
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "labels"$'\t'"AI-Work,Tech Debt,C#"$'\n'"assignees"$'\t'"credfeto,prpixie,dependabot[bot]" ]
-
-    write_pull_request '.labels = [{name: "Low"}] | .assignees = [{login: "credfeto"}]'
-    run_pr_view --field labels --field assignees
-    [ "${output}" = "labels"$'\t'"Low"$'\n'"assignees"$'\t'"credfeto" ]
-}
-
-@test "pr view prints the distinct commit authors in first-seen order, across several authors of one commit, skipping one with no login" {
-    write_pull_request '.commits = [
-        {authors: [{login: "zoe"}]},
-        {authors: [{login: "credfeto"}, {login: "", name: "No Account"}, {login: "zoe"}]},
-        {authors: [{login: null, name: "Also None"}, {login: "amy"}]},
-        {authors: []},
-        {authors: [{login: "credfeto"}]},
-        {authors: [{login: "dependabot[bot]"}, {login: "amy"}]}]'
-    run_pr_view --field commit-authors
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "commit-authors"$'\t'"zoe,credfeto,amy,dependabot[bot]" ]
-
-    write_pull_request '.commits = [{authors: [{login: ""}]}]'
-    run_pr_view --field commit-authors
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "commit-authors"$'\t' ]
-
-    write_pull_request '.commits = []'
-    run_pr_view --field commit-authors
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "commit-authors"$'\t' ]
+    [ "${output}" = "labels"$'\t'"AI-Work,Tech Debt,C#"$'\n'"assignees"$'\t'"credfeto,prpixie,dependabot[bot]"$'\n'"commit-authors"$'\t' ]
 }
 
 @test "pr view --field body prints the body unchanged, byte for byte, with its tabs, blank lines, carriage returns and trailing newlines" {
-    write_pull_request '.body = "## Summary\n\n\tindented\twith tabs\r\n\n\n- item\u001b[1m\n   \nlast line\n\n\n"'
+    write_view_result '.body = "## Summary\n\n\tindented\twith tabs\r\n\n\n- item\u001b[1m\n   \nlast line\n\n\n"'
     body_prints $'## Summary\n\n\tindented\twith tabs\r\n\n\n- item\x1b[1m\n   \nlast line\n\n\n'
-    read_once_asking_for "body"
+    read_once_asking_for body
 
     # No newline is added to a body that ends without one, and a repeated --field body is still alone.
-    write_pull_request '.body = "no newline at the end"'
+    write_view_result '.body = "no newline at the end"'
     body_prints "no newline at the end" --field body
 
     # A body that ends in the character cfwf marks its end with loses nothing.
-    write_pull_request '.body = "ends in the mark\n\u001f"'
+    write_view_result '.body = "ends in the mark\n\u001f"'
     body_prints $'ends in the mark\n\x1f'
 }
 
-@test "pr view --field body prints nothing for an empty body or none" {
-    local body
-    for body in '""' null; do
-        write_pull_request ".body = ${body}"
-        body_prints ""
+@test "pr view --field body prints nothing for an empty body, a null one or none" {
+    local filter
+    for filter in '.body = ""' '.body = null' 'del(.body)'; do
+        write_view_result "${filter}"
+        body_prints "" || { echo "${filter}" >&2; return 1; }
     done
 }
 
 @test "pr view --field files prints one changed path a line, and nothing when there are none" {
-    write_pull_request '.files = [{path: "README.md"}, {path: "docs/a file with spaces.md"}, {path: "src/Thing.cs"}] | .changedFiles = 3'
+    write_view_result '.files = ["README.md", "docs/a file with spaces.md", "src/Thing.cs"] | .changedFiles = 3'
     run_pr_view --field files
     [ "${status}" -eq 0 ]
     [ "${output}" = "README.md"$'\n'"docs/a file with spaces.md"$'\n'"src/Thing.cs" ]
     [ -z "${stderr}" ]
 
-    write_pull_request '.files = [{path: "README.md"}] | .changedFiles = 1'
+    write_view_result
     run_pr_view --field files --field files
     [ "${status}" -eq 0 ]
     [ "${output}" = "README.md" ]
 
-    write_pull_request '.files = [] | .changedFiles = 0'
+    write_view_result '.files = [] | .changedFiles = 0'
     "${SCRIPT}" pr view --repo "${REPO}" --pr 42 --field files > "${TEST_TMP}/printed-files"
     [ ! -s "${TEST_TMP}/printed-files" ]
 
     # A path holding a newline or a tab is still one line.
-    write_pull_request '.files = [{path: "odd\nname\there"}, {path: "b"}] | .changedFiles = 2'
+    write_view_result '.files = ["odd\nname\there", "b"] | .changedFiles = 2'
     run_pr_view --field files
     [ "${status}" -eq 0 ]
     [ "${output}" = "odd name here"$'\n'"b" ]
 }
 
-@test "pr view --field files refuses a list gh cut short (exit 1), never printing part of it as the whole" {
-    write_pull_request '.files = [{path: "a"}, {path: "b"}] | .changedFiles = 209'
+@test "pr view --field files passes on the server's refusal of a list it cut short (exit 1), printing none of it" {
+    fail_view_result "the pull request ${REPO}#42 changes 209 files and listed only 100"
     run_pr_view --field files
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
-    [ "${stderr}" = "cfwf: ${REPO}#42 changes 209 files and gh listed only the first 2, so none is printed" ]
-
-    write_pull_request '.files = [] | .changedFiles = 1'
-    run_pr_view --field files
-    [ "${status}" -eq 1 ]
-    [ -z "${output}" ]
-
-    # Without the count there is nothing to check the list against.
-    write_pull_request 'del(.changedFiles)'
-    run_pr_view --field files
-    [ "${status}" -eq 1 ]
-    [ -z "${output}" ]
-    [ "${stderr}" = "cfwf: gh returned an unexpected number of changed files for ${REPO}#42" ]
+    [ "${stderr}" = "cfwf: the pull request ${REPO}#42 changes 209 files and listed only 100" ]
+    [ ! -f "${GH_LOG}" ]
 }
 
-@test "pr view refuses body or files together with another field (exit 2) before any gh call" {
+@test "pr view refuses a result not in the form asked for (exit 1), printing none of it" {
+    local filter field
+    for filter in '.title = 5' '.state = ["OPEN"]' '.files = "README.md"' '.files = ["a", 1]' 'del(.files)' '.body = {}'; do
+        write_view_result "${filter}"
+        for field in state title files body; do
+            run_pr_view --field "${field}"
+            case "${filter}:${field}" in
+                ".title = 5:title" | ".state = "*":state" | *"files"*":files" | ".body = {}:body")
+                    [ "${status}" -eq 1 ] || { echo "${filter} ${field}: ${status}" >&2; return 1; }
+                    [ -z "${output}" ]
+                    [ "${stderr}" = "cfwf: the workflow MCP server returned an unexpected pr_view result for ${REPO}#42" ]
+                    ;;
+                *) [ "${status}" -eq 0 ] || { echo "${filter} ${field}: ${status} ${stderr}" >&2; return 1; } ;;
+            esac
+        done
+    done
+
+    # A tool that answers text, not a JSON object, is refused the same way.
+    rm -f "${MCP_FIXTURES}/tool-pr_view.json"
+    printf 'state OPEN' > "${MCP_FIXTURES}/tool-pr_view.text"
+    run_pr_view
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [ "${stderr}" = "cfwf: the workflow MCP server returned an unexpected pr_view result for ${REPO}#42" ]
+}
+
+@test "pr view refuses body or files together with another field (exit 2) before any call" {
     local -a cases=(
         "--field body --field state"
         "--field state --field body"
@@ -788,7 +805,7 @@ read_once_asking_for() {
         "--field files --field body --field body"
     )
     local args
-    write_pull_request
+    write_view_result
     for args in "${cases[@]}"; do
         # shellcheck disable=SC2086  # each case is split into its words on purpose
         run_pr_view ${args}
@@ -801,10 +818,10 @@ read_once_asking_for() {
     [[ "${stderr%%$'\n'*}" == "cfwf: --field body can only be asked for alone"* ]]
     run_pr_view --field state --field files
     [[ "${stderr%%$'\n'*}" == "cfwf: --field files can only be asked for alone"* ]]
-    [ ! -f "${GH_LOG}" ]
+    called_nothing
 }
 
-@test "pr view usage errors exit 2 with the pr view usage, before any gh call" {
+@test "pr view usage errors exit 2 with the pr view usage, before any call" {
     local -a cases=(
         "--repo ${REPO}"
         "--repo ${REPO} --pr 42 --pr 43"
@@ -822,6 +839,7 @@ read_once_asking_for() {
         "--repo ${REPO} --pr 42 --field State"
         "--repo ${REPO} --pr 42 --field isDraft"
         "--repo ${REPO} --pr 42 --field headRefOid"
+        "--repo ${REPO} --pr 42 --field headSha"
         "--repo ${REPO} --pr 42 --field state,title"
         "--repo ${REPO} --pr 42 --field number"
         "--repo ${REPO} --pr 42 --json state"
@@ -836,7 +854,7 @@ read_once_asking_for() {
         "--repo ${REPO} 42"
     )
     local args
-    write_pull_request
+    write_view_result
     for args in "${cases[@]}"; do
         # shellcheck disable=SC2086  # each case is split into its words on purpose
         run --separate-stderr "${SCRIPT}" pr view ${args}
@@ -856,7 +874,6 @@ read_once_asking_for() {
     [[ "${stderr}" == "cfwf: --repo can only be given once"* ]]
     run --separate-stderr "${SCRIPT}" pr view --repo "${REPO}" --pr x42
     [[ "${stderr%%$'\n'*}" == "cfwf: invalid value for --pr: it must be a number" ]]
-    # gh would look for a branch named 0 rather than a pull request numbered 0.
     run --separate-stderr "${SCRIPT}" pr view --repo "${REPO}" --pr 0
     [[ "${stderr%%$'\n'*}" == "cfwf: invalid value for --pr: it must be a number above 0" ]]
     run_pr_view --field
@@ -868,7 +885,7 @@ read_once_asking_for() {
     run_pr_view --json nonsense
     [[ "${stderr%%$'\n'*}" == "cfwf: unknown option (argument 7; its value is not shown)" ]]
 
-    [ ! -f "${GH_LOG}" ]
+    called_nothing
 }
 
 @test "pr without a subcommand names every subcommand, and pr checks still runs as before" {
@@ -889,13 +906,14 @@ read_once_asking_for() {
     [[ "${output}" == *"summary passed=1 failed=0 pending=0 head=${HEAD_SHA}" ]]
 }
 
-@test "pr view exits 9 for a pull request that does not exist, and for the number of an issue, which gh answers the same way" {
-    fail_pull_request "GraphQL: Could not resolve to a PullRequest with the number of 42. (repository.pullRequest)"
+@test "pr view exits 9 for a pull request the server does not find, and for the number of an issue, which it answers the same way" {
+    fail_view_result "pull request ${REPO}#42 was not found"
     run_pr_view
     [ "${status}" -eq 9 ]
     [ -z "${output}" ]
-    [ "${stderr}" = "cfwf: the pull request ${REPO}#42 was not found" ]
-    [ "$(wc -l < "${GH_LOG}")" -eq 1 ]
+    [ "${stderr}" = "cfwf: pull request ${REPO}#42 was not found" ]
+    [ ! -f "${GH_LOG}" ]
+    [ "$(mcp_tool_call_count)" -eq 1 ]
 
     run_pr_view --field body
     [ "${status}" -eq 9 ]
@@ -903,16 +921,23 @@ read_once_asking_for() {
     run_pr_view --field files
     [ "${status}" -eq 9 ]
     [ -z "${output}" ]
+
+    # The kind the server gives decides, whatever its text says.
+    fail_view_result "no such pull request"
+    printf 'not_found' > "${MCP_FIXTURES}/tool-pr_view.kind"
+    run_pr_view
+    [ "${status}" -eq 9 ]
+    [ "${stderr}" = "cfwf: no such pull request" ]
 }
 
-@test "pr view reports a failing gh as a runtime failure (exit 1), a repository that is not there included, and prints nothing" {
+@test "pr view with a server configured reports its failure (exit 1) and prints nothing, never falling back to gh" {
     write_pull_request
-    fail_pull_request "HTTP 502: Bad Gateway (https://api.github.com/graphql)"
+    write_view_result
+    fail_view_result "GitHub answered HTTP 502: Bad Gateway"
     run_pr_view
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
-    [ "${stderr}" = "cfwf: could not read ${REPO}#42: HTTP 502: Bad Gateway (https://api.github.com/graphql)" ]
-    [ "$(wc -l < "${GH_LOG}")" -eq 1 ]
+    [ "${stderr}" = "cfwf: GitHub answered HTTP 502: Bad Gateway" ]
 
     local field
     for field in body files state; do
@@ -921,35 +946,106 @@ read_once_asking_for() {
         [ -z "${output}" ]
     done
 
-    fail_pull_request "GraphQL: Could not resolve to a Repository with the name '${REPO}'. (repository)"
+    # Only the first line of the server's error is quoted, with no terminal escape.
+    fail_view_result $'first \x1b[31mline\nsecond line'
+    run_pr_view
+    [ "${status}" -eq 1 ]
+    [ "${stderr}" = "cfwf: first [31mline" ]
+
+    # An HTTP error from the server itself, and a server that cannot be reached.
+    rm -f "${MCP_FIXTURES}/tool-pr_view.error"
+    printf '500' > "${MCP_FIXTURES}/tool-pr_view.http"
     run_pr_view
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
-    [ "${stderr}" = "cfwf: could not read ${REPO}#42: GraphQL: Could not resolve to a Repository with the name '${REPO}'. (repository)" ]
+    [ "${stderr}" = "cfwf: the workflow MCP server answered HTTP 500" ]
 
-    # Only the first line of gh's error is quoted, with no terminal escape.
-    fail_pull_request $'first \x1b[31mline\nsecond line'
+    rm -f "${MCP_FIXTURES}/tool-pr_view.http"
+    printf '7\n7\n' > "${MCP_FIXTURES}/curl-fail"
     run_pr_view
     [ "${status}" -eq 1 ]
-    [ "${stderr}" = "cfwf: could not read ${REPO}#42: first [31mline" ]
+    [ -z "${output}" ]
+    [ "${stderr}" = "cfwf: could not reach the workflow MCP server: curl: (7) stub failure" ]
+
+    # gh, which holds the pull request, was never asked.
+    [ ! -f "${GH_LOG}" ]
 }
 
-@test "pr view fails (exit 1) when gh is not installed, after the options are checked" {
+@test "pr view with no workflow MCP server configured fails (exit 1) and calls neither the server nor gh" {
     write_pull_request
-    run --separate-stderr env PATH="${TEST_TMP}/empty-path" "$(command -v bash)" "${SCRIPT}" pr view --repo "${REPO}" --pr 42
+    write_view_result
+    unset CFWF_MCP_URL
+    run_pr_view
     [ "${status}" -eq 1 ]
-    [[ "${stderr}" == "cfwf: gh is not installed"* ]]
+    [ -z "${output}" ]
+    [ "${stderr}" = "cfwf: no workflow MCP server is configured: set CFWF_MCP_URL, or the cfwf entry's url in ${CFWF_MCP_CONFIG}" ]
+    called_nothing
 
-    run --separate-stderr env PATH="${TEST_TMP}/empty-path" "$(command -v bash)" "${SCRIPT}" pr view --repo "${REPO}" --pr 42 --field nonsense
+    # A config with no cfwf entry is no better.
+    jq -n '{mcpServers: {other: {type: "http", url: "https://other.example.test/mcp"}}}' > "${CFWF_MCP_CONFIG}"
+    run_pr_view --field files
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == "cfwf: no workflow MCP server is configured"* ]]
+    called_nothing
+
+    # The options are still checked first.
+    run_pr_view --field nonsense
     [ "${status}" -eq 2 ]
 }
 
+@test "pr view with no GitHub token fails (exit 1) and calls neither the server nor gh" {
+    write_pull_request
+    write_view_result
+    unset GH_TOKEN
+    run_pr_view
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [ "${stderr}" = "cfwf: no GitHub token for the workflow MCP server: set GH_ENTERPRISE_TOKEN or GH_TOKEN" ]
+    called_nothing
+}
+
+@test "pr view reads a result the server gives only as text content, as pretty-printed JSON" {
+    write_view_result
+    jq . "${MCP_FIXTURES}/tool-pr_view.json" > "${MCP_FIXTURES}/tool-pr_view.text"
+    rm "${MCP_FIXTURES}/tool-pr_view.json"
+    [ "$(grep -c . "${MCP_FIXTURES}/tool-pr_view.text")" -gt 1 ]
+    run_pr_view
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "$(default_view)" ]
+    [ -z "${stderr}" ]
+}
+
+@test "pr view needs no gh: it prints the pull request with gh not installed" {
+    # A PATH with every command the test's PATH has, in the same order, but gh.
+    local no_gh="${TEST_TMP}/no-gh-path" directory file name
+    local -a directories
+    mkdir -p "${no_gh}"
+    IFS=: read -ra directories <<< "${PATH}"
+    for directory in "${directories[@]}"; do
+        for file in "${directory}"/*; do
+            name="${file##*/}"
+            [ -x "${file}" ] && [ ! -d "${file}" ] && [ "${name}" != gh ] || continue
+            [ -e "${no_gh}/${name}" ] || ln -s "${file}" "${no_gh}/${name}"
+        done
+    done
+    [ -z "$(
+        PATH="${no_gh}"
+        command -v gh
+    )" ]
+
+    write_view_result
+    PATH="${no_gh}" run_pr_view
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "$(default_view)" ]
+    [ -z "${stderr}" ]
+    [ "$(mcp_tool_call_count pr_view)" -eq 1 ]
+}
+
 @test "pr view prints a tab, a newline or a carriage return in a title, label, branch or login as a space, so it never adds or alters a line" {
-    write_pull_request '.title = "feat: a\ttitle\nstate\tMERGED\r\nauto-merge\ton"
-        | .labels = [{name: "one\ntwo"}, {name: "three\tfour"}, {name: "five\rsix"}]
-        | .headRefName = "feat/x\nmerged-at\t2026-01-01T00:00:00Z" | .baseRefName = "main\tline"
-        | .assignees = [{login: "a\nb"}] | .author = {login: "bot\tname\r"}
-        | .commits = [{authors: [{login: "c\nd"}]}]'
+    write_view_result '.title = "feat: a\ttitle\nstate\tMERGED\r\nauto-merge\ton"
+        | .labels = "one\ntwo,three\tfour,five\rsix"
+        | .head = "feat/x\nmerged-at\t2026-01-01T00:00:00Z" | .base = "main\tline"
+        | .assignees = "a\nb" | .author = "bot\tname\r" | .commitAuthors = "c\nd"'
     run_pr_view
     [ "${status}" -eq 0 ]
     [ "${output}" = "$(default_view "title=feat: a title state MERGED  auto-merge on" "labels=one two,three four,five six" \
@@ -967,8 +1063,8 @@ read_once_asking_for() {
 
 @test "pr view prints every C0, DEL and C1 control in a value as a space, and keeps U+00A0, just past C1" {
     # ESC, U+009B (CSI, a one-character escape in C1), U+0085 (NEL) and DEL are controls; U+00A0 is
-    # not. The stub runs jq and gh runs gojq, so this pins the range, not the engine.
-    write_pull_request '.title = "a\u001b[1mb\u009b31mc\u0085d\u007fe" + ([160] | implode) + "f"'
+    # not.
+    write_view_result '.title = "a\u001b[1mb\u009b31mc\u0085d\u007fe" + ([160] | implode) + "f"'
     run_pr_view --field title
     [ "${status}" -eq 0 ]
     [ "${output}" = "title"$'\t'"a [1mb 31mc d e"$'\xc2\xa0'"f" ]
