@@ -1031,3 +1031,30 @@ sync_pr_labels_from_linked_issues() {
         fi
     done <<< "${issue_labels}"
 }
+
+# Whether the repository <owner/name> is listed in ORCHESTRATOR_SKIP_REPOS (#2137), compared
+# case-insensitively. The setting is split on spaces, tabs, newlines and commas and parsed once per
+# value (_SKIP_REPOS_LIST, lib/globals); an entry that is not owner/name is reported once with a
+# warning and ignored, and the valid entries still apply. Must be called directly, not in a command
+# substitution, so the parse and its warnings are kept for the rest of the run.
+repo_skipped_by_setting() {
+    local repo="${1,,}" entry
+    local -a raw=()
+    if [ "${_SKIP_REPOS_PARSED}" != 1 ] || [ "${_SKIP_REPOS_PARSED_FROM}" != "${ORCHESTRATOR_SKIP_REPOS}" ]; then
+        _SKIP_REPOS_LIST=()
+        IFS=$' \t\n,' read -r -d '' -a raw <<< "${ORCHESTRATOR_SKIP_REPOS}" || true
+        for entry in "${raw[@]+"${raw[@]}"}"; do
+            if [[ "${entry}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9_][a-zA-Z0-9._-]*$ ]]; then
+                _SKIP_REPOS_LIST+=("${entry,,}")
+            else
+                warn "ORCHESTRATOR_SKIP_REPOS entry '${entry}' is not owner/name; ignoring it"
+            fi
+        done
+        _SKIP_REPOS_PARSED_FROM="${ORCHESTRATOR_SKIP_REPOS}"
+        _SKIP_REPOS_PARSED=1
+    fi
+    for entry in "${_SKIP_REPOS_LIST[@]+"${_SKIP_REPOS_LIST[@]}"}"; do
+        [ "${entry}" = "${repo}" ] && return 0
+    done
+    return 1
+}
