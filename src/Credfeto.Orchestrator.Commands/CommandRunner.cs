@@ -35,6 +35,7 @@ public sealed class CommandRunner
                    [--creator <login>] [--attempts <n>] [--delay-secs <n>]
                credfeto-orchestrator discovery github-incident --url <url> [--component <name>]...
                    [--serious-impact <impact>]... [--outage-status <status>]...
+               credfeto-orchestrator discovery work-items
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
                credfeto-orchestrator checks has-running-check-runs --repo <owner/repo> --sha <commit>
@@ -66,7 +67,10 @@ public sealed class CommandRunner
         bots and the comma-separated --whitelist, less --creator; github-incident the githubstatus.com
         incident a session would be stopped by (exit 0) or warned about (exit 3), judged by the
         --component, --serious-impact and --outage-status lists (lib/globals' lists by default), exit 4
-        when there is none and 1 when the status cannot be read.
+        when there is none and 1 when the status cannot be read; work-items reads the priorities list on
+        stdin and prints, for each item in order, its id, itemType, repository and priority as the shell's
+        $(jq -r '.<field>') gives them, each ended by a NUL (exit 3, refusing, for a list the shell must read
+        itself).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
@@ -148,6 +152,7 @@ public sealed class CommandRunner
         {
             return await this.RunDiscoveryAsync(
                 args: args,
+                input: input,
                 output: output,
                 error: error,
                 cancellationToken: cancellationToken
@@ -263,6 +268,7 @@ public sealed class CommandRunner
 
     private async ValueTask<int> RunDiscoveryAsync(
         IReadOnlyList<string> args,
+        Stream input,
         TextWriter output,
         TextWriter error,
         CancellationToken cancellationToken
@@ -277,8 +283,9 @@ public sealed class CommandRunner
 
         try
         {
-            DiscoveryOutcome outcome = await this._discovery.RunAsync(
+            DiscoveryOutcome outcome = await this.DiscoverAsync(
                 command: command,
+                input: input,
                 cancellationToken: cancellationToken
             );
             await output.WriteAsync(outcome.Printed.AsMemory(), cancellationToken);
@@ -295,6 +302,23 @@ public sealed class CommandRunner
         {
             return ExitCodes.Cancelled;
         }
+    }
+
+    // work-items reads the list on stdin; every other read ignores it
+    private async ValueTask<DiscoveryOutcome> DiscoverAsync(
+        DiscoveryCommand command,
+        Stream input,
+        CancellationToken cancellationToken
+    )
+    {
+        if (command.Read != DiscoveryRead.WORK_ITEMS)
+        {
+            return await this._discovery.RunAsync(command: command, cancellationToken: cancellationToken);
+        }
+
+        string items = await ReadAllAsync(input: input, cancellationToken: cancellationToken);
+
+        return DiscoveryCommandRunner.WorkItems(items);
     }
 
     private ValueTask<int> RunChecksReadAsync(

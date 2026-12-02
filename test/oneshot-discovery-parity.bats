@@ -6,8 +6,8 @@
 # Golden parity cases for work discovery in the .NET rewrite (#252). test/fixtures/discovery-parity.json
 # holds, for each case, what the shell function reads (the githubstatus.com summary body, the priorities
 # feed's response to each attempt, the repository's collaborators) and what it must print and return.
-# This file checks github_incident_open (lib/github-health), fetch_all_priorities and get_trusted_logins
-# (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
+# This file checks github_incident_open (lib/github-health), fetch_all_priorities, get_trusted_logins
+# and read_work_item_fields_with_jq (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
 # same file, so a change to what either side prints fails that side's own suite until the fixture and
 # the other side agree. A null body or response means that read fails.
 
@@ -153,6 +153,29 @@ make_parity_collaborators_stub() {
             printf 'trusted logins case %d (%s): expected %s %q from %s reads, got %s %q from %s reads\n' \
                 "${i}" "${name}" "${expected_status}" "${expected}" "${expected_requests}" \
                 "${status}" "${actual}" "$(cat "${TEST_TMP}/gh_count")"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}
+
+@test "read_work_item_fields_with_jq gives the golden fields for every work items parity case (#252)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY
+    local count i index item_count name items expected actual failures=0
+    count=$(jq '.workItems | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".workItems[${i}].name")
+        items=$(_parity ".workItems[${i}].items")
+        item_count=$(printf '%s' "${items}" | jq 'length')
+        _WORK_ITEM_FIELDS=()
+        for ((index = 0; index < item_count; index++)); do
+            read_work_item_fields_with_jq "${items}" "${index}" 2> /dev/null || true
+        done
+        expected=$(jq -c ".workItems[${i}].fields" "${PARITY_FIXTURE}")
+        actual=$(jq -cn '$ARGS.positional' --args "${_WORK_ITEM_FIELDS[@]+"${_WORK_ITEM_FIELDS[@]}"}")
+        if [ "${actual}" != "${expected}" ]; then
+            printf 'work items case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
             failures=$((failures + 1))
         fi
     done

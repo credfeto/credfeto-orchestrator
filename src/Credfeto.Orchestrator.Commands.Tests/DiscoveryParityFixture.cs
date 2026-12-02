@@ -16,6 +16,7 @@ internal static class DiscoveryParityFixture
     public const string GitHubHealth = "githubHealth";
     public const string Priorities = "priorities";
     public const string TrustedLogins = "trustedLogins";
+    public const string WorkItems = "workItems";
 
     private const string RESOURCE_NAME = "discovery-parity.json";
 

@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Credfeto.Orchestrator.Fingerprints;
@@ -30,6 +33,49 @@ public sealed class DiscoveryParityTests : TestBase
     public static Task<TheoryData<int, string>> TrustedLoginsCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.TrustedLogins);
+    }
+
+    public static Task<TheoryData<int, string>> WorkItemsCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.WorkItems);
+    }
+
+    [Theory]
+    [MemberData(nameof(WorkItemsCasesAsync))]
+    public async Task TheWorkItemFieldsMatchTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.WorkItems,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Result result = await this.RunAsync(
+            urls: new(),
+            mcp: Unused(),
+            args: ["discovery", "work-items"],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "items")
+        );
+
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        {
+            // read_work_item_fields leaves a refused list to the loop's jq calls
+            Assert.Equal(
+                expected: name + ": 3",
+                actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            Assert.Equal(expected: string.Empty, actual: result.Output);
+
+            return;
+        }
+
+        Assert.Equal(
+            expected: name + ": 0",
+            actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        string[] fields = result.Output.Split('\0');
+        Assert.Equal(expected: string.Empty, actual: fields[^1]);
+        Assert.Equal(expected: DiscoveryParityFixture.Texts(parity.GetProperty("fields")), actual: fields[..^1]);
     }
 
     [Theory]
@@ -213,7 +259,17 @@ public sealed class DiscoveryParityTests : TestBase
     }
 
     // What the shell's command substitution keeps: the output without its trailing newlines
-    private async Task<Result> RunAsync(FakeUrlReader urls, ScriptedMcpToolCaller mcp, IReadOnlyList<string> args)
+    private Task<Result> RunAsync(FakeUrlReader urls, ScriptedMcpToolCaller mcp, IReadOnlyList<string> args)
+    {
+        return this.RunAsync(urls: urls, mcp: mcp, args: args, stdin: string.Empty);
+    }
+
+    private async Task<Result> RunAsync(
+        FakeUrlReader urls,
+        ScriptedMcpToolCaller mcp,
+        IReadOnlyList<string> args,
+        string stdin
+    )
     {
         GitHubReader github = new(mcp);
         CommandRunner runner = new(
@@ -222,13 +278,13 @@ public sealed class DiscoveryParityTests : TestBase
             github: github,
             discovery: DiscoveryFakes.Runner(urls: urls, delay: new(), github: github)
         );
-        using MemoryStream stdin = new();
+        using MemoryStream input = new(Encoding.UTF8.GetBytes(stdin));
         await using StringWriter output = new();
         await using StringWriter error = new();
 
         int exitCode = await runner.RunAsync(
             args: args,
-            input: stdin,
+            input: input,
             output: output,
             error: error,
             cancellationToken: this.CancellationToken()

@@ -899,5 +899,183 @@
       "output": "",
       "requests": 1
     }
+  ],
+  "workItems": [
+    {
+      "name": "two feed items: an Issue and a pull request",
+      "items": "[{\"id\":12,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"High\",\"status\":\"Open\",\"isOnHold\":false},{\"id\":7,\"itemType\":\"PullRequest\",\"repository\":\"org/other.repo\",\"priority\":\"Low\",\"status\":\"Draft\",\"isOnHold\":false}]",
+      "fields": [
+        "12",
+        "Issue",
+        "org/repo",
+        "High",
+        "7",
+        "PullRequest",
+        "org/other.repo",
+        "Low"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "an empty list has no fields",
+      "items": "[]",
+      "fields": [],
+      "tool": "answers"
+    },
+    {
+      "name": "missing fields read as null",
+      "items": "[{\"status\":\"Open\"}]",
+      "fields": [
+        "null",
+        "null",
+        "null",
+        "null"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a null item reads as four nulls",
+      "items": "[null]",
+      "fields": [
+        "null",
+        "null",
+        "null",
+        "null"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "string ids keep their text",
+      "items": "[{\"id\":\"12\",\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"Medium\"},{\"id\":\"1 2\",\"itemType\":\"issue\",\"repository\":\"org/repo\",\"priority\":\"\"}]",
+      "fields": [
+        "12",
+        "Issue",
+        "org/repo",
+        "Medium",
+        "1 2",
+        "issue",
+        "org/repo",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "numbers print as jq prints them",
+      "items": "[{\"id\":1.0,\"itemType\":1e3,\"repository\":12345678901234567890123,\"priority\":-0},{\"id\":1.50,\"itemType\":0.1e1,\"repository\":-12,\"priority\":1E-7}]",
+      "fields": [
+        "1.0",
+        "1E+3",
+        "12345678901234567890123",
+        "-0",
+        "1.50",
+        "1",
+        "-12",
+        "1E-7"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "booleans and null print as their names",
+      "items": "[{\"id\":true,\"itemType\":false,\"repository\":null,\"priority\":true}]",
+      "fields": [
+        "true",
+        "false",
+        "null",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "an array or object field prints as indented JSON",
+      "items": "[{\"id\":[1,2],\"itemType\":{\"a\":1,\"b\":[]},\"repository\":[],\"priority\":{}}]",
+      "fields": [
+        "[\n  1,\n  2\n]",
+        "{\n  \"a\": 1,\n  \"b\": []\n}",
+        "[]",
+        "{}"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "trailing newlines are dropped and inner ones kept",
+      "items": "[{\"id\":\"5\\n\\n\",\"itemType\":\"Issue\\n\",\"repository\":\"org/\\nrepo\\n\",\"priority\":\"a\\tb\\r\\n\"}]",
+      "fields": [
+        "5",
+        "Issue",
+        "org/\nrepo",
+        "a\tb\r"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "non-ASCII and control characters pass through",
+      "items": "[{\"id\":\"\\u00b2\",\"itemType\":\"Pull\\u0001Request\",\"repository\":\"org/r\\u00e9po\",\"priority\":\"\\ud83d\\ude00\"}]",
+      "fields": [
+        "²",
+        "Pull\u0001Request",
+        "org/répo",
+        "😀"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a repeated key takes its last value",
+      "items": "[{\"id\":1,\"id\":2,\"repository\":\"a/b\",\"repository\":\"c/d\"}]",
+      "fields": [
+        "2",
+        "null",
+        "c/d",
+        "null"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a string item cannot be indexed",
+      "items": "[{\"id\":3,\"itemType\":\"Issue\",\"repository\":\"o/r\",\"priority\":\"Low\"},\"text\"]",
+      "fields": [
+        "3",
+        "Issue",
+        "o/r",
+        "Low",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a number item cannot be indexed",
+      "items": "[4]",
+      "fields": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a NUL in a string is dropped by the shell",
+      "items": "[{\"id\":\"1\\u00002\",\"itemType\":\"Issue\",\"repository\":\"o/r\",\"priority\":\"Low\"}]",
+      "fields": [
+        "12",
+        "Issue",
+        "o/r",
+        "Low"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "U+FFFD in a string is left to the shell",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/r\",\"priority\":\"\\ufffd\"}]",
+      "fields": [
+        "1",
+        "Issue",
+        "o/r",
+        "�"
+      ],
+      "tool": "refuses"
+    }
   ]
 }

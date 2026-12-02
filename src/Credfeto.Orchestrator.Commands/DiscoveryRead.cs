@@ -5,4 +5,5 @@ public enum DiscoveryRead
     PRIORITIES,
     TRUSTED_LOGINS,
     GITHUB_INCIDENT,
+    WORK_ITEMS,
 }
