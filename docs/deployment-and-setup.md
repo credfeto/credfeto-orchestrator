@@ -38,6 +38,9 @@ after the agent image includes it. The steps and their rollback are in
    token for the agent container's `kb` knowledge-base MCP server, which `oneshot` passes into
    each container as a Podman secret; without it, sessions start with `kb` failing to connect. A
    malformed value is ignored with a warning that names the key but never prints the value.
+   `.env` can also set `ORCHESTRATOR_SKIP_REPOS`, a list of `owner/name` repositories separated by
+   spaces or commas, whose issues and pull requests the orchestrator then leaves alone entirely
+   (#2137); for example `ORCHESTRATOR_SKIP_REPOS=credfeto/credfeto-orchestrator`.
 2. Run `sudo ./setup-owner --owner <name>`. This creates the Linux account, clones the
    repository into it, copies the staged credentials in, **and installs the timer itself** —
    there is no separate timer-install step.
