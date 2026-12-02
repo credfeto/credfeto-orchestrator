@@ -9,6 +9,8 @@ namespace Credfeto.Orchestrator.Podman;
 // podman prune-images [--dry-run]
 // podman remove-secrets --name <name> [--name <name>...] [--dry-run]
 // podman create-secret --name <name> [--dry-run]
+// podman run-container --timeout <duration> --kill-after <duration> --logged-arguments <n> --status-file <file>
+// [--dry-run] (PodmanRunCommandParser; the podman arguments come on stdin)
 // Options come in any order, each at most once but for remove-secrets' --name, which it takes one or more times; a
 // write's value option (--name, --image) is required and may be empty, as the lib/podman function's argument may be;
 // an option the write does not take is unknown
@@ -21,7 +23,8 @@ public static class PodmanWriteCommandParser
     private const string HIDE_OUTPUT = "--hide-output";
     private const string DRY_RUN = "--dry-run";
 
-    private const string WRITES = "create-secret, prune-images, pull-image, remove-container or remove-secrets";
+    private const string WRITES =
+        "create-secret, prune-images, pull-image, remove-container, remove-secrets or run-container";
 
     // Every write name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, PodmanWrite> ByName = new Dictionary<string, PodmanWrite>(
@@ -33,6 +36,7 @@ public static class PodmanWriteCommandParser
         ["prune-images"] = PodmanWrite.PRUNE_IMAGES,
         ["remove-secrets"] = PodmanWrite.REMOVE_SECRETS,
         ["create-secret"] = PodmanWrite.CREATE_SECRET,
+        ["run-container"] = PodmanWrite.RUN_CONTAINER,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -53,6 +57,12 @@ public static class PodmanWriteCommandParser
         }
 
         PodmanWrite write = ByName[args[1]];
+
+        if (write == PodmanWrite.RUN_CONTAINER)
+        {
+            return PodmanRunCommandParser.Parse(args: args, error: out error);
+        }
+
         string? valueOption = ValueOption(write);
         List<string> values = [];
         HashSet<string>? flags = ParseOptions(
@@ -94,7 +104,7 @@ public static class PodmanWriteCommandParser
         {
             PodmanWrite.REMOVE_CONTAINER or PodmanWrite.REMOVE_SECRETS or PodmanWrite.CREATE_SECRET => NAME,
             PodmanWrite.PULL_IMAGE => IMAGE,
-            PodmanWrite.PRUNE_IMAGES => null,
+            PodmanWrite.PRUNE_IMAGES or PodmanWrite.RUN_CONTAINER => null,
             _ => throw new ArgumentOutOfRangeException(paramName: nameof(write), actualValue: write, message: null),
         };
     }

@@ -85,6 +85,7 @@ podman pull-image
 podman remove-container
 podman remove-secrets
 podman review-result-marker
+podman run-container
 podman tool-denied-quit
 predicate issue-has-human-plan-approval
 predicate issue-has-plan-comment

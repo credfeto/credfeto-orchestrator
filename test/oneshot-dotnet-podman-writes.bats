@@ -310,7 +310,8 @@ rm -f orchestrator-org" ]
     run --separate-stderr run_claude_fresh "${TEST_TMP}/result.json" Issue 7
     [ "${status}" -ne 0 ]
     [[ "${stderr}" == *"timed out after 1 minutes"* ]]
-    [ "$(_asked_writes)" = "remove-container --name orchestrator-org --hide-output" ]
+    # The run itself is asked for its dry run (on by default) before bash's timeout runs it
+    [ "$(_asked_writes | grep -v '^run-container ')" = "remove-container --name orchestrator-org --hide-output" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 

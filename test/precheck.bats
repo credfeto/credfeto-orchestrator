@@ -458,6 +458,26 @@ setup_full_agent_environment() {
 # --- the pre-check container after the run (#1821) --------------------------------------------
 
 # A run body that prints the start marker and then exits with code.
+# A stand-in for the tool's run-container that does what the tool does with bash's own timeout: logs its arguments as
+# one line to ${TEST_TMP}/cmd_args, keeps its stdin (podman's arguments, each ended by a NUL) in
+# ${TEST_TMP}/tool_stdin, writes "started" to the status file, runs timeout --kill-after=<k> <duration> podman
+# <arguments> with /dev/null as stdin, then writes timeout's status there and exits with it. Any other command exits
+# 0 having logged its arguments.
+make_podman_run_tool_stub() {
+    # shellcheck disable=SC2016  # the lines are a script for the stub, expanded when it runs
+    make_stub_multiline fake-orchestrator \
+        'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_args"' \
+        '[ "$2" = run-container ] || exit 0' \
+        'cat > "${TEST_TMP}/tool_stdin"' \
+        'while [ $# -gt 0 ]; do case "$1" in --timeout) d=$2 ;; --kill-after) k=$2 ;; --status-file) f=$2 ;; esac; shift; done' \
+        'mapfile -d "" -t args < "${TEST_TMP}/tool_stdin"' \
+        'printf "started\n" > "${f}"' \
+        'timeout --kill-after="${k}" "${d}" podman "${args[@]}" < /dev/null' \
+        'status=$?' \
+        'printf "%s\n" "${status}" >> "${f}"' \
+        'exit "${status}"'
+}
+
 write_marker_run_body() {
     write_run_body \
         'printf "→ orchestrator-precheck: running pre-commit-check\n"' \
@@ -556,16 +576,41 @@ write_marker_run_body() {
 
     [ "${PRECHECK_STATUS}" = "timeout" ]
     # The launch's pre-flight (ensure_agent_container_ready) asks for the prune (a dry run by default) and the pull,
-    # and prepare_claude_container_args for the removal of the secrets each launch sweeps (a dry run by default)
-    [ "$(cat "${TEST_TMP}/cmd_args")" = "podman prune-images --dry-run
+    # prepare_claude_container_args for the removal of the secrets each launch sweeps (a dry run by default), and the
+    # run for its dry run (on by default), after which bash runs the container
+    [ "$(grep -v '^podman run-container ' "${TEST_TMP}/cmd_args")" = "podman prune-images --dry-run
 podman pull-image --image ${ORCHESTRATOR_IMAGE}
 podman remove-secrets --name claude-oauth-${OWNER} --name gh-enterprise-token --dry-run
 podman remove-secrets --name claude-oauth-orchestrator-${OWNER} --dry-run
 podman remove-secrets --name gh-enterprise-token-orchestrator-${OWNER} --dry-run
 podman remove-secrets --name kb-mcp-token-orchestrator-${OWNER} --dry-run
 podman remove-container --name orchestrator-${OWNER} --hide-output" ]
+    [[ "$(sed -n 7p "${TEST_TMP}/cmd_args")" =~ ^podman\ run-container\ --timeout\ ${PRECHECK_TIMEOUT_SECS}\ --kill-after\ 60s\ --logged-arguments\ [1-9][0-9]*\ --dry-run$ ]]
+    [ "$(podman_run_count)" = "1" ]
     [ ! -f "${TEST_TMP}/podman_rm" ]
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
+}
+
+@test "the pre-check's container runs through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on and the run's dry run is off (#252)" {
+    setup_precheck_repo
+    stub_precheck_podman
+    write_run_body 'printf "→ orchestrator-precheck: running pre-commit-check\n"' 'printf "a hook failed\n" >&2' 'exit 1'
+    make_podman_run_tool_stub
+    ORCHESTRATOR_CMD=fake-orchestrator
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN=0
+
+    ensure_precheck_result "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> "${TEST_TMP}/stderr"
+
+    [ "${PRECHECK_STATUS}" = "fail" ]
+    [ "$(podman_run_count)" = "1" ]
+    [ "$(grep -c '^podman run-container --timeout ' "${TEST_TMP}/cmd_args")" = "1" ]
+    # The tool ran timeout and podman with the pre-check's arguments, which came on its stdin, and both of podman's
+    # streams went to the one log
+    [ "$(tr '\0' '\n' < "${TEST_TMP}/tool_stdin" | tail -n 2)" = "${ORCHESTRATOR_IMAGE}
+--version" ]
+    grep -rqF "a hook failed" "${SESSION_BASE_DIR}"
+    [ "$(grep -c "running podman in bash instead" "${TEST_TMP}/stderr")" = "0" ]
 }
 
 # --- the check could not run ------------------------------------------------------------------

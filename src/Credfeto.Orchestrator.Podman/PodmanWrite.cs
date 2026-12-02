@@ -8,4 +8,5 @@ public enum PodmanWrite
     PRUNE_IMAGES,
     REMOVE_SECRETS,
     CREATE_SECRET,
+    RUN_CONTAINER,
 }

@@ -154,6 +154,7 @@ public sealed class PodmanWriteCommandParserTests : TestBase
     [InlineData("podman|remove-container|--name|c", true)]
     [InlineData("podman|pull-image", true)]
     [InlineData("podman|prune-images", true)]
+    [InlineData("podman|run-container", true)]
     [InlineData("podman|remove-secrets", true)]
     [InlineData("podman|create-secret", true)]
     [InlineData("podman|has-container|--name|c", false)]
@@ -170,7 +171,15 @@ public sealed class PodmanWriteCommandParserTests : TestBase
     public static void TheWritesAreListedByName()
     {
         Assert.Equal(
-            expected: ["create-secret", "prune-images", "pull-image", "remove-container", "remove-secrets"],
+            expected:
+            [
+                "create-secret",
+                "prune-images",
+                "pull-image",
+                "remove-container",
+                "remove-secrets",
+                "run-container",
+            ],
             actual: PodmanWriteCommandParser.Names
         );
     }

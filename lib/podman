@@ -28,15 +28,11 @@ run_claude_fresh() {
     validate_bind_mounts
     info "Starting new Claude session in container ${PODMAN_CONTAINER_NAME}..." >&2
     # The prompt is passed as a positional argument in PODMAN_CLAUDE_ARGS, not via
-    # stdin, so stdin is redirected from /dev/null explicitly rather than left to
-    # inherit whatever this process happens to have — closing off the host<->
-    # container stdin-attach race that caused #281, #288, and #1062.
-    # tmpfile and stderrfile are created by current user via mktemp, so both redirects are
-    # intentionally unprivileged.
-    # shellcheck disable=SC2024
-    timeout --kill-after=60s "${AGENT_TIMEOUT_SECS}" \
-        podman "${PODMAN_RUN_ARGS[@]}" "${ORCHESTRATOR_IMAGE}" "${PODMAN_CLAUDE_ARGS[@]}" \
-        < /dev/null > "${tmpfile}" 2>"${stderrfile}" \
+    # stdin, so run_container_with_timeout gives podman /dev/null as stdin explicitly rather
+    # than letting it inherit whatever this process happens to have — closing off the
+    # host<->container stdin-attach race that caused #281, #288, and #1062.
+    run_container_with_timeout "${AGENT_TIMEOUT_SECS}" "${tmpfile}" "${stderrfile}" \
+        "${ORCHESTRATOR_IMAGE}" "${PODMAN_CLAUDE_ARGS[@]}" \
     || podman_exit=$?
     if [ "${podman_exit}" -ne 0 ]; then
         if [ "${podman_exit}" -eq 124 ]; then
@@ -1439,9 +1435,8 @@ run_precommit_precheck() {
         validate_bind_mounts
         info "Running pre-commit-check in container ${container_name} (limit ${PRECHECK_TIMEOUT_MINUTES} minutes)..." >&2
         run_exit=0
-        timeout --kill-after=60s "${PRECHECK_TIMEOUT_SECS}" \
-            podman "${PODMAN_RUN_ARGS[@]}" "${ORCHESTRATOR_IMAGE}" --version \
-            < /dev/null > "${log_file}" 2>&1 \
+        run_container_with_timeout "${PRECHECK_TIMEOUT_SECS}" "${log_file}" "${log_file}" \
+            "${ORCHESTRATOR_IMAGE}" --version \
             || run_exit=$?
         exit "${run_exit}"
     ) || podman_exit=$?
@@ -1959,6 +1954,71 @@ _podman_tool_wrote() {
     return 1
 }
 
+# Runs one container run through Credfeto.Orchestrator.Cmd (ORCHESTRATOR_DOTNET_PODMAN_WRITES=1, #252) and returns 0 when
+# the tool ran it, leaving timeout's status in podman_tool_status (the caller declares it local). Arguments as
+# run_container_with_timeout's. The podman arguments (PODMAN_RUN_ARGS, the image and the command's arguments, the
+# prompt among them) go to the tool on stdin, NUL-terminated, never on its command line; the tool never writes them
+# anywhere, gives timeout and podman /dev/null as stdin, runs timeout --kill-after=<AGENT_CONTAINER_KILL_AFTER>
+# <duration> podman <arguments> itself with its own stdout and stderr (the two files, as bash's has them), and exits
+# with timeout's status, which can be any number. So the tool also writes "started" to a status file just before it
+# starts timeout, and timeout's status on a second line once it has ended: a status line is the answer; "started"
+# alone means the tool was stopped while the container ran, so this warns and returns the tool's own status as the
+# answer, never starting the container a second time; anything else (a usage error, a refusal, timeout could not be
+# started, the tool is missing) is no answer: what the tool printed is copied to stderr, this warns and returns 1,
+# and the caller runs its bash version, which recreates both files.
+# The run has its own dry run: while ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN is anything but 0 (1 by default), or
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1, the tool is asked with --dry-run: it logs on this function's stderr the
+# command it would run, with only the run arguments and the image shown (--logged-arguments) and the command's
+# arguments counted, starts nothing, and this returns 1 so bash runs the container (warning first when the dry run
+# failed), since a session that has run cannot be taken back.
+_podman_tool_ran() {
+    local duration="$1" out_file="$2" err_file="$3" image="$4" status status_file started ran
+    shift 4
+    orchestrator_cmd_supports podman run-container || return 1
+    local -a tool_args=(
+        --timeout "${duration}"
+        --kill-after "${AGENT_CONTAINER_KILL_AFTER}"
+        --logged-arguments "$((${#PODMAN_RUN_ARGS[@]} + 1))"
+    )
+    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 1 ] || [ "${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN}" != 0 ]; then
+        "${ORCHESTRATOR_CMD}" podman run-container "${tool_args[@]}" --dry-run \
+            < <(printf '%s\0' "${PODMAN_RUN_ARGS[@]}" "${image}" "$@" 2> /dev/null) >&2
+        status=$?
+        if [ "${status}" -ne 0 ]; then
+            warn "${ORCHESTRATOR_CMD} podman run-container --dry-run failed (exit ${status}); running podman in bash"
+        fi
+        return 1
+    fi
+    status_file=$(mktemp --suffix=.run-status) || {
+        warn "Failed to create the status file for ${ORCHESTRATOR_CMD} podman run-container; running podman in bash instead"
+        return 1
+    }
+    tool_args+=(--status-file "${status_file}")
+    if [ "${err_file}" = "${out_file}" ]; then
+        "${ORCHESTRATOR_CMD}" podman run-container "${tool_args[@]}" \
+            < <(printf '%s\0' "${PODMAN_RUN_ARGS[@]}" "${image}" "$@" 2> /dev/null) > "${out_file}" 2>&1
+    else
+        "${ORCHESTRATOR_CMD}" podman run-container "${tool_args[@]}" \
+            < <(printf '%s\0' "${PODMAN_RUN_ARGS[@]}" "${image}" "$@" 2> /dev/null) > "${out_file}" 2> "${err_file}"
+    fi
+    status=$?
+    started=$(sed -n 1p "${status_file}" 2> /dev/null)
+    ran=$(sed -n 2p "${status_file}" 2> /dev/null)
+    rm -f "${status_file}"
+    if [ "${started}" = started ]; then
+        if [[ "${ran}" =~ ^[0-9]+$ ]]; then
+            podman_tool_status=${ran}
+        else
+            warn "${ORCHESTRATOR_CMD} podman run-container stopped while the container ran (exit ${status}); not running it again"
+            podman_tool_status=${status}
+        fi
+        return 0
+    fi
+    cat "${err_file}" >&2 2> /dev/null
+    warn "${ORCHESTRATOR_CMD} podman run-container failed (exit ${status}); running podman in bash instead"
+    return 1
+}
+
 # Removes the container named in $1 (podman rm -f) and returns 0 when podman did, 1 when it failed. podman's stdout
 # goes to stderr and its stderr is shown, as the leftover container's removal in ensure_agent_container_ready shows
 # them; with "quiet" second both are hidden, as the removal of a failed pre-check's container
@@ -1992,6 +2052,35 @@ pull_image() {
         return "${podman_tool_status}"
     fi
     podman pull "${image}" >&2 || return 1
+}
+
+# Runs the container: timeout --kill-after=<AGENT_CONTAINER_KILL_AFTER> <duration> podman "${PODMAN_RUN_ARGS[@]}" <image>
+# <command args...>, with /dev/null as stdin, stdout written to <stdout file> and stderr to <stderr file> (2>&1 when
+# both name the same file, as the pre-check's log does), and returns timeout's status as it is: 0, the container's
+# own status, 124 when the duration ran out, 137 when timeout had to SIGKILL it after the grace, 125 to 127 from
+# timeout itself, 128 + n for a signal. run_claude_fresh runs the agent session with it and run_precommit_precheck
+# the pre-check. With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool runs it (_podman_tool_ran), the prompt and every
+# other argument reaching it on stdin; while ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN is on (its default) it only logs
+# the command, without the command's arguments, and bash runs it.
+# The files are made by the caller with mktemp (or : >), so the redirections are intentionally unprivileged.
+run_container_with_timeout() {
+    local duration="$1" out_file="$2" err_file="$3" image="$4" podman_tool_status
+    shift 4
+    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] \
+        && _podman_tool_ran "${duration}" "${out_file}" "${err_file}" "${image}" "$@"; then
+        return "${podman_tool_status}"
+    fi
+    if [ "${err_file}" = "${out_file}" ]; then
+        # shellcheck disable=SC2024
+        timeout --kill-after="${AGENT_CONTAINER_KILL_AFTER}" "${duration}" \
+            podman "${PODMAN_RUN_ARGS[@]}" "${image}" "$@" \
+            < /dev/null > "${out_file}" 2>&1 || return
+    else
+        # shellcheck disable=SC2024
+        timeout --kill-after="${AGENT_CONTAINER_KILL_AFTER}" "${duration}" \
+            podman "${PODMAN_RUN_ARGS[@]}" "${image}" "$@" \
+            < /dev/null > "${out_file}" 2> "${err_file}" || return
+    fi
 }
 
 # Returns 0 when podman can inspect the name in $1 (podman inspect: a container, or any other object of that name) and
