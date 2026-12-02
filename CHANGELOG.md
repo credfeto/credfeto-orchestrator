@@ -12,6 +12,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 ### Added
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the work list's fields in one call
+- cfwf: a shared workflow MCP client (mcp_call); pr view now reads through it, not gh (#1995)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_CHECKS for the github-status routing and label reads
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_CHECKS for the required-check and running-check-run reads
 - Register the build-python MCP server (Credfeto.Build.Python.Server) in the agent image (#1812)
