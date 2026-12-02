@@ -135,7 +135,8 @@ normalize_gh_host() {
 
 # Reads DISCORD_WEBHOOK, DISCORD_WEBHOOK_BLOCKED, DISCORD_WEBHOOK_AWAITING_APPROVAL,
 # DISCORD_WEBHOOK_PERMISSIONS, DISCORD_WEBHOOK_SLOW_PULL, GH_TOKEN, GH_HOST, GIT_USER_NAME,
-# GIT_USER_EMAIL, GIT_SIGNING_KEY, and the optional KB_MCP_TOKEN from orchestrator/.env.
+# GIT_USER_EMAIL, GIT_SIGNING_KEY, the optional ORCHESTRATOR_SKIP_REPOS (#2137), and the optional
+# KB_MCP_TOKEN from orchestrator/.env.
 # KB_MCP_TOKEN is not exported: prepare_claude_container_args hands it to the container as a
 # podman secret, and no host-side command needs it. A value outside the RFC 6750 token68 set is
 # warned about (without printing it) and cleared, so the run carries on without kb.
@@ -173,7 +174,7 @@ load_env_config() {
     local line val gh_token="" gh_host=""
     while IFS= read -r line || [ -n "${line}" ]; do
         case "${line}" in
-            DISCORD_WEBHOOK=*|DISCORD_WEBHOOK_BLOCKED=*|DISCORD_WEBHOOK_AWAITING_APPROVAL=*|DISCORD_WEBHOOK_PERMISSIONS=*|DISCORD_WEBHOOK_SLOW_PULL=*|GH_TOKEN=*|GH_HOST=*|GIT_USER_NAME=*|GIT_USER_EMAIL=*|GIT_SIGNING_KEY=*|WHITELISTED_USERS=*|CI_CHECK_TIMEOUT_MINUTES=*|KB_MCP_TOKEN=*|ORCHESTRATOR_CONTAINER_MEMORY=*|ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB=*)
+            DISCORD_WEBHOOK=*|DISCORD_WEBHOOK_BLOCKED=*|DISCORD_WEBHOOK_AWAITING_APPROVAL=*|DISCORD_WEBHOOK_PERMISSIONS=*|DISCORD_WEBHOOK_SLOW_PULL=*|GH_TOKEN=*|GH_HOST=*|GIT_USER_NAME=*|GIT_USER_EMAIL=*|GIT_SIGNING_KEY=*|WHITELISTED_USERS=*|CI_CHECK_TIMEOUT_MINUTES=*|KB_MCP_TOKEN=*|ORCHESTRATOR_CONTAINER_MEMORY=*|ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB=*|ORCHESTRATOR_SKIP_REPOS=*)
                 val="${line#*=}"
                 val="${val%$'\r'}"
                 case "${val}" in
@@ -215,6 +216,11 @@ load_env_config() {
                     ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB=*)
                         # shellcheck disable=SC2034  # read by lib/podman after sourcing
                         ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB="${val}"
+                        ;;
+                    ORCHESTRATOR_SKIP_REPOS=*)
+                        # Checked entry by entry by repo_skipped_by_setting (lib/github), as the environment value is.
+                        # shellcheck disable=SC2034  # read by lib/github after sourcing
+                        ORCHESTRATOR_SKIP_REPOS="${val}"
                         ;;
                     KB_MCP_TOKEN=*)
                         # Same token68 check as kb-mcp-headers, so a malformed value is reported here

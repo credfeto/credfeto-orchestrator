@@ -45,6 +45,20 @@ declare -gA CONTAINER_REPOSITORY_CACHE=()
 GITHUB_PACKAGES_INCIDENT_STATE=""
 # shellcheck disable=SC2034  # read by lib/github-health and oneshot after sourcing
 GITHUB_PACKAGES_INCIDENT_NAME=""
+# Repositories the main loop leaves alone (#2137): every issue and pull request in an owner/name listed
+# here is skipped before any per-item work. Spaces or commas separate entries, matched
+# case-insensitively; an entry that is not owner/name is ignored with a warning. Set in the
+# environment or in orchestrator/.env (load_env_config); empty, the default, skips nothing.
+# shellcheck disable=SC2034  # read by lib/github after sourcing
+ORCHESTRATOR_SKIP_REPOS="${ORCHESTRATOR_SKIP_REPOS:-}"
+# repo_skipped_by_setting's parse of ORCHESTRATOR_SKIP_REPOS (lib/github): the lower-cased valid
+# entries, and the value they were parsed from, so a change is parsed (and warned about) once.
+# shellcheck disable=SC2034  # read by lib/github after sourcing
+_SKIP_REPOS_LIST=()
+# shellcheck disable=SC2034  # read by lib/github after sourcing
+_SKIP_REPOS_PARSED=0
+# shellcheck disable=SC2034  # read by lib/github after sourcing
+_SKIP_REPOS_PARSED_FROM=""
 # The start of the agent entrypoint's pre-flight message when GitHub refuses the SSH key
 # (containers/agent/entrypoint.sh, verify_ssh_signing). run_claude_fresh (lib/podman) looks for it
 # in a failed container's stderr; during an outage GitHub refuses keys that are fine, so oneshot
