@@ -11,6 +11,7 @@ namespace Credfeto.Orchestrator.Commands;
 //     [--attempts <n>] [--delay-secs <n>]
 // discovery github-incident --url <url> [--component <name>]... [--serious-impact <impact>]...
 //     [--outage-status <status>]...
+// discovery work-items (the priorities list on stdin)
 // A single-valued option given more than once takes its last value; a list option given at all replaces its default
 public static class DiscoveryCommandParser
 {
@@ -32,7 +33,7 @@ public static class DiscoveryCommandParser
     private const int DEFAULT_ATTEMPTS = 3;
     private const int DEFAULT_DELAY_SECS = 2;
 
-    private const string READS = "priorities, trusted-logins or github-incident";
+    private const string READS = "priorities, trusted-logins, github-incident or work-items";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, DiscoveryRead> ByName = new Dictionary<string, DiscoveryRead>(
@@ -42,6 +43,7 @@ public static class DiscoveryCommandParser
         ["priorities"] = DiscoveryRead.PRIORITIES,
         ["trusted-logins"] = DiscoveryRead.TRUSTED_LOGINS,
         ["github-incident"] = DiscoveryRead.GITHUB_INCIDENT,
+        ["work-items"] = DiscoveryRead.WORK_ITEMS,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -50,7 +52,7 @@ public static class DiscoveryCommandParser
     {
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
-            error = "expected: discovery priorities|trusted-logins|github-incident [options]";
+            error = "expected: discovery priorities|trusted-logins|github-incident|work-items [options]";
 
             return null;
         }
@@ -79,6 +81,7 @@ public static class DiscoveryCommandParser
         {
             DiscoveryRead.PRIORITIES => Priorities(options: options, error: out error),
             DiscoveryRead.TRUSTED_LOGINS => TrustedLogins(options: options, error: out error),
+            DiscoveryRead.WORK_ITEMS => WorkItems,
             _ => GitHubIncident(options: options, error: out error),
         };
     }
@@ -94,6 +97,7 @@ public static class DiscoveryCommandParser
         {
             DiscoveryRead.PRIORITIES => [URL, USER, ATTEMPTS, DELAY_SECS],
             DiscoveryRead.TRUSTED_LOGINS => [REPO, OWNER, WHITELIST, CREATOR, ATTEMPTS, DELAY_SECS],
+            DiscoveryRead.WORK_ITEMS => [],
             _ => [URL, COMPONENT, SERIOUS_IMPACT, OUTAGE_STATUS],
         };
     }
@@ -162,6 +166,17 @@ public static class DiscoveryCommandParser
                 Rules: GitHubHealthRules.Default
             );
     }
+
+    // The list comes on stdin; there are no options
+    private static DiscoveryCommand WorkItems { get; } =
+        new(
+            Read: DiscoveryRead.WORK_ITEMS,
+            Endpoint: string.Empty,
+            User: null,
+            Retry: new(Attempts: DEFAULT_ATTEMPTS, Delay: TimeSpan.FromSeconds(DEFAULT_DELAY_SECS)),
+            TrustedLogins: null,
+            Rules: GitHubHealthRules.Default
+        );
 
     private static DiscoveryCommand? TrustedLogins(Dictionary<string, List<string>> options, out string error)
     {

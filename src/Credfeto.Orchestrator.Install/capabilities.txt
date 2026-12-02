@@ -32,6 +32,7 @@ discord truncate
 discovery github-incident
 discovery priorities
 discovery trusted-logins
+discovery work-items
 fingerprint issue
 fingerprint pr
 git autostashes-beyond-keep

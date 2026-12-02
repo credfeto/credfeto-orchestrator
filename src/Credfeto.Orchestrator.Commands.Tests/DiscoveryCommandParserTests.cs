@@ -118,6 +118,17 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Fact]
+    public static void WorkItemsTakeNoOptions()
+    {
+        DiscoveryCommand? command = Parse("discovery", "work-items");
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: DiscoveryRead.WORK_ITEMS, actual: command.Read);
+        Assert.Equal(expected: string.Empty, actual: command.Endpoint);
+        Assert.Null(command.User);
+    }
+
+    [Fact]
     public static void TheLastValueOfASingleOptionIsTaken()
     {
         DiscoveryCommand? command = Parse(
@@ -134,10 +145,13 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Theory]
-    [InlineData("expected: discovery priorities|trusted-logins|github-incident [options]", "discovery")]
-    [InlineData("expected: discovery priorities|trusted-logins|github-incident [options]", "github|priorities")]
+    [InlineData("expected: discovery priorities|trusted-logins|github-incident|work-items [options]", "discovery")]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins or github-incident",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items [options]",
+        "github|priorities"
+    )]
+    [InlineData(
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident or work-items",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
@@ -148,6 +162,7 @@ public sealed class DiscoveryCommandParserTests : TestBase
     [InlineData("--repo is required", "discovery|trusted-logins|--owner|org")]
     [InlineData("--url is required", "discovery|github-incident")]
     [InlineData("--url must be an absolute URL", "discovery|github-incident|--url|summary.json")]
+    [InlineData("unknown option '--url'", "discovery|work-items|--url|https://feed.example/p")]
     public static void AnInvalidCommandIsAUsageError(string expected, string args)
     {
         Assert.Null(DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error));

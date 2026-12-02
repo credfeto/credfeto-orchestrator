@@ -35,8 +35,26 @@ public sealed class DiscoveryCommandRunner
                 command: command,
                 cancellationToken: cancellationToken
             ),
+            DiscoveryRead.WORK_ITEMS => throw new ArgumentException(
+                message: "work-items reads the list on stdin: call WorkItems",
+                paramName: nameof(command)
+            ),
             _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
         };
+    }
+
+    // read_work_item_fields' four fields an item, each ended by a NUL, or exit 3 so the shell reads them itself
+    public static DiscoveryOutcome WorkItems(string items)
+    {
+        string? fields = WorkItemFields.Render(items: items, problem: out string problem);
+
+        return fields is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "refusing the work list, which the shell reads itself: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: fields);
     }
 
     // jq -c prints the filtered feed with a newline, and nothing for a body without a JSON value
