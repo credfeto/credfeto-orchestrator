@@ -7,7 +7,7 @@
 # holds, for each case, what the shell function reads (the githubstatus.com summary body, the priorities
 # feed's response to each attempt, the repository's collaborators) and what it must print and return.
 # This file checks github_incident_open (lib/github-health), fetch_all_priorities, get_trusted_logins
-# and read_work_item_fields_with_jq (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
+# read_work_list_with_jq and read_work_item_fields_with_jq (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
 # same file, so a change to what either side prints fails that side's own suite until the fixture and
 # the other side agree. A null body or response means that read fails.
 
@@ -176,6 +176,33 @@ make_parity_collaborators_stub() {
         actual=$(jq -cn '$ARGS.positional' --args "${_WORK_ITEM_FIELDS[@]+"${_WORK_ITEM_FIELDS[@]}"}")
         if [ "${actual}" != "${expected}" ]; then
             printf 'work items case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}
+
+@test "read_work_list_with_jq gives the golden count and list for every work list parity case (#252)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY
+    local count i name owner items status list expected actual failures=0
+    count=$(jq '.workList | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".workList[${i}].name")
+        owner=$(_parity ".workList[${i}].owner")
+        items=$(_parity ".workList[${i}].items")
+        _WORK_LIST_JSON=""
+        _WORK_LIST_COUNT=""
+        status=0
+        read_work_list_with_jq "${items}" "${owner}" 2> /dev/null || status=$?
+        list=""
+        if [ -n "${owner}" ]; then
+            list="${_WORK_LIST_JSON}"
+        fi
+        expected=$(jq -c ".workList[${i}] | [.rc, .count, .list]" "${PARITY_FIXTURE}")
+        actual=$(jq -cn --argjson rc "${status}" --arg count "${_WORK_LIST_COUNT}" --arg list "${list}" '[$rc, $count, $list]')
+        if [ "${actual}" != "${expected}" ]; then
+            printf 'work list case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
             failures=$((failures + 1))
         fi
     done
