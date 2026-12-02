@@ -36,6 +36,7 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery github-incident --url <url> [--component <name>]...
                    [--serious-impact <impact>]... [--outage-status <status>]...
                credfeto-orchestrator discovery work-items
+               credfeto-orchestrator discovery work-list [--owner <owner>]
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
                credfeto-orchestrator checks has-running-check-runs --repo <owner/repo> --sha <commit>
@@ -70,7 +71,9 @@ public sealed class CommandRunner
         when there is none and 1 when the status cannot be read; work-items reads the priorities list on
         stdin and prints, for each item in order, its id, itemType, repository and priority as the shell's
         $(jq -r '.<field>') gives them, each ended by a NUL (exit 3, refusing, for a list the shell must read
-        itself).
+        itself); work-list reads the priorities list on stdin and prints how many items it holds and, with
+        --owner, the items of that owner's repositories as compact JSON on the next line (exit 3, refusing,
+        for a list the shell must filter and count itself).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
@@ -304,21 +307,23 @@ public sealed class CommandRunner
         }
     }
 
-    // work-items reads the list on stdin; every other read ignores it
+    // work-items and work-list read the list on stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
         Stream input,
         CancellationToken cancellationToken
     )
     {
-        if (command.Read != DiscoveryRead.WORK_ITEMS)
+        if (command.Read is not (DiscoveryRead.WORK_ITEMS or DiscoveryRead.WORK_LIST))
         {
             return await this._discovery.RunAsync(command: command, cancellationToken: cancellationToken);
         }
 
         string items = await ReadAllAsync(input: input, cancellationToken: cancellationToken);
 
-        return DiscoveryCommandRunner.WorkItems(items);
+        return command.Read == DiscoveryRead.WORK_ITEMS
+            ? DiscoveryCommandRunner.WorkItems(items)
+            : DiscoveryCommandRunner.WorkList(items: items, owner: command.Owner);
     }
 
     private ValueTask<int> RunChecksReadAsync(

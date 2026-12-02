@@ -322,14 +322,14 @@ main() {
         die "Failed to fetch priorities from ${PRIORITIES_URL}"
     fi
 
-    if [ -n "${owner_filter}" ]; then
-        items_json=$(printf '%s' "${items_json}" | jq -c --arg owner "${owner_filter}" \
-            '[.[] | select(.repository | startswith($owner + "/"))]') \
-            || die "Failed to filter priorities by owner"
-    fi
-
-    item_count=$(printf '%s' "${items_json}" | jq 'length')
-    [[ "${item_count}" =~ ^[0-9]+$ ]] || die "Failed to determine item count from priorities JSON"
+    # The owner's items and how many there are: from the tool when it is switched on, otherwise with
+    # the original jq filter and count (#252).
+    local work_list_rc=0
+    read_work_list "${items_json}" "${owner_filter}" || work_list_rc=$?
+    [ "${work_list_rc}" -ne 1 ] || die "Failed to filter priorities by owner"
+    [ "${work_list_rc}" -eq 0 ] || die "Failed to determine item count from priorities JSON"
+    items_json="${_WORK_LIST_JSON}"
+    item_count="${_WORK_LIST_COUNT}"
     if [ "${item_count}" -eq 0 ]; then
         success "No open work items found in priorities"
         # No items were ever examined on this path, so the breakdown is trivially empty — pass
