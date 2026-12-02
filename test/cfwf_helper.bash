@@ -78,6 +78,10 @@ setup() {
     jq -n '{id: "PVTI_target"}' > "${GH_FIXTURES}/item-add.json"
     write_item_list "Approved"
     write_graphql_target
+    # A file that loads cfwf_mcp_stub gets the workflow MCP server's stand-in too.
+    if declare -F setup_mcp_stub > /dev/null; then
+        setup_mcp_stub
+    fi
 }
 teardown() {
     cleanup_stubs

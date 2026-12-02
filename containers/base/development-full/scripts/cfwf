@@ -45,6 +45,13 @@ readonly RUN_LIST_LIMIT_MAX=50
 # pr post-merge-runs: the most runs on a merge commit it judges; more is a runtime failure, never a
 # verdict on part of them.
 readonly POST_MERGE_RUN_LIMIT=200
+# mcp_call: where the workflow MCP server's URL is read from when CFWF_MCP_URL is not set (the
+# cfwf entry's url, as Claude Code reads it), the seconds curl may take to connect and in all for
+# one request, and the protocol version asked for at initialize.
+readonly MCP_DEFAULT_CONFIG=/etc/claude-code/managed-mcp.json
+readonly MCP_CONNECT_TIMEOUT=10
+readonly MCP_MAX_TIME=60
+readonly MCP_PROTOCOL_VERSION="2025-06-18"
 # run log: how many of the last lines of each failed step it keeps by default and at most, how many
 # bytes of one log line it keeps (a longer one is cut at a character boundary and marked [cut]),
 # and the most bytes it prints in all (256 KiB). Output over that is refused whole, as a diff over
@@ -340,6 +347,22 @@ REPO_FILE_TMP=""
 declare -gA REPOSITORY_VISIBILITY=()
 declare -gA PRIVATE_OWNERS=()
 PRIVATE_OWNERS_LOADED=""
+# mcp_call: the workflow MCP server's URL and the GitHub token sent to it, read once a run; the
+# session id and protocol version the server gave at initialize; the HTTP status and the JSON-RPC
+# message of the last reply.
+MCP_URL=""
+MCP_TOKEN=""
+MCP_SESSION_ID=""
+MCP_NEGOTIATED_VERSION=""
+MCP_HTTP_STATUS=""
+MCP_MESSAGE=""
+# mcp_call's private files: the request body, the reply's headers and body, and curl's stderr.
+MCP_REQUEST_TMP=""
+MCP_HEADERS_TMP=""
+MCP_REPLY_TMP=""
+MCP_ERR_TMP=""
+# pr view: the private file the pr_view tool's result is read into before it is printed.
+VIEW_RESULT_TMP=""
 
 die() {
     printf 'cfwf: %s\n' "$*" >&2
@@ -366,11 +389,13 @@ cleanup() {
     if [ "${exit_status}" -ne 0 ] && [ -n "${APPROVE_DONE:-}" ]; then
         printf 'cfwf: approve steps done before the failure: %s\n' "${APPROVE_DONE}" >&2
     fi
-    rm -f "${GH_ERR_FILE}" "${BODY_PATH_TMP}" "${DESCRIPTION_PATH_TMP}" "${SCAN_TMP}" "${VALUE_TMP}" "${HAND_OFF_RECORD_TMP:-}" "${LOG_TMP}" "${LOG_OUT_TMP}" "${REPO_FILE_TMP}"
+    rm -f "${GH_ERR_FILE}" "${BODY_PATH_TMP}" "${DESCRIPTION_PATH_TMP}" "${SCAN_TMP}" "${VALUE_TMP}" "${HAND_OFF_RECORD_TMP:-}" "${LOG_TMP}" "${LOG_OUT_TMP}" "${REPO_FILE_TMP}" \
+        "${MCP_REQUEST_TMP}" "${MCP_HEADERS_TMP}" "${MCP_REPLY_TMP}" "${MCP_ERR_TMP}" "${VIEW_RESULT_TMP}"
 }
 
 # Creates a temporary file on first use and stores its path in the global variable named by $1
-# (GH_ERR_FILE, BODY_PATH_TMP, SCAN_TMP, VALUE_TMP, LOG_TMP, LOG_OUT_TMP or REPO_FILE_TMP), leaving one that is already set alone, so
+# (GH_ERR_FILE, BODY_PATH_TMP, SCAN_TMP, VALUE_TMP, LOG_TMP, LOG_OUT_TMP, REPO_FILE_TMP, one of the
+# MCP_*_TMP files or VIEW_RESULT_TMP), leaving one that is already set alone, so
 # each is made at most once per run and the EXIT trap (cleanup) removes it. GH_ERR_FILE is the one
 # file gh's stderr is captured in: each caller reads it straight after its own gh call, so one file
 # serves them all.
@@ -2085,15 +2110,19 @@ value (a tab or a newline included) is printed as a space, so a line is always o
 is done to each path of files. Asking for files or body together with another field is a usage
 error.
 
-GitHub is asked only for what the fields printed need, so name the fields wanted: the commits are
-read only for commit-authors, which the default output includes.
+The pull request is read with the workflow MCP server's pr_view tool, never gh, and the server is
+asked only for the fields printed, so name the fields wanted: the commits are read only for
+commit-authors, which the default output includes. files is refused (exit 1) when the server
+lists fewer files than the pull request changes, never printed in part.
 
-gh lists at most 100 files and reads at most 100 commits. files is refused (exit 1) when the pull
-request changes more files than gh listed, never printed in part; commit-authors has no such
-check, so on a pull request of more than 100 commits it can miss an author.
+The server's URL is CFWF_MCP_URL, or else the url of the cfwf entry in CFWF_MCP_CONFIG (by default
+${MCP_DEFAULT_CONFIG}); it must be https. The GitHub token sent to it is GH_ENTERPRISE_TOKEN, or else
+GH_TOKEN, and is never written to an argument or the output. With no URL or no token, pr view
+fails (exit 1): there is no fallback to gh.
 
-Exit codes: 0 printed; ${PR_NOT_FOUND_EXIT} the pull request does not exist (the number of an issue included); 1 a
-runtime failure, such as a gh or network error, prefixed "cfwf:"; 2 a usage error.
+Exit codes: 0 printed; ${PR_NOT_FOUND_EXIT} the pull request does not exist (the number of an issue included); ${POLICY_REFUSED_EXIT} the
+server refused the read; 1 a runtime failure, such as no server configured, a server or network
+error, prefixed "cfwf:"; 2 a usage error.
 USAGE
 }
 
@@ -2363,7 +2392,8 @@ Usage: cfwf pr status --repo <owner/repo> --pr <n>
 
 Prints the whole state of a pull request in one call, for deciding what to do with it next. It
 only reads, and each field is judged exactly as the single-purpose command named beside it judges
-it, by the same code.
+it, by the same code; the pr view fields alone are read with gh, where pr view itself asks the
+workflow MCP server, and have the same values.
 
 --repo  Always required; never taken from the current directory.
 --pr    The pull request's number, above 0.
@@ -2395,7 +2425,7 @@ Output, one line a field, each <field><TAB><value>, in this order:
   checks-failed         the names of the checks judged fail, comma-joined
   checks-pending        the names of the checks judged pending, comma-joined
   files                 the number of changed files; 100+ when it changes more than the 100 files
-                        gh lists (where pr view --field files is refused)
+                        gh lists
   comments              the number of top-level comments (pr comments' summary)
   reviews               the number of reviews, the empty wrappers of inline comments left out
                         (pr comments' summary)
@@ -3597,6 +3627,221 @@ printable_first_line() {
 # is used, so that is the fallback when stderr is empty.
 gh_failure_text() {
     printable_first_line "${GH_ERROR:-${GH_OUTPUT}}"
+}
+
+# The workflow MCP client (#1995). mcp_call calls one tool of the workflow MCP server over MCP's
+# Streamable HTTP transport and prints its result. Nothing here runs in a subshell that can die: a
+# failure exits cfwf itself, so the EXIT trap removes the private files.
+
+# Sets MCP_URL from CFWF_MCP_URL, or else from the cfwf entry's url in CFWF_MCP_CONFIG (by default
+# MCP_DEFAULT_CONFIG, the file Claude Code reads its servers from). With no URL it dies (exit 1):
+# nothing else can answer the call. A URL that is not https, or holds a space, a control character,
+# a double quote or a backslash, is refused without being echoed.
+mcp_url() {
+    local config="${CFWF_MCP_CONFIG:-${MCP_DEFAULT_CONFIG}}" url="${CFWF_MCP_URL:-}"
+    # In a bracket expression a backslash is itself, so this excludes the double quote, the
+    # backslash, white space and control characters.
+    local pattern='^https://[^"\[:space:][:cntrl:]]+$'
+    [ -z "${MCP_URL}" ] || return 0
+    if [ -z "${url}" ] && [ -r "${config}" ]; then
+        url=$(jq -r '.mcpServers.cfwf.url // empty | strings' "${config}" 2> /dev/null) || url=""
+    fi
+    [ -n "${url}" ] \
+        || die "no workflow MCP server is configured: set CFWF_MCP_URL, or the cfwf entry's url in $(printable_first_line "${config}")"
+    [[ "${url}" =~ ${pattern} ]] \
+        || die "the workflow MCP server's URL must be an https URL with no space, control character, double quote or backslash"
+    MCP_URL="${url}"
+}
+
+# Sets MCP_TOKEN from GH_ENTERPRISE_TOKEN, or else GH_TOKEN, in the order cfwf-mcp-headers reads
+# them. The token is only ever written to curl's stdin, never to an argument or the output, and
+# must hold RFC 6750's token68 characters only, so it cannot add a header or end the config line.
+mcp_token() {
+    local token="${GH_ENTERPRISE_TOKEN:-}"
+    [ -n "${token}" ] || token="${GH_TOKEN:-}"
+    [ -n "${token}" ] || die "no GitHub token for the workflow MCP server: set GH_ENTERPRISE_TOKEN or GH_TOKEN"
+    case "${token}" in
+        *[!A-Za-z0-9._~+/=-]*) die "the GitHub token holds characters a bearer token cannot contain" ;;
+    esac
+    MCP_TOKEN="${token}"
+}
+
+# POSTs the JSON-RPC message $1 to MCP_URL, leaving the reply's headers in MCP_HEADERS_TMP, its body
+# in MCP_REPLY_TMP and its HTTP status in MCP_HTTP_STATUS. The URL and the headers, the token among
+# them, reach curl as a config on its stdin from the builtin printf, so no other local user can read
+# them from /proc/<pid>/cmdline. A failure to connect, a reset or a timeout is tried once more; any
+# other curl failure, or a second one, dies with curl's error.
+mcp_post() {
+    local config attempt status text
+    ensure_temp_file MCP_REQUEST_TMP
+    ensure_temp_file MCP_HEADERS_TMP
+    ensure_temp_file MCP_REPLY_TMP
+    ensure_temp_file MCP_ERR_TMP
+    printf '%s' "$1" > "${MCP_REQUEST_TMP}"
+    printf -v config 'url = "%s"\nheader = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\nheader = "Accept: application/json, text/event-stream"\n' \
+        "${MCP_URL}" "${MCP_TOKEN}"
+    [ -z "${MCP_SESSION_ID}" ] || config+="header = \"Mcp-Session-Id: ${MCP_SESSION_ID}\""$'\n'
+    [ -z "${MCP_NEGOTIATED_VERSION}" ] || config+="header = \"MCP-Protocol-Version: ${MCP_NEGOTIATED_VERSION}\""$'\n'
+    for attempt in 1 2; do
+        status=0
+        MCP_HTTP_STATUS=$(printf '%s' "${config}" | curl --config - --silent --show-error --proto '=https' \
+            --connect-timeout "${MCP_CONNECT_TIMEOUT}" --max-time "${MCP_MAX_TIME}" --request POST \
+            --data-binary "@${MCP_REQUEST_TMP}" --dump-header "${MCP_HEADERS_TMP}" --output "${MCP_REPLY_TMP}" \
+            --write-out '%{http_code}' 2> "${MCP_ERR_TMP}") || status=$?
+        [ "${status}" -ne 0 ] || return 0
+        # 6 and 7 could not resolve or connect, 28 timed out, 35 failed the TLS handshake, 52 got no
+        # reply and 56 lost the connection: each can pass on a second try.
+        case "${status}" in
+            6 | 7 | 28 | 35 | 52 | 56) [ "${attempt}" -eq 2 ] || continue ;;
+        esac
+        break
+    done
+    text=$(printable_first_line "$(< "${MCP_ERR_TMP}")")
+    die "could not reach the workflow MCP server: ${text:-curl exited ${status}}"
+}
+
+# Prints the last value of the reply header named $1 (in lower case) in MCP_HEADERS_TMP, without the
+# space around it, or nothing when there is none. The last is taken, as an interim reply (100
+# Continue) puts a block of headers before the real one.
+mcp_reply_header() {
+    awk -v name="$1" '
+        { sub(/\r$/, "") }
+        tolower(substr($0, 1, length(name) + 1)) == name ":" {
+            value = substr($0, length(name) + 2)
+            sub(/^[ \t]+/, "", value)
+            sub(/[ \t]+$/, "", value)
+        }
+        END { printf "%s", value }' "${MCP_HEADERS_TMP}"
+}
+
+# Dies, quoting the HTTP status, when the last reply's status is not 200.
+mcp_require_ok() {
+    [ "${MCP_HTTP_STATUS}" = 200 ] \
+        || die "the workflow MCP server answered HTTP $(printable_first_line "${MCP_HTTP_STATUS}")"
+}
+
+# Sets MCP_MESSAGE to the JSON-RPC message with the id $1 in the last reply, a JSON body or a
+# server-sent event stream (each event's data lines joined, an event that is not JSON skipped). A
+# reply with no such message dies.
+mcp_read_message() {
+    local id="$1" content_type
+    content_type=$(mcp_reply_header content-type)
+    content_type="${content_type,,}"
+    MCP_MESSAGE=""
+    # $id and $message are jq variables, not shell ones.
+    # shellcheck disable=SC2016
+    case "${content_type}" in
+        application/json*)
+            MCP_MESSAGE=$(jq -cn --argjson id "${id}" \
+                'first(inputs | select(type == "object" and .id == $id))' < "${MCP_REPLY_TMP}" 2> /dev/null) || MCP_MESSAGE=""
+            ;;
+        text/event-stream*)
+            MCP_MESSAGE=$(awk '
+                { sub(/\r$/, "") }
+                /^data:/ { line = substr($0, 6); sub(/^ /, "", line); data = (data == "" ? line : data " " line); next }
+                /^$/ { if (data != "") print data; data = "" }
+                END { if (data != "") print data }' "${MCP_REPLY_TMP}" \
+                | jq -cnR --argjson id "${id}" \
+                    'first(inputs | fromjson? | select(type == "object" and .id == $id))' 2> /dev/null) || MCP_MESSAGE=""
+            ;;
+    esac
+    [ -n "${MCP_MESSAGE}" ] || die "the workflow MCP server returned an unexpected reply"
+}
+
+# POSTs the JSON-RPC request $2, whose id is $1, and sets MCP_MESSAGE to its answer. A JSON-RPC
+# error ends cfwf as mcp_fail says.
+mcp_request() {
+    mcp_post "$2"
+    mcp_require_ok
+    mcp_read_message "$1"
+    if jq -e 'has("error")' <<< "${MCP_MESSAGE}" > /dev/null 2>&1; then
+        mcp_fail
+    fi
+}
+
+# Ends cfwf for the failure in MCP_MESSAGE, a JSON-RPC error or a tool result marked isError, with
+# its message's first line, printable, on stderr. The exit code is the failure's kind when it gives
+# one (error.data.kind, or the result's structuredContent.kind): refused is POLICY_REFUSED_EXIT and
+# notfound (not-found or not_found too) PR_NOT_FOUND_EXIT, which every missing item shares. With no
+# kind the message decides the same way, except for a JSON-RPC protocol error (a code from -32768 to
+# -32100, such as -32601 "Method not found"), which is a fault in the call, never a missing item;
+# anything else is 1.
+mcp_fail() {
+    local kind text code=1
+    kind=$(jq -r '(.error.data.kind? // .result.structuredContent.kind? // "") | strings' <<< "${MCP_MESSAGE}" 2> /dev/null)
+    if jq -e '.error.code? | numbers | . >= -32768 and . <= -32100' <<< "${MCP_MESSAGE}" > /dev/null 2>&1; then
+        # A protocol error has no item to be missing: only a kind it gives can change its exit code.
+        [ -n "${kind}" ] || kind="protocol"
+    fi
+    text=$(jq -r 'if has("error") then (.error.message // "" | strings)
+        else ([.result.content[]? | select(.type == "text") | .text | strings] | join("\n")) end' <<< "${MCP_MESSAGE}" 2> /dev/null)
+    kind="${kind,,}"
+    kind="${kind//[-_]/}"
+    case "${kind}" in
+        refused) code="${POLICY_REFUSED_EXIT}" ;;
+        notfound) code="${PR_NOT_FOUND_EXIT}" ;;
+        "")
+            case "${text,,}" in
+                *"not found"*) code="${PR_NOT_FOUND_EXIT}" ;;
+                *refus*) code="${POLICY_REFUSED_EXIT}" ;;
+            esac
+            ;;
+    esac
+    text=$(printable_first_line "${text}")
+    printf 'cfwf: %s\n' "${text:-the workflow MCP server reported a failure}" >&2
+    exit "${code}"
+}
+
+# Opens a session with the workflow MCP server: initialize, keeping the session id and protocol
+# version the server gives, then the initialized notification.
+mcp_initialize() {
+    local request
+    MCP_SESSION_ID=""
+    MCP_NEGOTIATED_VERSION=""
+    # $version is a jq variable, not a shell one.
+    # shellcheck disable=SC2016
+    request=$(jq -nc --arg version "${MCP_PROTOCOL_VERSION}" \
+        '{jsonrpc: "2.0", id: 1, method: "initialize", params: {protocolVersion: $version, capabilities: {}, clientInfo: {name: "cfwf", version: "1"}}}')
+    mcp_request 1 "${request}"
+    MCP_SESSION_ID=$(mcp_reply_header mcp-session-id)
+    # A session id goes back in a header of the config curl reads, so it must be visible ASCII with
+    # no double quote or backslash. A stateless server gives none.
+    [ -z "${MCP_SESSION_ID}" ] || [[ "${MCP_SESSION_ID}" =~ ^[!-~]+$ && "${MCP_SESSION_ID}" != *[\"\\]* ]] \
+        || die "the workflow MCP server returned an invalid session id"
+    MCP_NEGOTIATED_VERSION=$(jq -r '.result.protocolVersion // "" | strings' <<< "${MCP_MESSAGE}" 2> /dev/null)
+    [[ "${MCP_NEGOTIATED_VERSION}" =~ ^[0-9A-Za-z.-]+$ ]] \
+        || die "the workflow MCP server returned an invalid protocol version"
+    mcp_post '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    case "${MCP_HTTP_STATUS}" in
+        200 | 202) ;;
+        *) mcp_require_ok ;;
+    esac
+}
+
+# Calls the tool $1 of the workflow MCP server with the JSON object $2 as its arguments and prints
+# its result: the structured content as compact JSON on one line, or, when the tool gives none, its
+# text content as it is. Every failure ends cfwf with a "cfwf:" message on stderr and nothing on stdout:
+# no URL or token, the server not reached, an HTTP status other than 200 or an unexpected reply
+# exits 1; a JSON-RPC error or a tool error exits as mcp_fail says. Never fall back to gh: there is
+# none to fall back to.
+mcp_call() {
+    local tool="$1" arguments="$2" request
+    mcp_url
+    mcp_token
+    mcp_initialize
+    # $tool and $arguments are jq variables, not shell ones.
+    # shellcheck disable=SC2016
+    request=$(jq -nc --arg tool "${tool}" --argjson arguments "${arguments}" \
+        'if ($arguments | type) == "object" then {jsonrpc: "2.0", id: 2, method: "tools/call", params: {name: $tool, arguments: $arguments}} else error("not an object") end' 2> /dev/null) \
+        || die "the arguments of the ${tool} tool are not a JSON object"
+    mcp_request 2 "${request}"
+    jq -e '.result | type == "object"' <<< "${MCP_MESSAGE}" > /dev/null 2>&1 \
+        || die "the workflow MCP server returned an unexpected reply"
+    if jq -e '.result.isError == true' <<< "${MCP_MESSAGE}" > /dev/null 2>&1; then
+        mcp_fail
+    fi
+    jq -r 'if .result.structuredContent != null then .result.structuredContent | tojson
+        else [.result.content[]? | select(.type == "text") | .text | strings] | join("") end' <<< "${MCP_MESSAGE}"
 }
 
 # A jq definition, put before a filter that uses it: printable is the string it is given with each
@@ -6901,7 +7146,9 @@ pr_checks_wait() {
 }
 
 # The fields of pr view, in the order they are printed: the name, the gh pr view --json fields it is
-# read from, and the jq expression of its value. A value that is null prints as empty.
+# read from, and the jq expression of its value. A value that is null prints as empty. pr view
+# itself asks the workflow MCP server's pr_view tool for the names; the gh columns are read only by
+# pr status, which prints some of these fields from its own gh read (status_view).
 readonly PR_VIEW_FIELDS=(
     'state|state|.state'
     'draft|isDraft|if .isDraft then "yes" else "no" end'
@@ -6922,7 +7169,6 @@ readonly PR_VIEW_FIELDS=(
     'author|author|.author.login'
     # Each login is kept where it is first seen: grouped by login, then put back in commit order.
     'commit-authors|commits|[.commits[]?.authors[]?.login | select(. != null and . != "")] | to_entries | group_by(.value) | map(min_by(.key)) | sort_by(.key) | map(.value) | join(",")'
-    # changedFiles is the count print_view_files checks the list against.
     'files|files,changedFiles|.files[]?.path'
     'body|body|.body'
 )
@@ -6984,8 +7230,8 @@ pr_not_found() {
     exit "${PR_NOT_FOUND_EXIT}"
 }
 
-# Reads the pull request in the one gh call pr view makes, with the jq program $1, leaving its
-# output in GH_OUTPUT. A pull request GitHub does not have (the number of an issue is answered the
+# Reads the pull request in the one gh call pr status's view makes, with the jq program $1, leaving
+# its output in GH_OUTPUT. A pull request GitHub does not have (the number of an issue is answered the
 # same way) exits PR_NOT_FOUND_EXIT; any other failure, a repository that is not there included,
 # dies with gh's error.
 read_pull_request() {
@@ -7007,27 +7253,62 @@ print_view_lines() {
     printf '%s\n' "${GH_OUTPUT}"
 }
 
-# Prints the changed paths, one a line, each made printable so a path holding a newline stays one
-# line. gh lists the first 100 files only, so the list is checked against the number of files the
-# pull request changes and refused when it is short: part of a list is never printed as the whole.
-print_view_files() {
-    local changed listed
-    local -a rows=()
-    read_pull_request "${PRINTABLE_DEF} (.changedFiles | tostring), (${VIEW_EXPRESSIONS[0]} | tostring | printable)"
-    mapfile -t rows <<< "${GH_OUTPUT}"
-    changed="${rows[0]}"
-    listed=$((${#rows[@]} - 1))
-    [[ "${changed}" =~ ^[0-9]+$ ]] || die "gh returned an unexpected number of changed files for ${REPO}#${PR}"
-    [ "${changed}" -le "${listed}" ] \
-        || die "${REPO}#${PR} changes ${changed} files and gh listed only the first ${listed}, so none is printed"
-    [ "${listed}" -eq 0 ] || printf '%s\n' "${rows[@]:1}"
+# pr view reads the pull request with the workflow MCP server's pr_view tool (#1995), never gh. A
+# jq definition, put before a filter that uses it: camel is a field's name as the tool's result
+# names it (head-sha is headSha).
+readonly VIEW_RESULT_DEF="${PRINTABLE_DEF}"' def camel: split("-") | .[0] + ([.[1:][] | (.[:1] | ascii_upcase) + .[1:]] | join(""));'
+
+# Reads the pull request with the pr_view tool, asking for VIEW_NAMES only, into VIEW_RESULT_TMP.
+# The call runs in this shell, not a subshell, so a failure ends cfwf with the tool's exit code and
+# message: PR_NOT_FOUND_EXIT for a pull request the server does not find.
+read_view_result() {
+    local arguments
+    # $repo, $pr and $ARGS are jq variables, not shell ones.
+    # shellcheck disable=SC2016
+    arguments=$(jq -nc --arg repo "${REPO}" --arg pr "${PR}" \
+        '{repo: $repo, pr: ($pr | tonumber), fields: $ARGS.positional}' --args "${VIEW_NAMES[@]}") \
+        || die "could not build the pr_view request for ${REPO}#${PR}"
+    ensure_temp_file VIEW_RESULT_TMP
+    mcp_call pr_view "${arguments}" > "${VIEW_RESULT_TMP}"
 }
 
-# Prints the body as GitHub returns it. jq puts OUTPUT_END (\u001f) after it, so the body's own
+# Dies for a pr_view result that is not in the form asked for.
+view_result_unexpected() {
+    die "the workflow MCP server returned an unexpected pr_view result for ${REPO}#${PR}"
+}
+
+# Prints each of VIEW_NAMES as its name, a tab and its value made printable, so no value can add a
+# line or a field. A field the result leaves out (the server omits a null) prints as empty; one that
+# is not a string is refused.
+print_view_result_lines() {
+    local output
+    # $view and $name are jq variables, not shell ones.
+    # shellcheck disable=SC2016
+    output=$(jq -r "${VIEW_RESULT_DEF}"' if type != "object" then error("not an object") else . end
+        | . as $view | $ARGS.positional[] | . as $name | ($view[camel] // "")
+        | if type == "string" then $name + "\t" + printable else error("not a string") end' \
+        --args "${VIEW_NAMES[@]}" < "${VIEW_RESULT_TMP}" 2> /dev/null) || view_result_unexpected
+    printf '%s\n' "${output}"
+}
+
+# Prints the changed paths, one a line, each made printable so a path holding a newline stays one
+# line. The server refuses a list shorter than the number of files the pull request changes, so
+# part of a list is never printed as the whole.
+print_view_result_files() {
+    local output
+    output=$(jq -r "${PRINTABLE_DEF}"' if (.files | type) == "array" and all(.files[]; type == "string")
+        then .files[] | printable else error("not a list of paths") end' < "${VIEW_RESULT_TMP}" 2> /dev/null) \
+        || view_result_unexpected
+    [ -z "${output}" ] || printf '%s\n' "${output}"
+}
+
+# Prints the body as the server returns it. jq puts OUTPUT_END (\u001f) after it, so the body's own
 # trailing newlines are kept, and it is taken off again before the body is printed.
-print_view_body() {
-    read_pull_request "(${VIEW_EXPRESSIONS[0]} // \"\") + \"\\u001f\""
-    printf '%s' "${GH_OUTPUT%"${OUTPUT_END}"}"
+print_view_result_body() {
+    local output
+    output=$(jq -j '(.body // "") | if type == "string" then . + "\u001f" else error("not a string") end' \
+        < "${VIEW_RESULT_TMP}" 2> /dev/null) || view_result_unexpected
+    printf '%s' "${output%"${OUTPUT_END}"}"
 }
 
 pr_view() {
@@ -7035,11 +7316,11 @@ pr_view() {
     require REPO --repo
     require PR --pr
     resolve_view_fields
-    require_gh
+    read_view_result
     case "${VIEW_NAMES[0]}" in
-        files) print_view_files ;;
-        body) print_view_body ;;
-        *) print_view_lines ;;
+        files) print_view_result_files ;;
+        body) print_view_result_body ;;
+        *) print_view_result_lines ;;
     esac
 }
 
@@ -9350,8 +9631,8 @@ readonly PR_STATUS_VIEW_FIELDS=(state draft title url base head head-sha auto-me
 readonly PR_STATUS_FIELDS=("${PR_STATUS_VIEW_FIELDS[@]}" board ready-at checks checks-failed checks-pending files
     comments reviews threads unresolved activity-since-ready last-activity)
 # The jq expression of files: the number of changed files when gh listed them all, or the number
-# listed and a + when it changes more (gh lists the first 100), so it never fails as
-# print_view_files does.
+# listed and a + when it changes more (gh lists the first 100), so it never fails as pr view
+# --field files does.
 # shellcheck disable=SC2016  # $listed is a jq variable
 readonly PR_STATUS_FILES_EXPRESSION='([.files[]?] | length) as $listed | if (.changedFiles // 0) <= $listed then .changedFiles // 0 else "\($listed)+" end'
 # What the last status_read printed and the code it exited with.
