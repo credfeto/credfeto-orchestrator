@@ -1077,5 +1077,214 @@
       ],
       "tool": "refuses"
     }
+  ],
+  "workList": [
+    {
+      "name": "no owner: the whole list is counted",
+      "owner": "",
+      "items": "[{\"id\":12,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":7,\"itemType\":\"PullRequest\",\"repository\":\"other/repo\",\"priority\":\"Low\"}]",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "an owner keeps only its own repositories",
+      "owner": "org",
+      "items": "[{\"id\":12,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":7,\"itemType\":\"PullRequest\",\"repository\":\"other/repo\",\"priority\":\"Low\"},{\"id\":8,\"itemType\":\"Issue\",\"repository\":\"org/other.repo\",\"priority\":\"Medium\"}]",
+      "rc": 0,
+      "count": "2",
+      "list": "[{\"id\":12,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":8,\"itemType\":\"Issue\",\"repository\":\"org/other.repo\",\"priority\":\"Medium\"}]",
+      "tool": "answers"
+    },
+    {
+      "name": "an owner needs the slash: a longer owner name and the bare name are left out",
+      "owner": "org",
+      "items": "[{\"repository\":\"orgx/repo\"},{\"repository\":\"org\"},{\"repository\":\"Org/repo\"},{\"repository\":\"org/\"},{\"repository\":\" org/repo\"}]",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"repository\":\"org/\"}]",
+      "tool": "answers"
+    },
+    {
+      "name": "an empty list counts as none",
+      "owner": "",
+      "items": "[]",
+      "rc": 0,
+      "count": "0",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "an owner with an empty list keeps nothing",
+      "owner": "org",
+      "items": "[]",
+      "rc": 0,
+      "count": "0",
+      "list": "[]",
+      "tool": "answers"
+    },
+    {
+      "name": "an owner with no items of its own keeps nothing",
+      "owner": "org",
+      "items": "[{\"repository\":\"other/repo\"}]",
+      "rc": 0,
+      "count": "0",
+      "list": "[]",
+      "tool": "answers"
+    },
+    {
+      "name": "kept items print as compact JSON in their own key order",
+      "owner": "org",
+      "items": "[  {\"priority\" : \"High\", \"repository\" : \"org/r\", \"id\" : 12, \"nested\" : {\"b\" : [1, 2, {\"c\" : null}], \"a\" : true}, \"empty\" : {}, \"list\" : []}  ]",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"priority\":\"High\",\"repository\":\"org/r\",\"id\":12,\"nested\":{\"b\":[1,2,{\"c\":null}],\"a\":true},\"empty\":{},\"list\":[]}]",
+      "tool": "answers"
+    },
+    {
+      "name": "numbers print as jq prints them",
+      "owner": "org",
+      "items": "[{\"repository\":\"org/r\",\"a\":1.0,\"b\":1e3,\"c\":12345678901234567890123,\"d\":-0,\"e\":1.50,\"f\":1E-7,\"g\":-12}]",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"repository\":\"org/r\",\"a\":1.0,\"b\":1E+3,\"c\":12345678901234567890123,\"d\":-0,\"e\":1.50,\"f\":1E-7,\"g\":-12}]",
+      "tool": "answers"
+    },
+    {
+      "name": "strings keep their escapes as jq prints them",
+      "owner": "org",
+      "items": "[{\"repository\":\"org/r\",\"t\":\"line\\nnext\\ttab\\r\\u0001\\u007f\\u001f/\\\\\\\"\",\"u\":\"\\u00e9 ²  😀 \\ud83d\\ude00\"}]",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"repository\":\"org/r\",\"t\":\"line\\nnext\\ttab\\r\\u0001\\u007f\\u001f/\\\\\\\"\",\"u\":\"é ²  😀 😀\"}]",
+      "tool": "answers"
+    },
+    {
+      "name": "a repeated key takes its last value",
+      "owner": "org",
+      "items": "[{\"repository\":\"other/r\",\"id\":1,\"repository\":\"org/r\"}]",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"repository\":\"org/r\",\"id\":1}]",
+      "tool": "answers"
+    },
+    {
+      "name": "without an owner the items are not looked at",
+      "owner": "",
+      "items": "[1,\"two\",null,[3],{\"repository\":7}]",
+      "rc": 0,
+      "count": "5",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "a null item cannot be filtered",
+      "owner": "org",
+      "items": "[{\"repository\":\"org/r\"},null]",
+      "rc": 1,
+      "count": "",
+      "list": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "a string item cannot be filtered",
+      "owner": "org",
+      "items": "[\"org/r\"]",
+      "rc": 1,
+      "count": "",
+      "list": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "a missing repository cannot be filtered",
+      "owner": "org",
+      "items": "[{\"id\":1}]",
+      "rc": 1,
+      "count": "",
+      "list": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "a number repository cannot be filtered",
+      "owner": "org",
+      "items": "[{\"repository\":12}]",
+      "rc": 1,
+      "count": "",
+      "list": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "an object list is iterated by jq",
+      "owner": "org",
+      "items": "{\"a\":{\"repository\":\"org/r\"},\"b\":{\"repository\":\"x/r\"}}",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"repository\":\"org/r\"}]",
+      "tool": "refuses"
+    },
+    {
+      "name": "an object list is counted by its keys",
+      "owner": "",
+      "items": "{\"a\":1,\"b\":2}",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "a string list is counted by its characters",
+      "owner": "",
+      "items": "\"abc\"",
+      "rc": 0,
+      "count": "3",
+      "list": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "a null list counts as none",
+      "owner": "",
+      "items": "null",
+      "rc": 0,
+      "count": "0",
+      "list": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "an empty feed has no count",
+      "owner": "",
+      "items": "",
+      "rc": 2,
+      "count": "",
+      "list": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "two lists give two counts",
+      "owner": "",
+      "items": "[1] [2]",
+      "rc": 2,
+      "count": "",
+      "list": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "text that is not JSON",
+      "owner": "org",
+      "items": "[{\"repository\":\"org/r\"",
+      "rc": 1,
+      "count": "",
+      "list": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "U+FFFD is left to the shell",
+      "owner": "org",
+      "items": "[{\"repository\":\"org/r\",\"t\":\"�\"}]",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"repository\":\"org/r\",\"t\":\"�\"}]",
+      "tool": "refuses"
+    }
   ]
 }

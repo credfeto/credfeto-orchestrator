@@ -167,6 +167,64 @@ _discovery_with_orchestrator_cmd() {
     ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" discovery "$@" < /dev/null
 }
 
+# Sets _WORK_LIST_JSON to the priorities list <items_json> after the --owner filter <owner> (the list
+# itself when <owner> is empty) and _WORK_LIST_COUNT to how many items it holds, for the main loop.
+# With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool filters and counts the list (`ORCHESTRATOR_CMD discovery
+# work-list [--owner <owner>]`, the list on stdin): it prints the count on one line and, with an owner,
+# the filtered list as compact JSON on the next. When the switch is off, or the tool refuses (exit 3: a
+# list only jq reads the same way), fails or answers with something the shell cannot read,
+# read_work_list_with_jq filters and counts it, so the result is the same either way. Returns 1 when the
+# owner filter fails and 2 when the count is not a whole number, as read_work_list_with_jq does (#252).
+read_work_list() {
+    local items_json="$1" owner="$2" answer cmd_rc=0 count list
+    local -a owner_args=()
+    if [ -n "${owner}" ]; then
+        owner_args=(--owner "${owner}")
+    fi
+
+    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] && orchestrator_cmd_supports discovery work-list; then
+        answer=$(printf '%s' "${items_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
+            "${ORCHESTRATOR_CMD}" discovery work-list ${owner_args[@]+"${owner_args[@]}"}) || cmd_rc=$?
+        if [ "${cmd_rc}" -eq 0 ]; then
+            count="${answer%%$'\n'*}"
+            list="${items_json}"
+            if [ -n "${owner}" ]; then
+                list="${answer#*$'\n'}"
+                if [ "${list}" = "${answer}" ] || [ -z "${list}" ] || [[ "${list}" == *$'\n'* ]]; then
+                    count=""
+                fi
+            elif [ "${count}" != "${answer}" ]; then
+                count=""
+            fi
+            if [[ "${count}" =~ ^[0-9]+$ ]]; then
+                _WORK_LIST_JSON="${list}"
+                _WORK_LIST_COUNT="${count}"
+                return 0
+            fi
+            warn "${ORCHESTRATOR_CMD} discovery work-list printed an answer the shell cannot read — filtering and counting the work list with jq instead"
+        elif [ "${cmd_rc}" -ne 3 ]; then
+            warn "${ORCHESTRATOR_CMD} discovery work-list failed (exit ${cmd_rc}) — filtering and counting the work list with jq instead"
+        fi
+    fi
+    read_work_list_with_jq "${items_json}" "${owner}"
+}
+
+# The main loop's original owner filter and count, with jq: sets _WORK_LIST_JSON to the priorities list
+# <items_json> with only the items whose repository starts with "<owner>/" (all of them when <owner> is
+# empty) and _WORK_LIST_COUNT to jq's length of it. Returns 1 when the filter fails and 2 when the
+# length is not a whole number.
+read_work_list_with_jq() {
+    local items_json="$1" owner="$2" count
+    if [ -n "${owner}" ]; then
+        items_json=$(printf '%s' "${items_json}" | jq -c --arg owner "${owner}" \
+            '[.[] | select(.repository | startswith($owner + "/"))]') || return 1
+    fi
+    count=$(printf '%s' "${items_json}" | jq 'length')
+    [[ "${count}" =~ ^[0-9]+$ ]] || return 2
+    _WORK_LIST_JSON="${items_json}"
+    _WORK_LIST_COUNT="${count}"
+}
+
 # Fills _WORK_ITEM_FIELDS with the main loop's per-item fields for the priorities list <items_json>
 # of <item_count> items: for each item, in order, what $(jq -r '.id'), '.itemType', '.repository'
 # and '.priority' give, four entries an item. With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads the
