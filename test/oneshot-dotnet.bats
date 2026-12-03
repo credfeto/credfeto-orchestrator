@@ -884,6 +884,79 @@ _STANDOFF_PRS='[{"number":5,"author":{"login":"me"},"closingIssuesReferences":[{
     [ "${status}" -eq 1 ]
 }
 
+# A stand-in for `discovery pr-fields`: records its arguments and stdin, prints
+# ${TEST_TMP}/pr_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc.
+make_orchestrator_pr_fields_stub() {
+    make_stub_multiline fake-orchestrator \
+        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
+        'cat > "${TEST_TMP}/cmd_stdin"' \
+        '[ -f "${TEST_TMP}/pr_fields_output" ] && cat "${TEST_TMP}/pr_fields_output"' \
+        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
+    export ORCHESTRATOR_CMD=fake-orchestrator
+}
+
+_PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","headRefName":"feat/12-a"}'
+
+@test "read_pr_fields leaves the pull request to pr_field's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    _PR_FIELDS=(stale)
+    run_and_keep() { read_pr_fields "${_PR_FIELDS_JSON}"; }
+    status=0
+    run_and_keep || status=$?
+    [ "${status}" -eq 1 ]
+    [ "${#_PR_FIELDS[@]}" -eq 0 ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(pr_field state "${_PR_FIELDS_JSON}")" = OPEN ]
+    [ "$(pr_field draft "${_PR_FIELDS_JSON}")" = true ]
+    [ "$(pr_field merge-state "${_PR_FIELDS_JSON}")" = BEHIND ]
+    [ "$(pr_field head-branch "${_PR_FIELDS_JSON}")" = feat/12-a ]
+    [ "$(pr_field merge-state '{}')" = UNKNOWN ]
+    [ -z "$(pr_field head-branch '{}')" ]
+}
+
+@test "read_pr_fields hands the pull request to ORCHESTRATOR_CMD discovery pr-fields on stdin when switched on (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    printf 'CLOSED\0false\0DIRTY\0two\nlines\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${_PR_FIELDS_JSON}"
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields|" ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${_PR_FIELDS_JSON}" ]
+    [ "${#_PR_FIELDS[@]}" -eq 4 ]
+    # pr_field answers from the tool's fields, not the JSON it is given
+    [ "$(pr_field state "${_PR_FIELDS_JSON}")" = CLOSED ]
+    [ "$(pr_field draft "${_PR_FIELDS_JSON}")" = false ]
+    [ "$(pr_field merge-state "${_PR_FIELDS_JSON}")" = DIRTY ]
+    [ "$(pr_field head-branch "${_PR_FIELDS_JSON}")" = $'two\nlines' ]
+    run pr_field title "${_PR_FIELDS_JSON}"
+    [ "${status}" -eq 2 ]
+}
+
+@test "read_pr_fields falls back to pr_field's jq calls when ORCHESTRATOR_CMD discovery pr-fields refuses, fails or miscounts (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_pr_fields "${_PR_FIELDS_JSON}"
+    [ "${status}" -eq 1 ]
+    [ -z "${stderr}" ]
+
+    printf '1' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_pr_fields "${_PR_FIELDS_JSON}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery pr-fields failed (exit 1)"* ]]
+
+    printf '0' > "${TEST_TMP}/discovery_rc"
+    printf 'OPEN\0true\0' > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${_PR_FIELDS_JSON}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"printed 2 field(s) for a pull request"* ]]
+
+    read_pr_fields "${_PR_FIELDS_JSON}" 2> /dev/null || true
+    [ "${#_PR_FIELDS[@]}" -eq 0 ]
+    [ "$(pr_field merge-state "${_PR_FIELDS_JSON}")" = BEHIND ]
+}
+
 @test "work discovery never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
     make_orchestrator_discovery_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=0

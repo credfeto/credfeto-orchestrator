@@ -266,3 +266,29 @@ make_parity_collaborators_stub() {
     done
     [ "${failures}" -eq 0 ]
 }
+
+@test "pr_field gives the golden fields for every pull request fields parity case (#252)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY
+    local count i name pr field expected actual failures=0
+    local -a fields
+    count=$(jq '.prFields | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".prFields[${i}].name")
+        # Keep a trailing newline in the case's JSON: a command substitution would drop it
+        pr=$(_parity ".prFields[${i}].pr"; printf x)
+        pr="${pr%x}"
+        _PR_FIELDS=()
+        fields=()
+        for field in state draft merge-state head-branch; do
+            fields+=("$(pr_field "${field}" "${pr}" 2> /dev/null)") || true
+        done
+        expected=$(jq -c ".prFields[${i}].fields" "${PARITY_FIXTURE}")
+        actual=$(jq -cn '$ARGS.positional' --args "${fields[@]}")
+        if [ "${actual}" != "${expected}" ]; then
+            printf 'pull request fields case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}

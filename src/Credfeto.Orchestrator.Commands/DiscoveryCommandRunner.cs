@@ -51,6 +51,10 @@ public sealed class DiscoveryCommandRunner
                 message: "standoff-candidates reads the open pull requests on stdin: call StandOffCandidates",
                 paramName: nameof(command)
             ),
+            DiscoveryRead.PR_FIELDS => throw new ArgumentException(
+                message: "pr-fields reads the pull request on stdin: call PrFields",
+                paramName: nameof(command)
+            ),
             _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
         };
     }
@@ -116,6 +120,20 @@ public sealed class DiscoveryCommandRunner
                 Problem: "refusing the stand-off candidates, which the shell picks itself: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
+    // read_pr_fields' four fields of the pull request, each ended by a NUL, or exit 3 so the shell reads them itself
+    public static DiscoveryOutcome PrFields(string pr)
+    {
+        string? fields = Discovery.PrFields.Render(pr: pr, problem: out string problem);
+
+        return fields is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "refusing the pull request, whose fields the shell reads itself: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: fields);
     }
 
     // jq -c prints the filtered feed with a newline, and nothing for a body without a JSON value

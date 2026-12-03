@@ -399,6 +399,8 @@ main() {
         item_repo="${_WORK_ITEM_FIELDS[item_index * 4 + 2]}"
         item_priority="${_WORK_ITEM_FIELDS[item_index * 4 + 3]}"
         item_index=$((item_index + 1))
+        # The previous item's pull request fields must never answer for this item's (#252).
+        _PR_FIELDS=()
 
         # A single malformed entry from the priorities API must not brick every future cycle by
         # dying on the same bad item every tick (#1090) — warn and skip just this one instead.
@@ -582,8 +584,10 @@ main() {
                     skip_repos+=("${item_repo}")
                     continue
                 fi
+                # Read once by the tool when it is switched on, otherwise each field with jq as the loop needs it (#252).
+                read_pr_fields "${pr_json}" || true
 
-                pr_state=$(printf '%s' "${pr_json}" | jq -r '.state')
+                pr_state=$(pr_field state "${pr_json}")
                 if [ "${pr_state}" != "OPEN" ]; then
                     info "PR #${open_pr} in ${item_repo} is no longer open — skipping"
                     count_not_open=$((count_not_open + 1))
@@ -651,8 +655,8 @@ main() {
                 pr_fp=$(fingerprint_pr_json "${pr_json}" "${trusted_logins}" "${pr_review_comments}") \
                     || die "Failed to compute fingerprint for PR #${open_pr} in ${item_repo}"
                 saved_fp=$(load_pr_fingerprint "${open_pr}")
-                pr_is_draft=$(printf '%s' "${pr_json}" | jq -r '.isDraft // false')
-                pr_merge_state=$(printf '%s' "${pr_json}" | jq -r '.mergeStateStatus // "UNKNOWN"')
+                pr_is_draft=$(pr_field draft "${pr_json}")
+                pr_merge_state=$(pr_field merge-state "${pr_json}")
                 # An UNKNOWN merge state on a branch that is behind its base is handled as BEHIND on
                 # the tick it is seen (#1701, #2055); see pr_merge_state_stuck_behind (lib/github-status).
                 if pr_merge_state_stuck_behind "${open_pr}" "${item_repo}" "${pr_json}" "${pr_merge_state}"; then
@@ -1093,8 +1097,10 @@ main() {
                 skip_repos+=("${item_repo}")
                 continue
             fi
+            # Read once by the tool when it is switched on, otherwise each field with jq as the loop needs it (#252).
+            read_pr_fields "${pr_json}" || true
 
-            pr_state=$(printf '%s' "${pr_json}" | jq -r '.state')
+            pr_state=$(pr_field state "${pr_json}")
             if [ "${pr_state}" != "OPEN" ]; then
                 info "PR #${item_id} in ${item_repo} is no longer open — skipping"
                 count_not_open=$((count_not_open + 1))
@@ -1196,8 +1202,8 @@ main() {
             pr_fp=$(fingerprint_pr_json "${pr_json}" "${trusted_logins}" "${pr_review_comments}") \
                 || die "Failed to compute fingerprint for PR #${item_id} in ${item_repo}"
             saved_fp=$(load_pr_fingerprint "${item_id}")
-            pr_is_draft=$(printf '%s' "${pr_json}" | jq -r '.isDraft // false')
-            pr_merge_state=$(printf '%s' "${pr_json}" | jq -r '.mergeStateStatus // "UNKNOWN"')
+            pr_is_draft=$(pr_field draft "${pr_json}")
+            pr_merge_state=$(pr_field merge-state "${pr_json}")
             # See the matching comment on the issue-pivot path above (#1701, #2055).
             if pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_json}" "${pr_merge_state}"; then
                 info "PR #${item_id} in ${item_repo}: merge state UNKNOWN and the branch is behind its base — treating as BEHIND"
@@ -1382,7 +1388,7 @@ main() {
             # Both PR paths above set pr_merge_state this iteration before reaching here, including
             # any UNKNOWN treated as BEHIND (#1701), which re-reading pr_json would undo.
             merge_state="${pr_merge_state:-UNKNOWN}"
-            branch_name=$(printf '%s' "${pr_json}" | jq -r '.headRefName // empty')
+            branch_name=$(pr_field head-branch "${pr_json}")
 
             # No CI-pending check here (deliberately, #1375 review): item_type only ever becomes
             # "PullRequest" via the direct-PR path or the pivot path above, and both already check

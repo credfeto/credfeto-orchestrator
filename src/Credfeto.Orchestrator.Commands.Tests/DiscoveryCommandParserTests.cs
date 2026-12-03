@@ -187,6 +187,16 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Fact]
+    public static void PrFieldsTakeNoOptions()
+    {
+        DiscoveryCommand? command = Parse("discovery", "pr-fields");
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: DiscoveryRead.PR_FIELDS, actual: command.Read);
+        Assert.Equal(expected: string.Empty, actual: command.Endpoint);
+    }
+
+    [Fact]
     public static void TheLastValueOfASingleOptionIsTaken()
     {
         DiscoveryCommand? command = Parse(
@@ -204,15 +214,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates or standoff-candidates",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates or pr-fields",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
@@ -232,6 +242,7 @@ public sealed class DiscoveryCommandParserTests : TestBase
     [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12")]
     [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12|--trusted|")]
     [InlineData("unknown option '--owner'", "discovery|standoff-candidates|--issue|12|--trusted|[]|--owner|o")]
+    [InlineData("unknown option '--repo'", "discovery|pr-fields|--repo|o/r")]
     public static void AnInvalidCommandIsAUsageError(string expected, string args)
     {
         Assert.Null(DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error));

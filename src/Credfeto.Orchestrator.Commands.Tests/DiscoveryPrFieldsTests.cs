@@ -1,0 +1,88 @@
+using System;
+using Credfeto.Orchestrator.Discovery;
+using FunFair.Test.Common;
+using Xunit;
+
+namespace Credfeto.Orchestrator.Commands.Tests;
+
+// discovery pr-fields: the refusals the parity cases do not reach, and the problem text the shell's stderr shows
+public sealed class DiscoveryPrFieldsTests : TestBase
+{
+    [Theory]
+    [InlineData("", "the pull request is not JSON")]
+    [InlineData("{", "the pull request is not JSON")]
+    [InlineData("[]", "the pull request is array, which jq cannot index")]
+    [InlineData("\"OPEN\"", "the pull request is string, which jq cannot index")]
+    [InlineData("false", "the pull request is boolean, which jq cannot index")]
+    [InlineData("{\"state\":\"\ufffd\"}", "the pull request holds U+FFFD")]
+    [InlineData("{\"state\":\"\\ufffd\"}", "state holds U+FFFD")]
+    [InlineData("{\"state\":\"\\u0000\"}", "state holds a NUL")]
+    [InlineData("{\"headRefName\":\"\\ud800\"}", "the pull request is not JSON")]
+    public static void APullRequestTheShellMustReadIsRefused(string pr, string problem)
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(pr);
+
+        Assert.Equal(expected: ExitCodes.Unparseable, actual: outcome.ExitCode);
+        Assert.Equal(expected: string.Empty, actual: outcome.Printed);
+        Assert.NotNull(outcome.Problem);
+        Assert.StartsWith(
+            expectedStartString: "refusing the pull request, whose fields the shell reads itself: " + problem,
+            actualString: outcome.Problem,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public static void TheFourFieldsArePrintedNulEnded()
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
+            "{\"state\":\"OPEN\",\"isDraft\":true,\"mergeStateStatus\":\"BEHIND\",\"headRefName\":\"feat/1-x\"}"
+        );
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(expected: "OPEN\0true\0BEHIND\0feat/1-x\0", actual: outcome.Printed);
+        Assert.Null(outcome.Problem);
+    }
+
+    [Fact]
+    public static void MissingFieldsTakeTheShellsDefaults()
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields("{}");
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0", actual: outcome.Printed);
+    }
+
+    [Fact]
+    public static void FalseFieldsTakeTheShellsDefaults()
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
+            "{\"state\":false,\"isDraft\":false,\"mergeStateStatus\":false,\"headRefName\":false}"
+        );
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(expected: "false\0false\0UNKNOWN\0\0", actual: outcome.Printed);
+    }
+
+    [Fact]
+    public static void NullIsReadLikeAnEmptyObject()
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields("null");
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0", actual: outcome.Printed);
+    }
+
+    [Fact]
+    public static void TheReadsAreAvailableAsAList()
+    {
+        Assert.Equal(
+            expected: ["CLOSED", "false", "CLEAN", "main"],
+            actual: PrFields.Read(
+                pr: "{\"state\":\"CLOSED\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"main\"}",
+                problem: out string problem
+            )
+        );
+        Assert.Equal(expected: string.Empty, actual: problem);
+    }
+}
