@@ -7,7 +7,7 @@
 # holds, for each case, what the shell function reads (the githubstatus.com summary body, the priorities
 # feed's response to each attempt, the repository's collaborators) and what it must print and return.
 # This file checks github_incident_open (lib/github-health), fetch_all_priorities, get_trusted_logins
-# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell and standoff_candidates_with_jq (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
+# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell, standoff_candidates_with_jq, pr_field, issue_field and issue_assigned_to_another (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
 # same file, so a change to what either side prints fails that side's own suite until the fixture and
 # the other side agree. A null body or response means that read fails.
 
@@ -288,6 +288,43 @@ make_parity_collaborators_stub() {
         if [ "${actual}" != "${expected}" ]; then
             printf 'pull request fields case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
             failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}
+
+@test "issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY
+    local count i name issue me field expected actual assigned failures=0
+    local -a fields
+    count=$(jq '.issueFields | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".issueFields[${i}].name")
+        # Keep a trailing newline in the case's JSON: a command substitution would drop it
+        issue=$(_parity ".issueFields[${i}].issue"; printf x)
+        issue="${issue%x}"
+        _ISSUE_FIELDS=()
+        _ISSUE_FIELDS_ME=""
+        fields=()
+        for field in state title; do
+            fields+=("$(issue_field "${field}" "${issue}" 2> /dev/null)") || true
+        done
+        expected=$(jq -c ".issueFields[${i}].fields" "${PARITY_FIXTURE}")
+        actual=$(jq -cn '$ARGS.positional' --args "${fields[@]}")
+        if [ "${actual}" != "${expected}" ]; then
+            printf 'Issue fields case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
+            failures=$((failures + 1))
+        fi
+        if ! jq -e ".issueFields[${i}].me == null" "${PARITY_FIXTURE}" > /dev/null; then
+            me=$(_parity ".issueFields[${i}].me")
+            assigned=false
+            issue_assigned_to_another "${issue}" "${me}" && assigned=true
+            expected=$(jq -c ".issueFields[${i}].assignedToAnother" "${PARITY_FIXTURE}")
+            if [ "${assigned}" != "${expected}" ]; then
+                printf 'Issue fields case %d (%s): assigned to another expected %s, got %s\n' "${i}" "${name}" "${expected}" "${assigned}"
+                failures=$((failures + 1))
+            fi
         fi
     done
     [ "${failures}" -eq 0 ]

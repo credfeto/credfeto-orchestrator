@@ -957,6 +957,100 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
     [ "$(pr_field merge-state "${_PR_FIELDS_JSON}")" = BEHIND ]
 }
 
+# A stand-in for `discovery issue-fields`: records its arguments and stdin, prints
+# ${TEST_TMP}/issue_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc.
+make_orchestrator_issue_fields_stub() {
+    make_stub_multiline fake-orchestrator \
+        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
+        'cat > "${TEST_TMP}/cmd_stdin"' \
+        '[ -f "${TEST_TMP}/issue_fields_output" ] && cat "${TEST_TMP}/issue_fields_output"' \
+        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
+    export ORCHESTRATOR_CMD=fake-orchestrator
+}
+
+_ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"human"}]}'
+
+@test "read_issue_fields leaves the Issue to issue_field's and issue_assigned_to_another's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+    make_orchestrator_issue_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    _GH_ME=bot
+    _ISSUE_FIELDS=(stale)
+    _ISSUE_FIELDS_ME=stale
+    status=0
+    read_issue_fields "${_ISSUE_FIELDS_JSON}" || status=$?
+    [ "${status}" -eq 1 ]
+    [ "${#_ISSUE_FIELDS[@]}" -eq 0 ]
+    [ -z "${_ISSUE_FIELDS_ME}" ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(issue_field state "${_ISSUE_FIELDS_JSON}")" = OPEN ]
+    [ "$(issue_field title "${_ISSUE_FIELDS_JSON}")" = "feat: x" ]
+    [ -z "$(issue_field title '{}')" ]
+    issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+    run ! issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" human
+    run ! issue_assigned_to_another '{"assignees":[]}' bot
+}
+
+@test "read_issue_fields hands the Issue and the resolved login to ORCHESTRATOR_CMD discovery issue-fields on stdin when switched on (#252)" {
+    make_orchestrator_issue_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=bot
+    printf 'CLOSED\0two\nlines\0false\0' > "${TEST_TMP}/issue_fields_output"
+    read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|issue-fields|--me|bot|" ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${_ISSUE_FIELDS_JSON}" ]
+    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]
+    [ "${_ISSUE_FIELDS_ME}" = bot ]
+    # The answers come from the tool's fields, not the JSON they are given
+    [ "$(issue_field state "${_ISSUE_FIELDS_JSON}")" = CLOSED ]
+    [ "$(issue_field title "${_ISSUE_FIELDS_JSON}")" = $'two\nlines' ]
+    run ! issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+    # A different login is not what the tool was asked about, so jq answers it
+    run ! issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" human
+    issue_assigned_to_another '{"assignees":[{"login":"x"}]}' other
+    run issue_field number "${_ISSUE_FIELDS_JSON}"
+    [ "${status}" -eq 2 ]
+}
+
+@test "read_issue_fields asks no login of ORCHESTRATOR_CMD before _GH_ME is resolved, and the assignee answer stays with jq (#252)" {
+    make_orchestrator_issue_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=""
+    printf 'OPEN\0t\0\0' > "${TEST_TMP}/issue_fields_output"
+    read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|issue-fields|" ]
+    [ -z "${_ISSUE_FIELDS_ME}" ]
+    [ "$(issue_field title "${_ISSUE_FIELDS_JSON}")" = t ]
+    issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+}
+
+@test "read_issue_fields falls back to the jq calls when ORCHESTRATOR_CMD discovery issue-fields refuses, fails or miscounts (#252)" {
+    make_orchestrator_issue_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=bot
+
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    [ "${status}" -eq 1 ]
+    [ -z "${stderr}" ]
+
+    printf '1' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery issue-fields failed (exit 1)"* ]]
+
+    printf '0' > "${TEST_TMP}/discovery_rc"
+    printf 'OPEN\0t\0' > "${TEST_TMP}/issue_fields_output"
+    run --separate-stderr read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"printed 2 field(s) for an Issue"* ]]
+
+    read_issue_fields "${_ISSUE_FIELDS_JSON}" 2> /dev/null || true
+    [ "${#_ISSUE_FIELDS[@]}" -eq 0 ]
+    [ -z "${_ISSUE_FIELDS_ME}" ]
+    [ "$(issue_field title "${_ISSUE_FIELDS_JSON}")" = "feat: x" ]
+    issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+}
+
 @test "work discovery never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
     make_orchestrator_discovery_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=0
