@@ -1848,5 +1848,293 @@
       "candidates": [],
       "tool": "answers"
     }
+  ],
+  "prFields": [
+    {
+      "name": "an open, ready pull request",
+      "pr": "{\"number\":42,\"state\":\"OPEN\",\"isDraft\":false,\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"feat/12-thing\",\"title\":\"t\",\"labels\":[{\"name\":\"AI-Work\"}],\"statusCheckRollup\":[{\"name\":\"build\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"}],\"closingIssuesReferences\":[{\"number\":12}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "CLEAN",
+        "feat/12-thing"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a draft pull request behind its base",
+      "pr": "{\"state\": \"OPEN\", \"isDraft\": true, \"mergeStateStatus\": \"BEHIND\", \"headRefName\": \"fix/3-y\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "BEHIND",
+        "fix/3-y"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a closed pull request with a conflicting branch",
+      "pr": "{\"state\":\"CLOSED\",\"isDraft\":false,\"mergeStateStatus\":\"DIRTY\",\"headRefName\":\"depends/x\"}",
+      "fields": [
+        "CLOSED",
+        "false",
+        "DIRTY",
+        "depends/x"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a merged pull request whose merge state is UNKNOWN",
+      "pr": "{\"state\":\"MERGED\",\"mergeStateStatus\":\"UNKNOWN\",\"headRefName\":\"main\"}",
+      "fields": [
+        "MERGED",
+        "false",
+        "UNKNOWN",
+        "main"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "no fields at all",
+      "pr": "{}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "null",
+      "pr": "null",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "every field null",
+      "pr": "{\"state\":null,\"isDraft\":null,\"mergeStateStatus\":null,\"headRefName\":null}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "every field false",
+      "pr": "{\"state\":false,\"isDraft\":false,\"mergeStateStatus\":false,\"headRefName\":false}",
+      "fields": [
+        "false",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "an empty head branch is still printed (an empty string is not null)",
+      "pr": "{\"state\":\"OPEN\",\"headRefName\":\"\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a state that is a number",
+      "pr": "{\"state\":7}",
+      "fields": [
+        "7",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a state that is a fraction",
+      "pr": "{\"state\":1.5}",
+      "fields": [
+        "1.5",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a state that is an object prints as indented JSON",
+      "pr": "{\"state\":{\"a\":1,\"b\":[true,null]}}",
+      "fields": [
+        "{\n  \"a\": 1,\n  \"b\": [\n    true,\n    null\n  ]\n}",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a head branch that is an array prints as indented JSON",
+      "pr": "{\"headRefName\":[\"a\",\"b\"]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "[\n  \"a\",\n  \"b\"\n]"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "isDraft and mergeStateStatus that are not their usual types",
+      "pr": "{\"isDraft\":\"yes\",\"mergeStateStatus\":0}",
+      "fields": [
+        "null",
+        "yes",
+        "0",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "trailing newlines in a field are dropped, as by the command substitution",
+      "pr": "{\"state\":\"OPEN\\n\\n\",\"headRefName\":\"a\\nb\\n\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "a\nb"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a head branch with non-ASCII characters",
+      "pr": "{\"headRefName\":\"feat/\\u00fcn\\u00efcode-\\u2603\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/ünïcode-☃"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "escaped characters in a field",
+      "pr": "{\"headRefName\":\"tab\\there \\\"quoted\\\" back\\\\slash\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "tab\there \"quoted\" back\\slash"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "pretty-printed JSON with surrounding whitespace",
+      "pr": "\n  {\n    \"state\": \"OPEN\",\n    \"isDraft\": false\n  }\n",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a duplicated key takes its last value",
+      "pr": "{\"state\":\"OPEN\",\"state\":\"CLOSED\"}",
+      "fields": [
+        "CLOSED",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "an array is left to the shell (jq cannot index it)",
+      "pr": "[{\"state\":\"OPEN\"}]",
+      "fields": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a string is left to the shell (jq cannot index it)",
+      "pr": "\"OPEN\"",
+      "fields": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a number is left to the shell (jq cannot index it)",
+      "pr": "5",
+      "fields": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "JSON that does not parse is left to the shell",
+      "pr": "{\"state\":",
+      "fields": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "empty input is left to the shell",
+      "pr": "",
+      "fields": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "U+FFFD in a field is left to the shell",
+      "pr": "{\"state\":\"\\ufffd\"}",
+      "fields": [
+        "�",
+        "false",
+        "UNKNOWN",
+        ""
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a NUL in a field is left to the shell",
+      "pr": "{\"headRefName\":\"a\\u0000b\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "ab"
+      ],
+      "tool": "refuses"
+    }
   ]
 }

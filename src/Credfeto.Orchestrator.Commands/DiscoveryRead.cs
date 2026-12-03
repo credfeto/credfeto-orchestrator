@@ -9,4 +9,5 @@ public enum DiscoveryRead
     WORK_LIST,
     ITEM_GATES,
     STANDOFF_CANDIDATES,
+    PR_FIELDS,
 }

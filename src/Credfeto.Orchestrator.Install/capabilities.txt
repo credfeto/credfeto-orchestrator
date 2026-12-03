@@ -31,6 +31,7 @@ discord payload work-item
 discord truncate
 discovery github-incident
 discovery item-gates
+discovery pr-fields
 discovery priorities
 discovery standoff-candidates
 discovery trusted-logins

@@ -270,6 +270,73 @@ read_work_item_fields_with_jq() {
     _WORK_ITEM_FIELDS+=("$(printf '%s' "${item}" | jq -r '.priority')")
 }
 
+# Fills _PR_FIELDS with the four fields the main loop reads from a pull request it has just fetched
+# (<pr_json>, fetch_pr_json's JSON): what $(jq -r '.state'), $(jq -r '.isDraft // false'),
+# $(jq -r '.mergeStateStatus // "UNKNOWN"') and $(jq -r '.headRefName // empty') give, in that order. With
+# ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once (`ORCHESTRATOR_CMD discovery pr-fields`, the
+# pull request on stdin, each field ended by a NUL). When the switch is off, or the tool refuses (exit 3:
+# JSON only jq reads the same way), fails or prints the wrong number of fields, the array is left empty
+# and pr_field reads each field with its jq call where the loop needs it, so the fields are the same
+# either way and the switch-off cost is unchanged (#252).
+read_pr_fields() {
+    local pr_json="$1" fields_file cmd_rc=0
+    _PR_FIELDS=()
+
+    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] && orchestrator_cmd_supports discovery pr-fields \
+        && fields_file=$(mktemp); then
+        printf '%s' "${pr_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
+            "${ORCHESTRATOR_CMD}" discovery pr-fields > "${fields_file}" || cmd_rc=$?
+        if [ "${cmd_rc}" -eq 0 ]; then
+            mapfile -d '' -t _PR_FIELDS < "${fields_file}"
+        fi
+        rm -f "${fields_file}"
+        if [ "${cmd_rc}" -eq 0 ] && [ "${#_PR_FIELDS[@]}" -eq 4 ]; then
+            return 0
+        fi
+        if [ "${cmd_rc}" -eq 0 ]; then
+            warn "${ORCHESTRATOR_CMD} discovery pr-fields printed ${#_PR_FIELDS[@]} field(s) for a pull request — reading them with jq instead"
+        elif [ "${cmd_rc}" -ne 3 ]; then
+            warn "${ORCHESTRATOR_CMD} discovery pr-fields failed (exit ${cmd_rc}) — reading the pull request's fields with jq instead"
+        fi
+        _PR_FIELDS=()
+    fi
+    return 1
+}
+
+# Prints field <name> of the pull request <pr_json> as the main loop's jq call gives it: state
+# (.state), draft (.isDraft // false), merge-state (.mergeStateStatus // "UNKNOWN") or head-branch
+# (.headRefName // empty). It comes from _PR_FIELDS when read_pr_fields filled it for this pull request,
+# otherwise from that jq call (returns jq's status). Returns 2 for an unknown name (#252).
+pr_field() {
+    local name="$1" pr_json="$2" index filter
+    case "${name}" in
+        state)
+            index=0
+            filter='.state'
+            ;;
+        draft)
+            index=1
+            filter='.isDraft // false'
+            ;;
+        merge-state)
+            index=2
+            filter='.mergeStateStatus // "UNKNOWN"'
+            ;;
+        head-branch)
+            index=3
+            filter='.headRefName // empty'
+            ;;
+        *)
+            return 2
+            ;;
+    esac
+    if [ "${#_PR_FIELDS[@]}" -eq 4 ]; then
+        printf '%s' "${_PR_FIELDS[index]}"
+        return 0
+    fi
+    printf '%s' "${pr_json}" | jq -r "${filter}"
+}
+
 # Fills _ITEM_GATES with the main loop's per-item gate for the priorities list <items_json> of <item_count>
 # items, as item_gate_with_shell would decide it for each item in order: ok, bad-id, bad-type, bad-repo or
 # skip-setting, and _ITEM_GATES_IGNORED with the ORCHESTRATOR_SKIP_REPOS entries that are not owner/name.
