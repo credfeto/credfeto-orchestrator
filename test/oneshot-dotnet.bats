@@ -808,6 +808,82 @@ make_orchestrator_item_gates_stub() {
     [ "${_ITEM_GATE}" = bad-repo ]
 }
 
+# A stand-in for `discovery standoff-candidates`: records its arguments and stdin, prints
+# ${TEST_TMP}/standoff_output and exits with ${TEST_TMP}/discovery_rc.
+make_orchestrator_standoff_stub() {
+    make_stub_multiline fake-orchestrator \
+        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
+        'cat > "${TEST_TMP}/cmd_stdin"' \
+        '[ -f "${TEST_TMP}/standoff_output" ] && cat "${TEST_TMP}/standoff_output"' \
+        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
+    export ORCHESTRATOR_CMD=fake-orchestrator
+}
+
+_STANDOFF_PRS='[{"number":5,"author":{"login":"me"},"closingIssuesReferences":[{"number":12}],"headRefName":"x"},{"number":6,"author":{"login":"friend"},"closingIssuesReferences":[],"headRefName":"fix/12-a"}]'
+
+@test "standoff_candidates picks the candidates with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+    make_orchestrator_standoff_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    _GH_ME=me
+    PR_CREATOR_LOGIN=maker
+    run standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'5\n6' ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+}
+
+@test "standoff_candidates hands the open PRs, Issue and logins to ORCHESTRATOR_CMD discovery standoff-candidates when switched on (#252)" {
+    make_orchestrator_standoff_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=me
+    PR_CREATOR_LOGIN=maker
+    printf '6\n' > "${TEST_TMP}/standoff_output"
+    run standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = 6 ]
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = 'discovery|standoff-candidates|--issue|12|--trusted|["friend"]|--me|me|--creator|maker|' ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${_STANDOFF_PRS}" ]
+
+    : > "${TEST_TMP}/standoff_output"
+    run --separate-stderr standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    [ -z "${stderr}" ]
+}
+
+@test "standoff_candidates picks the candidates with jq when ORCHESTRATOR_CMD discovery standoff-candidates refuses, fails or answers badly (#252)" {
+    make_orchestrator_standoff_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=me
+    PR_CREATOR_LOGIN=maker
+    local answer
+
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'5\n6' ]
+    [ -z "${stderr}" ]
+
+    printf '1' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'5\n6' ]
+    [[ "${stderr}" == *"discovery standoff-candidates failed (exit 1)"* ]]
+
+    printf '0' > "${TEST_TMP}/discovery_rc"
+    for answer in 'x\n' '5\n\n6\n' '5 6\n' '-5\n' '5\nnull\n'; do
+        printf '%b' "${answer}" > "${TEST_TMP}/standoff_output"
+        run --separate-stderr standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
+        [ "${status}" -eq 0 ]
+        [ "${output}" = $'5\n6' ]
+        [[ "${stderr}" == *"discovery standoff-candidates printed an answer the shell cannot read"* ]]
+    done
+
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    run standoff_candidates '[5]' 12 '[]'
+    [ "${status}" -eq 1 ]
+}
+
 @test "work discovery never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
     make_orchestrator_discovery_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=0

@@ -146,6 +146,36 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Fact]
+    public static void StandOffCandidatesTakeTheIssueLoginsAndTrustedLogins()
+    {
+        DiscoveryCommand? bare = Parse("discovery", "standoff-candidates", "--issue", "12", "--trusted", "[]");
+        DiscoveryCommand? full = Parse(
+            "discovery",
+            "standoff-candidates",
+            "--issue",
+            "12",
+            "--trusted",
+            "[\"a\"]",
+            "--me",
+            "bot",
+            "--creator",
+            "maker"
+        );
+
+        Assert.NotNull(bare);
+        Assert.Equal(expected: DiscoveryRead.STANDOFF_CANDIDATES, actual: bare.Read);
+        Assert.Equal(
+            expected: new StandOffRequest(Issue: "12", Me: "", Creator: "", Trusted: "[]"),
+            actual: bare.StandOff
+        );
+        Assert.NotNull(full);
+        Assert.Equal(
+            expected: new StandOffRequest(Issue: "12", Me: "bot", Creator: "maker", Trusted: "[\"a\"]"),
+            actual: full.StandOff
+        );
+    }
+
+    [Fact]
     public static void WorkItemsTakeNoOptions()
     {
         DiscoveryCommand? command = Parse("discovery", "work-items");
@@ -174,15 +204,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list or item-gates",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates or standoff-candidates",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
@@ -198,6 +228,10 @@ public sealed class DiscoveryCommandParserTests : TestBase
     [InlineData("--owner needs a value", "discovery|work-list|--owner")]
     [InlineData("unknown option '--owner'", "discovery|item-gates|--owner|o")]
     [InlineData("--skip-repos needs a value", "discovery|item-gates|--skip-repos")]
+    [InlineData("--issue is required", "discovery|standoff-candidates|--trusted|[]")]
+    [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12")]
+    [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12|--trusted|")]
+    [InlineData("unknown option '--owner'", "discovery|standoff-candidates|--issue|12|--trusted|[]|--owner|o")]
     public static void AnInvalidCommandIsAUsageError(string expected, string args)
     {
         Assert.Null(DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error));

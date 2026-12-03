@@ -1546,5 +1546,307 @@
       "gates": [],
       "tool": "refuses"
     }
+  ],
+  "standOffCandidates": [
+    {
+      "name": "the bot's own PR closing the Issue",
+      "prs": "[{\"number\":5,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x/1\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "5"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "the PR create bot's PR closing the Issue, login case ignored",
+      "prs": "[{\"number\":6,\"author\":{\"login\":\"PR-Creator\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x/1\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "6"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a trusted login's PR closing the Issue",
+      "prs": "[{\"number\":7,\"author\":{\"login\":\"collab\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x/1\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "7"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a stranger's PR closing the Issue is not a candidate",
+      "prs": "[{\"number\":8,\"author\":{\"login\":\"stranger\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"fix/12\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "closing another Issue wins over a matching branch",
+      "prs": "[{\"number\":9,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[{\"number\":13}],\"headRefName\":\"fix/12-thing\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "no closing references and a branch named for the Issue",
+      "prs": "[{\"number\":10,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[],\"headRefName\":\"fix/12-thing\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "10"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "the branch must end the number",
+      "prs": "[{\"number\":11,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[],\"headRefName\":\"feat/123\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "the branch may be exactly prefix/number",
+      "prs": "[{\"number\":12,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[],\"headRefName\":\"fix/12\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "12"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "the branch prefix is letters only",
+      "prs": "[{\"number\":13,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[],\"headRefName\":\"a1/12-x\"},{\"number\":14,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[],\"headRefName\":\"/12-x\"},{\"number\":15,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[],\"headRefName\":\"fix/x/12\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "null closing references count as none",
+      "prs": "[{\"number\":16,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":null,\"headRefName\":\"fix/12_a\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "16"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "no head branch never matches",
+      "prs": "[{\"number\":17,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[]}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "several candidates keep the list's order",
+      "prs": "[{\"number\":30,\"author\":{\"login\":\"collab\"},\"closingIssuesReferences\":[{\"number\":1},{\"number\":12}],\"headRefName\":\"x\"},{\"number\":20,\"author\":{\"login\":\"stranger\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"},{\"number\":25,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[],\"headRefName\":\"bug/12.b\"},{\"number\":21,\"author\":{\"login\":\"owner-login\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"y\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "30",
+        "25",
+        "21"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "no author and no login are not trusted",
+      "prs": "[{\"number\":18,\"author\":null,\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"fix/12\"},{\"number\":19,\"author\":{},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"fix/12\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "a closing reference number held as a string",
+      "prs": "[{\"number\":22,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[{\"number\":\"12\"}],\"headRefName\":\"x\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "22"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "trusted logins compare exactly",
+      "prs": "[{\"number\":23,\"author\":{\"login\":\"Collab\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "the bot's own login compares without case",
+      "prs": "[{\"number\":24,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"}]",
+      "issue": "12",
+      "me": "Bot-User",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "24"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "an empty list has no candidates",
+      "prs": "[]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "an Issue number with a leading zero matches only that text",
+      "prs": "[{\"number\":26,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"fix/012\"},{\"number\":27,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[],\"headRefName\":\"fix/012-a\"}]",
+      "issue": "012",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "27"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a non-ASCII login is compared as it is",
+      "prs": "[{\"number\":28,\"author\":{\"login\":\"bötuser\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"},{\"number\":29,\"author\":{\"login\":\"BÖTUSER\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"}]",
+      "issue": "12",
+      "me": "BÖTuser",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "29"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a list that is not JSON fails",
+      "prs": "[{",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": null,
+      "tool": "refuses"
+    },
+    {
+      "name": "an item that is not an object fails",
+      "prs": "[5]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": null,
+      "tool": "refuses"
+    },
+    {
+      "name": "an author that is not an object fails",
+      "prs": "[{\"number\":31,\"author\":\"bot-user\",\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": null,
+      "tool": "refuses"
+    },
+    {
+      "name": "a head branch that is not a string fails",
+      "prs": "[{\"number\":32,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[],\"headRefName\":5}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": null,
+      "tool": "refuses"
+    },
+    {
+      "name": "a list that is an object is left to jq",
+      "prs": "{\"a\":{\"number\":33,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"}}",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "33"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a candidate whose number is not a whole number is left to jq",
+      "prs": "[{\"number\":\"x33\",\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "x33"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "U+FFFD in a login is left to jq",
+      "prs": "[{\"number\":34,\"author\":{\"login\":\"bot\ufffd\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"}]",
+      "issue": "12",
+      "me": "bot\ufffd",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [
+        "34"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a stranger's malformed references never fail",
+      "prs": "[{\"number\":35,\"author\":{\"login\":\"stranger\"},\"closingIssuesReferences\":5,\"headRefName\":7}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "pr-creator",
+      "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [],
+      "tool": "answers"
+    }
   ]
 }
