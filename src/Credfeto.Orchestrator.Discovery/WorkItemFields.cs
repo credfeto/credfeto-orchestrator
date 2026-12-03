@@ -118,7 +118,13 @@ public static class WorkItemFields
 
     private static string? Field(JqValue item, string name, out string problem)
     {
-        JqValue value = JqOps.Field(value: item, name: name);
+        return Text(value: JqOps.Field(value: item, name: name), name: name, problem: out problem);
+    }
+
+    // What $(jq -r <filter>) gives for <value>, the value of field <name>: a string as itself, anything else as
+    // indented JSON, without the trailing newlines; null with the reason when the shell must read it itself
+    internal static string? Text(JqValue value, string name, out string problem)
+    {
         string text = value.Kind == JqKind.TEXT ? value.Text : JqFormatter.ToIndentedJson(value);
 
         if (text.Contains(value: NUL, comparisonType: StringComparison.Ordinal))

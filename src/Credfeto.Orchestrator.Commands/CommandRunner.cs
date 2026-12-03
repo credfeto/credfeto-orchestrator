@@ -40,6 +40,7 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery item-gates [--skip-repos <list>]
                credfeto-orchestrator discovery standoff-candidates --issue <number> --trusted <json>
                    [--me <login>] [--creator <login>]
+               credfeto-orchestrator discovery pr-fields
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
                credfeto-orchestrator checks has-running-check-runs --repo <owner/repo> --sha <commit>
@@ -82,7 +83,9 @@ public sealed class CommandRunner
         check itself); standoff-candidates reads the open pull requests on stdin and prints, one a line, the
         numbers of those the Issue stand-off goes on to check: authored by --me, --creator or a --trusted login,
         and closing the --issue, or closing nothing from a branch named for it (exit 3, refusing, for a list the
-        shell must read itself).
+        shell must read itself); pr-fields reads a pull request's JSON on stdin and prints its state, isDraft
+        (false when missing), mergeStateStatus (UNKNOWN when missing) and headRefName (empty when missing) as the
+        shell's $(jq -r) calls give them, each ended by a NUL (exit 3, refusing, for JSON the shell must read itself).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
@@ -316,7 +319,8 @@ public sealed class CommandRunner
         }
     }
 
-    // work-items, work-list, item-gates and standoff-candidates read their list on stdin; every other read ignores it
+    // work-items, work-list, item-gates and standoff-candidates read their list, and pr-fields its pull request, on
+    // stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
         Stream input,
@@ -330,6 +334,7 @@ public sealed class CommandRunner
                 or DiscoveryRead.WORK_LIST
                 or DiscoveryRead.ITEM_GATES
                 or DiscoveryRead.STANDOFF_CANDIDATES
+                or DiscoveryRead.PR_FIELDS
             )
         )
         {
@@ -343,6 +348,7 @@ public sealed class CommandRunner
             DiscoveryRead.WORK_ITEMS => DiscoveryCommandRunner.WorkItems(items),
             DiscoveryRead.WORK_LIST => DiscoveryCommandRunner.WorkList(items: items, owner: command.Owner),
             DiscoveryRead.ITEM_GATES => DiscoveryCommandRunner.ItemGates(items: items, skipRepos: command.SkipRepos),
+            DiscoveryRead.PR_FIELDS => DiscoveryCommandRunner.PrFields(items),
             _ => DiscoveryCommandRunner.StandOffCandidates(
                 prs: items,
                 request: command.StandOff
