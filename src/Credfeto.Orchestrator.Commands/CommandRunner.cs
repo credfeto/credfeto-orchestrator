@@ -38,6 +38,8 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery work-items
                credfeto-orchestrator discovery work-list [--owner <owner>]
                credfeto-orchestrator discovery item-gates [--skip-repos <list>]
+               credfeto-orchestrator discovery standoff-candidates --issue <number> --trusted <json>
+                   [--me <login>] [--creator <login>]
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
                credfeto-orchestrator checks has-running-check-runs --repo <owner/repo> --sha <commit>
@@ -77,7 +79,10 @@ public sealed class CommandRunner
         for a list the shell must filter and count itself); item-gates reads the priorities list on stdin and
         prints, each ended by a NUL, how many --skip-repos entries are not owner/name, those entries, and for
         each item ok, bad-id, bad-type, bad-repo or skip-setting (exit 3, refusing, for a list the shell must
-        check itself).
+        check itself); standoff-candidates reads the open pull requests on stdin and prints, one a line, the
+        numbers of those the Issue stand-off goes on to check: authored by --me, --creator or a --trusted login,
+        and closing the --issue, or closing nothing from a branch named for it (exit 3, refusing, for a list the
+        shell must read itself).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
@@ -311,14 +316,22 @@ public sealed class CommandRunner
         }
     }
 
-    // work-items, work-list and item-gates read the list on stdin; every other read ignores it
+    // work-items, work-list, item-gates and standoff-candidates read their list on stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
         Stream input,
         CancellationToken cancellationToken
     )
     {
-        if (command.Read is not (DiscoveryRead.WORK_ITEMS or DiscoveryRead.WORK_LIST or DiscoveryRead.ITEM_GATES))
+        if (
+            command.Read
+            is not (
+                DiscoveryRead.WORK_ITEMS
+                or DiscoveryRead.WORK_LIST
+                or DiscoveryRead.ITEM_GATES
+                or DiscoveryRead.STANDOFF_CANDIDATES
+            )
+        )
         {
             return await this._discovery.RunAsync(command: command, cancellationToken: cancellationToken);
         }
@@ -329,7 +342,15 @@ public sealed class CommandRunner
         {
             DiscoveryRead.WORK_ITEMS => DiscoveryCommandRunner.WorkItems(items),
             DiscoveryRead.WORK_LIST => DiscoveryCommandRunner.WorkList(items: items, owner: command.Owner),
-            _ => DiscoveryCommandRunner.ItemGates(items: items, skipRepos: command.SkipRepos),
+            DiscoveryRead.ITEM_GATES => DiscoveryCommandRunner.ItemGates(items: items, skipRepos: command.SkipRepos),
+            _ => DiscoveryCommandRunner.StandOffCandidates(
+                prs: items,
+                request: command.StandOff
+                    ?? throw new ArgumentException(
+                        message: "standoff-candidates needs its request",
+                        paramName: nameof(command)
+                    )
+            ),
         };
     }
 

@@ -32,6 +32,7 @@ discord truncate
 discovery github-incident
 discovery item-gates
 discovery priorities
+discovery standoff-candidates
 discovery trusted-logins
 discovery work-items
 discovery work-list

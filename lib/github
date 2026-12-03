@@ -823,6 +823,51 @@ pr_has_bot_authored_commit() {
     printf '%s' "${commits_json}" | json_has_commit_author_identity "${_GH_ME}" "${GIT_USER_EMAIL}"
 }
 
+# Prints, one a line, the numbers of the open PRs in <pr_list> (fetch_open_prs_with_closing_issues' JSON) that
+# find_human_taken_over_pr_for_issue checks for Issue <issue_id>: opened by the bot (own_pr_author) or by a login in
+# <trusted> (get_trusted_logins' JSON array), and either closing the Issue or, when closing nothing, on a branch named
+# for it (issue_branch_regex). With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool picks them (`ORCHESTRATOR_CMD discovery
+# standoff-candidates`, the list on stdin). When the switch is off, or the tool refuses (exit 3: a list jq would fail
+# on or read differently), fails or prints something other than whole numbers, standoff_candidates_with_jq picks
+# them, so the answer is the same either way. Returns 1 when jq fails (#252).
+standoff_candidates() {
+    local pr_list="$1" issue_id="$2" trusted="$3" answer cmd_rc=0
+    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] && orchestrator_cmd_supports discovery standoff-candidates; then
+        answer=$(printf '%s' "${pr_list}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
+            "${ORCHESTRATOR_CMD}" discovery standoff-candidates --issue "${issue_id}" --trusted "${trusted}" \
+            --me "${_GH_ME}" --creator "${PR_CREATOR_LOGIN}") || cmd_rc=$?
+        if [ "${cmd_rc}" -eq 0 ]; then
+            if [ -z "${answer}" ] || [[ "${answer}" =~ ^[0-9]+($'\n'[0-9]+)*$ ]]; then
+                printf '%s' "${answer}"
+                return 0
+            fi
+            warn "${ORCHESTRATOR_CMD} discovery standoff-candidates printed an answer the shell cannot read — picking the stand-off candidates with jq instead"
+        elif [ "${cmd_rc}" -ne 3 ]; then
+            warn "${ORCHESTRATOR_CMD} discovery standoff-candidates failed (exit ${cmd_rc}) — picking the stand-off candidates with jq instead"
+        fi
+    fi
+    standoff_candidates_with_jq "${pr_list}" "${issue_id}" "${trusted}"
+}
+
+# find_human_taken_over_pr_for_issue's original candidate filter (see standoff_candidates); returns 1 when jq fails.
+standoff_candidates_with_jq() {
+    local pr_list="$1" issue_id="$2" trusted="$3" branch_regex
+    branch_regex=$(issue_branch_regex "${issue_id}")
+    printf '%s' "${pr_list}" | jq -r \
+        --arg me "${_GH_ME}" --arg creator "${PR_CREATOR_LOGIN}" --argjson trusted "${trusted}" \
+        --arg n "${issue_id}" --arg pattern "${branch_regex}" "${_JQ_DEF_OWN_PR_AUTHOR}"'
+        .[] | select(
+            (own_pr_author or ((.author.login // "") as $author | ($trusted | index($author)) != null))
+            and (
+                (((.closingIssuesReferences // []) | length) > 0
+                    and ([(.closingIssuesReferences // [])[] | .number | tostring] | index($n) != null))
+                or (((.closingIssuesReferences // []) | length) == 0
+                    and ((.headRefName // "") | test($pattern)))
+            )
+        ) | .number
+    ' || return 1
+}
+
 # Finds an open PR that belongs to the given issue and that a human is developing: it has zero
 # bot-authored commits (#1131). Such an issue must be stood off: it is invisible to the
 # find_open_nonblocked_pr_for_repo pivot (no bot commits), but re-working it as a fresh issue would
@@ -849,24 +894,11 @@ pr_has_bot_authored_commit() {
 find_human_taken_over_pr_for_issue() {
     local issue_id="$1"
 
-    local pr_list trusted candidates candidate commit_rc branch_regex
+    local pr_list trusted candidates candidate commit_rc
     resolve_gh_me || return 2
     trusted=$(get_trusted_logins) || return 2
-    branch_regex=$(issue_branch_regex "${issue_id}")
     pr_list=$(fetch_open_prs_with_closing_issues "${REPO_FULL}") || return 2
-    candidates=$(printf '%s' "${pr_list}" | jq -r \
-        --arg me "${_GH_ME}" --arg creator "${PR_CREATOR_LOGIN}" --argjson trusted "${trusted}" \
-        --arg n "${issue_id}" --arg pattern "${branch_regex}" "${_JQ_DEF_OWN_PR_AUTHOR}"'
-        .[] | select(
-            (own_pr_author or ((.author.login // "") as $author | ($trusted | index($author)) != null))
-            and (
-                (((.closingIssuesReferences // []) | length) > 0
-                    and ([(.closingIssuesReferences // [])[] | .number | tostring] | index($n) != null))
-                or (((.closingIssuesReferences // []) | length) == 0
-                    and ((.headRefName // "") | test($pattern)))
-            )
-        ) | .number
-    ') || return 2
+    candidates=$(standoff_candidates "${pr_list}" "${issue_id}" "${trusted}") || return 2
     while IFS= read -r candidate; do
         [ -n "${candidate}" ] || continue
         # This candidate owns the issue - commit authorship decides who is driving it.

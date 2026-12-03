@@ -111,7 +111,7 @@ FINGERPRINT_SCHEMA_VERSION=2
 # trusted logins (get_trusted_logins, whose collaborators read goes through the same cfwf MCP server),
 # the GitHub health gate (github_incident_open), and the work list's owner filter and count
 # (read_work_list), per-item fields (read_work_item_fields) and per-item gates (read_item_gates) for the
-# main loop's item scan.
+# main loop's item scan, and the Issue stand-off's candidate PRs (standoff_candidates).
 # ORCHESTRATOR_DOTNET_PREDICATES: the pure predicates and reads of lib/github-status over a pull
 # request's or Issue's JSON, including the plan-approval rule (label writes and auto-merge stay here).
 # ORCHESTRATOR_DOTNET_SELF_INSTALL: oneshot installs the tool itself (lib/self-install): the native linux-x64

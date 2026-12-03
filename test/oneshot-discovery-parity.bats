@@ -7,7 +7,7 @@
 # holds, for each case, what the shell function reads (the githubstatus.com summary body, the priorities
 # feed's response to each attempt, the repository's collaborators) and what it must print and return.
 # This file checks github_incident_open (lib/github-health), fetch_all_priorities, get_trusted_logins
-# read_work_list_with_jq, read_work_item_fields_with_jq and item_gate_with_shell (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
+# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell and standoff_candidates_with_jq (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
 # same file, so a change to what either side prints fails that side's own suite until the fixture and
 # the other side agree. A null body or response means that read fails.
 
@@ -234,6 +234,33 @@ make_parity_collaborators_stub() {
         actual=$(jq -cn '$ARGS.positional' --args "${gates[@]+"${gates[@]}"}")
         if [ "${actual}" != "${expected}" ]; then
             printf 'item gates case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}
+
+@test "standoff_candidates_with_jq gives the golden candidates for every stand-off parity case (#252)" {
+    local count i name prs issue trusted expected actual rc failures=0
+    count=$(jq '.standOffCandidates | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".standOffCandidates[${i}].name")
+        prs=$(_parity ".standOffCandidates[${i}].prs")
+        issue=$(_parity ".standOffCandidates[${i}].issue")
+        trusted=$(_parity ".standOffCandidates[${i}].trusted")
+        _GH_ME=$(_parity ".standOffCandidates[${i}].me")
+        PR_CREATOR_LOGIN=$(_parity ".standOffCandidates[${i}].creator")
+        rc=0
+        actual=$(standoff_candidates_with_jq "${prs}" "${issue}" "${trusted}" 2> /dev/null) || rc=$?
+        if [ "${rc}" -ne 0 ]; then
+            actual=null
+        else
+            actual=$(jq -cn --arg out "${actual}" '$out | if . == "" then [] else split("\n") end')
+        fi
+        expected=$(jq -c ".standOffCandidates[${i}].candidates" "${PARITY_FIXTURE}")
+        if [ "${actual}" != "${expected}" ]; then
+            printf 'stand-off candidates case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
             failures=$((failures + 1))
         fi
     done

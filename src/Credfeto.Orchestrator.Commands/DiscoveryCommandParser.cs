@@ -14,6 +14,7 @@ namespace Credfeto.Orchestrator.Commands;
 // discovery work-items (the priorities list on stdin)
 // discovery work-list [--owner <owner>] (the priorities list on stdin)
 // discovery item-gates [--skip-repos <list>] (the priorities list on stdin)
+// discovery standoff-candidates --issue <n> --trusted <json> [--me <login>] [--creator <login>] (the open PRs on stdin)
 // A single-valued option given more than once takes its last value; a list option given at all replaces its default
 public static class DiscoveryCommandParser
 {
@@ -31,12 +32,16 @@ public static class DiscoveryCommandParser
     private const string COMPONENT = "--component";
     private const string SERIOUS_IMPACT = "--serious-impact";
     private const string OUTAGE_STATUS = "--outage-status";
+    private const string ISSUE = "--issue";
+    private const string ME = "--me";
+    private const string TRUSTED = "--trusted";
 
     // lib/globals' defaults for PRIORITIES_FETCH_RETRY_* and GH_COLLABORATORS_RETRY_*
     private const int DEFAULT_ATTEMPTS = 3;
     private const int DEFAULT_DELAY_SECS = 2;
 
-    private const string READS = "priorities, trusted-logins, github-incident, work-items, work-list or item-gates";
+    private const string READS =
+        "priorities, trusted-logins, github-incident, work-items, work-list, item-gates or standoff-candidates";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, DiscoveryRead> ByName = new Dictionary<string, DiscoveryRead>(
@@ -49,6 +54,7 @@ public static class DiscoveryCommandParser
         ["work-items"] = DiscoveryRead.WORK_ITEMS,
         ["work-list"] = DiscoveryRead.WORK_LIST,
         ["item-gates"] = DiscoveryRead.ITEM_GATES,
+        ["standoff-candidates"] = DiscoveryRead.STANDOFF_CANDIDATES,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -58,7 +64,7 @@ public static class DiscoveryCommandParser
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
             error =
-                "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates [options]";
+                "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates [options]";
 
             return null;
         }
@@ -90,6 +96,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.WORK_ITEMS => WorkItems,
             DiscoveryRead.WORK_LIST => WorkList(options),
             DiscoveryRead.ITEM_GATES => ItemGates(options),
+            DiscoveryRead.STANDOFF_CANDIDATES => StandOffCandidates(options: options, error: out error),
             _ => GitHubIncident(options: options, error: out error),
         };
     }
@@ -108,6 +115,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.WORK_ITEMS => [],
             DiscoveryRead.WORK_LIST => [OWNER],
             DiscoveryRead.ITEM_GATES => [SKIP_REPOS],
+            DiscoveryRead.STANDOFF_CANDIDATES => [ISSUE, ME, CREATOR, TRUSTED],
             _ => [URL, COMPONENT, SERIOUS_IMPACT, OUTAGE_STATUS],
         };
     }
@@ -208,6 +216,32 @@ public static class DiscoveryCommandParser
             Read = DiscoveryRead.ITEM_GATES,
             SkipRepos = Optional(options: options, option: SKIP_REPOS),
         };
+    }
+
+    // The open PRs come on stdin; --issue and --trusted are required, --me and --creator are empty when missing
+    private static DiscoveryCommand? StandOffCandidates(Dictionary<string, List<string>> options, out string error)
+    {
+        string? issue = Required(options: options, option: ISSUE, error: out error);
+
+        if (issue is null)
+        {
+            return null;
+        }
+
+        string? trusted = Required(options: options, option: TRUSTED, error: out error);
+
+        return trusted is null
+            ? null
+            : WorkItems with
+            {
+                Read = DiscoveryRead.STANDOFF_CANDIDATES,
+                StandOff = new(
+                    Issue: issue,
+                    Me: Optional(options: options, option: ME),
+                    Creator: Optional(options: options, option: CREATOR),
+                    Trusted: trusted
+                ),
+            };
     }
 
     private static DiscoveryCommand? TrustedLogins(Dictionary<string, List<string>> options, out string error)

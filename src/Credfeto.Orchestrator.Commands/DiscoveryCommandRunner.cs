@@ -47,6 +47,10 @@ public sealed class DiscoveryCommandRunner
                 message: "item-gates reads the list on stdin: call ItemGates",
                 paramName: nameof(command)
             ),
+            DiscoveryRead.STANDOFF_CANDIDATES => throw new ArgumentException(
+                message: "standoff-candidates reads the open pull requests on stdin: call StandOffCandidates",
+                paramName: nameof(command)
+            ),
             _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
         };
     }
@@ -89,6 +93,27 @@ public sealed class DiscoveryCommandRunner
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
                 Problem: "refusing the item gates, which the shell checks itself: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
+    // find_human_taken_over_pr_for_issue's candidates, one number a line, or exit 3 so the shell picks them with jq
+    public static DiscoveryOutcome StandOffCandidates(string prs, StandOffRequest request)
+    {
+        string? printed = Discovery.StandOffCandidates.Render(
+            prs: prs,
+            issue: request.Issue,
+            me: request.Me,
+            creator: request.Creator,
+            trusted: request.Trusted,
+            problem: out string problem
+        );
+
+        return printed is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "refusing the stand-off candidates, which the shell picks itself: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
