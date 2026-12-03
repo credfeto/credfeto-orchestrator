@@ -399,8 +399,10 @@ main() {
         item_repo="${_WORK_ITEM_FIELDS[item_index * 4 + 2]}"
         item_priority="${_WORK_ITEM_FIELDS[item_index * 4 + 3]}"
         item_index=$((item_index + 1))
-        # The previous item's pull request fields must never answer for this item's (#252).
+        # The previous item's pull request and Issue fields must never answer for this item's (#252).
         _PR_FIELDS=()
+        _ISSUE_FIELDS=()
+        _ISSUE_FIELDS_ME=""
 
         # A single malformed entry from the priorities API must not brick every future cycle by
         # dying on the same bad item every tick (#1090) — warn and skip just this one instead.
@@ -531,7 +533,9 @@ main() {
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to fetch issue state - skipping this item for now")")
                     continue
                 fi
-                issue_state=$(printf '%s' "${issue_json}" | jq -r '.state')
+                # Read once by the tool when it is switched on, otherwise each field with jq as the loop needs it (#252).
+                read_issue_fields "${issue_json}" || true
+                issue_state=$(issue_field state "${issue_json}")
                 if [ "${issue_state}" != "OPEN" ]; then
                     # The marker file makes this a one-time tagging per closed issue — without
                     # it, a feed that retains closed issues would re-post the investigation
@@ -856,8 +860,10 @@ main() {
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to fetch issue state - skipping this item for now")")
                     continue
                 fi
+                # Read once by the tool when it is switched on, otherwise each field with jq as the loop needs it (#252).
+                read_issue_fields "${issue_json}" || true
 
-                issue_state=$(printf '%s' "${issue_json}" | jq -r '.state')
+                issue_state=$(issue_field state "${issue_json}")
                 if [ "${issue_state}" != "OPEN" ]; then
                     # A taken-over PR is invisible to the pivot above, so the closed-issue-
                     # with-open-PR anomaly tagging the pivot performs must also happen here
@@ -926,9 +932,7 @@ main() {
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to determine current GitHub user - skipping this item for now")")
                     continue
                 fi
-                if printf '%s' "${issue_json}" | jq -e --arg me "${_GH_ME}" \
-                    '((.assignees // []) | length > 0) and ([(.assignees // [])[].login] | index($me) == null)' \
-                    > /dev/null 2>&1; then
+                if issue_assigned_to_another "${issue_json}" "${_GH_ME}"; then
                     info "Issue #${item_id} in ${item_repo} is assigned to another user — standing off"
                     count_human_driven=$((count_human_driven + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "assigned to another user - standing off")")
@@ -1555,7 +1559,7 @@ main() {
         [ -n "${_WF_CREATION_FAILED}" ] && report_missing_workflow_project
 
         if [ "${item_type}" = "Issue" ]; then
-            item_title=$(printf '%s' "${issue_json}" | jq -r '.title // empty')
+            item_title=$(issue_field title "${issue_json}")
         else
             item_title=$(printf '%s' "${pr_json}" | jq -r '.title // empty')
         fi

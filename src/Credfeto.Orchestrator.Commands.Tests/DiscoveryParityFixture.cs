@@ -21,6 +21,7 @@ internal static class DiscoveryParityFixture
     public const string ItemGates = "itemGates";
     public const string StandOffCandidates = "standOffCandidates";
     public const string PrFields = "prFields";
+    public const string IssueFields = "issueFields";
 
     private const string RESOURCE_NAME = "discovery-parity.json";
 

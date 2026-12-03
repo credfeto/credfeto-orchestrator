@@ -55,6 +55,10 @@ public sealed class DiscoveryCommandRunner
                 message: "pr-fields reads the pull request on stdin: call PrFields",
                 paramName: nameof(command)
             ),
+            DiscoveryRead.ISSUE_FIELDS => throw new ArgumentException(
+                message: "issue-fields reads the Issue on stdin: call IssueFields",
+                paramName: nameof(command)
+            ),
             _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
         };
     }
@@ -132,6 +136,20 @@ public sealed class DiscoveryCommandRunner
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
                 Problem: "refusing the pull request, whose fields the shell reads itself: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: fields);
+    }
+
+    // read_issue_fields' three fields of the Issue, each ended by a NUL, or exit 3 so the shell reads them itself
+    public static DiscoveryOutcome IssueFields(string issue, string? me)
+    {
+        string? fields = Discovery.IssueFields.Render(issue: issue, me: me, problem: out string problem);
+
+        return fields is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "refusing the Issue, whose fields the shell reads itself: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: fields);
     }

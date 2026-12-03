@@ -337,6 +337,83 @@ pr_field() {
     printf '%s' "${pr_json}" | jq -r "${filter}"
 }
 
+# Fills _ISSUE_FIELDS with what the main loop reads from an Issue it has just fetched (<issue_json>,
+# fetch_issue_json's JSON): $(jq -r '.state'), $(jq -r '.title // empty') and, when _GH_ME is resolved, true or false
+# for whether the Issue is assigned to someone else, as the stand-off's jq -e test decides it for that login (empty
+# otherwise); _ISSUE_FIELDS_ME holds the login it was asked about. With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool
+# reads them once (`ORCHESTRATOR_CMD discovery issue-fields [--me <login>]`, the Issue on stdin, each field ended by a
+# NUL). When the switch is off, or the tool refuses (exit 3: JSON or a login only jq reads the same way), fails or
+# prints the wrong number of fields, the array is left empty and issue_field and issue_assigned_to_another run their
+# jq calls where the loop needs them, so the answers are the same either way and the switch-off cost is unchanged
+# (#252).
+read_issue_fields() {
+    local issue_json="$1" fields_file cmd_rc=0
+    local -a args=(discovery issue-fields)
+    _ISSUE_FIELDS=()
+    _ISSUE_FIELDS_ME=""
+
+    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] && orchestrator_cmd_supports discovery issue-fields \
+        && fields_file=$(mktemp); then
+        [ -n "${_GH_ME}" ] && args+=(--me "${_GH_ME}")
+        printf '%s' "${issue_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
+            "${ORCHESTRATOR_CMD}" "${args[@]}" > "${fields_file}" || cmd_rc=$?
+        if [ "${cmd_rc}" -eq 0 ]; then
+            mapfile -d '' -t _ISSUE_FIELDS < "${fields_file}"
+        fi
+        rm -f "${fields_file}"
+        if [ "${cmd_rc}" -eq 0 ] && [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]; then
+            _ISSUE_FIELDS_ME="${_GH_ME}"
+            return 0
+        fi
+        if [ "${cmd_rc}" -eq 0 ]; then
+            warn "${ORCHESTRATOR_CMD} discovery issue-fields printed ${#_ISSUE_FIELDS[@]} field(s) for an Issue — reading them with jq instead"
+        elif [ "${cmd_rc}" -ne 3 ]; then
+            warn "${ORCHESTRATOR_CMD} discovery issue-fields failed (exit ${cmd_rc}) — reading the Issue's fields with jq instead"
+        fi
+        _ISSUE_FIELDS=()
+    fi
+    return 1
+}
+
+# Prints field <name> of the Issue <issue_json> as the main loop's jq call gives it: state (.state) or title
+# (.title // empty). It comes from _ISSUE_FIELDS when read_issue_fields filled it for this Issue, otherwise from that
+# jq call (returns jq's status). Returns 2 for an unknown name (#252).
+issue_field() {
+    local name="$1" issue_json="$2" index filter
+    case "${name}" in
+        state)
+            index=0
+            filter='.state'
+            ;;
+        title)
+            index=1
+            filter='.title // empty'
+            ;;
+        *)
+            return 2
+            ;;
+    esac
+    if [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]; then
+        printf '%s' "${_ISSUE_FIELDS[index]}"
+        return 0
+    fi
+    printf '%s' "${issue_json}" | jq -r "${filter}"
+}
+
+# Whether the Issue <issue_json> is assigned to someone other than <me> (returns 0): it has assignees and <me> is not
+# one of them, as the stand-off's jq -e test decides it (a jq failure counts as no). The answer comes from
+# _ISSUE_FIELDS when read_issue_fields asked the tool about this same login, otherwise from that test (#1142, #252).
+issue_assigned_to_another() {
+    local issue_json="$1" me="$2"
+    # shellcheck disable=SC2016  # $me is jq's variable, set with --arg
+    local filter='((.assignees // []) | length > 0) and ([(.assignees // [])[].login] | index($me) == null)'
+    if [ "${#_ISSUE_FIELDS[@]}" -eq 3 ] && [ -n "${_ISSUE_FIELDS_ME}" ] && [ "${_ISSUE_FIELDS_ME}" = "${me}" ]; then
+        [ "${_ISSUE_FIELDS[2]}" = true ]
+        return
+    fi
+    printf '%s' "${issue_json}" | jq -e --arg me "${me}" "${filter}" > /dev/null 2>&1
+}
+
 # Fills _ITEM_GATES with the main loop's per-item gate for the priorities list <items_json> of <item_count>
 # items, as item_gate_with_shell would decide it for each item in order: ok, bad-id, bad-type, bad-repo or
 # skip-setting, and _ITEM_GATES_IGNORED with the ORCHESTRATOR_SKIP_REPOS entries that are not owner/name.

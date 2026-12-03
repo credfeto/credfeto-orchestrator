@@ -112,7 +112,7 @@ FINGERPRINT_SCHEMA_VERSION=2
 # the GitHub health gate (github_incident_open), and the work list's owner filter and count
 # (read_work_list), per-item fields (read_work_item_fields) and per-item gates (read_item_gates) for the
 # main loop's item scan, the Issue stand-off's candidate PRs (standoff_candidates), and the fields the
-# loop reads from each pull request it fetches (read_pr_fields).
+# loop reads from each pull request (read_pr_fields) and Issue (read_issue_fields) it fetches.
 # ORCHESTRATOR_DOTNET_PREDICATES: the pure predicates and reads of lib/github-status over a pull
 # request's or Issue's JSON, including the plan-approval rule (label writes and auto-merge stay here).
 # ORCHESTRATOR_DOTNET_SELF_INSTALL: oneshot installs the tool itself (lib/self-install): the native linux-x64
@@ -964,6 +964,11 @@ _WORK_ITEM_FIELDS=()
 # state, isDraft, mergeStateStatus and headRefName as its jq calls give them (empty when the shell reads
 # each one itself with pr_field).
 _PR_FIELDS=()
+# The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
+# title as its jq calls give them and whether it is assigned to someone other than _ISSUE_FIELDS_ME, the login the
+# tool was asked about (empty when the shell reads each one itself with issue_field and issue_assigned_to_another).
+_ISSUE_FIELDS=()
+_ISSUE_FIELDS_ME=""
 # The item scan's per-item gates from the tool (read_item_gates, lib/github): one of ok, bad-id, bad-type,
 # bad-repo or skip-setting an item, in priorities order (empty when the shell checks each item itself), the
 # ORCHESTRATOR_SKIP_REPOS entries that are not owner/name, whether item_gate has warned about those yet, and

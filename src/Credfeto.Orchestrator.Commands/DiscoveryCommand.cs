@@ -3,7 +3,8 @@ using Credfeto.Orchestrator.Discovery;
 
 namespace Credfeto.Orchestrator.Commands;
 
-// Endpoint is the priorities feed or the githubstatus.com summary; User is the login sent with the feed (null for none);
+// Endpoint is the priorities feed or the githubstatus.com summary; User is the login sent with the feed, or the login
+// issue-fields answers the assignee question for (null for none);
 // Retry is for the feed and the collaborators read; TrustedLogins is the trusted-logins request; Rules is for the
 // GitHub health gate; Owner is the work list's --owner filter (null for none); SkipRepos is the item gates'
 // --skip-repos value, ORCHESTRATOR_SKIP_REPOS as the shell holds it; StandOff is the stand-off candidates' Issue,

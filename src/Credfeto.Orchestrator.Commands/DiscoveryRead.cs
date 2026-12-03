@@ -10,4 +10,5 @@ public enum DiscoveryRead
     ITEM_GATES,
     STANDOFF_CANDIDATES,
     PR_FIELDS,
+    ISSUE_FIELDS,
 }
