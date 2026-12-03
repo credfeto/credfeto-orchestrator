@@ -15,6 +15,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the work list's fields in one call
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY filters and counts the owner's work list
 - cfwf: a shared workflow MCP client (mcp_call); pr view now reads through it, not gh (#1995)
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY picks the Issue stand-off's candidate PRs
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY decides each work item's gate in one call
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_CHECKS for the github-status routing and label reads
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_CHECKS for the required-check and running-check-run reads
