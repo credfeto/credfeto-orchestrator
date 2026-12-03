@@ -30,6 +30,7 @@ discord payload slow-pull
 discord payload work-item
 discord truncate
 discovery github-incident
+discovery item-gates
 discovery priorities
 discovery trusted-logins
 discovery work-items

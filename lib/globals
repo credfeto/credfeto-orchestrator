@@ -110,7 +110,8 @@ FINGERPRINT_SCHEMA_VERSION=2
 # ORCHESTRATOR_DOTNET_DISCOVERY: work discovery, that is the priorities feed (fetch_all_priorities), the
 # trusted logins (get_trusted_logins, whose collaborators read goes through the same cfwf MCP server),
 # the GitHub health gate (github_incident_open), and the work list's owner filter and count
-# (read_work_list) and per-item fields (read_work_item_fields) for the main loop's item scan.
+# (read_work_list), per-item fields (read_work_item_fields) and per-item gates (read_item_gates) for the
+# main loop's item scan.
 # ORCHESTRATOR_DOTNET_PREDICATES: the pure predicates and reads of lib/github-status over a pull
 # request's or Issue's JSON, including the plan-approval rule (label writes and auto-merge stay here).
 # ORCHESTRATOR_DOTNET_SELF_INSTALL: oneshot installs the tool itself (lib/self-install): the native linux-x64
@@ -958,6 +959,14 @@ _TRUSTED_LOGINS_JSON=""
 # The work list's fields for the item scan (read_work_item_fields, lib/github): each item's id,
 # itemType, repository and priority, four entries an item, in priorities order.
 _WORK_ITEM_FIELDS=()
+# The item scan's per-item gates from the tool (read_item_gates, lib/github): one of ok, bad-id, bad-type,
+# bad-repo or skip-setting an item, in priorities order (empty when the shell checks each item itself), the
+# ORCHESTRATOR_SKIP_REPOS entries that are not owner/name, whether item_gate has warned about those yet, and
+# the gate item_gate sets for the current item.
+_ITEM_GATES=()
+_ITEM_GATES_IGNORED=()
+_ITEM_GATES_WARNED=0
+_ITEM_GATE=""
 # The work list for the item scan (read_work_list, lib/github): the priorities list after the --owner
 # filter, and how many items it holds.
 _WORK_LIST_JSON=""

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using Credfeto.Orchestrator.Jq;
 
@@ -27,6 +28,26 @@ public static class WorkItemFields
     // UTF-8
     public static string? Render(string items, out string problem)
     {
+        IReadOnlyList<string>? fields = Read(items: items, problem: out problem);
+
+        if (fields is null)
+        {
+            return null;
+        }
+
+        StringBuilder builder = new();
+
+        foreach (string field in fields)
+        {
+            builder.Append(field).Append(NUL);
+        }
+
+        return builder.ToString();
+    }
+
+    // The same fields as a list, four an item (discovery item-gates reads them too), or null with the reason as Render
+    public static IReadOnlyList<string>? Read(string items, out string problem)
+    {
         if (items.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
         {
             problem = "the list holds U+FFFD, which may stand for bytes that are not UTF-8";
@@ -41,7 +62,7 @@ public static class WorkItemFields
             return null;
         }
 
-        StringBuilder builder = new();
+        List<string> fields = [];
 
         foreach (JqValue item in list.Items)
         {
@@ -61,13 +82,13 @@ public static class WorkItemFields
                     return null;
                 }
 
-                builder.Append(field).Append(NUL);
+                fields.Add(field);
             }
         }
 
         problem = string.Empty;
 
-        return builder.ToString();
+        return fields;
     }
 
     private static JqValue? Parse(string items, out string problem)

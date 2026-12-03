@@ -708,6 +708,106 @@ make_orchestrator_work_list_stub() {
     [ "${status}" -eq 2 ]
 }
 
+# A stand-in for `discovery item-gates`: records its arguments and stdin, prints
+# ${TEST_TMP}/item_gates_output and exits with ${TEST_TMP}/discovery_rc.
+make_orchestrator_item_gates_stub() {
+    make_stub_multiline fake-orchestrator \
+        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
+        'cat > "${TEST_TMP}/cmd_stdin"' \
+        '[ -f "${TEST_TMP}/item_gates_output" ] && cat "${TEST_TMP}/item_gates_output"' \
+        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
+    export ORCHESTRATOR_CMD=fake-orchestrator
+}
+
+@test "read_item_gates leaves the item checks to the shell while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+    make_orchestrator_item_gates_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    _ITEM_GATES=(stale)
+    run read_item_gates '[{"id":1}]' 1
+    [ "${status}" -eq 1 ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+    read_item_gates '[{"id":1}]' 1 || true
+    [ "${#_ITEM_GATES[@]}" -eq 0 ]
+}
+
+@test "read_item_gates hands the work list and ORCHESTRATOR_SKIP_REPOS to ORCHESTRATOR_CMD discovery item-gates when switched on (#252)" {
+    make_orchestrator_item_gates_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    ORCHESTRATOR_SKIP_REPOS='o/r, bad'
+    local items='[{"id":1},{"id":2},{"id":3}]'
+    printf '2\0bad\0\0ok\0skip-setting\0bad-id\0' > "${TEST_TMP}/item_gates_output"
+    read_item_gates "${items}" 3
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|item-gates|--skip-repos|o/r, bad|" ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${items}" ]
+    [ "${_ITEM_GATES[*]}" = "ok skip-setting bad-id" ]
+    [ "${#_ITEM_GATES_IGNORED[@]}" -eq 2 ]
+    [ "${_ITEM_GATES_IGNORED[0]}" = bad ]
+    [ -z "${_ITEM_GATES_IGNORED[1]}" ]
+}
+
+@test "read_item_gates leaves the checks to the shell when ORCHESTRATOR_CMD discovery item-gates refuses, fails or answers badly (#252)" {
+    make_orchestrator_item_gates_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    local answer
+
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_item_gates '[{"id":1}]' 1
+    [ "${status}" -eq 1 ]
+    [ -z "${stderr}" ]
+
+    printf '1' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_item_gates '[{"id":1}]' 1
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery item-gates failed (exit 1)"* ]]
+
+    printf '0' > "${TEST_TMP}/discovery_rc"
+    for answer in '' 'x\0ok\0' '0\0' '0\0ok\0ok\0' '1\0ok\0' '0\0maybe\0' '2\0a\0ok\0'; do
+        printf '%b' "${answer}" > "${TEST_TMP}/item_gates_output"
+        run --separate-stderr read_item_gates '[{"id":1}]' 1
+        [ "${status}" -eq 1 ]
+        [[ "${stderr}" == *"discovery item-gates printed an answer the shell cannot read"* ]]
+    done
+    printf '0\0maybe\0' > "${TEST_TMP}/item_gates_output"
+    read_item_gates '[{"id":1}]' 1 2> /dev/null || true
+    [ "${#_ITEM_GATES[@]}" -eq 0 ]
+}
+
+@test "item_gate takes the tool's gate and warns about ignored ORCHESTRATOR_SKIP_REPOS entries once, at the first item that reaches the setting (#252)" {
+    _ITEM_GATES=(bad-id skip-setting ok)
+    _ITEM_GATES_IGNORED=(bad '')
+    _ITEM_GATES_WARNED=0
+    run --separate-stderr item_gate 0 x Issue o/r
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+
+    item_gate 0 x Issue o/r 2> "${TEST_TMP}/warned"
+    # shellcheck disable=SC2153  # _ITEM_GATE is set by item_gate (lib/github), not a misspelling of _ITEM_GATES
+    [ "${_ITEM_GATE}" = bad-id ]
+    [ ! -s "${TEST_TMP}/warned" ]
+    item_gate 1 1 Issue o/r 2> "${TEST_TMP}/warned"
+    [ "${_ITEM_GATE}" = skip-setting ]
+    grep -q "ORCHESTRATOR_SKIP_REPOS entry 'bad' is not owner/name" "${TEST_TMP}/warned"
+    grep -q "ORCHESTRATOR_SKIP_REPOS entry '' is not owner/name" "${TEST_TMP}/warned"
+    item_gate 2 2 Issue o/r 2> "${TEST_TMP}/warned"
+    [ "${_ITEM_GATE}" = ok ]
+    [ ! -s "${TEST_TMP}/warned" ]
+}
+
+@test "item_gate checks the item in the shell when the tool gave no gates (#252)" {
+    _ITEM_GATES=()
+    ORCHESTRATOR_SKIP_REPOS='o/skip'
+    item_gate 0 7 Issue o/r
+    [ "${_ITEM_GATE}" = ok ]
+    item_gate 0 7 PullRequest O/Skip
+    [ "${_ITEM_GATE}" = skip-setting ]
+    item_gate 0 x Issue o/r
+    [ "${_ITEM_GATE}" = bad-id ]
+    item_gate 0 7 Epic o/r
+    [ "${_ITEM_GATE}" = bad-type ]
+    item_gate 0 7 Issue o
+    [ "${_ITEM_GATE}" = bad-repo ]
+}
+
 @test "work discovery never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
     make_orchestrator_discovery_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=0

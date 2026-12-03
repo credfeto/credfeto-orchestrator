@@ -344,6 +344,9 @@ main() {
     # Every item's id, itemType, repository and priority, four array entries an item: read once here
     # by the tool when it is switched on, otherwise item by item in the loop with jq (#252).
     read_work_item_fields "${items_json}" "${item_count}" || true
+    # Every item's gate (ok, or why the loop skips it before touching anything): read once here by the
+    # tool when it is switched on, otherwise item by item in the loop by the shell's own checks (#252).
+    read_item_gates "${items_json}" "${item_count}" || true
 
     local -a skip_repos=()
     declare -gA reported_rate_limited=()
@@ -399,31 +402,31 @@ main() {
 
         # A single malformed entry from the priorities API must not brick every future cycle by
         # dying on the same bad item every tick (#1090) — warn and skip just this one instead.
-        if [[ ! "${item_id}" =~ ^[0-9]+$ ]]; then
-            warn "Non-numeric id from priorities API: ${item_id} — skipping this item"
-            count_error=$((count_error + 1))
-            continue
-        fi
-        case "${item_type}" in
-            Issue|PullRequest) ;;
-            *)
+        # A repository the operator set aside (ORCHESTRATOR_SKIP_REPOS, #2137): nothing is done for
+        # its items, not even a skip_repos mark, so the rest of the queue runs as if it were absent.
+        item_gate "$((item_index - 1))" "${item_id}" "${item_type}" "${item_repo}"
+        case "${_ITEM_GATE}" in
+            bad-id)
+                warn "Non-numeric id from priorities API: ${item_id} — skipping this item"
+                count_error=$((count_error + 1))
+                continue
+                ;;
+            bad-type)
                 warn "Unexpected itemType from priorities API: ${item_type} — skipping this item"
                 count_error=$((count_error + 1))
                 continue
                 ;;
+            bad-repo)
+                warn "Malformed repository from priorities API: ${item_repo} — skipping this item"
+                count_error=$((count_error + 1))
+                continue
+                ;;
+            skip-setting)
+                info "Skipping ${item_type} #${item_id} in ${item_repo} — repository listed in ORCHESTRATOR_SKIP_REPOS"
+                item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "repository listed in ORCHESTRATOR_SKIP_REPOS")")
+                continue
+                ;;
         esac
-        if [[ ! "${item_repo}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9_][a-zA-Z0-9._-]*$ ]]; then
-            warn "Malformed repository from priorities API: ${item_repo} — skipping this item"
-            count_error=$((count_error + 1))
-            continue
-        fi
-        # A repository the operator set aside (ORCHESTRATOR_SKIP_REPOS, #2137): nothing is done for
-        # its items, not even a skip_repos mark, so the rest of the queue runs as if it were absent.
-        if repo_skipped_by_setting "${item_repo}"; then
-            info "Skipping ${item_type} #${item_id} in ${item_repo} — repository listed in ORCHESTRATOR_SKIP_REPOS"
-            item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "repository listed in ORCHESTRATOR_SKIP_REPOS")")
-            continue
-        fi
 
         # Skip Issue items in repos that already have an active (non-blocked) PR.
         # PullRequests are always evaluated regardless of skip_repos — the guard

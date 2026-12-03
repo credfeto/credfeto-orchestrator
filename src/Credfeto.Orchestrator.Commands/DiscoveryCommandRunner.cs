@@ -43,6 +43,10 @@ public sealed class DiscoveryCommandRunner
                 message: "work-list reads the list on stdin: call WorkList",
                 paramName: nameof(command)
             ),
+            DiscoveryRead.ITEM_GATES => throw new ArgumentException(
+                message: "item-gates reads the list on stdin: call ItemGates",
+                paramName: nameof(command)
+            ),
             _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
         };
     }
@@ -71,6 +75,20 @@ public sealed class DiscoveryCommandRunner
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
                 Problem: "refusing the work list, which the shell filters and counts itself: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
+    // read_item_gates' ignored setting entries and one gate an item, or exit 3 so the shell checks each item itself
+    public static DiscoveryOutcome ItemGates(string items, string skipRepos)
+    {
+        string? printed = Discovery.ItemGates.Render(items: items, skipRepos: skipRepos, problem: out string problem);
+
+        return printed is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "refusing the item gates, which the shell checks itself: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
