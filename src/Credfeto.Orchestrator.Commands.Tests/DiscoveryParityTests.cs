@@ -96,6 +96,67 @@ public sealed class DiscoveryParityTests : TestBase
         );
     }
 
+    public static Task<TheoryData<int, string>> StandOffCandidatesCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.StandOffCandidates);
+    }
+
+    [Theory]
+    [MemberData(nameof(StandOffCandidatesCasesAsync))]
+    public async Task TheStandOffCandidatesMatchTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.StandOffCandidates,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Result result = await this.RunAsync(
+            urls: new(),
+            mcp: Unused(),
+            args:
+            [
+                "discovery",
+                "standoff-candidates",
+                "--issue",
+                DiscoveryParityFixture.Text(element: parity, name: "issue"),
+                "--trusted",
+                DiscoveryParityFixture.Text(element: parity, name: "trusted"),
+                "--me",
+                DiscoveryParityFixture.Text(element: parity, name: "me"),
+                "--creator",
+                DiscoveryParityFixture.Text(element: parity, name: "creator"),
+            ],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "prs")
+        );
+
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        {
+            // standoff_candidates leaves a refused list to jq
+            Assert.Equal(
+                expected: name + ": 3",
+                actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            Assert.Equal(expected: string.Empty, actual: result.Output);
+
+            return;
+        }
+
+        string expected = string.Join(
+            separator: '\n',
+            values: parity
+                .GetProperty("candidates")
+                .EnumerateArray()
+                .Select(candidate => candidate.GetString() ?? string.Empty)
+        );
+
+        Assert.Equal(
+            expected: name + ": 0",
+            actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(expected: name + ": " + expected, actual: name + ": " + result.Output);
+    }
+
     public static Task<TheoryData<int, string>> WorkListCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.WorkList);
