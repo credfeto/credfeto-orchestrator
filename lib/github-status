@@ -1276,7 +1276,13 @@ _json_has_blocked_label() {
 }
 
 # Returns 0 (true) if the pre-fetched PR JSON contains a label named 'blocked' (case-insensitive).
+# Optional second argument "fields": the caller has just run read_pr_fields on this same JSON, so the answer comes
+# from _PR_FIELDS_BLOCKED when the tool gave one; otherwise _json_has_blocked_label decides it (#252).
 pr_json_has_blocked_label() {
+    if [ "${2:-}" = fields ] && { [ "${_PR_FIELDS_BLOCKED}" = true ] || [ "${_PR_FIELDS_BLOCKED}" = false ]; }; then
+        [ "${_PR_FIELDS_BLOCKED}" = true ]
+        return
+    fi
     _json_has_blocked_label "$1"
 }
 
@@ -1330,6 +1336,12 @@ pr_json_lowest_closing_issue() {
 }
 
 # Returns 0 (true) if the pre-fetched Issue JSON contains a label named 'blocked' (case-insensitive).
+# Optional second argument "fields": the caller has just run read_issue_fields on this same JSON, so the answer comes
+# from _ISSUE_FIELDS_BLOCKED when the tool gave one; otherwise _json_has_blocked_label decides it (#252).
 issue_json_has_blocked_label() {
+    if [ "${2:-}" = fields ] && { [ "${_ISSUE_FIELDS_BLOCKED}" = true ] || [ "${_ISSUE_FIELDS_BLOCKED}" = false ]; }; then
+        [ "${_ISSUE_FIELDS_BLOCKED}" = true ]
+        return
+    fi
     _json_has_blocked_label "$1"
 }

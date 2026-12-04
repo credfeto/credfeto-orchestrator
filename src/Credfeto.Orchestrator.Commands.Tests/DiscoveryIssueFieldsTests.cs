@@ -45,7 +45,7 @@ public sealed class DiscoveryIssueFieldsTests : TestBase
     }
 
     [Fact]
-    public static void TheThreeFieldsArePrintedNulEnded()
+    public static void TheFourFieldsArePrintedNulEnded()
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.IssueFields(
             issue: "{\"state\":\"OPEN\",\"title\":\"feat: x\",\"assignees\":[{\"login\":\"human\"}]}",
@@ -53,7 +53,7 @@ public sealed class DiscoveryIssueFieldsTests : TestBase
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "OPEN\0feat: x\0true\0", actual: outcome.Printed);
+        Assert.Equal(expected: "OPEN\0feat: x\0true\0false\0", actual: outcome.Printed);
         Assert.Null(outcome.Problem);
     }
 
@@ -66,7 +66,7 @@ public sealed class DiscoveryIssueFieldsTests : TestBase
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "OPEN\0\0\0", actual: outcome.Printed);
+        Assert.Equal(expected: "OPEN\0\0\0false\0", actual: outcome.Printed);
     }
 
     [Theory]
@@ -89,11 +89,20 @@ public sealed class DiscoveryIssueFieldsTests : TestBase
         );
     }
 
+    [Theory]
+    [InlineData("{\"labels\":[{\"name\":\"Blocked\"}]}", "true")]
+    [InlineData("{\"labels\":[{\"name\":\"AI-Work\"}]}", "false")]
+    [InlineData("{\"labels\":[{\"name\":\"bl\\u0000ocked\"}]}", "")]
+    public static void TheBlockedAnswerIsTheFourthField(string issue, string expected)
+    {
+        Assert.Equal(expected: expected, actual: IssueFields.Read(issue: issue, me: null, problem: out _)?[3]);
+    }
+
     [Fact]
     public static void TheReadsAreAvailableAsAList()
     {
         Assert.Equal(
-            expected: ["CLOSED", string.Empty, "false"],
+            expected: ["CLOSED", string.Empty, "false", "false"],
             actual: IssueFields.Read(
                 issue: "{\"state\":\"CLOSED\",\"title\":null}",
                 me: "bot",

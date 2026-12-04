@@ -130,13 +130,13 @@ public sealed class DiscoveryCommandRunner
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
 
-    // read_pr_fields' ten fields of the pull request, each ended by a NUL, or exit 3 so the shell reads them itself
+    // read_pr_fields' eleven fields of the pull request, each ended by a NUL, or exit 3 so the shell reads them itself
     public static DiscoveryOutcome PrFields(string pr)
     {
         return PrFields(pr: pr, me: null);
     }
 
-    // As PrFields, with the assignee answer for <me> as an eleventh field when it is not null (pr-fields-for)
+    // As PrFields, with the assignee answer for <me> as a twelfth field when it is not null (pr-fields-for)
     public static DiscoveryOutcome PrFields(string pr, string? me)
     {
         string? fields = Discovery.PrFields.Render(pr: pr, me: me, problem: out string problem);
@@ -150,7 +150,7 @@ public sealed class DiscoveryCommandRunner
             : new(ExitCode: ExitCodes.Success, Printed: fields);
     }
 
-    // read_issue_fields' three fields of the Issue, each ended by a NUL, or exit 3 so the shell reads them itself
+    // read_issue_fields' four fields of the Issue, each ended by a NUL, or exit 3 so the shell reads them itself
     public static DiscoveryOutcome IssueFields(string issue, string? me)
     {
         string? fields = Discovery.IssueFields.Render(issue: issue, me: me, problem: out string problem);

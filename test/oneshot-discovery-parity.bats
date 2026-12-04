@@ -7,7 +7,7 @@
 # holds, for each case, what the shell function reads (the githubstatus.com summary body, the priorities
 # feed's response to each attempt, the repository's collaborators) and what it must print and return.
 # This file checks github_incident_open (lib/github-health), fetch_all_priorities, get_trusted_logins
-# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell, standoff_candidates_with_jq, pr_field (with pr_has_dependency_update_branch and pr_has_dependency_label), issue_field and issue_assigned_to_another (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
+# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell, standoff_candidates_with_jq, pr_field (with pr_has_dependency_update_branch and pr_has_dependency_label), issue_field and issue_assigned_to_another (lib/github), pr_json_has_blocked_label and issue_json_has_blocked_label (lib/github-status) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
 # same file, so a change to what either side prints fails that side's own suite until the fixture and
 # the other side agree. A null body or response means that read fails.
 
@@ -349,6 +349,33 @@ make_parity_collaborators_stub() {
         expected=$(jq -c ".prAssignment[${i}].assignedToAnother" "${PARITY_FIXTURE}")
         if [ "${assigned}" != "${expected}" ]; then
             printf 'pull request assignee case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${assigned}"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}
+
+@test "pr_json_has_blocked_label and issue_json_has_blocked_label give the golden answer for every Blocked parity case (#252)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY ORCHESTRATOR_DOTNET_CHECKS
+    # The golden answers are grep's in C.UTF-8; the cases the tool leaves to the shell depend on the locale
+    export LC_ALL=C.UTF-8
+    local count i name item expected pr_blocked issue_blocked failures=0
+    count=$(jq '.blockedLabel | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".blockedLabel[${i}].name")
+        item=$(_parity ".blockedLabel[${i}].item"; printf x)
+        item="${item%x}"
+        expected=$(jq -c ".blockedLabel[${i}].blocked" "${PARITY_FIXTURE}")
+        # With no answer from the tool, "fields" still leaves it to the labels
+        _PR_FIELDS_BLOCKED=""
+        _ISSUE_FIELDS_BLOCKED=""
+        pr_blocked=false
+        pr_json_has_blocked_label "${item}" fields && pr_blocked=true
+        issue_blocked=false
+        issue_json_has_blocked_label "${item}" fields && issue_blocked=true
+        if [ "${pr_blocked}" != "${expected}" ] || [ "${issue_blocked}" != "${expected}" ]; then
+            printf 'Blocked case %d (%s): expected %s, got %s (pull request) and %s (Issue)\n' "${i}" "${name}" "${expected}" "${pr_blocked}" "${issue_blocked}"
             failures=$((failures + 1))
         fi
     done

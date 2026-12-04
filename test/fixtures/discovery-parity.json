@@ -3919,5 +3919,235 @@
       "assignedToAnother": true,
       "tool": "refuses"
     }
+  ],
+  "blockedLabel": [
+    {
+      "name": "no labels field",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": []}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "labels null",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": null}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "labels false",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": false}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "no labels",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": []}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an AI-Work label only",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"AI-Work\"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "Blocked",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"Blocked\"}]}",
+      "blocked": true,
+      "tool": "answers"
+    },
+    {
+      "name": "blocked in lower case",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"blocked\"}]}",
+      "blocked": true,
+      "tool": "answers"
+    },
+    {
+      "name": "BLOCKED in upper case",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"BLOCKED\"}]}",
+      "blocked": true,
+      "tool": "answers"
+    },
+    {
+      "name": "mixed-case bLoCkEd",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"bLoCkEd\"}]}",
+      "blocked": true,
+      "tool": "answers"
+    },
+    {
+      "name": "Blocked among other labels",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"AI-Work\"}, {\"name\": \"dependencies\"}, {\"name\": \"Blocked\"}, {\"name\": \"High\"}]}",
+      "blocked": true,
+      "tool": "answers"
+    },
+    {
+      "name": "Not Blocked is not Blocked",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"Not Blocked\"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "Blocked with a trailing space",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"Blocked \"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "Blocked with a leading space",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \" Blocked\"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "Blocked-by-CI",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"Blocked-by-CI\"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a name whose second line is Blocked",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"waiting\\nBlocked\"}]}",
+      "blocked": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a name whose first line is blocked",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"blocked\\nwaiting\"}]}",
+      "blocked": true,
+      "tool": "answers"
+    },
+    {
+      "name": "Blocked with a carriage return",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"Blocked\\r\"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a null name",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": null}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a label without a name",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"color\": \"red\"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a numeric name",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": 1}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a name that is an array holding blocked",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": [\"blocked\"]}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a name that is an object",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": {\"blocked\": true}}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "labels as an object of labels",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": {\"a\": {\"name\": \"Blocked\"}}}",
+      "blocked": true,
+      "tool": "answers"
+    },
+    {
+      "name": "labels as a string",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": \"Blocked\"}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "labels as a number",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": 5}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "labels true",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": true}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a string label before Blocked stops jq",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [\"x\", {\"name\": \"Blocked\"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "Blocked before a string label",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"Blocked\"}, \"x\"]}",
+      "blocked": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a null label then Blocked",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [null, {\"name\": \"Blocked\"}]}",
+      "blocked": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a non-ASCII name of nine characters",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"blöcked x\"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a non-ASCII name of eight characters",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"blöckedx\"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an emoji label",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"🚫 Blocked\"}]}",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a name holding a NUL",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"bl\\u0000ocked\"}]}",
+      "blocked": false,
+      "tool": "leaves"
+    },
+    {
+      "name": "a seven-character name with a Kelvin sign",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"blocKed\"}]}",
+      "blocked": false,
+      "tool": "leaves"
+    },
+    {
+      "name": "a seven-character name with an accent",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"blockéd\"}]}",
+      "blocked": false,
+      "tool": "leaves"
+    },
+    {
+      "name": "a seven-character non-ASCII line after an ASCII one",
+      "item": "{\"number\": 42, \"state\": \"OPEN\", \"title\": \"t\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"x\\nßlocked\"}]}",
+      "blocked": false,
+      "tool": "leaves"
+    },
+    {
+      "name": "a null pull request",
+      "item": "null",
+      "blocked": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an empty object",
+      "item": "{}",
+      "blocked": false,
+      "tool": "answers"
+    }
   ]
 }

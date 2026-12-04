@@ -36,30 +36,47 @@ public static class LabelReads
 
         foreach (JqValue document in stream.Values)
         {
-            foreach (JqValue name in LabelNames(document))
+            ChecksAnswer answer = HasBlockedLabel(document);
+
+            if (answer.Refusal is not null)
             {
-                if (name.Kind != JqKind.TEXT)
+                return answer;
+            }
+
+            found |= answer.Holds;
+        }
+
+        return ChecksAnswer.Of(found);
+    }
+
+    // As HasBlockedLabel for one JSON text already parsed: the pull request or Issue the item scan has just read
+    public static ChecksAnswer HasBlockedLabel(JqValue document)
+    {
+        bool found = false;
+
+        foreach (JqValue name in LabelNames(document))
+        {
+            if (name.Kind != JqKind.TEXT)
+            {
+                continue;
+            }
+
+            if (name.Text.Contains(value: '\0', comparisonType: StringComparison.Ordinal))
+            {
+                return ChecksAnswer.Refused("a label name holds a NUL byte, which grep reads as binary data");
+            }
+
+            foreach (string line in name.Text.Split('\n'))
+            {
+                if (IsUncertainFold(line))
                 {
-                    continue;
+                    return ChecksAnswer.Refused(
+                        "a label name has a line of seven characters that are not all ASCII, which grep -i "
+                            + "could fold to blocked"
+                    );
                 }
 
-                if (name.Text.Contains(value: '\0', comparisonType: StringComparison.Ordinal))
-                {
-                    return ChecksAnswer.Refused("a label name holds a NUL byte, which grep reads as binary data");
-                }
-
-                foreach (string line in name.Text.Split('\n'))
-                {
-                    if (IsUncertainFold(line))
-                    {
-                        return ChecksAnswer.Refused(
-                            "a label name has a line of seven characters that are not all ASCII, which grep -i "
-                                + "could fold to blocked"
-                        );
-                    }
-
-                    found |= IsBlocked(line);
-                }
+                found |= IsBlocked(line);
             }
         }
 

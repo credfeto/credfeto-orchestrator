@@ -1185,6 +1185,79 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
     [ "${status}" -eq 0 ]
 }
 
+@test "read_pr_fields takes the Blocked answer after the ten fields, and pr_json_has_blocked_label takes it when asked to (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    unset ORCHESTRATOR_DOTNET_CHECKS
+    _GH_ME=""
+    local unlabelled='{"headRefName":"feat/1-x","labels":[],"assignees":[{"login":"mallory"}]}'
+    local labelled='{"headRefName":"feat/1-x","labels":[{"name":"Blocked"}],"assignees":[{"login":"mallory"}]}'
+
+    # pr-fields: the ten fields, then the Blocked answer, which is taken out so the fields keep their positions
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0true\0true\0' > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${unlabelled}"
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    read_pr_fields "${unlabelled}"
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields|" ]
+    [ "${#_PR_FIELDS[@]}" -eq 10 ]
+    [ "${_PR_FIELDS_BLOCKED}" = true ]
+    [ "$(pr_field dependency-label "${unlabelled}")" = true ]
+    pr_json_has_blocked_label "${unlabelled}" fields
+    # Without fields the labels in the JSON decide it
+    run pr_json_has_blocked_label "${unlabelled}"
+    [ "${status}" -eq 1 ]
+
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${labelled}"
+    [ "${_PR_FIELDS_BLOCKED}" = false ]
+    run pr_json_has_blocked_label "${labelled}" fields
+    [ "${status}" -eq 1 ]
+    pr_json_has_blocked_label "${labelled}"
+
+    # An empty answer is one the tool left to the shell, so the labels decide it
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${labelled}"
+    [ "${#_PR_FIELDS[@]}" -eq 10 ]
+    [ -z "${_PR_FIELDS_BLOCKED}" ]
+    pr_json_has_blocked_label "${labelled}" fields
+    run pr_json_has_blocked_label "${unlabelled}" fields
+    [ "${status}" -eq 1 ]
+
+    # pr-fields-for: the ten fields, the Blocked answer, then the assignee answer
+    _GH_ME=testuser
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0false\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${unlabelled}"
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields-for|--me|testuser|" ]
+    [ "${#_PR_FIELDS[@]}" -eq 11 ]
+    [ "${_PR_FIELDS[10]}" = false ]
+    [ "${_PR_FIELDS_BLOCKED}" = true ]
+    pr_json_has_blocked_label "${unlabelled}" fields
+    run pr_json_assigned_to_another "${unlabelled}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 1 ]
+
+    # An older pr-fields-for prints no Blocked answer: its eleventh field is the assignee answer
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${labelled}"
+    [ "${#_PR_FIELDS[@]}" -eq 11 ]
+    [ -z "${_PR_FIELDS_BLOCKED}" ]
+    pr_json_has_blocked_label "${labelled}" fields
+    run pr_json_assigned_to_another "${labelled}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 1 ]
+
+    # A refused or failed read, or the switch off, leaves no answer from an earlier read behind
+    _PR_FIELDS_BLOCKED=true
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    read_pr_fields "${unlabelled}" 2> /dev/null || true
+    [ -z "${_PR_FIELDS_BLOCKED}" ]
+    run pr_json_has_blocked_label "${unlabelled}" fields
+    [ "${status}" -eq 1 ]
+    _PR_FIELDS_BLOCKED=true
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    read_pr_fields "${unlabelled}" || true
+    [ -z "${_PR_FIELDS_BLOCKED}" ]
+}
+
 # A stand-in for `discovery issue-fields`: records its arguments and stdin, prints
 # ${TEST_TMP}/issue_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc.
 make_orchestrator_issue_fields_stub() {
@@ -1249,6 +1322,60 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     [ -z "${_ISSUE_FIELDS_ME}" ]
     [ "$(issue_field title "${_ISSUE_FIELDS_JSON}")" = t ]
     issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+}
+
+@test "read_issue_fields takes the Blocked answer after the three fields, and issue_json_has_blocked_label takes it when asked to (#252)" {
+    make_orchestrator_issue_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    unset ORCHESTRATOR_DOTNET_CHECKS
+    _GH_ME=bot
+    local unlabelled='{"state":"OPEN","title":"t","labels":[{"name":"AI-Work"}]}'
+    local labelled='{"state":"OPEN","title":"t","labels":[{"name":"blocked"}]}'
+
+    printf 'OPEN\0t\0false\0true\0' > "${TEST_TMP}/issue_fields_output"
+    run --separate-stderr read_issue_fields "${unlabelled}"
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    read_issue_fields "${unlabelled}"
+    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]
+    [ "${_ISSUE_FIELDS_BLOCKED}" = true ]
+    [ "${_ISSUE_FIELDS_ME}" = bot ]
+    [ "$(issue_field title "${unlabelled}")" = t ]
+    run ! issue_assigned_to_another "${unlabelled}" bot
+    issue_json_has_blocked_label "${unlabelled}" fields
+    run issue_json_has_blocked_label "${unlabelled}"
+    [ "${status}" -eq 1 ]
+
+    printf 'OPEN\0t\0false\0false\0' > "${TEST_TMP}/issue_fields_output"
+    read_issue_fields "${labelled}"
+    [ "${_ISSUE_FIELDS_BLOCKED}" = false ]
+    run issue_json_has_blocked_label "${labelled}" fields
+    [ "${status}" -eq 1 ]
+    issue_json_has_blocked_label "${labelled}"
+
+    # An empty answer, or an older tool's three fields, leave it to the labels
+    printf 'OPEN\0t\0false\0\0' > "${TEST_TMP}/issue_fields_output"
+    read_issue_fields "${labelled}"
+    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]
+    [ -z "${_ISSUE_FIELDS_BLOCKED}" ]
+    issue_json_has_blocked_label "${labelled}" fields
+    printf 'OPEN\0t\0false\0' > "${TEST_TMP}/issue_fields_output"
+    read_issue_fields "${labelled}"
+    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]
+    [ -z "${_ISSUE_FIELDS_BLOCKED}" ]
+    issue_json_has_blocked_label "${labelled}" fields
+    run issue_json_has_blocked_label "${unlabelled}" fields
+    [ "${status}" -eq 1 ]
+
+    # A refused read, or the switch off, leaves no answer from an earlier read behind
+    _ISSUE_FIELDS_BLOCKED=true
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    read_issue_fields "${unlabelled}" 2> /dev/null || true
+    [ -z "${_ISSUE_FIELDS_BLOCKED}" ]
+    _ISSUE_FIELDS_BLOCKED=true
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    read_issue_fields "${unlabelled}" || true
+    [ -z "${_ISSUE_FIELDS_BLOCKED}" ]
 }
 
 @test "read_issue_fields falls back to the jq calls when ORCHESTRATOR_CMD discovery issue-fields refuses, fails or miscounts (#252)" {
