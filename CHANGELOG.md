@@ -13,6 +13,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Added
 - ORCHESTRATOR_SKIP_REPOS: skip every issue and pull request in the listed repositories (#2137)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the work list's fields in one call
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's comments and post-session head
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY filters and counts the owner's work list
 - cfwf: a shared workflow MCP client (mcp_call); pr view now reads through it, not gh (#1995)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY picks the Issue stand-off's candidate PRs
