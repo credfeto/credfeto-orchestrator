@@ -1860,7 +1860,8 @@
         "feat/12-thing",
         "t",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -1874,7 +1875,8 @@
         "fix/3-y",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -1888,7 +1890,8 @@
         "depends/x",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -1902,7 +1905,8 @@
         "main",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -1916,7 +1920,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -1930,7 +1935,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -1944,7 +1950,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -1958,7 +1965,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -1972,7 +1980,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -1986,7 +1995,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2000,7 +2010,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2014,7 +2025,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2028,7 +2040,8 @@
         "[\n  \"a\",\n  \"b\"\n]",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2042,7 +2055,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2056,7 +2070,8 @@
         "a\nb",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2070,7 +2085,8 @@
         "feat/ünïcode-☃",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2084,7 +2100,8 @@
         "tab\there \"quoted\" back\\slash",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2098,7 +2115,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2112,7 +2130,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2126,7 +2145,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        ""
       ],
       "tool": "refuses"
     },
@@ -2140,7 +2160,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        ""
       ],
       "tool": "refuses"
     },
@@ -2154,7 +2175,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        ""
       ],
       "tool": "refuses"
     },
@@ -2168,7 +2190,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        ""
       ],
       "tool": "refuses"
     },
@@ -2182,7 +2205,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        ""
       ],
       "tool": "refuses"
     },
@@ -2196,7 +2220,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "refuses"
     },
@@ -2210,7 +2235,8 @@
         "ab",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "refuses"
     },
@@ -2224,7 +2250,8 @@
         "feat/1-a",
         "feat: add a thing",
         "0123456789abcdef0123456789abcdef01234567",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2238,7 +2265,8 @@
         "main",
         "Fix",
         "abc",
-        "true"
+        "true",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2252,7 +2280,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2266,7 +2295,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2280,7 +2310,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2294,7 +2325,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2308,7 +2340,8 @@
         "",
         "",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2322,7 +2355,8 @@
         "",
         "line one\nline two é—😀",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2336,7 +2370,8 @@
         "",
         "{\n  \"a\": [\n    1,\n    \"b\"\n  ]\n}",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2350,7 +2385,8 @@
         "",
         "",
         "12345678901234567890",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "answers"
     },
@@ -2364,7 +2400,8 @@
         "",
         "ab",
         "",
-        "false"
+        "false",
+        "[]"
       ],
       "tool": "refuses"
     },
@@ -2378,7 +2415,158 @@
         "",
         "",
         "�",
-        "false"
+        "false",
+        "[]"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "comments are printed as compact JSON",
+      "pr": "{\"comments\":[ {\"author\":{\"login\":\"a\"}, \"body\":\"hello\"} ]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[{\"author\":{\"login\":\"a\"},\"body\":\"hello\"}]"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "missing comments print an empty list",
+      "pr": "{\"state\":\"OPEN\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "null comments print an empty list",
+      "pr": "{\"comments\":null}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "false comments print an empty list",
+      "pr": "{\"comments\":false}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "empty comments print an empty list",
+      "pr": "{\"comments\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "comments that are not a list print as compact JSON",
+      "pr": "{\"comments\":{\"a\":1}}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "{\"a\":1}"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "comment numbers keep their literal form",
+      "pr": "{\"comments\":[{\"n\":1.50,\"z\":-0,\"big\":12345678901234567890}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[{\"n\":1.50,\"z\":-0,\"big\":12345678901234567890}]"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "comment text with control characters, DEL and non-ASCII",
+      "pr": "{\"comments\":[{\"body\":\"a\\u0000b\\u001f\\u007f\\t\\\"q\\\" \\u00e9\\u2014\\ud83d\\ude00 </script>\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[{\"body\":\"a\\u0000b\\u001f\\u007f\\t\\\"q\\\" é—😀 </script>\"}]"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "comment keys keep their order and duplicates collapse as jq does",
+      "pr": "{\"comments\":[{\"z\":1,\"a\":2,\"z\":3}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[{\"z\":3,\"a\":2}]"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a comment holding U+FFFD is left to jq",
+      "pr": "{\"comments\":[{\"body\":\"\\ufffd\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[{\"body\":\"�\"}]"
       ],
       "tool": "refuses"
     }
