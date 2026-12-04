@@ -126,7 +126,7 @@ public sealed class DiscoveryCommandRunner
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
 
-    // read_pr_fields' four fields of the pull request, each ended by a NUL, or exit 3 so the shell reads them itself
+    // read_pr_fields' seven fields of the pull request, each ended by a NUL, or exit 3 so the shell reads them itself
     public static DiscoveryOutcome PrFields(string pr)
     {
         string? fields = Discovery.PrFields.Render(pr: pr, problem: out string problem);

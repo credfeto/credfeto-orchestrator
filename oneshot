@@ -1512,7 +1512,7 @@ main() {
         # cannot get there is skipped for this tick, never Blocked and never charged.
         item_branch="main"
         if [ "${item_type}" = "PullRequest" ] && [ -n "${branch_name}" ] \
-            && ! printf '%s' "${pr_json}" | jq -e '.isCrossRepository == true' > /dev/null 2>&1; then
+            && [ "$(pr_field cross-repository "${pr_json}")" != true ]; then
             item_branch="${branch_name}"
         fi
         if [ "${ensure_repo_current_status}" -eq 0 ] && ! checkout_item_branch "${item_branch}"; then
@@ -1561,7 +1561,7 @@ main() {
         if [ "${item_type}" = "Issue" ]; then
             item_title=$(issue_field title "${issue_json}")
         else
-            item_title=$(printf '%s' "${pr_json}" | jq -r '.title // empty')
+            item_title=$(pr_field title "${pr_json}")
         fi
 
         # Loaded here — moved ahead of notify_discord_work_item, same reason as
@@ -1667,7 +1667,7 @@ main() {
             elif [ "${item_type}" = "PullRequest" ] && [ "${merge_state}" != "BEHIND" ] && [ "${merge_state}" != "DIRTY" ] \
                 && ! pr_should_use_dependency_prompt "${pr_json}" "${pr_has_unaddressed_comment}"; then
                 prepare_precheck_section pr "PullRequest_${item_id}" \
-                    "$(printf '%s' "${pr_json}" | jq -r '.headRefOid // empty')" "${item_type}" "${item_id}"
+                    "$(pr_field head-sha "${pr_json}")" "${item_type}" "${item_id}"
             fi
         fi
 
@@ -1746,7 +1746,7 @@ main() {
                 && pre_session_comment_ts_ok=0
             if [ "${pr_idle_advance}" = "1" ]; then
                 pre_session_board_status=$(fetch_single_item_workflow_status "PullRequest" "${item_id}")
-                pre_session_head=$(printf '%s' "${pr_json}" | jq -r '.headRefOid // empty')
+                pre_session_head=$(pr_field head-sha "${pr_json}")
             fi
         fi
 
