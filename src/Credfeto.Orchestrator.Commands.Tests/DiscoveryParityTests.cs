@@ -300,6 +300,65 @@ public sealed class DiscoveryParityTests : TestBase
         Assert.Equal(expected: DiscoveryParityFixture.Texts(parity.GetProperty("fields")), actual: fields[..^1]);
     }
 
+    public static Task<TheoryData<int, string>> IssueFieldsCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.IssueFields);
+    }
+
+    [Theory]
+    [MemberData(nameof(IssueFieldsCasesAsync))]
+    public async Task TheIssueFieldsMatchTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.IssueFields,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        JsonElement me = parity.GetProperty("me");
+        string[] args =
+            me.ValueKind == JsonValueKind.Null
+                ? ["discovery", "issue-fields"]
+                : ["discovery", "issue-fields", "--me", me.GetString() ?? string.Empty];
+
+        Result result = await this.RunAsync(
+            urls: new(),
+            mcp: Unused(),
+            args: args,
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "issue")
+        );
+
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        {
+            // read_issue_fields leaves a refused Issue to issue_field's and issue_assigned_to_another's jq calls
+            Assert.Equal(
+                expected: name + ": 3",
+                actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            Assert.Equal(expected: string.Empty, actual: result.Output);
+
+            return;
+        }
+
+        Assert.Equal(
+            expected: name + ": 0",
+            actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        string[] fields = result.Output.Split('\0');
+        Assert.Equal(expected: string.Empty, actual: fields[^1]);
+        JsonElement assigned = parity.GetProperty("assignedToAnother");
+        string expectedAssigned = assigned.ValueKind switch
+        {
+            JsonValueKind.True => "true",
+            JsonValueKind.False => "false",
+            _ => string.Empty,
+        };
+        Assert.Equal(
+            expected: [.. DiscoveryParityFixture.Texts(parity.GetProperty("fields")), expectedAssigned],
+            actual: fields[..^1]
+        );
+    }
+
     [Theory]
     [MemberData(nameof(GitHubHealthCasesAsync))]
     public async Task TheGitHubIncidentMatchesTheShellVersionAsync(int index, string name)

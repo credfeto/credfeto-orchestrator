@@ -41,6 +41,7 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery standoff-candidates --issue <number> --trusted <json>
                    [--me <login>] [--creator <login>]
                credfeto-orchestrator discovery pr-fields
+               credfeto-orchestrator discovery issue-fields [--me <login>]
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
                credfeto-orchestrator checks has-running-check-runs --repo <owner/repo> --sha <commit>
@@ -85,7 +86,11 @@ public sealed class CommandRunner
         and closing the --issue, or closing nothing from a branch named for it (exit 3, refusing, for a list the
         shell must read itself); pr-fields reads a pull request's JSON on stdin and prints its state, isDraft
         (false when missing), mergeStateStatus (UNKNOWN when missing) and headRefName (empty when missing) as the
-        shell's $(jq -r) calls give them, each ended by a NUL (exit 3, refusing, for JSON the shell must read itself).
+        shell's $(jq -r) calls give them, each ended by a NUL (exit 3, refusing, for JSON the shell must read itself);
+        issue-fields reads an Issue's JSON on stdin and prints its state and title (empty when missing) as the shell's
+        $(jq -r) calls give them, then true or false for whether it is assigned to someone other than --me, as the
+        stand-off's jq -e test decides it (empty without --me), each ended by a NUL (exit 3, refusing, for JSON or a
+        login the shell must read itself).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
@@ -319,8 +324,8 @@ public sealed class CommandRunner
         }
     }
 
-    // work-items, work-list, item-gates and standoff-candidates read their list, and pr-fields its pull request, on
-    // stdin; every other read ignores it
+    // work-items, work-list, item-gates and standoff-candidates read their list, pr-fields its pull request and
+    // issue-fields its Issue, on stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
         Stream input,
@@ -335,6 +340,7 @@ public sealed class CommandRunner
                 or DiscoveryRead.ITEM_GATES
                 or DiscoveryRead.STANDOFF_CANDIDATES
                 or DiscoveryRead.PR_FIELDS
+                or DiscoveryRead.ISSUE_FIELDS
             )
         )
         {
@@ -349,6 +355,7 @@ public sealed class CommandRunner
             DiscoveryRead.WORK_LIST => DiscoveryCommandRunner.WorkList(items: items, owner: command.Owner),
             DiscoveryRead.ITEM_GATES => DiscoveryCommandRunner.ItemGates(items: items, skipRepos: command.SkipRepos),
             DiscoveryRead.PR_FIELDS => DiscoveryCommandRunner.PrFields(items),
+            DiscoveryRead.ISSUE_FIELDS => DiscoveryCommandRunner.IssueFields(issue: items, me: command.User),
             _ => DiscoveryCommandRunner.StandOffCandidates(
                 prs: items,
                 request: command.StandOff

@@ -2136,5 +2136,491 @@
       ],
       "tool": "refuses"
     }
+  ],
+  "issueFields": [
+    {
+      "name": "an open, unassigned Issue",
+      "issue": "{\"number\":12,\"state\":\"OPEN\",\"title\":\"feat: a thing\",\"labels\":[{\"name\":\"AI-Work\"}],\"assignees\":[],\"comments\":[]}",
+      "me": "bot",
+      "fields": [
+        "OPEN",
+        "feat: a thing"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an open Issue assigned to the bot",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"assignees\":[{\"login\":\"bot\"}]}",
+      "me": "bot",
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an open Issue assigned to someone else",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"assignees\":[{\"login\":\"human\"}]}",
+      "me": "bot",
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "an Issue assigned to the bot and someone else",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"assignees\":[{\"login\":\"human\"},{\"login\":\"bot\"}]}",
+      "me": "bot",
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "logins are compared with regard to case",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"assignees\":[{\"login\":\"Bot\"}]}",
+      "me": "bot",
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a closed Issue",
+      "issue": "{\"state\":\"CLOSED\",\"title\":\"done\",\"assignees\":[{\"login\":\"human\"}]}",
+      "me": "bot",
+      "fields": [
+        "CLOSED",
+        "done"
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "no login asked about leaves the assignee answer out",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"assignees\":[{\"login\":\"human\"}]}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "no fields at all",
+      "issue": "{}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "null",
+      "issue": "null",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "every field null",
+      "issue": "{\"state\":null,\"title\":null,\"assignees\":null}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "every field false",
+      "issue": "{\"state\":false,\"title\":false,\"assignees\":false}",
+      "me": "bot",
+      "fields": [
+        "false",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an empty title is printed (an empty string is not null)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"\"}",
+      "me": "bot",
+      "fields": [
+        "OPEN",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a state that is a number",
+      "issue": "{\"state\":7,\"title\":3}",
+      "me": "bot",
+      "fields": [
+        "7",
+        "3"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a state that is an object prints as indented JSON",
+      "issue": "{\"state\":{\"a\":1,\"b\":[true,null]},\"title\":[\"x\"]}",
+      "me": "bot",
+      "fields": [
+        "{\n  \"a\": 1,\n  \"b\": [\n    true,\n    null\n  ]\n}",
+        "[\n  \"x\"\n]"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "trailing newlines in a field are dropped, as by the command substitution",
+      "issue": "{\"state\":\"OPEN\\n\\n\",\"title\":\"a\\nb\\n\"}",
+      "me": "bot",
+      "fields": [
+        "OPEN",
+        "a\nb"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a title with non-ASCII and escaped characters",
+      "issue": "{\"title\":\"t\\u00fcn \\u2603 tab\\there \\\"q\\\" back\\\\slash\"}",
+      "me": "bot",
+      "fields": [
+        "null",
+        "tün ☃ tab\there \"q\" back\\slash"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an assignee with no login counts as someone else",
+      "issue": "{\"assignees\":[{\"name\":\"x\"}]}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "an assignee whose login is null counts as someone else",
+      "issue": "{\"assignees\":[{\"login\":null}]}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a null assignee counts as someone else",
+      "issue": "{\"assignees\":[null]}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "an assignee whose login is a number",
+      "issue": "{\"assignees\":[{\"login\":5}]}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as an object are read by value",
+      "issue": "{\"assignees\":{\"a\":{\"login\":\"human\"}}}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as an object holding the bot",
+      "issue": "{\"assignees\":{\"a\":{\"login\":\"bot\"}}}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an empty object of assignees",
+      "issue": "{\"assignees\":{}}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as a string make jq fail (not assigned)",
+      "issue": "{\"assignees\":\"human\"}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an empty string of assignees",
+      "issue": "{\"assignees\":\"\"}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as a number make jq fail (not assigned)",
+      "issue": "{\"assignees\":3}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as zero",
+      "issue": "{\"assignees\":0}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as true make jq fail (not assigned)",
+      "issue": "{\"assignees\":true}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an assignee that is a string makes jq fail (not assigned)",
+      "issue": "{\"assignees\":[\"human\"]}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an assignee that is an array makes jq fail (not assigned)",
+      "issue": "{\"assignees\":[[\"bot\"]]}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a login that is an array of the bot",
+      "issue": "{\"assignees\":[{\"login\":[\"bot\"]}]}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "an empty login asked about matches an empty login",
+      "issue": "{\"assignees\":[{\"login\":\"\"}]}",
+      "me": "",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an empty login asked about does not match a missing one",
+      "issue": "{\"assignees\":[{}]}",
+      "me": "",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a non-ASCII login",
+      "issue": "{\"assignees\":[{\"login\":\"b\\u00f6t\"}]}",
+      "me": "böt",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a duplicated key takes its last value",
+      "issue": "{\"state\":\"OPEN\",\"state\":\"CLOSED\",\"assignees\":[{\"login\":\"human\"}],\"assignees\":[{\"login\":\"bot\"}]}",
+      "me": "bot",
+      "fields": [
+        "CLOSED",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "pretty-printed JSON with surrounding whitespace",
+      "issue": "\n  {\n    \"state\": \"OPEN\",\n    \"title\": \"t\"\n  }\n",
+      "me": "bot",
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an array is left to the shell (jq cannot index it)",
+      "issue": "[{\"state\":\"OPEN\"}]",
+      "me": "bot",
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "a string is left to the shell (jq cannot index it)",
+      "issue": "\"OPEN\"",
+      "me": "bot",
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "a number is left to the shell (jq cannot index it)",
+      "issue": "5",
+      "me": "bot",
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "JSON that does not parse is left to the shell",
+      "issue": "{\"state\":",
+      "me": "bot",
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "empty input is left to the shell",
+      "issue": "",
+      "me": "bot",
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "U+FFFD in a field is left to the shell",
+      "issue": "{\"state\":\"\\ufffd\"}",
+      "me": "bot",
+      "fields": [
+        "\ufffd",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "a NUL in a field is left to the shell",
+      "issue": "{\"title\":\"a\\u0000b\"}",
+      "me": "bot",
+      "fields": [
+        "null",
+        "ab"
+      ],
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "U+FFFD in the login asked about is left to the shell",
+      "issue": "{\"assignees\":[{\"login\":\"x\"}]}",
+      "me": "b\ufffd",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": true,
+      "tool": "refuses"
+    }
   ]
 }
