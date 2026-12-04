@@ -895,7 +895,7 @@ make_orchestrator_pr_fields_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-_PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","headRefName":"feat/12-a","title":"A title","headRefOid":"abc123","isCrossRepository":true}'
+_PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","headRefName":"feat/12-a","title":"A title","headRefOid":"abc123","isCrossRepository":true,"comments":[{"body":"hi","n":1.50}]}'
 
 @test "read_pr_fields leaves the pull request to pr_field's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
     make_orchestrator_pr_fields_stub
@@ -921,16 +921,19 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
     [ "$(pr_field cross-repository '{}')" = false ]
     [ "$(pr_field cross-repository '{"isCrossRepository":"true"}')" = false ]
     [ "$(pr_field cross-repository 'not json')" = false ]
+    [ "$(pr_field comments "${_PR_FIELDS_JSON}")" = '[{"body":"hi","n":1.50}]' ]
+    [ "$(pr_field comments '{}')" = '[]' ]
+    [ "$(pr_field comments '{"comments":null}')" = '[]' ]
 }
 
 @test "read_pr_fields hands the pull request to ORCHESTRATOR_CMD discovery pr-fields on stdin when switched on (#252)" {
     make_orchestrator_pr_fields_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf 'CLOSED\0false\0DIRTY\0two\nlines\0Other title\0def456\0false\0' > "${TEST_TMP}/pr_fields_output"
+    printf 'CLOSED\0false\0DIRTY\0two\nlines\0Other title\0def456\0false\0[{"body":"x"}]\0' > "${TEST_TMP}/pr_fields_output"
     read_pr_fields "${_PR_FIELDS_JSON}"
     [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields|" ]
     [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${_PR_FIELDS_JSON}" ]
-    [ "${#_PR_FIELDS[@]}" -eq 7 ]
+    [ "${#_PR_FIELDS[@]}" -eq 8 ]
     # pr_field answers from the tool's fields, not the JSON it is given
     [ "$(pr_field state "${_PR_FIELDS_JSON}")" = CLOSED ]
     [ "$(pr_field draft "${_PR_FIELDS_JSON}")" = false ]
@@ -939,8 +942,22 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
     [ "$(pr_field title "${_PR_FIELDS_JSON}")" = "Other title" ]
     [ "$(pr_field head-sha "${_PR_FIELDS_JSON}")" = def456 ]
     [ "$(pr_field cross-repository "${_PR_FIELDS_JSON}")" = false ]
+    [ "$(pr_field comments "${_PR_FIELDS_JSON}")" = '[{"body":"x"}]' ]
     run pr_field labels "${_PR_FIELDS_JSON}"
     [ "${status}" -eq 2 ]
+}
+
+@test "read_pr_fields takes the first seven fields from a tool that prints only those, and pr_field reads the comments with jq (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    printf 'CLOSED\0false\0DIRTY\0other\0Other title\0def456\0false\0' > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${_PR_FIELDS_JSON}"
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    read_pr_fields "${_PR_FIELDS_JSON}"
+    [ "${#_PR_FIELDS[@]}" -eq 7 ]
+    [ "$(pr_field title "${_PR_FIELDS_JSON}")" = "Other title" ]
+    [ "$(pr_field comments "${_PR_FIELDS_JSON}")" = '[{"body":"hi","n":1.50}]' ]
 }
 
 @test "read_pr_fields takes the first four fields from a tool that prints only those, and pr_field reads the rest with jq (#252)" {
@@ -957,6 +974,7 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
     [ "$(pr_field title "${_PR_FIELDS_JSON}")" = "A title" ]
     [ "$(pr_field head-sha "${_PR_FIELDS_JSON}")" = abc123 ]
     [ "$(pr_field cross-repository "${_PR_FIELDS_JSON}")" = true ]
+    [ "$(pr_field comments "${_PR_FIELDS_JSON}")" = '[{"body":"hi","n":1.50}]' ]
 }
 
 @test "read_pr_fields falls back to pr_field's jq calls when ORCHESTRATOR_CMD discovery pr-fields refuses, fails or miscounts (#252)" {

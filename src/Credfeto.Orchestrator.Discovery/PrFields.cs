@@ -8,7 +8,8 @@ namespace Credfeto.Orchestrator.Discovery;
 // The fields oneshot's item scan reads from a pull request it has just fetched (#252): what the shell's
 // $(jq -r '.state'), $(jq -r '.isDraft // false'), $(jq -r '.mergeStateStatus // "UNKNOWN"'),
 // $(jq -r '.headRefName // empty'), $(jq -r '.title // empty') and $(jq -r '.headRefOid // empty') give, then true or
-// false for whether jq -e '.isCrossRepository == true' succeeds, in that order, each ended by a NUL
+// false for whether jq -e '.isCrossRepository == true' succeeds, then the comments as $(jq -c '.comments // []')
+// gives them, in that order, each ended by a NUL
 public static class PrFields
 {
     private const char NUL = '\0';
@@ -88,9 +89,36 @@ public static class PrFields
         // jq -e '.isCrossRepository == true' succeeds only when the field is the boolean true
         fields.Add(JqOps.Field(value: value, name: "isCrossRepository").Kind == JqKind.TRUE ? "true" : "false");
 
-        problem = string.Empty;
+        string? comments = Comments(value: value, problem: out problem);
+
+        if (comments is null)
+        {
+            return null;
+        }
+
+        fields.Add(comments);
 
         return fields;
+    }
+
+    // $(jq -c '.comments // []'): compact JSON, [] when the field is missing, null or false; null with the reason
+    // when it would hold U+FFFD, which may stand for bytes that are not UTF-8
+    private static string? Comments(JqValue value, out string problem)
+    {
+        string comments = JqFormatter.ToJson(
+            JqOps.Alternative(value: JqOps.Field(value: value, name: "comments"), fallback: JqValue.EmptyArray)
+        );
+
+        if (comments.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
+        {
+            problem = "comments holds U+FFFD, which may stand for bytes that are not UTF-8";
+
+            return null;
+        }
+
+        problem = string.Empty;
+
+        return comments;
     }
 
     private static JqValue? Parse(string pr, out string problem)

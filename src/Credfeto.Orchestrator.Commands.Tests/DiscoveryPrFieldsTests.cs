@@ -43,7 +43,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "OPEN\0true\0BEHIND\0feat/1-x\0feat: x\0abc\0true\0", actual: outcome.Printed);
+        Assert.Equal(expected: "OPEN\0true\0BEHIND\0feat/1-x\0feat: x\0abc\0true\0[]\0", actual: outcome.Printed);
         Assert.Null(outcome.Problem);
     }
 
@@ -53,7 +53,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields("{}");
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0", actual: outcome.Printed);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0", actual: outcome.Printed);
     }
 
     [Fact]
@@ -61,11 +61,25 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
             "{\"state\":false,\"isDraft\":false,\"mergeStateStatus\":false,\"headRefName\":false,"
-                + "\"title\":false,\"headRefOid\":false,\"isCrossRepository\":false}"
+                + "\"title\":false,\"headRefOid\":false,\"isCrossRepository\":false,\"comments\":false}"
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "false\0false\0UNKNOWN\0\0\0\0false\0", actual: outcome.Printed);
+        Assert.Equal(expected: "false\0false\0UNKNOWN\0\0\0\0false\0[]\0", actual: outcome.Printed);
+    }
+
+    [Fact]
+    public static void TheCommentsArePrintedAsCompactJson()
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
+            "{\"comments\": [ {\"author\": {\"login\": \"a\"}, \"body\": \"line\\nnext \\u00e9\", \"n\": 1.50} ]}"
+        );
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(
+            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[{\"author\":{\"login\":\"a\"},\"body\":\"line\\nnext \u00e9\",\"n\":1.50}]\0",
+            actual: outcome.Printed
+        );
     }
 
     [Fact]
@@ -74,14 +88,14 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields("null");
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0", actual: outcome.Printed);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0", actual: outcome.Printed);
     }
 
     [Fact]
     public static void TheReadsAreAvailableAsAList()
     {
         Assert.Equal(
-            expected: ["CLOSED", "false", "CLEAN", "main", "", "", "false"],
+            expected: ["CLOSED", "false", "CLEAN", "main", "", "", "false", "[]"],
             actual: PrFields.Read(
                 pr: "{\"state\":\"CLOSED\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"main\"}",
                 problem: out string problem
