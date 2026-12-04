@@ -275,35 +275,54 @@ read_work_item_fields_with_jq() {
 # $(jq -r '.mergeStateStatus // "UNKNOWN"'), $(jq -r '.headRefName // empty'), $(jq -r '.title // empty') and
 # $(jq -r '.headRefOid // empty') give, then true or false for jq -e '.isCrossRepository == true', then what
 # $(jq -c '.comments // []') gives, then true or false for whether pr_has_dependency_update_branch and
-# pr_has_dependency_label succeed, in that order. With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once
-# (`ORCHESTRATOR_CMD discovery pr-fields`, the pull request on stdin, each field ended by a NUL); an older tool
-# prints only the first eight, seven or four, and pr_field reads the rest with jq. When the switch is off, or the tool refuses (exit 3: JSON only
-# jq reads the same way), fails or prints the wrong number of fields, the array is left empty and pr_field reads
-# each field with its jq call where the loop needs it, so the fields are the same either way and the switch-off
-# cost is unchanged (#252).
+# pr_has_dependency_label succeed, in that order, then, when _GH_ME is resolved and the tool takes
+# `discovery pr-fields-for`, true or false for whether the pull request is assigned to someone other than _GH_ME, as
+# pr_json_assigned_to_another's jq -e test decides it; _PR_FIELDS_ME holds the login it was asked about. With
+# ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once (`ORCHESTRATOR_CMD discovery pr-fields-for --me <login>`,
+# or `discovery pr-fields` without the assignee answer, the pull request on stdin, each field ended by a NUL); an
+# older tool's pr-fields prints only the first eight, seven or four, and pr_field reads the rest with jq. A tool
+# that predates pr-fields-for is never asked for it (orchestrator_cmd_supports), so it never prints a usage error.
+# When the switch is off, or the tool refuses (exit 3: JSON or a login only jq reads the same way), fails or prints
+# the wrong number of fields, the array is left empty and pr_field and pr_json_assigned_to_another read each answer
+# with their jq calls where the loop needs it, so the answers are the same either way and the switch-off cost is
+# unchanged (#252).
 read_pr_fields() {
-    local pr_json="$1" fields_file cmd_rc=0
+    local pr_json="$1" fields_file cmd_rc=0 read=pr-fields me=""
+    local -a args
     _PR_FIELDS=()
+    _PR_FIELDS_ME=""
 
-    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] && orchestrator_cmd_supports discovery pr-fields \
-        && fields_file=$(mktemp); then
-        printf '%s' "${pr_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
-            "${ORCHESTRATOR_CMD}" discovery pr-fields > "${fields_file}" || cmd_rc=$?
-        if [ "${cmd_rc}" -eq 0 ]; then
-            mapfile -d '' -t _PR_FIELDS < "${fields_file}"
-        fi
-        rm -f "${fields_file}"
-        if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 10 ] || [ "${#_PR_FIELDS[@]}" -eq 8 ] \
-            || [ "${#_PR_FIELDS[@]}" -eq 7 ] || [ "${#_PR_FIELDS[@]}" -eq 4 ]; }; then
-            return 0
-        fi
-        if [ "${cmd_rc}" -eq 0 ]; then
-            warn "${ORCHESTRATOR_CMD} discovery pr-fields printed ${#_PR_FIELDS[@]} field(s) for a pull request — reading them with jq instead"
-        elif [ "${cmd_rc}" -ne 3 ]; then
-            warn "${ORCHESTRATOR_CMD} discovery pr-fields failed (exit ${cmd_rc}) — reading the pull request's fields with jq instead"
-        fi
-        _PR_FIELDS=()
+    [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] || return 1
+    if [ -n "${_GH_ME}" ] && orchestrator_cmd_supports discovery pr-fields-for; then
+        read=pr-fields-for
+        me="${_GH_ME}"
+        args=(discovery pr-fields-for --me "${me}")
+    elif orchestrator_cmd_supports discovery pr-fields; then
+        args=(discovery pr-fields)
+    else
+        return 1
     fi
+    fields_file=$(mktemp) || return 1
+    printf '%s' "${pr_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
+        "${ORCHESTRATOR_CMD}" "${args[@]}" > "${fields_file}" || cmd_rc=$?
+    if [ "${cmd_rc}" -eq 0 ]; then
+        mapfile -d '' -t _PR_FIELDS < "${fields_file}"
+    fi
+    rm -f "${fields_file}"
+    if [ "${cmd_rc}" -eq 0 ] && [ -n "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 11 ]; then
+        _PR_FIELDS_ME="${me}"
+        return 0
+    fi
+    if [ "${cmd_rc}" -eq 0 ] && [ -z "${me}" ] && { [ "${#_PR_FIELDS[@]}" -eq 10 ] || [ "${#_PR_FIELDS[@]}" -eq 8 ] \
+        || [ "${#_PR_FIELDS[@]}" -eq 7 ] || [ "${#_PR_FIELDS[@]}" -eq 4 ]; }; then
+        return 0
+    fi
+    if [ "${cmd_rc}" -eq 0 ]; then
+        warn "${ORCHESTRATOR_CMD} discovery ${read} printed ${#_PR_FIELDS[@]} field(s) for a pull request — reading them with jq instead"
+    elif [ "${cmd_rc}" -ne 3 ]; then
+        warn "${ORCHESTRATOR_CMD} discovery ${read} failed (exit ${cmd_rc}) — reading the pull request's fields with jq instead"
+    fi
+    _PR_FIELDS=()
     return 1
 }
 
@@ -1296,9 +1315,13 @@ pr_should_use_dependency_prompt() {
 # all, only neutral assignees, any other assignee who is not trusted, or a missing or unreadable
 # trusted list is not an adoption: an untrusted assignee is a claim like on any other item.
 pr_json_is_owner_adopted_dependency_pr() {
-    local pr_json="$1" trusted_logins="$2" me="${3:-}"
+    local pr_json="$1" trusted_logins="$2" me="${3:-}" from_fields="${4:-}"
     [ -n "${trusted_logins}" ] || return 1
-    pr_has_dependency_update_branch "${pr_json}" || return 1
+    if [ "${from_fields}" = fields ]; then
+        [ "$(pr_field dependency-branch "${pr_json}")" = true ] || return 1
+    else
+        pr_has_dependency_update_branch "${pr_json}" || return 1
+    fi
     printf '%s' "${pr_json}" | jq -e --argjson trusted "${trusted_logins}" --arg me "${me}" --arg creator "${PR_CREATOR_LOGIN:-prpixie}" \
         '([$trusted[] | strings | ascii_downcase | select(endswith("[bot]") | not)]
           - [($me | ascii_downcase), ($creator | ascii_downcase), "copilot-pull-request-reviewer", ""]) as $adopters
@@ -1315,9 +1338,17 @@ pr_json_is_owner_adopted_dependency_pr() {
 # the caller already holds from get_trusted_logins, so no API call is made here) is not: it is the
 # orchestrator's own (#1977). A dependency PR with any untrusted assignee is stood off like any other
 # PR: the agent's assign step would be refused, so a session there could only stop at once.
+# Optional fourth argument "fields": the caller has just run read_pr_fields on this same pr_json, so the
+# dependency-branch answer comes from pr_field, and the assignee answer from _PR_FIELDS when the tool was asked
+# about this same login (_PR_FIELDS_ME); otherwise the jq test below decides it (#252).
 pr_json_assigned_to_another() {
-    local pr_json="$1" me="$2" trusted_logins="${3:-}"
-    pr_json_is_owner_adopted_dependency_pr "${pr_json}" "${trusted_logins}" "${me}" && return 1
+    local pr_json="$1" me="$2" trusted_logins="${3:-}" from_fields="${4:-}"
+    pr_json_is_owner_adopted_dependency_pr "${pr_json}" "${trusted_logins}" "${me}" "${from_fields}" && return 1
+    if [ "${from_fields}" = fields ] && [ "${#_PR_FIELDS[@]}" -eq 11 ] && [ -n "${_PR_FIELDS_ME}" ] \
+        && [ "${_PR_FIELDS_ME}" = "${me}" ]; then
+        [ "${_PR_FIELDS[10]}" = true ]
+        return
+    fi
     printf '%s' "${pr_json}" | jq -e --arg me "${me}" \
         '[(.assignees // [])[] | .login // "" | ascii_downcase] as $logins
          | ($logins | length > 0) and ($logins | index($me | ascii_downcase) == null)' > /dev/null 2>&1

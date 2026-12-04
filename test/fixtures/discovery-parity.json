@@ -3679,5 +3679,245 @@
       "assignedToAnother": true,
       "tool": "refuses"
     }
+  ],
+  "prAssignment": [
+    {
+      "name": "an unassigned pull request",
+      "pr": "{\"number\":42,\"state\":\"OPEN\",\"assignees\":[]}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a pull request assigned to the bot",
+      "pr": "{\"assignees\":[{\"login\":\"bot\"}]}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a pull request assigned to someone else",
+      "pr": "{\"assignees\":[{\"login\":\"alice\"}]}",
+      "me": "bot",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "assigned to the bot and someone else",
+      "pr": "{\"assignees\":[{\"login\":\"alice\"},{\"login\":\"bot\"}]}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "logins are compared without regard to case",
+      "pr": "{\"assignees\":[{\"login\":\"BoT\"}]}",
+      "me": "bOt",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "only ASCII letters are lowered",
+      "pr": "{\"assignees\":[{\"login\":\"B\\u00d6T\"}]}",
+      "me": "böt",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "the same non-ASCII login matches",
+      "pr": "{\"assignees\":[{\"login\":\"b\\u00f6t\"}]}",
+      "me": "böt",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "no fields at all",
+      "pr": "{}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "null",
+      "pr": "null",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees null",
+      "pr": "{\"assignees\":null}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees false",
+      "pr": "{\"assignees\":false}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as an object are read by value",
+      "pr": "{\"assignees\":{\"a\":{\"login\":\"alice\"}}}",
+      "me": "bot",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as an object holding the bot",
+      "pr": "{\"assignees\":{\"a\":{\"login\":\"bot\"}}}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an empty object of assignees",
+      "pr": "{\"assignees\":{}}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as a string make jq fail (not assigned)",
+      "pr": "{\"assignees\":\"alice\"}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as a number make jq fail (not assigned)",
+      "pr": "{\"assignees\":3}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "assignees given as true make jq fail (not assigned)",
+      "pr": "{\"assignees\":true}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an assignee with no login counts as someone else",
+      "pr": "{\"assignees\":[{\"id\":1}]}",
+      "me": "bot",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a null assignee counts as someone else",
+      "pr": "{\"assignees\":[null]}",
+      "me": "bot",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a login that is null counts as someone else",
+      "pr": "{\"assignees\":[{\"login\":null}]}",
+      "me": "bot",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a login that is false counts as someone else",
+      "pr": "{\"assignees\":[{\"login\":false}]}",
+      "me": "bot",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a login that is a number makes jq fail (not assigned)",
+      "pr": "{\"assignees\":[{\"login\":7},{\"login\":\"alice\"}]}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a login that is an array makes jq fail (not assigned)",
+      "pr": "{\"assignees\":[{\"login\":[\"alice\"]}]}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an assignee that is a string makes jq fail (not assigned)",
+      "pr": "{\"assignees\":[\"alice\"]}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an assignee that is an array makes jq fail (not assigned)",
+      "pr": "{\"assignees\":[[\"alice\"]]}",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a dependency pull request with an untrusted assignee",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "bot",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a duplicated key takes its last value",
+      "pr": "{\"assignees\":[{\"login\":\"bot\"}],\"assignees\":[{\"login\":\"alice\"}]}",
+      "me": "bot",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "pretty-printed JSON with surrounding whitespace",
+      "pr": "\n {\n  \"assignees\": [ { \"login\": \"alice\" } ]\n }\n",
+      "me": "bot",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "an array is left to the shell (jq cannot index it)",
+      "pr": "[]",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "a string is left to the shell (jq cannot index it)",
+      "pr": "\"OPEN\"",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "JSON that does not parse is left to the shell",
+      "pr": "{\"assignees\":",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "empty input is left to the shell",
+      "pr": "",
+      "me": "bot",
+      "assignedToAnother": false,
+      "tool": "refuses"
+    },
+    {
+      "name": "U+FFFD in a login is left to the shell",
+      "pr": "{\"assignees\":[{\"login\":\"\ufffd\"}]}",
+      "me": "bot",
+      "assignedToAnother": true,
+      "tool": "refuses"
+    },
+    {
+      "name": "U+FFFD in the login asked about is left to the shell",
+      "pr": "{\"assignees\":[{\"login\":\"alice\"}]}",
+      "me": "b\ufffd",
+      "assignedToAnother": true,
+      "tool": "refuses"
+    }
   ]
 }

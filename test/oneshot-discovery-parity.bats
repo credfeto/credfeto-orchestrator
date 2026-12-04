@@ -330,3 +330,27 @@ make_parity_collaborators_stub() {
     done
     [ "${failures}" -eq 0 ]
 }
+
+@test "pr_json_assigned_to_another gives the golden answer for every pull request assignee parity case (#252)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY
+    local count i name pr me expected assigned failures=0
+    count=$(jq '.prAssignment | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".prAssignment[${i}].name")
+        # Keep a trailing newline in the case's JSON: a command substitution would drop it
+        pr=$(_parity ".prAssignment[${i}].pr"; printf x)
+        pr="${pr%x}"
+        me=$(_parity ".prAssignment[${i}].me")
+        _PR_FIELDS=()
+        _PR_FIELDS_ME=""
+        assigned=false
+        pr_json_assigned_to_another "${pr}" "${me}" "" fields && assigned=true
+        expected=$(jq -c ".prAssignment[${i}].assignedToAnother" "${PARITY_FIXTURE}")
+        if [ "${assigned}" != "${expected}" ]; then
+            printf 'pull request assignee case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${assigned}"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}
