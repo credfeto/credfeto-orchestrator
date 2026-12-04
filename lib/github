@@ -274,9 +274,10 @@ read_work_item_fields_with_jq() {
 # fetch_pr_json's JSON): what $(jq -r '.state'), $(jq -r '.isDraft // false'),
 # $(jq -r '.mergeStateStatus // "UNKNOWN"'), $(jq -r '.headRefName // empty'), $(jq -r '.title // empty') and
 # $(jq -r '.headRefOid // empty') give, then true or false for jq -e '.isCrossRepository == true', then what
-# $(jq -c '.comments // []') gives, in that order. With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once
+# $(jq -c '.comments // []') gives, then true or false for whether pr_has_dependency_update_branch and
+# pr_has_dependency_label succeed, in that order. With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once
 # (`ORCHESTRATOR_CMD discovery pr-fields`, the pull request on stdin, each field ended by a NUL); an older tool
-# prints only the first seven or the first four, and pr_field reads the rest with jq. When the switch is off, or the tool refuses (exit 3: JSON only
+# prints only the first eight, seven or four, and pr_field reads the rest with jq. When the switch is off, or the tool refuses (exit 3: JSON only
 # jq reads the same way), fails or prints the wrong number of fields, the array is left empty and pr_field reads
 # each field with its jq call where the loop needs it, so the fields are the same either way and the switch-off
 # cost is unchanged (#252).
@@ -292,8 +293,8 @@ read_pr_fields() {
             mapfile -d '' -t _PR_FIELDS < "${fields_file}"
         fi
         rm -f "${fields_file}"
-        if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 8 ] || [ "${#_PR_FIELDS[@]}" -eq 7 ] \
-            || [ "${#_PR_FIELDS[@]}" -eq 4 ]; }; then
+        if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 10 ] || [ "${#_PR_FIELDS[@]}" -eq 8 ] \
+            || [ "${#_PR_FIELDS[@]}" -eq 7 ] || [ "${#_PR_FIELDS[@]}" -eq 4 ]; }; then
             return 0
         fi
         if [ "${cmd_rc}" -eq 0 ]; then
@@ -309,10 +310,12 @@ read_pr_fields() {
 # Prints field <name> of the pull request <pr_json> as the main loop's jq call gives it: state
 # (.state), draft (.isDraft // false), merge-state (.mergeStateStatus // "UNKNOWN"), head-branch
 # (.headRefName // empty), title (.title // empty), head-sha (.headRefOid // empty), cross-repository (true
-# when jq -e '.isCrossRepository == true' succeeds, else false, a jq failure included) or comments (compact JSON,
-# jq -c '.comments // []'). It comes from _PR_FIELDS when read_pr_fields filled that field for this pull request,
-# otherwise from that jq call (returns jq's status; cross-repository always returns 0). Returns 2 for an unknown
-# name (#252).
+# when jq -e '.isCrossRepository == true' succeeds, else false, a jq failure included), comments (compact JSON,
+# jq -c '.comments // []'), dependency-branch (true when pr_has_dependency_update_branch succeeds, else false) or
+# dependency-label (true when pr_has_dependency_label succeeds, else false). It comes from _PR_FIELDS when
+# read_pr_fields filled that field for this pull request, otherwise from that jq call or function (returns jq's
+# status; cross-repository, dependency-branch and dependency-label always return 0). Returns 2 for an unknown name
+# (#252).
 pr_field() {
     local name="$1" pr_json="$2" index filter output=-r
     case "${name}" in
@@ -349,6 +352,14 @@ pr_field() {
             filter='.comments // []'
             output=-c
             ;;
+        dependency-branch)
+            index=8
+            filter=''
+            ;;
+        dependency-label)
+            index=9
+            filter=''
+            ;;
         *)
             return 2
             ;;
@@ -358,11 +369,19 @@ pr_field() {
         return 0
     fi
     if [ -z "${filter}" ]; then
-        if printf '%s' "${pr_json}" | jq -e '.isCrossRepository == true' > /dev/null 2>&1; then
-            printf 'true'
-        else
-            printf 'false'
-        fi
+        local answer=true
+        case "${name}" in
+            cross-repository)
+                printf '%s' "${pr_json}" | jq -e '.isCrossRepository == true' > /dev/null 2>&1 || answer=false
+                ;;
+            dependency-branch)
+                pr_has_dependency_update_branch "${pr_json}" || answer=false
+                ;;
+            *)
+                pr_has_dependency_label "${pr_json}" || answer=false
+                ;;
+        esac
+        printf '%s' "${answer}"
         return 0
     fi
     printf '%s' "${pr_json}" | jq "${output}" "${filter}"
@@ -1236,9 +1255,15 @@ pr_has_dependency_update_branch() {
 # also gets the full flow (#1977). The verify-only prompt forbids code changes and never reads the
 # comments, so a maintainer's request on an adopted dependency PR was ignored while auto-merge was
 # armed or the PR waited; the full flow quotes the comment and acts on it in PHASE C.
+# Optional third argument "fields": the caller has just run read_pr_fields on this same pr_json, so the branch
+# answer comes from pr_field dependency-branch (the tool's, or the same jq call) (#252).
 pr_should_use_dependency_prompt() {
-    local pr_json="$1" has_unaddressed_comment="${2:-false}"
-    pr_has_dependency_update_branch "${pr_json}" || return 1
+    local pr_json="$1" has_unaddressed_comment="${2:-false}" from_fields="${3:-}"
+    if [ "${from_fields}" = fields ]; then
+        [ "$(pr_field dependency-branch "${pr_json}")" = true ] || return 1
+    else
+        pr_has_dependency_update_branch "${pr_json}" || return 1
+    fi
     [ "${has_unaddressed_comment}" = "true" ] && return 1
     printf '%s' "${pr_json}" | jq -e '.reviewDecision != "CHANGES_REQUESTED"' > /dev/null 2>&1 || return 1
     pr_json_has_failed_required_check "${pr_json}" && return 1
@@ -1325,8 +1350,10 @@ pr_json_assigned_to_another() {
 # headRefName (#1134) — so the only remote failure mode is the identity lookup.
 # Returns 0 (human-driven — stand off), 1 (not human-driven — process normally), or 2 when the
 # identity lookup fails (caller should skip the item for this tick).
+# Optional third argument "fields": the caller has just run read_pr_fields on this same pr_json, so the branch and
+# label answers come from pr_field dependency-branch and dependency-label (the tool's, or the same jq calls) (#252).
 pr_is_human_driven() {
-    local pr_json="$1" trusted_logins="$2"
+    local pr_json="$1" trusted_logins="$2" from_fields="${3:-}" dependency_branch=false dependency_label=false
 
     resolve_gh_me || return 2
 
@@ -1334,7 +1361,12 @@ pr_is_human_driven() {
         return 1
     fi
 
-    if pr_has_dependency_update_branch "${pr_json}"; then
+    if [ "${from_fields}" = fields ]; then
+        [ "$(pr_field dependency-branch "${pr_json}")" = true ] && dependency_branch=true
+    else
+        pr_has_dependency_update_branch "${pr_json}" && dependency_branch=true
+    fi
+    if [ "${dependency_branch}" = true ]; then
         return 1
     fi
 
@@ -1343,7 +1375,12 @@ pr_is_human_driven() {
         return 0
     fi
 
-    if pr_has_dependency_label "${pr_json}"; then
+    if [ "${from_fields}" = fields ]; then
+        [ "$(pr_field dependency-label "${pr_json}")" = true ] && dependency_label=true
+    else
+        pr_has_dependency_label "${pr_json}" && dependency_label=true
+    fi
+    if [ "${dependency_label}" = true ]; then
         return 1
     fi
 

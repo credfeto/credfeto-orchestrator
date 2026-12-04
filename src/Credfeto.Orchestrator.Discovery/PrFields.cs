@@ -9,7 +9,9 @@ namespace Credfeto.Orchestrator.Discovery;
 // $(jq -r '.state'), $(jq -r '.isDraft // false'), $(jq -r '.mergeStateStatus // "UNKNOWN"'),
 // $(jq -r '.headRefName // empty'), $(jq -r '.title // empty') and $(jq -r '.headRefOid // empty') give, then true or
 // false for whether jq -e '.isCrossRepository == true' succeeds, then the comments as $(jq -c '.comments // []')
-// gives them, in that order, each ended by a NUL
+// gives them, then true or false for whether the pull request is a same-repository dependency-update branch
+// (pr_has_dependency_update_branch) and whether it carries a dependencies label (pr_has_dependency_label), in that
+// order, each ended by a NUL
 public static class PrFields
 {
     private const char NUL = '\0';
@@ -96,9 +98,63 @@ public static class PrFields
             return null;
         }
 
-        fields.Add(comments);
+        fields.AddRange([comments, Answer(IsDependencyBranch(value)), Answer(HasDependencyLabel(value))]);
 
         return fields;
+    }
+
+    private static string Answer(bool value)
+    {
+        return value ? "true" : "false";
+    }
+
+    // Whether jq -e '((.headRefName // "") | test("^(depends|dependabot)/")) and ((.isCrossRepository // false) | not)'
+    // succeeds: jq's ^ anchors at the start of the string and the test is case-sensitive; test fails on anything but a
+    // string, and a failing jq -e is false
+    private static bool IsDependencyBranch(JqValue value)
+    {
+        JqValue branch = JqOps.Alternative(
+            value: JqOps.Field(value: value, name: "headRefName"),
+            fallback: string.Empty
+        );
+
+        if (branch.Kind != JqKind.TEXT)
+        {
+            return false;
+        }
+
+        bool prefixed =
+            branch.Text.StartsWith(value: "depends/", comparisonType: StringComparison.Ordinal)
+            || branch.Text.StartsWith(value: "dependabot/", comparisonType: StringComparison.Ordinal);
+
+        return prefixed && !JqOps.Field(value: value, name: "isCrossRepository").IsTruthy;
+    }
+
+    // Whether jq -e '[(.labels // [])[] | .name | ascii_downcase] | any(contains("dependencies"))' succeeds: labels that
+    // cannot be iterated, a label that is not an object or null, or a name that is not a string make jq fail, and a
+    // failing jq -e is false
+    private static bool HasDependencyLabel(JqValue value)
+    {
+        try
+        {
+            bool found = false;
+
+            foreach (
+                JqValue label in JqOps.Iterate(
+                    JqOps.Alternative(value: JqOps.Field(value: value, name: "labels"), fallback: JqValue.EmptyArray)
+                )
+            )
+            {
+                string name = JqBuiltins.AsciiDowncase(JqOps.Field(value: label, name: "name")).Text;
+                found |= name.Contains(value: "dependencies", comparisonType: StringComparison.Ordinal);
+            }
+
+            return found;
+        }
+        catch (JqException)
+        {
+            return false;
+        }
     }
 
     // $(jq -c '.comments // []'): compact JSON, [] when the field is missing, null or false; null with the reason

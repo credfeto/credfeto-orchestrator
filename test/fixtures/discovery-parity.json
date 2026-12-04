@@ -1861,7 +1861,9 @@
         "t",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1876,7 +1878,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1891,7 +1895,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "true",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1906,7 +1912,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1921,7 +1929,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1936,7 +1946,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1951,7 +1963,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1966,7 +1980,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1981,7 +1997,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1996,7 +2014,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2011,7 +2031,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2026,7 +2048,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2041,7 +2065,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2056,7 +2082,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2071,7 +2099,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2086,7 +2116,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2101,7 +2133,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2116,7 +2150,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2131,7 +2167,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2146,7 +2184,9 @@
         "",
         "",
         "false",
-        ""
+        "",
+        "false",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2161,7 +2201,9 @@
         "",
         "",
         "false",
-        ""
+        "",
+        "false",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2176,7 +2218,9 @@
         "",
         "",
         "false",
-        ""
+        "",
+        "false",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2191,7 +2235,9 @@
         "",
         "",
         "false",
-        ""
+        "",
+        "false",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2206,7 +2252,9 @@
         "",
         "",
         "false",
-        ""
+        "",
+        "false",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2221,7 +2269,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2236,7 +2286,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2251,7 +2303,9 @@
         "feat: add a thing",
         "0123456789abcdef0123456789abcdef01234567",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2266,7 +2320,9 @@
         "Fix",
         "abc",
         "true",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2281,7 +2337,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2296,7 +2354,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2311,7 +2371,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2326,7 +2388,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2341,7 +2405,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2356,7 +2422,9 @@
         "line one\nline two é—😀",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2371,7 +2439,9 @@
         "{\n  \"a\": [\n    1,\n    \"b\"\n  ]\n}",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2386,7 +2456,9 @@
         "",
         "12345678901234567890",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2401,7 +2473,9 @@
         "ab",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2416,7 +2490,9 @@
         "",
         "�",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2431,7 +2507,9 @@
         "",
         "",
         "false",
-        "[{\"author\":{\"login\":\"a\"},\"body\":\"hello\"}]"
+        "[{\"author\":{\"login\":\"a\"},\"body\":\"hello\"}]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2446,7 +2524,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2461,7 +2541,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2476,7 +2558,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2491,7 +2575,9 @@
         "",
         "",
         "false",
-        "[]"
+        "[]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2506,7 +2592,9 @@
         "",
         "",
         "false",
-        "{\"a\":1}"
+        "{\"a\":1}",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2521,7 +2609,9 @@
         "",
         "",
         "false",
-        "[{\"n\":1.50,\"z\":-0,\"big\":12345678901234567890}]"
+        "[{\"n\":1.50,\"z\":-0,\"big\":12345678901234567890}]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2536,7 +2626,9 @@
         "",
         "",
         "false",
-        "[{\"body\":\"a\\u0000b\\u001f\\u007f\\t\\\"q\\\" é—😀 </script>\"}]"
+        "[{\"body\":\"a\\u0000b\\u001f\\u007f\\t\\\"q\\\" é—😀 </script>\"}]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2551,7 +2643,9 @@
         "",
         "",
         "false",
-        "[{\"z\":3,\"a\":2}]"
+        "[{\"z\":3,\"a\":2}]",
+        "false",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2566,9 +2660,538 @@
         "",
         "",
         "false",
-        "[{\"body\":\"�\"}]"
+        "[{\"body\":\"�\"}]",
+        "false",
+        "false"
       ],
       "tool": "refuses"
+    },
+    {
+      "name": "a depends/ branch from the same repository is a dependency branch",
+      "pr": "{\"headRefName\":\"depends/dotnet/10.0.1\",\"isCrossRepository\":false}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/dotnet/10.0.1",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a dependabot/ branch without isCrossRepository is a dependency branch",
+      "pr": "{\"headRefName\":\"dependabot/nuget/x-1.2.3\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "dependabot/nuget/x-1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a dependency branch with a null isCrossRepository is a dependency branch",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":null}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a depends/ branch from a fork is not a dependency branch",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":true}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/x",
+        "",
+        "",
+        "true",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a truthy string isCrossRepository is not a dependency branch",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":\"false\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a zero isCrossRepository is truthy to jq",
+      "pr": "{\"headRefName\":\"dependabot/x\",\"isCrossRepository\":0}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "dependabot/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a branch named depends without the slash is not a dependency branch",
+      "pr": "{\"headRefName\":\"depends\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a branch with depends/ later in its name is not a dependency branch",
+      "pr": "{\"headRefName\":\"feat/depends/x\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/depends/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a branch with depends/ after a newline is not a dependency branch",
+      "pr": "{\"headRefName\":\"a\\ndepends/x\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "a\ndepends/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "the dependency branch prefix is case-sensitive",
+      "pr": "{\"headRefName\":\"Depends/x\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "Depends/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a dependabots/ branch is not a dependency branch",
+      "pr": "{\"headRefName\":\"dependabots/x\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "dependabots/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a number head branch is not a dependency branch",
+      "pr": "{\"headRefName\":7}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "7",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a true head branch is not a dependency branch",
+      "pr": "{\"headRefName\":true}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "true",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a false head branch is not a dependency branch",
+      "pr": "{\"headRefName\":false}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a list head branch is not a dependency branch",
+      "pr": "{\"headRefName\":[\"depends/x\"]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "[\n  \"depends/x\"\n]",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a dependencies label is a dependency label",
+      "pr": "{\"labels\":[{\"name\":\"dependencies\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a dependency label matches without regard to ASCII case",
+      "pr": "{\"labels\":[{\"name\":\"bug\"},{\"name\":\"NPM Dependencies\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a label holding dependencies inside its name is a dependency label",
+      "pr": "{\"labels\":[{\"name\":\"update-dependencies-major\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a label named dependency is not a dependency label",
+      "pr": "{\"labels\":[{\"name\":\"dependency\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a non-ASCII near-match label is not a dependency label",
+      "pr": "{\"labels\":[{\"name\":\"d\\u00e9pendencies\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "no labels is no dependency label",
+      "pr": "{\"labels\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "null labels is no dependency label",
+      "pr": "{\"labels\":null}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "false labels is no dependency label",
+      "pr": "{\"labels\":false}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "labels as an object are iterated by value",
+      "pr": "{\"labels\":{\"a\":{\"name\":\"Dependencies\"}}}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "labels as a string make jq fail",
+      "pr": "{\"labels\":\"dependencies\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "labels as true make jq fail",
+      "pr": "{\"labels\":true}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a label without a name makes jq fail",
+      "pr": "{\"labels\":[{\"name\":\"dependencies\"},{\"id\":1}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a null label makes jq fail",
+      "pr": "{\"labels\":[{\"name\":\"dependencies\"},null]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a label with a number name makes jq fail",
+      "pr": "{\"labels\":[{\"name\":5},{\"name\":\"dependencies\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a label that is a string makes jq fail",
+      "pr": "{\"labels\":[\"dependencies\"]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a dependency branch and label together",
+      "pr": "{\"headRefName\":\"dependabot/npm/y\",\"labels\":[{\"name\":\"javascript-dependencies\"}],\"isCrossRepository\":false}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "dependabot/npm/y",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "true"
+      ],
+      "tool": "answers"
     }
   ],
   "issueFields": [

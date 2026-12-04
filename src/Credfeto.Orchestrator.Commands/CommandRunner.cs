@@ -87,7 +87,9 @@ public sealed class CommandRunner
         shell must read itself); pr-fields reads a pull request's JSON on stdin and prints its state, isDraft
         (false when missing), mergeStateStatus (UNKNOWN when missing), headRefName, title and headRefOid (each
         empty when missing) as the shell's $(jq -r) calls give them, then true or false for whether isCrossRepository
-        is true, then the comments as compact JSON ([] when missing), each ended by a NUL (exit 3, refusing, for JSON the shell must read itself);
+        is true, then the comments as compact JSON ([] when missing), then true or false for whether it is a
+        same-repository depends/ or dependabot/ branch and whether a label name holds "dependencies" (any case),
+        each ended by a NUL (exit 3, refusing, for JSON the shell must read itself);
         issue-fields reads an Issue's JSON on stdin and prints its state and title (empty when missing) as the shell's
         $(jq -r) calls give them, then true or false for whether it is assigned to someone other than --me, as the
         stand-off's jq -e test decides it (empty without --me), each ended by a NUL (exit 3, refusing, for JSON or a
