@@ -35,6 +35,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): PODMAN_WRITES runs the session and pre-check containers, run dry run on
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a pull request's loop fields in one call
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads an Issue's loop fields in one call
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY also reads a PR's title, head SHA, fork flag
 ### Fixed
 - Raise the hook shellcheck memory cap to 6 GiB in the agent and pre-check containers (#2118)
 - Claude hooks now fail closed when required data files are missing or unreadable (#1613)
