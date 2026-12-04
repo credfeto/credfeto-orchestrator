@@ -85,8 +85,9 @@ public sealed class CommandRunner
         numbers of those the Issue stand-off goes on to check: authored by --me, --creator or a --trusted login,
         and closing the --issue, or closing nothing from a branch named for it (exit 3, refusing, for a list the
         shell must read itself); pr-fields reads a pull request's JSON on stdin and prints its state, isDraft
-        (false when missing), mergeStateStatus (UNKNOWN when missing) and headRefName (empty when missing) as the
-        shell's $(jq -r) calls give them, each ended by a NUL (exit 3, refusing, for JSON the shell must read itself);
+        (false when missing), mergeStateStatus (UNKNOWN when missing), headRefName, title and headRefOid (each
+        empty when missing) as the shell's $(jq -r) calls give them, then true or false for whether isCrossRepository
+        is true, each ended by a NUL (exit 3, refusing, for JSON the shell must read itself);
         issue-fields reads an Issue's JSON on stdin and prints its state and title (empty when missing) as the shell's
         $(jq -r) calls give them, then true or false for whether it is assigned to someone other than --me, as the
         stand-off's jq -e test decides it (empty without --me), each ended by a NUL (exit 3, refusing, for JSON or a
