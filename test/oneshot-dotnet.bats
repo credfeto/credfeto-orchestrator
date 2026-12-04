@@ -924,16 +924,24 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
     [ "$(pr_field comments "${_PR_FIELDS_JSON}")" = '[{"body":"hi","n":1.50}]' ]
     [ "$(pr_field comments '{}')" = '[]' ]
     [ "$(pr_field comments '{"comments":null}')" = '[]' ]
+    [ "$(pr_field dependency-branch "${_PR_FIELDS_JSON}")" = false ]
+    [ "$(pr_field dependency-branch '{"headRefName":"depends/x"}')" = true ]
+    [ "$(pr_field dependency-branch '{"headRefName":"depends/x","isCrossRepository":true}')" = false ]
+    [ "$(pr_field dependency-branch 'not json')" = false ]
+    [ "$(pr_field dependency-label "${_PR_FIELDS_JSON}")" = false ]
+    [ "$(pr_field dependency-label '{"labels":[{"name":"NPM Dependencies"}]}')" = true ]
+    [ "$(pr_field dependency-label '{"labels":[{"name":"dependencies"},null]}')" = false ]
 }
 
 @test "read_pr_fields hands the pull request to ORCHESTRATOR_CMD discovery pr-fields on stdin when switched on (#252)" {
     make_orchestrator_pr_fields_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf 'CLOSED\0false\0DIRTY\0two\nlines\0Other title\0def456\0false\0[{"body":"x"}]\0' > "${TEST_TMP}/pr_fields_output"
+    printf 'CLOSED\0false\0DIRTY\0two\nlines\0Other title\0def456\0false\0[{"body":"x"}]\0true\0true\0' \
+        > "${TEST_TMP}/pr_fields_output"
     read_pr_fields "${_PR_FIELDS_JSON}"
     [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields|" ]
     [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${_PR_FIELDS_JSON}" ]
-    [ "${#_PR_FIELDS[@]}" -eq 8 ]
+    [ "${#_PR_FIELDS[@]}" -eq 10 ]
     # pr_field answers from the tool's fields, not the JSON it is given
     [ "$(pr_field state "${_PR_FIELDS_JSON}")" = CLOSED ]
     [ "$(pr_field draft "${_PR_FIELDS_JSON}")" = false ]
@@ -943,8 +951,67 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
     [ "$(pr_field head-sha "${_PR_FIELDS_JSON}")" = def456 ]
     [ "$(pr_field cross-repository "${_PR_FIELDS_JSON}")" = false ]
     [ "$(pr_field comments "${_PR_FIELDS_JSON}")" = '[{"body":"x"}]' ]
+    [ "$(pr_field dependency-branch "${_PR_FIELDS_JSON}")" = true ]
+    [ "$(pr_field dependency-label "${_PR_FIELDS_JSON}")" = true ]
     run pr_field labels "${_PR_FIELDS_JSON}"
     [ "${status}" -eq 2 ]
+}
+
+@test "read_pr_fields takes the first eight fields from a tool that prints only those, and pr_field reads the dependency answers with jq (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    local pr='{"headRefName":"depends/x","labels":[{"name":"Dependencies"}]}'
+    printf 'CLOSED\0false\0DIRTY\0other\0Other title\0def456\0false\0[]\0' > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${pr}"
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    read_pr_fields "${pr}"
+    [ "${#_PR_FIELDS[@]}" -eq 8 ]
+    [ "$(pr_field comments "${pr}")" = '[]' ]
+    [ "$(pr_field dependency-branch "${pr}")" = true ]
+    [ "$(pr_field dependency-label "${pr}")" = true ]
+}
+
+@test "pr_is_human_driven and pr_should_use_dependency_prompt take the dependency answers from pr_field when asked to (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=testuser
+    # A feature branch a trusted human committed to: human-driven, and no dependency prompt, by its own JSON
+    local pr='{"headRefName":"feat/1-x","labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
+
+    run pr_is_human_driven "${pr}" '["credfeto"]'
+    [ "${status}" -eq 0 ]
+    run pr_should_use_dependency_prompt "${pr}" false
+    [ "${status}" -eq 1 ]
+
+    # The tool says it is a dependency branch: only the callers that pass fields take its answer
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0true\0false\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${pr}"
+    run pr_is_human_driven "${pr}" '["credfeto"]' fields
+    [ "${status}" -eq 1 ]
+    run pr_should_use_dependency_prompt "${pr}" false fields
+    [ "${status}" -eq 0 ]
+    run pr_is_human_driven "${pr}" '["credfeto"]'
+    [ "${status}" -eq 0 ]
+    run pr_should_use_dependency_prompt "${pr}" false
+    [ "${status}" -eq 1 ]
+
+    # The tool says it carries a dependency label (a PR the bot did not create): not human-driven
+    local other='{"headRefName":"feat/1-x","labels":[],"author":{"login":"someone"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${other}"
+    run pr_is_human_driven "${other}" '["credfeto"]' fields
+    [ "${status}" -eq 1 ]
+    run pr_is_human_driven "${other}" '["credfeto"]'
+    [ "${status}" -eq 0 ]
+
+    # With the switch off, fields reads the same JSON with the same jq calls
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    read_pr_fields "${pr}" || true
+    run pr_is_human_driven "${pr}" '["credfeto"]' fields
+    [ "${status}" -eq 0 ]
+    run pr_should_use_dependency_prompt '{"headRefName":"depends/x"}' false fields
+    [ "${status}" -eq 0 ]
 }
 
 @test "read_pr_fields takes the first seven fields from a tool that prints only those, and pr_field reads the comments with jq (#252)" {

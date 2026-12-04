@@ -43,7 +43,10 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "OPEN\0true\0BEHIND\0feat/1-x\0feat: x\0abc\0true\0[]\0", actual: outcome.Printed);
+        Assert.Equal(
+            expected: "OPEN\0true\0BEHIND\0feat/1-x\0feat: x\0abc\0true\0[]\0false\0false\0",
+            actual: outcome.Printed
+        );
         Assert.Null(outcome.Problem);
     }
 
@@ -53,7 +56,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields("{}");
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0", actual: outcome.Printed);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0", actual: outcome.Printed);
     }
 
     [Fact]
@@ -65,7 +68,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "false\0false\0UNKNOWN\0\0\0\0false\0[]\0", actual: outcome.Printed);
+        Assert.Equal(expected: "false\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0", actual: outcome.Printed);
     }
 
     [Fact]
@@ -77,7 +80,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[{\"author\":{\"login\":\"a\"},\"body\":\"line\\nnext \u00e9\",\"n\":1.50}]\0",
+            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[{\"author\":{\"login\":\"a\"},\"body\":\"line\\nnext \u00e9\",\"n\":1.50}]\0false\0false\0",
             actual: outcome.Printed
         );
     }
@@ -88,19 +91,51 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields("null");
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0", actual: outcome.Printed);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0", actual: outcome.Printed);
     }
 
     [Fact]
     public static void TheReadsAreAvailableAsAList()
     {
         Assert.Equal(
-            expected: ["CLOSED", "false", "CLEAN", "main", "", "", "false", "[]"],
+            expected: ["CLOSED", "false", "CLEAN", "main", "", "", "false", "[]", "false", "false"],
             actual: PrFields.Read(
                 pr: "{\"state\":\"CLOSED\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"main\"}",
                 problem: out string problem
             )
         );
         Assert.Equal(expected: string.Empty, actual: problem);
+    }
+
+    [Theory]
+    [InlineData("{\"headRefName\":\"depends/dotnet/10.0.1\"}", "true")]
+    [InlineData("{\"headRefName\":\"dependabot/nuget/x\",\"isCrossRepository\":false}", "true")]
+    [InlineData("{\"headRefName\":\"depends/x\",\"isCrossRepository\":null}", "true")]
+    [InlineData("{\"headRefName\":\"depends/x\",\"isCrossRepository\":true}", "false")]
+    [InlineData("{\"headRefName\":\"depends/x\",\"isCrossRepository\":0}", "false")]
+    [InlineData("{\"headRefName\":\"Depends/x\"}", "false")]
+    [InlineData("{\"headRefName\":\"a\\ndepends/x\"}", "false")]
+    [InlineData("{\"headRefName\":\"depends\"}", "false")]
+    [InlineData("{\"headRefName\":7}", "false")]
+    [InlineData("{}", "false")]
+    public static void TheDependencyBranchIsReadAsTheShellReadsIt(string pr, string expected)
+    {
+        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, problem: out _)?[8]);
+    }
+
+    [Theory]
+    [InlineData("{\"labels\":[{\"name\":\"dependencies\"}]}", "true")]
+    [InlineData("{\"labels\":[{\"name\":\"bug\"},{\"name\":\"NPM Dependencies\"}]}", "true")]
+    [InlineData("{\"labels\":{\"a\":{\"name\":\"update-dependencies-major\"}}}", "true")]
+    [InlineData("{\"labels\":[{\"name\":\"dependency\"}]}", "false")]
+    [InlineData("{\"labels\":[]}", "false")]
+    [InlineData("{\"labels\":null}", "false")]
+    [InlineData("{\"labels\":\"dependencies\"}", "false")]
+    [InlineData("{\"labels\":[{\"name\":\"dependencies\"},{\"id\":1}]}", "false")]
+    [InlineData("{\"labels\":[{\"name\":\"dependencies\"},null]}", "false")]
+    [InlineData("{\"labels\":[\"dependencies\"]}", "false")]
+    public static void TheDependencyLabelIsReadAsTheShellReadsIt(string pr, string expected)
+    {
+        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, problem: out _)?[9]);
     }
 }

@@ -1145,7 +1145,7 @@ main() {
             # are exempt inside pr_is_human_driven and keep flowing to the takeover prompt.  The
             # repo is deliberately NOT marked active, so its other issues stay workable (#1131).
             human_driven_rc=0
-            pr_is_human_driven "${pr_json}" "${trusted_logins}" || human_driven_rc=$?
+            pr_is_human_driven "${pr_json}" "${trusted_logins}" fields || human_driven_rc=$?
             if [ "${human_driven_rc}" -eq 0 ]; then
                 info "PR #${item_id} in ${item_repo} is being developed by a human — standing off"
                 count_human_driven=$((count_human_driven + 1))
@@ -1665,7 +1665,7 @@ main() {
                 prepare_precheck_section main main \
                     "$(git -C "${REPO_WORK_DIR}" rev-parse --verify -q origin/main 2> /dev/null)" "${item_type}" "${item_id}"
             elif [ "${item_type}" = "PullRequest" ] && [ "${merge_state}" != "BEHIND" ] && [ "${merge_state}" != "DIRTY" ] \
-                && ! pr_should_use_dependency_prompt "${pr_json}" "${pr_has_unaddressed_comment}"; then
+                && ! pr_should_use_dependency_prompt "${pr_json}" "${pr_has_unaddressed_comment}" fields; then
                 prepare_precheck_section pr "PullRequest_${item_id}" \
                     "$(pr_field head-sha "${pr_json}")" "${item_type}" "${item_id}"
             fi
@@ -1684,12 +1684,12 @@ main() {
             # even on a dependency PR (#1977); dependency_branch tells the full flow it is one, so
             # the agent works it as the trusted maintainers' agent and leaves its assignees alone.
             local is_dependency_pr dependency_branch=false
-            if pr_should_use_dependency_prompt "${pr_json}" "${pr_has_unaddressed_comment}"; then
+            if pr_should_use_dependency_prompt "${pr_json}" "${pr_has_unaddressed_comment}" fields; then
                 is_dependency_pr=true
             else
                 is_dependency_pr=false
             fi
-            pr_has_dependency_update_branch "${pr_json}" && dependency_branch=true
+            [ "$(pr_field dependency-branch "${pr_json}")" = true ] && dependency_branch=true
             # Quoted into the generated CLAUDE.md so the agent sees exactly what a trusted commenter asked
             # since the last session read this PR. Best-effort: a failure only loses the quote,
             # the prompt still tells the agent to read both comment surfaces itself.

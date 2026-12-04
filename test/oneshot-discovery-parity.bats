@@ -7,7 +7,7 @@
 # holds, for each case, what the shell function reads (the githubstatus.com summary body, the priorities
 # feed's response to each attempt, the repository's collaborators) and what it must print and return.
 # This file checks github_incident_open (lib/github-health), fetch_all_priorities, get_trusted_logins
-# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell, standoff_candidates_with_jq, pr_field, issue_field and issue_assigned_to_another (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
+# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell, standoff_candidates_with_jq, pr_field (with pr_has_dependency_update_branch and pr_has_dependency_label), issue_field and issue_assigned_to_another (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
 # same file, so a change to what either side prints fails that side's own suite until the fixture and
 # the other side agree. A null body or response means that read fails.
 
@@ -280,7 +280,8 @@ make_parity_collaborators_stub() {
         pr="${pr%x}"
         _PR_FIELDS=()
         fields=()
-        for field in state draft merge-state head-branch title head-sha cross-repository comments; do
+        for field in state draft merge-state head-branch title head-sha cross-repository comments dependency-branch \
+            dependency-label; do
             fields+=("$(pr_field "${field}" "${pr}" 2> /dev/null)") || true
         done
         expected=$(jq -c ".prFields[${i}].fields" "${PARITY_FIXTURE}")
