@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ## [Unreleased]
 ### Security
 ### Added
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the Blocked label with the item fields
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's assignee stand-off answer
 - ORCHESTRATOR_SKIP_REPOS: skip every issue and pull request in the listed repositories (#2137)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the work list's fields in one call
