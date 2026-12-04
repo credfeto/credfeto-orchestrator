@@ -55,6 +55,10 @@ public sealed class DiscoveryCommandRunner
                 message: "pr-fields reads the pull request on stdin: call PrFields",
                 paramName: nameof(command)
             ),
+            DiscoveryRead.PR_FIELDS_FOR => throw new ArgumentException(
+                message: "pr-fields-for reads the pull request on stdin: call PrFields",
+                paramName: nameof(command)
+            ),
             DiscoveryRead.ISSUE_FIELDS => throw new ArgumentException(
                 message: "issue-fields reads the Issue on stdin: call IssueFields",
                 paramName: nameof(command)
@@ -126,10 +130,16 @@ public sealed class DiscoveryCommandRunner
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
 
-    // read_pr_fields' seven fields of the pull request, each ended by a NUL, or exit 3 so the shell reads them itself
+    // read_pr_fields' ten fields of the pull request, each ended by a NUL, or exit 3 so the shell reads them itself
     public static DiscoveryOutcome PrFields(string pr)
     {
-        string? fields = Discovery.PrFields.Render(pr: pr, problem: out string problem);
+        return PrFields(pr: pr, me: null);
+    }
+
+    // As PrFields, with the assignee answer for <me> as an eleventh field when it is not null (pr-fields-for)
+    public static DiscoveryOutcome PrFields(string pr, string? me)
+    {
+        string? fields = Discovery.PrFields.Render(pr: pr, me: me, problem: out string problem);
 
         return fields is null
             ? new(

@@ -401,6 +401,7 @@ main() {
         item_index=$((item_index + 1))
         # The previous item's pull request and Issue fields must never answer for this item's (#252).
         _PR_FIELDS=()
+        _PR_FIELDS_ME=""
         _ISSUE_FIELDS=()
         _ISSUE_FIELDS_ME=""
 
@@ -1177,7 +1178,7 @@ main() {
                 skip_repos+=("${item_repo}")
                 continue
             fi
-            if pr_json_assigned_to_another "${pr_json}" "${_GH_ME}" "${trusted_logins}"; then
+            if pr_json_assigned_to_another "${pr_json}" "${_GH_ME}" "${trusted_logins}" fields; then
                 info "PR #${item_id} in ${item_repo} is assigned to another user — standing off"
                 count_human_driven=$((count_human_driven + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "assigned to another user - standing off")")

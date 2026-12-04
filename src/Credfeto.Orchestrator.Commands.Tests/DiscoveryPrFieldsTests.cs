@@ -5,7 +5,8 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Commands.Tests;
 
-// discovery pr-fields: the refusals the parity cases do not reach, and the problem text the shell's stderr shows
+// discovery pr-fields and pr-fields-for: the refusals the parity cases do not reach, and the problem text the shell's
+// stderr shows
 public sealed class DiscoveryPrFieldsTests : TestBase
 {
     [Theory]
@@ -137,5 +138,64 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     public static void TheDependencyLabelIsReadAsTheShellReadsIt(string pr, string expected)
     {
         Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, problem: out _)?[9]);
+    }
+
+    [Fact]
+    public static void TheAssigneeAnswerIsTheEleventhFieldWhenALoginIsAskedAbout()
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
+            pr: "{\"state\":\"OPEN\",\"assignees\":[{\"login\":\"alice\"}]}",
+            me: "bot"
+        );
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(expected: "OPEN\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0true\0", actual: outcome.Printed);
+    }
+
+    [Fact]
+    public static void NoLoginLeavesTheAssigneeAnswerOut()
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
+            pr: "{\"assignees\":[{\"login\":\"alice\"}]}",
+            me: null
+        );
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0", actual: outcome.Printed);
+    }
+
+    [Fact]
+    public static void ALoginHoldingTheReplacementCharacterIsRefused()
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(pr: "{}", me: "b\ufffd");
+
+        Assert.Equal(expected: ExitCodes.Unparseable, actual: outcome.ExitCode);
+        Assert.Equal(expected: string.Empty, actual: outcome.Printed);
+        Assert.Equal(
+            expected: "refusing the pull request, whose fields the shell reads itself: "
+                + "the login holds U+FFFD, which may stand for bytes that are not UTF-8",
+            actual: outcome.Problem
+        );
+    }
+
+    [Theory]
+    [InlineData("{\"assignees\":[{\"login\":\"alice\"}]}", "bot", "true")]
+    [InlineData("{\"assignees\":[{\"login\":\"alice\"},{\"login\":\"Bot\"}]}", "bot", "false")]
+    [InlineData("{\"assignees\":[{\"login\":\"bot\"}]}", "BOT", "false")]
+    [InlineData("{\"assignees\":[{\"login\":\"B\u00d6T\"}]}", "b\u00f6t", "true")]
+    [InlineData("{\"assignees\":[]}", "bot", "false")]
+    [InlineData("{\"assignees\":null}", "bot", "false")]
+    [InlineData("{}", "bot", "false")]
+    [InlineData("{\"assignees\":{\"a\":{\"login\":\"alice\"}}}", "bot", "true")]
+    [InlineData("{\"assignees\":[{}]}", "bot", "true")]
+    [InlineData("{\"assignees\":[null]}", "bot", "true")]
+    [InlineData("{\"assignees\":[{\"login\":false}]}", "", "false")]
+    [InlineData("{\"assignees\":[{\"login\":7}]}", "bot", "false")]
+    [InlineData("{\"assignees\":[\"alice\"]}", "bot", "false")]
+    [InlineData("{\"assignees\":\"alice\"}", "bot", "false")]
+    [InlineData("{\"assignees\":true}", "bot", "false")]
+    public static void TheAssigneeAnswerIsReadAsTheShellReadsIt(string pr, string me, string expected)
+    {
+        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, me: me, problem: out _)?[10]);
     }
 }

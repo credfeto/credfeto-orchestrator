@@ -962,10 +962,13 @@ _TRUSTED_LOGINS_JSON=""
 _WORK_ITEM_FIELDS=()
 # The fields the main loop reads from the pull request it has just fetched (read_pr_fields, lib/github):
 # state, isDraft, mergeStateStatus, headRefName, title and headRefOid as its jq calls give them, then whether it is
-# from a fork (true/false), then its comments as compact JSON; only the first seven or four from an older tool;
-# empty when the shell reads each one itself with pr_field. After a session, the loop fills it again from the
-# pull request it re-reads.
+# from a fork (true/false), then its comments as compact JSON, then whether it is a dependency-update branch and
+# whether it has a dependencies label (true/false each), then, asked about _PR_FIELDS_ME, whether it is assigned to
+# someone other than that login (true/false); only the first ten, eight, seven or four from an older tool; empty
+# when the shell reads each one itself with pr_field. After a session, the loop fills it again from the pull request
+# it re-reads.
 _PR_FIELDS=()
+_PR_FIELDS_ME=""
 # The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
 # title as its jq calls give them and whether it is assigned to someone other than _ISSUE_FIELDS_ME, the login the
 # tool was asked about (empty when the shell reads each one itself with issue_field and issue_assigned_to_another).

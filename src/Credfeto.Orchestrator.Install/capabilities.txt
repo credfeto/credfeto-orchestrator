@@ -33,6 +33,7 @@ discovery github-incident
 discovery issue-fields
 discovery item-gates
 discovery pr-fields
+discovery pr-fields-for
 discovery priorities
 discovery standoff-candidates
 discovery trusted-logins

@@ -985,7 +985,8 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
     [ "${status}" -eq 1 ]
 
     # The tool says it is a dependency branch: only the callers that pass fields take its answer
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0true\0false\0' > "${TEST_TMP}/pr_fields_output"
+    # _GH_ME is resolved, so the tool is asked pr-fields-for and prints the assignee answer as well
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0true\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
     read_pr_fields "${pr}"
     run pr_is_human_driven "${pr}" '["credfeto"]' fields
     [ "${status}" -eq 1 ]
@@ -998,7 +999,7 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
 
     # The tool says it carries a dependency label (a PR the bot did not create): not human-driven
     local other='{"headRefName":"feat/1-x","labels":[],"author":{"login":"someone"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0true\0false\0' > "${TEST_TMP}/pr_fields_output"
     read_pr_fields "${other}"
     run pr_is_human_driven "${other}" '["credfeto"]' fields
     [ "${status}" -eq 1 ]
@@ -1067,6 +1068,121 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
     read_pr_fields "${_PR_FIELDS_JSON}" 2> /dev/null || true
     [ "${#_PR_FIELDS[@]}" -eq 0 ]
     [ "$(pr_field merge-state "${_PR_FIELDS_JSON}")" = BEHIND ]
+}
+
+@test "read_pr_fields asks discovery pr-fields-for about _GH_ME, and pr_json_assigned_to_another takes that answer when asked to (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=testuser
+    # Nobody is assigned by its own JSON; the tool says it is assigned to someone else
+    local pr='{"headRefName":"feat/1-x","assignees":[]}'
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${pr}"
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    read_pr_fields "${pr}"
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields-for|--me|testuser|" ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${pr}" ]
+    [ "${#_PR_FIELDS[@]}" -eq 11 ]
+    [ "${_PR_FIELDS_ME}" = testuser ]
+    [ "$(pr_field title "${pr}")" = T ]
+
+    run pr_json_assigned_to_another "${pr}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 0 ]
+    # Without fields, or for another login than the one asked about, the jq test decides it
+    run pr_json_assigned_to_another "${pr}" testuser '["credfeto"]'
+    [ "${status}" -eq 1 ]
+    run pr_json_assigned_to_another "${pr}" someone '["credfeto"]' fields
+    [ "${status}" -eq 1 ]
+
+    # The tool says not assigned to someone else, whatever the JSON says
+    local claimed='{"headRefName":"feat/1-x","assignees":[{"login":"mallory"}]}'
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${claimed}"
+    run pr_json_assigned_to_another "${claimed}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 1 ]
+    run pr_json_assigned_to_another "${claimed}" testuser '["credfeto"]'
+    [ "${status}" -eq 0 ]
+
+    # The owner-adopted check takes the dependency-branch answer from the tool too: a trusted maintainer's PR on a
+    # branch the tool calls a dependency branch is the orchestrator's own
+    local adopted='{"headRefName":"feat/1-x","assignees":[{"login":"credfeto"}]}'
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0true\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${adopted}"
+    run pr_json_is_owner_adopted_dependency_pr "${adopted}" '["credfeto"]' testuser fields
+    [ "${status}" -eq 0 ]
+    run pr_json_assigned_to_another "${adopted}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 1 ]
+    run pr_json_is_owner_adopted_dependency_pr "${adopted}" '["credfeto"]' testuser
+    [ "${status}" -eq 1 ]
+    run pr_json_assigned_to_another "${adopted}" testuser '["credfeto"]'
+    [ "${status}" -eq 0 ]
+}
+
+@test "read_pr_fields asks discovery pr-fields while _GH_ME is unresolved or the tool does not list pr-fields-for (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    local pr='{"headRefName":"feat/1-x","assignees":[{"login":"mallory"}]}'
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
+
+    _GH_ME=""
+    read_pr_fields "${pr}"
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields|" ]
+    [ "${#_PR_FIELDS[@]}" -eq 10 ]
+    [ -z "${_PR_FIELDS_ME}" ]
+
+    # A tool that lists pr-fields but predates pr-fields-for is never asked for it, so it prints no usage error
+    _GH_ME=testuser
+    ORCHESTRATOR_CMD_CHECKED=1
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\ndiscovery issue-fields\ndiscovery pr-fields\n'
+    rm -f "${TEST_TMP}/cmd_args"
+    run --separate-stderr read_pr_fields "${pr}"
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    read_pr_fields "${pr}"
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields|" ]
+    [ "${#_PR_FIELDS[@]}" -eq 10 ]
+    [ -z "${_PR_FIELDS_ME}" ]
+    # So the stand-off check reads the assignees with jq
+    run pr_json_assigned_to_another "${pr}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 0 ]
+
+    # A tool that lists neither is not run at all
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\ndiscovery issue-fields\n'
+    rm -f "${TEST_TMP}/cmd_args"
+    run read_pr_fields "${pr}"
+    [ "${status}" -eq 1 ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+}
+
+@test "read_pr_fields falls back to jq when ORCHESTRATOR_CMD discovery pr-fields-for refuses, fails or miscounts (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=testuser
+    local pr='{"headRefName":"feat/1-x","assignees":[{"login":"mallory"}]}'
+
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_pr_fields "${pr}"
+    [ "${status}" -eq 1 ]
+    [ -z "${stderr}" ]
+
+    printf '2' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr read_pr_fields "${pr}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery pr-fields-for failed (exit 2)"* ]]
+
+    # Ten fields are a miscount for pr-fields-for, which always prints the assignee answer
+    printf '0' > "${TEST_TMP}/discovery_rc"
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${pr}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery pr-fields-for printed 10 field(s) for a pull request"* ]]
+
+    read_pr_fields "${pr}" 2> /dev/null || true
+    [ "${#_PR_FIELDS[@]}" -eq 0 ]
+    [ -z "${_PR_FIELDS_ME}" ]
+    run pr_json_assigned_to_another "${pr}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 0 ]
 }
 
 # A stand-in for `discovery issue-fields`: records its arguments and stdin, prints

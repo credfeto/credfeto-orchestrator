@@ -11,7 +11,8 @@ namespace Credfeto.Orchestrator.Discovery;
 // false for whether jq -e '.isCrossRepository == true' succeeds, then the comments as $(jq -c '.comments // []')
 // gives them, then true or false for whether the pull request is a same-repository dependency-update branch
 // (pr_has_dependency_update_branch) and whether it carries a dependencies label (pr_has_dependency_label), in that
-// order, each ended by a NUL
+// order, each ended by a NUL; asked about a login, then true or false for whether the pull request is assigned to
+// someone other than that login, as pr_json_assigned_to_another's jq -e test decides it
 public static class PrFields
 {
     private const char NUL = '\0';
@@ -19,11 +20,17 @@ public static class PrFields
     private const char REPLACEMENT_CHARACTER = '�';
 
     // Returns the fields, or null with the reason when the shell must read them itself: the input is not one JSON
-    // value, it is neither an object nor null (jq fails to index it), it holds U+FFFD, which may stand for bytes that
-    // are not UTF-8, or a field holds a NUL, U+FFFD or a lone surrogate
+    // value, it is neither an object nor null (jq fails to index it), it or the login holds U+FFFD, which may stand
+    // for bytes that are not UTF-8, or a field holds a NUL, U+FFFD or a lone surrogate
     public static string? Render(string pr, out string problem)
     {
-        IReadOnlyList<string>? fields = Read(pr: pr, problem: out problem);
+        return Render(pr: pr, me: null, problem: out problem);
+    }
+
+    // As Render, with the assignee answer for <me> after the other fields when it is not null
+    public static string? Render(string pr, string? me, out string problem)
+    {
+        IReadOnlyList<string>? fields = Read(pr: pr, me: me, problem: out problem);
 
         if (fields is null)
         {
@@ -42,14 +49,12 @@ public static class PrFields
 
     public static IReadOnlyList<string>? Read(string pr, out string problem)
     {
-        if (pr.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
-        {
-            problem = "the pull request holds U+FFFD, which may stand for bytes that are not UTF-8";
+        return Read(pr: pr, me: null, problem: out problem);
+    }
 
-            return null;
-        }
-
-        JqValue? value = Parse(pr: pr, problem: out problem);
+    public static IReadOnlyList<string>? Read(string pr, string? me, out string problem)
+    {
+        JqValue? value = Parse(pr: pr, me: me, problem: out problem);
 
         if (value is null)
         {
@@ -100,7 +105,50 @@ public static class PrFields
 
         fields.AddRange([comments, Answer(IsDependencyBranch(value)), Answer(HasDependencyLabel(value))]);
 
+        if (me is not null)
+        {
+            fields.Add(Answer(AssignedToAnother(pr: value, me: me)));
+        }
+
         return fields;
+    }
+
+    // Whether jq -e --arg me <me> '[(.assignees // [])[] | .login // "" | ascii_downcase] as $logins
+    // | ($logins | length > 0) and ($logins | index($me | ascii_downcase) == null)' succeeds: assignees that cannot be
+    // iterated, an assignee that is not an object or null, or a login that is not a string (null and false read as "")
+    // make jq fail, and a failing jq -e is false. ascii_downcase lowers only A to Z
+    public static bool AssignedToAnother(JqValue pr, string me)
+    {
+        try
+        {
+            List<string> logins = [];
+
+            foreach (
+                JqValue assignee in JqOps.Iterate(
+                    JqOps.Alternative(value: JqOps.Field(value: pr, name: "assignees"), fallback: JqValue.EmptyArray)
+                )
+            )
+            {
+                JqValue login = JqOps.Alternative(
+                    value: JqOps.Field(value: assignee, name: "login"),
+                    fallback: string.Empty
+                );
+                logins.Add(JqBuiltins.AsciiDowncase(login).Text);
+            }
+
+            if (logins.Count == 0)
+            {
+                return false;
+            }
+
+            string mine = JqBuiltins.AsciiDowncase(JqValue.FromString(me)).Text;
+
+            return !logins.Exists(candidate => StringComparer.Ordinal.Equals(x: candidate, y: mine));
+        }
+        catch (JqException)
+        {
+            return false;
+        }
     }
 
     private static string Answer(bool value)
@@ -177,8 +225,24 @@ public static class PrFields
         return comments;
     }
 
-    private static JqValue? Parse(string pr, out string problem)
+    // The pull request as jq reads it, or null with the reason when the shell must read it itself: it or the login
+    // holds U+FFFD, which may stand for bytes that are not UTF-8, it is not one JSON value, or jq cannot index it
+    private static JqValue? Parse(string pr, string? me, out string problem)
     {
+        if (pr.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
+        {
+            problem = "the pull request holds U+FFFD, which may stand for bytes that are not UTF-8";
+
+            return null;
+        }
+
+        if (me is not null && me.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
+        {
+            problem = "the login holds U+FFFD, which may stand for bytes that are not UTF-8";
+
+            return null;
+        }
+
         try
         {
             JqValue value = JqParser.Parse(pr);
