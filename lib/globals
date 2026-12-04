@@ -961,8 +961,9 @@ _TRUSTED_LOGINS_JSON=""
 # itemType, repository and priority, four entries an item, in priorities order.
 _WORK_ITEM_FIELDS=()
 # The fields the main loop reads from the pull request it has just fetched (read_pr_fields, lib/github):
-# state, isDraft, mergeStateStatus and headRefName as its jq calls give them (empty when the shell reads
-# each one itself with pr_field).
+# state, isDraft, mergeStateStatus, headRefName, title and headRefOid as its jq calls give them, then whether it is
+# from a fork (true/false); only the first four from an older tool; empty when the shell reads each one itself
+# with pr_field.
 _PR_FIELDS=()
 # The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
 # title as its jq calls give them and whether it is assigned to someone other than _ISSUE_FIELDS_ME, the login the

@@ -6,11 +6,13 @@ using Credfeto.Orchestrator.Jq;
 namespace Credfeto.Orchestrator.Discovery;
 
 // The fields oneshot's item scan reads from a pull request it has just fetched (#252): what the shell's
-// $(jq -r '.state'), $(jq -r '.isDraft // false'), $(jq -r '.mergeStateStatus // "UNKNOWN"') and
-// $(jq -r '.headRefName // empty') give, in that order, each ended by a NUL
+// $(jq -r '.state'), $(jq -r '.isDraft // false'), $(jq -r '.mergeStateStatus // "UNKNOWN"'),
+// $(jq -r '.headRefName // empty'), $(jq -r '.title // empty') and $(jq -r '.headRefOid // empty') give, then true or
+// false for whether jq -e '.isCrossRepository == true' succeeds, in that order, each ended by a NUL
 public static class PrFields
 {
     private const char NUL = '\0';
+    private const int FIRST_EMPTY_ALTERNATIVE = 3;
     private const char REPLACEMENT_CHARACTER = '�';
 
     // Returns the fields, or null with the reason when the shell must read them itself: the input is not one JSON
@@ -51,21 +53,22 @@ public static class PrFields
             return null;
         }
 
-        JqValue headBranch = JqOps.Field(value: value, name: "headRefName");
         JqValue[] values =
         [
             JqOps.Field(value: value, name: "state"),
             JqOps.Alternative(value: JqOps.Field(value: value, name: "isDraft"), fallback: JqValue.False),
             JqOps.Alternative(value: JqOps.Field(value: value, name: "mergeStateStatus"), fallback: "UNKNOWN"),
-            headBranch,
+            JqOps.Field(value: value, name: "headRefName"),
+            JqOps.Field(value: value, name: "title"),
+            JqOps.Field(value: value, name: "headRefOid"),
         ];
-        string[] names = ["state", "isDraft", "mergeStateStatus", "headRefName"];
+        string[] names = ["state", "isDraft", "mergeStateStatus", "headRefName", "title", "headRefOid"];
         List<string> fields = [];
 
         for (int index = 0; index < values.Length; index++)
         {
-            // .headRefName // empty prints nothing for null or false
-            if (index == values.Length - 1 && !headBranch.IsTruthy)
+            // .headRefName // empty, .title // empty and .headRefOid // empty print nothing for null or false
+            if (index >= FIRST_EMPTY_ALTERNATIVE && !values[index].IsTruthy)
             {
                 fields.Add(string.Empty);
 
@@ -81,6 +84,9 @@ public static class PrFields
 
             fields.Add(field);
         }
+
+        // jq -e '.isCrossRepository == true' succeeds only when the field is the boolean true
+        fields.Add(JqOps.Field(value: value, name: "isCrossRepository").Kind == JqKind.TRUE ? "true" : "false");
 
         problem = string.Empty;
 

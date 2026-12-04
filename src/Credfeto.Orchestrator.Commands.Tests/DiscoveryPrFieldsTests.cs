@@ -18,6 +18,8 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     [InlineData("{\"state\":\"\\ufffd\"}", "state holds U+FFFD")]
     [InlineData("{\"state\":\"\\u0000\"}", "state holds a NUL")]
     [InlineData("{\"headRefName\":\"\\ud800\"}", "the pull request is not JSON")]
+    [InlineData("{\"title\":\"a\\u0000b\"}", "title holds a NUL")]
+    [InlineData("{\"headRefOid\":\"\\ufffd\"}", "headRefOid holds U+FFFD")]
     public static void APullRequestTheShellMustReadIsRefused(string pr, string problem)
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(pr);
@@ -33,14 +35,15 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     }
 
     [Fact]
-    public static void TheFourFieldsArePrintedNulEnded()
+    public static void TheFieldsArePrintedNulEnded()
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
-            "{\"state\":\"OPEN\",\"isDraft\":true,\"mergeStateStatus\":\"BEHIND\",\"headRefName\":\"feat/1-x\"}"
+            "{\"state\":\"OPEN\",\"isDraft\":true,\"mergeStateStatus\":\"BEHIND\",\"headRefName\":\"feat/1-x\","
+                + "\"title\":\"feat: x\",\"headRefOid\":\"abc\",\"isCrossRepository\":true}"
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "OPEN\0true\0BEHIND\0feat/1-x\0", actual: outcome.Printed);
+        Assert.Equal(expected: "OPEN\0true\0BEHIND\0feat/1-x\0feat: x\0abc\0true\0", actual: outcome.Printed);
         Assert.Null(outcome.Problem);
     }
 
@@ -50,18 +53,19 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields("{}");
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0", actual: outcome.Printed);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0", actual: outcome.Printed);
     }
 
     [Fact]
     public static void FalseFieldsTakeTheShellsDefaults()
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
-            "{\"state\":false,\"isDraft\":false,\"mergeStateStatus\":false,\"headRefName\":false}"
+            "{\"state\":false,\"isDraft\":false,\"mergeStateStatus\":false,\"headRefName\":false,"
+                + "\"title\":false,\"headRefOid\":false,\"isCrossRepository\":false}"
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "false\0false\0UNKNOWN\0\0", actual: outcome.Printed);
+        Assert.Equal(expected: "false\0false\0UNKNOWN\0\0\0\0false\0", actual: outcome.Printed);
     }
 
     [Fact]
@@ -70,14 +74,14 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields("null");
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0", actual: outcome.Printed);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0", actual: outcome.Printed);
     }
 
     [Fact]
     public static void TheReadsAreAvailableAsAList()
     {
         Assert.Equal(
-            expected: ["CLOSED", "false", "CLEAN", "main"],
+            expected: ["CLOSED", "false", "CLEAN", "main", "", "", "false"],
             actual: PrFields.Read(
                 pr: "{\"state\":\"CLOSED\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"main\"}",
                 problem: out string problem

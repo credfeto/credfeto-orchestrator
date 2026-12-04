@@ -1857,7 +1857,10 @@
         "OPEN",
         "false",
         "CLEAN",
-        "feat/12-thing"
+        "feat/12-thing",
+        "t",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1868,7 +1871,10 @@
         "OPEN",
         "true",
         "BEHIND",
-        "fix/3-y"
+        "fix/3-y",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1879,7 +1885,10 @@
         "CLOSED",
         "false",
         "DIRTY",
-        "depends/x"
+        "depends/x",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1890,7 +1899,10 @@
         "MERGED",
         "false",
         "UNKNOWN",
-        "main"
+        "main",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1901,7 +1913,10 @@
         "null",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1912,7 +1927,10 @@
         "null",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1923,7 +1941,10 @@
         "null",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1934,7 +1955,10 @@
         "false",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1945,7 +1969,10 @@
         "OPEN",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1956,7 +1983,10 @@
         "7",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1967,7 +1997,10 @@
         "1.5",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1978,7 +2011,10 @@
         "{\n  \"a\": 1,\n  \"b\": [\n    true,\n    null\n  ]\n}",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -1989,7 +2025,10 @@
         "null",
         "false",
         "UNKNOWN",
-        "[\n  \"a\",\n  \"b\"\n]"
+        "[\n  \"a\",\n  \"b\"\n]",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2000,7 +2039,10 @@
         "null",
         "yes",
         "0",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2011,7 +2053,10 @@
         "OPEN",
         "false",
         "UNKNOWN",
-        "a\nb"
+        "a\nb",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2022,7 +2067,10 @@
         "null",
         "false",
         "UNKNOWN",
-        "feat/ünïcode-☃"
+        "feat/ünïcode-☃",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2033,7 +2081,10 @@
         "null",
         "false",
         "UNKNOWN",
-        "tab\there \"quoted\" back\\slash"
+        "tab\there \"quoted\" back\\slash",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2044,7 +2095,10 @@
         "OPEN",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2055,7 +2109,10 @@
         "CLOSED",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "answers"
     },
@@ -2066,7 +2123,10 @@
         "",
         "",
         "",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2077,7 +2137,10 @@
         "",
         "",
         "",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2088,7 +2151,10 @@
         "",
         "",
         "",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2099,7 +2165,10 @@
         "",
         "",
         "",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2110,7 +2179,10 @@
         "",
         "",
         "",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2121,7 +2193,10 @@
         "�",
         "false",
         "UNKNOWN",
-        ""
+        "",
+        "",
+        "",
+        "false"
       ],
       "tool": "refuses"
     },
@@ -2132,7 +2207,178 @@
         "null",
         "false",
         "UNKNOWN",
-        "ab"
+        "ab",
+        "",
+        "",
+        "false"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a pull request with a title and head commit",
+      "pr": "{\"state\":\"OPEN\",\"headRefName\":\"feat/1-a\",\"title\":\"feat: add a thing\",\"headRefOid\":\"0123456789abcdef0123456789abcdef01234567\",\"isCrossRepository\":false}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "feat/1-a",
+        "feat: add a thing",
+        "0123456789abcdef0123456789abcdef01234567",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a pull request from a fork",
+      "pr": "{\"state\":\"OPEN\",\"headRefName\":\"main\",\"title\":\"Fix\",\"headRefOid\":\"abc\",\"isCrossRepository\":true}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "main",
+        "Fix",
+        "abc",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "isCrossRepository that is the string true is not a fork",
+      "pr": "{\"isCrossRepository\":\"true\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "isCrossRepository that is 1 is not a fork",
+      "pr": "{\"isCrossRepository\":1}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "isCrossRepository null is not a fork",
+      "pr": "{\"isCrossRepository\":null}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "an empty title is still printed (an empty string is not null)",
+      "pr": "{\"title\":\"\",\"headRefOid\":\"\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a false title and head commit print nothing",
+      "pr": "{\"title\":false,\"headRefOid\":false}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a title with a newline and non-ASCII text",
+      "pr": "{\"title\":\"line one\\nline two \\u00e9\\u2014\\ud83d\\ude00\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "line one\nline two é—😀",
+        "",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a title that is an object prints as indented JSON",
+      "pr": "{\"title\":{\"a\":[1,\"b\"]}}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "{\n  \"a\": [\n    1,\n    \"b\"\n  ]\n}",
+        "",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a head commit that is a number",
+      "pr": "{\"headRefOid\":12345678901234567890}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "12345678901234567890",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a title holding a NUL is left to jq",
+      "pr": "{\"title\":\"a\\u0000b\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "ab",
+        "",
+        "false"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a head commit holding U+FFFD is left to jq",
+      "pr": "{\"headRefOid\":\"\\ufffd\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "�",
+        "false"
       ],
       "tool": "refuses"
     }
