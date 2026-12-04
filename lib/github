@@ -273,10 +273,10 @@ read_work_item_fields_with_jq() {
 # Fills _PR_FIELDS with the fields the main loop reads from a pull request it has just fetched (<pr_json>,
 # fetch_pr_json's JSON): what $(jq -r '.state'), $(jq -r '.isDraft // false'),
 # $(jq -r '.mergeStateStatus // "UNKNOWN"'), $(jq -r '.headRefName // empty'), $(jq -r '.title // empty') and
-# $(jq -r '.headRefOid // empty') give, then true or false for jq -e '.isCrossRepository == true', in that order.
-# With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once (`ORCHESTRATOR_CMD discovery pr-fields`, the
-# pull request on stdin, each field ended by a NUL); a tool from before the last three fields prints only the
-# first four, and pr_field reads the rest with jq. When the switch is off, or the tool refuses (exit 3: JSON only
+# $(jq -r '.headRefOid // empty') give, then true or false for jq -e '.isCrossRepository == true', then what
+# $(jq -c '.comments // []') gives, in that order. With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once
+# (`ORCHESTRATOR_CMD discovery pr-fields`, the pull request on stdin, each field ended by a NUL); an older tool
+# prints only the first seven or the first four, and pr_field reads the rest with jq. When the switch is off, or the tool refuses (exit 3: JSON only
 # jq reads the same way), fails or prints the wrong number of fields, the array is left empty and pr_field reads
 # each field with its jq call where the loop needs it, so the fields are the same either way and the switch-off
 # cost is unchanged (#252).
@@ -292,7 +292,8 @@ read_pr_fields() {
             mapfile -d '' -t _PR_FIELDS < "${fields_file}"
         fi
         rm -f "${fields_file}"
-        if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 7 ] || [ "${#_PR_FIELDS[@]}" -eq 4 ]; }; then
+        if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 8 ] || [ "${#_PR_FIELDS[@]}" -eq 7 ] \
+            || [ "${#_PR_FIELDS[@]}" -eq 4 ]; }; then
             return 0
         fi
         if [ "${cmd_rc}" -eq 0 ]; then
@@ -307,12 +308,13 @@ read_pr_fields() {
 
 # Prints field <name> of the pull request <pr_json> as the main loop's jq call gives it: state
 # (.state), draft (.isDraft // false), merge-state (.mergeStateStatus // "UNKNOWN"), head-branch
-# (.headRefName // empty), title (.title // empty), head-sha (.headRefOid // empty) or cross-repository (true
-# when jq -e '.isCrossRepository == true' succeeds, else false, a jq failure included). It comes from _PR_FIELDS
-# when read_pr_fields filled that field for this pull request, otherwise from that jq call (returns jq's status;
-# cross-repository always returns 0). Returns 2 for an unknown name (#252).
+# (.headRefName // empty), title (.title // empty), head-sha (.headRefOid // empty), cross-repository (true
+# when jq -e '.isCrossRepository == true' succeeds, else false, a jq failure included) or comments (compact JSON,
+# jq -c '.comments // []'). It comes from _PR_FIELDS when read_pr_fields filled that field for this pull request,
+# otherwise from that jq call (returns jq's status; cross-repository always returns 0). Returns 2 for an unknown
+# name (#252).
 pr_field() {
-    local name="$1" pr_json="$2" index filter
+    local name="$1" pr_json="$2" index filter output=-r
     case "${name}" in
         state)
             index=0
@@ -342,6 +344,11 @@ pr_field() {
             index=6
             filter=''
             ;;
+        comments)
+            index=7
+            filter='.comments // []'
+            output=-c
+            ;;
         *)
             return 2
             ;;
@@ -358,7 +365,7 @@ pr_field() {
         fi
         return 0
     fi
-    printf '%s' "${pr_json}" | jq -r "${filter}"
+    printf '%s' "${pr_json}" | jq "${output}" "${filter}"
 }
 
 # Fills _ISSUE_FIELDS with what the main loop reads from an Issue it has just fetched (<issue_json>,

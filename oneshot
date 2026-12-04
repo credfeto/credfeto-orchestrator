@@ -1594,7 +1594,7 @@ main() {
         # before this argument existed, so an Issue's notification is unaffected either way
         # (#1375 review).
         local start_comments_json=""
-        [ "${item_type}" = "PullRequest" ] && start_comments_json=$(printf '%s' "${pr_json}" | jq -c '.comments // []')
+        [ "${item_type}" = "PullRequest" ] && start_comments_json=$(pr_field comments "${pr_json}")
         notify_discord_work_item "start" "${item_type}" "${item_id}" "${item_title}" "${item_priority}" "${branch_name}" "Running" "${overall_text}" "${start_comments_json}"
 
         # Runaway backstop (PRs): cap the total number of agent invocations spent on one PR so a
@@ -1899,7 +1899,11 @@ main() {
                     # not fetched when that failed; a failed fetch also leaves it empty.
                     local post_session_board_status post_session_head="" post_session_comment_ts="" progress_reason
                     post_session_board_status=$(fetch_single_item_workflow_status "PullRequest" "${item_id}")
-                    [ "${post_run_ok}" -eq 0 ] && post_session_head=$(printf '%s' "${post_run_pr_json}" | jq -r '.headRefOid // empty')
+                    # The re-read replaces the pre-session fields: nothing after this point reads those (#252).
+                    if [ "${post_run_ok}" -eq 0 ]; then
+                        read_pr_fields "${post_run_pr_json}" || true
+                        post_session_head=$(pr_field head-sha "${post_run_pr_json}")
+                    fi
                     if ! progress_reason=$(pr_session_progress_reason "${pre_session_board_status}" "${post_session_board_status}" \
                         "${pre_session_comment_ts}" "" "${pre_session_head}" "${post_session_head}") \
                         && [ "${pre_session_comment_ts_ok}" -eq 0 ]; then

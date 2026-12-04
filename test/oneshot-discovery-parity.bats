@@ -280,7 +280,7 @@ make_parity_collaborators_stub() {
         pr="${pr%x}"
         _PR_FIELDS=()
         fields=()
-        for field in state draft merge-state head-branch title head-sha cross-repository; do
+        for field in state draft merge-state head-branch title head-sha cross-repository comments; do
             fields+=("$(pr_field "${field}" "${pr}" 2> /dev/null)") || true
         done
         expected=$(jq -c ".prFields[${i}].fields" "${PARITY_FIXTURE}")
