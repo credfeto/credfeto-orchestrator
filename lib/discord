@@ -4,7 +4,7 @@
 # permission-denials, session-stalled, daily session digest, and rate-limited notices. Also the
 # shared item-URL builder they use, and the payload builders (build_discord_*_payload) most of
 # them post, which ORCHESTRATOR_DOTNET_DISCORD=1 hands to the .NET tool (#252), as it does the item-status log, the
-# no-work breakdown and truncate_for_display.
+# no-work breakdown, truncate_for_display, discord_text_slice and the item JSON field reads (discord_item_field).
 
 # Prints the webhook payload ORCHESTRATOR_CMD discord payload <kind> builds from the options that follow
 # (ORCHESTRATOR_DOTNET_DISCORD=1, #252) and returns 0. Returns 1, printing nothing, when the switch is off, and also,
@@ -96,6 +96,37 @@ truncate_for_display() {
         if (length > $max_len) then .[0:$max_len] + "\n... (truncated; see the run log for the full list)"
         else . end
         '
+}
+
+# Cuts text to max_len characters exactly as jq -Rsr '.[0:max_len]' does (code points, so a multi-byte UTF-8
+# character is never split, unlike bash's byte-offset ${var:0:N} under a non-UTF-8 locale), with no notice, unlike
+# truncate_for_display, then prints jq's newline. Keeps an embed title or field under Discord's limits. With
+# ORCHESTRATOR_DOTNET_DISCORD=1 the tool cuts it (_discord_text_from_tool).
+discord_text_slice() {
+    local max_len="$1" text="$2"
+    _discord_text_from_tool slice --max-length "${max_len}" <<< "${text}" && return 0
+    printf '%s' "${text}" | jq -Rsr --argjson max_len "${max_len}" '.[0:$max_len]'
+}
+
+# Prints one field of the issue or pull request JSON gh printed, exactly as the jq program for that field prints it:
+# title (`.title // empty`, raw), labels (`.labels // []`, compact), comments (`.comments // []`, compact),
+# last-comment-body (`(.comments // []) | last | .body // empty`, raw) or waiting-fields
+# (`[.title // "", .headRefName // ""] | @tsv`, raw). Returns jq's status, as the notifiers that call it expect. With
+# ORCHESTRATOR_DOTNET_DISCORD=1 the tool reads it (_discord_text_from_tool).
+discord_item_field() {
+    local field="$1" item_json="$2"
+    _discord_text_from_tool item-field --field "${field}" <<< "${item_json}" && return 0
+    case "${field}" in
+        title) printf '%s' "${item_json}" | jq -r '.title // empty' ;;
+        labels) printf '%s' "${item_json}" | jq -c '.labels // []' ;;
+        comments) printf '%s' "${item_json}" | jq -c '.comments // []' ;;
+        last-comment-body) printf '%s' "${item_json}" | jq -r '(.comments // []) | last | .body // empty' ;;
+        waiting-fields) printf '%s' "${item_json}" | jq -r '[.title // "", .headRefName // ""] | @tsv' ;;
+        *)
+            warn "discord_item_field: unknown field ${field}"
+            return 2
+            ;;
+    esac
 }
 
 # Builds one work-item's terminal-status JSON object for this tick, for notify_discord_no_work's
@@ -299,11 +330,11 @@ notify_discord_work_item() {
 notify_discord_pr_waiting() {
     local item_id="$1" pr_json="$2" item_priority="$3" progress_text="$4"
     local title branch_name
-    IFS=$'\t' read -r title branch_name < <(printf '%s' "${pr_json}" | jq -r '[.title // "", .headRefName // ""] | @tsv')
+    IFS=$'\t' read -r title branch_name < <(discord_item_field waiting-fields "${pr_json}")
     discover_or_create_workflow_project
     notify_discord_work_item "waiting" "PullRequest" "${item_id}" \
         "${title}" "${item_priority}" "${branch_name}" "${progress_text}" "" \
-        "$(printf '%s' "${pr_json}" | jq -c '.comments // []')"
+        "$(discord_item_field comments "${pr_json}")"
 }
 
 # Builds the markdown item-breakdown for notify_discord_no_work's embed description: one line
@@ -923,7 +954,7 @@ notify_discord_blocked_item() {
 
     gh_noun=$(gh_noun_for_item_type "${item_type}")
     item_json=$(gh "${gh_noun}" view "${item_id}" --repo "${REPO_FULL}" --json title,labels,comments 2>/dev/null)
-    item_title=$(printf '%s' "${item_json}" | jq -r '.title // empty' 2>/dev/null)
+    item_title=$(discord_item_field title "${item_json}" 2>/dev/null)
     [ -n "${item_title}" ] || item_title="${item_type} #${item_id}"
     # Discord embed titles are capped at 256 characters; "Blocked: " adds 9, so keep the raw
     # title itself well under that (240) — a GitHub issue/PR title can run close to GitHub's
@@ -932,18 +963,18 @@ notify_discord_blocked_item() {
     # suppressing any notification for this blocked spell (#1140 review). Sliced via jq (codepoint-
     # aware) rather than bash's byte-offset ${var:0:N}, which can split a multi-byte UTF-8
     # character in half under a non-UTF-8 locale and corrupt the title (#1140 review).
-    item_title=$(printf '%s' "${item_title}" | jq -Rsr '.[0:240]' 2>/dev/null)
-    labels_json=$(printf '%s' "${item_json}" | jq -c '.labels // []' 2>/dev/null)
+    item_title=$(discord_text_slice 240 "${item_title}" 2>/dev/null)
+    labels_json=$(discord_item_field labels "${item_json}" 2>/dev/null)
     [ -n "${labels_json}" ] || labels_json="[]"
     priority=$(priority_for_labels "${labels_json}")
     substatus=$(board_substatus_for_item "${item_id}")
 
     if [ -z "${reason}" ]; then
-        reason=$(printf '%s' "${item_json}" | jq -r '(.comments // []) | last | .body // empty' 2>/dev/null)
+        reason=$(discord_item_field last-comment-body "${item_json}" 2>/dev/null)
         [ -n "${reason}" ] || reason="No reason found in the automation's own comments — check the item's labels and comment history on GitHub."
     fi
     # Same codepoint-aware slicing as item_title above, and for the same reason (#1140 review).
-    truncated_reason=$(printf '%s' "${reason}" | jq -Rsr '.[0:900]' 2>/dev/null)
+    truncated_reason=$(discord_text_slice 900 "${reason}" 2>/dev/null)
 
     payload=$(build_discord_blocked_item_payload \
         "Blocked: ${item_title}" \
@@ -1057,12 +1088,12 @@ notify_discord_pr_needs_approval() {
     _discord_dedup_allowed "${state_file}" "${now}" || return 0
 
     local item_title url payload
-    item_title=$(printf '%s' "${pr_json}" | jq -r '.title // empty' 2>/dev/null)
+    item_title=$(discord_item_field title "${pr_json}" 2>/dev/null)
     [ -n "${item_title}" ] || item_title="PullRequest #${item_id}"
     # Same codepoint-aware slicing/reasoning as notify_discord_blocked_item's item_title, and for
     # the same reason: an embed title over Discord's 256-char cap makes curl --fail reject the
     # whole payload (#1140 review).
-    item_title=$(printf '%s' "${item_title}" | jq -Rsr '.[0:240]' 2>/dev/null)
+    item_title=$(discord_text_slice 240 "${item_title}" 2>/dev/null)
     url="$(build_item_url "PullRequest" "${item_id}")"
 
     payload=$(build_discord_pr_needs_approval_payload \
@@ -1145,7 +1176,7 @@ notify_discord_permission_denials() {
     # the whole payload. REPO_FULL is always a short owner/repo slug in practice, but the cap
     # costs nothing and keeps this function honouring the same defensive pattern as its siblings.
     local title
-    title=$(printf '%s' "Permission Denials (${denials_count}): ${REPO_FULL}" | jq -Rsr '.[0:240]' 2>/dev/null)
+    title=$(discord_text_slice 240 "Permission Denials (${denials_count}): ${REPO_FULL}" 2>/dev/null)
 
     payload=$(build_discord_permission_denials_payload \
         "${title}" \

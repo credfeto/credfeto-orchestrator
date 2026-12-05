@@ -3,7 +3,8 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 
 # Golden parity cases for the lib/discord text functions in the .NET rewrite (#252): record_item_status,
-# serialize_item_status_log, _build_no_work_item_breakdown and truncate_for_display. test/fixtures/discord-text-parity.json
+# serialize_item_status_log, _build_no_work_item_breakdown, truncate_for_display, discord_text_slice and
+# discord_item_field. test/fixtures/discord-text-parity.json
 # holds, for each case, the function, its arguments (printf %b text: only \\, \n, \r, \t and \xHH escapes, so an
 # argument can hold bytes that are not UTF-8), REPO_FULL when the case sets it (unset otherwise), the locale when the
 # case needs one (C, where bash counts bytes; otherwise it runs in C.UTF-8, and in en_GB.UTF-8 where the host has it),
@@ -127,7 +128,8 @@ _check_discord_text_parity_cases() {
 
 @test "the discord text parity fixture covers each text function, answered and refused, with recorded results (#252)" {
     local function
-    for function in record_item_status serialize_item_status_log _build_no_work_item_breakdown truncate_for_display; do
+    for function in record_item_status serialize_item_status_log _build_no_work_item_breakdown truncate_for_display \
+        discord_text_slice discord_item_field; do
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${DISCORD_TEXT_FIXTURE}")" -gt 0 ]
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "refuses")] | length' "${DISCORD_TEXT_FIXTURE}")" -gt 0 ]
     done
