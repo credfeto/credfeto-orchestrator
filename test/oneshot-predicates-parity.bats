@@ -87,7 +87,7 @@ _check_predicate_parity_cases() {
 @test "the predicate parity fixture covers every ported lib/github-status function (#252)" {
     run jq -r '[.cases[].function] | unique | join(" ")' "${PARITY_FIXTURE}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "annotate_pr_json_required_checks issue_json_has_human_plan_approval issue_json_has_plan_comment pr_json_env_block_image_sha pr_json_has_failed_check_of_unknown_requiredness pr_json_has_failed_required_check pr_json_has_only_passed_checks pr_json_has_pending_ci_checks pr_json_has_placeholder_file pr_json_has_unaddressed_review_request pr_json_has_unaddressed_trusted_comment pr_json_is_terminal pr_json_latest_trusted_comment_timestamp pr_json_lowest_closing_issue pr_json_needs_review_approval pr_json_unaddressed_trusted_comments_text" ]
+    [ "${output}" = "annotate_pr_json_required_checks commits_json_has_author_identity issue_json_has_human_plan_approval issue_json_has_plan_comment pr_json_env_block_image_sha pr_json_has_failed_check_of_unknown_requiredness pr_json_has_failed_required_check pr_json_has_only_passed_checks pr_json_has_pending_ci_checks pr_json_has_placeholder_file pr_json_has_unaddressed_review_request pr_json_has_unaddressed_trusted_comment pr_json_is_terminal pr_json_latest_trusted_comment_timestamp pr_json_lowest_closing_issue pr_json_needs_review_approval pr_json_unaddressed_trusted_comments_text" ]
 }
 
 @test "every lib/github-status predicate parity case gives the golden status and output (#252)" {

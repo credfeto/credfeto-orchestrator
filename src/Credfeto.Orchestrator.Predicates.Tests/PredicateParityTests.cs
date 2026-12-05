@@ -76,6 +76,13 @@ public sealed class PredicateParityTests : TestBase
             ),
             "pr_json_needs_review_approval" => Answer(PullRequestPredicates.NeedsReviewApproval(args[0])),
             "issue_json_has_plan_comment" => Answer(IssuePredicates.HasPlanComment(args[0])),
+            "commits_json_has_author_identity" => Answer(
+                PullRequestPredicates.HasCommitAuthorIdentity(
+                    json: args[0],
+                    meLogin: Raw(args: args, index: 1),
+                    myEmail: Raw(args: args, index: 2)
+                )
+            ),
             "issue_json_has_human_plan_approval" => Answer(
                 IssuePredicates.HasHumanPlanApproval(
                     issueJson: args[0],

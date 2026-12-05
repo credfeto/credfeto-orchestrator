@@ -94,6 +94,7 @@ podman remove-secrets
 podman review-result-marker
 podman run-container
 podman tool-denied-quit
+predicate commits-have-author-identity
 predicate issue-has-human-plan-approval
 predicate issue-has-plan-comment
 predicate pr-annotate-required-checks
