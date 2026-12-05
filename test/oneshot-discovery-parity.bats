@@ -7,7 +7,7 @@
 # holds, for each case, what the shell function reads (the githubstatus.com summary body, the priorities
 # feed's response to each attempt, the repository's collaborators) and what it must print and return.
 # This file checks github_incident_open (lib/github-health), fetch_all_priorities, get_trusted_logins
-# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell, standoff_candidates_with_jq, pr_field (with pr_has_dependency_update_branch and pr_has_dependency_label), issue_field and issue_assigned_to_another (lib/github), pr_json_has_blocked_label and issue_json_has_blocked_label (lib/github-status) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
+# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell, standoff_candidates_with_jq, pr_field (with pr_has_dependency_update_branch and pr_has_dependency_label), issue_field and issue_assigned_to_another (lib/github), pr_json_has_blocked_label and issue_json_has_blocked_label (lib/github-status) and sync_pr_labels_from_linked_issues (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
 # same file, so a change to what either side prints fails that side's own suite until the fixture and
 # the other side agree. A null body or response means that read fails.
 
@@ -506,6 +506,65 @@ _routing_answers() {
         if [ "${got}" != "${expected}" ]; then
             printf 'routing case %d (%s) from the answers: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
             failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}
+
+# Runs sync_pr_labels_from_linked_issues on pull request $1 (with "fields" as $2 to take _PR_FIELDS_LABELS' answers)
+# against linked labels $3 (one per line) and prints the labels it adds, one per line.
+# shellcheck disable=SC2329  # the stubs are called by the function under test
+_labels_added() {
+    local pr="$1" mode="${2:-}" linked="$3" log="${TEST_TMP}/label_edits"
+    : > "${log}"
+    fetch_closing_issue_labels() { printf '%s\n' "${linked}"; }
+    gh() {
+        [ "$1 $2" = "pr edit" ] && printf '%s\n' "${*: -1}" >> "${log}"
+        return 0
+    }
+    sync_pr_labels_from_linked_issues 42 "${pr}" "${mode}" > /dev/null 2>&1
+    cat "${log}"
+}
+
+@test "the label sync adds the golden labels for every parity case, from jq or from the tool's label answers (#252)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY ORCHESTRATOR_DOTNET_PREDICATES
+    set_repo_context "org/repo"
+    local count i name pr linked expected got known names failures=0
+    local decoy='{"labels":[{"name":"AI-Work"},{"name":"bug"},{"name":"5"},{"name":"*"},{"name":"Bug"}]}'
+    count=$(jq '.prLabelFields | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".prLabelFields[${i}].name")
+        # Keep a trailing newline in the case's JSON: a command substitution would drop it
+        pr=$(_parity ".prLabelFields[${i}].pr"; printf x)
+        pr="${pr%x}"
+        linked=$(jq -r ".prLabelFields[${i}].linked[]" "${PARITY_FIXTURE}")
+        expected=$(jq -r ".prLabelFields[${i}].added[]" "${PARITY_FIXTURE}")
+        known=$(jq -r ".prLabelFields[${i}].labelsKnown" "${PARITY_FIXTURE}")
+        names=$(_parity ".prLabelFields[${i}].labelNames"; printf x)
+        names="${names%x}"
+
+        # The shell's own jq, as with the switch off or a refused read
+        _PR_FIELDS_LABELS=()
+        got=$(_labels_added "${pr}" fields "${linked}")
+        if [ "${got}" != "${expected}" ]; then
+            printf 'label case %d (%s) from jq: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
+            failures=$((failures + 1))
+        fi
+        # Without "fields" the same jq answers
+        got=$(_labels_added "${pr}" "" "${linked}")
+        if [ "${got}" != "${expected}" ]; then
+            printf 'label case %d (%s) without fields: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
+            failures=$((failures + 1))
+        fi
+        # The golden answers as the tool prints them, on a pull request whose own JSON says otherwise
+        if [ "${known}" = true ]; then
+            _PR_FIELDS_LABELS=(true "${names}")
+            got=$(_labels_added "${decoy}" fields "${linked}")
+            if [ "${got}" != "${expected}" ]; then
+                printf 'label case %d (%s) from the answers: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
+                failures=$((failures + 1))
+            fi
         fi
     done
     [ "${failures}" -eq 0 ]

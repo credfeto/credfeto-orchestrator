@@ -668,7 +668,7 @@ main() {
                 pr_merge_state=$(pr_field merge-state "${pr_json}")
                 # An UNKNOWN merge state on a branch that is behind its base is handled as BEHIND on
                 # the tick it is seen (#1701, #2055); see pr_merge_state_stuck_behind (lib/github-status).
-                if pr_merge_state_stuck_behind "${open_pr}" "${item_repo}" "${pr_json}" "${pr_merge_state}"; then
+                if pr_merge_state_stuck_behind "${open_pr}" "${item_repo}" "${pr_json}" "${pr_merge_state}" fields; then
                     info "PR #${open_pr} in ${item_repo}: merge state UNKNOWN and the branch is behind its base — treating as BEHIND"
                     pr_merge_state="BEHIND"
                 fi
@@ -1214,7 +1214,7 @@ main() {
             pr_is_draft=$(pr_field draft "${pr_json}")
             pr_merge_state=$(pr_field merge-state "${pr_json}")
             # See the matching comment on the issue-pivot path above (#1701, #2055).
-            if pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_json}" "${pr_merge_state}"; then
+            if pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_json}" "${pr_merge_state}" fields; then
                 info "PR #${item_id} in ${item_repo}: merge state UNKNOWN and the branch is behind its base — treating as BEHIND"
                 pr_merge_state="BEHIND"
             fi
@@ -1408,7 +1408,7 @@ main() {
             # than left as unreachable dead code — see the pivot path's own CI-pending check above
             # for where that notification now actually lives.
             clear_pr_ci_pending_state "${item_id}"
-            sync_pr_labels_from_linked_issues "${item_id}" "${pr_json}"
+            sync_pr_labels_from_linked_issues "${item_id}" "${pr_json}" fields
         fi
 
         ensure_repo_current

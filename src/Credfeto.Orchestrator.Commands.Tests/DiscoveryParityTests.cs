@@ -301,7 +301,7 @@ public sealed class DiscoveryParityTests : TestBase
         // the ten fields, then the Blocked answer the blockedLabel cases check, then the auto-merge, review and base
         // branch answers the prMergeFields cases check
         Assert.Equal(
-            expected: name + ": 18",
+            expected: name + ": 20",
             actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
         );
         Assert.Equal(expected: DiscoveryParityFixture.Texts(parity.GetProperty("fields")), actual: fields[..10]);
@@ -348,7 +348,7 @@ public sealed class DiscoveryParityTests : TestBase
         string[] fields = result.Output.Split('\0');
         Assert.Equal(expected: string.Empty, actual: fields[^1]);
         Assert.Equal(
-            expected: name + ": 19",
+            expected: name + ": 21",
             actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
         );
         string expected = parity.GetProperty("assignedToAnother").ValueKind == JsonValueKind.True ? "true" : "false";
@@ -441,7 +441,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields"],
             item: item,
-            count: 18,
+            count: 20,
             index: 10,
             expected: expected
         );
@@ -449,7 +449,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             item: item,
-            count: 19,
+            count: 21,
             index: 10,
             expected: expected
         );
@@ -503,7 +503,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields"],
             pr: pr,
-            count: 18,
+            count: 20,
             refuses: refuses,
             expected: expected
         );
@@ -511,7 +511,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             pr: pr,
-            count: 19,
+            count: 21,
             refuses: refuses,
             expected: expected
         );
@@ -587,7 +587,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields"],
             pr: pr,
-            count: 18,
+            count: 20,
             refuses: refuses,
             range: new(start: 14, end: 18),
             expected: expected
@@ -596,9 +596,55 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             pr: pr,
-            count: 19,
+            count: 21,
             refuses: refuses,
             range: new(start: 14, end: 18),
+            expected: expected
+        );
+    }
+
+    public static Task<TheoryData<int, string>> PrLabelFieldsCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.PrLabelFields);
+    }
+
+    [Theory]
+    [MemberData(nameof(PrLabelFieldsCasesAsync))]
+    public async Task TheLabelAnswersMatchTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.PrLabelFields,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+        string pr = DiscoveryParityFixture.Text(element: parity, name: "pr");
+        bool refuses = StringComparer.Ordinal.Equals(
+            x: DiscoveryParityFixture.Text(element: parity, name: "tool"),
+            y: "refuses"
+        );
+        bool known = parity.GetProperty("labelsKnown").ValueKind == JsonValueKind.True;
+
+        // true and the label names one per line, or empty twice when only jq can compare them
+        string[] expected = known
+            ? ["true", DiscoveryParityFixture.Text(element: parity, name: "labelNames")]
+            : [string.Empty, string.Empty];
+
+        await this.AssertFieldRangeAsync(
+            name: name,
+            args: ["discovery", "pr-fields"],
+            pr: pr,
+            count: 20,
+            refuses: refuses,
+            range: new(start: 18, end: 20),
+            expected: expected
+        );
+        await this.AssertFieldRangeAsync(
+            name: name,
+            args: ["discovery", "pr-fields-for", "--me", "bot"],
+            pr: pr,
+            count: 21,
+            refuses: refuses,
+            range: new(start: 18, end: 20),
             expected: expected
         );
     }
