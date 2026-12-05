@@ -381,3 +381,71 @@ make_parity_collaborators_stub() {
     done
     [ "${failures}" -eq 0 ]
 }
+
+# Runs the shell's auto-merge, review and base branch checks on pull request $1 (with "fields" as $2 to take
+# _PR_FIELDS_MERGE's answers) and prints "<auto-merge unset> <review gated> <base asked by pr_should_arm_missing_auto_merge>
+# <base asked by set_pr_required_checks> <pipeline finished>", the bases each ended by "|" so a leading or embedded
+# newline survives, with no GitHub or board call: the lookups those checks make are stubs that record what they were asked.
+# shellcheck disable=SC2329  # the stubs are called by the functions under test
+_merge_answers() {
+    local pr="$1" mode="${2:-}" unset=false gated=false armed_base="-" required_base="-" finished=false
+    pr_json_is_terminal() { return 0; }
+    repo_allows_auto_merge() { return 0; }
+    board_substatus_for_item() { printf 'Human Review'; }
+    pr_json_has_only_passed_checks() { return 1; }
+    fetch_pr_required_check_names() { printf '[]'; }
+    annotate_pr_json_required_checks() { printf '%s' "$1"; }
+    fetch_branch_requires_status_checks() {
+        printf '%s|' "$1" > "${TEST_TMP}/asked_base"
+        printf 'false'
+    }
+    pr_json_auto_merge_unset "${pr}" "${mode}" && unset=true
+    pr_json_review_gated "${pr}" "${mode}" && gated=true
+    rm -f "${TEST_TMP}/asked_base"
+    pr_should_arm_missing_auto_merge "${pr}" "org/repo" "${mode}" || true
+    [ -f "${TEST_TMP}/asked_base" ] && armed_base=$(cat "${TEST_TMP}/asked_base")
+    rm -f "${TEST_TMP}/asked_base"
+    local pr_json="${pr}" pr_required_checks pr_base_requires_checks pr_required_checks_lookup_failed
+    set_pr_required_checks 5 "${mode}"
+    [ -f "${TEST_TMP}/asked_base" ] && required_base=$(cat "${TEST_TMP}/asked_base")
+    pr_review_pipeline_finished_without_auto_merge "${pr}" 5 "${mode}" && finished=true
+    printf '%s %s %s %s %s' "${unset}" "${gated}" "${armed_base}" "${required_base}" "${finished}"
+}
+
+@test "the auto-merge, review and base branch checks give the golden answers for every parity case, from jq or from the tool's answers (#252)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY ORCHESTRATOR_DOTNET_PREDICATES
+    local count i name pr unset gated base expected armed_base got failures=0
+    local decoy='{"autoMergeRequest":{"mergeMethod":"MERGE"},"reviewDecision":"CHANGES_REQUESTED","baseRefName":"decoy"}'
+    count=$(jq '.prMergeFields | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".prMergeFields[${i}].name")
+        # Keep a trailing newline in the case's JSON: a command substitution would drop it
+        pr=$(_parity ".prMergeFields[${i}].pr"; printf x)
+        pr="${pr%x}"
+        unset=$(jq -c ".prMergeFields[${i}].autoMergeUnset" "${PARITY_FIXTURE}")
+        gated=$(jq -c ".prMergeFields[${i}].reviewGated" "${PARITY_FIXTURE}")
+        base=$(_parity ".prMergeFields[${i}].baseBranch"; printf x)
+        base="${base%x}"
+        # pr_should_arm_missing_auto_merge asks for the base branch only when auto-merge is unset and no review gates it
+        armed_base="-"
+        [ "${unset}" = true ] && [ "${gated}" = false ] && armed_base="${base}|"
+        expected="${unset} ${gated} ${armed_base} ${base}| ${unset}"
+
+        # The shell's own jq, as with the switch off or a refused read
+        _PR_FIELDS_MERGE=()
+        got=$(_merge_answers "${pr}" fields 2> /dev/null)
+        if [ "${got}" != "${expected}" ]; then
+            printf 'merge case %d (%s) from jq: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
+            failures=$((failures + 1))
+        fi
+        # The golden answers as the tool prints them, on a pull request whose own JSON says otherwise
+        _PR_FIELDS_MERGE=("${unset}" "${gated}" "${base}")
+        got=$(_merge_answers "${decoy}" fields 2> /dev/null)
+        if [ "${got}" != "${expected}" ]; then
+            printf 'merge case %d (%s) from the answers: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}

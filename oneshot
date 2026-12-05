@@ -403,6 +403,7 @@ main() {
         _PR_FIELDS=()
         _PR_FIELDS_ME=""
         _PR_FIELDS_BLOCKED=""
+        _PR_FIELDS_MERGE=()
         _ISSUE_FIELDS=()
         _ISSUE_FIELDS_ME=""
         _ISSUE_FIELDS_BLOCKED=""
@@ -658,7 +659,7 @@ main() {
                     item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "failed to determine current GitHub user - skipping this item for now")")
                     continue
                 fi
-                set_pr_required_checks "${open_pr}"
+                set_pr_required_checks "${open_pr}" fields
                 pr_fp=$(fingerprint_pr_json "${pr_json}" "${trusted_logins}" "${pr_review_comments}") \
                     || die "Failed to compute fingerprint for PR #${open_pr} in ${item_repo}"
                 saved_fp=$(load_pr_fingerprint "${open_pr}")
@@ -693,9 +694,9 @@ main() {
                 # pivoted PR with pending CI never actually got notified).
                 # A check run still running on the head commit, even one the rollup does not show,
                 # also counts as pending CI (#1860); see annotate_pr_json_head_check_runs.
-                pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${open_pr}" "${item_repo}")
+                pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${open_pr}" "${item_repo}" fields)
                 if pr_json_has_pending_ci_checks "${pr_json}"; then
-                    if ci_checks_timed_out "${open_pr}" "${pr_json}"; then
+                    if ci_checks_timed_out "${open_pr}" "${pr_json}" fields; then
                         block_pr_for_ci_timeout "${open_pr}" "${item_repo}"
                     else
                         info "PR #${open_pr} in ${item_repo}: CI checks pending — deferring"
@@ -719,7 +720,7 @@ main() {
                     # (lib/workflow-board) for why that is still a reliable "pipeline finished"
                     # signal (#1479).
                     review_pipeline_finished=false
-                    pr_review_pipeline_finished_without_auto_merge "${pr_json}" "${open_pr}" \
+                    pr_review_pipeline_finished_without_auto_merge "${pr_json}" "${open_pr}" fields \
                         && review_pipeline_finished=true
                     # The board fallback stands only where auto-merge cannot be armed (#1798): on a repo that
                     # allows it, a finished PR with no auto-merge request is not settled, since it would never
@@ -727,7 +728,7 @@ main() {
                     # confirm (see pr_should_arm_missing_auto_merge and arm_missing_auto_merge, lib/github-status).
                     # An unaddressed trusted comment goes to the agent first, as it does for a settled PR.
                     if [ "${review_pipeline_finished}" = "true" ] && [ "${pr_has_unaddressed_comment}" != "true" ] \
-                        && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}"; then
+                        && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}" fields; then
                         if arm_missing_auto_merge "${open_pr}" "${item_repo}" "${pr_json}"; then
                             info "PR #${open_pr} in ${item_repo}: auto-merge armed after missing auto-merge"
                             count_unchanged=$((count_unchanged + 1))
@@ -1205,7 +1206,7 @@ main() {
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to fetch issue comments - skipping this item for now")")
                 continue
             fi
-            set_pr_required_checks "${item_id}"
+            set_pr_required_checks "${item_id}" fields
             pr_fp=$(fingerprint_pr_json "${pr_json}" "${trusted_logins}" "${pr_review_comments}") \
                 || die "Failed to compute fingerprint for PR #${item_id} in ${item_repo}"
             saved_fp=$(load_pr_fingerprint "${item_id}")
@@ -1232,9 +1233,9 @@ main() {
             # below ever got a chance to fire (confirmed live on credfeto-changlog-manager#359,
             # #1256).
             # See the matching comment on the issue-pivot path above (#1860).
-            pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${item_id}" "${item_repo}")
+            pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${item_id}" "${item_repo}" fields)
             if pr_json_has_pending_ci_checks "${pr_json}"; then
-                if ci_checks_timed_out "${item_id}" "${pr_json}"; then
+                if ci_checks_timed_out "${item_id}" "${pr_json}" fields; then
                     block_pr_for_ci_timeout "${item_id}" "${item_repo}"
                 else
                     info "PR #${item_id} in ${item_repo}: CI checks pending — deferring"
@@ -1263,7 +1264,7 @@ main() {
                 # (lib/workflow-board) for why that is still a reliable "pipeline finished"
                 # signal (#1479).
                 review_pipeline_finished=false
-                pr_review_pipeline_finished_without_auto_merge "${pr_json}" "${item_id}" \
+                pr_review_pipeline_finished_without_auto_merge "${pr_json}" "${item_id}" fields \
                     && review_pipeline_finished=true
                 # The board fallback stands only where auto-merge cannot be armed (#1798): on a repo that
                 # allows it, a finished PR with no auto-merge request is not settled, since it would never
@@ -1271,7 +1272,7 @@ main() {
                 # confirm (see pr_should_arm_missing_auto_merge and arm_missing_auto_merge, lib/github-status).
                 # An unaddressed trusted comment goes to the agent first, as it does for a settled PR.
                 if [ "${review_pipeline_finished}" = "true" ] && [ "${pr_has_unaddressed_comment}" != "true" ] \
-                    && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}"; then
+                    && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}" fields; then
                     if arm_missing_auto_merge "${item_id}" "${item_repo}" "${pr_json}"; then
                         info "PR #${item_id} in ${item_repo}: auto-merge armed after missing auto-merge"
                         count_unchanged=$((count_unchanged + 1))

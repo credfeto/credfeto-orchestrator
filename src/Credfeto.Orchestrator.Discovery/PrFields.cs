@@ -12,9 +12,11 @@ namespace Credfeto.Orchestrator.Discovery;
 // false for whether jq -e '.isCrossRepository == true' succeeds, then the comments as $(jq -c '.comments // []')
 // gives them, then true or false for whether the pull request is a same-repository dependency-update branch
 // (pr_has_dependency_update_branch) and whether it carries a dependencies label (pr_has_dependency_label), then
-// whether it carries Blocked (pr_json_has_blocked_label: true, false, or empty when only grep can say), in that order,
-// each ended by a NUL; asked about a login, then true or false for whether the pull request is assigned to someone
-// other than that login, as pr_json_assigned_to_another's jq -e test decides it
+// whether it carries Blocked (pr_json_has_blocked_label: true, false, or empty when only grep can say), then true or
+// false for whether jq -e '.autoMergeRequest == null' succeeds and whether the review test of pr_should_arm_missing_auto_merge
+// succeeds, then what $(jq -r '.baseRefName // empty') gives, in that order, each ended by a NUL; asked about a login,
+// then true or false for whether the pull request is assigned to someone other than that login, as
+// pr_json_assigned_to_another's jq -e test decides it
 public static class PrFields
 {
     private const char NUL = '\0';
@@ -63,6 +65,41 @@ public static class PrFields
             return null;
         }
 
+        List<string>? fields = TextFields(value: value, problem: out problem);
+
+        if (fields is null)
+        {
+            return null;
+        }
+
+        // jq -e '.isCrossRepository == true' succeeds only when the field is the boolean true
+        fields.Add(JqOps.Field(value: value, name: "isCrossRepository").Kind == JqKind.TRUE ? "true" : "false");
+
+        string? comments = Comments(value: value, problem: out problem);
+
+        if (comments is null)
+        {
+            return null;
+        }
+
+        fields.Add(comments);
+
+        List<string>? merge = MergeAnswers(pr: value, problem: out problem);
+
+        if (merge is null)
+        {
+            return null;
+        }
+
+        fields.AddRange(Answers(pr: value, me: me, merge: merge));
+
+        return fields;
+    }
+
+    // state, isDraft // false, mergeStateStatus // "UNKNOWN", then headRefName, title and headRefOid // empty, as
+    // $(jq -r) gives each; null with the reason when one holds what the shell's command substitution changes
+    private static List<string>? TextFields(JqValue value, out string problem)
+    {
         JqValue[] values =
         [
             JqOps.Field(value: value, name: "state"),
@@ -95,26 +132,17 @@ public static class PrFields
             fields.Add(field);
         }
 
-        // jq -e '.isCrossRepository == true' succeeds only when the field is the boolean true
-        fields.Add(JqOps.Field(value: value, name: "isCrossRepository").Kind == JqKind.TRUE ? "true" : "false");
-
-        string? comments = Comments(value: value, problem: out problem);
-
-        if (comments is null)
-        {
-            return null;
-        }
-
-        fields.Add(comments);
-        fields.AddRange(Answers(pr: value, me: me));
+        problem = string.Empty;
 
         return fields;
     }
 
-    // The dependency-branch, dependency-label and Blocked answers, then the assignee answer when a login is asked about
-    private static List<string> Answers(JqValue pr, string? me)
+    // The dependency-branch, dependency-label and Blocked answers, then the auto-merge, review and base branch answers,
+    // then the assignee answer when a login is asked about
+    private static List<string> Answers(JqValue pr, string? me, List<string> merge)
     {
         List<string> answers = [Answer(IsDependencyBranch(pr)), Answer(HasDependencyLabel(pr)), BlockedLabel(pr)];
+        answers.AddRange(merge);
 
         if (me is not null)
         {
@@ -165,6 +193,50 @@ public static class PrFields
     private static string Answer(bool value)
     {
         return value ? "true" : "false";
+    }
+
+    // true or false for whether jq -e '.autoMergeRequest == null' succeeds, true or false for whether
+    // jq -e '.reviewDecision == "REVIEW_REQUIRED" or .reviewDecision == "APPROVED"' succeeds (neither fails on an object
+    // or null), then what $(jq -r '.baseRefName // empty') gives: nothing for null or false; null with the reason when
+    // the base branch holds a NUL, U+FFFD or a lone surrogate
+    private static List<string>? MergeAnswers(JqValue pr, out string problem)
+    {
+        JqValue baseRef = JqOps.Field(value: pr, name: "baseRefName");
+        string baseBranch = string.Empty;
+        problem = string.Empty;
+
+        if (baseRef.IsTruthy)
+        {
+            string? text = WorkItemFields.Text(value: baseRef, name: "baseRefName", problem: out problem);
+
+            if (text is null)
+            {
+                return null;
+            }
+
+            baseBranch = text;
+        }
+
+        return [Answer(AutoMergeUnset(pr)), Answer(ReviewGated(pr)), baseBranch];
+    }
+
+    // Whether jq -e '.autoMergeRequest == null' succeeds: the field is missing or null
+    public static bool AutoMergeUnset(JqValue pr)
+    {
+        return JqOps.Field(value: pr, name: "autoMergeRequest").Kind == JqKind.NULL;
+    }
+
+    // Whether jq -e '.reviewDecision == "REVIEW_REQUIRED" or .reviewDecision == "APPROVED"' succeeds: jq compares
+    // strings exactly, so only those two strings hold
+    public static bool ReviewGated(JqValue pr)
+    {
+        JqValue decision = JqOps.Field(value: pr, name: "reviewDecision");
+
+        return decision.Kind == JqKind.TEXT
+            && (
+                StringComparer.Ordinal.Equals(x: decision.Text, y: "REVIEW_REQUIRED")
+                || StringComparer.Ordinal.Equals(x: decision.Text, y: "APPROVED")
+            );
     }
 
     // Whether the item carries Blocked as _json_has_blocked_label decides it (true or false), or empty when only grep

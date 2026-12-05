@@ -298,9 +298,10 @@ public sealed class DiscoveryParityTests : TestBase
         string[] fields = result.Output.Split('\0');
         Assert.Equal(expected: string.Empty, actual: fields[^1]);
 
-        // the ten fields, then the Blocked answer the blockedLabel cases check
+        // the ten fields, then the Blocked answer the blockedLabel cases check, then the auto-merge, review and base
+        // branch answers the prMergeFields cases check
         Assert.Equal(
-            expected: name + ": 11",
+            expected: name + ": 14",
             actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
         );
         Assert.Equal(expected: DiscoveryParityFixture.Texts(parity.GetProperty("fields")), actual: fields[..10]);
@@ -347,7 +348,7 @@ public sealed class DiscoveryParityTests : TestBase
         string[] fields = result.Output.Split('\0');
         Assert.Equal(expected: string.Empty, actual: fields[^1]);
         Assert.Equal(
-            expected: name + ": 12",
+            expected: name + ": 15",
             actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
         );
         string expected = parity.GetProperty("assignedToAnother").ValueKind == JsonValueKind.True ? "true" : "false";
@@ -440,7 +441,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields"],
             item: item,
-            count: 11,
+            count: 14,
             index: 10,
             expected: expected
         );
@@ -448,7 +449,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             item: item,
-            count: 12,
+            count: 15,
             index: 10,
             expected: expected
         );
@@ -468,6 +469,89 @@ public sealed class DiscoveryParityTests : TestBase
             index: 3,
             expected: expected
         );
+    }
+
+    public static Task<TheoryData<int, string>> PrMergeFieldsCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.PrMergeFields);
+    }
+
+    [Theory]
+    [MemberData(nameof(PrMergeFieldsCasesAsync))]
+    public async Task TheAutoMergeReviewAndBaseBranchAnswersMatchTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.PrMergeFields,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+        string pr = DiscoveryParityFixture.Text(element: parity, name: "pr");
+        bool refuses = StringComparer.Ordinal.Equals(
+            x: DiscoveryParityFixture.Text(element: parity, name: "tool"),
+            y: "refuses"
+        );
+
+        // pr_json_auto_merge_unset's and pr_json_review_gated's jq -e answers, then the base branch as $(jq -r) gives it
+        string[] expected =
+        [
+            parity.GetProperty("autoMergeUnset").ValueKind == JsonValueKind.True ? "true" : "false",
+            parity.GetProperty("reviewGated").ValueKind == JsonValueKind.True ? "true" : "false",
+            DiscoveryParityFixture.Text(element: parity, name: "baseBranch"),
+        ];
+
+        await this.AssertMergeFieldsAsync(
+            name: name,
+            args: ["discovery", "pr-fields"],
+            pr: pr,
+            count: 14,
+            refuses: refuses,
+            expected: expected
+        );
+        await this.AssertMergeFieldsAsync(
+            name: name,
+            args: ["discovery", "pr-fields-for", "--me", "bot"],
+            pr: pr,
+            count: 15,
+            refuses: refuses,
+            expected: expected
+        );
+    }
+
+    private async Task AssertMergeFieldsAsync(
+        string name,
+        IReadOnlyList<string> args,
+        string pr,
+        int count,
+        bool refuses,
+        IReadOnlyList<string> expected
+    )
+    {
+        string read = name + " (" + string.Join(separator: ' ', values: args) + ")";
+        Result result = await this.RunAsync(urls: new(), mcp: Unused(), args: args, stdin: pr);
+
+        if (refuses)
+        {
+            // read_pr_fields leaves a refused pull request to the shell's jq calls
+            Assert.Equal(
+                expected: read + ": 3",
+                actual: read + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            Assert.Equal(expected: string.Empty, actual: result.Output);
+
+            return;
+        }
+
+        Assert.Equal(
+            expected: read + ": 0",
+            actual: read + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        string[] fields = result.Output.Split('\0');
+        Assert.Equal(expected: string.Empty, actual: fields[^1]);
+        Assert.Equal(
+            expected: read + ": " + count.ToString(CultureInfo.InvariantCulture),
+            actual: read + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(expected: expected, actual: fields[11..14]);
     }
 
     private static string ExpectedBlockedField(JsonElement parity)
