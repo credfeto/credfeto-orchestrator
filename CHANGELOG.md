@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ## [Unreleased]
 ### Security
 ### Added
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads review, merge state and placeholder too
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads auto-merge, review and base branch too
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the Blocked label with the item fields
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's assignee stand-off answer
