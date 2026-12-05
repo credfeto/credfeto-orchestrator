@@ -308,11 +308,7 @@ notify_discord_work_item() {
         return 0
     fi
 
-    curl --silent --fail --max-time 5 \
-        -H "Content-Type: application/json" \
-        -d "${payload}" \
-        "${DISCORD_WEBHOOK_URL}" > /dev/null 2>&1 \
-        || warn "Discord webhook notification failed"
+    _discord_post "${payload}" "${DISCORD_WEBHOOK_URL}" || true
 }
 
 # Sends a msg_type=waiting notify_discord_work_item notification for a PullRequest, deriving
@@ -461,11 +457,7 @@ notify_discord_no_work() {
         "${title}" \
         "${description}") \
         || { warn "Discord: failed to build no-work payload"; return 0; }
-    curl --silent --fail --max-time 5 \
-        -H "Content-Type: application/json" \
-        -d "${payload}" \
-        "${DISCORD_WEBHOOK_URL}" > /dev/null 2>&1 \
-        || warn "Discord webhook notification failed"
+    _discord_post "${payload}" "${DISCORD_WEBHOOK_URL}" || true
 
     mkdir -p "${ORCHESTRATOR_STATE_DIR}" 2>/dev/null || true
     printf '%s\n%s\n' "${dedup_hash}" "${now}" > "${state_file}"
@@ -502,13 +494,15 @@ _discord_dedup_allowed() {
     return 0
 }
 
-# Sets the caller's DISCORD_RESOLVED_WEBHOOK_URL to the per-category webhook URL for
+# Sets the caller's DISCORD_RESOLVED_WEBHOOK_URL to the per-category webhook URL list for
 # "blocked"/"awaiting_approval"/"permissions"/"slow_pull" if its DISCORD_WEBHOOK_URL_<CATEGORY>
 # env var is set and non-empty, else falls back to DISCORD_WEBHOOK_URL (which may itself be
 # empty - the caller's own "is the resolved URL non-empty" guard handles that, same as every
 # notify_discord_* function already did for DISCORD_WEBHOOK_URL directly). An unrecognised
 # category also falls back to DISCORD_WEBHOOK_URL, so a typo'd category name degrades to today's
-# single-webhook behaviour rather than silently resolving to an empty string (#1456). Sets the
+# single-webhook behaviour rather than silently resolving to an empty string (#1456). "blocked_issue" and
+# "blocked_pr" (#2167) try DISCORD_WEBHOOK_URL_BLOCKED_ISSUE / _BLOCKED_PR first, then DISCORD_WEBHOOK_URL_BLOCKED,
+# then DISCORD_WEBHOOK_URL, so a setup with only the shared blocked webhook routes both as before. Sets the
 # variable directly (relying on bash's dynamic scoping, same convention as
 # require_trusted_logins/set_pr_has_unaddressed_comment elsewhere in this codebase) rather than
 # printing + capturing via $(...): every notify_discord_* caller runs this unconditionally
@@ -520,11 +514,42 @@ DISCORD_RESOLVED_WEBHOOK_URL=""
 _discord_webhook_for() {
     case "$1" in
         blocked)            DISCORD_RESOLVED_WEBHOOK_URL="${DISCORD_WEBHOOK_URL_BLOCKED:-${DISCORD_WEBHOOK_URL}}" ;;
+        blocked_issue)      DISCORD_RESOLVED_WEBHOOK_URL="${DISCORD_WEBHOOK_URL_BLOCKED_ISSUE:-${DISCORD_WEBHOOK_URL_BLOCKED:-${DISCORD_WEBHOOK_URL}}}" ;;
+        blocked_pr)         DISCORD_RESOLVED_WEBHOOK_URL="${DISCORD_WEBHOOK_URL_BLOCKED_PR:-${DISCORD_WEBHOOK_URL_BLOCKED:-${DISCORD_WEBHOOK_URL}}}" ;;
         awaiting_approval)  DISCORD_RESOLVED_WEBHOOK_URL="${DISCORD_WEBHOOK_URL_AWAITING_APPROVAL:-${DISCORD_WEBHOOK_URL}}" ;;
         permissions)        DISCORD_RESOLVED_WEBHOOK_URL="${DISCORD_WEBHOOK_URL_PERMISSIONS:-${DISCORD_WEBHOOK_URL}}" ;;
         slow_pull)          DISCORD_RESOLVED_WEBHOOK_URL="${DISCORD_WEBHOOK_URL_SLOW_PULL:-${DISCORD_WEBHOOK_URL}}" ;;
         *)                  DISCORD_RESOLVED_WEBHOOK_URL="${DISCORD_WEBHOOK_URL}" ;;
     esac
+}
+
+# Posts payload to every webhook in url_list (#2167): a whitespace-separated list of URLs, so one URL is a
+# one-item list and every DISCORD_WEBHOOK_URL* value written before lists existed works unchanged. Each
+# target gets its own curl --max-time 5, and a failure on one doesn't stop the others. A failed target is
+# warned about by its position ("target 2 of 3") when there is more than one, never by its URL: a webhook URL
+# carries its own token. Returns 0 when at least one target accepted the payload, so a caller's dedup marker
+# is recorded once per message, not per target, and 1 when none did (or the list is empty). Every Discord
+# post in this file goes through here; posting stays in bash (the tool only builds payloads, #252).
+_discord_post() {
+    local payload="$1" url_list="$2" url position=0 total delivered=0
+    local -a urls=()
+    read -r -d '' -a urls <<< "${url_list}" || true
+    total=${#urls[@]}
+    [ "${total}" -gt 0 ] || return 1
+    for url in "${urls[@]}"; do
+        position=$((position + 1))
+        if curl --silent --fail --max-time 5 \
+            -H "Content-Type: application/json" \
+            -d "${payload}" \
+            "${url}" > /dev/null 2>&1; then
+            delivered=$((delivered + 1))
+        elif [ "${total}" -gt 1 ]; then
+            warn "Discord webhook notification failed (target ${position} of ${total})"
+        else
+            warn "Discord webhook notification failed"
+        fi
+    done
+    [ "${delivered}" -gt 0 ]
 }
 
 # Posts payload to webhook_url and, only on success, records the given value verbatim in
@@ -535,20 +560,16 @@ _discord_webhook_for() {
 # _discord_dedup_allowed above), but the third argument is written as-is with no interpretation,
 # so a content-hash-latch caller (notify_discord_work_item's "waiting" branch — #1375) can pass a
 # hash instead and compare it directly on its own next call, rather than every caller needing its
-# own hand-rolled curl-then-record. webhook_url defaults to DISCORD_WEBHOOK_URL when omitted, so
+# own hand-rolled curl-then-record. It posts through _discord_post, so webhook_url may be a list and the value
+# is recorded when at least one target accepted it (#2167). webhook_url defaults to DISCORD_WEBHOOK_URL when omitted, so
 # every pre-existing call site (one webhook for everything) is unchanged; a caller routing to a
 # per-category webhook (see _discord_webhook_for above) passes its resolved URL explicitly
 # (#1456).
 _discord_send_and_record() {
     local payload="$1" state_file="$2" now="$3" webhook_url="${4:-${DISCORD_WEBHOOK_URL}}"
-    if curl --silent --fail --max-time 5 \
-        -H "Content-Type: application/json" \
-        -d "${payload}" \
-        "${webhook_url}" > /dev/null 2>&1; then
+    if _discord_post "${payload}" "${webhook_url}"; then
         mkdir -p "${ORCHESTRATOR_STATE_DIR}" 2>/dev/null || true
         printf '%s\n' "${now}" > "${state_file}"
-    else
-        warn "Discord webhook notification failed"
     fi
 }
 
@@ -723,11 +744,7 @@ _discord_send_item_error() {
         "${truncated_error}") \
         || { warn "Discord: failed to build error payload"; return 0; }
 
-    curl --silent --fail --max-time 5 \
-        -H "Content-Type: application/json" \
-        -d "${payload}" \
-        "${DISCORD_WEBHOOK_URL}" > /dev/null 2>&1 \
-        || warn "Discord webhook notification failed"
+    _discord_post "${payload}" "${DISCORD_WEBHOOK_URL}" || true
 }
 
 # Sends a Discord embed notification when a podman pull of ORCHESTRATOR_IMAGE fails outright
@@ -917,9 +934,9 @@ build_discord_blocked_item_payload() {
 # Notifies only on the transition into the blocked state: a per-item marker file
 # suppresses repeat notifications while the item stays blocked. clear_blocked_marker
 # re-arms it once the item is observed un-blocked.
-# Routed via DISCORD_WEBHOOK_URL_BLOCKED if set, else DISCORD_WEBHOOK_URL (see
-# _discord_webhook_for, #1456); silent when the resolved URL is empty, logs a warning on curl
-# failure.
+# Routed via DISCORD_WEBHOOK_URL_BLOCKED_PR for a PullRequest and DISCORD_WEBHOOK_URL_BLOCKED_ISSUE for an Issue
+# (#2167), then DISCORD_WEBHOOK_URL_BLOCKED, then DISCORD_WEBHOOK_URL (see _discord_webhook_for, #1456); silent
+# when the resolved list is empty, logs a warning for each target that fails.
 # Priority/Sub-status are derived from already-tracked GitHub state, not a Claude invocation
 # (#1136). Unlike notify_discord_work_item, this function's ~12 call sites mostly don't have
 # the item's labels/title JSON already in scope, so it fetches them itself — the marker-file
@@ -935,7 +952,11 @@ build_discord_blocked_item_payload() {
 # label landed (#1140).
 notify_discord_blocked_item() {
     local webhook_url
-    _discord_webhook_for blocked
+    if [ "$1" = "PullRequest" ]; then
+        _discord_webhook_for blocked_pr
+    else
+        _discord_webhook_for blocked_issue
+    fi
     webhook_url="${DISCORD_RESOLVED_WEBHOOK_URL}"
     [ -n "${webhook_url}" ] || return 0
     local item_type="$1" item_id="$2" reason="${3:-}"
@@ -986,11 +1007,7 @@ notify_discord_blocked_item() {
         "${truncated_reason}") \
         || { warn "Discord: failed to build blocked payload for ${item_type} #${item_id}"; return 0; }
 
-    curl --silent --fail --max-time 5 \
-        -H "Content-Type: application/json" \
-        -d "${payload}" \
-        "${webhook_url}" > /dev/null 2>&1 \
-        || warn "Discord webhook notification failed"
+    _discord_post "${payload}" "${webhook_url}" || true
 
     # Record that this blocked spell has been notified, so the next run is silent.
     mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null || true
@@ -1019,7 +1036,7 @@ build_discord_blocked_issue_replanning_payload() {
 # notify_discord_blocked_item; silent when the resolved URL is empty, logs a warning on curl failure.
 notify_discord_blocked_issue_replanning() {
     local webhook_url
-    _discord_webhook_for blocked
+    _discord_webhook_for blocked_issue
     webhook_url="${DISCORD_RESOLVED_WEBHOOK_URL}"
     [ -n "${webhook_url}" ] || return 0
     local item_id="$1" payload
@@ -1029,11 +1046,7 @@ notify_discord_blocked_issue_replanning() {
         "$(build_item_url "Issue" "${item_id}")") \
         || { warn "Discord: failed to build blocked-replan payload for Issue #${item_id}"; return 0; }
 
-    curl --silent --fail --max-time 5 \
-        -H "Content-Type: application/json" \
-        -d "${payload}" \
-        "${webhook_url}" > /dev/null 2>&1 \
-        || warn "Discord webhook notification failed"
+    _discord_post "${payload}" "${webhook_url}" || true
 }
 
 # Prints the pr-needs-approval payload notify_discord_pr_needs_approval posts, built from the values it hands to
@@ -1324,10 +1337,7 @@ notify_discord_daily_digest() {
     payload=$(build_discord_daily_digest_payload "${owner}" "${day}" "${summary}" "${previous}") \
         || { warn "Discord: failed to build daily digest payload"; return 1; }
 
-    if ! curl --silent --fail --max-time 5 \
-        -H "Content-Type: application/json" \
-        -d "${payload}" \
-        "${webhook_url}" > /dev/null 2>&1; then
+    if ! _discord_post "${payload}" "${webhook_url}"; then
         warn "Discord daily digest notification failed: will retry on the next run"
         return 1
     fi
@@ -1385,9 +1395,5 @@ notify_discord_rate_limited() {
         "${reset_display}") \
         || { warn "Discord: failed to build rate-limit payload"; return 0; }
 
-    curl --silent --fail --max-time 5 \
-        -H "Content-Type: application/json" \
-        -d "${payload}" \
-        "${DISCORD_WEBHOOK_URL}" > /dev/null 2>&1 \
-        || warn "Discord webhook notification failed"
+    _discord_post "${payload}" "${DISCORD_WEBHOOK_URL}" || true
 }
