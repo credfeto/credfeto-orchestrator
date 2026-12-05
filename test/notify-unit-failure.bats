@@ -172,3 +172,38 @@ assert_journal_form_redacted() {
 @test "notify-unit-failure redacts a fine-grained GitHub PAT and keeps the surrounding text" {
     assert_journal_form_redacted 'github_pat_ABCDEFGHIJ0123456789xyz' '[REDACTED-GH-PAT]'
 }
+
+@test "notify-unit-failure posts to every URL in a DISCORD_WEBHOOK list (#2167)" {
+    printf 'DISCORD_WEBHOOK="https://discord.com/api/webhooks/1/abc https://agent.example.com/hook"\n' > "${CONFIG_DIR}/.env"
+
+    run "${SCRIPT}" my-unit.service
+    [ "${status}" -eq 0 ]
+    grep -qx 'https://discord.com/api/webhooks/1/abc' "${CURL_LOG}"
+    grep -qx 'https://agent.example.com/hook' "${CURL_LOG}"
+}
+
+@test "notify-unit-failure refuses the whole list when any entry is not https (#2167)" {
+    printf 'DISCORD_WEBHOOK=https://discord.com/api/webhooks/1/abc http://plain.example.com/x\n' > "${CONFIG_DIR}/.env"
+
+    run "${SCRIPT}" my-unit.service
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"not an https URL"* ]]
+    [ ! -f "${CURL_LOG}" ]
+}
+
+@test "notify-unit-failure reports a failing target by position, not URL, and still posts to the rest (#2167)" {
+    cat > "${STUB_BIN}/curl" << STUBEOF
+#!/usr/bin/env bash
+printf '%s\n' "\$@" >> "${CURL_LOG}"
+for a in "\$@"; do [ "\$a" = https://bad.example.com/secret-token ] && exit 22; done
+exit 0
+STUBEOF
+    chmod +x "${STUB_BIN}/curl"
+    printf 'DISCORD_WEBHOOK=https://bad.example.com/secret-token https://good.example.com/hook\n' > "${CONFIG_DIR}/.env"
+
+    run "${SCRIPT}" my-unit.service
+    [ "${status}" -eq 0 ]
+    grep -qx 'https://good.example.com/hook' "${CURL_LOG}"
+    [[ "${output}" == *"target 1 of 2"* ]]
+    [[ "${output}" != *"secret-token"* ]]
+}

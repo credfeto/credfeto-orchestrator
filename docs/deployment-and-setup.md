@@ -31,10 +31,11 @@ after the agent image includes it. The steps and their rollback are in
    `DISCORD_WEBHOOK`, and a `~/.config/orchestrator/tokens/<owner-name>` file (mode `600`)
    holding that owner's Claude OAuth token. `setup-owner` refuses to proceed at all — before
    touching the system — if any of these are missing. `.env` can optionally also set
-   `DISCORD_WEBHOOK_BLOCKED`/`DISCORD_WEBHOOK_AWAITING_APPROVAL`/`DISCORD_WEBHOOK_PERMISSIONS`/
-   `DISCORD_WEBHOOK_SLOW_PULL` to route those specific alert categories to their own webhook
+   `DISCORD_WEBHOOK_BLOCKED`/`DISCORD_WEBHOOK_BLOCKED_ISSUE`/`DISCORD_WEBHOOK_BLOCKED_PR`/
+   `DISCORD_WEBHOOK_AWAITING_APPROVAL`/`DISCORD_WEBHOOK_PERMISSIONS`/`DISCORD_WEBHOOK_SLOW_PULL` (each may be a
+   whitespace-separated list of URLs) to route those specific alert categories to their own webhook
    instead of `DISCORD_WEBHOOK` — see [discord-notifications.md](discord-notifications.md);
-   `setup-owner` does not require any of these four. It can also set `KB_MCP_TOKEN`, the bearer
+   `setup-owner` does not require any of these. It can also set `KB_MCP_TOKEN`, the bearer
    token for the agent container's `kb` knowledge-base MCP server, which `oneshot` passes into
    each container as a Podman secret; without it, sessions start with `kb` failing to connect. A
    malformed value is ignored with a warning that names the key but never prints the value.

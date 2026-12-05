@@ -59,13 +59,18 @@ fi
 # curl takes the URL as a positional argument, so a value starting with '-' would be parsed as an
 # option (-o writes a file, -K reads a config). Anyone able to write the config already owns the
 # account, so this is defence in depth rather than a privilege boundary - but it is one line.
-case "${WEBHOOK}" in
-    https://*) : ;;
-    *)
-        printf 'notify-unit-failure: DISCORD_WEBHOOK is not an https URL; refusing to use it\n' >&2
-        exit 0
-        ;;
-esac
+# DISCORD_WEBHOOK may be a whitespace-separated list of URLs (#2167), as lib/discord accepts; one URL is a
+# one-item list. Every entry must be an https URL, or none is used.
+read -r -d '' -a WEBHOOKS <<< "${WEBHOOK}" || true
+for target in "${WEBHOOKS[@]}"; do
+    case "${target}" in
+        https://*) : ;;
+        *)
+            printf 'notify-unit-failure: DISCORD_WEBHOOK is not an https URL; refusing to use it\n' >&2
+            exit 0
+            ;;
+    esac
+done
 
 # The last few journal lines are what makes the alert actionable rather than just noisy - they
 # usually contain the actual error (e.g. the podman "already in use" message) that explains why
@@ -133,7 +138,17 @@ fi
 # --max-time matches lib/discord's own 5s budget on every webhook call: a hung POST here would
 # stall the whole notifier unit and, with OnFailure activations coalescing into it, silently
 # disable alerting.
-curl -sf --max-time 5 -X POST -H "Content-Type: application/json" -d "${PAYLOAD}" "${WEBHOOK}" > /dev/null 2>&1 \
-    || printf 'notify-unit-failure: failed to post Discord alert for %s\n' "${UNIT_NAME}" >&2
+# One POST per target; a failure on one doesn't stop the others, and is reported by position, never by URL
+# (a webhook URL carries its own token).
+position=0
+for target in "${WEBHOOKS[@]}"; do
+    position=$((position + 1))
+    curl -sf --max-time 5 -X POST -H "Content-Type: application/json" -d "${PAYLOAD}" "${target}" > /dev/null 2>&1 \
+        || if [ "${#WEBHOOKS[@]}" -gt 1 ]; then
+            printf 'notify-unit-failure: failed to post Discord alert for %s (target %s of %s)\n' "${UNIT_NAME}" "${position}" "${#WEBHOOKS[@]}" >&2
+        else
+            printf 'notify-unit-failure: failed to post Discord alert for %s\n' "${UNIT_NAME}" >&2
+        fi
+done
 
 exit 0
