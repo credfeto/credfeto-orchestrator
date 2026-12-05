@@ -9,6 +9,7 @@ checks next-phase
 checks priority-for-labels
 checks required-check-names
 checks session-progress-reason
+discord item-field
 discord item-status
 discord item-status-log
 discord no-work-breakdown
@@ -28,6 +29,7 @@ discord payload self-update-stale
 discord payload session-stalled
 discord payload slow-pull
 discord payload work-item
+discord slice
 discord truncate
 discovery github-incident
 discovery issue-fields

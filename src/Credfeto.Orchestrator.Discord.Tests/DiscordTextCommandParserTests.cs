@@ -20,6 +20,9 @@ public sealed class DiscordTextCommandParserTests : TestBase
         "bytes"
     )]
     [InlineData("discord|truncate|--max-length|900", DiscordTextKind.TRUNCATE, "max-length", "900")]
+    [InlineData("discord|slice|--max-length|240", DiscordTextKind.SLICE, "max-length", "240")]
+    [InlineData("discord|item-field|--field|title", DiscordTextKind.ITEM_FIELD, "field", "title")]
+    [InlineData("discord|item-field|--field|", DiscordTextKind.ITEM_FIELD, "field", "")]
     public static void EachCommandTakesItsOptions(string args, DiscordTextKind kind, string option, string value)
     {
         DiscordTextCommand? command = DiscordTextCommandParser.Parse(args: args.Split('|'), error: out string error);
@@ -59,9 +62,14 @@ public sealed class DiscordTextCommandParserTests : TestBase
         "discord|no-work-breakdown|--default-repo|o/r|--length|bytes",
         "discord no-work-breakdown needs --default-repo <value> --length-unit <value>, each once, and nothing else"
     )]
+    [InlineData("discord|slice", "discord slice needs --max-length <value>, each once, and nothing else")]
+    [InlineData(
+        "discord|item-field|--field|title|--max-length|3",
+        "discord item-field needs --field <value>, each once, and nothing else"
+    )]
     [InlineData(
         "discord|payload|no-work",
-        "expected: discord item-status|item-status-log|no-work-breakdown|truncate --<option> <value> ..."
+        "expected: discord item-field|item-status|item-status-log|no-work-breakdown|slice|truncate --<option> <value> ..."
     )]
     public static void AnythingElseIsAUsageError(string args, string expected)
     {
@@ -73,6 +81,8 @@ public sealed class DiscordTextCommandParserTests : TestBase
 
     [Theory]
     [InlineData("discord|truncate", true)]
+    [InlineData("discord|slice", true)]
+    [InlineData("discord|item-field", true)]
     [InlineData("discord|item-status", true)]
     [InlineData("discord|payload", false)]
     [InlineData("discord", false)]

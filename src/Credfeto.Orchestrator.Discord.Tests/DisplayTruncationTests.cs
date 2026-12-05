@@ -20,6 +20,29 @@ public sealed class DisplayTruncationTests : TestBase
     }
 
     [Theory]
+    [InlineData("", "240", "\n")]
+    [InlineData("abc", "3", "abc\n")]
+    [InlineData("abcd", "3", "abc\n")]
+    [InlineData("abc", "0", "\n")]
+    [InlineData("\u00E9\U0001F600x", "2", "\u00E9\U0001F600\n")]
+    [InlineData("e\u0301x", "2", "e\u0301\n")]
+    [InlineData("a\n\n", "240", "a\n\n\n")]
+    public static void TheSliceIsCutByCodePointsWithNoNotice(string text, string maxLength, string expected)
+    {
+        Assert.Equal(expected: expected, actual: DisplayTruncation.Slice(text: text, maxLength: maxLength));
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("05")]
+    [InlineData("1.5")]
+    [InlineData("")]
+    public static void TheSliceRefusesAMaximumLengthJqMightReadDifferently(string maxLength)
+    {
+        Assert.Throws<DiscordRefusedException>(() => DisplayTruncation.Slice(text: "abc", maxLength: maxLength));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("-1")]
     [InlineData("-0")]
