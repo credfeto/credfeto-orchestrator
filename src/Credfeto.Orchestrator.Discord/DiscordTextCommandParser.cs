@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Credfeto.Orchestrator.Discord;
 
-// discord item-status|item-status-log|no-work-breakdown|truncate --<option> <value> ...: every option the command
+// discord item-field|item-status|item-status-log|no-work-breakdown|slice|truncate --<option> <value> ...: every option the command
 // takes, each once, in any order; a value may be empty, as the lib/discord function's argument may be
 public static class DiscordTextCommandParser
 {
@@ -14,17 +14,20 @@ public static class DiscordTextCommandParser
     public const string DefaultRepo = "default-repo";
     public const string LengthUnit = "length-unit";
     public const string MaxLength = "max-length";
+    public const string Field = "field";
 
     private static readonly IReadOnlyDictionary<string, Definition> Commands = new Dictionary<string, Definition>(
         StringComparer.Ordinal
     )
     {
+        ["item-field"] = new(DiscordTextKind.ITEM_FIELD, [Field]),
         ["item-status"] = new(
             DiscordTextKind.ITEM_STATUS,
             [DiscordCommandParser.ItemType, Id, Repo, DiscordCommandParser.Reason]
         ),
         ["item-status-log"] = new(DiscordTextKind.ITEM_STATUS_LOG, []),
         ["no-work-breakdown"] = new(DiscordTextKind.NO_WORK_BREAKDOWN, [DefaultRepo, LengthUnit]),
+        ["slice"] = new(DiscordTextKind.SLICE, [MaxLength]),
         ["truncate"] = new(DiscordTextKind.TRUNCATE, [MaxLength]),
     };
 

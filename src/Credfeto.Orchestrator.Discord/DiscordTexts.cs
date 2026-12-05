@@ -18,12 +18,20 @@ public static class DiscordTexts
 
         return command.Kind switch
         {
+            DiscordTextKind.ITEM_FIELD => ItemFields.Read(
+                input: DiscordTextInput.Json(DiscordTextInput.Text(input)),
+                field: options[DiscordTextCommandParser.Field]
+            ),
             DiscordTextKind.ITEM_STATUS => ItemStatus(options),
             DiscordTextKind.ITEM_STATUS_LOG => ItemStatusLog(DiscordTextInput.Json(DiscordTextInput.Text(input))),
             DiscordTextKind.NO_WORK_BREAKDOWN => NoWorkBreakdown.Build(
                 input: DiscordTextInput.Json(DiscordTextInput.Text(input)),
                 defaultRepo: options[DiscordTextCommandParser.DefaultRepo],
                 unit: NoWorkBreakdown.ParseUnit(options[DiscordTextCommandParser.LengthUnit])
+            ),
+            DiscordTextKind.SLICE => DisplayTruncation.Slice(
+                text: DiscordTextInput.Text(input),
+                maxLength: options[DiscordTextCommandParser.MaxLength]
             ),
             DiscordTextKind.TRUNCATE => DisplayTruncation.Truncate(
                 text: DiscordTextInput.Text(input),

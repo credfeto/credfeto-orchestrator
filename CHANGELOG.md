@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ## [Unreleased]
 ### Security
 ### Added
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCORD reads notifier item fields and cuts titles
 - .NET rewrite (#252): the dirty-branch owner check reads its queue and Blocked label via the tool
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_PREDICATES checks commit author identity too
 - A test-bed owner gets every safe .NET switch on by default, env overrides win (#2164)
