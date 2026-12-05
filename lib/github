@@ -1231,10 +1231,56 @@ resolve_resumable_issue_branch() {
 _dirty_owner_pr_is_blocked() {
     local repo="$1" pr_number="$2" labels_json
     labels_json=$(fetch_pr_fields_json "${pr_number}" labels "${repo}") || return 2
-    if printf '%s' "${labels_json}" | jq -e '[(.labels // [])[] | .name | ascii_downcase] | any(. == "blocked")' > /dev/null 2>&1; then
+    json_labels_include_blocked "${labels_json}"
+}
+
+# Says whether the .labels of a pull request's JSON (the first argument) hold one named Blocked in any ASCII case,
+# as [(.labels // [])[] | .name | ascii_downcase] | any(. == "blocked") decides it. Returns 0 when they do, and 1
+# when they do not or jq cannot read them. With ORCHESTRATOR_DOTNET_PREDICATES=1 and a tool that has it,
+# `ORCHESTRATOR_CMD predicate labels-include-blocked` answers (#252); any failure of the tool is read as no Blocked
+# label, as a jq failure is.
+json_labels_include_blocked() {
+    local json="$1"
+    if [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 1 ] && orchestrator_cmd_supports predicate labels-include-blocked; then
+        _predicate_with_orchestrator_cmd labels-include-blocked "${json}" > /dev/null 2>&1 || return 1
         return 0
     fi
-    return 1
+    printf '%s' "${json}" | jq -e '[(.labels // [])[] | .name | ascii_downcase] | any(. == "blocked")' \
+        > /dev/null 2>&1 || return 1
+    return 0
+}
+
+# Prints, one a line, the itemType, id and whether it is on hold (true or false), tab-separated, of each item of
+# items_json (the priorities feed) whose repository is repo, in order: what dirty_branch_owned_by_queued_item reads
+# of the queue. With ORCHESTRATOR_DOTNET_DISCOVERY=1 and a tool that has it, `ORCHESTRATOR_CMD discovery
+# queued-items` prints them (#252); when it refuses the list (exit 3), fails or prints something the shell cannot
+# read, jq reads it instead.
+queued_items_in_repo() {
+    local items_json="$1" repo="$2" answer cmd_rc=0 line
+    line=$'[^\t\n]*\t[^\t\n]*\t(true|false)'
+    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] && orchestrator_cmd_supports discovery queued-items; then
+        answer=$(printf '%s' "${items_json}" | "${ORCHESTRATOR_CMD}" discovery queued-items --repo "${repo}") || cmd_rc=$?
+        if [ "${cmd_rc}" -eq 0 ]; then
+            if [ -z "${answer}" ]; then
+                return 0
+            fi
+            if [[ "${answer}" =~ ^${line}($'\n'${line})*$ ]]; then
+                printf '%s\n' "${answer}"
+                return 0
+            fi
+            warn "${ORCHESTRATOR_CMD} discovery queued-items printed an answer the shell cannot read — reading the queue with jq instead"
+        elif [ "${cmd_rc}" -ne 3 ]; then
+            warn "${ORCHESTRATOR_CMD} discovery queued-items failed (exit ${cmd_rc}) — reading the queue with jq instead"
+        fi
+    fi
+    queued_items_in_repo_with_jq "${items_json}" "${repo}"
+}
+
+# queued_items_in_repo's jq read: an item jq fails on ends the list there, as before.
+queued_items_in_repo_with_jq() {
+    local items_json="$1" repo="$2"
+    printf '%s' "${items_json}" | jq -r --arg repo "${repo}" \
+        '.[] | select(.repository == $repo) | [.itemType, (.id | tostring), ((.isOnHold // false) | tostring)] | @tsv' 2> /dev/null
 }
 
 # Says whether another item in this run's queue (items_json, the priorities feed after the owner
@@ -1266,8 +1312,7 @@ dirty_branch_owned_by_queued_item() {
         elif [ "${queued_type}" = "PullRequest" ] && [ "${queued_on_hold}" != "true" ]; then
             queued_prs+=("${queued_id}")
         fi
-    done < <(printf '%s' "${items_json}" | jq -r --arg repo "${repo}" \
-        '.[] | select(.repository == $repo) | [.itemType, (.id | tostring), ((.isOnHold // false) | tostring)] | @tsv' 2> /dev/null)
+    done < <(queued_items_in_repo "${items_json}" "${repo}")
 
     [ "${#owning_issues[@]}" -gt 0 ] || [ "${#queued_prs[@]}" -gt 0 ] || return 1
     if ! head_prs=$(fetch_open_pr_numbers_on_head "${repo}" "${dirty_branch}"); then

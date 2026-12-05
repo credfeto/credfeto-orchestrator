@@ -273,6 +273,27 @@ public static class PullRequestPredicates
         return false;
     }
 
+    // json_labels_include_blocked (lib/github): whether the JSON's .labels hold one named Blocked in any ASCII case,
+    // as [(.labels // [])[] | .name | ascii_downcase] | any(. == "blocked") says. jq builds the whole array first, so a
+    // label it fails on (one that is not an object or null, or whose name is not a string) fails the answer even after
+    // one that holds
+    public static PredicateAnswer LabelsIncludeBlocked(string json)
+    {
+        return Evaluate(pullRequestJson: json, predicate: static value => LabelsIncludeBlocked(value));
+    }
+
+    private static bool LabelsIncludeBlocked(JqValue value)
+    {
+        IReadOnlyList<JqValue> names =
+        [
+            .. JqOps
+                .Iterate(JqProgram.Or(value: JqOps.Field(value: value, name: "labels"), fallback: JqValue.EmptyArray))
+                .Select(static label => JqBuiltins.AsciiDowncase(JqOps.Field(value: label, name: "name"))),
+        ];
+
+        return names.Any(static name => JqBuiltins.Equal(left: name, right: "blocked"));
+    }
+
     private static PredicateAnswer Evaluate(string pullRequestJson, System.Func<JqValue, bool> predicate)
     {
         return JqProgram.Holds(

@@ -6109,5 +6109,402 @@
       "labelNames": "",
       "tool": "answers"
     }
+  ],
+  "queuedItems": [
+    {
+      "name": "an empty list",
+      "items": "[]",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "answers"
+    },
+    {
+      "name": "an Issue in the repository, not on hold when isOnHold is missing",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": 12}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t12\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "items in other repositories are left out",
+      "items": "[{\"repository\": \"o/x\", \"itemType\": \"Issue\", \"id\": 1}, {\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": 2}, {\"repository\": \"p/r\", \"itemType\": \"PullRequest\", \"id\": 3}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t2\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "isOnHold true, false and null",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"PullRequest\", \"id\": 4, \"isOnHold\": true}, {\"repository\": \"o/r\", \"itemType\": \"PullRequest\", \"id\": 5, \"isOnHold\": false}, {\"repository\": \"o/r\", \"itemType\": \"PullRequest\", \"id\": 6, \"isOnHold\": null}]",
+      "repo": "o/r",
+      "lines": [
+        "PullRequest\t4\ttrue",
+        "PullRequest\t5\tfalse",
+        "PullRequest\t6\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a string id is printed as itself",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": \"7\"}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t7\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "the feed's order is kept",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"PullRequest\", \"id\": 9}, {\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": 3}, {\"repository\": \"o/r\", \"itemType\": \"PullRequest\", \"id\": 1}]",
+      "repo": "o/r",
+      "lines": [
+        "PullRequest\t9\tfalse",
+        "Issue\t3\tfalse",
+        "PullRequest\t1\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "the repository is compared exactly, case and all",
+      "items": "[{\"repository\": \"O/R\", \"itemType\": \"Issue\", \"id\": 1}, {\"repository\": \"o/r2\", \"itemType\": \"Issue\", \"id\": 2}, {\"repository\": \"o/r \", \"itemType\": \"Issue\", \"id\": 3}]",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "answers"
+    },
+    {
+      "name": "a feed item's other fields are ignored",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":8,\"isOnHold\":false,\"priority\":3,\"title\":\"T\\tab\",\"labels\":[{\"name\":\"x\"}],\"isDraft\":null}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t8\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "an id of 0",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": 0}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t0\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a 15-digit id",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": 123456789012345}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t123456789012345\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a non-ASCII string id and type",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Tâche\", \"id\": \"é1\"}]",
+      "repo": "o/r",
+      "lines": [
+        "Tâche\té1\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "an unknown itemType is still printed",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Epic\", \"id\": 2}]",
+      "repo": "o/r",
+      "lines": [
+        "Epic\t2\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a repository with no items gives nothing",
+      "items": "[{\"repository\": \"o/x\", \"itemType\": \"Issue\", \"id\": 1}]",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "answers"
+    },
+    {
+      "name": "duplicate items are both printed",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": 1}, {\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": 1}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1\tfalse",
+        "Issue\t1\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "a null id",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": null}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\tnull\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a fractional id",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":12.5}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t12.5\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an id written with an exponent",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":1e3}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1E+3\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a 16-digit id",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":1234567890123456}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1234567890123456\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a huge id",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":100000000000000000000}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t100000000000000000000\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a negative id",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": -5}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t-5\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an id that is an object",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": {\"a\": 1}}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t{\"a\":1}\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an id that is true",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": true}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\ttrue\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an itemType that is a number",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": 5, \"id\": 1}]",
+      "repo": "o/r",
+      "lines": [
+        "5\t1\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a missing itemType",
+      "items": "[{\"repository\": \"o/r\", \"id\": 1}]",
+      "repo": "o/r",
+      "lines": [
+        "\t1\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an itemType holding a tab",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Is\\tsue\", \"id\": 1}]",
+      "repo": "o/r",
+      "lines": [
+        "Is\\tsue\t1\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an id holding a newline",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": \"1\\n2\"}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1\\n2\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an id holding a backslash",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": \"1\\\\2\"}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1\\\\2\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an id holding a carriage return",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": \"1\\r\"}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1\\r\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an itemType holding a NUL",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Iss\\u0000ue\",\"id\":1}]",
+      "repo": "o/r",
+      "lines": [
+        "Iss\\0ue\t1\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an itemType holding a lone surrogate",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\\ud800\",\"id\":1}]",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "refuses"
+    },
+    {
+      "name": "an itemType holding U+FFFD",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue�\", \"id\": 1}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue�\t1\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "isOnHold as a string",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"PullRequest\", \"id\": 1, \"isOnHold\": \"yes\"}]",
+      "repo": "o/r",
+      "lines": [
+        "PullRequest\t1\tyes"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "isOnHold as 0",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"PullRequest\", \"id\": 1, \"isOnHold\": 0}]",
+      "repo": "o/r",
+      "lines": [
+        "PullRequest\t1\t0"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an item that is null",
+      "items": "[null,{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":1}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an item that is a string stops jq",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":1},\"x\",{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":2}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "an item that is an array",
+      "items": "[[1]]",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "refuses"
+    },
+    {
+      "name": "a list that is an object",
+      "items": "{\"a\":{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":1}}",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "a list that is null",
+      "items": "null",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "refuses"
+    },
+    {
+      "name": "text that is not JSON",
+      "items": "not json",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "refuses"
+    },
+    {
+      "name": "an empty input",
+      "items": "",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "refuses"
+    },
+    {
+      "name": "a null repository",
+      "items": "[{\"repository\": null, \"itemType\": \"Issue\", \"id\": 1}]",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "refuses"
+    },
+    {
+      "name": "a numeric repository",
+      "items": "[{\"repository\": 5, \"itemType\": \"Issue\", \"id\": 1}]",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "refuses"
+    },
+    {
+      "name": "a bad item in another repository refuses the list",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": 1}, {\"repository\": \"o/x\", \"itemType\": [\"Issue\"], \"id\": 2}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1\tfalse"
+      ],
+      "tool": "refuses"
+    },
+    {
+      "name": "two JSON texts",
+      "items": "[]\n[]",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "refuses"
+    },
+    {
+      "name": "a lone surrogate in another field refuses the list",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":1,\"title\":\"\\ud800\"}]",
+      "repo": "o/r",
+      "lines": [],
+      "tool": "refuses"
+    },
+    {
+      "name": "a lone low surrogate in another repository's item refuses the list",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":1},{\"repository\":\"o/x\",\"title\":\"\\udc00\"}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t1\tfalse"
+      ],
+      "tool": "refuses"
+    }
   ]
 }

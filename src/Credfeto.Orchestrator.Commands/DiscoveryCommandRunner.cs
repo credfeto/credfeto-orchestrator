@@ -63,6 +63,10 @@ public sealed class DiscoveryCommandRunner
                 message: "issue-fields reads the Issue on stdin: call IssueFields",
                 paramName: nameof(command)
             ),
+            DiscoveryRead.QUEUED_ITEMS => throw new ArgumentException(
+                message: "queued-items reads the list on stdin: call QueuedItems",
+                paramName: nameof(command)
+            ),
             _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
         };
     }
@@ -105,6 +109,25 @@ public sealed class DiscoveryCommandRunner
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
                 Problem: "refusing the item gates, which the shell checks itself: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
+    // dirty_branch_owned_by_queued_item's queued items of one repository, one tab-separated line an item, or exit 3 so
+    // the shell reads them with jq
+    public static DiscoveryOutcome QueuedItems(string items, string repository)
+    {
+        string? printed = Discovery.QueuedItems.Render(
+            items: items,
+            repository: repository,
+            problem: out string problem
+        );
+
+        return printed is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "refusing the queued items, which the shell reads itself: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }

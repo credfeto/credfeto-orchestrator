@@ -157,6 +157,52 @@ public sealed class DiscoveryParityTests : TestBase
         Assert.Equal(expected: name + ": " + expected, actual: name + ": " + result.Output);
     }
 
+    public static Task<TheoryData<int, string>> QueuedItemsCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.QueuedItems);
+    }
+
+    [Theory]
+    [MemberData(nameof(QueuedItemsCasesAsync))]
+    public async Task TheQueuedItemsMatchTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.QueuedItems,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Result result = await this.RunAsync(
+            urls: new(),
+            mcp: Unused(),
+            args: ["discovery", "queued-items", "--repo", DiscoveryParityFixture.Text(element: parity, name: "repo")],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "items")
+        );
+
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        {
+            // queued_items_in_repo leaves a refused list to jq
+            Assert.Equal(
+                expected: name + ": 3",
+                actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            Assert.Equal(expected: string.Empty, actual: result.Output);
+
+            return;
+        }
+
+        string expected = string.Join(
+            separator: '\n',
+            values: parity.GetProperty("lines").EnumerateArray().Select(line => line.GetString() ?? string.Empty)
+        );
+
+        Assert.Equal(
+            expected: name + ": 0",
+            actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(expected: name + ": " + expected, actual: name + ": " + result.Output);
+    }
+
     public static Task<TheoryData<int, string>> WorkListCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.WorkList);

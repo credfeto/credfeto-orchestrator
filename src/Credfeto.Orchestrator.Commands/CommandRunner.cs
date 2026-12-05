@@ -43,6 +43,7 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery pr-fields
                credfeto-orchestrator discovery pr-fields-for --me <login>
                credfeto-orchestrator discovery issue-fields [--me <login>]
+               credfeto-orchestrator discovery queued-items --repo <owner/repo>
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
                credfeto-orchestrator checks has-running-check-runs --repo <owner/repo> --sha <commit>
@@ -101,15 +102,18 @@ public sealed class CommandRunner
         issue-fields reads an Issue's JSON on stdin and prints its state and title (empty when missing) as the shell's
         $(jq -r) calls give them, then true or false for whether it is assigned to someone other than --me, as the
         stand-off's jq -e test decides it (empty without --me), each ended by a NUL (exit 3, refusing, for JSON or a
-        login the shell must read itself).
+        login the shell must read itself); queued-items reads the priorities list on stdin and prints, one a line,
+        the itemType, id and whether it is on hold (true or false), tab-separated, of each item in --repo, in
+        order (exit 3, refusing, for a list the shell must read itself).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
         pr-has-only-passed-checks, pr-is-terminal [--review-pipeline-finished <json>],
         pr-has-failed-required-check, pr-has-failed-check-of-unknown-requiredness,
         pr-has-pending-ci-checks, pr-has-unaddressed-review-request, pr-needs-review-approval,
-        issue-has-plan-comment, issue-has-human-plan-approval [--me <login>] [--trusted-file <file>] and
-        commits-have-author-identity [--me <login>] [--email <email>] print true (exit 0) or false (exit 3); pr-latest-trusted-comment-timestamp and
+        issue-has-plan-comment, issue-has-human-plan-approval [--me <login>] [--trusted-file <file>],
+        commits-have-author-identity [--me <login>] [--email <email>] and labels-include-blocked print true
+        (exit 0) or false (exit 3); pr-latest-trusted-comment-timestamp and
         pr-unaddressed-trusted-comments [--trusted-file <file>] [--review-comments-file <file>]
         [--issue-comments-file <file>] [--exclude-login <login>] (the second also [--last-seen <time>]
         --per-comment-max <n>) print the newest trusted activity time and the unaddressed trusted
@@ -335,7 +339,7 @@ public sealed class CommandRunner
         }
     }
 
-    // work-items, work-list, item-gates and standoff-candidates read their list, pr-fields and pr-fields-for its pull
+    // work-items, work-list, item-gates, queued-items and standoff-candidates read their list, pr-fields and pr-fields-for its pull
     // request and issue-fields its Issue, on stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
@@ -353,6 +357,7 @@ public sealed class CommandRunner
                 or DiscoveryRead.PR_FIELDS
                 or DiscoveryRead.PR_FIELDS_FOR
                 or DiscoveryRead.ISSUE_FIELDS
+                or DiscoveryRead.QUEUED_ITEMS
             )
         )
         {
@@ -369,6 +374,10 @@ public sealed class CommandRunner
             DiscoveryRead.PR_FIELDS => DiscoveryCommandRunner.PrFields(items),
             DiscoveryRead.PR_FIELDS_FOR => DiscoveryCommandRunner.PrFields(pr: items, me: command.User),
             DiscoveryRead.ISSUE_FIELDS => DiscoveryCommandRunner.IssueFields(issue: items, me: command.User),
+            DiscoveryRead.QUEUED_ITEMS => DiscoveryCommandRunner.QueuedItems(
+                items: items,
+                repository: command.Repository
+            ),
             _ => DiscoveryCommandRunner.StandOffCandidates(
                 prs: items,
                 request: command.StandOff

@@ -8,7 +8,8 @@ namespace Credfeto.Orchestrator.Commands;
 // Retry is for the feed and the collaborators read; TrustedLogins is the trusted-logins request; Rules is for the
 // GitHub health gate; Owner is the work list's --owner filter (null for none); SkipRepos is the item gates'
 // --skip-repos value, ORCHESTRATOR_SKIP_REPOS as the shell holds it; StandOff is the stand-off candidates' Issue,
-// logins and trusted logins (null for every other read)
+// logins and trusted logins (null for every other read); Repository is the queued items' --repo (empty for every other
+// read)
 [DebuggerDisplay("Read={Read}, Endpoint={Endpoint}")]
 public sealed record DiscoveryCommand(
     DiscoveryRead Read,
@@ -19,5 +20,6 @@ public sealed record DiscoveryCommand(
     GitHubHealthRules Rules,
     string? Owner = null,
     string SkipRepos = "",
-    StandOffRequest? StandOff = null
+    StandOffRequest? StandOff = null,
+    string Repository = ""
 );

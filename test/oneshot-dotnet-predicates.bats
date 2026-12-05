@@ -299,6 +299,56 @@ assert_predicate_files_removed() {
     [ ! -f "${TEST_TMP}/cmd_args" ]
 }
 
+@test "json_labels_include_blocked hands the JSON to the tool when switched on (#252)" {
+    make_orchestrator_predicate_stub
+    ORCHESTRATOR_DOTNET_PREDICATES=1
+    local labels='{"labels":[{"name":"bug"}]}'
+    printf 'true\n' > "${TEST_TMP}/predicate_output"
+    run json_labels_include_blocked "${labels}"
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "predicate labels-include-blocked " ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${labels}" ]
+
+    printf 'false\n' > "${TEST_TMP}/predicate_output"
+    printf '3' > "${TEST_TMP}/predicate_rc"
+    run json_labels_include_blocked '{"labels":[{"name":"Blocked"}]}'
+    [ "${status}" -eq 1 ]
+    printf '1' > "${TEST_TMP}/predicate_rc"
+    run json_labels_include_blocked '{"labels":[{"name":"Blocked"}]}'
+    [ "${status}" -eq 1 ]
+}
+
+@test "json_labels_include_blocked answers with jq while ORCHESTRATOR_DOTNET_PREDICATES is off (#252)" {
+    make_orchestrator_predicate_stub
+    ORCHESTRATOR_DOTNET_PREDICATES=0
+    run json_labels_include_blocked '{"labels":[{"name":"BLOCKED"}]}'
+    [ "${status}" -eq 0 ]
+    run json_labels_include_blocked '{"labels":[{"name":"bug"}]}'
+    [ "${status}" -eq 1 ]
+    run json_labels_include_blocked '{"labels":"Blocked"}'
+    [ "${status}" -eq 1 ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+}
+
+@test "_dirty_owner_pr_is_blocked asks json_labels_include_blocked about the PR's labels (#252)" {
+    make_orchestrator_predicate_stub
+    ORCHESTRATOR_DOTNET_PREDICATES=1
+    # shellcheck disable=SC2329  # invoked indirectly by _dirty_owner_pr_is_blocked through run
+    fetch_pr_fields_json() { printf '{"labels":[{"name":"x"}]}'; }
+    printf 'true\n' > "${TEST_TMP}/predicate_output"
+    run _dirty_owner_pr_is_blocked org/repo 7
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = '{"labels":[{"name":"x"}]}' ]
+    printf '3' > "${TEST_TMP}/predicate_rc"
+    run _dirty_owner_pr_is_blocked org/repo 7
+    [ "${status}" -eq 1 ]
+    # shellcheck disable=SC2329  # invoked indirectly by _dirty_owner_pr_is_blocked through run
+    fetch_pr_fields_json() { return 1; }
+    run _dirty_owner_pr_is_blocked org/repo 7
+    [ "${status}" -eq 2 ]
+}
+
 @test "the predicates fail closed and keep pr_json_has_pending_ci_checks' stderr when ORCHESTRATOR_CMD is missing or complains (#252)" {
     make_orchestrator_predicate_stub
     ORCHESTRATOR_DOTNET_PREDICATES=1
