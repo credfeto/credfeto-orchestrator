@@ -93,7 +93,8 @@ public sealed class CommandRunner
         then true, false or empty for whether it is labelled Blocked, then true or false for whether autoMergeRequest
         is null and whether reviewDecision is REVIEW_REQUIRED or APPROVED, then baseRefName (empty when missing),
         then true or false for whether reviewDecision is CHANGES_REQUESTED, whether it is REVIEW_REQUIRED, whether
-        mergeStateStatus is DIRTY or BEHIND and whether a changed file is the .deleteme.now placeholder,
+        mergeStateStatus is DIRTY or BEHIND and whether a changed file is the .deleteme.now placeholder, then true
+        and the label names one per line (both empty when a label or its name is not plain text),
         each ended by a NUL (exit 3, refusing, for JSON the shell must read itself); pr-fields-for prints the same
         fields and then true or false for whether the pull request is assigned to someone other than --me, logins
         compared without regard to ASCII case (exit 3, refusing, for JSON or a login the shell must read itself);
