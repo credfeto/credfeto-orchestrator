@@ -108,8 +108,8 @@ public sealed class CommandRunner
         pr-has-only-passed-checks, pr-is-terminal [--review-pipeline-finished <json>],
         pr-has-failed-required-check, pr-has-failed-check-of-unknown-requiredness,
         pr-has-pending-ci-checks, pr-has-unaddressed-review-request, pr-needs-review-approval,
-        issue-has-plan-comment and issue-has-human-plan-approval [--me <login>] [--trusted-file <file>]
-        print true (exit 0) or false (exit 3); pr-latest-trusted-comment-timestamp and
+        issue-has-plan-comment, issue-has-human-plan-approval [--me <login>] [--trusted-file <file>] and
+        commits-have-author-identity [--me <login>] [--email <email>] print true (exit 0) or false (exit 3); pr-latest-trusted-comment-timestamp and
         pr-unaddressed-trusted-comments [--trusted-file <file>] [--review-comments-file <file>]
         [--issue-comments-file <file>] [--exclude-login <login>] (the second also [--last-seen <time>]
         --per-comment-max <n>) print the newest trusted activity time and the unaddressed trusted

@@ -1019,8 +1019,22 @@ pr_branch_behind_base() {
 # the one identity callers can supply an email for. Single definition shared by the pivot and
 # human-driven predicates so they cannot diverge (#1134).
 json_has_commit_author_identity() {
-    local me="$1" my_email="${2:-}"
-    jq -e --arg me "${me}" --arg my_email "${my_email}" '
+    local json
+    json=$(cat)
+    commits_json_has_author_identity "${json}" "$1" "${2:-}"
+}
+
+# The same answer as json_has_commit_author_identity, for JSON given as the first argument (#252). With
+# ORCHESTRATOR_DOTNET_PREDICATES=1 and a tool that has it, `ORCHESTRATOR_CMD predicate
+# commits-have-author-identity` answers; any failure of the tool is read as no match, as a jq failure is.
+commits_json_has_author_identity() {
+    local json="$1" me="$2" my_email="${3:-}"
+    if [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 1 ] && orchestrator_cmd_supports predicate commits-have-author-identity; then
+        _predicate_with_orchestrator_cmd commits-have-author-identity "${json}" --me "${me}" --email "${my_email}" \
+            > /dev/null 2>&1 || return 1
+        return 0
+    fi
+    printf '%s' "${json}" | jq -e --arg me "${me}" --arg my_email "${my_email}" '
         [(.commits // [])[] |
             ((.authors // []) | map(.login // "") | map(select(. != ""))) as $resolved_logins
             | ($resolved_logins | index($me) != null)
@@ -1090,7 +1104,7 @@ pr_has_bot_authored_commit() {
     # classify, not an answer (#1517).
     resolve_gh_me || return 2
     commits_json=$(fetch_pr_commit_authors_json "${repo_full}" "${pr_number}") || return 2
-    printf '%s' "${commits_json}" | json_has_commit_author_identity "${_GH_ME}" "${GIT_USER_EMAIL}"
+    commits_json_has_author_identity "${commits_json}" "${_GH_ME}" "${GIT_USER_EMAIL}"
 }
 
 # Prints, one a line, the numbers of the open PRs in <pr_list> (fetch_open_prs_with_closing_issues' JSON) that
@@ -1455,7 +1469,7 @@ pr_is_human_driven() {
 
     resolve_gh_me || return 2
 
-    if printf '%s' "${pr_json}" | json_has_commit_author_identity "${_GH_ME}" "${GIT_USER_EMAIL}"; then
+    if commits_json_has_author_identity "${pr_json}" "${_GH_ME}" "${GIT_USER_EMAIL}"; then
         return 1
     fi
 

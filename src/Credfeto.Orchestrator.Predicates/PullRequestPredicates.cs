@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.Predicates;
@@ -193,6 +195,82 @@ public static class PullRequestPredicates
     private static JqValue Path(JqValue file)
     {
         return JqOps.Field(value: file, name: "path");
+    }
+
+    // commits_json_has_author_identity (lib/github): whether a commit in the JSON's .commits (a pull request's, or the
+    // commit list fetch_pr_commits_json reads) has an author whose resolved login is meLogin, or, when GitHub resolved
+    // none of that commit's authors, an author whose email is myEmail without regard to ASCII case (never for an
+    // empty myEmail)
+    public static PredicateAnswer HasCommitAuthorIdentity(string json, string meLogin, string myEmail)
+    {
+        JqValue me = JqValue.FromString(meLogin);
+        JqValue email = JqValue.FromString(myEmail);
+
+        return Evaluate(pullRequestJson: json, predicate: value =>
+            HasCommitAuthorIdentity(value: value, me: me, email: email)
+        );
+    }
+
+    // [(.commits // [])[] | ...] | any: jq builds the whole array first, so a commit it fails on fails the answer
+    // even after one that holds
+    private static bool HasCommitAuthorIdentity(JqValue value, JqValue me, JqValue email)
+    {
+        IReadOnlyList<JqValue> commits = JqOps.Iterate(
+            JqProgram.Or(value: JqOps.Field(value: value, name: "commits"), fallback: JqValue.EmptyArray)
+        );
+        IReadOnlyList<bool> answers =
+        [
+            .. commits.Select(commit => CommitHasAuthorIdentity(commit: commit, me: me, email: email)),
+        ];
+
+        return answers.Any(static answer => answer);
+    }
+
+    // ((.authors // []) | map(.login // "") | map(select(. != ""))) as $resolved_logins
+    // | ($resolved_logins | index($me) != null)
+    //   or (($my_email != "") and ($resolved_logins | length == 0)
+    //       and ((.authors // []) | any((.email // "" | ascii_downcase) == ($my_email | ascii_downcase))))
+    private static bool CommitHasAuthorIdentity(JqValue commit, JqValue me, JqValue email)
+    {
+        JqValue authors = JqProgram.Or(
+            value: JqOps.Field(value: commit, name: "authors"),
+            fallback: JqValue.EmptyArray
+        );
+        JqValue resolved = JqValue.FromArray([
+            .. JqOps
+                .Iterate(authors)
+                .Select(static author =>
+                    JqOps.Alternative(value: JqOps.Field(value: author, name: "login"), fallback: string.Empty)
+                )
+                .Where(static login => !JqBuiltins.Equal(left: login, right: string.Empty)),
+        ]);
+
+        if (JqBuiltins.HasIndex(value: resolved, item: me))
+        {
+            return true;
+        }
+
+        if (JqBuiltins.Equal(left: email, right: string.Empty) || resolved.Items.Count != 0)
+        {
+            return false;
+        }
+
+        JqValue wanted = JqBuiltins.AsciiDowncase(email);
+
+        // any/2 stops at the first author that matches
+        foreach (JqValue author in JqOps.Iterate(authors))
+        {
+            JqValue address = JqBuiltins.AsciiDowncase(
+                JqOps.Alternative(value: JqOps.Field(value: author, name: "email"), fallback: string.Empty)
+            );
+
+            if (JqBuiltins.Equal(left: address, right: wanted))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static PredicateAnswer Evaluate(string pullRequestJson, System.Func<JqValue, bool> predicate)
