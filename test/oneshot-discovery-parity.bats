@@ -449,3 +449,64 @@ _merge_answers() {
     done
     [ "${failures}" -eq 0 ]
 }
+
+# Runs the shell's review-decision, merge-state and placeholder checks on pull request $1 (with "fields" as $2 to take
+# _PR_FIELDS_ROUTING's answers) and prints "<changes requested> <review required> <dirty or behind> <placeholder>
+# <dependency prompt>", the last for a same-repository dependency branch with no failed check and no trusted comment.
+# shellcheck disable=SC2329  # the stubs are called by the functions under test
+_routing_answers() {
+    local pr="$1" mode="${2:-}" changes=false required=false dirty=false placeholder=false dependency=false
+    pr_has_dependency_update_branch() { return 0; }
+    pr_json_has_failed_required_check() { return 1; }
+    pr_json_has_failed_check_of_unknown_requiredness() { return 1; }
+    pr_json_has_unaddressed_review_request "${pr}" "${mode}" && changes=true
+    pr_json_needs_review_approval "${pr}" "${mode}" && required=true
+    pr_json_dirty_or_behind "${pr}" "${mode}" && dirty=true
+    pr_json_has_placeholder_file "${pr}" "${mode}" && placeholder=true
+    pr_should_use_dependency_prompt "${pr}" false "${mode}" && dependency=true
+    printf '%s %s %s %s %s' "${changes}" "${required}" "${dirty}" "${placeholder}" "${dependency}"
+}
+
+@test "the review-decision, merge-state and placeholder checks give the golden answers for every parity case, from jq or from the tool's answers (#252)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY ORCHESTRATOR_DOTNET_PREDICATES
+    local count i name pr changes required dirty placeholder dependency expected got failures=0
+    local decoy='{"reviewDecision":"CHANGES_REQUESTED","mergeStateStatus":"DIRTY","files":[{"path":".deleteme.now"}]}'
+    _PR_FIELDS=()
+    count=$(jq '.prRoutingFields | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".prRoutingFields[${i}].name")
+        # Keep a trailing newline in the case's JSON: a command substitution would drop it
+        pr=$(_parity ".prRoutingFields[${i}].pr"; printf x)
+        pr="${pr%x}"
+        changes=$(jq -c ".prRoutingFields[${i}].changesRequested" "${PARITY_FIXTURE}")
+        required=$(jq -c ".prRoutingFields[${i}].reviewRequired" "${PARITY_FIXTURE}")
+        dirty=$(jq -c ".prRoutingFields[${i}].dirtyOrBehind" "${PARITY_FIXTURE}")
+        placeholder=$(jq -c ".prRoutingFields[${i}].placeholderFile" "${PARITY_FIXTURE}")
+        dependency=false
+        [ "${changes}" = false ] && [ "${dirty}" = false ] && [ "${placeholder}" = false ] && dependency=true
+        expected="${changes} ${required} ${dirty} ${placeholder} ${dependency}"
+
+        # The shell's own jq, as with the switch off or a refused read
+        _PR_FIELDS_ROUTING=()
+        got=$(_routing_answers "${pr}" fields 2> /dev/null)
+        if [ "${got}" != "${expected}" ]; then
+            printf 'routing case %d (%s) from jq: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
+            failures=$((failures + 1))
+        fi
+        # Without "fields" the same jq answers
+        got=$(_routing_answers "${pr}" 2> /dev/null)
+        if [ "${got}" != "${expected}" ]; then
+            printf 'routing case %d (%s) without fields: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
+            failures=$((failures + 1))
+        fi
+        # The golden answers as the tool prints them, on a pull request whose own JSON says otherwise
+        _PR_FIELDS_ROUTING=("${changes}" "${required}" "${dirty}" "${placeholder}")
+        got=$(_routing_answers "${decoy}" fields 2> /dev/null)
+        if [ "${got}" != "${expected}" ]; then
+            printf 'routing case %d (%s) from the answers: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}

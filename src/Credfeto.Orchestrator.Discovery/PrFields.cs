@@ -14,7 +14,8 @@ namespace Credfeto.Orchestrator.Discovery;
 // (pr_has_dependency_update_branch) and whether it carries a dependencies label (pr_has_dependency_label), then
 // whether it carries Blocked (pr_json_has_blocked_label: true, false, or empty when only grep can say), then true or
 // false for whether jq -e '.autoMergeRequest == null' succeeds and whether the review test of pr_should_arm_missing_auto_merge
-// succeeds, then what $(jq -r '.baseRefName // empty') gives, in that order, each ended by a NUL; asked about a login,
+// succeeds, then what $(jq -r '.baseRefName // empty') gives, then true or false for whether the changes-requested,
+// review-required, DIRTY-or-BEHIND and placeholder-file tests succeed, in that order, each ended by a NUL; asked about a login,
 // then true or false for whether the pull request is assigned to someone other than that login, as
 // pr_json_assigned_to_another's jq -e test decides it
 public static class PrFields
@@ -91,6 +92,7 @@ public static class PrFields
             return null;
         }
 
+        merge.AddRange(RoutingAnswers(pr: value, json: pr));
         fields.AddRange(Answers(pr: value, me: me, merge: merge));
 
         return fields;
@@ -137,8 +139,8 @@ public static class PrFields
         return fields;
     }
 
-    // The dependency-branch, dependency-label and Blocked answers, then the auto-merge, review and base branch answers,
-    // then the assignee answer when a login is asked about
+    // The dependency-branch, dependency-label and Blocked answers, then the auto-merge, review and base branch answers
+    // and the routing answers, then the assignee answer when a login is asked about
     private static List<string> Answers(JqValue pr, string? me, List<string> merge)
     {
         List<string> answers = [Answer(IsDependencyBranch(pr)), Answer(HasDependencyLabel(pr)), BlockedLabel(pr)];
@@ -218,6 +220,33 @@ public static class PrFields
         }
 
         return [Answer(AutoMergeUnset(pr)), Answer(ReviewGated(pr)), baseBranch];
+    }
+
+    // true or false for whether jq -e '.reviewDecision == "CHANGES_REQUESTED"' (pr_json_has_unaddressed_review_request),
+    // jq -e '.reviewDecision == "REVIEW_REQUIRED"' (pr_json_needs_review_approval),
+    // jq -e '.mergeStateStatus == "DIRTY" or .mergeStateStatus == "BEHIND"' (pr_json_dirty_or_behind) and
+    // pr_json_has_placeholder_file's jq -e succeed; none of the first three fails on an object or null, and a failing
+    // placeholder-file test is false
+    private static IReadOnlyList<string> RoutingAnswers(JqValue pr, string json)
+    {
+        return
+        [
+            Answer(TextIs(value: pr, name: "reviewDecision", expected: "CHANGES_REQUESTED")),
+            Answer(TextIs(value: pr, name: "reviewDecision", expected: "REVIEW_REQUIRED")),
+            Answer(
+                TextIs(value: pr, name: "mergeStateStatus", expected: "DIRTY")
+                    || TextIs(value: pr, name: "mergeStateStatus", expected: "BEHIND")
+            ),
+            Answer(PullRequestPredicates.HasPlaceholderFile(json).Holds),
+        ];
+    }
+
+    // Whether jq's == finds the field equal to the string: jq compares strings exactly, and nothing else equals one
+    private static bool TextIs(JqValue value, string name, string expected)
+    {
+        JqValue field = JqOps.Field(value: value, name: name);
+
+        return field.Kind == JqKind.TEXT && StringComparer.Ordinal.Equals(x: field.Text, y: expected);
     }
 
     // Whether jq -e '.autoMergeRequest == null' succeeds: the field is missing or null

@@ -301,7 +301,7 @@ public sealed class DiscoveryParityTests : TestBase
         // the ten fields, then the Blocked answer the blockedLabel cases check, then the auto-merge, review and base
         // branch answers the prMergeFields cases check
         Assert.Equal(
-            expected: name + ": 14",
+            expected: name + ": 18",
             actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
         );
         Assert.Equal(expected: DiscoveryParityFixture.Texts(parity.GetProperty("fields")), actual: fields[..10]);
@@ -348,7 +348,7 @@ public sealed class DiscoveryParityTests : TestBase
         string[] fields = result.Output.Split('\0');
         Assert.Equal(expected: string.Empty, actual: fields[^1]);
         Assert.Equal(
-            expected: name + ": 15",
+            expected: name + ": 19",
             actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
         );
         string expected = parity.GetProperty("assignedToAnother").ValueKind == JsonValueKind.True ? "true" : "false";
@@ -441,7 +441,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields"],
             item: item,
-            count: 14,
+            count: 18,
             index: 10,
             expected: expected
         );
@@ -449,7 +449,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             item: item,
-            count: 15,
+            count: 19,
             index: 10,
             expected: expected
         );
@@ -503,7 +503,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields"],
             pr: pr,
-            count: 14,
+            count: 18,
             refuses: refuses,
             expected: expected
         );
@@ -511,7 +511,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             pr: pr,
-            count: 15,
+            count: 19,
             refuses: refuses,
             expected: expected
         );
@@ -552,6 +552,98 @@ public sealed class DiscoveryParityTests : TestBase
             actual: read + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
         );
         Assert.Equal(expected: expected, actual: fields[11..14]);
+    }
+
+    public static Task<TheoryData<int, string>> PrRoutingFieldsCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.PrRoutingFields);
+    }
+
+    [Theory]
+    [MemberData(nameof(PrRoutingFieldsCasesAsync))]
+    public async Task TheRoutingAnswersMatchTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.PrRoutingFields,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+        string pr = DiscoveryParityFixture.Text(element: parity, name: "pr");
+        bool refuses = StringComparer.Ordinal.Equals(
+            x: DiscoveryParityFixture.Text(element: parity, name: "tool"),
+            y: "refuses"
+        );
+
+        // the changes-requested, review-required, DIRTY-or-BEHIND and placeholder-file jq -e answers
+        string[] expected =
+        [
+            Flag(element: parity, name: "changesRequested"),
+            Flag(element: parity, name: "reviewRequired"),
+            Flag(element: parity, name: "dirtyOrBehind"),
+            Flag(element: parity, name: "placeholderFile"),
+        ];
+
+        await this.AssertFieldRangeAsync(
+            name: name,
+            args: ["discovery", "pr-fields"],
+            pr: pr,
+            count: 18,
+            refuses: refuses,
+            range: new(start: 14, end: 18),
+            expected: expected
+        );
+        await this.AssertFieldRangeAsync(
+            name: name,
+            args: ["discovery", "pr-fields-for", "--me", "bot"],
+            pr: pr,
+            count: 19,
+            refuses: refuses,
+            range: new(start: 14, end: 18),
+            expected: expected
+        );
+    }
+
+    private static string Flag(JsonElement element, string name)
+    {
+        return element.GetProperty(name).ValueKind == JsonValueKind.True ? "true" : "false";
+    }
+
+    private async Task AssertFieldRangeAsync(
+        string name,
+        IReadOnlyList<string> args,
+        string pr,
+        int count,
+        bool refuses,
+        Range range,
+        IReadOnlyList<string> expected
+    )
+    {
+        string read = name + " (" + string.Join(separator: ' ', values: args) + ")";
+        Result result = await this.RunAsync(urls: new(), mcp: Unused(), args: args, stdin: pr);
+
+        if (refuses)
+        {
+            // read_pr_fields leaves a refused pull request to the shell's jq calls
+            Assert.Equal(
+                expected: read + ": 3",
+                actual: read + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            Assert.Equal(expected: string.Empty, actual: result.Output);
+
+            return;
+        }
+
+        Assert.Equal(
+            expected: read + ": 0",
+            actual: read + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        string[] fields = result.Output.Split('\0');
+        Assert.Equal(expected: string.Empty, actual: fields[^1]);
+        Assert.Equal(
+            expected: read + ": " + count.ToString(CultureInfo.InvariantCulture),
+            actual: read + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(expected: expected, actual: fields[range]);
     }
 
     private static string ExpectedBlockedField(JsonElement parity)

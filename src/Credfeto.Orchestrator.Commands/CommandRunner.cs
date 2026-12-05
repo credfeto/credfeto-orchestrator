@@ -92,6 +92,8 @@ public sealed class CommandRunner
         same-repository depends/ or dependabot/ branch and whether a label name holds "dependencies" (any case),
         then true, false or empty for whether it is labelled Blocked, then true or false for whether autoMergeRequest
         is null and whether reviewDecision is REVIEW_REQUIRED or APPROVED, then baseRefName (empty when missing),
+        then true or false for whether reviewDecision is CHANGES_REQUESTED, whether it is REVIEW_REQUIRED, whether
+        mergeStateStatus is DIRTY or BEHIND and whether a changed file is the .deleteme.now placeholder,
         each ended by a NUL (exit 3, refusing, for JSON the shell must read itself); pr-fields-for prints the same
         fields and then true or false for whether the pull request is assigned to someone other than --me, logins
         compared without regard to ASCII case (exit 3, refusing, for JSON or a login the shell must read itself);
