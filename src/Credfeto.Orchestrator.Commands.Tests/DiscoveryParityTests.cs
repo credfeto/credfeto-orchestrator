@@ -297,7 +297,13 @@ public sealed class DiscoveryParityTests : TestBase
         );
         string[] fields = result.Output.Split('\0');
         Assert.Equal(expected: string.Empty, actual: fields[^1]);
-        Assert.Equal(expected: DiscoveryParityFixture.Texts(parity.GetProperty("fields")), actual: fields[..^1]);
+
+        // the ten fields, then the Blocked answer the blockedLabel cases check
+        Assert.Equal(
+            expected: name + ": 11",
+            actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(expected: DiscoveryParityFixture.Texts(parity.GetProperty("fields")), actual: fields[..10]);
     }
 
     public static Task<TheoryData<int, string>> PrAssignmentCasesAsync()
@@ -341,7 +347,7 @@ public sealed class DiscoveryParityTests : TestBase
         string[] fields = result.Output.Split('\0');
         Assert.Equal(expected: string.Empty, actual: fields[^1]);
         Assert.Equal(
-            expected: name + ": 11",
+            expected: name + ": 12",
             actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
         );
         string expected = parity.GetProperty("assignedToAnother").ValueKind == JsonValueKind.True ? "true" : "false";
@@ -403,8 +409,100 @@ public sealed class DiscoveryParityTests : TestBase
         };
         Assert.Equal(
             expected: [.. DiscoveryParityFixture.Texts(parity.GetProperty("fields")), expectedAssigned],
-            actual: fields[..^1]
+            actual: fields[..3]
         );
+        Assert.Equal(
+            expected: name + ": 4",
+            actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
+        );
+    }
+
+    public static Task<TheoryData<int, string>> BlockedLabelCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BlockedLabel);
+    }
+
+    [Theory]
+    [MemberData(nameof(BlockedLabelCasesAsync))]
+    public async Task TheBlockedAnswerMatchesTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.BlockedLabel,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        // _json_has_blocked_label's answer, or empty where the tool leaves it to the shell's grep
+        string expected = ExpectedBlockedField(parity);
+        string item = DiscoveryParityFixture.Text(element: parity, name: "item");
+
+        await this.AssertBlockedFieldAsync(
+            name: name,
+            args: ["discovery", "pr-fields"],
+            item: item,
+            count: 11,
+            index: 10,
+            expected: expected
+        );
+        await this.AssertBlockedFieldAsync(
+            name: name,
+            args: ["discovery", "pr-fields-for", "--me", "bot"],
+            item: item,
+            count: 12,
+            index: 10,
+            expected: expected
+        );
+        await this.AssertBlockedFieldAsync(
+            name: name,
+            args: ["discovery", "issue-fields"],
+            item: item,
+            count: 4,
+            index: 3,
+            expected: expected
+        );
+        await this.AssertBlockedFieldAsync(
+            name: name,
+            args: ["discovery", "issue-fields", "--me", "bot"],
+            item: item,
+            count: 4,
+            index: 3,
+            expected: expected
+        );
+    }
+
+    private static string ExpectedBlockedField(JsonElement parity)
+    {
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "leaves"))
+        {
+            return string.Empty;
+        }
+
+        return parity.GetProperty("blocked").ValueKind == JsonValueKind.True ? "true" : "false";
+    }
+
+    private async Task AssertBlockedFieldAsync(
+        string name,
+        IReadOnlyList<string> args,
+        string item,
+        int count,
+        int index,
+        string expected
+    )
+    {
+        string read = name + " (" + string.Join(separator: ' ', values: args) + ")";
+        Result result = await this.RunAsync(urls: new(), mcp: Unused(), args: args, stdin: item);
+
+        Assert.Equal(
+            expected: read + ": 0",
+            actual: read + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        string[] fields = result.Output.Split('\0');
+        Assert.Equal(expected: string.Empty, actual: fields[^1]);
+        Assert.Equal(
+            expected: read + ": " + count.ToString(CultureInfo.InvariantCulture),
+            actual: read + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(expected: read + ": " + expected, actual: read + ": " + fields[index]);
     }
 
     [Theory]

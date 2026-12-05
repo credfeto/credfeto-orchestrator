@@ -8,7 +8,8 @@ namespace Credfeto.Orchestrator.Discovery;
 
 // The fields oneshot's item scan reads from an Issue it has just fetched (#252): what the shell's $(jq -r '.state')
 // and $(jq -r '.title // empty') give, then true or false for whether the Issue is assigned to someone other than the
-// login asked about, as the stand-off's jq -e test decides it (empty when no login is asked about), each ended by a NUL
+// login asked about, as the stand-off's jq -e test decides it (empty when no login is asked about), then whether it
+// carries Blocked (issue_json_has_blocked_label: true, false, or empty when only grep can say), each ended by a NUL
 public static class IssueFields
 {
     private const char NUL = '\0';
@@ -83,7 +84,7 @@ public static class IssueFields
 
         problem = string.Empty;
 
-        return [state, titleText, Assignment(issue: value, me: me)];
+        return [state, titleText, Assignment(issue: value, me: me), PrFields.BlockedLabel(value)];
     }
 
     // The assignee answer for the login asked about, or empty when none is

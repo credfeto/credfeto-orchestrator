@@ -45,7 +45,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "OPEN\0true\0BEHIND\0feat/1-x\0feat: x\0abc\0true\0[]\0false\0false\0",
+            expected: "OPEN\0true\0BEHIND\0feat/1-x\0feat: x\0abc\0true\0[]\0false\0false\0false\0",
             actual: outcome.Printed
         );
         Assert.Null(outcome.Problem);
@@ -57,7 +57,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields("{}");
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0", actual: outcome.Printed);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0", actual: outcome.Printed);
     }
 
     [Fact]
@@ -69,7 +69,10 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "false\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0", actual: outcome.Printed);
+        Assert.Equal(
+            expected: "false\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0",
+            actual: outcome.Printed
+        );
     }
 
     [Fact]
@@ -81,7 +84,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[{\"author\":{\"login\":\"a\"},\"body\":\"line\\nnext \u00e9\",\"n\":1.50}]\0false\0false\0",
+            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[{\"author\":{\"login\":\"a\"},\"body\":\"line\\nnext \u00e9\",\"n\":1.50}]\0false\0false\0false\0",
             actual: outcome.Printed
         );
     }
@@ -92,14 +95,14 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields("null");
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0", actual: outcome.Printed);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0", actual: outcome.Printed);
     }
 
     [Fact]
     public static void TheReadsAreAvailableAsAList()
     {
         Assert.Equal(
-            expected: ["CLOSED", "false", "CLEAN", "main", "", "", "false", "[]", "false", "false"],
+            expected: ["CLOSED", "false", "CLEAN", "main", "", "", "false", "[]", "false", "false", "false"],
             actual: PrFields.Read(
                 pr: "{\"state\":\"CLOSED\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"main\"}",
                 problem: out string problem
@@ -141,7 +144,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     }
 
     [Fact]
-    public static void TheAssigneeAnswerIsTheEleventhFieldWhenALoginIsAskedAbout()
+    public static void TheAssigneeAnswerIsTheTwelfthFieldWhenALoginIsAskedAbout()
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
             pr: "{\"state\":\"OPEN\",\"assignees\":[{\"login\":\"alice\"}]}",
@@ -149,7 +152,10 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "OPEN\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0true\0", actual: outcome.Printed);
+        Assert.Equal(
+            expected: "OPEN\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0",
+            actual: outcome.Printed
+        );
     }
 
     [Fact]
@@ -161,7 +167,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0", actual: outcome.Printed);
+        Assert.Equal(expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0", actual: outcome.Printed);
     }
 
     [Fact]
@@ -196,6 +202,27 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     [InlineData("{\"assignees\":true}", "bot", "false")]
     public static void TheAssigneeAnswerIsReadAsTheShellReadsIt(string pr, string me, string expected)
     {
-        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, me: me, problem: out _)?[10]);
+        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, me: me, problem: out _)?[11]);
+    }
+
+    [Theory]
+    [InlineData("{\"labels\":[{\"name\":\"Blocked\"}]}", "true")]
+    [InlineData("{\"labels\":[{\"name\":\"AI-Work\"},{\"name\":\"bLoCkEd\"}]}", "true")]
+    [InlineData("{\"labels\":[{\"name\":\"waiting\\nBlocked\"}]}", "true")]
+    [InlineData("{\"labels\":{\"a\":{\"name\":\"blocked\"}}}", "true")]
+    [InlineData("{\"labels\":[{\"name\":\"Blocked\"},\"x\"]}", "true")]
+    [InlineData("{\"labels\":[\"x\",{\"name\":\"Blocked\"}]}", "false")]
+    [InlineData("{\"labels\":[{\"name\":\"Not Blocked\"}]}", "false")]
+    [InlineData("{\"labels\":[{\"name\":\"Blocked \"}]}", "false")]
+    [InlineData("{\"labels\":[{\"name\":[\"blocked\"]}]}", "false")]
+    [InlineData("{\"labels\":\"Blocked\"}", "false")]
+    [InlineData("{\"labels\":null}", "false")]
+    [InlineData("{}", "false")]
+    [InlineData("{\"labels\":[{\"name\":\"bl\\u0000ocked\"}]}", "")]
+    [InlineData("{\"labels\":[{\"name\":\"bloc\\u212aed\"}]}", "")]
+    public static void TheBlockedAnswerIsReadAsTheShellReadsIt(string pr, string expected)
+    {
+        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, problem: out _)?[10]);
+        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, me: "bot", problem: out _)?[10]);
     }
 }

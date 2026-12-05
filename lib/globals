@@ -969,11 +969,17 @@ _WORK_ITEM_FIELDS=()
 # it re-reads.
 _PR_FIELDS=()
 _PR_FIELDS_ME=""
+# Whether that pull request carries Blocked as pr_json_has_blocked_label decides it (true/false), from the same read
+# of the tool, which prints it after the dependency answers; empty when the tool did not answer it (#252).
+_PR_FIELDS_BLOCKED=""
 # The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
 # title as its jq calls give them and whether it is assigned to someone other than _ISSUE_FIELDS_ME, the login the
 # tool was asked about (empty when the shell reads each one itself with issue_field and issue_assigned_to_another).
 _ISSUE_FIELDS=()
 _ISSUE_FIELDS_ME=""
+# Whether that Issue carries Blocked as issue_json_has_blocked_label decides it (true/false), from the same read of
+# the tool, which prints it after the assignee answer; empty when the tool did not answer it (#252).
+_ISSUE_FIELDS_BLOCKED=""
 # The item scan's per-item gates from the tool (read_item_gates, lib/github): one of ok, bad-id, bad-type,
 # bad-repo or skip-setting an item, in priorities order (empty when the shell checks each item itself), the
 # ORCHESTRATOR_SKIP_REPOS entries that are not owner/name, whether item_gate has warned about those yet, and

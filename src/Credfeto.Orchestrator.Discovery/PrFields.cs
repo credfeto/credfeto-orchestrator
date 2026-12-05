@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Credfeto.Orchestrator.Jq;
+using Credfeto.Orchestrator.Predicates;
 
 namespace Credfeto.Orchestrator.Discovery;
 
@@ -10,9 +11,10 @@ namespace Credfeto.Orchestrator.Discovery;
 // $(jq -r '.headRefName // empty'), $(jq -r '.title // empty') and $(jq -r '.headRefOid // empty') give, then true or
 // false for whether jq -e '.isCrossRepository == true' succeeds, then the comments as $(jq -c '.comments // []')
 // gives them, then true or false for whether the pull request is a same-repository dependency-update branch
-// (pr_has_dependency_update_branch) and whether it carries a dependencies label (pr_has_dependency_label), in that
-// order, each ended by a NUL; asked about a login, then true or false for whether the pull request is assigned to
-// someone other than that login, as pr_json_assigned_to_another's jq -e test decides it
+// (pr_has_dependency_update_branch) and whether it carries a dependencies label (pr_has_dependency_label), then
+// whether it carries Blocked (pr_json_has_blocked_label: true, false, or empty when only grep can say), in that order,
+// each ended by a NUL; asked about a login, then true or false for whether the pull request is assigned to someone
+// other than that login, as pr_json_assigned_to_another's jq -e test decides it
 public static class PrFields
 {
     private const char NUL = '\0';
@@ -103,14 +105,23 @@ public static class PrFields
             return null;
         }
 
-        fields.AddRange([comments, Answer(IsDependencyBranch(value)), Answer(HasDependencyLabel(value))]);
+        fields.Add(comments);
+        fields.AddRange(Answers(pr: value, me: me));
+
+        return fields;
+    }
+
+    // The dependency-branch, dependency-label and Blocked answers, then the assignee answer when a login is asked about
+    private static List<string> Answers(JqValue pr, string? me)
+    {
+        List<string> answers = [Answer(IsDependencyBranch(pr)), Answer(HasDependencyLabel(pr)), BlockedLabel(pr)];
 
         if (me is not null)
         {
-            fields.Add(Answer(AssignedToAnother(pr: value, me: me)));
+            answers.Add(Answer(AssignedToAnother(pr: pr, me: me)));
         }
 
-        return fields;
+        return answers;
     }
 
     // Whether jq -e --arg me <me> '[(.assignees // [])[] | .login // "" | ascii_downcase] as $logins
@@ -154,6 +165,15 @@ public static class PrFields
     private static string Answer(bool value)
     {
         return value ? "true" : "false";
+    }
+
+    // Whether the item carries Blocked as _json_has_blocked_label decides it (true or false), or empty when only grep
+    // can say (a label name with a NUL byte, or a line grep -i might fold to blocked), so the shell asks it itself
+    public static string BlockedLabel(JqValue item)
+    {
+        ChecksAnswer answer = LabelReads.HasBlockedLabel(item);
+
+        return answer.Refusal is null ? Answer(answer.Holds) : string.Empty;
     }
 
     // Whether jq -e '((.headRefName // "") | test("^(depends|dependabot)/")) and ((.isCrossRepository // false) | not)'
