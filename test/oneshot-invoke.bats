@@ -170,6 +170,8 @@ JQSTUB
     grep -qFx -- '--memory=6246m' "${args_log}"
     grep -qFx -- '--memory-swap=6246m' "${args_log}"
     grep -qFx -- '--pids-limit=4096' "${args_log}"
+    # An init reaps orphaned processes so zombies cannot exhaust the pids limit (#2160).
+    grep -qFx -- '--init' "${args_log}"
     grep -qFx -- '--userns=keep-id:uid=1000,gid=1000' "${args_log}"
     # The entrypoint starts as root to start the token broker, then drops to developer.
     [ "$(grep -A1 -Fx -- '--user' "${args_log}" | grep -cx '0:0')" -eq 1 ]
