@@ -69,14 +69,43 @@ _checks_tool_answers() {
 # Whether the PR still carries the .deleteme.now placeholder a template repo's opening commit adds
 # (agent-roles.instructions.md, Changelog skip case): the real change has not landed, so the PR
 # must never be treated as ready or settled. Only the first 100 files are visible in pr_json, which
-# is enough because a placeholder-only PR has one.
+# is enough because a placeholder-only PR has one. Optional second argument "fields": the caller has just run
+# read_pr_fields on this same JSON, so the tool's answer from _PR_FIELDS_ROUTING decides when it gave one (#252).
 pr_json_has_placeholder_file() {
-    local pr_json="$1"
+    local pr_json="$1" answer_rc=0
+    if [ "${2:-}" = fields ]; then
+        _pr_fields_routing_answer 3 || answer_rc=$?
+        [ "${answer_rc}" -eq 2 ] || return "${answer_rc}"
+    fi
     if [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 1 ] && orchestrator_cmd_supports predicate pr-has-placeholder-file; then
         _predicate_with_orchestrator_cmd pr-has-placeholder-file "${pr_json}" > /dev/null 2>&1 || return 1
         return 0
     fi
     printf '%s' "${pr_json}" | jq -e '(.files // []) | any(.[]; .path == ".deleteme.now")' > /dev/null 2>&1
+}
+
+# Returns 0 (true) when routing answer <index> of the tool's last read_pr_fields (_PR_FIELDS_ROUTING: 0
+# changes requested, 1 review required, 2 DIRTY or BEHIND, 3 placeholder file) is true, 1 when it is false, and 2 when
+# the tool gave no true or false answer, so the caller runs its own check (#252).
+_pr_fields_routing_answer() {
+    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 4 ] || return 2
+    case "${_PR_FIELDS_ROUTING[$1]}" in
+        true) return 0 ;;
+        false) return 1 ;;
+        *) return 2 ;;
+    esac
+}
+
+# Returns 0 (true) when the pull request <pr_json> cannot merge as it stands because its branch conflicts with or is
+# behind its base, as jq -e '.mergeStateStatus == "DIRTY" or .mergeStateStatus == "BEHIND"' decides it. Optional
+# second argument "fields": as for pr_json_has_placeholder_file (#252).
+pr_json_dirty_or_behind() {
+    local answer_rc=0
+    if [ "${2:-}" = fields ]; then
+        _pr_fields_routing_answer 2 || answer_rc=$?
+        [ "${answer_rc}" -eq 2 ] || return "${answer_rc}"
+    fi
+    printf '%s' "$1" | jq -e '.mergeStateStatus == "DIRTY" or .mergeStateStatus == "BEHIND"' > /dev/null 2>&1
 }
 
 # Prints pr_json with each statusCheckRollup entry's isRequired set from required_names_json (the
@@ -727,8 +756,13 @@ block_pr_for_idle_exhausted_failure() {
 # has asked for changes and not yet re-approved or dismissed. GitHub does not clear this on a new
 # push, so it stays true until a human is satisfied — exactly the signal needed to keep driving a
 # PR that already has auto-merge enabled (which otherwise makes pr_json_is_terminal stop early).
+# Optional second argument "fields": as for pr_json_has_placeholder_file (#252).
 pr_json_has_unaddressed_review_request() {
-    local pr_json="$1"
+    local pr_json="$1" answer_rc=0
+    if [ "${2:-}" = fields ]; then
+        _pr_fields_routing_answer 0 || answer_rc=$?
+        [ "${answer_rc}" -eq 2 ] || return "${answer_rc}"
+    fi
     if [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 1 ] && orchestrator_cmd_supports predicate pr-has-unaddressed-review-request; then
         _predicate_with_orchestrator_cmd pr-has-unaddressed-review-request "${pr_json}" > /dev/null 2>&1 || return 1
         return 0
@@ -741,9 +775,14 @@ pr_json_has_unaddressed_review_request() {
 # pr_json_is_terminal), but it cannot merge because no approving review exists yet, whether that
 # review was dismissed by a later force-push or was never requested at all. Distinct from
 # pr_json_has_unaddressed_review_request (CHANGES_REQUESTED), which is a reviewer actively asking
-# for changes rather than the PR just sitting unapproved (#1278).
+# for changes rather than the PR just sitting unapproved (#1278). Optional second argument "fields": as for
+# pr_json_has_placeholder_file (#252).
 pr_json_needs_review_approval() {
-    local pr_json="$1"
+    local pr_json="$1" answer_rc=0
+    if [ "${2:-}" = fields ]; then
+        _pr_fields_routing_answer 1 || answer_rc=$?
+        [ "${answer_rc}" -eq 2 ] || return "${answer_rc}"
+    fi
     if [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 1 ] && orchestrator_cmd_supports predicate pr-needs-review-approval; then
         _predicate_with_orchestrator_cmd pr-needs-review-approval "${pr_json}" > /dev/null 2>&1 || return 1
         return 0

@@ -278,12 +278,15 @@ read_work_item_fields_with_jq() {
 # pr_has_dependency_label succeed, in that order, then (moved out to _PR_FIELDS_BLOCKED) true, false or empty for
 # whether it carries Blocked as pr_json_has_blocked_label decides it, then (moved out to _PR_FIELDS_MERGE) true or false
 # for whether its autoMergeRequest is null and whether its reviewDecision is REVIEW_REQUIRED or APPROVED, then
-# $(jq -r '.baseRefName // empty'), then, when _GH_ME is resolved and the tool takes
+# $(jq -r '.baseRefName // empty'), then (moved out to _PR_FIELDS_ROUTING) true or false for whether
+# pr_json_has_unaddressed_review_request, pr_json_needs_review_approval, pr_json_dirty_or_behind and
+# pr_json_has_placeholder_file's jq -e tests succeed, then, when _GH_ME is resolved and the tool takes
 # `discovery pr-fields-for`, true or false for whether the pull request is assigned to someone other than _GH_ME, as
 # pr_json_assigned_to_another's jq -e test decides it; _PR_FIELDS_ME holds the login it was asked about. With
 # ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once (`ORCHESTRATOR_CMD discovery pr-fields-for --me <login>`,
 # or `discovery pr-fields` without the assignee answer, the pull request on stdin, each field ended by a NUL); an
-# older tool prints no auto-merge, review or base branch answers, or no Blocked answer either, and its pr-fields only
+# older tool prints no routing answers, or no auto-merge, review or base branch answers either, or no Blocked answer
+# either, and its pr-fields only
 # the first ten, eight, seven or four, and pr_field reads
 # the rest with jq. A tool
 # that predates pr-fields-for is never asked for it (orchestrator_cmd_supports), so it never prints a usage error.
@@ -298,6 +301,7 @@ read_pr_fields() {
     _PR_FIELDS_ME=""
     _PR_FIELDS_BLOCKED=""
     _PR_FIELDS_MERGE=()
+    _PR_FIELDS_ROUTING=()
 
     [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] || return 1
     if [ -n "${_GH_ME}" ] && orchestrator_cmd_supports discovery pr-fields-for; then
@@ -316,6 +320,12 @@ read_pr_fields() {
         mapfile -d '' -t _PR_FIELDS < "${fields_file}"
     fi
     rm -f "${fields_file}"
+    # The routing answers follow the base branch (19 fields from pr-fields-for, 18 from pr-fields); take them out
+    # first, so the fields before them keep the positions an older tool prints them at
+    if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 19 ] || { [ -z "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 18 ]; }; }; then
+        _PR_FIELDS_ROUTING=("${_PR_FIELDS[@]:14:4}")
+        _PR_FIELDS=("${_PR_FIELDS[@]:0:14}" "${_PR_FIELDS[@]:18}")
+    fi
     # The auto-merge, review and base branch answers follow the Blocked answer (15 fields from pr-fields-for, 14 from
     # pr-fields); take them out, then the Blocked answer that follows the ten fields (12 from pr-fields-for, 11 from
     # pr-fields), so the fields keep the positions an older tool prints them at
@@ -343,6 +353,7 @@ read_pr_fields() {
     _PR_FIELDS=()
     _PR_FIELDS_BLOCKED=""
     _PR_FIELDS_MERGE=()
+    _PR_FIELDS_ROUTING=()
     return 1
 }
 
@@ -1303,16 +1314,26 @@ pr_has_dependency_update_branch() {
 # comments, so a maintainer's request on an adopted dependency PR was ignored while auto-merge was
 # armed or the PR waited; the full flow quotes the comment and acts on it in PHASE C.
 # Optional third argument "fields": the caller has just run read_pr_fields on this same pr_json, so the branch
-# answer comes from pr_field dependency-branch (the tool's, or the same jq call) (#252).
+# answer comes from pr_field dependency-branch (the tool's, or the same jq call), and the review, merge-state and
+# placeholder answers from _PR_FIELDS_ROUTING when the tool gave them (#252). The tool answers only for JSON that is an
+# object or null, where jq -e '.reviewDecision != "CHANGES_REQUESTED"' is the opposite of the changes-requested answer.
 pr_should_use_dependency_prompt() {
-    local pr_json="$1" has_unaddressed_comment="${2:-false}" from_fields="${3:-}"
+    local pr_json="$1" has_unaddressed_comment="${2:-false}" from_fields="${3:-}" answer_rc=2
     if [ "${from_fields}" = fields ]; then
         [ "$(pr_field dependency-branch "${pr_json}")" = true ] || return 1
     else
         pr_has_dependency_update_branch "${pr_json}" || return 1
     fi
     [ "${has_unaddressed_comment}" = "true" ] && return 1
-    printf '%s' "${pr_json}" | jq -e '.reviewDecision != "CHANGES_REQUESTED"' > /dev/null 2>&1 || return 1
+    if [ "${from_fields}" = fields ]; then
+        answer_rc=0
+        _pr_fields_routing_answer 0 || answer_rc=$?
+    fi
+    case "${answer_rc}" in
+        0) return 1 ;;
+        1) ;;
+        *) printf '%s' "${pr_json}" | jq -e '.reviewDecision != "CHANGES_REQUESTED"' > /dev/null 2>&1 || return 1 ;;
+    esac
     pr_json_has_failed_required_check "${pr_json}" && return 1
     pr_json_has_failed_check_of_unknown_requiredness "${pr_json}" && return 1
     # A DIRTY or BEHIND branch reaches the agent only when the non-agentic rebase hit conflicts
@@ -1321,8 +1342,8 @@ pr_should_use_dependency_prompt() {
     # comment is unaddressed. The verify-only prompt has no rebase or working-tree recovery
     # steps, so the agent found "nothing to do" and the PR was re-invoked every tick, still
     # behind or conflicted (#1706, #1714); the full flow rebases it and recovers the tree.
-    printf '%s' "${pr_json}" | jq -e '.mergeStateStatus == "DIRTY" or .mergeStateStatus == "BEHIND"' > /dev/null 2>&1 && return 1
-    pr_json_has_placeholder_file "${pr_json}" && return 1
+    pr_json_dirty_or_behind "${pr_json}" "${from_fields}" && return 1
+    pr_json_has_placeholder_file "${pr_json}" "${from_fields}" && return 1
     return 0
 }
 
