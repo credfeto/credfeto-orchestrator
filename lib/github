@@ -280,12 +280,14 @@ read_work_item_fields_with_jq() {
 # for whether its autoMergeRequest is null and whether its reviewDecision is REVIEW_REQUIRED or APPROVED, then
 # $(jq -r '.baseRefName // empty'), then (moved out to _PR_FIELDS_ROUTING) true or false for whether
 # pr_json_has_unaddressed_review_request, pr_json_needs_review_approval, pr_json_dirty_or_behind and
-# pr_json_has_placeholder_file's jq -e tests succeed, then, when _GH_ME is resolved and the tool takes
+# pr_json_has_placeholder_file's jq -e tests succeed, then (moved out to _PR_FIELDS_LABELS) true and the label names
+# one per line for sync_pr_labels_from_linked_issues, or empty twice, then, when _GH_ME is resolved and the tool takes
 # `discovery pr-fields-for`, true or false for whether the pull request is assigned to someone other than _GH_ME, as
 # pr_json_assigned_to_another's jq -e test decides it; _PR_FIELDS_ME holds the login it was asked about. With
 # ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once (`ORCHESTRATOR_CMD discovery pr-fields-for --me <login>`,
 # or `discovery pr-fields` without the assignee answer, the pull request on stdin, each field ended by a NUL); an
-# older tool prints no routing answers, or no auto-merge, review or base branch answers either, or no Blocked answer
+# older tool prints no label answers, or no routing answers either, or no auto-merge, review or base branch answers
+# either, or no Blocked answer
 # either, and its pr-fields only
 # the first ten, eight, seven or four, and pr_field reads
 # the rest with jq. A tool
@@ -302,6 +304,7 @@ read_pr_fields() {
     _PR_FIELDS_BLOCKED=""
     _PR_FIELDS_MERGE=()
     _PR_FIELDS_ROUTING=()
+    _PR_FIELDS_LABELS=()
 
     [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] || return 1
     if [ -n "${_GH_ME}" ] && orchestrator_cmd_supports discovery pr-fields-for; then
@@ -320,8 +323,14 @@ read_pr_fields() {
         mapfile -d '' -t _PR_FIELDS < "${fields_file}"
     fi
     rm -f "${fields_file}"
-    # The routing answers follow the base branch (19 fields from pr-fields-for, 18 from pr-fields); take them out
+    # The label answers follow the routing answers (21 fields from pr-fields-for, 20 from pr-fields); take them out
     # first, so the fields before them keep the positions an older tool prints them at
+    if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 21 ] || { [ -z "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 20 ]; }; }; then
+        _PR_FIELDS_LABELS=("${_PR_FIELDS[@]:18:2}")
+        _PR_FIELDS=("${_PR_FIELDS[@]:0:18}" "${_PR_FIELDS[@]:20}")
+    fi
+    # The routing answers follow the base branch (19 fields from pr-fields-for, 18 from pr-fields); take them out
+    # next, so the fields before them keep the positions an older tool prints them at
     if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 19 ] || { [ -z "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 18 ]; }; }; then
         _PR_FIELDS_ROUTING=("${_PR_FIELDS[@]:14:4}")
         _PR_FIELDS=("${_PR_FIELDS[@]:0:14}" "${_PR_FIELDS[@]:18}")
@@ -354,6 +363,7 @@ read_pr_fields() {
     _PR_FIELDS_BLOCKED=""
     _PR_FIELDS_MERGE=()
     _PR_FIELDS_ROUTING=()
+    _PR_FIELDS_LABELS=()
     return 1
 }
 
@@ -954,13 +964,21 @@ head_commit_has_running_check_runs() {
 # above zero), 1 when it is not, or when the PR comes from a fork or names no base/head branch, and
 # 2 when the lookup fails. Used only once a PR's merge state has stayed UNKNOWN past its timeout
 # (#1701): GitHub then gives no BEHIND signal, so this asks directly, through fetch_branch_behind_by.
+# Optional third argument "fields": the caller has just run read_pr_fields on this same JSON, so the fork test and
+# both branch names come from _PR_FIELDS and _PR_FIELDS_MERGE when the tool gave them, instead of three jq calls (#252).
 pr_branch_behind_base() {
     local repo_full="$1" pr_json="$2" base_branch head_branch behind_by
-    if printf '%s' "${pr_json}" | jq -e '.isCrossRepository == true' > /dev/null 2>&1; then
-        return 1
+    if [ "${3:-}" = fields ] && [ "${#_PR_FIELDS[@]}" -gt 6 ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ]; then
+        [ "${_PR_FIELDS[6]}" = true ] && return 1
+        base_branch="${_PR_FIELDS_MERGE[2]}"
+        head_branch="${_PR_FIELDS[3]}"
+    else
+        if printf '%s' "${pr_json}" | jq -e '.isCrossRepository == true' > /dev/null 2>&1; then
+            return 1
+        fi
+        base_branch=$(printf '%s' "${pr_json}" | jq -r '.baseRefName // empty' 2>/dev/null)
+        head_branch=$(printf '%s' "${pr_json}" | jq -r '.headRefName // empty' 2>/dev/null)
     fi
-    base_branch=$(printf '%s' "${pr_json}" | jq -r '.baseRefName // empty' 2>/dev/null)
-    head_branch=$(printf '%s' "${pr_json}" | jq -r '.headRefName // empty' 2>/dev/null)
     [ -n "${base_branch}" ] && [ -n "${head_branch}" ] || return 1
     behind_by=$(fetch_branch_behind_by "${repo_full}" "${base_branch}" "${head_branch}") || return 2
     [[ "${behind_by}" =~ ^[0-9]+$ ]] || return 2
@@ -1491,18 +1509,31 @@ pr_is_human_driven() {
 # This is the ONLY label sync: oneshot runs it before every PR session, so the generated PR
 # prompts no longer ask the agent to sync labels itself (the shell loop they used to prescribe was
 # always denied by the command hooks, #1657).
-# Arguments: pr_id pr_json
+# Arguments: pr_id pr_json [fields]
+# With "fields" the caller has just run read_pr_fields on this same JSON, so the PR's label names come from
+# _PR_FIELDS_LABELS when the tool gave them (plain-text names, one per line) and are compared here, instead of one jq
+# call per linked label; otherwise jq reads and compares them (#252).
 sync_pr_labels_from_linked_issues() {
     local pr_id="$1" pr_json="$2"
     local issue_labels
     issue_labels=$(fetch_closing_issue_labels "${REPO_FULL}" "${pr_id}") || return 0
     [ -n "${issue_labels}" ] || return 0
 
-    local pr_label_list issue_label already_present
-    pr_label_list=$(printf '%s' "${pr_json}" | jq -c '[(.labels // [])[] | .name]')
+    local pr_label_list="" pr_label_names="" use_fields=false issue_label already_present
+    if [ "${3:-}" = fields ] && [ "${#_PR_FIELDS_LABELS[@]}" -eq 2 ] && [ "${_PR_FIELDS_LABELS[0]}" = true ]; then
+        use_fields=true
+        pr_label_names="${_PR_FIELDS_LABELS[1]}"
+    else
+        pr_label_list=$(printf '%s' "${pr_json}" | jq -c '[(.labels // [])[] | .name]')
+    fi
     while IFS= read -r issue_label; do
         [ -n "${issue_label}" ] || continue
-        already_present=$(printf '%s' "${pr_label_list}" | jq -r --arg l "${issue_label}" 'map(select(. == $l)) | length')
+        if [ "${use_fields}" = true ]; then
+            already_present=0
+            [[ $'\n'"${pr_label_names}"$'\n' == *$'\n'"${issue_label}"$'\n'* ]] && already_present=1
+        else
+            already_present=$(printf '%s' "${pr_label_list}" | jq -r --arg l "${issue_label}" 'map(select(. == $l)) | length')
+        fi
         if [ "${already_present}" = "0" ]; then
             info "PR #${pr_id}: adding label '${issue_label}' from a linked issue"
             gh pr edit "${pr_id}" --repo "${REPO_FULL}" --add-label "${issue_label}" 2>/dev/null || true

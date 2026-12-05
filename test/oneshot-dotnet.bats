@@ -1871,3 +1871,155 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     run pr_should_use_dependency_prompt "${dirty}" false fields
     [ "${status}" -eq 1 ]
 }
+
+@test "read_pr_fields takes the label answers after the routing answers (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=""
+    local pr='{"headRefName":"feat/1-x","labels":[{"name":"bug"}]}'
+
+    # pr-fields: the ten fields, the Blocked answer, the three merge answers, the four routing answers, then the two
+    # label answers
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0true\0main\0true\0false\0true\0false\0true\0bug\nAI-Work\0' > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${pr}"
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    read_pr_fields "${pr}"
+    [ "${#_PR_FIELDS[@]}" -eq 10 ]
+    [ "${_PR_FIELDS_MERGE[*]}" = "true true main" ]
+    [ "${_PR_FIELDS_ROUTING[*]}" = "true false true false" ]
+    [ "${#_PR_FIELDS_LABELS[@]}" -eq 2 ]
+    [ "${_PR_FIELDS_LABELS[0]}" = true ]
+    [ "${_PR_FIELDS_LABELS[1]}" = $'bug\nAI-Work' ]
+
+    # Labels only jq can compare: both answers empty, the rest in place
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0true\0main\0true\0false\0true\0false\0\0\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${pr}"
+    [ "${#_PR_FIELDS_LABELS[@]}" -eq 2 ]
+    [ -z "${_PR_FIELDS_LABELS[0]}" ]
+    [ "${_PR_FIELDS_ROUTING[*]}" = "true false true false" ]
+
+    # pr-fields-for: the label answers, then the assignee answer
+    _GH_ME=testuser
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0false\0false\0false\0true\0true\0\0true\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${pr}"
+    [ "${#_PR_FIELDS[@]}" -eq 11 ]
+    [ "${_PR_FIELDS[10]}" = true ]
+    [ "${_PR_FIELDS_ROUTING[*]}" = "false false false true" ]
+    [ "${_PR_FIELDS_LABELS[*]}" = "true " ]
+
+    # Twenty fields are a miscount for pr-fields-for, which always prints the assignee answer
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0false\0false\0false\0true\0true\0bug\0' > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${pr}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery pr-fields-for printed 20 field(s) for a pull request"* ]]
+    read_pr_fields "${pr}" 2> /dev/null || true
+    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
+    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
+
+    # An older tool prints no label answers
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0false\0false\0false\0true\0true\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${pr}"
+    [ "${#_PR_FIELDS[@]}" -eq 11 ]
+    [ "${_PR_FIELDS_ROUTING[*]}" = "false false false true" ]
+    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
+
+    # A refused or failed read, or the switch off, leaves no answers from an earlier read behind
+    _PR_FIELDS_LABELS=(true bug)
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    read_pr_fields "${pr}" 2> /dev/null || true
+    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
+    _PR_FIELDS_LABELS=(true bug)
+    printf '2' > "${TEST_TMP}/discovery_rc"
+    read_pr_fields "${pr}" 2> /dev/null || true
+    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
+    _PR_FIELDS_LABELS=(true bug)
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    read_pr_fields "${pr}" || true
+    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
+}
+
+@test "sync_pr_labels_from_linked_issues compares with the tool's label names only with fields and a true answer (#252)" {
+    set_repo_context "org/repo"
+    local call_log="${TEST_TMP}/gh_calls"
+    fetch_closing_issue_labels() { printf 'Bug\nAI-Work\n*\n'; }
+    # shellcheck disable=SC2016
+    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"'
+    local pr='{"labels":[{"name":"Bug"}]}'
+
+    # With fields the tool's names decide, whatever the pull request's own JSON says
+    _PR_FIELDS_LABELS=(true $'AI-Work\nother')
+    : > "${call_log}"
+    sync_pr_labels_from_linked_issues 42 "${pr}" fields
+    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 2 ]
+    grep -q -- "pr edit 42 --repo org/repo --add-label Bug" "${call_log}"
+    grep -q -- "pr edit 42 --repo org/repo --add-label \*" "${call_log}"
+
+    # A name is matched whole, never as a pattern or a part of another
+    _PR_FIELDS_LABELS=(true $'AI-Work-x\nB*\n?')
+    : > "${call_log}"
+    sync_pr_labels_from_linked_issues 42 "${pr}" fields
+    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 3 ]
+
+    # Without fields, with an empty answer, or with no answers, the pull request's own JSON decides
+    _PR_FIELDS_LABELS=(true $'Bug\nAI-Work\n*')
+    : > "${call_log}"
+    sync_pr_labels_from_linked_issues 42 "${pr}"
+    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 2 ]
+    _PR_FIELDS_LABELS=("" "")
+    : > "${call_log}"
+    sync_pr_labels_from_linked_issues 42 "${pr}" fields
+    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 2 ]
+    _PR_FIELDS_LABELS=()
+    : > "${call_log}"
+    sync_pr_labels_from_linked_issues 42 "${pr}" fields
+    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 2 ]
+    run grep -- "--add-label Bug" "${call_log}"
+    [ "${status}" -ne 0 ]
+}
+
+@test "pr_branch_behind_base reads the fork answer and both branches from the field read only with fields (#252)" {
+    local compare_log="${TEST_TMP}/compare_log"
+    fetch_branch_behind_by() { printf '%s\n' "$*" >> "${compare_log}"; printf '3'; }
+    local decoy='{"isCrossRepository":true,"baseRefName":"other","headRefName":"decoy"}'
+    _PR_FIELDS=(OPEN false UNKNOWN feat/12-thing T abc false '[]' false false)
+    _PR_FIELDS_MERGE=(true false main)
+
+    # With fields the field read decides, whatever the pull request's own JSON says
+    : > "${compare_log}"
+    pr_branch_behind_base org/repo "${decoy}" fields
+    [ "$(cat "${compare_log}")" = "org/repo main feat/12-thing" ]
+
+    # A fork pull request is never compared
+    _PR_FIELDS[6]=true
+    : > "${compare_log}"
+    run pr_branch_behind_base org/repo '{"baseRefName":"main","headRefName":"feat/12-thing"}' fields
+    [ "${status}" -eq 1 ]
+    [ ! -s "${compare_log}" ]
+
+    # An empty base branch is not compared either
+    _PR_FIELDS[6]=false
+    _PR_FIELDS_MERGE=(true false "")
+    run pr_branch_behind_base org/repo '{"baseRefName":"main","headRefName":"feat/12-thing"}' fields
+    [ "${status}" -eq 1 ]
+    [ ! -s "${compare_log}" ]
+
+    # Without fields, or without the merge answers, the JSON decides
+    _PR_FIELDS_MERGE=(true false main)
+    run pr_branch_behind_base org/repo "${decoy}"
+    [ "${status}" -eq 1 ]
+    _PR_FIELDS_MERGE=()
+    run pr_branch_behind_base org/repo "${decoy}" fields
+    [ "${status}" -eq 1 ]
+    [ ! -s "${compare_log}" ]
+    pr_branch_behind_base org/repo '{"baseRefName":"base","headRefName":"head"}' fields
+    [ "$(cat "${compare_log}")" = "org/repo base head" ]
+}
+
+@test "pr_merge_state_stuck_behind passes fields on to pr_branch_behind_base (#252)" {
+    local mode_log="${TEST_TMP}/mode_log"
+    pr_branch_behind_base() { printf '[%s]\n' "${3:-}" >> "${mode_log}"; return 0; }
+    pr_merge_state_stuck_behind 42 org/repo '{}' UNKNOWN fields
+    pr_merge_state_stuck_behind 43 org/repo '{}' UNKNOWN
+    [ "$(cat "${mode_log}")" = $'[fields]\n[]' ]
+}

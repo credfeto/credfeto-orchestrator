@@ -15,12 +15,15 @@ namespace Credfeto.Orchestrator.Discovery;
 // whether it carries Blocked (pr_json_has_blocked_label: true, false, or empty when only grep can say), then true or
 // false for whether jq -e '.autoMergeRequest == null' succeeds and whether the review test of pr_should_arm_missing_auto_merge
 // succeeds, then what $(jq -r '.baseRefName // empty') gives, then true or false for whether the changes-requested,
-// review-required, DIRTY-or-BEHIND and placeholder-file tests succeed, in that order, each ended by a NUL; asked about a login,
+// review-required, DIRTY-or-BEHIND and placeholder-file tests succeed, in that order, then the label names the label
+// sync compares (true and the names one per line, or empty twice when only jq can compare them), each ended by a NUL;
+// asked about a login,
 // then true or false for whether the pull request is assigned to someone other than that login, as
 // pr_json_assigned_to_another's jq -e test decides it
 public static class PrFields
 {
     private const char NUL = '\0';
+    private const char NEW_LINE = '\n';
     private const int FIRST_EMPTY_ALTERNATIVE = 3;
     private const char REPLACEMENT_CHARACTER = '�';
 
@@ -93,6 +96,7 @@ public static class PrFields
         }
 
         merge.AddRange(RoutingAnswers(pr: value, json: pr));
+        merge.AddRange(LabelAnswers(value));
         fields.AddRange(Answers(pr: value, me: me, merge: merge));
 
         return fields;
@@ -239,6 +243,60 @@ public static class PrFields
             ),
             Answer(PullRequestPredicates.HasPlaceholderFile(json).Holds),
         ];
+    }
+
+    // true and the names of [(.labels // [])[] | .name] one per line (empty when there are none), as
+    // sync_pr_labels_from_linked_issues compares them with a linked Issue's labels; or empty twice when the list
+    // cannot be read that way, so the shell compares them with its own jq: labels that cannot be iterated, a label that
+    // is not an object or null, or a name that is not a string (jq fails, or compares it unlike its text), or a name
+    // holding a newline, a NUL, U+FFFD or a lone surrogate
+    private static IReadOnlyList<string> LabelAnswers(JqValue pr)
+    {
+        string? names = LabelNames(pr);
+
+        return names is null ? [string.Empty, string.Empty] : ["true", names];
+    }
+
+    private static string? LabelNames(JqValue pr)
+    {
+        try
+        {
+            List<string> names = [];
+
+            foreach (
+                JqValue label in JqOps.Iterate(
+                    JqOps.Alternative(value: JqOps.Field(value: pr, name: "labels"), fallback: JqValue.EmptyArray)
+                )
+            )
+            {
+                string? name = LabelName(JqOps.Field(value: label, name: "name"));
+
+                if (name is null)
+                {
+                    return null;
+                }
+
+                names.Add(name);
+            }
+
+            return string.Join(separator: NEW_LINE, values: names);
+        }
+        catch (JqException)
+        {
+            return null;
+        }
+    }
+
+    // The name as the shell compares it, or null when it is not a string or holds a newline, a NUL, U+FFFD or a lone
+    // surrogate
+    private static string? LabelName(JqValue name)
+    {
+        if (name.Kind != JqKind.TEXT || name.Text.Contains(value: NEW_LINE, comparisonType: StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return WorkItemFields.Text(value: name, name: "label name", problem: out _);
     }
 
     // Whether jq's == finds the field equal to the string: jq compares strings exactly, and nothing else equals one

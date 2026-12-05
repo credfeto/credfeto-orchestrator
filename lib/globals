@@ -982,6 +982,11 @@ _PR_FIELDS_MERGE=()
 # BEHIND, and whether it still carries the .deleteme.now placeholder file; empty when the tool did not answer them, and
 # each caller then runs its own check (#252).
 _PR_FIELDS_ROUTING=()
+# The label answers from that read of the tool, which prints them after the routing answers: true and the pull
+# request's label names one per line (sync_pr_labels_from_linked_issues compares them with a linked Issue's labels),
+# or empty twice when only jq can compare them; empty when the tool did not answer them, and the label sync then runs
+# its own jq (#252).
+_PR_FIELDS_LABELS=()
 # The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
 # title as its jq calls give them and whether it is assigned to someone other than _ISSUE_FIELDS_ME, the login the
 # tool was asked about (empty when the shell reads each one itself with issue_field and issue_assigned_to_another).
