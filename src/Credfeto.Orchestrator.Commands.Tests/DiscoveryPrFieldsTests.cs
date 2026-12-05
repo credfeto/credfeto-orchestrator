@@ -47,7 +47,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "OPEN\0true\0BEHIND\0feat/1-x\0feat: x\0abc\0true\0[]\0false\0false\0false\0true\0false\0\0",
+            expected: "OPEN\0true\0BEHIND\0feat/1-x\0feat: x\0abc\0true\0[]\0false\0false\0false\0true\0false\0\0false\0false\0true\0false\0",
             actual: outcome.Printed
         );
         Assert.Null(outcome.Problem);
@@ -60,7 +60,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0",
+            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0false\0false\0false\0false\0",
             actual: outcome.Printed
         );
     }
@@ -75,7 +75,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "false\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0",
+            expected: "false\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0false\0false\0false\0false\0",
             actual: outcome.Printed
         );
     }
@@ -89,7 +89,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[{\"author\":{\"login\":\"a\"},\"body\":\"line\\nnext \u00e9\",\"n\":1.50}]\0false\0false\0false\0true\0false\0\0",
+            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[{\"author\":{\"login\":\"a\"},\"body\":\"line\\nnext \u00e9\",\"n\":1.50}]\0false\0false\0false\0true\0false\0\0false\0false\0false\0false\0",
             actual: outcome.Printed
         );
     }
@@ -101,7 +101,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0",
+            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0false\0false\0false\0false\0",
             actual: outcome.Printed
         );
     }
@@ -126,6 +126,10 @@ public sealed class DiscoveryPrFieldsTests : TestBase
                 "true",
                 "false",
                 "",
+                "false",
+                "false",
+                "false",
+                "false",
             ],
             actual: PrFields.Read(
                 pr: "{\"state\":\"CLOSED\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"main\"}",
@@ -177,7 +181,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "OPEN\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0true\0",
+            expected: "OPEN\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0false\0false\0false\0false\0true\0",
             actual: outcome.Printed
         );
     }
@@ -192,7 +196,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0",
+            expected: "null\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0false\0false\0false\0false\0",
             actual: outcome.Printed
         );
     }
@@ -229,7 +233,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     [InlineData("{\"assignees\":true}", "bot", "false")]
     public static void TheAssigneeAnswerIsReadAsTheShellReadsIt(string pr, string me, string expected)
     {
-        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, me: me, problem: out _)?[14]);
+        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, me: me, problem: out _)?[18]);
     }
 
     [Theory]
@@ -299,5 +303,53 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     {
         Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, problem: out _)?[13]);
         Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, me: "bot", problem: out _)?[13]);
+    }
+
+    [Theory]
+    [InlineData("{}", "false", "false")]
+    [InlineData("{\"reviewDecision\":null}", "false", "false")]
+    [InlineData("{\"reviewDecision\":\"CHANGES_REQUESTED\"}", "true", "false")]
+    [InlineData("{\"reviewDecision\":\"REVIEW_REQUIRED\"}", "false", "true")]
+    [InlineData("{\"reviewDecision\":\"changes_requested\"}", "false", "false")]
+    [InlineData("{\"reviewDecision\":\"REVIEW_REQUIRED \"}", "false", "false")]
+    [InlineData("{\"reviewDecision\":[\"CHANGES_REQUESTED\"]}", "false", "false")]
+    [InlineData("{\"reviewDecision\":true}", "false", "false")]
+    public static void TheReviewDecisionAnswersAreReadAsTheShellReadsThem(
+        string pr,
+        string changesRequested,
+        string reviewRequired
+    )
+    {
+        Assert.Equal(expected: changesRequested, actual: PrFields.Read(pr: pr, problem: out _)?[14]);
+        Assert.Equal(expected: reviewRequired, actual: PrFields.Read(pr: pr, problem: out _)?[15]);
+    }
+
+    [Theory]
+    [InlineData("{}", "false")]
+    [InlineData("{\"mergeStateStatus\":\"DIRTY\"}", "true")]
+    [InlineData("{\"mergeStateStatus\":\"BEHIND\"}", "true")]
+    [InlineData("{\"mergeStateStatus\":\"CLEAN\"}", "false")]
+    [InlineData("{\"mergeStateStatus\":\"behind\"}", "false")]
+    [InlineData("{\"mergeStateStatus\":\"DIRTY\\n\"}", "false")]
+    [InlineData("{\"mergeStateStatus\":null}", "false")]
+    [InlineData("{\"mergeStateStatus\":[\"DIRTY\"]}", "false")]
+    public static void TheDirtyOrBehindAnswerIsReadAsTheShellReadsIt(string pr, string expected)
+    {
+        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, problem: out _)?[16]);
+        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, me: "bot", problem: out _)?[16]);
+    }
+
+    [Theory]
+    [InlineData("{}", "false")]
+    [InlineData("{\"files\":[{\"path\":\".deleteme.now\"}]}", "true")]
+    [InlineData("{\"files\":[{\"path\":\"src/a.cs\"},{\"path\":\".deleteme.now\"}]}", "true")]
+    [InlineData("{\"files\":[{\"path\":\"a/.deleteme.now\"}]}", "false")]
+    [InlineData("{\"files\":null}", "false")]
+    [InlineData("{\"files\":\"x\"}", "false")]
+    [InlineData("{\"files\":[1,{\"path\":\".deleteme.now\"}]}", "false")]
+    [InlineData("{\"files\":[{\"path\":\".deleteme.now\"},1]}", "true")]
+    public static void ThePlaceholderAnswerIsReadAsTheShellReadsIt(string pr, string expected)
+    {
+        Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, problem: out _)?[17]);
     }
 }

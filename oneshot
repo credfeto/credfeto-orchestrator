@@ -404,6 +404,7 @@ main() {
         _PR_FIELDS_ME=""
         _PR_FIELDS_BLOCKED=""
         _PR_FIELDS_MERGE=()
+        _PR_FIELDS_ROUTING=()
         _ISSUE_FIELDS=()
         _ISSUE_FIELDS_ME=""
         _ISSUE_FIELDS_BLOCKED=""
@@ -743,7 +744,7 @@ main() {
                         # Discord's review-approval nudge fires regardless of
                         # pr_has_unaddressed_comment below — an unrelated trusted comment must not
                         # silently suppress it (#1307 review).
-                        if pr_json_needs_review_approval "${pr_json}"; then
+                        if pr_json_needs_review_approval "${pr_json}" fields; then
                             notify_discord_pr_needs_approval "${open_pr}" "${pr_json}"
                         fi
                         if [ "${pr_has_unaddressed_comment}" != "true" ]; then
@@ -821,7 +822,7 @@ main() {
                                 info "PR #${open_pr} in ${item_repo}: idle budget exhausted with a failed required check — blocking"
                                 block_pr_for_idle_exhausted_failure "${open_pr}" "${item_repo}"
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "idle budget exhausted with a failed required check - blocking")")
-                            elif pr_json_has_unaddressed_review_request "${pr_json}"; then
+                            elif pr_json_has_unaddressed_review_request "${pr_json}" fields; then
                                 info "PR #${open_pr} in ${item_repo}: idle budget exhausted with an unaddressed review request — blocking"
                                 block_pr_for_idle_exhausted_review "${open_pr}" "${item_repo}"
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "idle budget exhausted with an unaddressed review request - blocking")")
@@ -1287,7 +1288,7 @@ main() {
                     # Discord's review-approval nudge fires regardless of
                     # pr_has_unaddressed_comment below — an unrelated trusted comment must not
                     # silently suppress it (#1307 review).
-                    if pr_json_needs_review_approval "${pr_json}"; then
+                    if pr_json_needs_review_approval "${pr_json}" fields; then
                         notify_discord_pr_needs_approval "${item_id}" "${pr_json}"
                     fi
                     if [ "${pr_has_unaddressed_comment}" != "true" ]; then
@@ -1351,7 +1352,7 @@ main() {
                         info "PR #${item_id} in ${item_repo}: idle budget exhausted with a failed required check — blocking"
                         block_pr_for_idle_exhausted_failure "${item_id}" "${item_repo}"
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with a failed required check - blocking")")
-                    elif pr_json_has_unaddressed_review_request "${pr_json}"; then
+                    elif pr_json_has_unaddressed_review_request "${pr_json}" fields; then
                         info "PR #${item_id} in ${item_repo}: idle budget exhausted with an unaddressed review request — blocking"
                         block_pr_for_idle_exhausted_review "${item_id}" "${item_repo}"
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with an unaddressed review request - blocking")")

@@ -25,6 +25,7 @@ internal static class DiscoveryParityFixture
     public const string PrAssignment = "prAssignment";
     public const string BlockedLabel = "blockedLabel";
     public const string PrMergeFields = "prMergeFields";
+    public const string PrRoutingFields = "prRoutingFields";
 
     private const string RESOURCE_NAME = "discovery-parity.json";
 

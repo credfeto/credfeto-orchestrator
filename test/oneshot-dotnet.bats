@@ -1738,3 +1738,136 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     run -2 --separate-stderr github_incident_open
     [ -z "${output}" ]
 }
+
+@test "read_pr_fields takes the routing answers after the base branch (#252)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=""
+    local pr='{"headRefName":"feat/1-x","assignees":[{"login":"mallory"}]}'
+
+    # pr-fields: the ten fields, the Blocked answer, the three merge answers, then the four routing answers
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0true\0main\0true\0false\0true\0false\0' > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${pr}"
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    read_pr_fields "${pr}"
+    [ "${#_PR_FIELDS[@]}" -eq 10 ]
+    [ "${_PR_FIELDS_BLOCKED}" = false ]
+    [ "${_PR_FIELDS_MERGE[*]}" = "true true main" ]
+    [ "${_PR_FIELDS_ROUTING[*]}" = "true false true false" ]
+
+    # An empty base branch keeps the routing answers in place
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0false\0false\0\0false\0true\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${pr}"
+    [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ]
+    [ -z "${_PR_FIELDS_MERGE[2]}" ]
+    [ "${_PR_FIELDS_ROUTING[*]}" = "false true false true" ]
+
+    # pr-fields-for: the routing answers, then the assignee answer
+    _GH_ME=testuser
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0false\0false\0false\0true\0true\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${pr}"
+    [ "${#_PR_FIELDS[@]}" -eq 11 ]
+    [ "${_PR_FIELDS[10]}" = true ]
+    [ "${_PR_FIELDS_MERGE[*]}" = "true false main" ]
+    [ "${_PR_FIELDS_ROUTING[*]}" = "false false false true" ]
+
+    # Eighteen fields are a miscount for pr-fields-for, which always prints the assignee answer
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0false\0false\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${pr}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery pr-fields-for printed 18 field(s) for a pull request"* ]]
+    read_pr_fields "${pr}" 2> /dev/null || true
+    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
+    [ "${#_PR_FIELDS_MERGE[@]}" -eq 0 ]
+
+    # An older tool prints no routing answers
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0true\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${pr}"
+    [ "${#_PR_FIELDS[@]}" -eq 11 ]
+    [ "${_PR_FIELDS_MERGE[*]}" = "true false main" ]
+    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
+    _GH_ME=""
+    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0false\0false\0main\0' > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${pr}"
+    [ "${#_PR_FIELDS[@]}" -eq 10 ]
+    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
+
+    # A refused or failed read, or the switch off, leaves no answers from an earlier read behind
+    _PR_FIELDS_ROUTING=(true true true true)
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    read_pr_fields "${pr}" 2> /dev/null || true
+    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
+    _PR_FIELDS_ROUTING=(true true true true)
+    printf '2' > "${TEST_TMP}/discovery_rc"
+    read_pr_fields "${pr}" 2> /dev/null || true
+    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
+    _PR_FIELDS_ROUTING=(true true true true)
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    read_pr_fields "${pr}" || true
+    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
+}
+
+@test "the review-decision, merge-state and placeholder checks take the tool's answers only when asked to, and only true or false (#252)" {
+    unset ORCHESTRATOR_DOTNET_PREDICATES
+    local pr='{"reviewDecision":"REVIEW_REQUIRED","mergeStateStatus":"CLEAN","files":[]}'
+
+    # With "fields" the tool's answers decide, whatever the pull request's own JSON says
+    _PR_FIELDS_ROUTING=(true false true true)
+    pr_json_has_unaddressed_review_request "${pr}" fields
+    run pr_json_needs_review_approval "${pr}" fields
+    [ "${status}" -eq 1 ]
+    pr_json_dirty_or_behind "${pr}" fields
+    pr_json_has_placeholder_file "${pr}" fields
+
+    # Without "fields" the pull request's own JSON decides
+    run pr_json_has_unaddressed_review_request "${pr}"
+    [ "${status}" -eq 1 ]
+    pr_json_needs_review_approval "${pr}"
+    run pr_json_dirty_or_behind "${pr}"
+    [ "${status}" -eq 1 ]
+    run pr_json_has_placeholder_file "${pr}"
+    [ "${status}" -eq 1 ]
+
+    # An answer that is neither true nor false, or the wrong number of answers, falls back to the JSON
+    _PR_FIELDS_ROUTING=("" "" "" "")
+    run pr_json_has_unaddressed_review_request "${pr}" fields
+    [ "${status}" -eq 1 ]
+    pr_json_needs_review_approval "${pr}" fields
+    _PR_FIELDS_ROUTING=(true true true)
+    run pr_json_dirty_or_behind "${pr}" fields
+    [ "${status}" -eq 1 ]
+    run pr_json_has_placeholder_file "${pr}" fields
+    [ "${status}" -eq 1 ]
+}
+
+@test "pr_should_use_dependency_prompt takes the routing answers only with fields (#252)" {
+    unset ORCHESTRATOR_DOTNET_PREDICATES ORCHESTRATOR_DOTNET_DISCOVERY
+    local clean='{"headRefName":"depends/x","isCrossRepository":false,"reviewDecision":null,"mergeStateStatus":"CLEAN","files":[]}'
+    local dirty='{"headRefName":"depends/x","isCrossRepository":false,"reviewDecision":"CHANGES_REQUESTED","mergeStateStatus":"DIRTY","files":[{"path":".deleteme.now"}]}'
+    pr_json_has_failed_required_check() { return 1; }
+    pr_json_has_failed_check_of_unknown_requiredness() { return 1; }
+    _PR_FIELDS=()
+
+    # The tool's answers decide with fields: each one alone is enough to give the full flow
+    _PR_FIELDS_ROUTING=(false false false false)
+    pr_should_use_dependency_prompt "${dirty}" false fields
+    _PR_FIELDS_ROUTING=(true false false false)
+    run pr_should_use_dependency_prompt "${clean}" false fields
+    [ "${status}" -eq 1 ]
+    _PR_FIELDS_ROUTING=(false false true false)
+    run pr_should_use_dependency_prompt "${clean}" false fields
+    [ "${status}" -eq 1 ]
+    _PR_FIELDS_ROUTING=(false false false true)
+    run pr_should_use_dependency_prompt "${clean}" false fields
+    [ "${status}" -eq 1 ]
+
+    # Without fields, or without answers, the JSON decides
+    _PR_FIELDS_ROUTING=(false false false false)
+    run pr_should_use_dependency_prompt "${dirty}" false
+    [ "${status}" -eq 1 ]
+    _PR_FIELDS_ROUTING=()
+    pr_should_use_dependency_prompt "${clean}" false fields
+    run pr_should_use_dependency_prompt "${dirty}" false fields
+    [ "${status}" -eq 1 ]
+}
