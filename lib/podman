@@ -1772,6 +1772,11 @@ prepare_claude_container_args() {
         --memory="${AGENT_CONTAINER_MEMORY}"
         --memory-swap="${AGENT_CONTAINER_MEMORY}"
         --pids-limit=4096
+        # An init (podman's catatonit) as PID 1 reaps orphaned processes (#2160). Without it claude is
+        # PID 1 and never reaps, so every process that daemonises (git's auto-maintenance after a commit,
+        # fetch or push) stays a zombie holding a pid until the container exits, and enough of them
+        # exhaust --pids-limit: every fork then fails with EAGAIN.
+        --init
         --volume "${REPO_WORK_DIR}:${CONTAINER_REPO_PATH}:rw"
         --volume "${RULES_DIR}:${CONTAINER_RULES_PATH}:ro"
         --volume "${CLAUDE_SCRATCH_TMPDIR}:${CONTAINER_SCRATCH_PATH}:rw"

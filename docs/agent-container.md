@@ -42,6 +42,11 @@ operation safe. The container is that something:
   out-of-memory killer never has to pick a victim outside the container.
   `ORCHESTRATOR_CONTAINER_MEMORY` (for example `4g`) sets the limit outright. If the host's
   memory cannot be read, the limit stays at the old fixed 12 GB and a warning is logged.
+- It runs with `--init` (#2160): podman starts its own small init as process 1, and the
+  entrypoint and Claude run under it. The init reaps orphaned processes, such as git's background
+  maintenance, which detaches after a commit, fetch or push. Without it Claude would be process 1
+  and never reap them, so they would pile up as zombies until they used up `--pids-limit`
+  (4096) and every new process failed to start.
 - The image sets `SHELLCHECK_MEMORY_LIMIT_BYTES=6442450944` (#2118), so the global pre-commit
   hook's shellcheck step caps each shellcheck process's address space at 6 GiB instead of its
   2 GiB default, which is too small for a large script such as `oneshot`. The agent session and
