@@ -198,6 +198,7 @@ public static class PredicateCommandParser
             kind: PredicateKind.COMMITS_HAVE_AUTHOR_IDENTITY,
             options: [Me, Email]
         );
+        Add(definitions: definitions, name: "labels-include-blocked", kind: PredicateKind.LABELS_INCLUDE_BLOCKED);
     }
 
     private static void AddIssuePredicates(Dictionary<string, PredicateDefinition> definitions)

@@ -35,6 +35,7 @@ discovery item-gates
 discovery pr-fields
 discovery pr-fields-for
 discovery priorities
+discovery queued-items
 discovery standoff-candidates
 discovery trusted-logins
 discovery work-items
@@ -97,6 +98,7 @@ podman tool-denied-quit
 predicate commits-have-author-identity
 predicate issue-has-human-plan-approval
 predicate issue-has-plan-comment
+predicate labels-include-blocked
 predicate pr-annotate-required-checks
 predicate pr-env-block-image-sha
 predicate pr-has-failed-check-of-unknown-requiredness

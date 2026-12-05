@@ -884,6 +884,88 @@ _STANDOFF_PRS='[{"number":5,"author":{"login":"me"},"closingIssuesReferences":[{
     [ "${status}" -eq 1 ]
 }
 
+# A stand-in for `discovery queued-items`: records its arguments and stdin, prints
+# ${TEST_TMP}/queued_output and exits with ${TEST_TMP}/discovery_rc.
+make_orchestrator_queued_stub() {
+    make_stub_multiline fake-orchestrator \
+        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
+        'cat > "${TEST_TMP}/cmd_stdin"' \
+        '[ -f "${TEST_TMP}/queued_output" ] && cat "${TEST_TMP}/queued_output"' \
+        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
+    export ORCHESTRATOR_CMD=fake-orchestrator
+}
+
+_QUEUED_ITEMS='[{"repository":"o/r","itemType":"Issue","id":3},{"repository":"o/x","itemType":"Issue","id":4},{"repository":"o/r","itemType":"PullRequest","id":5,"isOnHold":true}]'
+
+@test "queued_items_in_repo reads the queue with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+    make_orchestrator_queued_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    run queued_items_in_repo "${_QUEUED_ITEMS}" o/r
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'Issue\t3\tfalse\nPullRequest\t5\ttrue' ]
+    [ ! -f "${TEST_TMP}/cmd_args" ]
+}
+
+@test "queued_items_in_repo hands the queue and repository to ORCHESTRATOR_CMD discovery queued-items when switched on (#252)" {
+    make_orchestrator_queued_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    printf 'PullRequest\t5\ttrue\n' > "${TEST_TMP}/queued_output"
+    run queued_items_in_repo "${_QUEUED_ITEMS}" o/r
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'PullRequest\t5\ttrue' ]
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = 'discovery|queued-items|--repo|o/r|' ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${_QUEUED_ITEMS}" ]
+
+    : > "${TEST_TMP}/queued_output"
+    run --separate-stderr queued_items_in_repo "${_QUEUED_ITEMS}" o/r
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    [ -z "${stderr}" ]
+}
+
+@test "queued_items_in_repo reads the queue with jq when ORCHESTRATOR_CMD discovery queued-items refuses, fails or answers badly (#252)" {
+    make_orchestrator_queued_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    local answer
+
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr queued_items_in_repo "${_QUEUED_ITEMS}" o/r
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'Issue\t3\tfalse\nPullRequest\t5\ttrue' ]
+    [ -z "${stderr}" ]
+
+    printf '1' > "${TEST_TMP}/discovery_rc"
+    run --separate-stderr queued_items_in_repo "${_QUEUED_ITEMS}" o/r
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'Issue\t3\tfalse\nPullRequest\t5\ttrue' ]
+    [[ "${stderr}" == *"discovery queued-items failed (exit 1)"* ]]
+
+    printf '0' > "${TEST_TMP}/discovery_rc"
+    for answer in 'x\n' 'Issue\t3\n' 'Issue\t3\tmaybe\n' 'Issue\t3\tfalse\n\nIssue\t4\tfalse\n' 'Issue\t3\tfalse\textra\n'; do
+        printf '%b' "${answer}" > "${TEST_TMP}/queued_output"
+        run --separate-stderr queued_items_in_repo "${_QUEUED_ITEMS}" o/r
+        [ "${status}" -eq 0 ]
+        [ "${output}" = $'Issue\t3\tfalse\nPullRequest\t5\ttrue' ]
+        [[ "${stderr}" == *"discovery queued-items printed an answer the shell cannot read"* ]]
+    done
+}
+
+@test "dirty_branch_owned_by_queued_item reads the queue through ORCHESTRATOR_CMD discovery queued-items when switched on (#252)" {
+    make_orchestrator_queued_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    fetch_open_pr_numbers_on_head() { printf '5\n'; }
+    printf 'PullRequest\t5\tfalse\n' > "${TEST_TMP}/queued_output"
+    run dirty_branch_owned_by_queued_item "${_QUEUED_ITEMS}" o/r fix/5-a Issue 42
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "PullRequest #5" ]
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = 'discovery|queued-items|--repo|o/r|' ]
+
+    printf 'PullRequest\t5\ttrue\n' > "${TEST_TMP}/queued_output"
+    run dirty_branch_owned_by_queued_item "${_QUEUED_ITEMS}" o/r fix/5-a Issue 42
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+}
+
 # A stand-in for `discovery pr-fields`: records its arguments and stdin, prints
 # ${TEST_TMP}/pr_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc.
 make_orchestrator_pr_fields_stub() {

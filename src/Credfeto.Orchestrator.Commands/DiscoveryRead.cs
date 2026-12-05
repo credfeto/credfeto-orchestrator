@@ -12,4 +12,5 @@ public enum DiscoveryRead
     PR_FIELDS,
     PR_FIELDS_FOR,
     ISSUE_FIELDS,
+    QUEUED_ITEMS,
 }

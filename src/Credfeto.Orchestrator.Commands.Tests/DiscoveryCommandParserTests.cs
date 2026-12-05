@@ -232,6 +232,19 @@ public sealed class DiscoveryCommandParserTests : TestBase
         Assert.Equal(expected: expected, actual: command.User);
     }
 
+    [Theory]
+    [InlineData("o/r", "discovery|queued-items|--repo|o/r")]
+    [InlineData("o/second", "discovery|queued-items|--repo|o/first|--repo|o/second")]
+    public static void QueuedItemsTakeTheRepository(string expected, string args)
+    {
+        DiscoveryCommand? command = DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error);
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(expected: DiscoveryRead.QUEUED_ITEMS, actual: command.Read);
+        Assert.Equal(expected: expected, actual: command.Repository);
+    }
+
     [Fact]
     public static void TheLastValueOfASingleOptionIsTaken()
     {
@@ -250,15 +263,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for or issue-fields",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields or queued-items",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
@@ -286,6 +299,10 @@ public sealed class DiscoveryCommandParserTests : TestBase
     [InlineData("unknown option '--owner'", "discovery|pr-fields-for|--me|bot|--owner|o")]
     [InlineData("unknown option '--owner'", "discovery|issue-fields|--owner|o")]
     [InlineData("--me needs a value", "discovery|issue-fields|--me")]
+    [InlineData("--repo is required", "discovery|queued-items")]
+    [InlineData("--repo is required", "discovery|queued-items|--repo|")]
+    [InlineData("--repo needs a value", "discovery|queued-items|--repo")]
+    [InlineData("unknown option '--owner'", "discovery|queued-items|--repo|o/r|--owner|o")]
     public static void AnInvalidCommandIsAUsageError(string expected, string args)
     {
         Assert.Null(DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error));

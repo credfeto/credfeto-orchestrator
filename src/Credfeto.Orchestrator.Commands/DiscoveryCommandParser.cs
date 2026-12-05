@@ -18,6 +18,7 @@ namespace Credfeto.Orchestrator.Commands;
 // discovery pr-fields (the pull request on stdin)
 // discovery pr-fields-for --me <login> (the pull request on stdin)
 // discovery issue-fields [--me <login>] (the Issue on stdin)
+// discovery queued-items --repo <owner/repo> (the priorities list on stdin)
 // A single-valued option given more than once takes its last value; a list option given at all replaces its default
 public static class DiscoveryCommandParser
 {
@@ -44,7 +45,7 @@ public static class DiscoveryCommandParser
     private const int DEFAULT_DELAY_SECS = 2;
 
     private const string READS =
-        "priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for or issue-fields";
+        "priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields or queued-items";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, DiscoveryRead> ByName = new Dictionary<string, DiscoveryRead>(
@@ -61,6 +62,7 @@ public static class DiscoveryCommandParser
         ["pr-fields"] = DiscoveryRead.PR_FIELDS,
         ["pr-fields-for"] = DiscoveryRead.PR_FIELDS_FOR,
         ["issue-fields"] = DiscoveryRead.ISSUE_FIELDS,
+        ["queued-items"] = DiscoveryRead.QUEUED_ITEMS,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -70,7 +72,7 @@ public static class DiscoveryCommandParser
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
             error =
-                "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields [options]";
+                "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items [options]";
 
             return null;
         }
@@ -106,6 +108,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.PR_FIELDS => PrFields,
             DiscoveryRead.PR_FIELDS_FOR => PrFieldsFor(options: options, error: out error),
             DiscoveryRead.ISSUE_FIELDS => IssueFields(options),
+            DiscoveryRead.QUEUED_ITEMS => QueuedItems(options: options, error: out error),
             _ => GitHubIncident(options: options, error: out error),
         };
     }
@@ -128,6 +131,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.PR_FIELDS => [],
             DiscoveryRead.PR_FIELDS_FOR => [ME],
             DiscoveryRead.ISSUE_FIELDS => [ME],
+            DiscoveryRead.QUEUED_ITEMS => [REPO],
             _ => [URL, COMPONENT, SERIOUS_IMPACT, OUTAGE_STATUS],
         };
     }
@@ -230,6 +234,20 @@ public static class DiscoveryCommandParser
             Read = DiscoveryRead.ISSUE_FIELDS,
             User = options.TryGetValue(key: ME, value: out List<string>? values) ? values[^1] : null,
         };
+    }
+
+    // The list comes on stdin; --repo, required, is the repository whose items it prints (Repository)
+    private static DiscoveryCommand? QueuedItems(Dictionary<string, List<string>> options, out string error)
+    {
+        string? repository = Required(options: options, option: REPO, error: out error);
+
+        return repository is null
+            ? null
+            : WorkItems with
+            {
+                Read = DiscoveryRead.QUEUED_ITEMS,
+                Repository = repository,
+            };
     }
 
     // The list comes on stdin; --owner keeps only that owner's repositories, and an empty or missing one keeps them all

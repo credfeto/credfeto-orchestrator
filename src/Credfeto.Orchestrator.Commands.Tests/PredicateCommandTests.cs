@@ -307,6 +307,32 @@ public sealed class PredicateCommandTests : TestBase
     }
 
     [Fact]
+    public async Task LabelsIncludeBlockedInAnyAsciiCaseAsync()
+    {
+        Result upper = await this.RunAsync(
+            """{"labels":[{"name":"bug"},{"name":"BLOCKED"}]}""",
+            "predicate",
+            "labels-include-blocked"
+        );
+        Result other = await this.RunAsync(
+            """{"labels":[{"name":"Blocked by CI"}]}""",
+            "predicate",
+            "labels-include-blocked"
+        );
+        Result none = await this.RunAsync("""{"number":5}""", "predicate", "labels-include-blocked");
+        Result broken = await this.RunAsync(
+            """{"labels":[{"name":"Blocked"},{"id":"x"}]}""",
+            "predicate",
+            "labels-include-blocked"
+        );
+
+        Assert.Equal(expected: new(ExitCode: ExitCodes.Success, Output: "true\n", Error: string.Empty), actual: upper);
+        Assert.Equal(expected: new(ExitCode: ExitCodes.No, Output: "false\n", Error: string.Empty), actual: other);
+        Assert.Equal(expected: new(ExitCode: ExitCodes.No, Output: "false\n", Error: string.Empty), actual: none);
+        Assert.Equal(expected: ExitCodes.Failure, actual: broken.ExitCode);
+    }
+
+    [Fact]
     public async Task TheLowestClosingIssueIsInTheRepositoryAsync()
     {
         const string pullRequest =

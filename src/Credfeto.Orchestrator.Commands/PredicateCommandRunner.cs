@@ -52,6 +52,7 @@ public sealed class PredicateCommandRunner
             ),
             PredicateKind.PR_NEEDS_REVIEW_APPROVAL => Answer(PullRequestPredicates.NeedsReviewApproval(input)),
             PredicateKind.ISSUE_HAS_PLAN_COMMENT => Answer(IssuePredicates.HasPlanComment(input)),
+            PredicateKind.LABELS_INCLUDE_BLOCKED => Answer(PullRequestPredicates.LabelsIncludeBlocked(input)),
             PredicateKind.COMMITS_HAVE_AUTHOR_IDENTITY => Answer(
                 PullRequestPredicates.HasCommitAuthorIdentity(
                     json: input,
