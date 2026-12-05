@@ -102,6 +102,8 @@ public sealed class DiscordTextParityTests : TestBase
                 ],
                 HereString(values[0])
             ),
+            "discord_text_slice" => (["discord", "slice", "--max-length", Argument(values[0])], HereString(values[1])),
+            "discord_item_field" => (["discord", "item-field", "--field", Argument(values[0])], HereString(values[1])),
             "truncate_for_display" => (
                 ["discord", "truncate", "--max-length", MaxLength(values)],
                 HereString(values[0])

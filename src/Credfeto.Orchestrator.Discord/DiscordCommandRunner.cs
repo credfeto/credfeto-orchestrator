@@ -27,9 +27,11 @@ public static class DiscordCommandRunner
 
     private const string USAGE = """
         Usage: credfeto-orchestrator discord payload <kind> --<option> <value> ...
+               credfeto-orchestrator discord item-field --field <f> < item-json
                credfeto-orchestrator discord item-status --type <t> --id <i> --repo <r> --reason <text>
                credfeto-orchestrator discord item-status-log < entries
                credfeto-orchestrator discord no-work-breakdown --default-repo <r> --length-unit <unit> < items
+               credfeto-orchestrator discord slice --max-length <n> < text
                credfeto-orchestrator discord truncate --max-length <n> < text
 
         Prints the Discord webhook payload the lib/discord builder of that kind prints, as jq prints it, given the
