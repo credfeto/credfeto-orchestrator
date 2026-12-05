@@ -7,8 +7,9 @@
 # ORCHESTRATOR_CMD discord payload <kind> for the payload, print it when the tool gives one (exit 0) and build it in
 # bash, with a warning, when it does not. Posting the payload stays in bash, and the webhook URL never reaches the
 # tool. test/oneshot-discord-parity.bats checks what both sides print. The text functions record_item_status,
-# serialize_item_status_log, _build_no_work_item_breakdown and truncate_for_display likewise ask
-# ORCHESTRATOR_CMD discord item-status|item-status-log|no-work-breakdown|truncate, handing long input over on stdin;
+# serialize_item_status_log, _build_no_work_item_breakdown, truncate_for_display, discord_text_slice and
+# discord_item_field likewise ask ORCHESTRATOR_CMD discord
+# item-status|item-status-log|no-work-breakdown|truncate|slice|item-field, handing long input over on stdin;
 # test/oneshot-discord-text-parity.bats checks what both sides print.
 
 bats_require_minimum_version 1.5.0
@@ -146,9 +147,11 @@ _call_builder() {
     [ "$(grep -c '^{"from": "the tool"}$' "${args_log}")" -eq 4 ]
     [ "$(grep -c '^https://discord.example.com/api/webhooks/1/secret-token$' "${args_log}")" -eq 3 ]
     [ "$(grep -c '^https://discord.example.com/api/webhooks/2/other-token$' "${args_log}")" -eq 1 ]
-    # Four payloads, and the permission-denials summary truncate_for_display hands the tool before its payload
-    [ "$(grep -c '^---$' "${TEST_TMP}/cmd_args")" -eq 5 ]
+    # Four payloads, and the permission-denials summary truncate_for_display and title discord_text_slice hand the
+    # tool before its payload
+    [ "$(grep -c '^---$' "${TEST_TMP}/cmd_args")" -eq 6 ]
     grep -qx 'truncate' "${TEST_TMP}/cmd_args"
+    grep -qx 'slice' "${TEST_TMP}/cmd_args"
     [ "$(grep -c 'token' "${TEST_TMP}/cmd_args")" -eq 0 ]
     grep -qx 'Rate Limited: org/repo' "${TEST_TMP}/cmd_args"
     grep -qx '<t:1764100800:t> (<t:1764100800:R>)' "${TEST_TMP}/cmd_args"
@@ -210,7 +213,10 @@ _discord_text_calls() {
         'record_item_status Issue 42 org/repo "blocked - skipping"' \
         'serialize_item_status_log "{\"type\":\"Issue\"}" "{\"id\":\"1\"}"' \
         '_build_no_work_item_breakdown "[{\"type\":\"Issue\",\"id\":\"1\",\"repo\":\"o/r\",\"reason\":\"x\"}]"' \
-        'truncate_for_display "some text" 4'
+        'truncate_for_display "some text" 4' \
+        'discord_text_slice 4 "some text"' \
+        'discord_item_field title "{\"title\":\"T\",\"comments\":[{\"body\":\"why\"}]}"' \
+        'discord_item_field last-comment-body "{\"title\":\"T\",\"comments\":[{\"body\":\"why\"}]}"'
 }
 
 @test "the lib/discord text functions never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_DISCORD is off (#252)" {
@@ -229,7 +235,7 @@ _discord_text_calls() {
 @test "each lib/discord text function hands its command, options and stdin to ORCHESTRATOR_CMD and prints its answer as it is (#252)" {
     local command
     _make_discord_text_cmd_stub
-    for command in item-status item-status-log no-work-breakdown truncate; do
+    for command in item-status item-status-log no-work-breakdown truncate slice item-field; do
         printf 'tool %s\n\n' "${command}" > "${TEST_TMP}/answer-${command}"
     done
     set_repo_context "fallback/repo"
@@ -272,6 +278,43 @@ _discord_text_calls() {
     cmp "${TEST_TMP}/stdin-truncate" <(printf 'line one\n\n\n')
 }
 
+@test "discord_text_slice and discord_item_field hand their command, option and stdin to ORCHESTRATOR_CMD (#252)" {
+    _make_discord_text_cmd_stub
+    printf 'tool slice\n' > "${TEST_TMP}/answer-slice"
+    printf 'tool field\n' > "${TEST_TMP}/answer-item-field"
+    ORCHESTRATOR_DOTNET_DISCORD=1
+
+    run --separate-stderr discord_text_slice 240 $'a title\n'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "tool slice" ]
+    [ "$(cat "${TEST_TMP}/cmd_args")" = "$(printf '%s\n' discord slice --max-length 240 ---)" ]
+    cmp "${TEST_TMP}/stdin-slice" <(printf 'a title\n\n')
+
+    rm -f "${TEST_TMP}/cmd_args"
+    run --separate-stderr discord_item_field waiting-fields '{"title":"T","headRefName":"b"}'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "tool field" ]
+    [ "$(cat "${TEST_TMP}/cmd_args")" = "$(printf '%s\n' discord item-field --field waiting-fields ---)" ]
+    cmp "${TEST_TMP}/stdin-item-field" <(printf '{"title":"T","headRefName":"b"}\n')
+}
+
+@test "with ORCHESTRATOR_DOTNET_DISCORD on, notify_discord_pr_needs_approval posts the title the tool reads and cuts (#252)" {
+    local payload_file="${TEST_TMP}/payload.json"
+    _make_discord_text_cmd_stub
+    printf 'Tool title\n' > "${TEST_TMP}/answer-item-field"
+    printf 'Tool cut\n' > "${TEST_TMP}/answer-slice"
+    printf '3' > "${TEST_TMP}/status-payload"
+    make_stub curl "while [ \"\$#\" -gt 0 ]; do if [ \"\$1\" = -d ]; then printf '%s' \"\$2\" > '${payload_file}'; fi; shift; done"
+    set_repo_context "org/repo"
+    ORCHESTRATOR_DOTNET_DISCORD=1
+    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
+    run --separate-stderr notify_discord_pr_needs_approval 7 '{"title":"Bash title"}'
+    [ "${status}" -eq 0 ]
+    [ "$(jq -r '.embeds[0].title' "${payload_file}")" = "Needs Approval: Tool cut" ]
+    cmp "${TEST_TMP}/stdin-item-field" <(printf '{"title":"Bash title"}\n')
+    cmp "${TEST_TMP}/stdin-slice" <(printf 'Tool title\n')
+}
+
 @test "serialize_item_status_log with no entries prints [] without asking ORCHESTRATOR_CMD (#252)" {
     _make_discord_text_cmd_stub
     ORCHESTRATOR_DOTNET_DISCORD=1
@@ -287,7 +330,7 @@ _discord_text_calls() {
     _make_discord_text_cmd_stub
     set_repo_context "fallback/repo"
     for exit_status in 1 2 3 125; do
-        for command in item-status item-status-log no-work-breakdown truncate; do
+        for command in item-status item-status-log no-work-breakdown truncate slice item-field; do
             printf 'partial output' > "${TEST_TMP}/answer-${command}"
             printf '%s' "${exit_status}" > "${TEST_TMP}/status-${command}"
         done

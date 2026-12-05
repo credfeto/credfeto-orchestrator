@@ -1552,6 +1552,897 @@
       "tool": "refuses",
       "stdout": "",
       "status": 2
+    },
+    {
+      "name": "item field title: gh issue view json",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":\"Fix the thing\",\"labels\":[{\"id\":\"LA_1\",\"name\":\"Blocked\",\"description\":\"\",\"color\":\"d73a4a\"},{\"id\":\"LA_2\",\"name\":\"Urgent\",\"description\":\"\",\"color\":\"b60205\"}],\"comments\":[{\"id\":\"IC_1\",\"author\":{\"login\":\"prpixie\"},\"body\":\"First\",\"createdAt\":\"2026-12-05T10:00:00Z\"},{\"id\":\"IC_2\",\"author\":{\"login\":\"credfeto\"},\"body\":\"### Blocked\\\\n\\\\nNeeds a **decision**: which feed?\\\\n- a\\\\n- b\",\"createdAt\":\"2026-12-05T11:00:00Z\"}]}"
+      ],
+      "tool": "answers",
+      "stdout": "Fix the thing\n",
+      "status": 0
+    },
+    {
+      "name": "item field labels: gh issue view json",
+      "function": "discord_item_field",
+      "args": [
+        "labels",
+        "{\"title\":\"Fix the thing\",\"labels\":[{\"id\":\"LA_1\",\"name\":\"Blocked\",\"description\":\"\",\"color\":\"d73a4a\"},{\"id\":\"LA_2\",\"name\":\"Urgent\",\"description\":\"\",\"color\":\"b60205\"}],\"comments\":[{\"id\":\"IC_1\",\"author\":{\"login\":\"prpixie\"},\"body\":\"First\",\"createdAt\":\"2026-12-05T10:00:00Z\"},{\"id\":\"IC_2\",\"author\":{\"login\":\"credfeto\"},\"body\":\"### Blocked\\\\n\\\\nNeeds a **decision**: which feed?\\\\n- a\\\\n- b\",\"createdAt\":\"2026-12-05T11:00:00Z\"}]}"
+      ],
+      "tool": "answers",
+      "stdout": "[{\"id\":\"LA_1\",\"name\":\"Blocked\",\"description\":\"\",\"color\":\"d73a4a\"},{\"id\":\"LA_2\",\"name\":\"Urgent\",\"description\":\"\",\"color\":\"b60205\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "item field comments: gh issue view json",
+      "function": "discord_item_field",
+      "args": [
+        "comments",
+        "{\"title\":\"Fix the thing\",\"labels\":[{\"id\":\"LA_1\",\"name\":\"Blocked\",\"description\":\"\",\"color\":\"d73a4a\"},{\"id\":\"LA_2\",\"name\":\"Urgent\",\"description\":\"\",\"color\":\"b60205\"}],\"comments\":[{\"id\":\"IC_1\",\"author\":{\"login\":\"prpixie\"},\"body\":\"First\",\"createdAt\":\"2026-12-05T10:00:00Z\"},{\"id\":\"IC_2\",\"author\":{\"login\":\"credfeto\"},\"body\":\"### Blocked\\\\n\\\\nNeeds a **decision**: which feed?\\\\n- a\\\\n- b\",\"createdAt\":\"2026-12-05T11:00:00Z\"}]}"
+      ],
+      "tool": "answers",
+      "stdout": "[{\"id\":\"IC_1\",\"author\":{\"login\":\"prpixie\"},\"body\":\"First\",\"createdAt\":\"2026-12-05T10:00:00Z\"},{\"id\":\"IC_2\",\"author\":{\"login\":\"credfeto\"},\"body\":\"### Blocked\\n\\nNeeds a **decision**: which feed?\\n- a\\n- b\",\"createdAt\":\"2026-12-05T11:00:00Z\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: gh issue view json",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"title\":\"Fix the thing\",\"labels\":[{\"id\":\"LA_1\",\"name\":\"Blocked\",\"description\":\"\",\"color\":\"d73a4a\"},{\"id\":\"LA_2\",\"name\":\"Urgent\",\"description\":\"\",\"color\":\"b60205\"}],\"comments\":[{\"id\":\"IC_1\",\"author\":{\"login\":\"prpixie\"},\"body\":\"First\",\"createdAt\":\"2026-12-05T10:00:00Z\"},{\"id\":\"IC_2\",\"author\":{\"login\":\"credfeto\"},\"body\":\"### Blocked\\\\n\\\\nNeeds a **decision**: which feed?\\\\n- a\\\\n- b\",\"createdAt\":\"2026-12-05T11:00:00Z\"}]}"
+      ],
+      "tool": "answers",
+      "stdout": "### Blocked\n\nNeeds a **decision**: which feed?\n- a\n- b\n",
+      "status": 0
+    },
+    {
+      "name": "item field waiting-fields: gh issue view json",
+      "function": "discord_item_field",
+      "args": [
+        "waiting-fields",
+        "{\"title\":\"Fix the thing\",\"labels\":[{\"id\":\"LA_1\",\"name\":\"Blocked\",\"description\":\"\",\"color\":\"d73a4a\"},{\"id\":\"LA_2\",\"name\":\"Urgent\",\"description\":\"\",\"color\":\"b60205\"}],\"comments\":[{\"id\":\"IC_1\",\"author\":{\"login\":\"prpixie\"},\"body\":\"First\",\"createdAt\":\"2026-12-05T10:00:00Z\"},{\"id\":\"IC_2\",\"author\":{\"login\":\"credfeto\"},\"body\":\"### Blocked\\\\n\\\\nNeeds a **decision**: which feed?\\\\n- a\\\\n- b\",\"createdAt\":\"2026-12-05T11:00:00Z\"}]}"
+      ],
+      "tool": "answers",
+      "stdout": "Fix the thing\t\n",
+      "status": 0
+    },
+    {
+      "name": "item field waiting-fields: pr json",
+      "function": "discord_item_field",
+      "args": [
+        "waiting-fields",
+        "{\"title\":\"chore(deps): bump FunFair.Common.Web\",\"headRefName\":\"depends/funfair-common-web/6.4.60\",\"comments\":[]}"
+      ],
+      "tool": "answers",
+      "stdout": "chore(deps): bump FunFair.Common.Web\tdepends/funfair-common-web/6.4.60\n",
+      "status": 0
+    },
+    {
+      "name": "item field comments: empty list",
+      "function": "discord_item_field",
+      "args": [
+        "comments",
+        "{\"title\":\"chore(deps): bump FunFair.Common.Web\",\"headRefName\":\"depends/funfair-common-web/6.4.60\",\"comments\":[]}"
+      ],
+      "tool": "answers",
+      "stdout": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: no comments",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"title\":\"chore(deps): bump FunFair.Common.Web\",\"headRefName\":\"depends/funfair-common-web/6.4.60\",\"comments\":[]}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field title: unicode",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":\"\u00dcn\u00efcode \u2014 \u2713 \ud83d\ude00 \u65e5\u672c\"}"
+      ],
+      "tool": "answers",
+      "stdout": "\u00dcn\u00efcode \u2014 \u2713 \ud83d\ude00 \u65e5\u672c\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: escapes in json",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":\"tab\\\\there, quote \\\\\" slash \\\\\\\\ nl\\\\nend\"}"
+      ],
+      "tool": "answers",
+      "stdout": "tab\there, quote \" slash \\ nl\nend\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: trailing newlines",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":\"abc\\\\n\\\\n\"}"
+      ],
+      "tool": "answers",
+      "stdout": "abc\n\n\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: absent",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"number\":1}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field title: null",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":null}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field title: false",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":false}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field title: empty string",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":\"\"}"
+      ],
+      "tool": "answers",
+      "stdout": "\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: duplicate keys, last wins",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":\"first\",\"title\":\"second\"}"
+      ],
+      "tool": "answers",
+      "stdout": "second\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: no input (gh failed)",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        ""
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field labels: no input (gh failed)",
+      "function": "discord_item_field",
+      "args": [
+        "labels",
+        ""
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field waiting-fields: no input",
+      "function": "discord_item_field",
+      "args": [
+        "waiting-fields",
+        ""
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field title: whitespace only",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "  \\n "
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field title: null document",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "null"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field labels: null document",
+      "function": "discord_item_field",
+      "args": [
+        "labels",
+        "null"
+      ],
+      "tool": "answers",
+      "stdout": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "item field waiting-fields: null document",
+      "function": "discord_item_field",
+      "args": [
+        "waiting-fields",
+        "null"
+      ],
+      "tool": "answers",
+      "stdout": "\t\n",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: null document",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "null"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field labels: absent",
+      "function": "discord_item_field",
+      "args": [
+        "labels",
+        "{\"title\":\"x\"}"
+      ],
+      "tool": "answers",
+      "stdout": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "item field labels: null",
+      "function": "discord_item_field",
+      "args": [
+        "labels",
+        "{\"labels\":null}"
+      ],
+      "tool": "answers",
+      "stdout": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "item field labels: false",
+      "function": "discord_item_field",
+      "args": [
+        "labels",
+        "{\"labels\":false}"
+      ],
+      "tool": "answers",
+      "stdout": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "item field labels: a string",
+      "function": "discord_item_field",
+      "args": [
+        "labels",
+        "{\"labels\":\"oops\"}"
+      ],
+      "tool": "answers",
+      "stdout": "\"oops\"\n",
+      "status": 0
+    },
+    {
+      "name": "item field labels: unicode and control escapes",
+      "function": "discord_item_field",
+      "args": [
+        "labels",
+        "{\"labels\":[{\"name\":\"gr\u00f6\u00dfe \\\\u001f \u2713\",\"color\":\"ffffff\"}]}"
+      ],
+      "tool": "answers",
+      "stdout": "[{\"name\":\"gr\u00f6\u00dfe \\u001f \u2713\",\"color\":\"ffffff\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "item field labels: pretty input",
+      "function": "discord_item_field",
+      "args": [
+        "labels",
+        "{\\n  \"labels\": [\\n    {\\n      \"name\": \"a\"\\n    },\\n    {}\\n  ]\\n}\\n"
+      ],
+      "tool": "answers",
+      "stdout": "[{\"name\":\"a\"},{}]\n",
+      "status": 0
+    },
+    {
+      "name": "item field comments: absent",
+      "function": "discord_item_field",
+      "args": [
+        "comments",
+        "{\"title\":\"x\"}"
+      ],
+      "tool": "answers",
+      "stdout": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "item field comments: nested",
+      "function": "discord_item_field",
+      "args": [
+        "comments",
+        "{\"comments\":[{\"author\":{\"login\":\"a\"},\"body\":\"x\\\\ny\",\"reactionGroups\":[],\"nums\":[1,2,-3]}]}"
+      ],
+      "tool": "answers",
+      "stdout": "[{\"author\":{\"login\":\"a\"},\"body\":\"x\\ny\",\"reactionGroups\":[],\"nums\":[1,2,-3]}]\n",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: body null",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":[{\"body\":\"x\"},{\"body\":null}]}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: body absent",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":[{\"author\":{\"login\":\"a\"}}]}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: body false",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":[{\"body\":false}]}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: last comment null",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":[\"x\",null]}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: comments null",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":null}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: comments false",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":false}"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: unicode body with trailing newline",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":[{\"body\":\"R\u00e9sum\u00e9 \u2713\\\\n\"}]}"
+      ],
+      "tool": "answers",
+      "stdout": "R\u00e9sum\u00e9 \u2713\n\n",
+      "status": 0
+    },
+    {
+      "name": "item field waiting-fields: tab backslash newline cr in title",
+      "function": "discord_item_field",
+      "args": [
+        "waiting-fields",
+        "{\"title\":\"a\\\\tb\\\\\\\\c\\\\nd\\\\re\",\"headRefName\":\"feat/x\"}"
+      ],
+      "tool": "answers",
+      "stdout": "a\\tb\\\\c\\nd\\re\tfeat/x\n",
+      "status": 0
+    },
+    {
+      "name": "item field waiting-fields: head ref absent",
+      "function": "discord_item_field",
+      "args": [
+        "waiting-fields",
+        "{\"title\":\"only title\"}"
+      ],
+      "tool": "answers",
+      "stdout": "only title\t\n",
+      "status": 0
+    },
+    {
+      "name": "item field waiting-fields: title null, head ref false",
+      "function": "discord_item_field",
+      "args": [
+        "waiting-fields",
+        "{\"title\":null,\"headRefName\":false}"
+      ],
+      "tool": "answers",
+      "stdout": "\t\n",
+      "status": 0
+    },
+    {
+      "name": "item field waiting-fields: unicode",
+      "function": "discord_item_field",
+      "args": [
+        "waiting-fields",
+        "{\"title\":\"\u65e5\u672c \u2713\",\"headRefName\":\"depends/\u00fc\"}"
+      ],
+      "tool": "answers",
+      "stdout": "\u65e5\u672c \u2713\tdepends/\u00fc\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: number",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":5}"
+      ],
+      "tool": "refuses",
+      "stdout": "5\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: true",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":true}"
+      ],
+      "tool": "refuses",
+      "stdout": "true\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: object",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":{\"a\":1}}"
+      ],
+      "tool": "refuses",
+      "stdout": "{\n  \"a\": 1\n}\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: array",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":[\"a\"]}"
+      ],
+      "tool": "refuses",
+      "stdout": "[\n  \"a\"\n]\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: NUL escape",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":\"a\\\\u0000b\"}"
+      ],
+      "tool": "refuses",
+      "stdout": "ab\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: lone surrogate escape",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":\"a\\\\ud800b\"}"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "item field title: not UTF-8",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":\"caf\\xe9\"}"
+      ],
+      "tool": "refuses",
+      "stdout": "caf\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: byte order mark",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "\ufeff{\"title\":\"x\"}"
+      ],
+      "tool": "refuses",
+      "stdout": "x\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: input is an array",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "[{\"title\":\"x\"}]"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "item field title: input is a string",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "\"x\""
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "item field title: input is a number",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "5"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "item field title: two documents",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":\"a\"} {\"title\":\"b\"}"
+      ],
+      "tool": "refuses",
+      "stdout": "a\nb\n",
+      "status": 0
+    },
+    {
+      "name": "item field title: invalid json",
+      "function": "discord_item_field",
+      "args": [
+        "title",
+        "{\"title\":"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "item field labels: a float elsewhere",
+      "function": "discord_item_field",
+      "args": [
+        "labels",
+        "{\"labels\":[],\"n\":1.5}"
+      ],
+      "tool": "refuses",
+      "stdout": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "item field last-comment-body: comments an object",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":{\"body\":\"x\"}}"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "item field last-comment-body: comments a string",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":\"x\"}"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "item field last-comment-body: last comment a string",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":[{\"body\":\"a\"},\"x\"]}"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "item field last-comment-body: body a number",
+      "function": "discord_item_field",
+      "args": [
+        "last-comment-body",
+        "{\"comments\":[{\"body\":7}]}"
+      ],
+      "tool": "refuses",
+      "stdout": "7\n",
+      "status": 0
+    },
+    {
+      "name": "item field waiting-fields: head ref a number",
+      "function": "discord_item_field",
+      "args": [
+        "waiting-fields",
+        "{\"title\":\"t\",\"headRefName\":3}"
+      ],
+      "tool": "refuses",
+      "stdout": "t\t3\n",
+      "status": 0
+    },
+    {
+      "name": "item field waiting-fields: title an object",
+      "function": "discord_item_field",
+      "args": [
+        "waiting-fields",
+        "{\"title\":{}}"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "item field: unknown field",
+      "function": "discord_item_field",
+      "args": [
+        "bogus",
+        "{\"title\":\"x\"}"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 2
+    },
+    {
+      "name": "slice: short title",
+      "function": "discord_text_slice",
+      "args": [
+        "240",
+        "Fix the thing"
+      ],
+      "tool": "answers",
+      "stdout": "Fix the thing\n",
+      "status": 0
+    },
+    {
+      "name": "slice: empty text",
+      "function": "discord_text_slice",
+      "args": [
+        "240",
+        ""
+      ],
+      "tool": "answers",
+      "stdout": "\n",
+      "status": 0
+    },
+    {
+      "name": "slice: exactly the limit",
+      "function": "discord_text_slice",
+      "args": [
+        "5",
+        "abcde"
+      ],
+      "tool": "answers",
+      "stdout": "abcde\n",
+      "status": 0
+    },
+    {
+      "name": "slice: one over the limit",
+      "function": "discord_text_slice",
+      "args": [
+        "5",
+        "abcdef"
+      ],
+      "tool": "answers",
+      "stdout": "abcde\n",
+      "status": 0
+    },
+    {
+      "name": "slice: multi-byte cut by code point",
+      "function": "discord_text_slice",
+      "args": [
+        "3",
+        "\ud83d\ude00\u00e9\u00fc\u65e5\u672c"
+      ],
+      "tool": "answers",
+      "stdout": "\ud83d\ude00\u00e9\u00fc\n",
+      "status": 0
+    },
+    {
+      "name": "slice: combining characters count separately",
+      "function": "discord_text_slice",
+      "args": [
+        "2",
+        "e\u0301x"
+      ],
+      "tool": "answers",
+      "stdout": "e\u0301\n",
+      "status": 0
+    },
+    {
+      "name": "slice: newlines kept",
+      "function": "discord_text_slice",
+      "args": [
+        "8",
+        "a\\nb\\n\\nc\\nd\\ne"
+      ],
+      "tool": "answers",
+      "stdout": "a\nb\n\nc\nd\n",
+      "status": 0
+    },
+    {
+      "name": "slice: trailing newline inside the limit",
+      "function": "discord_text_slice",
+      "args": [
+        "10",
+        "abc\\n"
+      ],
+      "tool": "answers",
+      "stdout": "abc\n\n",
+      "status": 0
+    },
+    {
+      "name": "slice: zero",
+      "function": "discord_text_slice",
+      "args": [
+        "0",
+        "abc"
+      ],
+      "tool": "answers",
+      "stdout": "\n",
+      "status": 0
+    },
+    {
+      "name": "slice: long reason cut at 900",
+      "function": "discord_text_slice",
+      "args": [
+        "900",
+        "line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line "
+      ],
+      "tool": "answers",
+      "stdout": "line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line line \n",
+      "status": 0
+    },
+    {
+      "name": "slice: permission denials title",
+      "function": "discord_text_slice",
+      "args": [
+        "240",
+        "Permission Denials (3): credfeto/credfeto-orchestrator"
+      ],
+      "tool": "answers",
+      "stdout": "Permission Denials (3): credfeto/credfeto-orchestrator\n",
+      "status": 0
+    },
+    {
+      "name": "slice: not UTF-8",
+      "function": "discord_text_slice",
+      "args": [
+        "240",
+        "caf\\xe9"
+      ],
+      "tool": "refuses",
+      "stdout": "caf\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "slice: byte order mark",
+      "function": "discord_text_slice",
+      "args": [
+        "240",
+        "\ufeffx"
+      ],
+      "tool": "refuses",
+      "stdout": "\ufeffx\n",
+      "status": 0
+    },
+    {
+      "name": "slice: negative max",
+      "function": "discord_text_slice",
+      "args": [
+        "-1",
+        "abc"
+      ],
+      "tool": "refuses",
+      "stdout": "ab\n",
+      "status": 0
+    },
+    {
+      "name": "slice: fractional max",
+      "function": "discord_text_slice",
+      "args": [
+        "1.5",
+        "abc"
+      ],
+      "tool": "refuses",
+      "stdout": "ab\n",
+      "status": 0
+    },
+    {
+      "name": "slice: empty max",
+      "function": "discord_text_slice",
+      "args": [
+        "",
+        "abc"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 2
+    },
+    {
+      "name": "slice: max with leading zero",
+      "function": "discord_text_slice",
+      "args": [
+        "05",
+        "abcdefg"
+      ],
+      "tool": "refuses",
+      "stdout": "abcde\n",
+      "status": 0
     }
   ]
 }
