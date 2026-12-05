@@ -142,6 +142,37 @@ ORCHESTRATOR_CMD_CAPABILITIES_FILE="${ONESHOT_DIR}/src/Credfeto.Orchestrator.Ins
 ORCHESTRATOR_CMD_CHECKED=0
 # shellcheck disable=SC2034  # set and read by lib/self-install
 ORCHESTRATOR_CMD_CAPABILITIES=""
+# The .NET test bed (#2164): for an owner in ORCHESTRATOR_DOTNET_TESTBED_OWNERS, apply_dotnet_test_bed_defaults
+# (lib/self-install, called once --owner is known) sets each switch in ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS to its
+# listed value, so every merged slice judged safe runs on that owner's live work without a per-switch unit edit. A
+# switch the environment sets (the unit's Environment= lines) is never touched, in either direction: the names set
+# before the defaults below are kept in ORCHESTRATOR_DOTNET_SET_IN_ENV. An empty owner list turns the test bed off. A
+# new slice's switch joins the test bed by being added to the list. The write areas join with their area dry run on,
+# so the tool only logs what it would run and bash still runs it; the per-action dry runs that default to 1 (push,
+# clean, container and secret removal, prune, container run) stay at 1. See docs/development/dotnet-test-bed.md.
+# shellcheck disable=SC2034  # read by lib/self-install after sourcing
+ORCHESTRATOR_DOTNET_SET_IN_ENV=" $(compgen -v ORCHESTRATOR_DOTNET_ | tr '\n' ' ')"
+# shellcheck disable=SC2034  # read by lib/self-install after sourcing
+ORCHESTRATOR_DOTNET_TESTBED_OWNERS="${ORCHESTRATOR_DOTNET_TESTBED_OWNERS-funfair-tech}"
+# shellcheck disable=SC2034  # read by lib/self-install after sourcing
+ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=(
+    ORCHESTRATOR_DOTNET_SELF_INSTALL=1
+    ORCHESTRATOR_DOTNET_FINGERPRINTS=1
+    ORCHESTRATOR_DOTNET_DISCORD=1
+    ORCHESTRATOR_DOTNET_GITHUB=1
+    ORCHESTRATOR_DOTNET_PROMPTS=1
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    ORCHESTRATOR_DOTNET_PREDICATES=1
+    ORCHESTRATOR_DOTNET_CHECKS=1
+    ORCHESTRATOR_DOTNET_STATE=1
+    ORCHESTRATOR_DOTNET_AGENTS=1
+    ORCHESTRATOR_DOTNET_GIT=1
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1
+    ORCHESTRATOR_DOTNET_PODMAN=1
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
+)
 # shellcheck disable=SC2034  # read by lib/fingerprints after sourcing
 ORCHESTRATOR_DOTNET_FINGERPRINTS="${ORCHESTRATOR_DOTNET_FINGERPRINTS:-0}"
 # ORCHESTRATOR_DOTNET_DISCORD: the lib/discord webhook payloads (build_discord_*_payload), which the tool builds
