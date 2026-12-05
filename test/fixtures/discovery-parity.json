@@ -4149,5 +4149,335 @@
       "blocked": false,
       "tool": "answers"
     }
+  ],
+  "prMergeFields": [
+    {
+      "name": "a hand-off pull request with auto-merge armed",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": {\"enabledAt\": \"2026-12-05T00:00:00Z\", \"mergeMethod\": \"MERGE\", \"enabledBy\": {\"login\": \"steward-warden\"}}, \"reviewDecision\": \"REVIEW_REQUIRED\", \"baseRefName\": \"main\"}",
+      "autoMergeUnset": false,
+      "reviewGated": true,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "auto-merge not armed, review required",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": null, \"reviewDecision\": \"REVIEW_REQUIRED\", \"baseRefName\": \"main\"}",
+      "autoMergeUnset": true,
+      "reviewGated": true,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "auto-merge not armed, reviewed and accepted",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": null, \"reviewDecision\": \"APPROVED\", \"baseRefName\": \"main\"}",
+      "autoMergeUnset": true,
+      "reviewGated": true,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "auto-merge not armed, changes requested",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": null, \"reviewDecision\": \"CHANGES_REQUESTED\", \"baseRefName\": \"main\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "auto-merge not armed, no review decision",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": null, \"reviewDecision\": null, \"baseRefName\": \"main\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "no autoMergeRequest field",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": \"REVIEW_REQUIRED\", \"baseRefName\": \"main\"}",
+      "autoMergeUnset": true,
+      "reviewGated": true,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "autoMergeRequest false",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": false}",
+      "autoMergeUnset": false,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "autoMergeRequest zero",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": 0}",
+      "autoMergeUnset": false,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "autoMergeRequest an empty string",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": \"\"}",
+      "autoMergeUnset": false,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "autoMergeRequest an empty array",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": []}",
+      "autoMergeUnset": false,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "autoMergeRequest an empty object",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": {}}",
+      "autoMergeUnset": false,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "no reviewDecision field",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"autoMergeRequest\": null}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "reviewDecision an empty string",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": \"\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "reviewDecision in lower case",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": \"approved\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "reviewDecision review_required in lower case",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": \"review_required\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "reviewDecision with a trailing space",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": \"APPROVED \"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "reviewDecision with a trailing newline",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": \"REVIEW_REQUIRED\\n\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "reviewDecision as an array",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": [\"APPROVED\"]}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "reviewDecision as a number",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": 1}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "reviewDecision true",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": true}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "reviewDecision written with an escape",
+      "pr": "{\"state\":\"OPEN\",\"autoMergeRequest\":null,\"reviewDecision\":\"\\u0041PPROVED\",\"baseRefName\":\"main\"}",
+      "autoMergeUnset": true,
+      "reviewGated": true,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "base branch main",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"main\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "base branch with a slash",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"release/1.x\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "release/1.x",
+      "tool": "answers"
+    },
+    {
+      "name": "no baseRefName field",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": []}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName null",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": null}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName false",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": false}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName an empty string",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName zero",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": 0}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "0",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName true",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": true}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "true",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName an object",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": {\"name\": \"main\"}}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "{\n  \"name\": \"main\"\n}",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName an array",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": [\"main\", \"dev\"]}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "[\n  \"main\",\n  \"dev\"\n]",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName ending in newlines",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"main\\n\\n\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName starting with a newline",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"\\nmain\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "\nmain",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName with a tab and a carriage return",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"ma\\tin\\r\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "ma\tin\r",
+      "tool": "answers"
+    },
+    {
+      "name": "a non-ASCII base branch",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"mäin-🚀\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "mäin-🚀",
+      "tool": "answers"
+    },
+    {
+      "name": "baseRefName with a NUL",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"ma\\u0000in\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "main",
+      "tool": "refuses"
+    },
+    {
+      "name": "baseRefName with a replacement character",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"ma�in\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "ma�in",
+      "tool": "refuses"
+    },
+    {
+      "name": "baseRefName with a lone surrogate",
+      "pr": "{\"state\":\"OPEN\",\"autoMergeRequest\":null,\"baseRefName\":\"ma\\ud800in\"}",
+      "autoMergeUnset": false,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "refuses"
+    },
+    {
+      "name": "a null pull request",
+      "pr": "null",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "an empty object",
+      "pr": "{}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "everything missing but auto-merge",
+      "pr": "{\"autoMergeRequest\": {\"enabledAt\": \"2026-12-05T00:00:00Z\", \"mergeMethod\": \"MERGE\", \"enabledBy\": {\"login\": \"steward-warden\"}}}",
+      "autoMergeUnset": false,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    }
   ]
 }

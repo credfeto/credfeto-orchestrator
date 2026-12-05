@@ -276,12 +276,15 @@ read_work_item_fields_with_jq() {
 # $(jq -r '.headRefOid // empty') give, then true or false for jq -e '.isCrossRepository == true', then what
 # $(jq -c '.comments // []') gives, then true or false for whether pr_has_dependency_update_branch and
 # pr_has_dependency_label succeed, in that order, then (moved out to _PR_FIELDS_BLOCKED) true, false or empty for
-# whether it carries Blocked as pr_json_has_blocked_label decides it, then, when _GH_ME is resolved and the tool takes
+# whether it carries Blocked as pr_json_has_blocked_label decides it, then (moved out to _PR_FIELDS_MERGE) true or false
+# for whether its autoMergeRequest is null and whether its reviewDecision is REVIEW_REQUIRED or APPROVED, then
+# $(jq -r '.baseRefName // empty'), then, when _GH_ME is resolved and the tool takes
 # `discovery pr-fields-for`, true or false for whether the pull request is assigned to someone other than _GH_ME, as
 # pr_json_assigned_to_another's jq -e test decides it; _PR_FIELDS_ME holds the login it was asked about. With
 # ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once (`ORCHESTRATOR_CMD discovery pr-fields-for --me <login>`,
 # or `discovery pr-fields` without the assignee answer, the pull request on stdin, each field ended by a NUL); an
-# older tool prints no Blocked answer, and its pr-fields only the first ten, eight, seven or four, and pr_field reads
+# older tool prints no auto-merge, review or base branch answers, or no Blocked answer either, and its pr-fields only
+# the first ten, eight, seven or four, and pr_field reads
 # the rest with jq. A tool
 # that predates pr-fields-for is never asked for it (orchestrator_cmd_supports), so it never prints a usage error.
 # When the switch is off, or the tool refuses (exit 3: JSON or a login only jq reads the same way), fails or prints
@@ -294,6 +297,7 @@ read_pr_fields() {
     _PR_FIELDS=()
     _PR_FIELDS_ME=""
     _PR_FIELDS_BLOCKED=""
+    _PR_FIELDS_MERGE=()
 
     [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] || return 1
     if [ -n "${_GH_ME}" ] && orchestrator_cmd_supports discovery pr-fields-for; then
@@ -312,8 +316,13 @@ read_pr_fields() {
         mapfile -d '' -t _PR_FIELDS < "${fields_file}"
     fi
     rm -f "${fields_file}"
-    # The Blocked answer follows the ten fields (12 from pr-fields-for, 11 from pr-fields); take it out so the
-    # fields keep the positions an older tool prints them at
+    # The auto-merge, review and base branch answers follow the Blocked answer (15 fields from pr-fields-for, 14 from
+    # pr-fields); take them out, then the Blocked answer that follows the ten fields (12 from pr-fields-for, 11 from
+    # pr-fields), so the fields keep the positions an older tool prints them at
+    if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 15 ] || { [ -z "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 14 ]; }; }; then
+        _PR_FIELDS_MERGE=("${_PR_FIELDS[@]:11:3}")
+        _PR_FIELDS=("${_PR_FIELDS[@]:0:11}" "${_PR_FIELDS[@]:14}")
+    fi
     if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 12 ] || { [ -z "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 11 ]; }; }; then
         _PR_FIELDS_BLOCKED="${_PR_FIELDS[10]}"
         _PR_FIELDS=("${_PR_FIELDS[@]:0:10}" "${_PR_FIELDS[@]:11}")
@@ -333,6 +342,7 @@ read_pr_fields() {
     fi
     _PR_FIELDS=()
     _PR_FIELDS_BLOCKED=""
+    _PR_FIELDS_MERGE=()
     return 1
 }
 

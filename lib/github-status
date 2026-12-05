@@ -181,9 +181,10 @@ pr_json_has_only_passed_checks() {
 # detection off. oneshot passes the flag to block_pr_for_idle_exhausted_no_progress, whose Blocked
 # reason then says a failed required check could not be ruled out instead of claiming none failed,
 # and plan_unchanged_pr_reinvocation passes it to pr_next_phase_for_board_status, which then still
-# routes a failing check to PHASE C.
+# routes a failing check to PHASE C. Optional second argument "fields": the caller has just run read_pr_fields on this
+# same pr_json, so the base branch comes from _PR_FIELDS_MERGE when the tool gave it (#252).
 set_pr_required_checks() {
-    local item_id="$1" base_branch
+    local item_id="$1" fields="${2:-}" base_branch
     pr_required_checks=""
     # shellcheck disable=SC2034  # pr_base_requires_checks is main()'s local
     pr_base_requires_checks=""
@@ -197,7 +198,11 @@ set_pr_required_checks() {
             pr_required_checks_lookup_failed=true
             warn "Failed to look up the required checks for PR #${item_id}: a failed required check cannot be detected this tick"
         elif [ "${pr_required_checks}" = "[]" ]; then
-            base_branch=$(printf '%s' "${pr_json}" | jq -r '.baseRefName // ""')
+            if [ "${fields}" = fields ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ]; then
+                base_branch="${_PR_FIELDS_MERGE[2]}"
+            else
+                base_branch=$(printf '%s' "${pr_json}" | jq -r '.baseRefName // ""')
+            fi
             if ! pr_base_requires_checks=$(fetch_branch_requires_status_checks "${base_branch}"); then
                 pr_required_checks=""
                 pr_base_requires_checks=""
@@ -271,6 +276,30 @@ repo_allows_auto_merge() {
     [ "${allowed}" = true ]
 }
 
+# Returns 0 (true) when the pull request <pr_json> has no auto-merge request, as jq -e '.autoMergeRequest == null'
+# decides it. Optional second argument "fields": the caller has just run read_pr_fields on this same JSON, so the
+# answer comes from _PR_FIELDS_MERGE when the tool gave one (#252).
+pr_json_auto_merge_unset() {
+    if [ "${2:-}" = fields ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ] \
+        && { [ "${_PR_FIELDS_MERGE[0]}" = true ] || [ "${_PR_FIELDS_MERGE[0]}" = false ]; }; then
+        [ "${_PR_FIELDS_MERGE[0]}" = true ]
+        return
+    fi
+    printf '%s' "$1" | jq -e '.autoMergeRequest == null' > /dev/null 2>&1
+}
+
+# Returns 0 (true) when merging the pull request <pr_json> waits on a review GitHub reports (its reviewDecision is
+# REVIEW_REQUIRED or APPROVED), as pr_should_arm_missing_auto_merge's jq -e test decides it. Optional second argument
+# "fields": as for pr_json_auto_merge_unset (#252).
+pr_json_review_gated() {
+    if [ "${2:-}" = fields ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ] \
+        && { [ "${_PR_FIELDS_MERGE[1]}" = true ] || [ "${_PR_FIELDS_MERGE[1]}" = false ]; }; then
+        [ "${_PR_FIELDS_MERGE[1]}" = true ]
+        return
+    fi
+    printf '%s' "$1" | jq -e '.reviewDecision == "REVIEW_REQUIRED" or .reviewDecision == "APPROVED"' > /dev/null 2>&1
+}
+
 # Returns 0 (true) when a PR whose review pipeline has finished without auto-merge (the board says
 # Human Review and autoMergeRequest is null; see pr_review_pipeline_finished_without_auto_merge,
 # lib/workflow-board) should have auto-merge armed by oneshot itself rather than be called settled
@@ -283,16 +312,21 @@ repo_allows_auto_merge() {
 # gate the merge: a review GitHub reports as required (reviewDecision REVIEW_REQUIRED, or APPROVED)
 # or a required status check on the base branch (fetch_branch_requires_status_checks). A base that
 # requires neither, or whose checks cannot be read, is left as hand-off leaves it: ready, for a
-# human to merge.
+# human to merge. Optional third argument "fields": the caller has just run read_pr_fields on this same JSON, so the
+# auto-merge, review and base branch answers come from _PR_FIELDS_MERGE when the tool gave them (#252).
 pr_should_arm_missing_auto_merge() {
-    local pr_json="$1" repo="$2" base requires_checks
-    printf '%s' "${pr_json}" | jq -e '.autoMergeRequest == null' > /dev/null 2>&1 || return 1
+    local pr_json="$1" repo="$2" fields="${3:-}" base requires_checks
+    pr_json_auto_merge_unset "${pr_json}" "${fields}" || return 1
     pr_json_is_terminal "${pr_json}" true || return 1
     repo_allows_auto_merge "${repo}" || return 1
-    if printf '%s' "${pr_json}" | jq -e '.reviewDecision == "REVIEW_REQUIRED" or .reviewDecision == "APPROVED"' > /dev/null 2>&1; then
+    if pr_json_review_gated "${pr_json}" "${fields}"; then
         return 0
     fi
-    base=$(printf '%s' "${pr_json}" | jq -r '.baseRefName // empty' 2> /dev/null)
+    if [ "${fields}" = fields ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ]; then
+        base="${_PR_FIELDS_MERGE[2]}"
+    else
+        base=$(printf '%s' "${pr_json}" | jq -r '.baseRefName // empty' 2> /dev/null)
+    fi
     requires_checks=$(fetch_branch_requires_status_checks "${base}" "${repo}") || return 1
     [ "${requires_checks}" = true ]
 }
@@ -1229,13 +1263,19 @@ pr_json_has_pending_ci_checks() {
 # names no head commit. A failed lookup is warned about (with PR #item_id) and leaves pr_json
 # unchanged, so CI is judged from the rollup alone, as before, and a GitHub blip cannot hide a PR
 # for ever. A run that never finishes keeps the PR pending until ci_checks_timed_out escalates it.
+# Optional fourth argument "fields": the caller has just run read_pr_fields on this same pr_json, so the head commit
+# comes from pr_field head-sha (#252).
 annotate_pr_json_head_check_runs() {
-    local pr_json="$1" item_id="$2" repo_full="${3:-${REPO_FULL}}" head rc=0
+    local pr_json="$1" item_id="$2" repo_full="${3:-${REPO_FULL}}" fields="${4:-}" head rc=0
     if pr_json_has_pending_ci_checks "${pr_json}" 2> /dev/null; then
         printf '%s' "${pr_json}"
         return 0
     fi
-    head=$(printf '%s' "${pr_json}" | jq -r '.headRefOid // empty' 2> /dev/null)
+    if [ "${fields}" = fields ]; then
+        head=$(pr_field head-sha "${pr_json}" 2> /dev/null)
+    else
+        head=$(printf '%s' "${pr_json}" | jq -r '.headRefOid // empty' 2> /dev/null)
+    fi
     if [ -z "${head}" ]; then
         printf '%s' "${pr_json}"
         return 0
