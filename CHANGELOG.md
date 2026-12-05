@@ -12,6 +12,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 ### Added
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_PREDICATES checks commit author identity too
+- A test-bed owner gets every safe .NET switch on by default, env overrides win (#2164)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads label names and behind-base branches
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads review, merge state and placeholder too
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads auto-merge, review and base branch too

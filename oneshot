@@ -208,6 +208,9 @@ main() {
         esac
     done
 
+    # The .NET test bed's switch defaults (#2164, lib/self-install), as soon as the owner is known and before the
+    # self-install and the first tool call.
+    apply_dotnet_test_bed_defaults "${owner_filter}"
     check_required_tools
     load_env_config
 
