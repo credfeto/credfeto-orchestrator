@@ -276,6 +276,37 @@ public sealed class PredicateCommandTests : TestBase
     }
 
     [Fact]
+    public async Task CommitAuthorIdentityMatchesTheLoginOrAnUnresolvedEmailAsync()
+    {
+        const string byLogin = """{"commits":[{"authors":[{"login":"human"}]},{"authors":[{"login":"bot"}]}]}""";
+        const string byEmail = """{"commits":[{"authors":[{"login":null,"email":"Bot@Example.com"}]}]}""";
+
+        Result login = await this.RunAsync(byLogin, "predicate", "commits-have-author-identity", "--me", "bot");
+        Result email = await this.RunAsync(
+            byEmail,
+            "predicate",
+            "commits-have-author-identity",
+            "--me",
+            "bot",
+            "--email",
+            "bot@example.com"
+        );
+        Result noEmail = await this.RunAsync(byEmail, "predicate", "commits-have-author-identity", "--me", "bot");
+        Result broken = await this.RunAsync(
+            """{"commits":"x"}""",
+            "predicate",
+            "commits-have-author-identity",
+            "--me",
+            "bot"
+        );
+
+        Assert.Equal(expected: new(ExitCode: ExitCodes.Success, Output: "true\n", Error: string.Empty), actual: login);
+        Assert.Equal(expected: new(ExitCode: ExitCodes.Success, Output: "true\n", Error: string.Empty), actual: email);
+        Assert.Equal(expected: new(ExitCode: ExitCodes.No, Output: "false\n", Error: string.Empty), actual: noEmail);
+        Assert.Equal(expected: ExitCodes.Failure, actual: broken.ExitCode);
+    }
+
+    [Fact]
     public async Task TheLowestClosingIssueIsInTheRepositoryAsync()
     {
         const string pullRequest =
