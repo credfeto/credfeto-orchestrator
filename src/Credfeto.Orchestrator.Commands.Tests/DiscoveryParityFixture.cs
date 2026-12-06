@@ -10,7 +10,9 @@ using Xunit;
 namespace Credfeto.Orchestrator.Commands.Tests;
 
 // test/fixtures/discovery-parity.json, embedded: the golden cases test/oneshot-discovery-parity.bats checks the shell
-// version against. Each case holds what the shell function reads and what it must print and return
+// version against. Each case holds what the shell function reads and what it must print and return. The Workflow board
+// reads' cases (BoardApprovedPages, BoardStatusPages and BoardItemCards) are test/fixtures/board-reads-parity.json,
+// which test/oneshot-board-reads-parity.bats checks the shell version against
 internal static class DiscoveryParityFixture
 {
     public const string GitHubHealth = "githubHealth";
@@ -28,12 +30,24 @@ internal static class DiscoveryParityFixture
     public const string PrRoutingFields = "prRoutingFields";
     public const string PrLabelFields = "prLabelFields";
     public const string QueuedItems = "queuedItems";
+    public const string BoardApprovedPages = "approvedPages";
+    public const string BoardStatusPages = "statusPages";
+    public const string BoardItemCards = "itemCards";
 
     private const string RESOURCE_NAME = "discovery-parity.json";
+    private const string BOARD_RESOURCE_NAME = "board-reads-parity.json";
+
+    private static readonly IReadOnlySet<string> BoardCollections = new HashSet<string>(
+        collection: [BoardApprovedPages, BoardStatusPages, BoardItemCards],
+        comparer: StringComparer.Ordinal
+    );
 
     public static async Task<TheoryData<int, string>> CaseNamesAsync(string collection)
     {
-        JsonElement root = await LoadAsync(CancellationToken.None);
+        JsonElement root = await LoadAsync(
+            resource: ResourceFor(collection),
+            cancellationToken: CancellationToken.None
+        );
         TheoryData<int, string> cases = [];
         int index = 0;
 
@@ -48,7 +62,7 @@ internal static class DiscoveryParityFixture
 
     public static async Task<JsonElement> CaseAsync(string collection, int index, CancellationToken cancellationToken)
     {
-        JsonElement root = await LoadAsync(cancellationToken);
+        JsonElement root = await LoadAsync(resource: ResourceFor(collection), cancellationToken: cancellationToken);
 
         return Cases(root: root, collection: collection)[index];
     }
@@ -58,14 +72,14 @@ internal static class DiscoveryParityFixture
         CancellationToken cancellationToken
     )
     {
-        JsonElement root = await LoadAsync(cancellationToken);
+        JsonElement root = await LoadAsync(resource: RESOURCE_NAME, cancellationToken: cancellationToken);
 
         return Texts(root.GetProperty(GitHubHealth).GetProperty(name));
     }
 
     public static async Task<string> PriorityFeedUrlAsync(CancellationToken cancellationToken)
     {
-        JsonElement root = await LoadAsync(cancellationToken);
+        JsonElement root = await LoadAsync(resource: RESOURCE_NAME, cancellationToken: cancellationToken);
 
         return Text(element: root, name: "priorityFeedUrl");
     }
@@ -105,10 +119,15 @@ internal static class DiscoveryParityFixture
         return cases.ValueKind == JsonValueKind.Object ? cases.GetProperty("cases") : cases;
     }
 
-    private static async Task<JsonElement> LoadAsync(CancellationToken cancellationToken)
+    private static string ResourceFor(string collection)
     {
-        await using Stream stream = typeof(DiscoveryParityFixture).Assembly.GetManifestResourceStream(RESOURCE_NAME)
-            ?? throw new InvalidOperationException("Missing embedded resource " + RESOURCE_NAME);
+        return BoardCollections.Contains(collection) ? BOARD_RESOURCE_NAME : RESOURCE_NAME;
+    }
+
+    private static async Task<JsonElement> LoadAsync(string resource, CancellationToken cancellationToken)
+    {
+        await using Stream stream = typeof(DiscoveryParityFixture).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException("Missing embedded resource " + resource);
         using JsonDocument document = await JsonDocument.ParseAsync(
             utf8Json: stream,
             cancellationToken: cancellationToken

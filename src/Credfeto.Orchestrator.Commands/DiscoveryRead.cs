@@ -13,4 +13,7 @@ public enum DiscoveryRead
     PR_FIELDS_FOR,
     ISSUE_FIELDS,
     QUEUED_ITEMS,
+    BOARD_APPROVED_ITEMS,
+    BOARD_ITEM_STATUSES,
+    BOARD_ITEM_CARD,
 }

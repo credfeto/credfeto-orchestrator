@@ -203,6 +203,124 @@ public sealed class DiscoveryParityTests : TestBase
         Assert.Equal(expected: name + ": " + expected, actual: name + ": " + result.Output);
     }
 
+    public static Task<TheoryData<int, string>> BoardApprovedPagesCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardApprovedPages);
+    }
+
+    [Theory]
+    [MemberData(nameof(BoardApprovedPagesCasesAsync))]
+    public async Task TheBoardApprovedItemsMatchTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.BoardApprovedPages,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        await this.AssertBoardReadAsync(
+            name: name,
+            parity: parity,
+            args:
+            [
+                "discovery",
+                "board-approved-items",
+                "--option-id",
+                DiscoveryParityFixture.Text(element: parity, name: "optionId"),
+            ],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "page"),
+            expected: GoldenLines(parity)
+        );
+    }
+
+    public static Task<TheoryData<int, string>> BoardStatusPagesCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardStatusPages);
+    }
+
+    [Theory]
+    [MemberData(nameof(BoardStatusPagesCasesAsync))]
+    public async Task TheBoardItemStatusesMatchTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.BoardStatusPages,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        await this.AssertBoardReadAsync(
+            name: name,
+            parity: parity,
+            args: ["discovery", "board-item-statuses"],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "page"),
+            expected: GoldenLines(parity)
+        );
+    }
+
+    public static Task<TheoryData<int, string>> BoardItemCardsCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardItemCards);
+    }
+
+    [Theory]
+    [MemberData(nameof(BoardItemCardsCasesAsync))]
+    public async Task TheBoardItemCardMatchesTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.BoardItemCards,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        await this.AssertBoardReadAsync(
+            name: name,
+            parity: parity,
+            args:
+            [
+                "discovery",
+                "board-item-card",
+                "--project-id",
+                DiscoveryParityFixture.Text(element: parity, name: "projectId"),
+            ],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "response"),
+            expected: DiscoveryParityFixture.Text(element: parity, name: "presence")
+                + "\n"
+                + DiscoveryParityFixture.Text(element: parity, name: "optionId")
+                + "\n"
+        );
+    }
+
+    // What the jq read printed, each line ended by a newline
+    private static string GoldenLines(JsonElement parity)
+    {
+        return string.Concat(
+            DiscoveryParityFixture.Texts(parity.GetProperty("lines")).Select(static line => line + "\n")
+        );
+    }
+
+    // A case marked "refuses" must exit 3 with nothing printed, so the shell reads it with jq; any other must print
+    // exactly what jq's read gives
+    private async Task AssertBoardReadAsync(
+        string name,
+        JsonElement parity,
+        IReadOnlyList<string> args,
+        string stdin,
+        string expected
+    )
+    {
+        Result result = await this.RunRawAsync(urls: new(), mcp: Unused(), args: args, stdin: stdin);
+        bool refuses = StringComparer.Ordinal.Equals(
+            x: DiscoveryParityFixture.Text(element: parity, name: "tool"),
+            y: "refuses"
+        );
+
+        Assert.Equal(
+            expected: name + ": " + (refuses ? "3" : "0"),
+            actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(expected: name + ": " + (refuses ? string.Empty : expected), actual: name + ": " + result.Output);
+    }
+
     public static Task<TheoryData<int, string>> WorkListCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.WorkList);
@@ -966,6 +1084,22 @@ public sealed class DiscoveryParityTests : TestBase
         string stdin
     )
     {
+        Result result = await this.RunRawAsync(urls: urls, mcp: mcp, args: args, stdin: stdin);
+
+        return result with
+        {
+            Output = result.Output.TrimEnd('\n'),
+        };
+    }
+
+    // The output as printed, trailing newlines kept, for a read the shell takes in whole
+    private async Task<Result> RunRawAsync(
+        FakeUrlReader urls,
+        ScriptedMcpToolCaller mcp,
+        IReadOnlyList<string> args,
+        string stdin
+    )
+    {
         GitHubReader github = new(mcp);
         CommandRunner runner = new(
             fingerprints: new FingerprintCalculator(),
@@ -985,6 +1119,6 @@ public sealed class DiscoveryParityTests : TestBase
             cancellationToken: this.CancellationToken()
         );
 
-        return new(ExitCode: exitCode, Output: output.ToString().TrimEnd('\n'), Error: error.ToString());
+        return new(ExitCode: exitCode, Output: output.ToString(), Error: error.ToString());
     }
 }
