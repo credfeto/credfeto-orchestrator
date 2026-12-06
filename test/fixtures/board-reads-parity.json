@@ -1,0 +1,917 @@
+{
+  "approvedPages": [
+    {
+      "name": "an empty board",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": []}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false"
+      ]
+    },
+    {
+      "name": "one Approved Issue among other statuses",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 1, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}, {\"content\": {\"number\": 2, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"61e4505c\"}]}}, {\"content\": {\"number\": 3, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "o/r/1",
+        "o/r/3"
+      ]
+    },
+    {
+      "name": "a pull request, a draft issue and a redacted item are left out",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"f75ad846\"}]}}, {\"content\": null, \"fieldValues\": {\"nodes\": [{\"optionId\": \"f75ad846\"}]}}, {\"content\": {\"title\": \"draft\"}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"f75ad846\"}]}}, {\"content\": {\"number\": 4, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "o/r/4"
+      ]
+    },
+    {
+      "name": "another page follows with a cursor",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": \"Y3Vyc29yOnYyOpHOAAs\", \"hasNextPage\": true}, \"nodes\": [{\"content\": {\"number\": 5, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "true",
+        "Y3Vyc29yOnYyOpHOAAs",
+        "o/r/5"
+      ]
+    },
+    {
+      "name": "another page is claimed with a null cursor",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": true}, \"nodes\": [{\"content\": {\"number\": 5, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "true",
+        "true",
+        "o/r/5"
+      ]
+    },
+    {
+      "name": "another page is claimed with an empty cursor",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": \"\", \"hasNextPage\": true}, \"nodes\": [{\"content\": {\"number\": 5, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "true",
+        "true",
+        "o/r/5"
+      ]
+    },
+    {
+      "name": "the last page still carries a cursor",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": \"Y3Vyc29yOnYyOpHOAAt\", \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 6, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "Y3Vyc29yOnYyOpHOAAt",
+        "o/r/6"
+      ]
+    },
+    {
+      "name": "an item of another repository on the board keeps its own repository",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 7, \"repository\": {\"nameWithOwner\": \"o/other\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}, {\"content\": {\"number\": 8, \"repository\": {\"nameWithOwner\": \"p/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "o/other/7",
+        "p/r/8"
+      ]
+    },
+    {
+      "name": "the option id in a field other than Status still matches",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 9, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"aaaa0000\"}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "o/r/9"
+      ]
+    },
+    {
+      "name": "field values that are not objects never match",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 10, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [null, \"x\", 3, [\"f75ad846\"], {\"optionId\": null}, {\"optionId\": false}, {\"optionId\": 7}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false"
+      ]
+    },
+    {
+      "name": "an item without field values matches nothing",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 11, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": []}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false"
+      ]
+    },
+    {
+      "name": "the same Issue twice prints it twice",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 12, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}, {\"content\": {\"number\": 12, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "o/r/12",
+        "o/r/12"
+      ]
+    },
+    {
+      "name": "unicode repository names",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 13, \"repository\": {\"nameWithOwner\": \"o/répo-🚀\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "o/répo-🚀/13"
+      ]
+    },
+    {
+      "name": "extra keys and an errors list are ignored",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 14, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}, \"extra\": {\"a\": 1}}]}}}, \"errors\": [], \"extensions\": {\"cost\": 1}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "o/r/14"
+      ]
+    },
+    {
+      "name": "content that is a string or a list is left out",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": \"x\", \"fieldValues\": {\"nodes\": [{\"optionId\": \"f75ad846\"}]}}, {\"content\": [1], \"fieldValues\": {\"nodes\": [{\"optionId\": \"f75ad846\"}]}}, {\"content\": {\"number\": 15, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "o/r/15"
+      ]
+    },
+    {
+      "name": "a number of null is left out",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": null, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false"
+      ]
+    },
+    {
+      "name": "an unmatched item with a null repository is never printed",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 16, \"repository\": null}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"61e4505c\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false"
+      ]
+    },
+    {
+      "name": "a matched item with a null repository",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 17, \"repository\": null}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "null/17"
+      ]
+    },
+    {
+      "name": "a number that is a string",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": \"18\", \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r/18"
+      ]
+    },
+    {
+      "name": "a number of zero",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 0, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r/0"
+      ]
+    },
+    {
+      "name": "a fractional number",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 1.5, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r/1.5"
+      ]
+    },
+    {
+      "name": "a number written with a fraction",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 29.0, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r/29.0"
+      ]
+    },
+    {
+      "name": "a number with an exponent",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 3e1, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r/3E+1"
+      ]
+    },
+    {
+      "name": "a null item",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [null, {\"content\": {\"number\": 19, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r/19"
+      ]
+    },
+    {
+      "name": "an item without fieldValues",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 20, \"repository\": {\"nameWithOwner\": \"o/r\"}}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false"
+      ]
+    },
+    {
+      "name": "field values that are an object",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 21, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": {\"a\": {\"optionId\": \"f75ad846\"}}}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r/21"
+      ]
+    },
+    {
+      "name": "a null project node",
+      "page": "{\"data\": {\"node\": null}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false"
+      ]
+    },
+    {
+      "name": "a null items list",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"hasNextPage\": false}, \"nodes\": null}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false"
+      ]
+    },
+    {
+      "name": "no pageInfo",
+      "page": "{\"data\": {\"node\": {\"items\": {\"nodes\": []}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false"
+      ]
+    },
+    {
+      "name": "hasNextPage as a string",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": \"abc\", \"hasNextPage\": \"true\"}, \"nodes\": [{\"content\": {\"number\": 22, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "true",
+        "abc",
+        "o/r/22"
+      ]
+    },
+    {
+      "name": "a cursor holding a newline",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": \"ab\\ncd\", \"hasNextPage\": true}, \"nodes\": [{\"content\": {\"number\": 23, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "true",
+        "cd",
+        "o/r/23"
+      ]
+    },
+    {
+      "name": "a repository name holding a tab",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 24, \"repository\": {\"nameWithOwner\": \"o/r\\tx\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r\tx/24"
+      ]
+    },
+    {
+      "name": "a repository name holding a newline",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 25, \"repository\": {\"nameWithOwner\": \"o/r\\nx\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r",
+        "x/25"
+      ]
+    },
+    {
+      "name": "a repository name holding U+FFFD",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 26, \"repository\": {\"nameWithOwner\": \"o/r�\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r�/26"
+      ]
+    },
+    {
+      "name": "a repository name holding a lone surrogate escape",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 31, \"repository\": {\"nameWithOwner\": \"o/r\\ud800\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "",
+        ""
+      ]
+    },
+    {
+      "name": "not JSON",
+      "page": "{\"data\":",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "",
+        ""
+      ]
+    },
+    {
+      "name": "two JSON documents",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 27, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}\n{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 28, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "o/r/27",
+        "o/r/28"
+      ]
+    },
+    {
+      "name": "an empty response",
+      "page": "",
+      "optionId": "f75ad846",
+      "tool": "refuses",
+      "lines": [
+        "",
+        ""
+      ]
+    },
+    {
+      "name": "a repeated key takes its last value",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 1, \"number\": 32, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
+      "optionId": "f75ad846",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "o/r/32"
+      ]
+    }
+  ],
+  "statusPages": [
+    {
+      "name": "an empty board",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": []}}}}",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "empty"
+      ]
+    },
+    {
+      "name": "Issues and pull requests with their Status option ids",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 1, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}, {\"optionId\": \"f75ad846\", \"field\": {\"name\": \"Status\"}}]}}, {\"content\": {\"number\": 2, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}, {\"optionId\": \"61e4505c\", \"field\": {\"name\": \"Status\"}}]}}, {\"content\": {\"number\": 3, \"repository\": {\"nameWithOwner\": \"o/other\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}, {\"optionId\": \"f75ad846\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "listed",
+        "o/r/1\tf75ad846",
+        "o/r/2\t61e4505c",
+        "o/other/3\tf75ad846"
+      ]
+    },
+    {
+      "name": "an item without a Status value is left out",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 4, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}]}}, {\"content\": {\"number\": 5, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}, {\"optionId\": \"f75ad846\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "listed",
+        "o/r/5\tf75ad846"
+      ]
+    },
+    {
+      "name": "a draft issue and a redacted item are left out",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"f75ad846\", \"field\": {\"name\": \"Status\"}}]}}, {\"content\": null, \"fieldValues\": {\"nodes\": [{\"optionId\": \"f75ad846\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "listed"
+      ]
+    },
+    {
+      "name": "only the field named exactly Status counts",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 6, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"a1\", \"field\": {\"name\": \"status\"}}, {\"optionId\": \"a2\", \"field\": {\"name\": \"Workflow Status\"}}, {\"optionId\": \"a3\", \"field\": null}, {\"optionId\": \"a4\"}, {\"optionId\": \"a5\", \"field\": {\"name\": null}}, {\"optionId\": \"a6\", \"field\": {}}]}}]}}}}",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "listed"
+      ]
+    },
+    {
+      "name": "two Status values print two lines",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 7, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"b1\", \"field\": {\"name\": \"Status\"}}, {\"optionId\": \"b2\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "listed",
+        "o/r/7\tb1",
+        "o/r/7\tb2"
+      ]
+    },
+    {
+      "name": "an empty page that claims more follow",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": \"Y3Vy\", \"hasNextPage\": true}, \"nodes\": []}}}}",
+      "tool": "answers",
+      "lines": [
+        "true",
+        "Y3Vy",
+        "empty"
+      ]
+    },
+    {
+      "name": "an empty last page",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": []}}}}",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "empty"
+      ]
+    },
+    {
+      "name": "another page follows",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": \"Y3Vyc29yOnYyOpHOAAs\", \"hasNextPage\": true}, \"nodes\": [{\"content\": {\"number\": 8, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}, {\"optionId\": \"f75ad846\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "answers",
+      "lines": [
+        "true",
+        "Y3Vyc29yOnYyOpHOAAs",
+        "listed",
+        "o/r/8\tf75ad846"
+      ]
+    },
+    {
+      "name": "another page is claimed with a null cursor",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": true}, \"nodes\": [{\"content\": {\"number\": 9, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}, {\"optionId\": \"f75ad846\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "answers",
+      "lines": [
+        "true",
+        "true",
+        "listed",
+        "o/r/9\tf75ad846"
+      ]
+    },
+    {
+      "name": "an empty Status option id",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 10, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}, {\"optionId\": \"\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "listed",
+        "o/r/10\t"
+      ]
+    },
+    {
+      "name": "unicode repository names",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 11, \"repository\": {\"nameWithOwner\": \"o/über-🚀\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}, {\"optionId\": \"f75ad846\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "listed",
+        "o/über-🚀/11\tf75ad846"
+      ]
+    },
+    {
+      "name": "a Status value without an option id",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 12, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{\"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "listed",
+        "o/r/12\tnull"
+      ]
+    },
+    {
+      "name": "a Status option id that is a number",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 13, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{\"optionId\": 5, \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "listed",
+        "o/r/13\t5"
+      ]
+    },
+    {
+      "name": "a Status option id holding a tab",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 14, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}, {\"optionId\": \"a\\tb\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "listed",
+        "o/r/14\ta\tb"
+      ]
+    },
+    {
+      "name": "a field value that is not an object",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 15, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [\"x\"]}}]}}}}",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "listed"
+      ]
+    },
+    {
+      "name": "a field that is a string",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 16, \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"c\", \"field\": \"Status\"}]}}]}}}}",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "listed"
+      ]
+    },
+    {
+      "name": "an item with a Status and a null repository",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 17, \"repository\": null}, \"fieldValues\": {\"nodes\": [{\"optionId\": \"f75ad846\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "listed",
+        "null/17\tf75ad846"
+      ]
+    },
+    {
+      "name": "an item without a Status and a null repository",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 18, \"repository\": null}, \"fieldValues\": {\"nodes\": [{}]}}]}}}}",
+      "tool": "answers",
+      "lines": [
+        "false",
+        "false",
+        "listed"
+      ]
+    },
+    {
+      "name": "an item without fieldValues",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 19, \"repository\": {\"nameWithOwner\": \"o/r\"}}}]}}}}",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "listed"
+      ]
+    },
+    {
+      "name": "a null item",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [null]}}}}",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "listed"
+      ]
+    },
+    {
+      "name": "a null project node",
+      "page": "{\"data\": {\"node\": null}}",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "empty"
+      ]
+    },
+    {
+      "name": "not JSON",
+      "page": "[",
+      "tool": "refuses",
+      "lines": [
+        "",
+        "",
+        "listed"
+      ]
+    },
+    {
+      "name": "a number that is a string",
+      "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": \"20\", \"repository\": {\"nameWithOwner\": \"o/r\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"c0ffee00\", \"field\": {\"name\": \"Priority\"}}, {\"optionId\": \"f75ad846\", \"field\": {\"name\": \"Status\"}}]}}]}}}}",
+      "tool": "refuses",
+      "lines": [
+        "false",
+        "false",
+        "listed",
+        "o/r/20\tf75ad846"
+      ]
+    }
+  ],
+  "itemCards": [
+    {
+      "name": "a card on the board with a status",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_other\"}, \"fieldValueByName\": null}, {\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": {\"optionId\": \"f75ad846\"}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "present",
+      "optionId": "f75ad846"
+    },
+    {
+      "name": "a card on the board without a status",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": null}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "present",
+      "optionId": ""
+    },
+    {
+      "name": "a card on the board with an empty status value",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": {}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "present",
+      "optionId": ""
+    },
+    {
+      "name": "a card only on other boards",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_other\"}, \"fieldValueByName\": {\"optionId\": \"f75ad846\"}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "absent",
+      "optionId": ""
+    },
+    {
+      "name": "no cards at all",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": []}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "absent",
+      "optionId": ""
+    },
+    {
+      "name": "two cards on the board, the first without a status",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": null}, {\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": {\"optionId\": \"second\"}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "present",
+      "optionId": "second"
+    },
+    {
+      "name": "two cards on the board, the first with an empty option id",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": {\"optionId\": \"\"}}, {\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": {\"optionId\": \"second\"}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "present",
+      "optionId": ""
+    },
+    {
+      "name": "a card whose option id is false",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": {\"optionId\": false}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "present",
+      "optionId": ""
+    },
+    {
+      "name": "a card with a null project",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": null}, {\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "present",
+      "optionId": ""
+    },
+    {
+      "name": "a card without a project id",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "absent",
+      "optionId": ""
+    },
+    {
+      "name": "no nodes key",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "null nodes",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": null}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "a card whose option id is a number",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": {\"optionId\": 3}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "present",
+      "optionId": "3"
+    },
+    {
+      "name": "a card whose option id holds a newline",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": {\"optionId\": \"a\\nb\"}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "present",
+      "optionId": "a\nb"
+    },
+    {
+      "name": "a card whose status value is a string",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}, \"fieldValueByName\": \"x\"}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "present",
+      "optionId": ""
+    },
+    {
+      "name": "a null card",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [null]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "absent",
+      "optionId": ""
+    },
+    {
+      "name": "a project that is a string",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": \"x\"}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "absent",
+      "optionId": ""
+    },
+    {
+      "name": "a project id that is a number",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": 5}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "absent",
+      "optionId": ""
+    },
+    {
+      "name": "cards that are an object",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": {\"a\": {\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1\"}}}}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "present",
+      "optionId": ""
+    },
+    {
+      "name": "cards that are false",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": false}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "a null item (an unknown number)",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": null}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "a null repository",
+      "response": "{\"data\": {\"repository\": null}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "null data",
+      "response": "{\"data\": null}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "no data",
+      "response": "{}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "no projectItems",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "answers",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "a repository that is a string",
+      "response": "{\"data\": {\"repository\": \"x\"}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "a response that is a list",
+      "response": "[]",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "not JSON",
+      "response": "{",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "unknown",
+      "optionId": ""
+    },
+    {
+      "name": "a project id holding U+FFFD",
+      "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1�\"}}]}}}}}",
+      "projectId": "PVT_kwHOAAlcIs4AXyZ1",
+      "tool": "refuses",
+      "presence": "absent",
+      "optionId": ""
+    }
+  ]
+}

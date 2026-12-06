@@ -67,6 +67,11 @@ public sealed class DiscoveryCommandRunner
                 message: "queued-items reads the list on stdin: call QueuedItems",
                 paramName: nameof(command)
             ),
+            DiscoveryRead.BOARD_APPROVED_ITEMS or DiscoveryRead.BOARD_ITEM_STATUSES or DiscoveryRead.BOARD_ITEM_CARD =>
+                throw new ArgumentException(
+                    message: "the board reads read the board's response on stdin: call BoardRead",
+                    paramName: nameof(command)
+                ),
             _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
         };
     }
@@ -128,6 +133,36 @@ public sealed class DiscoveryCommandRunner
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
                 Problem: "refusing the queued items, which the shell reads itself: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
+    // One Workflow board response read as lib/workflow-board's jq reads it (board_approved_page,
+    // board_item_statuses_page, _wf_read_item_card), or exit 3 so the shell reads it with jq
+    public static DiscoveryOutcome BoardRead(DiscoveryRead read, string response, string boardId)
+    {
+        string problem;
+        string? printed = read switch
+        {
+            DiscoveryRead.BOARD_APPROVED_ITEMS => BoardPages.ApprovedItems(
+                page: response,
+                optionId: boardId,
+                problem: out problem
+            ),
+            DiscoveryRead.BOARD_ITEM_STATUSES => BoardPages.ItemStatuses(page: response, problem: out problem),
+            DiscoveryRead.BOARD_ITEM_CARD => BoardPages.ItemCard(
+                response: response,
+                projectId: boardId,
+                problem: out problem
+            ),
+            _ => throw new ArgumentOutOfRangeException(paramName: nameof(read), actualValue: read, message: null),
+        };
+
+        return printed is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "refusing the Workflow board response, which the shell reads itself: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
