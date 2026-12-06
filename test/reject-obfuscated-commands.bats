@@ -774,7 +774,7 @@ git status'
         run_hook "${cmd}"
         [ "${status}" -eq 2 ] || { echo "not blocked: ${cmd}" >&2; return 1; }
         # shellcheck disable=SC2016  # the backticks are literal text in the hook's message
-        [[ "${output}" == *'gh is not permitted - raw gh is not available to agents; use cfwf (run `cfwf help`)'* ]] \
+        [[ "${output}" == *'gh is not permitted - raw gh is not available to agents; use the cfwf MCP tools (mcp__cfwf__*)'* ]] \
             || { echo "wrong message for ${cmd}: ${output}" >&2; return 1; }
     done
 }
@@ -1243,7 +1243,7 @@ stub_shfmt_rewriting() {
 @test "a blocklisted name whose reason names its replacement is fix-and-retry (#1538)" {
     run_hook "gh pr list"
     assert_retry_block
-    [[ "${output}" == *'use cfwf'* ]]
+    [[ "${output}" == *'use the cfwf MCP tools'* ]]
 }
 
 @test "a command off the allowlist is blocked outright, not fix-and-retry (#1538)" {

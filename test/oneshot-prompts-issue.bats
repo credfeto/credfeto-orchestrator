@@ -90,17 +90,17 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"issue #42"* ]]
     [[ "${output}" == *"${REPO_FULL}"* ]]
     [[ "${output}" == *"${REPO_WORK_DIR}"* ]]
-    [[ "${output}" == *"cfwf label add --repo ${REPO_FULL} --issue 42 --label Blocked"* ]]
+    [[ "${output}" == *"the mcp__cfwf__label_add tool with repo ${REPO_FULL}, issue 42 and labels [\"Blocked\"]"* ]]
     [[ "${output}" != *"--add-label Blocked"* ]]
     [[ "${output}" == *"Read AI instructions from /resolved/.ai-instructions"* ]]
 }
 
-@test "build_issue_claude_md posts the plan with cfwf issue post-plan from a quoted heredoc (#2092)" {
+@test "build_issue_claude_md posts the plan with the mcp__cfwf__issue_post_plan tool, not the cfwf CLI (#2092, #2174)" {
     run build_issue_claude_md 42 "/resolved/.ai-instructions"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"cfwf issue post-plan --repo ${REPO_FULL} --issue 42 --body-file - <<'PLAN'"* ]]
-    [[ "${output}" == *"no cfwf comment add, no --body, no Write, no temp file"* ]]
-    [[ "${output}" != *"cfwf comment add --repo"* ]]
+    [[ "${output}" == *"Post it with the mcp__cfwf__issue_post_plan tool and no other way (no mcp__cfwf__comment_add, no Write, no temp file), with repo ${REPO_FULL}, issue 42 and the plan as body"* ]]
+    [[ "${output}" != *"cfwf issue post-plan"* ]]
+    [[ "${output}" != *"cfwf comment add"* ]]
 }
 
 @test "build_issue_claude_md plan template is plain ASCII" {
@@ -115,13 +115,13 @@ declare -gA _WF_OPTION_IDS
 @test "build_issue_claude_md leaves Blocked and the Planning move to post-plan, and stops unlabelled when it is refused (#2092)" {
     run build_issue_claude_md 42 "/resolved/.ai-instructions"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Once cfwf issue post-plan exits 0"* ]]
-    [[ "${output}" == *"Do NOT add Blocked or move the board yourself; post-plan has already done both."* ]]
-    [[ "${output}" == *"If it exits 8 (refused, nothing written)"* ]]
+    [[ "${output}" == *"Once mcp__cfwf__issue_post_plan returns the comment URL"* ]]
+    [[ "${output}" == *"Do NOT add Blocked or move the board yourself; mcp__cfwf__issue_post_plan has already done both."* ]]
+    [[ "${output}" == *"If it is refused (nothing written)"* ]]
     [[ "${output}" == *"If the plan still could NOT be posted, do NOT add Blocked and do NOT move the board"* ]]
     [[ "${output}" == *"the plan IS posted: do NOT post it again"* ]]
     # The only Blocked command left is the unanswered-question one in step 3.
-    count=$(printf '%s\n' "${output}" | grep -c -- "cfwf label add --repo ${REPO_FULL} --issue 42 --label Blocked")
+    count=$(printf '%s\n' "${output}" | grep -c -- "the mcp__cfwf__label_add tool with repo ${REPO_FULL}, issue 42 and labels")
     [ "${count}" -eq 1 ]
 }
 
@@ -431,7 +431,7 @@ declare -gA _WF_OPTION_IDS
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "false" ""
     [ "${status}" -eq 0 ]
     [[ "${output}" == *'If this round pushes a genuine code commit'*'set the board status to "Development"'* ]]
-    [[ "${output}" == *"only action is a reply, a label sync, a \`cfwf pr edit\` metadata change"*"or re-running a flaky check"*"with no commit pushed: leave the board status exactly as it currently is (do NOT reset it to \"Development\")"* ]]
+    [[ "${output}" == *"only action is a reply, a label sync, an mcp__cfwf__pr_edit metadata change"*"or re-running a flaky check"*"with no commit pushed: leave the board status exactly as it currently is (do NOT reset it to \"Development\")"* ]]
 }
 
 # --- tightened plan-approval re-block instruction (#1140) -----------------------
@@ -510,10 +510,10 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"pull request #7"* ]]
     [[ "${output}" == *"${REPO_FULL}"* ]]
     [[ "${output}" == *"${REPO_WORK_DIR}"* ]]
-    [[ "${output}" == *"cfwf label add --repo ${REPO_FULL} --pr 7 --label Blocked"* ]]
+    [[ "${output}" == *"the mcp__cfwf__label_add tool with repo ${REPO_FULL}, pr 7 and labels [\"Blocked\"]"* ]]
     [[ "${output}" != *"--add-label Blocked"* ]]
     [[ "${output}" == *"Read AI instructions from /resolved/.ai-instructions"* ]]
-    [[ "${output}" == *"cfwf pr hand-off --repo ${REPO_FULL} --pr 7"* ]]
+    [[ "${output}" == *"the mcp__cfwf__pr_hand_off tool with repo ${REPO_FULL}, pr 7"* ]]
 }
 
 @test "build_pr_claude_md references AI instructions for CLI, label, and CI rules" {
@@ -654,13 +654,13 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"force-with-lease"* ]]
 }
 
-@test "build_pr_claude_md hands regular PRs off with cfwf pr hand-off, never raw gh pr ready or merge (#1761)" {
+@test "build_pr_claude_md hands regular PRs off with mcp__cfwf__pr_hand_off, never the cfwf CLI or raw gh pr ready or merge (#1761, #2174)" {
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "false"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"cfwf pr hand-off --repo ${REPO_FULL} --pr 7 --title"*"--description-file - <<'DESCRIPTION'"* ]]
-    # One call with the description on stdin: no review-record file to write first (#1775).
+    [[ "${output}" == *"hand the PR off in one call: the mcp__cfwf__pr_hand_off tool with repo ${REPO_FULL}, pr 7, title"*"and description"* ]]
+    # One call: no review-record file to write first (#1775).
     [[ "${output}" != *"--body-file <review-record file>"* ]]
-    [[ "${output}" == *"ONE Bash call"* ]]
+    [[ "${output}" != *"cfwf pr hand-off"* ]]
     [[ "${output}" != *"gh pr merge --auto"* ]]
     [[ "${output}" != *"gh pr ready"* ]]
 }
@@ -679,11 +679,10 @@ declare -gA _WF_OPTION_IDS
     [ "${status}" -eq 0 ]
     local phase_h="${output#*PHASE H: Finalize}"
     phase_h="${phase_h%%Otherwise, if auto-merge is already enabled*}"
-    [[ "${phase_h}" == *"cfwf pr hand-off --repo ${REPO_FULL} --pr 7"* ]]
+    [[ "${phase_h}" == *"the mcp__cfwf__pr_hand_off tool with repo ${REPO_FULL}, pr 7"* ]]
     [[ "${phase_h}" == *"marks it ready"*"enables auto-merge"* ]]
     [[ "${phase_h}" == *"keep every \"Closes #<issue>\" line"* ]]
-    [[ "${phase_h}" == *"Exit 0"*"Exit 8"* ]]
-    [[ "${phase_h}" != *"Exit 7"* ]]
+    [[ "${phase_h}" == *"Handed off:"*"Refused: nothing written"* ]]
     [[ "${phase_h}" == *"\"auto-merge not armed\" on a base branch that requires no check and no review"* ]]
     [[ "${phase_h}" == *"unavailable on the repository, which leaves the PR ready for a human to merge"* ]]
 }
@@ -727,7 +726,7 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"Quote the exact error lines"* ]]
     [[ "${output}" == *"already exist on the base branch, or that are in files this PR does not touch, are fixed in this PR too"* ]]
     [[ "${output}" == *"never bypass the hook"* ]]
-    [[ "${output}" == *"cfwf run rerun --repo ${REPO_FULL} --run <run-id>"* ]]
+    [[ "${output}" == *"the mcp__cfwf__run_rerun tool with repo ${REPO_FULL} and run <run-id>"* ]]
 }
 
 @test "build_pr_claude_md for dependency PR no longer tells the agent to block on a failed required check" {

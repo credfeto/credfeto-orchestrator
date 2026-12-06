@@ -341,8 +341,8 @@ ENV SHELLCHECK_MEMORY_LIMIT_BYTES=6442450944
 # composite-action-lint all land under /usr/local/bin/ too). root:root 0755
 # per the Lock-Down Requirements. None of these scripts supports a --version
 # probe, so the Stage 1 sanity check below verifies presence + executable bit
-# instead. Every name is on this image's command-allowlist, and cfwf also has
-# a matching Bash(cfwf *) entry in claude-managed-settings.json.
+# instead. Every name is on this image's command-allowlist; agents may run only
+# the cfwf subcommands claude-managed-settings.json lists (#2174).
 COPY --chown=root:root --chmod=0755 scripts/pre-commit-check /usr/local/bin/pre-commit-check
 COPY --chown=root:root --chmod=0755 scripts/querydb /usr/local/bin/querydb
 COPY --chown=root:root --chmod=0755 scripts/cfwf /usr/local/bin/cfwf
@@ -578,8 +578,8 @@ RUN set -e; \
         || { echo "FATAL sanity: managed-settings.json does not allow the kb MCP tools (mcp__kb__*)" >&2; exit 1; }; \
     jq -e '.permissions.allow | index("mcp__codegraph__*")' /etc/claude-code/managed-settings.json >/dev/null \
         || { echo "FATAL sanity: managed-settings.json does not allow the codegraph MCP tools (mcp__codegraph__*)" >&2; exit 1; }; \
-    jq -e '(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)")) and ([.permissions.allow[] | select(test("^Bash\\(([^ )]*/)?gh([ )*]|$)"))] | length == 0)' /etc/claude-code/managed-settings.json >/dev/null \
-        || { echo "FATAL sanity: managed-settings.json must deny raw gh (Bash(gh) and Bash(gh *)), allow no gh entry, and keep Bash(cfwf *) (#1805)" >&2; exit 1; }; \
+    jq -e '(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf task wait)")) and ([.permissions.allow[] | select(test("^Bash\\(([^ )]*/)?gh([ )*]|$)"))] | length == 0)' /etc/claude-code/managed-settings.json >/dev/null \
+        || { echo "FATAL sanity: managed-settings.json must deny raw gh (Bash(gh) and Bash(gh *)), allow no gh entry, allow cfwf task wait and not Bash(cfwf *) (#1805, #2174)" >&2; exit 1; }; \
     cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF gh \
         || { echo "FATAL sanity: the hooks must block raw gh: it belongs on command-blocklist (#1805)" >&2; exit 1; }; \
     ! grep -qE '^[[:space:]]*gh[[:space:]]' /etc/claude-code/hooks/command-allowlist \

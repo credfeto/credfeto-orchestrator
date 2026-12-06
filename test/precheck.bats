@@ -369,7 +369,7 @@ setup_full_agent_environment() {
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "feat/x" "/workspace/repo"
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"PRE-COMMIT"* ]]
-    [[ "${output}" == *$'each as its own Bash call.\n\nPHASE DISCIPLINE'* ]]
+    [[ "${output}" == *$'mcp__cfwf__pr_status does not return.\n\nPHASE DISCIPLINE'* ]]
 }
 
 @test "summarise_precheck_log quotes the last lines before a hook script's die line (#1785)" {

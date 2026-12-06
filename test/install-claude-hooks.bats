@@ -1124,9 +1124,9 @@ run_dockerfile_mcp_checks() {
     grep -qF "jq -e '.permissions.allow | index(\"mcp__kb__*\")' /etc/claude-code/managed-settings.json" "${dockerfile}"
 }
 
-@test "the Dockerfile sanity block fails the build unless raw gh is denied by both layers and cfwf stays allowed (#1805)" {
+@test "the Dockerfile sanity block fails the build unless raw gh is denied by both layers and only cfwf's exceptions are allowed (#1805, #2174)" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
-    grep -qF 'jq -e '"'"'(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)"))' "${dockerfile}"
+    grep -qF 'jq -e '"'"'(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf task wait)"))' "${dockerfile}"
     grep -qF 'cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF gh' "${dockerfile}"
     grep -qF "! grep -qE '^[[:space:]]*gh[[:space:]]' /etc/claude-code/hooks/command-allowlist" "${dockerfile}"
     # gh itself stays installed: cfwf runs it as its own subprocess.
