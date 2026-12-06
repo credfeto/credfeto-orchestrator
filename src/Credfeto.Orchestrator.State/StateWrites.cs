@@ -26,7 +26,8 @@ public static class StateWrites
                 or StateQuery.CLEAR_RATE_LIMIT
                 or StateQuery.RECORD_PULL_DURATION
                 or StateQuery.APPEND_SESSION_DENIALS
-                or StateQuery.RECORD_PREFLIGHT_FAILURE;
+                or StateQuery.RECORD_PREFLIGHT_FAILURE
+                or StateQuery.SAVE_PROJECT_CACHE;
     }
 
     // input is only read by save-last-diagnostic; what the function prints comes back (only record-preflight-failure
@@ -47,10 +48,20 @@ public static class StateWrites
             return await StateFileEdits.RunAsync(command: command, cancellationToken: cancellationToken);
         }
 
-        (string path, byte[] content) =
-            command.Query == StateQuery.SAVE_LAST_DIAGNOSTIC
-                ? await LastDiagnosticAsync(command: command, input: input, cancellationToken: cancellationToken)
-                : FileAndContent(command);
+        (string path, byte[] content) = command.Query switch
+        {
+            StateQuery.SAVE_LAST_DIAGNOSTIC => await LastDiagnosticAsync(
+                command: command,
+                input: input,
+                cancellationToken: cancellationToken
+            ),
+            StateQuery.SAVE_PROJECT_CACHE => await ProjectCacheAsync(
+                command: command,
+                input: input,
+                cancellationToken: cancellationToken
+            ),
+            _ => FileAndContent(command),
+        };
 
         await StateFileWriter.ReplaceAsync(
             path: path,
@@ -125,6 +136,32 @@ public static class StateWrites
         }
 
         return (ItemFile(command: command, suffix: "last-diagnostic"), text.GetBuffer()[..(int)(text.Length - 1)]);
+    }
+
+    // save_project_cache: jq -n's object, its option ids given on stdin as "<name>\t<id>\n" lines in the order
+    // _wf_assoc_to_json adds them
+    private static async ValueTask<(string Path, byte[] Content)> ProjectCacheAsync(
+        StateCommand command,
+        Stream input,
+        CancellationToken cancellationToken
+    )
+    {
+        await using MemoryStream lines = new();
+        await input.CopyToAsync(destination: lines, cancellationToken: cancellationToken);
+
+        return (
+            ProjectCache.FilePath(command.Option(StateCommandParser.SessionDirectory)),
+            ProjectCache.Content(
+                repository: command.Option(StateCommandParser.Repository),
+                projectId: command.Option(StateCommandParser.ProjectId),
+                statusFieldId: command.Option(StateCommandParser.StatusFieldId),
+                optionLines: ProjectCache.DecodeOptionLines(
+                    lines.GetBuffer().AsSpan(start: 0, length: (int)lines.Length)
+                ),
+                cacheVersion: command.Option(StateCommandParser.CacheVersion),
+                cachedAt: command.Option(StateCommandParser.CachedAt)
+            )
+        );
     }
 
     internal static string ItemFile(StateCommand command, string suffix)

@@ -125,6 +125,19 @@ public sealed class StateCommandParserTests : TestBase
         "kind",
         "runaway-blocked"
     )]
+    [InlineData(
+        "state|project-cache|--now|1100|--ttl|3600|--cache-version|2|--repo|o/r|--session-dir|/s",
+        StateQuery.PROJECT_CACHE,
+        "cache-version",
+        "2"
+    )]
+    [InlineData(
+        "state|save-project-cache|--session-dir|/s|--repo|o/r|--project-id|P|--status-field-id|F|--cache-version|2"
+            + "|--cached-at|1000",
+        StateQuery.SAVE_PROJECT_CACHE,
+        "status-field-id",
+        "F"
+    )]
     public static void EachQueryTakesItsOptions(string args, StateQuery query, string option, string value)
     {
         StateCommand? command = StateCommandParser.Parse(args: args.Split('|'), error: out string error);
@@ -183,6 +196,14 @@ public sealed class StateCommandParserTests : TestBase
     [InlineData(
         "state|link-pivot-dir|--issue-dir|/s/Issue_5|--pr-dir|/s/PullRequest_7",
         "state link-pivot-dir needs --issue-dir <value> --pr-dir <value> --activity <value>"
+    )]
+    [InlineData(
+        "state|project-cache|--session-dir|/s|--repo|o/r|--cache-version|2|--ttl|3600",
+        "state project-cache needs --session-dir <value> --repo <value> --cache-version <value> --ttl <value> --now"
+    )]
+    [InlineData(
+        "state|save-project-cache|--session-dir|/s|--repo|o/r|--project-id|P|--status-field-id|F|--cache-version|2",
+        "state save-project-cache needs --session-dir <value> --repo <value> --project-id <value>"
     )]
     public static void AnythingElseIsAUsageError(string args, string expected)
     {
