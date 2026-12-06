@@ -245,6 +245,36 @@ public sealed class DiscoveryCommandParserTests : TestBase
         Assert.Equal(expected: expected, actual: command.Repository);
     }
 
+    [Theory]
+    [InlineData(DiscoveryRead.BOARD_APPROVED_ITEMS, "opt", "discovery|board-approved-items|--option-id|opt")]
+    [InlineData(DiscoveryRead.BOARD_APPROVED_ITEMS, "b", "discovery|board-approved-items|--option-id|a|--option-id|b")]
+    [InlineData(DiscoveryRead.BOARD_ITEM_STATUSES, "", "discovery|board-item-statuses")]
+    [InlineData(DiscoveryRead.BOARD_ITEM_CARD, "PVT_x", "discovery|board-item-card|--project-id|PVT_x")]
+    public static void BoardReadsTakeTheirBoardId(DiscoveryRead expectedRead, string expectedId, string args)
+    {
+        DiscoveryCommand? command = DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error);
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(expected: expectedRead, actual: command.Read);
+        Assert.Equal(expected: expectedId, actual: command.BoardId);
+    }
+
+    [Theory]
+    [InlineData("--option-id is required", "discovery|board-approved-items")]
+    [InlineData("--option-id needs a value", "discovery|board-approved-items|--option-id")]
+    [InlineData("unknown option '--project-id'", "discovery|board-approved-items|--option-id|o|--project-id|p")]
+    [InlineData("unknown option '--option-id'", "discovery|board-item-statuses|--option-id|o")]
+    [InlineData("--project-id is required", "discovery|board-item-card")]
+    [InlineData("unknown option '--repo'", "discovery|board-item-card|--project-id|p|--repo|o/r")]
+    public static void BoardReadsRefuseMissingAndUnknownOptions(string expected, string args)
+    {
+        DiscoveryCommand? command = DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error);
+
+        Assert.Null(command);
+        Assert.Equal(expected: expected, actual: error);
+    }
+
     [Fact]
     public static void TheLastValueOfASingleOptionIsTaken()
     {
@@ -263,15 +293,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields or queued-items",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses or board-item-card",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]

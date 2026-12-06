@@ -44,6 +44,9 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery pr-fields-for --me <login>
                credfeto-orchestrator discovery issue-fields [--me <login>]
                credfeto-orchestrator discovery queued-items --repo <owner/repo>
+               credfeto-orchestrator discovery board-approved-items --option-id <id>
+               credfeto-orchestrator discovery board-item-statuses
+               credfeto-orchestrator discovery board-item-card --project-id <id>
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
                credfeto-orchestrator checks has-running-check-runs --repo <owner/repo> --sha <commit>
@@ -104,7 +107,14 @@ public sealed class CommandRunner
         stand-off's jq -e test decides it (empty without --me), each ended by a NUL (exit 3, refusing, for JSON or a
         login the shell must read itself); queued-items reads the priorities list on stdin and prints, one a line,
         the itemType, id and whether it is on hold (true or false), tab-separated, of each item in --repo, in
-        order (exit 3, refusing, for a list the shell must read itself).
+        order (exit 3, refusing, for a list the shell must read itself); board-approved-items and
+        board-item-statuses read one page of the Workflow board's items listing on stdin and print whether another
+        page follows and its cursor, as the shell's head -1 and tail -1 of its jq pagination read give them, then
+        (board-item-statuses) empty or listed, then each Issue's owner/repo/number with a field holding the
+        --option-id option, or each item's owner/repo/number and Status option id, tab-separated, one a line;
+        board-item-card reads an Issue's or pull request's project cards on stdin and prints present, absent or
+        unknown for the --project-id board, then the card's Status option id, one a line (each exit 3, refusing,
+        for a response the shell must read itself).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
@@ -340,7 +350,7 @@ public sealed class CommandRunner
     }
 
     // work-items, work-list, item-gates, queued-items and standoff-candidates read their list, pr-fields and pr-fields-for its pull
-    // request and issue-fields its Issue, on stdin; every other read ignores it
+    // request, issue-fields its Issue and the board reads the board's response, on stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
         Stream input,
@@ -358,6 +368,9 @@ public sealed class CommandRunner
                 or DiscoveryRead.PR_FIELDS_FOR
                 or DiscoveryRead.ISSUE_FIELDS
                 or DiscoveryRead.QUEUED_ITEMS
+                or DiscoveryRead.BOARD_APPROVED_ITEMS
+                or DiscoveryRead.BOARD_ITEM_STATUSES
+                or DiscoveryRead.BOARD_ITEM_CARD
             )
         )
         {
@@ -378,6 +391,8 @@ public sealed class CommandRunner
                 items: items,
                 repository: command.Repository
             ),
+            DiscoveryRead.BOARD_APPROVED_ITEMS or DiscoveryRead.BOARD_ITEM_STATUSES or DiscoveryRead.BOARD_ITEM_CARD =>
+                DiscoveryCommandRunner.BoardRead(read: command.Read, response: items, boardId: command.BoardId),
             _ => DiscoveryCommandRunner.StandOffCandidates(
                 prs: items,
                 request: command.StandOff
