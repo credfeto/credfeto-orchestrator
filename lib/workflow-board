@@ -95,7 +95,12 @@ _wf_cache_forget_assoc() {
 # stops an entry written before #1519, whose status_field_id is the old Workflow Status field,
 # being served for up to an hour after the board has been converted.
 load_project_cache() {
-    local cache_file cached_json cached_at now_unix
+    local cache_file cached_json cached_at now_unix tool_status
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ]; then
+        tool_status=0
+        _wf_load_project_cache_with_tool || tool_status=$?
+        [ "${tool_status}" = 2 ] || return "${tool_status}"
+    fi
     cache_file=$(project_cache_file_path)
     [ -f "${cache_file}" ] || return 1
 
@@ -134,6 +139,60 @@ load_project_cache() {
     return 0
 }
 
+# load_project_cache through the tool (ORCHESTRATOR_DOTNET_STATE=1, #252): ORCHESTRATOR_CMD state project-cache reads
+# the same file with the same checks. Returns 0 on a hit, with the globals set as load_project_cache sets them, 1 on a
+# miss, leaving them alone, and 2 when the tool refused, failed or gave an answer this cannot read (lib/state has
+# warned), so load_project_cache answers in bash.
+_wf_load_project_cache_with_tool() {
+    local state_tool_output state_tool_status project_id="" status_field_id="" name id
+    _state_tool_answers project-cache --session-dir "${SESSION_BASE_DIR}" --repo "${REPO_FULL}" \
+        --cache-version "${PROJECT_CACHE_VERSION}" --ttl "${PROJECT_CACHE_TTL}" --now "$(date +%s)" || return 2
+    case "${state_tool_status}" in
+        0) ;;
+        1) return 1 ;;
+        *)
+            warn "${ORCHESTRATOR_CMD} state project-cache answered with exit ${state_tool_status}; answering in bash instead"
+            return 2
+            ;;
+    esac
+    {
+        IFS= read -r project_id
+        IFS= read -r status_field_id
+    } <<< "${state_tool_output}"
+    if [ -z "${project_id}" ] || [ -z "${status_field_id}" ]; then
+        warn "${ORCHESTRATOR_CMD} state project-cache answered without the project and Status field ids; answering in bash instead"
+        return 2
+    fi
+    _WF_OPTION_IDS=()
+    while IFS=$'\t' read -r name id; do
+        [ -z "${name}" ] && continue
+        _WF_OPTION_IDS["${name}"]="${id}"
+    done < <(printf '%s' "${state_tool_output}" | tail -n +3)
+    _WF_PROJECT_ID="${project_id}"
+    _WF_STATUS_FIELD_ID="${status_field_id}"
+    _WF_CACHED_REPO="${REPO_FULL}"
+    _WF_CREATION_FAILED=""
+    _WF_CONVERSION_FAILED=""
+    return 0
+}
+
+# Prints the associative array named by $1 as "<name>\t<id>" lines, in the order _wf_assoc_to_json adds them, for
+# ORCHESTRATOR_CMD state save-project-cache. Returns 1, printing nothing, when a name or id holds a tab or a newline,
+# which a line cannot carry, so save_project_cache writes the file in bash.
+# shellcheck disable=SC2178  # the nameref is an array named by the caller
+_wf_assoc_to_lines() {
+    local -n _wf_arr="$1"
+    local k
+    for k in "${!_wf_arr[@]}"; do
+        case "${k}${_wf_arr[${k}]}" in
+            *$'\t'* | *$'\n'*) return 1 ;;
+        esac
+    done
+    for k in "${!_wf_arr[@]}"; do
+        printf '%s\t%s\n' "${k}" "${_wf_arr[${k}]}"
+    done
+}
+
 # Persists the current _WF_PROJECT_ID/_WF_STATUS_FIELD_ID/_WF_OPTION_IDS for the current repo to
 # disk, stamped with PROJECT_CACHE_VERSION, so subsequent oneshot invocations can skip live
 # discovery until PROJECT_CACHE_TTL elapses. Best-effort: a failure to write just means every run
@@ -145,6 +204,15 @@ save_project_cache() {
         warn "Workflow project: failed to create ${SESSION_BASE_DIR} for disk cache"
         return 0
     }
+
+    local option_lines
+    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && option_lines=$(_wf_assoc_to_lines _WF_OPTION_IDS) \
+        && _state_tool_wrote save-project-cache --session-dir "${SESSION_BASE_DIR}" --repo "${REPO_FULL}" \
+            --project-id "${_WF_PROJECT_ID}" --status-field-id "${_WF_STATUS_FIELD_ID}" \
+            --cache-version "${PROJECT_CACHE_VERSION}" --cached-at "$(date +%s)" \
+            < <(printf '%s' "${option_lines}${option_lines:+$'\n'}") > /dev/null; then
+        return 0
+    fi
 
     option_ids_json=$(_wf_assoc_to_json _WF_OPTION_IDS) || option_ids_json='{}'
 

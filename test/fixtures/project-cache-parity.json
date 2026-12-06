@@ -1,0 +1,872 @@
+{
+  "loads": [
+    {
+      "name": "no cache file",
+      "now": "1100",
+      "tool": "answers",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "the cache path is a directory",
+      "now": "1100",
+      "tool": "answers",
+      "dir": true,
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "an empty file",
+      "now": "1100",
+      "tool": "answers",
+      "content": "",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "only newlines",
+      "now": "1100",
+      "tool": "answers",
+      "content": "\\n\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "a fresh hit, as save_project_cache writes it",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "a hit on the TTL's last second",
+      "now": "4600",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "one second past the TTL",
+      "now": "4601",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "a cache stamped in the future",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 5000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "a short TTL",
+      "now": "1100",
+      "tool": "answers",
+      "ttl": "99",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "a TTL of zero, cached this second",
+      "now": "1000",
+      "tool": "answers",
+      "ttl": "0",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "a hit with no options",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {},\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "",
+      "status": 0
+    },
+    {
+      "name": "option_ids missing",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "",
+      "status": 0
+    },
+    {
+      "name": "option_ids null",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": null,\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "",
+      "status": 0
+    },
+    {
+      "name": "option_ids false",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": false,\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "",
+      "status": 0
+    },
+    {
+      "name": "option_ids an array",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": [\\n    \"a\"\\n  ],\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "0\\ta\\n",
+      "status": 0
+    },
+    {
+      "name": "option_ids a string",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": \"x\",\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "",
+      "status": 0
+    },
+    {
+      "name": "an option id that is a number",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": 7\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "Planning\\t7\\n",
+      "status": 0
+    },
+    {
+      "name": "an option id that is null",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": null\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "Planning\\tnull\\n",
+      "status": 0
+    },
+    {
+      "name": "an empty option name",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"\": \"opt0\",\\n    \"Planning\": \"opt1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "Planning\\topt1\\nopt0\\t\\n",
+      "status": 0
+    },
+    {
+      "name": "an empty option id",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "Planning\\t\\n",
+      "status": 0
+    },
+    {
+      "name": "an option name with spaces and punctuation",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"  AI Security Review \": \"o-1\",\\n    \"Human/Review (x)\": \"o\\\\\\\\2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "  AI Security Review \\to-1\\nHuman/Review (x)\\to\\\\2\\n",
+      "status": 0
+    },
+    {
+      "name": "non-ASCII option names",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Caf\\\\u00e9 \\\\u2615\": \"o\\\\u00e9\",\\n    \"\\\\ud83d\\\\ude80 Ship\": \"o2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "Caf\\xc3\\xa9 \\xe2\\x98\\x95\\to\\xc3\\xa9\\n\\xf0\\x9f\\x9a\\x80 Ship\\to2\\n",
+      "status": 0
+    },
+    {
+      "name": "a tab in an option name",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\\\\tb\": \"o1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "a\\tb\\to1\\n",
+      "status": 0
+    },
+    {
+      "name": "a tab in an option id",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\": \"o\\\\t1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "a\\to\\t1\\n",
+      "status": 0
+    },
+    {
+      "name": "a newline in an option name",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\\\\nb\": \"o1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "a\\t\\nb\\to1\\n",
+      "status": 0
+    },
+    {
+      "name": "a carriage return in an option id",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\": \"o1\\\\r\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "a\\to1\\r\\n",
+      "status": 0
+    },
+    {
+      "name": "a control character in an option name",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\\\\u0001b\": \"o1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "a\\x01b\\to1\\n",
+      "status": 0
+    },
+    {
+      "name": "a repeated option name",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\"repo\":\"owner/repo\",\"project_id\":\"P\",\"status_field_id\":\"F\",\"option_ids\":{\"a\":\"1\",\"a\":\"2\"},\"cache_version\":\"2\",\"cached_at\":1000}",
+      "project_id": "P",
+      "status_field_id": "F",
+      "options": "a\\t2\\n",
+      "status": 0
+    },
+    {
+      "name": "a repeated top-level name",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\"repo\":\"owner/repo\",\"repo\":\"owner/repo\",\"project_id\":\"P\",\"status_field_id\":\"F\",\"option_ids\":{},\"cache_version\":\"2\",\"cached_at\":1000}",
+      "project_id": "P",
+      "status_field_id": "F",
+      "options": "",
+      "status": 0
+    },
+    {
+      "name": "another repository's cache",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"other/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "repo missing",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "repo null",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": null,\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "repo a number",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": 5,\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "repo with a trailing newline",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\\\\n\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "repo differing only in case",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"Owner/Repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "another cache version",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"1\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "cache_version missing",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "cache_version a number",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": 2,\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "cached_at missing",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\"\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "cached_at null",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": null\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "cached_at a string of digits",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": \"1000\"\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "cached_at zero",
+      "now": "3600",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 0\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "cached_at a negative number",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": -5\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "cached_at a fraction",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000.5\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "cached_at in exponent form",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\"repo\":\"owner/repo\",\"project_id\":\"P\",\"status_field_id\":\"F\",\"option_ids\":{},\"cache_version\":\"2\",\"cached_at\":1e3}",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "cached_at with a trailing .0",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\"repo\":\"owner/repo\",\"project_id\":\"P\",\"status_field_id\":\"F\",\"option_ids\":{},\"cache_version\":\"2\",\"cached_at\":1000.0}",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "cached_at a string with a leading zero",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": \"01000\"\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "cached_at too long for bash",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 100000000000000000000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "cached_at a word",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": \"soon\"\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "cached_at true",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": true\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "cached_at in Arabic-Indic digits",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": \"\\\\u0661\\\\u0660\\\\u0660\\\\u0660\"\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "project_id missing",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "project_id empty",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "project_id false",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": false,\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "project_id a number",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": 12,\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "12",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "project_id with a newline",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT\\\\nx\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT\\nx",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "project_id with a tab",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT\\\\tx\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT\\tx",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "status_field_id missing",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "status_field_id an object",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": {\\n    \"a\": 1\\n  },\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "{\\n  \"a\": 1\\n}",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "not JSON",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{not json",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "an array",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "[1,2]\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "two JSON texts",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "a byte order mark",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "\\xef\\xbb\\xbf{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "bytes that are not UTF-8",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_\\xff\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000\\n}\\n",
+      "project_id": "PVT_\\xef\\xbf\\xbd",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "a NUL byte",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\"repo\":\"owner/repo\"}\\x00",
+      "project_id": "PVT_before",
+      "status_field_id": "PVTSSF_before",
+      "options": "Before\\topt_before\\n",
+      "status": 1
+    },
+    {
+      "name": "a leading-zero number jq accepts",
+      "now": "1100",
+      "tool": "refuses",
+      "content": "{\"repo\":\"owner/repo\",\"project_id\":\"P\",\"status_field_id\":\"F\",\"option_ids\":{},\"cache_version\":\"2\",\"cached_at\":01000}",
+      "project_id": "P",
+      "status_field_id": "F",
+      "options": "",
+      "status": 0
+    },
+    {
+      "name": "compact JSON with no trailing newline",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\"repo\":\"owner/repo\",\"project_id\":\"PVT_kwDOA\",\"status_field_id\":\"PVTSSF_lADOA\",\"option_ids\":{\"Planning\":\"opt1\",\"In Progress\":\"opt2\"},\"cache_version\":\"2\",\"cached_at\":1000}",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    },
+    {
+      "name": "extra fields",
+      "now": "1100",
+      "tool": "answers",
+      "content": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\",\\n    \"In Progress\": \"opt2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1000,\\n  \"builtin_field_id\": \"PVTSSF_b\",\\n  \"builtin_option_ids\": {\\n    \"x\": \"y\"\\n  }\\n}\\n",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": "In Progress\\topt2\\nPlanning\\topt1\\n",
+      "status": 0
+    }
+  ],
+  "saves": [
+    {
+      "name": "no options",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": [],
+      "now": "1700000000",
+      "tool": "answers",
+      "lines": "",
+      "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {},\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
+    },
+    {
+      "name": "one option",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": [
+        [
+          "Planning",
+          "opt1"
+        ]
+      ],
+      "now": "1700000000",
+      "tool": "answers",
+      "lines": "Planning\\topt1\\n",
+      "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
+    },
+    {
+      "name": "the Workflow board's options",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": [
+        [
+          "Planning",
+          "PVTSSFO_0"
+        ],
+        [
+          "Approved",
+          "PVTSSFO_1"
+        ],
+        [
+          "Development",
+          "PVTSSFO_2"
+        ],
+        [
+          "AI Security Review",
+          "PVTSSFO_3"
+        ],
+        [
+          "AI Coverage",
+          "PVTSSFO_4"
+        ],
+        [
+          "Human Review",
+          "PVTSSFO_5"
+        ],
+        [
+          "Done",
+          "PVTSSFO_6"
+        ],
+        [
+          "Blocked",
+          "PVTSSFO_7"
+        ]
+      ],
+      "now": "1700000000",
+      "tool": "answers",
+      "lines": "Approved\\tPVTSSFO_1\\nDone\\tPVTSSFO_6\\nAI Coverage\\tPVTSSFO_4\\nPlanning\\tPVTSSFO_0\\nHuman Review\\tPVTSSFO_5\\nBlocked\\tPVTSSFO_7\\nAI Security Review\\tPVTSSFO_3\\nDevelopment\\tPVTSSFO_2\\n",
+      "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Approved\": \"PVTSSFO_1\",\\n    \"Done\": \"PVTSSFO_6\",\\n    \"AI Coverage\": \"PVTSSFO_4\",\\n    \"Planning\": \"PVTSSFO_0\",\\n    \"Human Review\": \"PVTSSFO_5\",\\n    \"Blocked\": \"PVTSSFO_7\",\\n    \"AI Security Review\": \"PVTSSFO_3\",\\n    \"Development\": \"PVTSSFO_2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
+    },
+    {
+      "name": "an empty option id",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": [
+        [
+          "Planning",
+          ""
+        ]
+      ],
+      "now": "1700000000",
+      "tool": "answers",
+      "lines": "Planning\\t\\n",
+      "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
+    },
+    {
+      "name": "non-ASCII and escaped characters",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": [
+        [
+          "Caf\\xc3\\xa9 \\xe2\\x98\\x95",
+          "o\"1"
+        ],
+        [
+          "back\\\\slash",
+          "o/2"
+        ],
+        [
+          "ctl\\x01",
+          "\\x7f"
+        ],
+        [
+          "\\xf0\\x9f\\x9a\\x80",
+          "o\\r"
+        ]
+      ],
+      "now": "1700000000",
+      "tool": "answers",
+      "lines": "Caf\\xc3\\xa9 \\xe2\\x98\\x95\\to\"1\\nctl\\x01\\t\\x7f\\n\\xf0\\x9f\\x9a\\x80\\to\\r\\nback\\\\slash\\to/2\\n",
+      "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Caf\\xc3\\xa9 \\xe2\\x98\\x95\": \"o\\\\\"1\",\\n    \"ctl\\\\u0001\": \"\\\\u007f\",\\n    \"\\xf0\\x9f\\x9a\\x80\": \"o\\\\r\",\\n    \"back\\\\\\\\slash\": \"o/2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
+    },
+    {
+      "name": "a tab in an option name",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": [
+        [
+          "a\\tb",
+          "o1"
+        ]
+      ],
+      "now": "1700000000",
+      "tool": "refuses",
+      "lines": "",
+      "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\\\\tb\": \"o1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
+    },
+    {
+      "name": "a newline in an option id",
+      "project_id": "PVT_kwDOA",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": [
+        [
+          "a",
+          "o\\n1"
+        ]
+      ],
+      "now": "1700000000",
+      "tool": "refuses",
+      "lines": "",
+      "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\": \"o\\\\n1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
+    },
+    {
+      "name": "a project id with characters JSON escapes",
+      "project_id": "P\"\\\\\\t\\n\\x01x",
+      "status_field_id": "F\\xc3\\xa9",
+      "options": [
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "now": "1700000000",
+      "tool": "answers",
+      "lines": "a\\tb\\n",
+      "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"P\\\\\"\\\\\\\\\\\\t\\\\n\\\\u0001x\",\\n  \"status_field_id\": \"F\\xc3\\xa9\",\\n  \"option_ids\": {\\n    \"a\": \"b\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
+    },
+    {
+      "name": "an empty project id",
+      "project_id": "",
+      "status_field_id": "",
+      "options": [
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "now": "1700000000",
+      "tool": "answers",
+      "lines": "a\\tb\\n",
+      "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"\",\\n  \"status_field_id\": \"\",\\n  \"option_ids\": {\\n    \"a\": \"b\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
+    },
+    {
+      "name": "a project id that is not UTF-8",
+      "project_id": "P\\xff",
+      "status_field_id": "PVTSSF_lADOA",
+      "options": [
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "now": "1700000000",
+      "tool": "refuses",
+      "lines": "a\\tb\\n",
+      "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"P\\xef\\xbf\\xbd\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\": \"b\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
+    }
+  ]
+}
