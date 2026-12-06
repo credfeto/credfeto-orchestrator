@@ -12,7 +12,9 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 // test/fixtures/discovery-parity.json, embedded: the golden cases test/oneshot-discovery-parity.bats checks the shell
 // version against. Each case holds what the shell function reads and what it must print and return. The Workflow board
 // reads' cases (BoardApprovedPages, BoardStatusPages and BoardItemCards) are test/fixtures/board-reads-parity.json,
-// which test/oneshot-board-reads-parity.bats checks the shell version against
+// which test/oneshot-board-reads-parity.bats checks the shell version against; the reads around the board writes
+// (BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups and BoardCollaboratorInvites) are
+// test/fixtures/board-writes-parity.json, which test/oneshot-board-writes-parity.bats checks
 internal static class DiscoveryParityFixture
 {
     public const string GitHubHealth = "githubHealth";
@@ -33,12 +35,22 @@ internal static class DiscoveryParityFixture
     public const string BoardApprovedPages = "approvedPages";
     public const string BoardStatusPages = "statusPages";
     public const string BoardItemCards = "itemCards";
+    public const string BoardResponseFields = "responseFields";
+    public const string BoardSetupIssues = "setupIssues";
+    public const string BoardCollaboratorLookups = "collaboratorLookups";
+    public const string BoardCollaboratorInvites = "collaboratorInvites";
 
     private const string RESOURCE_NAME = "discovery-parity.json";
     private const string BOARD_RESOURCE_NAME = "board-reads-parity.json";
+    private const string BOARD_WRITES_RESOURCE_NAME = "board-writes-parity.json";
 
     private static readonly IReadOnlySet<string> BoardCollections = new HashSet<string>(
         collection: [BoardApprovedPages, BoardStatusPages, BoardItemCards],
+        comparer: StringComparer.Ordinal
+    );
+
+    private static readonly IReadOnlySet<string> BoardWriteCollections = new HashSet<string>(
+        collection: [BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups, BoardCollaboratorInvites],
         comparer: StringComparer.Ordinal
     );
 
@@ -121,6 +133,11 @@ internal static class DiscoveryParityFixture
 
     private static string ResourceFor(string collection)
     {
+        if (BoardWriteCollections.Contains(collection))
+        {
+            return BOARD_WRITES_RESOURCE_NAME;
+        }
+
         return BoardCollections.Contains(collection) ? BOARD_RESOURCE_NAME : RESOURCE_NAME;
     }
 

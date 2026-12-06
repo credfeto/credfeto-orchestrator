@@ -290,6 +290,122 @@ public sealed class DiscoveryParityTests : TestBase
         );
     }
 
+    public static Task<TheoryData<int, string>> BoardResponseFieldsCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardResponseFields);
+    }
+
+    [Theory]
+    [MemberData(nameof(BoardResponseFieldsCasesAsync))]
+    public async Task TheBoardResponseFieldMatchesGhsJqFilterAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.BoardResponseFields,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        await this.AssertBoardReadAsync(
+            name: name,
+            parity: parity,
+            args:
+            [
+                "discovery",
+                "board-response-field",
+                "--field",
+                DiscoveryParityFixture.Text(element: parity, name: "field"),
+            ],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "response"),
+            expected: DiscoveryParityFixture.Text(element: parity, name: "output")
+        );
+    }
+
+    public static Task<TheoryData<int, string>> BoardSetupIssuesCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardSetupIssues);
+    }
+
+    [Theory]
+    [MemberData(nameof(BoardSetupIssuesCasesAsync))]
+    public async Task TheBoardSetupIssueMatchesGhsJqFilterAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.BoardSetupIssues,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        await this.AssertBoardReadAsync(
+            name: name,
+            parity: parity,
+            args:
+            [
+                "discovery",
+                "board-setup-issue",
+                "--title",
+                DiscoveryParityFixture.Text(element: parity, name: "title"),
+            ],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "issues"),
+            expected: DiscoveryParityFixture.Text(element: parity, name: "output")
+        );
+    }
+
+    public static Task<TheoryData<int, string>> BoardCollaboratorLookupsCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardCollaboratorLookups);
+    }
+
+    [Theory]
+    [MemberData(nameof(BoardCollaboratorLookupsCasesAsync))]
+    public async Task TheBoardCollaboratorLookupMatchesTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.BoardCollaboratorLookups,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        await this.AssertBoardReadAsync(
+            name: name,
+            parity: parity,
+            args: ["discovery", "board-collaborator-lookup"],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "trusted"),
+            expected: DiscoveryParityFixture.Text(element: parity, name: "output")
+        );
+    }
+
+    public static Task<TheoryData<int, string>> BoardCollaboratorInvitesCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardCollaboratorInvites);
+    }
+
+    [Theory]
+    [MemberData(nameof(BoardCollaboratorInvitesCasesAsync))]
+    public async Task TheBoardCollaboratorInviteMatchesTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.BoardCollaboratorInvites,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        await this.AssertBoardReadAsync(
+            name: name,
+            parity: parity,
+            args:
+            [
+                "discovery",
+                "board-collaborator-invite",
+                "--project-id",
+                DiscoveryParityFixture.Text(element: parity, name: "projectId"),
+                "--count",
+                parity.GetProperty("count").GetInt32().ToString(CultureInfo.InvariantCulture),
+            ],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "lookup"),
+            expected: DiscoveryParityFixture.Text(element: parity, name: "output")
+        );
+    }
+
     // What the jq read printed, each line ended by a newline
     private static string GoldenLines(JsonElement parity)
     {
