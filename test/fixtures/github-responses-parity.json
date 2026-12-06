@@ -1,0 +1,332 @@
+{
+  "githubResponseFields": [
+    {
+      "name": "a repository that allows auto-merge",
+      "field": "allow-auto-merge",
+      "response": "{\"id\": 1, \"node_id\": \"R_kgDOAB\", \"name\": \"repo\", \"full_name\": \"org/repo\", \"private\": false, \"allow_squash_merge\": true, \"allow_merge_commit\": true, \"allow_rebase_merge\": true, \"allow_auto_merge\": true, \"delete_branch_on_merge\": true, \"default_branch\": \"main\"}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "a repository that does not allow auto-merge",
+      "field": "allow-auto-merge",
+      "response": "{\"id\": 1, \"node_id\": \"R_kgDOAB\", \"name\": \"repo\", \"full_name\": \"org/repo\", \"private\": false, \"allow_squash_merge\": true, \"allow_merge_commit\": true, \"allow_rebase_merge\": true, \"allow_auto_merge\": false, \"delete_branch_on_merge\": true, \"default_branch\": \"main\"}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "a response without allow_auto_merge",
+      "field": "allow-auto-merge",
+      "response": "{\"id\": 1, \"name\": \"repo\"}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "allow_auto_merge null",
+      "field": "allow-auto-merge",
+      "response": "{\"allow_auto_merge\": null}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "allow_auto_merge a string",
+      "field": "allow-auto-merge",
+      "response": "{\"allow_auto_merge\": \"yes\"}",
+      "tool": "refuses",
+      "output": "yes\n",
+      "status": 0
+    },
+    {
+      "name": "allow_auto_merge a number",
+      "field": "allow-auto-merge",
+      "response": "{\"allow_auto_merge\": 1}",
+      "tool": "refuses",
+      "output": "1\n",
+      "status": 0
+    },
+    {
+      "name": "allow_auto_merge an object",
+      "field": "allow-auto-merge",
+      "response": "{\"allow_auto_merge\": {}}",
+      "tool": "refuses",
+      "output": "{}\n",
+      "status": 0
+    },
+    {
+      "name": "an empty object",
+      "field": "allow-auto-merge",
+      "response": "{}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "a response that is an array",
+      "field": "allow-auto-merge",
+      "response": "[]",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a response that is null",
+      "field": "allow-auto-merge",
+      "response": "null",
+      "tool": "refuses",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "a response that is not JSON",
+      "field": "allow-auto-merge",
+      "response": "not json",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a response holding U+FFFD",
+      "field": "allow-auto-merge",
+      "response": "{\"allow_auto_merge\": true, \"name\": \"r\ufffd\"}",
+      "tool": "refuses",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "pretty-printed with a trailing newline",
+      "field": "allow-auto-merge",
+      "response": "{\n  \"allow_auto_merge\": true\n}\n",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "an armed auto-merge request",
+      "field": "auto-merge-armed",
+      "response": "{\"autoMergeRequest\": {\"enabledAt\": \"2026-12-06T10:00:00Z\", \"mergeMethod\": \"MERGE\", \"enabledBy\": {\"login\": \"bot\"}}}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "no auto-merge request",
+      "field": "auto-merge-armed",
+      "response": "{\"autoMergeRequest\": null}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "a response without autoMergeRequest",
+      "field": "auto-merge-armed",
+      "response": "{}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "autoMergeRequest false",
+      "field": "auto-merge-armed",
+      "response": "{\"autoMergeRequest\": false}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "autoMergeRequest an empty string",
+      "field": "auto-merge-armed",
+      "response": "{\"autoMergeRequest\": \"\"}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "auto-merge response that is an array",
+      "field": "auto-merge-armed",
+      "response": "[1]",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "auto-merge response that is a string",
+      "field": "auto-merge-armed",
+      "response": "\"x\"",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "auto-merge response that is not JSON",
+      "field": "auto-merge-armed",
+      "response": "{",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a body and two comments",
+      "field": "issue-texts",
+      "response": "{\"body\": \"The tracker\", \"comments\": [{\"author\": {\"login\": \"a\"}, \"body\": \"first\"}, {\"body\": \"second\"}]}",
+      "tool": "answers",
+      "output": "The tracker\nfirst\nsecond\n",
+      "status": 0
+    },
+    {
+      "name": "an empty body and no comments",
+      "field": "issue-texts",
+      "response": "{\"body\": \"\", \"comments\": []}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "multi-line texts with CRLF",
+      "field": "issue-texts",
+      "response": "{\"body\": \"line one\\r\\nline two\\r\\n\", \"comments\": [{\"body\": \"a\\n\\nb\\n\"}]}",
+      "tool": "answers",
+      "output": "line one\r\nline two\r\n\na\n\nb\n\n",
+      "status": 0
+    },
+    {
+      "name": "texts with tabs and backticks",
+      "field": "issue-texts",
+      "response": "{\"body\": \"```\\n\\tcode\\n```\", \"comments\": [{\"body\": \"`x` \\t y\"}]}",
+      "tool": "answers",
+      "output": "```\n\tcode\n```\n`x` \t y\n",
+      "status": 0
+    },
+    {
+      "name": "texts with non-ASCII",
+      "field": "issue-texts",
+      "response": "{\"body\": \"Caf\u00e9 \ud83d\ude80 \u2014 \u00fcn\u00efcode\", \"comments\": [{\"body\": \"\u65e5\u672c\u8a9e\"}]}",
+      "tool": "answers",
+      "output": "Caf\u00e9 \ud83d\ude80 \u2014 \u00fcn\u00efcode\n\u65e5\u672c\u8a9e\n",
+      "status": 0
+    },
+    {
+      "name": "a rate-limit message with quotes and backslashes",
+      "field": "issue-texts",
+      "response": "{\"body\": \"Raw: \\\"429\\\" \\\\ path\\\\to\", \"comments\": [{\"body\": \"You've hit your limit \u00b7 resets 3pm (Europe/London)\"}]}",
+      "tool": "answers",
+      "output": "Raw: \"429\" \\ path\\to\nYou've hit your limit \u00b7 resets 3pm (Europe/London)\n",
+      "status": 0
+    },
+    {
+      "name": "a null body",
+      "field": "issue-texts",
+      "response": "{\"body\": null, \"comments\": []}",
+      "tool": "refuses",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a missing body",
+      "field": "issue-texts",
+      "response": "{\"comments\": []}",
+      "tool": "refuses",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a body that is a number",
+      "field": "issue-texts",
+      "response": "{\"body\": 5, \"comments\": []}",
+      "tool": "refuses",
+      "output": "5\n",
+      "status": 0
+    },
+    {
+      "name": "missing comments",
+      "field": "issue-texts",
+      "response": "{\"body\": \"b\"}",
+      "tool": "refuses",
+      "output": "b\n",
+      "status": 1
+    },
+    {
+      "name": "null comments",
+      "field": "issue-texts",
+      "response": "{\"body\": \"b\", \"comments\": null}",
+      "tool": "refuses",
+      "output": "b\n",
+      "status": 1
+    },
+    {
+      "name": "comments an object",
+      "field": "issue-texts",
+      "response": "{\"body\": \"b\", \"comments\": {\"body\": \"c\"}}",
+      "tool": "refuses",
+      "output": "b\n",
+      "status": 1
+    },
+    {
+      "name": "a comment that is a string",
+      "field": "issue-texts",
+      "response": "{\"body\": \"b\", \"comments\": [\"c\"]}",
+      "tool": "refuses",
+      "output": "b\n",
+      "status": 1
+    },
+    {
+      "name": "a comment with a null body",
+      "field": "issue-texts",
+      "response": "{\"body\": \"b\", \"comments\": [{\"body\": null}]}",
+      "tool": "refuses",
+      "output": "b\n\n",
+      "status": 0
+    },
+    {
+      "name": "a comment without a body",
+      "field": "issue-texts",
+      "response": "{\"body\": \"b\", \"comments\": [{\"author\": {\"login\": \"a\"}}]}",
+      "tool": "refuses",
+      "output": "b\n\n",
+      "status": 0
+    },
+    {
+      "name": "a body with a NUL",
+      "field": "issue-texts",
+      "response": "{\"body\": \"a\\u0000b\", \"comments\": []}",
+      "tool": "refuses",
+      "output": "a^@b\n",
+      "status": 0
+    },
+    {
+      "name": "a body with an escape character",
+      "field": "issue-texts",
+      "response": "{\"body\": \"a\\u001b[0mb\", \"comments\": []}",
+      "tool": "refuses",
+      "output": "a^[[0mb\n",
+      "status": 0
+    },
+    {
+      "name": "a comment with a lone surrogate",
+      "field": "issue-texts",
+      "response": "{\"body\":\"b\",\"comments\":[{\"body\":\"\\ud800\"}]}",
+      "tool": "refuses",
+      "output": "b\n\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "issue texts response that is an array",
+      "field": "issue-texts",
+      "response": "[]",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "many comments",
+      "field": "issue-texts",
+      "response": "{\"body\": \"top\", \"comments\": [{\"body\": \"comment 0\"}, {\"body\": \"comment 1\"}, {\"body\": \"comment 2\"}, {\"body\": \"comment 3\"}, {\"body\": \"comment 4\"}, {\"body\": \"comment 5\"}, {\"body\": \"comment 6\"}, {\"body\": \"comment 7\"}, {\"body\": \"comment 8\"}, {\"body\": \"comment 9\"}, {\"body\": \"comment 10\"}, {\"body\": \"comment 11\"}]}",
+      "tool": "answers",
+      "output": "top\ncomment 0\ncomment 1\ncomment 2\ncomment 3\ncomment 4\ncomment 5\ncomment 6\ncomment 7\ncomment 8\ncomment 9\ncomment 10\ncomment 11\n",
+      "status": 0
+    }
+  ]
+}
