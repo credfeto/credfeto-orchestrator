@@ -6,7 +6,7 @@ load test_helper
 setup() {
     setup_isolated_env
     # Read when the script is sourced, so they must be exported first: without them main would
-    # install cfwf into the real /usr/local/bin and the managed files into the real /etc.
+    # remove a cfwf from the real /usr/local/bin and install the managed files into the real /etc.
     export CFWF_BIN_DIR="${TEST_TMP}/bin"
     export CLAUDE_MANAGED_DIR="${TEST_TMP}/etc/claude-code"
     mkdir -p "${CFWF_BIN_DIR}"
@@ -1524,71 +1524,97 @@ reset_install() {
     [ ! -e "${CFWF_BIN_DIR}/cfwf" ]
 }
 
-# --- cfwf ------------------------------------------------------------------------
+# --- cfwf CLI: no longer installed, removed when present (#2173) ------------------
 
-@test "main installs cfwf into the shared bin directory, executable by everyone" {
+@test "main does not install the cfwf CLI" {
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Installed cfwf to ${CFWF_BIN_DIR}/cfwf"* ]]
-    [ -x "${CFWF_BIN_DIR}/cfwf" ]
-    [ ! -L "${CFWF_BIN_DIR}/cfwf" ]
-    [ "$(stat -c '%a' "${CFWF_BIN_DIR}/cfwf")" = "755" ]
-    diff "${SOURCE_CFWF}" "${CFWF_BIN_DIR}/cfwf"
+    [ ! -e "${CFWF_BIN_DIR}/cfwf" ]
+    [[ "${output}" != *"Installed cfwf"* ]]
 }
 
-@test "re-running main replaces an older installed cfwf" {
-    printf '#!/bin/sh\necho stale\n' > "${CFWF_BIN_DIR}/cfwf"
-    chmod 0644 "${CFWF_BIN_DIR}/cfwf"
-    main
-    diff "${SOURCE_CFWF}" "${CFWF_BIN_DIR}/cfwf"
-    [ "$(stat -c '%a' "${CFWF_BIN_DIR}/cfwf")" = "755" ]
-}
-
-@test "when the bin directory is not writable, main installs cfwf with sudo as root:root" {
-    CFWF_BIN_DIR="${TEST_TMP}/no/such/dir"
-    # shellcheck disable=SC2016
-    make_stub sudo 'printf "%s\n" "$*" >> "${SUDO_LOG}"; exit 0'
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"needs elevated permissions, running sudo"* ]]
-    [[ "${output}" == *"Installed cfwf to ${CFWF_BIN_DIR}/cfwf (with sudo)"* ]]
-    grep -qxF "install -m 0755 -o root -g root ${SOURCE_CFWF} ${CFWF_BIN_DIR}/cfwf" "${SUDO_LOG}"
-}
-
-@test "main does not use sudo for cfwf when the bin directory is writable" {
+@test "main removes a cfwf CLI left by an earlier install, without sudo" {
     allow_sudo
+    printf '#!/bin/sh\necho old\n' > "${CFWF_BIN_DIR}/cfwf"
+    chmod 0755 "${CFWF_BIN_DIR}/cfwf"
     run main
     [ "${status}" -eq 0 ]
+    [ ! -e "${CFWF_BIN_DIR}/cfwf" ]
+    [[ "${output}" == *"Removed the retired cfwf CLI from ${CFWF_BIN_DIR}/cfwf"* ]]
     run grep -cF "${CFWF_BIN_DIR}/cfwf" "${SUDO_LOG}"
     [ "${output}" = "0" ]
 }
 
-@test "when sudo is declined, main prints the cfwf sudo command to run and still installs the user settings" {
-    CFWF_BIN_DIR="${TEST_TMP}/no/such/dir"
+@test "main removes a dangling cfwf symlink" {
+    ln -s "${TEST_TMP}/no-such-target" "${CFWF_BIN_DIR}/cfwf"
     run main
     [ "${status}" -eq 0 ]
-    [ -f "${SUDO_LOG}" ]
-    [[ "${output}" == *"Could not install cfwf to ${CFWF_BIN_DIR}/cfwf"* ]]
-    [[ "${output}" == *"sudo install -m 0755 -o root -g root ${SOURCE_CFWF} ${CFWF_BIN_DIR}/cfwf"* ]]
+    [ ! -L "${CFWF_BIN_DIR}/cfwf" ]
+}
+
+@test "when the bin directory is not writable, main removes cfwf with sudo" {
+    [ "${EUID}" -ne 0 ] || skip "root can remove from a read-only directory"
+    printf '#!/bin/sh\n' > "${CFWF_BIN_DIR}/cfwf"
+    chmod 0555 "${CFWF_BIN_DIR}"
+    # shellcheck disable=SC2016
+    make_stub sudo 'printf "%s\n" "$*" >> "${SUDO_LOG}"; exit 0'
+    run main
+    chmod 0755 "${CFWF_BIN_DIR}"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"needs elevated permissions, running sudo"* ]]
+    [[ "${output}" == *"Removed the retired cfwf CLI from ${CFWF_BIN_DIR}/cfwf (with sudo)"* ]]
+    grep -qxF "rm -f ${CFWF_BIN_DIR}/cfwf" "${SUDO_LOG}"
+}
+
+@test "when sudo is declined, main prints the cfwf removal command and still installs the user settings" {
+    [ "${EUID}" -ne 0 ] || skip "root can remove from a read-only directory"
+    printf '#!/bin/sh\n' > "${CFWF_BIN_DIR}/cfwf"
+    chmod 0555 "${CFWF_BIN_DIR}"
+    run main
+    chmod 0755 "${CFWF_BIN_DIR}"
+    [ "${status}" -eq 0 ]
+    [ -e "${CFWF_BIN_DIR}/cfwf" ]
+    [[ "${output}" == *"Could not remove the retired cfwf CLI from ${CFWF_BIN_DIR}/cfwf"* ]]
+    [[ "${output}" == *"sudo rm -f ${CFWF_BIN_DIR}/cfwf"* ]]
     run jq empty "${HOME}/.claude/settings.json"
     [ "${status}" -eq 0 ]
 }
 
-@test "when sudo is not installed, main prints the cfwf sudo command to run and still installs the user settings" {
-    CFWF_BIN_DIR="${TEST_TMP}/no/such/dir"
+@test "when sudo is not installed, main prints the cfwf removal command and still installs the user settings" {
+    [ "${EUID}" -ne 0 ] || skip "root can remove from a read-only directory"
+    printf '#!/bin/sh\n' > "${CFWF_BIN_DIR}/cfwf"
+    chmod 0555 "${CFWF_BIN_DIR}"
     hide_tools sudo
     run main
+    chmod 0755 "${CFWF_BIN_DIR}"
     [ "${status}" -eq 0 ]
     [ ! -f "${SUDO_LOG}" ]
-    [[ "${output}" == *"Could not install cfwf to ${CFWF_BIN_DIR}/cfwf"* ]]
+    [[ "${output}" == *"sudo rm -f ${CFWF_BIN_DIR}/cfwf"* ]]
     [ -f "${HOME}/.claude/settings.json" ]
 }
 
-@test "dies when the source cfwf script is missing" {
-    SOURCE_CFWF="${TEST_TMP}/does-not-exist"
+@test "with no cfwf CLI present, main says nothing about it and asks sudo nothing for it" {
+    allow_sudo
     run main
-    [ "${status}" -eq 1 ]
-    [[ "${output}" == *"Source cfwf script not found"* ]]
+    [ "${status}" -eq 0 ]
+    [[ "${output}" != *"cfwf CLI"* ]]
+    run grep -cF "${CFWF_BIN_DIR}/cfwf" "${SUDO_LOG}"
+    [ "${output}" = "0" ]
+}
+
+@test "removing the cfwf CLI keeps the cfwf MCP server and its headers helper" {
+    allow_sudo
+    printf '#!/bin/sh\n' > "${CFWF_BIN_DIR}/cfwf"
+    run main
+    [ "${status}" -eq 0 ]
+    [ ! -e "${CFWF_BIN_DIR}/cfwf" ]
+    [ "$(jq -c '.mcpServers.cfwf' "${CLAUDE_MANAGED_DIR}/managed-mcp.json")" = "$(jq -c '.mcpServers.cfwf' "${SOURCE_MANAGED_MCP}")" ]
+    [ -x "${CLAUDE_MANAGED_DIR}/mcp/cfwf-mcp-headers" ]
+}
+
+@test "the installer no longer reads the cfwf CLI source" {
+    run grep -nE 'SOURCE_CFWF(=|})|install_cfwf' "${REPO_ROOT}/install-claude-hooks"
+    [ "${status}" -ne 0 ]
 }
 
 # --- required tools --------------------------------------------------------------
