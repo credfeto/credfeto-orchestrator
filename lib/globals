@@ -205,8 +205,9 @@ ORCHESTRATOR_DOTNET_CHECKS="${ORCHESTRATOR_DOTNET_CHECKS:-0}"
 # and the pre-flight record, and the daily digest's state: the first day due from the digest marker,
 # the marker write and the session-denials prune; the digest lock, the per-day loop and the sends stay
 # in bash. Also the per-item transcript and CodeGraph index directories: making one, and linking a
-# pivoted PR's to its Issue's.
-# shellcheck disable=SC2034  # read by lib/state after sourcing
+# pivoted PR's to its Issue's. And the Workflow board's disk cache in lib/workflow-board: reading
+# project-cache.json (load_project_cache) and writing it (save_project_cache).
+# shellcheck disable=SC2034  # read by lib/state and lib/workflow-board after sourcing
 ORCHESTRATOR_DOTNET_STATE="${ORCHESTRATOR_DOTNET_STATE:-0}"
 # ORCHESTRATOR_DOTNET_AGENTS: the read-only ssh-agent query (whether the agent at SSH_AUTH_SOCK holds a key,
 # ssh_agent_key_state in lib/podman), which the tool answers over the ssh-agent protocol, and stopping the run's
