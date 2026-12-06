@@ -51,6 +51,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY also reads a PR's title, head SHA, fork flag
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's dependency branch and label
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads Workflow board pages and item cards
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the Workflow board writes' responses
 ### Fixed
 - Agent containers run with --init so orphaned processes are reaped, not zombies (#2160)
 - Raise the hook shellcheck memory cap to 6 GiB in the agent and pre-check containers (#2118)

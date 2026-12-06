@@ -72,6 +72,13 @@ public sealed class DiscoveryCommandRunner
                     message: "the board reads read the board's response on stdin: call BoardRead",
                     paramName: nameof(command)
                 ),
+            DiscoveryRead.BOARD_RESPONSE_FIELD
+            or DiscoveryRead.BOARD_SETUP_ISSUE
+            or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
+            or DiscoveryRead.BOARD_COLLABORATOR_INVITE => throw new ArgumentException(
+                message: "the board write reads read the GitHub response on stdin: call BoardWriteRead",
+                paramName: nameof(command)
+            ),
             _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
         };
     }
@@ -163,6 +170,50 @@ public sealed class DiscoveryCommandRunner
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
                 Problem: "refusing the Workflow board response, which the shell reads itself: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
+    // One GitHub response around a Workflow board write read as lib/workflow-board reads it (gh's --jq filter for
+    // board-response-field and board-setup-issue, the shell's jq for the collaborator reads), or exit 3 so the shell
+    // reads it its own way
+    public static DiscoveryOutcome BoardWriteRead(DiscoveryCommand command, string response)
+    {
+        string problem;
+        string? printed = command.Read switch
+        {
+            DiscoveryRead.BOARD_RESPONSE_FIELD => BoardWrites.ResponseField(
+                response: response,
+                field: command.BoardId,
+                problem: out problem
+            ),
+            DiscoveryRead.BOARD_SETUP_ISSUE => BoardWrites.SetupIssueNumber(
+                issues: response,
+                title: command.BoardId,
+                problem: out problem
+            ),
+            DiscoveryRead.BOARD_COLLABORATOR_LOOKUP => BoardWrites.CollaboratorLookup(
+                trustedLogins: response,
+                problem: out problem
+            ),
+            DiscoveryRead.BOARD_COLLABORATOR_INVITE => BoardWrites.CollaboratorInvite(
+                lookup: response,
+                projectId: command.BoardId,
+                count: command.BoardCount,
+                problem: out problem
+            ),
+            _ => throw new ArgumentOutOfRangeException(
+                paramName: nameof(command),
+                actualValue: command.Read,
+                message: null
+            ),
+        };
+
+        return printed is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "refusing the GitHub response, which the shell reads itself: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }

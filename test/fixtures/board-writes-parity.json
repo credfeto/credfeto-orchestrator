@@ -1,0 +1,1002 @@
+{
+  "responseFields": [
+    {
+      "name": "an Issue's node id",
+      "field": "node-id",
+      "response": "{\"id\": 1, \"node_id\": \"I_kwDOABCDEF12345\", \"number\": 5}",
+      "tool": "answers",
+      "output": "I_kwDOABCDEF12345\n",
+      "status": 0
+    },
+    {
+      "name": "a pull request's node id",
+      "field": "node-id",
+      "response": "{\"id\": 2, \"node_id\": \"PR_kwDOABCDEF5AbCdE\", \"number\": 6, \"title\": \"x\"}",
+      "tool": "answers",
+      "output": "PR_kwDOABCDEF5AbCdE\n",
+      "status": 0
+    },
+    {
+      "name": "a null node id",
+      "field": "node-id",
+      "response": "{\"node_id\": null}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "no node id at all",
+      "field": "node-id",
+      "response": "{\"number\": 5}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a null response",
+      "field": "node-id",
+      "response": "null",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "an empty node id",
+      "field": "node-id",
+      "response": "{\"node_id\": \"\"}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a node id given twice, the last kept",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_first\", \"node_id\": \"I_last\"}",
+      "tool": "answers",
+      "output": "I_last\n",
+      "status": 0
+    },
+    {
+      "name": "a pretty-printed response",
+      "field": "node-id",
+      "response": "{\n  \"node_id\": \"I_kwDOpretty\",\n  \"number\": 7\n}\n",
+      "tool": "answers",
+      "output": "I_kwDOpretty\n",
+      "status": 0
+    },
+    {
+      "name": "a node id with an escaped letter",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_caf\\u00e9\"}",
+      "tool": "answers",
+      "output": "I_caf\u00e9\n",
+      "status": 0
+    },
+    {
+      "name": "a node id with HTML characters",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_<&>\"}",
+      "tool": "answers",
+      "output": "I_<&>\n",
+      "status": 0
+    },
+    {
+      "name": "a node id with a line separator",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_a\u2028b\"}",
+      "tool": "answers",
+      "output": "I_a\u2028b\n",
+      "status": 0
+    },
+    {
+      "name": "a big number elsewhere",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_big\", \"id\": 123456789012345678901234567890}",
+      "tool": "answers",
+      "output": "I_big\n",
+      "status": 0
+    },
+    {
+      "name": "a response that is a list",
+      "field": "node-id",
+      "response": "[{\"node_id\": \"I_x\"}]",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a response that is a string",
+      "field": "node-id",
+      "response": "\"I_x\"",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a numeric node id",
+      "field": "node-id",
+      "response": "{\"node_id\": 5}",
+      "tool": "refuses",
+      "output": "5\n",
+      "status": 0
+    },
+    {
+      "name": "a fractional node id",
+      "field": "node-id",
+      "response": "{\"node_id\": 1.5}",
+      "tool": "refuses",
+      "output": "1.50\n",
+      "status": 0
+    },
+    {
+      "name": "a true node id",
+      "field": "node-id",
+      "response": "{\"node_id\": true}",
+      "tool": "refuses",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "a false node id",
+      "field": "node-id",
+      "response": "{\"node_id\": false}",
+      "tool": "refuses",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "an object node id",
+      "field": "node-id",
+      "response": "{\"node_id\": {\"a\": \"<b>\"}}",
+      "tool": "refuses",
+      "output": "{\"a\":\"\\u003cb\\u003e\"}\n",
+      "status": 0
+    },
+    {
+      "name": "a list node id",
+      "field": "node-id",
+      "response": "{\"node_id\": [\"I_x\"]}",
+      "tool": "refuses",
+      "output": "[\"I_x\"]\n",
+      "status": 0
+    },
+    {
+      "name": "a node id with a newline",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_a\\nb\"}",
+      "tool": "refuses",
+      "output": "I_a\nb\n",
+      "status": 0
+    },
+    {
+      "name": "a node id with a tab",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_a\\tb\"}",
+      "tool": "refuses",
+      "output": "I_a\tb\n",
+      "status": 0
+    },
+    {
+      "name": "a node id with a NUL",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_a\\u0000b\"}",
+      "tool": "refuses",
+      "output": "I_a^@b\n",
+      "status": 0
+    },
+    {
+      "name": "a node id with a lone surrogate",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_\\ud800\"}",
+      "tool": "refuses",
+      "output": "I_\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "a node id with U+FFFD",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_\ufffd\"}",
+      "tool": "refuses",
+      "output": "I_\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "a cut-off response",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_x\"",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "two responses",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_a\"}{\"node_id\": \"I_b\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a response after a BOM",
+      "field": "node-id",
+      "response": "\ufeff{\"node_id\": \"I_x\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a number with a leading zero elsewhere",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_x\", \"n\": 01}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "an empty response",
+      "field": "node-id",
+      "response": "",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "the added item's id",
+      "field": "added-item-id",
+      "response": "{\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":\"PVTI_lADOABCDEF4AbCdEzgXyZ12\"}}}}",
+      "tool": "answers",
+      "output": "PVTI_lADOABCDEF4AbCdEzgXyZ12\n",
+      "status": 0
+    },
+    {
+      "name": "the added item's id among other fields",
+      "field": "added-item-id",
+      "response": "{\"data\":{\"addProjectV2ItemById\":{\"clientMutationId\":null,\"item\":{\"id\":\"PVTI_x\",\"type\":\"ISSUE\"}}},\"extensions\":{}}",
+      "tool": "answers",
+      "output": "PVTI_x\n",
+      "status": 0
+    },
+    {
+      "name": "a null data",
+      "field": "added-item-id",
+      "response": "{\"data\":null}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a null item",
+      "field": "added-item-id",
+      "response": "{\"data\":{\"addProjectV2ItemById\":{\"item\":null}}}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "an empty object",
+      "field": "added-item-id",
+      "response": "{}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a null mutation result",
+      "field": "added-item-id",
+      "response": "{\"data\":{\"addProjectV2ItemById\":null}}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a data string",
+      "field": "added-item-id",
+      "response": "{\"data\":\"x\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "an item list",
+      "field": "added-item-id",
+      "response": "{\"data\":{\"addProjectV2ItemById\":{\"item\":[{\"id\":\"PVTI_x\"}]}}}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a numeric item id",
+      "field": "added-item-id",
+      "response": "{\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":12}}}}",
+      "tool": "refuses",
+      "output": "12\n",
+      "status": 0
+    },
+    {
+      "name": "an object item id",
+      "field": "added-item-id",
+      "response": "{\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":{}}}}}",
+      "tool": "refuses",
+      "output": "{}\n",
+      "status": 0
+    },
+    {
+      "name": "a data list",
+      "field": "added-item-id",
+      "response": "{\"data\":[]}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "an item id with a newline",
+      "field": "added-item-id",
+      "response": "{\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":\"PVTI_a\\nPVTI_b\"}}}}",
+      "tool": "refuses",
+      "output": "PVTI_a\nPVTI_b\n",
+      "status": 0
+    },
+    {
+      "name": "the card's Status option id",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":\"f75ad846\"}}}}",
+      "tool": "answers",
+      "output": "f75ad846\n",
+      "status": 0
+    },
+    {
+      "name": "a null node",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":null}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a card with no Status",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":null}}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a null option id",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":null}}}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a false option id",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":false}}}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "an empty option id",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":\"\"}}}}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a node that is not a project item",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{}}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "an empty response object",
+      "field": "status-option-id",
+      "response": "{}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a true option id",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":true}}}}",
+      "tool": "refuses",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "a numeric option id",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":61}}}}",
+      "tool": "refuses",
+      "output": "61\n",
+      "status": 0
+    },
+    {
+      "name": "a node list",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":[]}}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a Status value that is a string",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":\"Done\"}}}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "an option id with a lone surrogate",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":\"\\udc00\"}}}}",
+      "tool": "refuses",
+      "output": "\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "an option id with a carriage return",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":\"f7\\r\"}}}}",
+      "tool": "refuses",
+      "output": "f7\r\n",
+      "status": 0
+    }
+  ],
+  "setupIssues": [
+    {
+      "name": "no open issues",
+      "title": "Workflow project setup required",
+      "issues": "[]",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "the setup issue alone",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":12,\"title\":\"Workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "12\n",
+      "status": 0
+    },
+    {
+      "name": "the setup issue among others",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":3,\"title\":\"fix: x\"},{\"number\":12,\"title\":\"Workflow project setup required\"},{\"number\":14,\"title\":\"y\"}]",
+      "tool": "answers",
+      "output": "12\n",
+      "status": 0
+    },
+    {
+      "name": "two setup issues, the first kept",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":20,\"title\":\"Workflow project setup required\"},{\"number\":12,\"title\":\"Workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "20\n",
+      "status": 0
+    },
+    {
+      "name": "only issues with other titles",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":3,\"title\":\"Workflow project setup\"},{\"number\":4,\"title\":\"workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a title with a trailing space",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":3,\"title\":\"Workflow project setup required \"}]",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a setup issue with a null number",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":null,\"title\":\"Workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a setup issue with no number",
+      "title": "Workflow project setup required",
+      "issues": "[{\"title\":\"Workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a setup issue with a false number",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":false,\"title\":\"Workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a null issue in the list",
+      "title": "Workflow project setup required",
+      "issues": "[null,{\"number\":9,\"title\":\"Workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "9\n",
+      "status": 0
+    },
+    {
+      "name": "a numeric title",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":3,\"title\":5},{\"number\":4,\"title\":\"Workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "4\n",
+      "status": 0
+    },
+    {
+      "name": "issue number 0",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":0,\"title\":\"Workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "0\n",
+      "status": 0
+    },
+    {
+      "name": "gh's pretty-printed list",
+      "title": "Workflow project setup required",
+      "issues": "[\n  {\n    \"number\": 31,\n    \"title\": \"Workflow project setup required\"\n  }\n]\n",
+      "tool": "answers",
+      "output": "31\n",
+      "status": 0
+    },
+    {
+      "name": "a fifteen-digit number",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":123456789012345,\"title\":\"Workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "123456789012345\n",
+      "status": 0
+    },
+    {
+      "name": "a list that is an object",
+      "title": "Workflow project setup required",
+      "issues": "{\"a\":{\"number\":3,\"title\":\"Workflow project setup required\"}}",
+      "tool": "refuses",
+      "output": "3\n",
+      "status": 0
+    },
+    {
+      "name": "a null list",
+      "title": "Workflow project setup required",
+      "issues": "null",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "an issue that is a string",
+      "title": "Workflow project setup required",
+      "issues": "[\"x\",{\"number\":3,\"title\":\"Workflow project setup required\"}]",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a fractional number",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":5.5,\"title\":\"Workflow project setup required\"}]",
+      "tool": "refuses",
+      "output": "5.50\n",
+      "status": 0
+    },
+    {
+      "name": "a number as a string",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":\"5\",\"title\":\"Workflow project setup required\"}]",
+      "tool": "refuses",
+      "output": "5\n",
+      "status": 0
+    },
+    {
+      "name": "a true number",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":true,\"title\":\"Workflow project setup required\"}]",
+      "tool": "refuses",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "a number in exponent form",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":1e3,\"title\":\"Workflow project setup required\"}]",
+      "tool": "refuses",
+      "output": "1000\n",
+      "status": 0
+    },
+    {
+      "name": "a sixteen-digit number",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":1234567890123456,\"title\":\"Workflow project setup required\"}]",
+      "tool": "refuses",
+      "output": "1234567890123456\n",
+      "status": 0
+    },
+    {
+      "name": "a negative number",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":-1,\"title\":\"Workflow project setup required\"}]",
+      "tool": "refuses",
+      "output": "-1\n",
+      "status": 0
+    },
+    {
+      "name": "a title with a lone surrogate",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":3,\"title\":\"x\\ud800\"},{\"number\":4,\"title\":\"Workflow project setup required\"}]",
+      "tool": "refuses",
+      "output": "4\n",
+      "status": 0
+    },
+    {
+      "name": "a cut-off list",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":3,\"title\":\"Workflow project setup required\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "two lists",
+      "title": "Workflow project setup required",
+      "issues": "[][{\"number\":3,\"title\":\"Workflow project setup required\"}]",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    }
+  ],
+  "collaboratorLookups": [
+    {
+      "name": "no trusted logins",
+      "trusted": "[]",
+      "tool": "answers",
+      "output": "0\n"
+    },
+    {
+      "name": "the owner alone",
+      "trusted": "[\"credfeto\"]",
+      "tool": "answers",
+      "output": "1\nquery{u0:user(login:\"credfeto\"){id}}\n"
+    },
+    {
+      "name": "get_trusted_logins' usual list",
+      "trusted": "[\"copilot-pull-request-reviewer\",\"credfeto\",\"dnyw4l3n13\",\"github-advanced-security[bot]\",\"steward-warden\"]",
+      "tool": "answers",
+      "output": "4\nquery{u0:user(login:\"credfeto\"){id}u1:user(login:\"dnyw4l3n13\"){id}u2:user(login:\"github-advanced-security[bot]\"){id}u3:user(login:\"steward-warden\"){id}}\n"
+    },
+    {
+      "name": "only the copilot reviewer",
+      "trusted": "[\"copilot-pull-request-reviewer\"]",
+      "tool": "answers",
+      "output": "0\n"
+    },
+    {
+      "name": "empty logins skipped",
+      "trusted": "[\"\",\"a\",\"\",\"\"]",
+      "tool": "answers",
+      "output": "1\nquery{u0:user(login:\"a\"){id}}\n"
+    },
+    {
+      "name": "a login with spaces",
+      "trusted": "[\" a b \"]",
+      "tool": "answers",
+      "output": "1\nquery{u0:user(login:\" a b \"){id}}\n"
+    },
+    {
+      "name": "a login with a quote",
+      "trusted": "[\"a\\\"b\"]",
+      "tool": "answers",
+      "output": "1\nquery{u0:user(login:\"a\"b\"){id}}\n"
+    },
+    {
+      "name": "a non-ASCII login",
+      "trusted": "[\"d\u00e9v\"]",
+      "tool": "answers",
+      "output": "1\nquery{u0:user(login:\"d\u00e9v\"){id}}\n"
+    },
+    {
+      "name": "a login given twice",
+      "trusted": "[\"a\",\"a\"]",
+      "tool": "answers",
+      "output": "2\nquery{u0:user(login:\"a\"){id}u1:user(login:\"a\"){id}}\n"
+    },
+    {
+      "name": "a pretty-printed list",
+      "trusted": "[\n  \"a\",\n  \"b\"\n]\n",
+      "tool": "answers",
+      "output": "2\nquery{u0:user(login:\"a\"){id}u1:user(login:\"b\"){id}}\n"
+    },
+    {
+      "name": "a null list",
+      "trusted": "null",
+      "tool": "refuses",
+      "output": "0\n"
+    },
+    {
+      "name": "an object",
+      "trusted": "{\"x\":\"a\",\"y\":\"b\"}",
+      "tool": "refuses",
+      "output": "2\nquery{u0:user(login:\"a\"){id}u1:user(login:\"b\"){id}}\n"
+    },
+    {
+      "name": "a numeric login",
+      "trusted": "[5,\"a\"]",
+      "tool": "refuses",
+      "output": "2\nquery{u0:user(login:\"5\"){id}u1:user(login:\"a\"){id}}\n"
+    },
+    {
+      "name": "a null login",
+      "trusted": "[null]",
+      "tool": "refuses",
+      "output": "1\nquery{u0:user(login:\"null\"){id}}\n"
+    },
+    {
+      "name": "a nested list",
+      "trusted": "[[\"a\"]]",
+      "tool": "refuses",
+      "output": "3\nquery{u0:user(login:\"[\"){id}u1:user(login:\"  \"a\"\"){id}u2:user(login:\"]\"){id}}\n"
+    },
+    {
+      "name": "a login with a newline",
+      "trusted": "[\"a\\nb\"]",
+      "tool": "refuses",
+      "output": "2\nquery{u0:user(login:\"a\"){id}u1:user(login:\"b\"){id}}\n"
+    },
+    {
+      "name": "a cut-off list",
+      "trusted": "[\"a\"",
+      "tool": "refuses",
+      "output": "0\n"
+    },
+    {
+      "name": "two lists",
+      "trusted": "[\"a\"][\"b\"]",
+      "tool": "refuses",
+      "output": "2\nquery{u0:user(login:\"a\"){id}u1:user(login:\"b\"){id}}\n"
+    },
+    {
+      "name": "a login with a lone surrogate",
+      "trusted": "[\"\\ud800\"]",
+      "tool": "refuses",
+      "output": "0\n"
+    },
+    {
+      "name": "no input",
+      "trusted": "",
+      "tool": "refuses",
+      "output": "0\n"
+    }
+  ],
+  "collaboratorInvites": [
+    {
+      "name": "every login resolved",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_kgDOAAA\"},\"u1\":{\"id\":\"MDQ6VXNlcjE=\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 2,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_kgDOAAA\",\"role\":\"WRITER\"},{\"userId\":\"MDQ6VXNlcjE=\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "one login unresolved",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_a\"},\"u1\":null,\"u2\":{\"id\":\"U_c\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 3,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_a\",\"role\":\"WRITER\"},{\"userId\":\"U_c\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "no login resolved",
+      "lookup": "{\"data\":{\"u0\":null}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "answers",
+      "output": ""
+    },
+    {
+      "name": "a null data",
+      "lookup": "{\"data\":null}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 2,
+      "tool": "answers",
+      "output": ""
+    },
+    {
+      "name": "an empty object",
+      "lookup": "{}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "answers",
+      "output": ""
+    },
+    {
+      "name": "more logins than answers",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_a\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 3,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_a\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "an empty id",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"\"},\"u1\":{\"id\":\"U_b\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 2,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_b\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "an id spelt null",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"null\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "answers",
+      "output": ""
+    },
+    {
+      "name": "an id starting with a brace",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"{x\"},\"u1\":{\"id\":\"U_b\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 2,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_b\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "an answer that is a string",
+      "lookup": "{\"data\":{\"u0\":\"x\",\"u1\":{\"id\":\"U_b\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 2,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_b\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "a data list",
+      "lookup": "{\"data\":[]}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 2,
+      "tool": "answers",
+      "output": ""
+    },
+    {
+      "name": "a list response",
+      "lookup": "[{\"data\":{\"u0\":{\"id\":\"U_a\"}}}]",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "answers",
+      "output": ""
+    },
+    {
+      "name": "an object id",
+      "lookup": "{\"data\":{\"u0\":{\"id\":{\"a\":1}},\"u1\":{\"id\":\"U_b\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 2,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_b\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "a project id with a quote",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_a\"}}}",
+      "projectId": "PVT_\"x\\",
+      "count": 1,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_\\\"x\\\\\",\"c\":[{\"userId\":\"U_a\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "a non-ASCII id",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_\u00e9\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_\u00e9\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "an id with a line separator",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_\u2028\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_\u2028\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "errors beside the data",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_a\"},\"u1\":null},\"errors\":[{\"type\":\"NOT_FOUND\"}]}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 2,
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_a\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "a numeric id",
+      "lookup": "{\"data\":{\"u0\":{\"id\":5}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"5\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "a true id",
+      "lookup": "{\"data\":{\"u0\":{\"id\":true}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"true\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "a list id",
+      "lookup": "{\"data\":{\"u0\":{\"id\":[1]}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"[\\n  1\\n]\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "an id with a newline",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_a\\nU_b\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_a\\nU_b\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "an id with DEL",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_\\u007f\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_\\u007f\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "a cut-off response",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_a\"}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "refuses",
+      "output": ""
+    },
+    {
+      "name": "two responses",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_a\"}}}{\"data\":{\"u0\":{\"id\":\"U_b\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"U_a\\nU_b\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "an id with a lone surrogate",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"\\udfff\"}}}",
+      "projectId": "PVT_kwDOABCDEF4Aa1Bc",
+      "count": 1,
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"\ufffd\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "an empty project id",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_a\"}}}",
+      "projectId": "",
+      "count": 1,
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"\",\"c\":[{\"userId\":\"U_a\",\"role\":\"WRITER\"}]}}\n"
+    },
+    {
+      "name": "a project id with a newline",
+      "lookup": "{\"data\":{\"u0\":{\"id\":\"U_a\"}}}",
+      "projectId": "PVT_a\nb",
+      "count": 1,
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_a\\nb\",\"c\":[{\"userId\":\"U_a\",\"role\":\"WRITER\"}]}}\n"
+    }
+  ]
+}

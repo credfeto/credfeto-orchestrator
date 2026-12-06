@@ -47,6 +47,10 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery board-approved-items --option-id <id>
                credfeto-orchestrator discovery board-item-statuses
                credfeto-orchestrator discovery board-item-card --project-id <id>
+               credfeto-orchestrator discovery board-response-field --field node-id|added-item-id|status-option-id
+               credfeto-orchestrator discovery board-setup-issue --title <title>
+               credfeto-orchestrator discovery board-collaborator-lookup
+               credfeto-orchestrator discovery board-collaborator-invite --project-id <id> --count <n>
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
                credfeto-orchestrator checks has-running-check-runs --repo <owner/repo> --sha <commit>
@@ -113,8 +117,14 @@ public sealed class CommandRunner
         (board-item-statuses) empty or listed, then each Issue's owner/repo/number with a field holding the
         --option-id option, or each item's owner/repo/number and Status option id, tab-separated, one a line;
         board-item-card reads an Issue's or pull request's project cards on stdin and prints present, absent or
-        unknown for the --project-id board, then the card's Status option id, one a line (each exit 3, refusing,
-        for a response the shell must read itself).
+        unknown for the --project-id board, then the card's Status option id, one a line; board-response-field
+        reads the response of the gh call a board write makes and prints the --field (the item's node_id, the board
+        item id addProjectV2ItemById gave, or the card's Status option id) as gh's --jq filter prints it;
+        board-setup-issue reads gh issue list's open issues and prints the number of the first titled --title;
+        board-collaborator-lookup reads the trusted logins and prints how many to invite, then the batched user-node
+        lookup query for them; board-collaborator-invite reads that query's response and prints the
+        updateProjectV2Collaborators request for the --count logins with a node id on the --project-id board,
+        or nothing when none has one (each exit 3, refusing, for a response the shell must read itself).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
@@ -350,7 +360,7 @@ public sealed class CommandRunner
     }
 
     // work-items, work-list, item-gates, queued-items and standoff-candidates read their list, pr-fields and pr-fields-for its pull
-    // request, issue-fields its Issue and the board reads the board's response, on stdin; every other read ignores it
+    // request, issue-fields its Issue and the board reads the GitHub response, on stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
         Stream input,
@@ -371,6 +381,10 @@ public sealed class CommandRunner
                 or DiscoveryRead.BOARD_APPROVED_ITEMS
                 or DiscoveryRead.BOARD_ITEM_STATUSES
                 or DiscoveryRead.BOARD_ITEM_CARD
+                or DiscoveryRead.BOARD_RESPONSE_FIELD
+                or DiscoveryRead.BOARD_SETUP_ISSUE
+                or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
+                or DiscoveryRead.BOARD_COLLABORATOR_INVITE
             )
         )
         {
@@ -393,6 +407,13 @@ public sealed class CommandRunner
             ),
             DiscoveryRead.BOARD_APPROVED_ITEMS or DiscoveryRead.BOARD_ITEM_STATUSES or DiscoveryRead.BOARD_ITEM_CARD =>
                 DiscoveryCommandRunner.BoardRead(read: command.Read, response: items, boardId: command.BoardId),
+            DiscoveryRead.BOARD_RESPONSE_FIELD
+            or DiscoveryRead.BOARD_SETUP_ISSUE
+            or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
+            or DiscoveryRead.BOARD_COLLABORATOR_INVITE => DiscoveryCommandRunner.BoardWriteRead(
+                command: command,
+                response: items
+            ),
             _ => DiscoveryCommandRunner.StandOffCandidates(
                 prs: items,
                 request: command.StandOff

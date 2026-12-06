@@ -32,8 +32,12 @@ discord payload work-item
 discord slice
 discord truncate
 discovery board-approved-items
+discovery board-collaborator-invite
+discovery board-collaborator-lookup
 discovery board-item-card
 discovery board-item-statuses
+discovery board-response-field
+discovery board-setup-issue
 discovery github-incident
 discovery issue-fields
 discovery item-gates

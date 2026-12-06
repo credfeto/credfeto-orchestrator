@@ -22,6 +22,10 @@ namespace Credfeto.Orchestrator.Commands;
 // discovery board-approved-items --option-id <id> (a page of the Workflow board's items on stdin)
 // discovery board-item-statuses (a page of the Workflow board's items on stdin)
 // discovery board-item-card --project-id <id> (an Issue's or pull request's project cards on stdin)
+// discovery board-response-field --field node-id|added-item-id|status-option-id (gh's response on stdin)
+// discovery board-setup-issue --title <title> (gh issue list's open issues on stdin)
+// discovery board-collaborator-lookup (the trusted logins on stdin)
+// discovery board-collaborator-invite --project-id <id> --count <n> (the user-node lookup's response on stdin)
 // A single-valued option given more than once takes its last value; a list option given at all replaces its default
 public static class DiscoveryCommandParser
 {
@@ -44,13 +48,17 @@ public static class DiscoveryCommandParser
     private const string TRUSTED = "--trusted";
     private const string OPTION_ID = "--option-id";
     private const string PROJECT_ID = "--project-id";
+    private const string FIELD = "--field";
+    private const string TITLE = "--title";
+    private const string COUNT = "--count";
 
     // lib/globals' defaults for PRIORITIES_FETCH_RETRY_* and GH_COLLABORATORS_RETRY_*
     private const int DEFAULT_ATTEMPTS = 3;
     private const int DEFAULT_DELAY_SECS = 2;
 
     private const string READS =
-        "priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses or board-item-card";
+        "priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
+        + "board-setup-issue, board-collaborator-lookup or board-collaborator-invite";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, DiscoveryRead> ByName = new Dictionary<string, DiscoveryRead>(
@@ -71,6 +79,10 @@ public static class DiscoveryCommandParser
         ["board-approved-items"] = DiscoveryRead.BOARD_APPROVED_ITEMS,
         ["board-item-statuses"] = DiscoveryRead.BOARD_ITEM_STATUSES,
         ["board-item-card"] = DiscoveryRead.BOARD_ITEM_CARD,
+        ["board-response-field"] = DiscoveryRead.BOARD_RESPONSE_FIELD,
+        ["board-setup-issue"] = DiscoveryRead.BOARD_SETUP_ISSUE,
+        ["board-collaborator-lookup"] = DiscoveryRead.BOARD_COLLABORATOR_LOOKUP,
+        ["board-collaborator-invite"] = DiscoveryRead.BOARD_COLLABORATOR_INVITE,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -80,7 +92,8 @@ public static class DiscoveryCommandParser
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
             error =
-                "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card [options]";
+                "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
+                + "|board-setup-issue|board-collaborator-lookup|board-collaborator-invite [options]";
 
             return null;
         }
@@ -117,20 +130,45 @@ public static class DiscoveryCommandParser
             DiscoveryRead.PR_FIELDS_FOR => PrFieldsFor(options: options, error: out error),
             DiscoveryRead.ISSUE_FIELDS => IssueFields(options),
             DiscoveryRead.QUEUED_ITEMS => QueuedItems(options: options, error: out error),
+            DiscoveryRead.BOARD_APPROVED_ITEMS
+            or DiscoveryRead.BOARD_ITEM_STATUSES
+            or DiscoveryRead.BOARD_ITEM_CARD
+            or DiscoveryRead.BOARD_RESPONSE_FIELD
+            or DiscoveryRead.BOARD_SETUP_ISSUE
+            or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
+            or DiscoveryRead.BOARD_COLLABORATOR_INVITE => Board(read: read.Value, options: options, error: out error),
+            _ => GitHubIncident(options: options, error: out error),
+        };
+    }
+
+    // The Workflow board reads: each reads a GitHub response on stdin
+    private static DiscoveryCommand? Board(
+        DiscoveryRead read,
+        Dictionary<string, List<string>> options,
+        out string error
+    )
+    {
+        error = string.Empty;
+
+        return read switch
+        {
             DiscoveryRead.BOARD_APPROVED_ITEMS => BoardRead(
                 options: options,
-                read: DiscoveryRead.BOARD_APPROVED_ITEMS,
+                read: read,
                 option: OPTION_ID,
                 error: out error
             ),
-            DiscoveryRead.BOARD_ITEM_STATUSES => BoardItemStatuses,
             DiscoveryRead.BOARD_ITEM_CARD => BoardRead(
                 options: options,
-                read: DiscoveryRead.BOARD_ITEM_CARD,
+                read: read,
                 option: PROJECT_ID,
                 error: out error
             ),
-            _ => GitHubIncident(options: options, error: out error),
+            DiscoveryRead.BOARD_RESPONSE_FIELD => BoardResponseField(options: options, error: out error),
+            DiscoveryRead.BOARD_SETUP_ISSUE => BoardRead(options: options, read: read, option: TITLE, error: out error),
+            DiscoveryRead.BOARD_COLLABORATOR_LOOKUP => BoardCollaboratorLookup,
+            DiscoveryRead.BOARD_COLLABORATOR_INVITE => BoardCollaboratorInvite(options: options, error: out error),
+            _ => BoardItemStatuses,
         };
     }
 
@@ -156,6 +194,10 @@ public static class DiscoveryCommandParser
             DiscoveryRead.BOARD_APPROVED_ITEMS => [OPTION_ID],
             DiscoveryRead.BOARD_ITEM_STATUSES => [],
             DiscoveryRead.BOARD_ITEM_CARD => [PROJECT_ID],
+            DiscoveryRead.BOARD_RESPONSE_FIELD => [FIELD],
+            DiscoveryRead.BOARD_SETUP_ISSUE => [TITLE],
+            DiscoveryRead.BOARD_COLLABORATOR_LOOKUP => [],
+            DiscoveryRead.BOARD_COLLABORATOR_INVITE => [PROJECT_ID, COUNT],
             _ => [URL, COMPONENT, SERIOUS_IMPACT, OUTAGE_STATUS],
         };
     }
@@ -279,6 +321,66 @@ public static class DiscoveryCommandParser
         string? id = Required(options: options, option: option, error: out error);
 
         return id is null ? null : WorkItems with { Read = read, BoardId = id };
+    }
+
+    // gh's response comes on stdin; --field, required, names the gh --jq read it replaces (BoardWrites.FieldNames)
+    private static DiscoveryCommand? BoardResponseField(Dictionary<string, List<string>> options, out string error)
+    {
+        string? field = Required(options: options, option: FIELD, error: out error);
+
+        if (field is null)
+        {
+            return null;
+        }
+
+        if (!BoardWrites.IsField(field))
+        {
+            string fields = string.Join(separator: ", ", values: BoardWrites.FieldNames);
+            error = $"unknown {FIELD} '{field}': expected {fields}";
+
+            return null;
+        }
+
+        return WorkItems with
+        {
+            Read = DiscoveryRead.BOARD_RESPONSE_FIELD,
+            BoardId = field,
+        };
+    }
+
+    // The trusted logins come on stdin; there are no options
+    private static DiscoveryCommand BoardCollaboratorLookup { get; } =
+        WorkItems with
+        {
+            Read = DiscoveryRead.BOARD_COLLABORATOR_LOOKUP,
+        };
+
+    // The user-node lookup's response comes on stdin; --project-id (BoardId) and --count (BoardCount, the number of
+    // logins the lookup asked for, from 1) are required. An empty project id is taken, and refused with the response
+    // (exit 3), as the shell may hold one
+    private static DiscoveryCommand? BoardCollaboratorInvite(Dictionary<string, List<string>> options, out string error)
+    {
+        string? missing = Array.Find(array: [PROJECT_ID, COUNT], match: option => !options.ContainsKey(option));
+
+        if (missing is not null)
+        {
+            error = $"{missing} is required";
+
+            return null;
+        }
+
+        string projectId = Optional(options: options, option: PROJECT_ID);
+
+        int? count = Number(options: options, option: COUNT, fallback: 0, minimum: 1, error: out error);
+
+        return count is null
+            ? null
+            : WorkItems with
+            {
+                Read = DiscoveryRead.BOARD_COLLABORATOR_INVITE,
+                BoardId = projectId,
+                BoardCount = count.Value,
+            };
     }
 
     // The list comes on stdin; --repo, required, is the repository whose items it prints (Repository)
