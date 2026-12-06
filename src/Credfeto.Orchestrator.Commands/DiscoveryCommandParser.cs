@@ -23,6 +23,8 @@ namespace Credfeto.Orchestrator.Commands;
 // discovery board-item-statuses (a page of the Workflow board's items on stdin)
 // discovery board-item-card --project-id <id> (an Issue's or pull request's project cards on stdin)
 // discovery board-response-field --field node-id|added-item-id|status-option-id (gh's response on stdin)
+// discovery github-response-field --field allow-auto-merge|auto-merge-armed|issue-texts (gh's response on stdin)
+// discovery issue-number-by-title --title <title> (gh issue list's issues on stdin)
 // discovery board-setup-issue --title <title> (gh issue list's open issues on stdin)
 // discovery board-collaborator-lookup (the trusted logins on stdin)
 // discovery board-collaborator-invite --project-id <id> --count <n> (the user-node lookup's response on stdin)
@@ -59,7 +61,8 @@ public static class DiscoveryCommandParser
 
     private const string READS =
         "priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
-        + "board-setup-issue, board-collaborator-lookup or board-collaborator-invite";
+        + "board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field or "
+        + "issue-number-by-title";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, DiscoveryRead> ByName = new Dictionary<string, DiscoveryRead>(
@@ -82,6 +85,8 @@ public static class DiscoveryCommandParser
         ["board-item-card"] = DiscoveryRead.BOARD_ITEM_CARD,
         ["board-response-field"] = DiscoveryRead.BOARD_RESPONSE_FIELD,
         ["board-setup-issue"] = DiscoveryRead.BOARD_SETUP_ISSUE,
+        ["github-response-field"] = DiscoveryRead.GITHUB_RESPONSE_FIELD,
+        ["issue-number-by-title"] = DiscoveryRead.ISSUE_NUMBER_BY_TITLE,
         ["board-collaborator-lookup"] = DiscoveryRead.BOARD_COLLABORATOR_LOOKUP,
         ["board-collaborator-invite"] = DiscoveryRead.BOARD_COLLABORATOR_INVITE,
     };
@@ -94,7 +99,8 @@ public static class DiscoveryCommandParser
         {
             error =
                 "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
-                + "|board-setup-issue|board-collaborator-lookup|board-collaborator-invite [options]";
+                + "|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field"
+                + "|issue-number-by-title [options]";
 
             return null;
         }
@@ -137,7 +143,9 @@ public static class DiscoveryCommandParser
             or DiscoveryRead.BOARD_RESPONSE_FIELD
             or DiscoveryRead.BOARD_SETUP_ISSUE
             or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
-            or DiscoveryRead.BOARD_COLLABORATOR_INVITE => Board(read: read.Value, options: options, error: out error),
+            or DiscoveryRead.BOARD_COLLABORATOR_INVITE
+            or DiscoveryRead.GITHUB_RESPONSE_FIELD
+            or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => Board(read: read.Value, options: options, error: out error),
             _ => GitHubIncident(options: options, error: out error),
         };
     }
@@ -169,6 +177,13 @@ public static class DiscoveryCommandParser
             DiscoveryRead.BOARD_SETUP_ISSUE => BoardRead(options: options, read: read, option: TITLE, error: out error),
             DiscoveryRead.BOARD_COLLABORATOR_LOOKUP => BoardCollaboratorLookup,
             DiscoveryRead.BOARD_COLLABORATOR_INVITE => BoardCollaboratorInvite(options: options, error: out error),
+            DiscoveryRead.GITHUB_RESPONSE_FIELD => GitHubResponseField(options: options, error: out error),
+            DiscoveryRead.ISSUE_NUMBER_BY_TITLE => BoardRead(
+                options: options,
+                read: read,
+                option: TITLE,
+                error: out error
+            ),
             _ => BoardItemStatuses,
         };
     }
@@ -199,6 +214,8 @@ public static class DiscoveryCommandParser
             DiscoveryRead.BOARD_SETUP_ISSUE => [TITLE],
             DiscoveryRead.BOARD_COLLABORATOR_LOOKUP => [],
             DiscoveryRead.BOARD_COLLABORATOR_INVITE => [PROJECT_ID, COUNT],
+            DiscoveryRead.GITHUB_RESPONSE_FIELD => [FIELD],
+            DiscoveryRead.ISSUE_NUMBER_BY_TITLE => [TITLE],
             _ => [URL, COMPONENT, SERIOUS_IMPACT, OUTAGE_STATUS],
         };
     }
@@ -322,6 +339,31 @@ public static class DiscoveryCommandParser
         string? id = Required(options: options, option: option, error: out error);
 
         return id is null ? null : WorkItems with { Read = read, BoardId = id };
+    }
+
+    // gh's response comes on stdin; --field, required, names the gh --jq read it replaces (GitHubResponses.FieldNames)
+    private static DiscoveryCommand? GitHubResponseField(Dictionary<string, List<string>> options, out string error)
+    {
+        string? field = Required(options: options, option: FIELD, error: out error);
+
+        if (field is null)
+        {
+            return null;
+        }
+
+        if (!GitHubResponses.IsField(field))
+        {
+            string fields = string.Join(separator: ", ", values: GitHubResponses.FieldNames);
+            error = $"unknown {FIELD} '{field}': expected {fields}";
+
+            return null;
+        }
+
+        return WorkItems with
+        {
+            Read = DiscoveryRead.GITHUB_RESPONSE_FIELD,
+            BoardId = field,
+        };
     }
 
     // gh's response comes on stdin; --field, required, names the gh --jq read it replaces (BoardWrites.FieldNames)

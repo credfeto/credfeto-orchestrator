@@ -320,6 +320,36 @@ public sealed class DiscoveryParityTests : TestBase
         );
     }
 
+    public static Task<TheoryData<int, string>> GitHubResponseFieldsCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.GitHubResponseFields);
+    }
+
+    [Theory]
+    [MemberData(nameof(GitHubResponseFieldsCasesAsync))]
+    public async Task TheGitHubResponseFieldMatchesGhsJqFilterAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.GitHubResponseFields,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        await this.AssertBoardReadAsync(
+            name: name,
+            parity: parity,
+            args:
+            [
+                "discovery",
+                "github-response-field",
+                "--field",
+                DiscoveryParityFixture.Text(element: parity, name: "field"),
+            ],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "response"),
+            expected: DiscoveryParityFixture.Text(element: parity, name: "output")
+        );
+    }
+
     public static Task<TheoryData<int, string>> BoardSetupIssuesCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardSetupIssues);

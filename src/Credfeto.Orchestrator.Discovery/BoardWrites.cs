@@ -371,7 +371,7 @@ public static class BoardWrites
 
     // One JSON text, free of U+FFFD (which may stand for bytes that are not UTF-8) both as read and as its escapes
     // decode (a lone surrogate)
-    private static JqValue? Parse(string json, out string problem)
+    internal static JqValue? Parse(string json, out string problem)
     {
         if (json.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
         {

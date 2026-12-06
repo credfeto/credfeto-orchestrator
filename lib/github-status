@@ -293,12 +293,15 @@ pr_json_is_terminal() {
 
 # Returns 0 when the repository $1 allows auto-merge (its allow_auto_merge setting, the one cfwf's
 # read_auto_merge_allowed reads), 1 when it does not, and 2 when the setting cannot be read. Each
-# answer read is kept in _REPO_AUTO_MERGE_ALLOWED for the rest of the run (#1798).
+# answer read is kept in _REPO_AUTO_MERGE_ALLOWED for the rest of the run (#1798). The gh call stays here; with
+# ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads its response (`discovery github-response-field --field
+# allow-auto-merge`, through _wf_gh_read, #252).
 repo_allows_auto_merge() {
     local repo="$1" allowed
     allowed="${_REPO_AUTO_MERGE_ALLOWED["${repo}"]:-}"
     if [ -z "${allowed}" ]; then
-        allowed=$(gh api "repos/${repo}" --jq '.allow_auto_merge // false' 2> /dev/null) || return 2
+        allowed=$(_wf_gh_read /dev/null github-response-field --field allow-auto-merge '.allow_auto_merge // false' \
+            $'^(true|false)\n$' api "repos/${repo}") || return 2
         [[ "${allowed}" =~ ^(true|false)$ ]] || return 2
         _REPO_AUTO_MERGE_ALLOWED["${repo}"]="${allowed}"
     fi
@@ -364,13 +367,21 @@ pr_should_arm_missing_auto_merge() {
 # the cfwf MCP pr_hand_off tool makes, `gh pr merge --auto --merge`, never --admin, pinned to the head in
 # pr_json $3 so a push since it was read is never merged unseen. Then reads the PR again and
 # returns 0 only when GitHub shows the auto-merge request; 1 when the head is not a commit SHA,
-# the request fails, or the re-read does not confirm it.
+# the request fails, or the re-read does not confirm it. Optional fourth argument "fields": the caller has just run
+# read_pr_fields on this same pr_json, so the head comes from pr_field head-sha (#252). Both gh calls stay here; with
+# ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads the re-read's response (`discovery github-response-field --field
+# auto-merge-armed`, through _wf_gh_read, #252).
 arm_missing_auto_merge() {
-    local item_id="$1" repo="$2" pr_json="$3" head armed
-    head=$(printf '%s' "${pr_json}" | jq -r '.headRefOid // empty' 2> /dev/null)
+    local item_id="$1" repo="$2" pr_json="$3" fields="${4:-}" head armed
+    if [ "${fields}" = fields ]; then
+        head=$(pr_field head-sha "${pr_json}")
+    else
+        head=$(printf '%s' "${pr_json}" | jq -r '.headRefOid // empty' 2> /dev/null)
+    fi
     [[ "${head}" =~ ^[0-9a-f]{40}$ ]] || return 1
     gh pr merge "${item_id}" --repo "${repo}" --auto --merge --match-head-commit "${head}" > /dev/null 2>&1 || return 1
-    armed=$(gh pr view "${item_id}" --repo "${repo}" --json autoMergeRequest --jq '.autoMergeRequest != null' 2> /dev/null) || return 1
+    armed=$(_wf_gh_read /dev/null github-response-field --field auto-merge-armed '.autoMergeRequest != null' \
+        $'^(true|false)\n$' pr view "${item_id}" --repo "${repo}" --json autoMergeRequest) || return 1
     [ "${armed}" = true ]
 }
 
