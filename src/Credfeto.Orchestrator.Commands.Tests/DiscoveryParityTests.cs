@@ -1114,6 +1114,7 @@ public sealed class DiscoveryParityTests : TestBase
             DiscoveryParityFixture.Text(element: parity, name: "whitelist"),
             "--creator",
             DiscoveryParityFixture.Text(element: parity, name: "creator"),
+            .. TrustedAppsArguments(parity),
             "--attempts",
             parity.GetProperty("attempts").GetRawText(),
             "--delay-secs",
@@ -1133,6 +1134,16 @@ public sealed class DiscoveryParityTests : TestBase
         Assert.Equal(expected: parity.GetProperty("requests").GetInt32(), actual: mcp.Calls);
         Assert.Equal(expected: "repo_collaborators", actual: mcp.Tool);
         Assert.Equal(expected: repository, actual: mcp.Arguments?["repo"]);
+    }
+
+    // get_trusted_logins passes --apps only when TRUSTED_APPS is set (#2181); older cases have no "apps"
+    private static IReadOnlyList<string> TrustedAppsArguments(JsonElement parity)
+    {
+        string apps = parity.TryGetProperty(propertyName: "apps", out JsonElement value)
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
+
+        return apps.Length == 0 ? [] : ["--apps", apps];
     }
 
     private static void AssertShellResult(string name, JsonElement parity, int status, string output)

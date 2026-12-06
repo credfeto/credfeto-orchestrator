@@ -34,7 +34,8 @@ public sealed class TrustedLoginsReader : ITrustedLoginsReader
             owner: request.Owner,
             collaborators: collaborators,
             whitelist: request.Whitelist,
-            creator: request.Creator
+            creator: request.Creator,
+            apps: request.Apps
         );
     }
 }

@@ -1751,6 +1751,22 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     [ ! -f "${TEST_TMP}/cmd_args" ]
 }
 
+@test "get_trusted_logins hands TRUSTED_APPS to ORCHESTRATOR_CMD discovery as --apps only when it is set (#2181)" {
+    make_orchestrator_discovery_stub
+    make_stub gh 'exit 1'
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    set_repo_context org/repo
+    WHITELISTED_USERS=""
+    TRUSTED_APPS=" review-app[bot], other-app"
+    PR_CREATOR_LOGIN=prpixie
+    GH_COLLABORATORS_RETRY_ATTEMPTS=3
+    GH_COLLABORATORS_RETRY_DELAY_SECS=0
+    printf '[\n  "org"\n]\n' > "${TEST_TMP}/discovery_output"
+    run get_trusted_logins
+    [ "${status}" -eq 0 ]
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|trusted-logins|--repo|org/repo|--owner|org|--whitelist||--creator|prpixie|--apps| review-app[bot], other-app|--attempts|3|--delay-secs|0|" ]
+}
+
 @test "get_trusted_logins fails closed and caches nothing when ORCHESTRATOR_CMD discovery fails, prints nothing or is missing (#252)" {
     make_orchestrator_discovery_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=1
