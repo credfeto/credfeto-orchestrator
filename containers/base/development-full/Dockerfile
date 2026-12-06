@@ -342,10 +342,12 @@ ENV SHELLCHECK_MEMORY_LIMIT_BYTES=6442450944
 # per the Lock-Down Requirements. None of these scripts supports a --version
 # probe, so the Stage 1 sanity check below verifies presence + executable bit
 # instead. Every name is on this image's command-allowlist; agents may run only
-# the cfwf subcommands claude-managed-settings.json lists (#2174).
+# the two cfwf commands claude-managed-settings.json lists (#2174, #2176), and
+# cfwf-task-wait, which waits for a background Bash command to finish.
 COPY --chown=root:root --chmod=0755 scripts/pre-commit-check /usr/local/bin/pre-commit-check
 COPY --chown=root:root --chmod=0755 scripts/querydb /usr/local/bin/querydb
 COPY --chown=root:root --chmod=0755 scripts/cfwf /usr/local/bin/cfwf
+COPY --chown=root:root --chmod=0755 scripts/cfwf-task-wait /usr/local/bin/cfwf-task-wait
 
 # ---- Token broker -------------------------------------------------------------
 # The GitHub and kb tokens reach the container as root-only files under
@@ -405,6 +407,7 @@ RUN { \
       echo "pre-commit-check: present-only, no --version support"; \
       echo "querydb: present-only, no --version support"; \
       echo "cfwf: present-only, no --version support"; \
+      echo "cfwf-task-wait: present-only, no --version support"; \
       echo "token-broker: present-only, no --version support"; \
     } > /opt/installed-versions.txt \
     && chown root:root /opt/installed-versions.txt \
@@ -464,13 +467,10 @@ RUN set -e; \
         echo "FATAL sanity: required binary 'ssh-add' is missing" >&2; exit 1; \
     fi; \
     echo "== repo-local bin/ scripts (no --version support, so presence + executable-bit only) =="; \
-    for script in pre-commit-check querydb cfwf; do \
+    for script in pre-commit-check querydb cfwf cfwf-task-wait; do \
         [ -x "/usr/local/bin/$script" ] \
             || { echo "FATAL sanity: /usr/local/bin/$script is missing or not executable" >&2; exit 1; }; \
     done; \
-    echo "== C.UTF-8 locale (cfwf counts characters, not bytes, in it, and refuses to run without it) =="; \
-    [ "$(LC_ALL=C.UTF-8 bash -c 'v=$(printf "\303\251"); echo "${#v}"')" = "1" ] \
-        || { echo "FATAL sanity: the C.UTF-8 locale is not installed" >&2; exit 1; }; \
     echo "== HTTPS clone (dnyw4l3n13/scratch — sacrificial sanity target) =="; \
     rm -rf /tmp/sanity-clone; \
     GIT_CONFIG_SYSTEM=/dev/null git clone --depth 1 https://github.com/dnyw4l3n13/scratch.git /tmp/sanity-clone; \
@@ -578,8 +578,8 @@ RUN set -e; \
         || { echo "FATAL sanity: managed-settings.json does not allow the kb MCP tools (mcp__kb__*)" >&2; exit 1; }; \
     jq -e '.permissions.allow | index("mcp__codegraph__*")' /etc/claude-code/managed-settings.json >/dev/null \
         || { echo "FATAL sanity: managed-settings.json does not allow the codegraph MCP tools (mcp__codegraph__*)" >&2; exit 1; }; \
-    jq -e '(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf task wait)")) and ([.permissions.allow[] | select(test("^Bash\\(([^ )]*/)?gh([ )*]|$)"))] | length == 0)' /etc/claude-code/managed-settings.json >/dev/null \
-        || { echo "FATAL sanity: managed-settings.json must deny raw gh (Bash(gh) and Bash(gh *)), allow no gh entry, allow cfwf task wait and not Bash(cfwf *) (#1805, #2174)" >&2; exit 1; }; \
+    jq -e '(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf-task-wait *)")) and ([.permissions.allow[] | select(test("^Bash\\(([^ )]*/)?gh([ )*]|$)"))] | length == 0)' /etc/claude-code/managed-settings.json >/dev/null \
+        || { echo "FATAL sanity: managed-settings.json must deny raw gh (Bash(gh) and Bash(gh *)), allow no gh entry, allow cfwf-task-wait and not Bash(cfwf *) (#1805, #2174, #2176)" >&2; exit 1; }; \
     cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF gh \
         || { echo "FATAL sanity: the hooks must block raw gh: it belongs on command-blocklist (#1805)" >&2; exit 1; }; \
     ! grep -qE '^[[:space:]]*gh[[:space:]]' /etc/claude-code/hooks/command-allowlist \

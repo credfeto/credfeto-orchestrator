@@ -154,13 +154,20 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"WAIT for it to actually finish before doing anything else, including ending your turn"* ]]
 }
 
-@test "build_issue_claude_md tells agents to wait with cfwf task wait and never to poll (#1710)" {
+@test "build_issue_claude_md tells agents to wait with cfwf-task-wait and never to poll (#1710, #2176)" {
     run build_issue_claude_md 42 "/resolved/.ai-instructions"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"cfwf task wait --output <the output file named in the run_in_background result> --timeout 570, run in the foreground with the Bash tool's timeout set to 600000"* ]]
+    [[ "${output}" == *"cfwf-task-wait --output <the output file named in the Bash command's run_in_background result> --timeout 570, run in the foreground with the Bash tool's timeout set to 600000"* ]]
+    [[ "${output}" != *"cfwf task wait"* ]]
     [[ "${output}" == *"exit 4 means it is still running, so run the same call again"* ]]
     [[ "${output}" == *"Never wait by polling (ps or pgrep checks, or repeated Reads of the output file)"* ]]
-    [[ "${output}" == *"Only if cfwf is unavailable, read the command's output file"* ]]
+    [[ "${output}" == *"Only if cfwf-task-wait is unavailable, read the command's output file"* ]]
+}
+
+@test "build_issue_claude_md's wait rule names background Bash commands only: a background sub-agent's result arrives on its own (#1873, #2176)" {
+    run build_issue_claude_md 42 "/resolved/.ai-instructions"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"This wait is for background Bash commands only: a background sub-agent (an Agent call with run_in_background) needs no wait, because its result arrives on its own when it finishes, and cfwf-task-wait refuses its output file."* ]]
 }
 
 @test "build_issue_claude_md makes the Monitor tool optional and gives a Read fallback with no shell wait loops (#1656)" {
@@ -665,13 +672,17 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" != *"gh pr ready"* ]]
 }
 
-@test "build_pr_claude_md dependency PRs finalise with cfwf pr finalise-dependency, never a hand-off or raw gh (#1771)" {
+@test "build_pr_claude_md dependency PRs finish through the cfwf MCP tools, never the cfwf CLI or raw gh (#1771, #2176)" {
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "true"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"cfwf pr finalise-dependency --repo ${REPO_FULL} --pr 7"* ]]
+    [[ "${output}" == *"A dependabot/ branch: the mcp__cfwf__pr_finalise_dependency tool with repo ${REPO_FULL} and pr 7."* ]]
+    [[ "${output}" == *"A depends/ branch: the mcp__cfwf__pr_hand_off tool with repo ${REPO_FULL}, pr 7, title <the current title when it is already a Conventional Commits title, otherwise \"chore(deps): "* ]]
+    [[ "${output}" == *"the PR's current description, unchanged, even when it is still the default template"* ]]
+    [[ "${output}" == *"mcp__cfwf__pr_finalise_dependency refuses a depends/ branch."* ]]
+    [[ "${output}" != *"finalise-dependency"* ]]
     [[ "${output}" != *"gh pr merge"* ]]
     [[ "${output}" != *"gh pr ready"* ]]
-    [[ "${output}" != *"cfwf pr hand-off"* ]]
+    [[ "${output}" != *"cfwf pr "* ]]
 }
 
 @test "build_pr_claude_md PHASE H marks the PR ready before enabling auto-merge (#1651)" {
@@ -687,17 +698,17 @@ declare -gA _WF_OPTION_IDS
     [[ "${phase_h}" == *"unavailable on the repository, which leaves the PR ready for a human to merge"* ]]
 }
 
-@test "build_pr_claude_md dependency PR is marked ready before auto-merge, in one finalise-dependency call (#1651, #1771)" {
+@test "build_pr_claude_md dependency PR is marked ready before auto-merge, in one MCP call (#1651, #1771, #2176)" {
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "true"
     [ "${status}" -eq 0 ]
     local step="${output#*Else if ALL required checks have passed}"
     step="${step%%Else (checks are still PENDING)*}"
-    [[ "${step}" == *"marks it ready if it is still a draft and then enables auto-merge"* ]]
-    [[ "${step}" == *"cfwf pr finalise-dependency --repo ${REPO_FULL} --pr 7"* ]]
+    [[ "${step}" == *"marks the PR ready if it is still a draft and then enables auto-merge"* ]]
+    [[ "${step}" == *"the mcp__cfwf__pr_finalise_dependency tool with repo ${REPO_FULL} and pr 7"* ]]
     [[ "${step}" == *"leaves the PR ready without auto-merge"* ]]
-    [[ "${step}" == *"Exit 0"*"Exit 8"* ]]
-    [[ "${step}" != *"Exit 7"* ]]
-    [[ "${step}" == *"\"auto-merge not armed\" on a base branch that requires no check and no review"* ]]
+    [[ "${step}" == *"Finalised or HandedOff: done"*"Refused: nothing was written"* ]]
+    [[ "${step}" != *"Exit "* ]]
+    [[ "${step}" == *"NotArmed on a base branch that requires no check and no review"* ]]
 }
 
 @test "build_pr_claude_md for dependency PR generates compact instructions without code-work steps" {
@@ -705,7 +716,7 @@ declare -gA _WF_OPTION_IDS
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"dependency update PR"* ]]
     [[ "${output}" == *"Do NOT make any code changes"* ]]
-    [[ "${output}" == *"cfwf pr finalise-dependency --repo ${REPO_FULL} --pr 7"* ]]
+    [[ "${output}" == *"the mcp__cfwf__pr_finalise_dependency tool with repo ${REPO_FULL} and pr 7"* ]]
     [[ "${output}" == *"If any required check has FAILED: stop without taking action"* ]]
     [[ "${output}" != *"mandatory rules from the AI instructions"* ]]
     [[ "${output}" != *"force-with-lease"* ]]

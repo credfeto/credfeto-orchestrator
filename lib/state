@@ -771,12 +771,11 @@ report_unparseable_rate_limit() {
         gh issue comment "${existing}" --repo "${RATE_LIMIT_ISSUE_REPO}" --body "${body}" 2>/dev/null \
             || warn "Failed to append unparseable rate-limit message to issue #${existing}"
     else
-        # cfwf puts the new issue on the Workflow board as well; the body goes in on stdin. Its own
-        # message is kept in the warning, since cfwf refuses when the board cannot be resolved.
-        if [ ! -x "${CFWF_SCRIPT}" ]; then
-            warn "Failed to create unparseable rate-limit tracking issue: cfwf not found at ${CFWF_SCRIPT}"
-        elif ! created=$(printf '%s' "${body}" | "${CFWF_SCRIPT}" issue create --repo "${RATE_LIMIT_ISSUE_REPO}" \
-            --priority Medium --title "${RATE_LIMIT_ISSUE_TITLE}" --label "AI-Work" --body-file - 2>&1); then
+        # The body goes in on stdin. The tracker gets the AI-Work label and the Medium priority; the
+        # orchestrator puts it on the Workflow board when it picks the issue up, as it does any other.
+        # gh's own message is kept in the warning.
+        if ! created=$(printf '%s' "${body}" | gh issue create --repo "${RATE_LIMIT_ISSUE_REPO}" \
+            --title "${RATE_LIMIT_ISSUE_TITLE}" --label "AI-Work" --label "Medium" --body-file - 2>&1); then
             warn "Failed to create unparseable rate-limit tracking issue: ${created//$'\n'/ }"
         fi
     fi

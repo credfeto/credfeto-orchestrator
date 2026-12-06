@@ -1124,13 +1124,21 @@ run_dockerfile_mcp_checks() {
     grep -qF "jq -e '.permissions.allow | index(\"mcp__kb__*\")' /etc/claude-code/managed-settings.json" "${dockerfile}"
 }
 
-@test "the Dockerfile sanity block fails the build unless raw gh is denied by both layers and only cfwf's exceptions are allowed (#1805, #2174)" {
+@test "the Dockerfile sanity block fails the build unless raw gh is denied by both layers, Bash(cfwf *) is not allowed and cfwf-task-wait is (#1805, #2174, #2176)" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
-    grep -qF 'jq -e '"'"'(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf task wait)"))' "${dockerfile}"
+    grep -qF 'jq -e '"'"'(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf-task-wait *)"))' "${dockerfile}"
     grep -qF 'cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF gh' "${dockerfile}"
     grep -qF "! grep -qE '^[[:space:]]*gh[[:space:]]' /etc/claude-code/hooks/command-allowlist" "${dockerfile}"
     # gh itself stays installed: cfwf runs it as its own subprocess.
     grep -qE 'for cmd in git gh ' "${dockerfile}"
+}
+
+@test "the Dockerfile installs cfwf-task-wait root-owned beside cfwf and fails the build when it is missing (#2176)" {
+    local dockerfile="${SOURCE_DIR}/Dockerfile"
+    grep -qxF 'COPY --chown=root:root --chmod=0755 scripts/cfwf-task-wait /usr/local/bin/cfwf-task-wait' "${dockerfile}"
+    grep -qF 'for script in pre-commit-check querydb cfwf cfwf-task-wait; do' "${dockerfile}"
+    grep -qF 'echo "cfwf-task-wait: present-only, no --version support"' "${dockerfile}"
+    [ -x "${SOURCE_DIR}/scripts/cfwf-task-wait" ]
 }
 
 @test "the Dockerfile copies managed-mcp.json, the headers helpers, the build-dotnet, build-node, build-python, changelog and git wrappers and their shared launcher into /etc/claude-code, and sets each wrapper's root and tool mode" {

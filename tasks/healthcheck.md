@@ -5,7 +5,7 @@ A re-runnable prompt for checking the live orchestrator fleet on `nanoclaw.lan`.
 Paste the whole of the [Prompt](#prompt) section below into a Claude Code session. It is
 self-contained and safe to re-run at any time: everything it does is read-only except for
 posting findings as comments on the two standing tracking issues, or filing a new issue for a
-genuinely new finding with `cfwf issue create`, which also puts it on the Workflow board.
+genuinely new finding with the cfwf MCP server's `issue_create` tool (`mcp__cfwf__issue_create`).
 
 ## Why this exists
 
@@ -267,12 +267,10 @@ Rules:
   - Do NOT make code changes, open PRs, or run destructive/production commands
     (podman rm -f, systemctl restart, killing processes) without asking first.
   - Do file or comment on tracking issues for genuinely new findings.
-  - File any new issue with cfwf (on PATH once install-claude-hooks has been run), which
-    creates it and puts it on the Workflow board as Not Started in one step, never with
-    `gh issue create`:
-      cfwf issue create --repo credfeto/credfeto-orchestrator --priority <priority> --title "<title>" --body-file -
-    where <priority> is Security, Urgent, High, Medium or Low, matching the finding's severity,
-    and the body is read from stdin.
+  - File any new issue with the cfwf MCP server's issue_create tool (mcp__cfwf__issue_create),
+    never with `gh issue create`, passing:
+      repo credfeto/credfeto-orchestrator, title "<title>", body "<body>", priority <priority>
+    where <priority> is Security, Urgent, High, Medium or Low, matching the finding's severity.
   - Title any new issue `prefix: Text` or `prefix(name): Text`, with a lower-case prefix
     naming the affected tool or component and no Conventional Commits type (for example
     `oneshot: ...` or `hook(enforce-git-policy): ...`); ai/local/issue-titles.instructions.md

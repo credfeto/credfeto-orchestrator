@@ -502,37 +502,24 @@ load oneshot_helper
     [ "${status}" -ne 0 ]
 }
 
-# A gh stand-in good enough for the in-repo cfwf to create an issue through: every call's arguments
-# are logged one per line to $1, `gh issue list` finds no open tracker, and the rest answer the way a
-# repo with a Workflow board and no labels would. The file cfwf passes as --body-file is copied to
-# ${TEST_TMP}/cfwf_fixtures/issue-body.txt. Pass "fail" as $2 to make `gh issue create` fail.
-make_cfwf_gh_stub() {
+# A gh stand-in for creating the tracking issue: every call's arguments are logged one per line to
+# $1, `gh issue list` finds no open tracker, and `gh issue create` copies the body it reads from
+# stdin (--body-file -) to ${TEST_TMP}/issue-body.txt and prints the new issue's URL. Pass "fail"
+# as $2 to make `gh issue create` fail with GitHub's message.
+make_issue_create_gh_stub() {
     local gh_log="$1" issue_create_result="${2:-ok}"
-    local fixtures="${TEST_TMP}/cfwf_fixtures"
-    mkdir -p "${fixtures}"
-    jq -n '{projectsV2: {Nodes: [{id: "PVT_proj", title: "Workflow", number: 74, resourcePath: "/users/credfeto/projects/74", closed: false}]}}' > "${fixtures}/repo-view.json"
-    jq -n '{fields: [
-        {id: "PVTSSF_status", name: "Status", options: [{id: "todo", name: "Todo"}], type: "ProjectV2SingleSelectField"},
-        {id: "PVTSSF_wf", name: "Workflow Status", options: [{id: "ns", name: "Not Started"}], type: "ProjectV2SingleSelectField"}]}' > "${fixtures}/field-list.json"
-    jq -n '[]' > "${fixtures}/label-list.json"
-    jq -n '{id: "PVTI_new"}' > "${fixtures}/item-add.json"
     cat > "${STUB_BIN}/gh" << STUBEOF
 #!/usr/bin/env bash
 printf '%s\n' "\$@" >> '${gh_log}'
-jq_expr=""; prev=""
-for arg in "\$@"; do [ "\${prev}" = "--jq" ] && jq_expr="\${arg}"; prev="\${arg}"; done
-emit() { if [ -n "\${jq_expr}" ]; then jq -r "\${jq_expr}" < "\$1"; else cat "\$1"; fi; }
 case "\$1 \$2" in
   "issue list") exit 0 ;;
-  "repo view") emit '${fixtures}/repo-view.json' ;;
-  "project field-list") emit '${fixtures}/field-list.json' ;;
-  "label list") emit '${fixtures}/label-list.json' ;;
   "issue create")
-    prev=""
-    for arg in "\$@"; do [ "\${prev}" = "--body-file" ] && cp "\${arg}" '${fixtures}/issue-body.txt'; prev="\${arg}"; done
-    [ '${issue_create_result}' = "fail" ] && exit 1
+    cat > '${TEST_TMP}/issue-body.txt'
+    if [ '${issue_create_result}' = "fail" ]; then
+        printf 'could not add label: %s not found\n' "'Medium'" >&2
+        exit 1
+    fi
     echo "https://github.com/credfeto/credfeto-orchestrator/issues/1600" ;;
-  "project item-add") emit '${fixtures}/item-add.json' ;;
   *) exit 0 ;;
 esac
 STUBEOF
@@ -543,95 +530,61 @@ STUBEOF
     [ "${RATE_LIMIT_ISSUE_TITLE}" = "oneshot: Unparseable Claude rate-limit reset time" ]
 }
 
-@test "the rate-limit tracker repository is one whose issue titles the in-repository cfwf checks, so the check is not passed trivially, and the tracker title has the shape cfwf requires there" {
-    run bash -c 'source "$1"; CURRENT_COMMAND="issue create"; title_check_applies "$3" && check_title_shape "$2" "$3"' \
-        _ "${CFWF_SCRIPT}" "${RATE_LIMIT_ISSUE_TITLE}" "${RATE_LIMIT_ISSUE_REPO}"
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-}
-
-@test "report_unparseable_rate_limit creates a new issue, on the Workflow board, when no open tracking issue exists" {
+@test "report_unparseable_rate_limit creates a new issue with gh, labelled AI-Work and Medium, when no open tracking issue exists" {
     local gh_log="${TEST_TMP}/gh_args"
-    make_cfwf_gh_stub "${gh_log}"
+    make_issue_create_gh_stub "${gh_log}"
 
     local raw_msg="Rate limit reached - unknown format with no reset time"
-    report_unparseable_rate_limit "Issue" "7" "${raw_msg}"
+    run report_unparseable_rate_limit "Issue" "7" "${raw_msg}"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" != *"Failed"* ]]
 
-    [ -f "${gh_log}" ]
-    # gh issue create must have been called with the expected flags, through cfwf.
-    grep -q "^create$" "${gh_log}"
-    grep -q "^${RATE_LIMIT_ISSUE_TITLE}$" "${gh_log}"
-    grep -q "^AI-Work$" "${gh_log}"
-    grep -q "^Medium$" "${gh_log}"
-    grep -q "^${RATE_LIMIT_ISSUE_REPO}$" "${gh_log}"
-    # The issue is put on the board.
-    grep -q "^item-add$" "${gh_log}"
-    # The verbatim raw message must appear in the body cfwf handed to gh.
-    grep -q "${raw_msg}" "${TEST_TMP}/cfwf_fixtures/issue-body.txt"
+    # One gh issue create, in the tracker repository, with the title and both labels, the body on stdin.
+    [ "$(grep -c '^create$' "${gh_log}")" -eq 1 ]
+    run grep -A 13 '^create$' "${gh_log}"
+    [ "${output}" = "$(printf '%s\n' create --repo "${RATE_LIMIT_ISSUE_REPO}" --title "${RATE_LIMIT_ISSUE_TITLE}" --label AI-Work --label Medium --body-file -)" ]
+    # The verbatim raw message is in the body gh read, never on its command line.
+    grep -qF "${raw_msg}" "${TEST_TMP}/issue-body.txt"
+    grep -qF -- "- Item: \`Issue #7\`" "${TEST_TMP}/issue-body.txt"
+    run grep -qF "${raw_msg}" "${gh_log}"
+    [ "${status}" -ne 0 ]
     # gh issue comment must NOT have been called.
     run grep -q "^comment$" "${gh_log}"
     [ "${status}" -ne 0 ]
 }
 
-@test "oneshot sets BASEDIR to its own directory, and lib/globals builds the cfwf path from it" {
-    [ "${BASEDIR}" = "${REPO_ROOT}" ]
-    [ "${CFWF_SCRIPT}" = "${BASEDIR}/containers/base/development-full/scripts/cfwf" ]
+@test "report_unparseable_rate_limit never runs a cfwf, the repository's or one on PATH" {
+    local gh_log="${TEST_TMP}/gh_args"
+    make_issue_create_gh_stub "${gh_log}"
+    make_stub cfwf "touch '${TEST_TMP}/cfwf_ran'"
+
+    report_unparseable_rate_limit "Issue" "7" "Rate limit reached - unknown format"
+
+    [ ! -f "${TEST_TMP}/cfwf_ran" ]
+    grep -q "^create$" "${gh_log}"
+    run grep -n 'cfwf' "${REPO_ROOT}/lib/state"
+    [ "${status}" -ne 0 ]
 }
 
-@test "lib/globals takes the cfwf path from BASEDIR and stops loudly when BASEDIR is not set" {
-    run bash -c 'BASEDIR=/some/dir; source "$1"; printf "%s" "${CFWF_SCRIPT}"' _ "${REPO_ROOT}/lib/globals"
+@test "lib/globals stops loudly when BASEDIR is not set" {
+    [ "${BASEDIR}" = "${REPO_ROOT}" ]
+    run bash -c 'BASEDIR=/some/dir; source "$1"; printf "%s" "${SECRET_FILES_DIR}"' _ "${REPO_ROOT}/lib/globals"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "/some/dir/containers/base/development-full/scripts/cfwf" ]
+    [ "${output}" = "/some/dir/containers/base/development-full/claude-hooks" ]
 
     run bash -c 'unset BASEDIR; source "$1"' _ "${REPO_ROOT}/lib/globals"
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"BASEDIR must be set by the script that sources lib/globals"* ]]
 }
 
-@test "report_unparseable_rate_limit runs the cfwf in this repository and ignores one on PATH" {
+@test "report_unparseable_rate_limit warns with gh's message, on one line, and carries on when the issue cannot be created" {
     local gh_log="${TEST_TMP}/gh_args"
-    make_cfwf_gh_stub "${gh_log}"
-    make_stub cfwf "touch '${TEST_TMP}/decoy_cfwf_ran'"
-
-    report_unparseable_rate_limit "Issue" "7" "Rate limit reached - unknown format"
-
-    [ -x "${CFWF_SCRIPT}" ]
-    [ "${CFWF_SCRIPT}" = "${REPO_ROOT}/containers/base/development-full/scripts/cfwf" ]
-    [ ! -f "${TEST_TMP}/decoy_cfwf_ran" ]
-    grep -q "^create$" "${gh_log}"
-}
-
-@test "report_unparseable_rate_limit warns and carries on when the issue cannot be created" {
-    local gh_log="${TEST_TMP}/gh_args"
-    make_cfwf_gh_stub "${gh_log}" fail
+    make_issue_create_gh_stub "${gh_log}" fail
 
     run report_unparseable_rate_limit "Issue" "7" "Rate limit reached - unknown format"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to create unparseable rate-limit tracking issue: cfwf: could not create the issue in ${RATE_LIMIT_ISSUE_REPO}"* ]]
-    run grep -q "^item-add$" "${gh_log}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "report_unparseable_rate_limit warns, saying why, when cfwf cannot find a Workflow board" {
-    local gh_log="${TEST_TMP}/gh_args"
-    make_cfwf_gh_stub "${gh_log}"
-    jq -n '{projectsV2: {Nodes: []}}' > "${TEST_TMP}/cfwf_fixtures/repo-view.json"
-
-    run report_unparseable_rate_limit "Issue" "7" "Rate limit reached - unknown format"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"no project titled Workflow is linked to ${RATE_LIMIT_ISSUE_REPO}"* ]]
-    run grep -q "^create$" "${gh_log}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "report_unparseable_rate_limit warns, naming the path, when the cfwf script is missing" {
-    local gh_log="${TEST_TMP}/gh_args"
-    make_cfwf_gh_stub "${gh_log}"
-    CFWF_SCRIPT="${TEST_TMP}/no-such-cfwf"
-
-    run report_unparseable_rate_limit "Issue" "7" "Rate limit reached - unknown format"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"cfwf not found at ${TEST_TMP}/no-such-cfwf"* ]]
+    [[ "${output}" == *"Failed to create unparseable rate-limit tracking issue: could not add label: 'Medium' not found"* ]]
+    [ "$(grep -c '^create$' "${gh_log}")" -eq 1 ]
 }
 
 @test "report_unparseable_rate_limit appends to existing open tracking issue" {
