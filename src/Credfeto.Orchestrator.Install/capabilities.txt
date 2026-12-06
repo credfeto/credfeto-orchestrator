@@ -88,6 +88,7 @@ github pr-closing-issues
 github pr-commit-authors
 github pr-issue-comments
 github pr-review-comments
+github repo-invitations
 github whoami
 podman background-stall
 podman clean-review

@@ -28,6 +28,8 @@ setup_main_mocks() {
     unset ORCHESTRATOR_SELF_UPDATE_MANAGED
     make_stub flock 'exit 0'
     check_required_tools()      { return 0; }
+    # The invitation step (#2185) has its own tests; main tests never reach GitHub for it
+    accept_owner_repo_invitations() { return 0; }
     set_repo_context()          { return 0; }
     ensure_rules_current()      { return 0; }
     ensure_repo_current()       { return 0; }
