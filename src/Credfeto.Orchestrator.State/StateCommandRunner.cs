@@ -57,6 +57,11 @@ public sealed class StateCommandRunner
                credfeto-orchestrator state save-digest-marker --state-dir <dir> --owner <owner> --day <day>
                credfeto-orchestrator state ensure-item-dir --dir <dir>
                credfeto-orchestrator state link-pivot-dir --issue-dir <dir> --pr-dir <path> --activity <path>
+               credfeto-orchestrator state project-cache --session-dir <dir> --repo <owner/repo>
+                   --cache-version <version> --ttl <seconds> --now <unix time>
+               credfeto-orchestrator state save-project-cache --session-dir <dir> --repo <owner/repo>
+                   --project-id <id> --status-field-id <id> --cache-version <version> --cached-at <unix time>
+                   < "<name>\t<id>" lines
 
         Each query reads the state file its lib/state function reads (--session-dir is SESSION_BASE_DIR, --state-dir
         ORCHESTRATOR_STATE_DIR) and prints what the function prints, or leaves in its global: infra-failures
@@ -94,6 +99,11 @@ public sealed class StateCommandRunner
         unless it is a link, something other than a directory or a directory that is not empty, made a relative link
         to the Issue's directory; it prints "kept" when it kept the PR's own directory.
 
+        project-cache answers load_project_cache from lib/workflow-board's project-cache.json: on a hit (0) the project
+        id, the Status field id and one "<name>\t<id>" line for each option, which the function leaves in its globals;
+        a miss (1) prints nothing. save-project-cache writes save_project_cache's file, the bytes jq -n writes, with the
+        options from stdin in the order given.
+
         Exit codes: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is stale, so the caller
         removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an argument that is not
         UTF-8, a file that cannot be read or holds a NUL byte, or text bash reads by the locale's rules), so lib/state
@@ -116,7 +126,7 @@ public sealed class StateCommandRunner
     public StateCommandRunner(StateQueries queries)
         : this(queries: queries, input: () => Stream.Null) { }
 
-    // input opens what save-last-diagnostic reads its text from
+    // input opens what save-last-diagnostic reads its text from, and save-project-cache its option lines
     public StateCommandRunner(StateQueries queries, Func<Stream> input)
         : this(queries: queries, input: input, environment: Environment.GetEnvironmentVariable) { }
 
@@ -291,6 +301,14 @@ public sealed class StateCommandRunner
                 stateDirectory: command.Option(StateCommandParser.StateDirectory),
                 owner: command.Option(StateCommandParser.Owner),
                 minSamples: command.Option(StateCommandParser.MinSamples),
+                cancellationToken: cancellationToken
+            ),
+            StateQuery.PROJECT_CACHE => ProjectCache.LoadAsync(
+                sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
+                repository: command.Option(StateCommandParser.Repository),
+                cacheVersion: command.Option(StateCommandParser.CacheVersion),
+                ttl: command.Option(StateCommandParser.Ttl),
+                now: command.Option(StateCommandParser.Now),
                 cancellationToken: cancellationToken
             ),
             StateQuery.RATE_LIMIT => this._queries.RateLimitAsync(

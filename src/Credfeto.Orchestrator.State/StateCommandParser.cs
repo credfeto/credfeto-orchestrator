@@ -46,6 +46,12 @@ public static class StateCommandParser
     public const string IssueDirectory = "issue-dir";
     public const string PullRequestDirectory = "pr-dir";
     public const string Activity = "activity";
+    public const string CacheVersion = "cache-version";
+    public const string Ttl = "ttl";
+    public const string Now = "now";
+    public const string ProjectId = "project-id";
+    public const string StatusFieldId = "status-field-id";
+    public const string CachedAt = "cached-at";
 
     private const string OPTION_PREFIX = "--";
 
@@ -124,6 +130,11 @@ public static class StateCommandParser
         ),
         ["ensure-item-dir"] = new(StateQuery.ENSURE_ITEM_DIR, [ItemDirectory]),
         ["link-pivot-dir"] = new(StateQuery.LINK_PIVOT_DIR, [IssueDirectory, PullRequestDirectory, Activity]),
+        ["project-cache"] = new(StateQuery.PROJECT_CACHE, [SessionDirectory, Repository, CacheVersion, Ttl, Now]),
+        ["save-project-cache"] = new(
+            StateQuery.SAVE_PROJECT_CACHE,
+            [SessionDirectory, Repository, ProjectId, StatusFieldId, CacheVersion, CachedAt]
+        ),
     };
 
     public static string QueryNames => string.Join(separator: ", ", values: Queries.Keys);
