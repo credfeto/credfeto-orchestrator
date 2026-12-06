@@ -51,6 +51,33 @@ public sealed class TrustedLoginsTests : TestBase
         Assert.Equal(expected: "[\n  \"a\",\n  \"b\",\n  \"copilot-pull-request-reviewer\"\n]", actual: trusted);
     }
 
+    [Fact]
+    public static void TheTrustedAppsAreAddedToTheBuiltInOnes()
+    {
+        string trusted = TrustedLogins.Build(
+            owner: "org",
+            collaborators: ["alice"],
+            whitelist: string.Empty,
+            creator: "prpixie",
+            apps: " review-app[bot] ,prpixie,,github-advanced-security[bot]"
+        );
+
+        Assert.Equal(
+            expected: "[\n  \"alice\",\n  \"copilot-pull-request-reviewer\",\n"
+                + "  \"github-advanced-security[bot]\",\n  \"org\",\n  \"review-app[bot]\"\n]",
+            actual: trusted
+        );
+    }
+
+    [Fact]
+    public static void TheAppsAreTheGitHubBotsThenTheExtraApps()
+    {
+        Assert.Equal(
+            expected: "copilot-pull-request-reviewer|github-advanced-security[bot]|a|b",
+            actual: string.Join(separator: '|', values: TrustedLogins.Apps(" a ,, b"))
+        );
+    }
+
     [Theory]
     [InlineData("", "")]
     [InlineData("a", "a")]

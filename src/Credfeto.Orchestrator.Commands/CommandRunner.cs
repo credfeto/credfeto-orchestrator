@@ -32,7 +32,7 @@ public sealed class CommandRunner
                credfeto-orchestrator prompt check-length --max <n>
                credfeto-orchestrator discovery priorities --url <url> [--user <login>] [--attempts <n>] [--delay-secs <n>]
                credfeto-orchestrator discovery trusted-logins --repo <owner/repo> [--owner <login>] [--whitelist <logins>]
-                   [--creator <login>] [--attempts <n>] [--delay-secs <n>]
+                   [--creator <login>] [--apps <logins>] [--attempts <n>] [--delay-secs <n>]
                credfeto-orchestrator discovery github-incident --url <url> [--component <name>]...
                    [--serious-impact <impact>]... [--outage-status <status>]...
                credfeto-orchestrator discovery work-items
@@ -78,8 +78,9 @@ public sealed class CommandRunner
         sending --user as the user query parameter and trying the read up to --attempts times, --delay-secs
         apart (exit 3 when the feed answers with something other than the expected JSON);
         trusted-logins the JSON array of trusted logins: --owner, the repository's collaborators (asked
-        of the cfwf MCP server, retried the same way), GitHub's Copilot reviewer and Advanced Security
-        bots and the comma-separated --whitelist, less --creator; github-incident the githubstatus.com
+        of the cfwf MCP server, retried the same way), the trusted Apps (GitHub's Copilot reviewer and
+        Advanced Security bots and the comma-separated --apps) and the comma-separated --whitelist, less
+        --creator; github-incident the githubstatus.com
         incident a session would be stopped by (exit 0) or warned about (exit 3), judged by the
         --component, --serious-impact and --outage-status lists (lib/globals' lists by default), exit 4
         when there is none and 1 when the status cannot be read; work-items reads the priorities list on
