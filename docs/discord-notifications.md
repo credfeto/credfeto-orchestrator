@@ -82,18 +82,41 @@ key without the `_URL` infix; `load_env_config` sets the matching internal varia
 
 | Category | `.env` key | Internal variable | Covers |
 | --- | --- | --- | --- |
-| Blocked | `DISCORD_WEBHOOK_BLOCKED` | `DISCORD_WEBHOOK_URL_BLOCKED` | Item blocked, Blocked Issue re-planning |
+| Blocked | `DISCORD_WEBHOOK_BLOCKED` | `DISCORD_WEBHOOK_URL_BLOCKED` | Item blocked, Blocked Issue re-planning (when the two below are unset) |
+| Blocked issue | `DISCORD_WEBHOOK_BLOCKED_ISSUE` | `DISCORD_WEBHOOK_URL_BLOCKED_ISSUE` | A blocked Issue, Blocked Issue re-planning (#2167) |
+| Blocked pull request | `DISCORD_WEBHOOK_BLOCKED_PR` | `DISCORD_WEBHOOK_URL_BLOCKED_PR` | A blocked pull request (#2167) |
 | Awaiting Approval | `DISCORD_WEBHOOK_AWAITING_APPROVAL` | `DISCORD_WEBHOOK_URL_AWAITING_APPROVAL` | PR needs approval |
 | Permissions | `DISCORD_WEBHOOK_PERMISSIONS` | `DISCORD_WEBHOOK_URL_PERMISSIONS` | A run denying one or more tool calls (parsed from Claude Code's own `permission_denials`), a stalled session, and the daily session digest |
 | Slow image pull | `DISCORD_WEBHOOK_SLOW_PULL` | `DISCORD_WEBHOOK_URL_SLOW_PULL` | Slow image pull |
 
-Each is opt-in and independent: set none, some, or all four. Whichever category vars are left
+Each is opt-in and independent: set none, some, or all of them. A blocked Issue tries
+`DISCORD_WEBHOOK_URL_BLOCKED_ISSUE` and a blocked pull request `DISCORD_WEBHOOK_URL_BLOCKED_PR` first, then
+both fall back to `DISCORD_WEBHOOK_URL_BLOCKED`, then to `DISCORD_WEBHOOK_URL`, so a setup with only
+`DISCORD_WEBHOOK_BLOCKED` routes both exactly as before. Whichever category vars are left
 unset (or empty) fall back to `DISCORD_WEBHOOK_URL`, so this is fully backward compatible with a
 single-webhook setup: nothing changes for a deployment that only ever configured
 `DISCORD_WEBHOOK_URL`. Every other notification category (work started/resumed, item observed
 waiting, no work found, low disk space, priorities API unreachable, self-update stale, Claude
 error, rate limited, image pull failed) always uses `DISCORD_WEBHOOK_URL` directly and is not
 affected by these four vars.
+
+## Sending to more than one webhook (#2167)
+
+Every webhook variable above, including `DISCORD_WEBHOOK` itself, can hold a whitespace-separated list of
+URLs instead of one, for example to send each notification to Discord and to a monitoring agent's inbound
+webhook:
+
+```text
+DISCORD_WEBHOOK="https://discord.com/api/webhooks/1/abc https://agent.example.com/hooks/xyz"
+```
+
+Quote the value when it holds more than one URL. A single URL is a one-item list, so an existing `.env` needs
+no change. Each notification is posted with the identical payload to every URL in turn, each with its own
+5-second timeout; a failure on one target is logged as `Discord webhook notification failed (target N of M)`
+and doesn't stop the others. URLs are never logged, because a webhook URL carries its own token. Dedup markers
+are per message, not per target: a message counts as sent, and its marker is recorded, when at least one
+target accepted it. `notify-unit-failure` reads `DISCORD_WEBHOOK` the same way, and refuses the whole list if
+any entry isn't an `https://` URL.
 
 ## Assumptions
 

@@ -1128,3 +1128,25 @@ ENVEOF
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Could not determine available disk space"* ]]
 }
+
+@test "load_env_config reads DISCORD_WEBHOOK_BLOCKED_ISSUE and DISCORD_WEBHOOK_BLOCKED_PR (#2167)" {
+    mkdir -p "${XDG_CONFIG_HOME}/orchestrator"
+    cat > "${XDG_CONFIG_HOME}/orchestrator/.env" << 'ENVEOF'
+DISCORD_WEBHOOK_BLOCKED_ISSUE=https://discord.example.com/blocked-issue https://agent.example.com/hook
+DISCORD_WEBHOOK_BLOCKED_PR="https://discord.example.com/blocked-pr"
+ENVEOF
+    DISCORD_WEBHOOK_URL_BLOCKED_ISSUE="stale"
+    load_env_config
+    [ "${DISCORD_WEBHOOK_URL_BLOCKED_ISSUE}" = "https://discord.example.com/blocked-issue https://agent.example.com/hook" ]
+    [ "${DISCORD_WEBHOOK_URL_BLOCKED_PR}" = "https://discord.example.com/blocked-pr" ]
+}
+
+@test "load_env_config clears DISCORD_WEBHOOK_URL_BLOCKED_ISSUE and _BLOCKED_PR when absent from env file (#2167)" {
+    mkdir -p "${XDG_CONFIG_HOME}/orchestrator"
+    printf 'DISCORD_WEBHOOK=https://discord.example.com/webhook\n' > "${XDG_CONFIG_HOME}/orchestrator/.env"
+    DISCORD_WEBHOOK_URL_BLOCKED_ISSUE="should-be-cleared"
+    DISCORD_WEBHOOK_URL_BLOCKED_PR="should-be-cleared"
+    load_env_config
+    [ -z "${DISCORD_WEBHOOK_URL_BLOCKED_ISSUE}" ]
+    [ -z "${DISCORD_WEBHOOK_URL_BLOCKED_PR}" ]
+}

@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ## [Unreleased]
 ### Security
 ### Added
+- Discord: each webhook may be a URL list; blocked issues and PRs get own webhooks (#2167)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCORD reads notifier item fields and cuts titles
 - .NET rewrite (#252): the dirty-branch owner check reads its queue and Blocked label via the tool
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_PREDICATES checks commit author identity too

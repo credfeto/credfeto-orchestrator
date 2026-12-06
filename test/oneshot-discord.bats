@@ -1929,3 +1929,180 @@ STUBEOF
     grep -qE "x{240}" "${curl_log}"
     [ "$(grep -cE "x{300}" "${curl_log}")" -eq 0 ]
 }
+
+# --- _discord_post: webhook URL lists (#2167) ----------------------------------
+
+@test "_discord_post posts once to a single URL, exactly as before (#2167)" {
+    local args_log="${TEST_TMP}/curl_args"
+    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
+    run _discord_post '{"content":"x"}' "https://discord.example.com/one"
+    [ "${status}" -eq 0 ]
+    [ "$(grep -c '^https://discord.example.com/one$' "${args_log}")" -eq 1 ]
+    [ "$(grep -c '^https://' "${args_log}")" -eq 1 ]
+}
+
+@test "_discord_post sends the identical payload to every URL in a whitespace-separated list (#2167)" {
+    local args_log="${TEST_TMP}/curl_args"
+    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
+    run _discord_post '{"content":"same"}' "https://discord.example.com/one   https://agent.example.com/hook
+https://third.example.com/x"
+    [ "${status}" -eq 0 ]
+    grep -qx 'https://discord.example.com/one' "${args_log}"
+    grep -qx 'https://agent.example.com/hook' "${args_log}"
+    grep -qx 'https://third.example.com/x' "${args_log}"
+    [ "$(grep -cx '{"content":"same"}' "${args_log}")" -eq 3 ]
+}
+
+@test "_discord_post keeps posting after a failing target and names it by position, never by URL (#2167)" {
+    local args_log="${TEST_TMP}/curl_args"
+    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'; for a in \"\$@\"; do [ \"\$a\" = https://bad.example.com/secret-token ] && exit 22; done; exit 0"
+    run _discord_post '{"content":"x"}' "https://bad.example.com/secret-token https://good.example.com/hook"
+    [ "${status}" -eq 0 ]
+    grep -qx 'https://good.example.com/hook' "${args_log}"
+    [[ "${output}" == *"target 1 of 2"* ]]
+    [[ "${output}" != *"secret-token"* ]]
+}
+
+@test "_discord_post returns 1 when no target accepts the payload (#2167)" {
+    make_stub curl "exit 22"
+    run _discord_post '{"content":"x"}' "https://a.example.com/1 https://b.example.com/2"
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"target 1 of 2"* ]]
+    [[ "${output}" == *"target 2 of 2"* ]]
+}
+
+@test "_discord_post keeps the single-target warning text unchanged (#2167)" {
+    make_stub curl "exit 22"
+    run _discord_post '{"content":"x"}' "https://a.example.com/1"
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Discord webhook notification failed"* ]]
+    [[ "${output}" != *"target"* ]]
+}
+
+@test "_discord_post returns 1 without calling curl for an empty or blank list (#2167)" {
+    local args_log="${TEST_TMP}/curl_args"
+    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
+    run _discord_post '{"content":"x"}' "   "
+    [ "${status}" -eq 1 ]
+    [ ! -f "${args_log}" ]
+}
+
+@test "_discord_send_and_record records once when only one of two targets accepts (#2167)" {
+    local state_file="${TEST_TMP}/state/marker"
+    ORCHESTRATOR_STATE_DIR="${TEST_TMP}/state"
+    make_stub curl "for a in \"\$@\"; do [ \"\$a\" = https://bad.example.com/x ] && exit 22; done; exit 0"
+    run _discord_send_and_record '{"content":"x"}' "${state_file}" "1234" "https://bad.example.com/x https://good.example.com/y"
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${state_file}")" = "1234" ]
+}
+
+@test "_discord_send_and_record records nothing when every target fails (#2167)" {
+    local state_file="${TEST_TMP}/state/marker"
+    ORCHESTRATOR_STATE_DIR="${TEST_TMP}/state"
+    make_stub curl "exit 22"
+    run _discord_send_and_record '{"content":"x"}' "${state_file}" "1234" "https://a.example.com/x https://b.example.com/y"
+    [ "${status}" -eq 0 ]
+    [ ! -f "${state_file}" ]
+}
+
+@test "notify_discord_no_work posts to every URL in DISCORD_WEBHOOK_URL (#2167)" {
+    DISCORD_WEBHOOK_URL="https://discord.example.com/one https://agent.example.com/two"
+    ORCHESTRATOR_STATE_DIR="${TEST_TMP}/state"
+    local args_log="${TEST_TMP}/curl_args"
+    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
+    run notify_discord_no_work "owner" 1 0 0 0 0 0 "[]"
+    [ "${status}" -eq 0 ]
+    grep -qx 'https://discord.example.com/one' "${args_log}"
+    grep -qx 'https://agent.example.com/two' "${args_log}"
+}
+
+# --- blocked: issue / blocked: pull request categories (#2167) -----------------
+
+@test "_discord_webhook_for blocked_issue prefers DISCORD_WEBHOOK_URL_BLOCKED_ISSUE (#2167)" {
+    DISCORD_WEBHOOK_URL="https://d.example.com/general"
+    DISCORD_WEBHOOK_URL_BLOCKED="https://d.example.com/blocked"
+    DISCORD_WEBHOOK_URL_BLOCKED_ISSUE="https://d.example.com/blocked-issue"
+    DISCORD_WEBHOOK_URL_BLOCKED_PR="https://d.example.com/blocked-pr"
+    _discord_webhook_for blocked_issue
+    [ "${DISCORD_RESOLVED_WEBHOOK_URL}" = "https://d.example.com/blocked-issue" ]
+    _discord_webhook_for blocked_pr
+    [ "${DISCORD_RESOLVED_WEBHOOK_URL}" = "https://d.example.com/blocked-pr" ]
+}
+
+@test "_discord_webhook_for blocked_issue and blocked_pr fall back to DISCORD_WEBHOOK_URL_BLOCKED, then DISCORD_WEBHOOK_URL (#2167)" {
+    DISCORD_WEBHOOK_URL="https://d.example.com/general"
+    DISCORD_WEBHOOK_URL_BLOCKED="https://d.example.com/blocked"
+    DISCORD_WEBHOOK_URL_BLOCKED_ISSUE=""
+    DISCORD_WEBHOOK_URL_BLOCKED_PR=""
+    _discord_webhook_for blocked_issue
+    [ "${DISCORD_RESOLVED_WEBHOOK_URL}" = "https://d.example.com/blocked" ]
+    _discord_webhook_for blocked_pr
+    [ "${DISCORD_RESOLVED_WEBHOOK_URL}" = "https://d.example.com/blocked" ]
+    DISCORD_WEBHOOK_URL_BLOCKED=""
+    _discord_webhook_for blocked_issue
+    [ "${DISCORD_RESOLVED_WEBHOOK_URL}" = "https://d.example.com/general" ]
+    _discord_webhook_for blocked_pr
+    [ "${DISCORD_RESOLVED_WEBHOOK_URL}" = "https://d.example.com/general" ]
+}
+
+@test "notify_discord_blocked_item sends a blocked Issue to DISCORD_WEBHOOK_URL_BLOCKED_ISSUE (#2167)" {
+    DISCORD_WEBHOOK_URL="https://d.example.com/general"
+    DISCORD_WEBHOOK_URL_BLOCKED="https://d.example.com/blocked"
+    DISCORD_WEBHOOK_URL_BLOCKED_ISSUE="https://d.example.com/blocked-issue"
+    DISCORD_WEBHOOK_URL_BLOCKED_PR="https://d.example.com/blocked-pr"
+    set_repo_context "org/repo-2167-issue"
+    local args_log="${TEST_TMP}/curl_args"
+    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
+    make_stub gh 'printf "{\"title\":\"T\",\"labels\":[],\"comments\":[]}"'
+    run notify_discord_blocked_item "Issue" "42"
+    [ "${status}" -eq 0 ]
+    grep -qx 'https://d.example.com/blocked-issue' "${args_log}"
+    run ! grep -q 'https://d.example.com/blocked-pr\|https://d.example.com/blocked$\|https://d.example.com/general' "${args_log}"
+}
+
+@test "notify_discord_blocked_item sends a blocked PullRequest to DISCORD_WEBHOOK_URL_BLOCKED_PR (#2167)" {
+    DISCORD_WEBHOOK_URL="https://d.example.com/general"
+    DISCORD_WEBHOOK_URL_BLOCKED="https://d.example.com/blocked"
+    DISCORD_WEBHOOK_URL_BLOCKED_ISSUE="https://d.example.com/blocked-issue"
+    DISCORD_WEBHOOK_URL_BLOCKED_PR="https://d.example.com/blocked-pr"
+    set_repo_context "org/repo-2167-pr"
+    local args_log="${TEST_TMP}/curl_args"
+    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
+    make_stub gh 'printf "{\"title\":\"T\",\"labels\":[],\"comments\":[]}"'
+    run notify_discord_blocked_item "PullRequest" "43"
+    [ "${status}" -eq 0 ]
+    grep -qx 'https://d.example.com/blocked-pr' "${args_log}"
+    run ! grep -q 'https://d.example.com/blocked-issue' "${args_log}"
+}
+
+@test "notify_discord_blocked_item sends both item types to DISCORD_WEBHOOK_URL_BLOCKED when only it is set (#2167)" {
+    DISCORD_WEBHOOK_URL="https://d.example.com/general"
+    DISCORD_WEBHOOK_URL_BLOCKED="https://d.example.com/blocked"
+    DISCORD_WEBHOOK_URL_BLOCKED_ISSUE=""
+    DISCORD_WEBHOOK_URL_BLOCKED_PR=""
+    local args_log="${TEST_TMP}/curl_args"
+    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
+    make_stub gh 'printf "{\"title\":\"T\",\"labels\":[],\"comments\":[]}"'
+    set_repo_context "org/repo-2167-both-i"
+    run notify_discord_blocked_item "Issue" "44"
+    set_repo_context "org/repo-2167-both-p"
+    run notify_discord_blocked_item "PullRequest" "45"
+    [ "$(grep -cx 'https://d.example.com/blocked' "${args_log}")" -eq 2 ]
+}
+
+@test "notify_discord_blocked_issue_replanning routes to DISCORD_WEBHOOK_URL_BLOCKED_ISSUE (#2167)" {
+    DISCORD_WEBHOOK_URL="https://d.example.com/general"
+    DISCORD_WEBHOOK_URL_BLOCKED_ISSUE="https://d.example.com/blocked-issue"
+    set_repo_context "org/repo"
+    local args_log="${TEST_TMP}/curl_args"
+    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
+    run notify_discord_blocked_issue_replanning "46"
+    [ "${status}" -eq 0 ]
+    grep -qx 'https://d.example.com/blocked-issue' "${args_log}"
+}
+
+@test "lib/discord posts to a webhook only through _discord_post (#2167)" {
+    run grep -nE '^[^#]*\bcurl\b' "${REPO_ROOT}/lib/discord"
+    [ "${#lines[@]}" -eq 1 ]
+    [[ "${lines[0]}" == *'if curl --silent --fail --max-time 5'* ]]
+}

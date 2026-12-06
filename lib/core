@@ -133,19 +133,21 @@ normalize_gh_host() {
     printf '%s' "${host}"
 }
 
-# Reads DISCORD_WEBHOOK, DISCORD_WEBHOOK_BLOCKED, DISCORD_WEBHOOK_AWAITING_APPROVAL,
+# Reads DISCORD_WEBHOOK, DISCORD_WEBHOOK_BLOCKED, DISCORD_WEBHOOK_BLOCKED_ISSUE, DISCORD_WEBHOOK_BLOCKED_PR,
+# DISCORD_WEBHOOK_AWAITING_APPROVAL,
 # DISCORD_WEBHOOK_PERMISSIONS, DISCORD_WEBHOOK_SLOW_PULL, GH_TOKEN, GH_HOST, GIT_USER_NAME,
 # GIT_USER_EMAIL, GIT_SIGNING_KEY, the optional ORCHESTRATOR_SKIP_REPOS (#2137), and the optional
 # KB_MCP_TOKEN from orchestrator/.env.
 # KB_MCP_TOKEN is not exported: prepare_claude_container_args hands it to the container as a
 # podman secret, and no host-side command needs it. A value outside the RFC 6750 token68 set is
 # warned about (without printing it) and cleared, so the run carries on without kb.
-# Sets DISCORD_WEBHOOK_URL and the four DISCORD_WEBHOOK_URL_<CATEGORY> vars lib/discord's
-# _discord_webhook_for reads (#1456; same "_URL" naming split as the base DISCORD_WEBHOOK/
-# DISCORD_WEBHOOK_URL pair, so all five follow one convention in .env). None of them is exported:
+# Sets DISCORD_WEBHOOK_URL and the six DISCORD_WEBHOOK_URL_<CATEGORY> vars lib/discord's
+# _discord_webhook_for reads (#1456, #2167; same "_URL" naming split as the base DISCORD_WEBHOOK/
+# DISCORD_WEBHOOK_URL pair, so all seven follow one convention in .env; each may hold a whitespace-separated
+# list of URLs, #2167). None of them is exported:
 # lib/discord runs in this shell and passes the URL to curl as an argument, and a webhook URL
 # carries its own token.
-# KB_MCP_TOKEN and the five webhook vars are each unset before being reset, so a value the shell
+# KB_MCP_TOKEN and the seven webhook vars are each unset before being reset, so a value the shell
 # exported never stays exported: .env is their only source and they never reach a host child
 # process (gh, git, curl); when .env lacks a key the shell value is still cleared. Exports GH_HOST
 # (normalised) and GH_ENTERPRISE_TOKEN when both are present so host-side gh CLI calls use the
@@ -156,10 +158,13 @@ normalize_gh_host() {
 # GIT_USER_NAME, GIT_USER_EMAIL, and GIT_SIGNING_KEY are used by build_minimal_gitconfig.
 # Silent when the file is absent or a key is missing.
 load_env_config() {
-    unset DISCORD_WEBHOOK_URL DISCORD_WEBHOOK_URL_BLOCKED DISCORD_WEBHOOK_URL_AWAITING_APPROVAL \
+    unset DISCORD_WEBHOOK_URL DISCORD_WEBHOOK_URL_BLOCKED DISCORD_WEBHOOK_URL_BLOCKED_ISSUE \
+        DISCORD_WEBHOOK_URL_BLOCKED_PR DISCORD_WEBHOOK_URL_AWAITING_APPROVAL \
         DISCORD_WEBHOOK_URL_PERMISSIONS DISCORD_WEBHOOK_URL_SLOW_PULL
     DISCORD_WEBHOOK_URL=""
     DISCORD_WEBHOOK_URL_BLOCKED=""
+    DISCORD_WEBHOOK_URL_BLOCKED_ISSUE=""
+    DISCORD_WEBHOOK_URL_BLOCKED_PR=""
     DISCORD_WEBHOOK_URL_AWAITING_APPROVAL=""
     DISCORD_WEBHOOK_URL_PERMISSIONS=""
     DISCORD_WEBHOOK_URL_SLOW_PULL=""
@@ -174,7 +179,7 @@ load_env_config() {
     local line val gh_token="" gh_host=""
     while IFS= read -r line || [ -n "${line}" ]; do
         case "${line}" in
-            DISCORD_WEBHOOK=*|DISCORD_WEBHOOK_BLOCKED=*|DISCORD_WEBHOOK_AWAITING_APPROVAL=*|DISCORD_WEBHOOK_PERMISSIONS=*|DISCORD_WEBHOOK_SLOW_PULL=*|GH_TOKEN=*|GH_HOST=*|GIT_USER_NAME=*|GIT_USER_EMAIL=*|GIT_SIGNING_KEY=*|WHITELISTED_USERS=*|CI_CHECK_TIMEOUT_MINUTES=*|KB_MCP_TOKEN=*|ORCHESTRATOR_CONTAINER_MEMORY=*|ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB=*|ORCHESTRATOR_SKIP_REPOS=*)
+            DISCORD_WEBHOOK=*|DISCORD_WEBHOOK_BLOCKED=*|DISCORD_WEBHOOK_BLOCKED_ISSUE=*|DISCORD_WEBHOOK_BLOCKED_PR=*|DISCORD_WEBHOOK_AWAITING_APPROVAL=*|DISCORD_WEBHOOK_PERMISSIONS=*|DISCORD_WEBHOOK_SLOW_PULL=*|GH_TOKEN=*|GH_HOST=*|GIT_USER_NAME=*|GIT_USER_EMAIL=*|GIT_SIGNING_KEY=*|WHITELISTED_USERS=*|CI_CHECK_TIMEOUT_MINUTES=*|KB_MCP_TOKEN=*|ORCHESTRATOR_CONTAINER_MEMORY=*|ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB=*|ORCHESTRATOR_SKIP_REPOS=*)
                 val="${line#*=}"
                 val="${val%$'\r'}"
                 case "${val}" in
@@ -188,6 +193,12 @@ load_env_config() {
                     DISCORD_WEBHOOK_BLOCKED=*)
                         # shellcheck disable=SC2034  # read by lib/discord after sourcing
                         DISCORD_WEBHOOK_URL_BLOCKED="${val}" ;;
+                    DISCORD_WEBHOOK_BLOCKED_ISSUE=*)
+                        # shellcheck disable=SC2034  # read by lib/discord after sourcing
+                        DISCORD_WEBHOOK_URL_BLOCKED_ISSUE="${val}" ;;
+                    DISCORD_WEBHOOK_BLOCKED_PR=*)
+                        # shellcheck disable=SC2034  # read by lib/discord after sourcing
+                        DISCORD_WEBHOOK_URL_BLOCKED_PR="${val}" ;;
                     DISCORD_WEBHOOK_AWAITING_APPROVAL=*)
                         # shellcheck disable=SC2034  # read by lib/discord after sourcing
                         DISCORD_WEBHOOK_URL_AWAITING_APPROVAL="${val}" ;;
