@@ -37,8 +37,8 @@ _parity_field() {
 # rules.json; api user and the compare endpoint apply their --jq filter to user.json and
 # compare.json; pr view applies its --jq filter to pr.json, or prints it when it has none; issue view
 # applies its --jq filter to issue-<owner>-<repo>-<number>.json; the pull request review comment and
-# issue comment endpoints print review-comments.json and issue-comments.json. A missing file fails the
-# call.
+# issue comment endpoints print review-comments.json and issue-comments.json; the repository
+# invitations listing prints invitations.json. A missing file fails the call.
 make_parity_gh_stub() {
     make_stub_multiline gh \
         'case "$*" in' \
@@ -53,6 +53,7 @@ make_parity_gh_stub() {
         '    *"/compare/"*) [ -f "${TEST_TMP}/compare.json" ] || exit 1; jq -r "${@: -1}" "${TEST_TMP}/compare.json" ;;' \
         '    *"/rules/branches/"*) [ -f "${TEST_TMP}/rules.json" ] || exit 1; cat "${TEST_TMP}/rules.json" ;;' \
         '    *"/branches/"*) [ -f "${TEST_TMP}/branch.json" ] || exit 1; cat "${TEST_TMP}/branch.json" ;;' \
+        '    "api --paginate user/repository_invitations"*) [ -f "${TEST_TMP}/invitations.json" ] || exit 1; cat "${TEST_TMP}/invitations.json" ;;' \
         '    *) exit 1 ;;' \
         'esac'
 }
@@ -207,6 +208,16 @@ _read_closing_issue_labels() {
     done < <(jq -r --argjson i "$1" '.closingIssueLabels[$i].ghIssues | keys[]' "${PARITY_FIXTURE}")
     fetch_closing_issue_labels "$(_parity_field closingIssueLabels "$1" repo)" \
         "$(_parity_field closingIssueLabels "$1" pr)" 2> /dev/null || printf 'null'
+}
+
+_read_repo_invitations() {
+    _parity_gh_response repositoryInvitations "$1" gh "${TEST_TMP}/invitations.json"
+    fetch_owner_repo_invitations "$(_parity_field repositoryInvitations "$1" owner)" 2> /dev/null || printf 'null'
+}
+
+@test "fetch_owner_repo_invitations prints the golden lines for every repository invitations parity case (#2185)" {
+    unset ORCHESTRATOR_DOTNET_GITHUB
+    _check_read_cases repositoryInvitations _read_repo_invitations
 }
 
 @test "fetch_current_login prints the golden login for every current login parity case (#252)" {

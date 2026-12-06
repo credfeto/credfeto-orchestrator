@@ -22,6 +22,7 @@ public sealed class GitHubReader : IGitHubReader
     private const string BOT_SUFFIX = "[bot]";
     private const string REPO_COLLABORATORS = "repo_collaborators";
     private const string COMMIT_CHECK_RUNS = "commit_check_runs";
+    private const string REPO_INVITATION_LIST = "repo_invitation_list";
 
     private readonly IMcpToolCaller _tools;
 
@@ -435,6 +436,34 @@ public sealed class GitHubReader : IGitHubReader
                 entry is { Login.Length: > 0 } valid ? valid.Login : throw Unexpected(REPO_COLLABORATORS)
             ),
         ];
+    }
+
+    public async ValueTask<IReadOnlyList<RepositoryInvitation>> RepositoryInvitationsAsync(
+        string owner,
+        CancellationToken cancellationToken
+    )
+    {
+        RepositoryInvitationsResult result = await this.CallAsync(
+            tool: REPO_INVITATION_LIST,
+            arguments: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["owner"] = McpArgument.Of(owner),
+            },
+            typeInfo: GitHubJsonContext.Default.RepositoryInvitationsResult,
+            cancellationToken: cancellationToken
+        );
+
+        IReadOnlyList<RepositoryInvitationsResultEntry?> entries = result.Invitations
+            ?? throw Unexpected(REPO_INVITATION_LIST);
+
+        return [.. entries.Select(Invitation)];
+    }
+
+    private static RepositoryInvitation Invitation(RepositoryInvitationsResultEntry? entry)
+    {
+        return entry is { Id.Length: > 0, Repository.Length: > 0, Expired: { } expired }
+            ? new(Id: entry.Id, Repository: entry.Repository, Expired: expired)
+            : throw Unexpected(REPO_INVITATION_LIST);
     }
 
     public async ValueTask<IReadOnlyList<PullRequestCheck>> PullRequestChecksAsync(

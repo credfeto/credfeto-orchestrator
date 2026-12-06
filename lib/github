@@ -216,6 +216,74 @@ fetch_current_login() {
     gh api user --jq '.login' 2> /dev/null
 }
 
+# Prints, one a line and sorted by repository, the tab-separated id, repository (owner/name) and
+# expired flag (true or false) of each repository invitation the GitHub token's account holds for a
+# repository of <owner>, the login compared without regard to case (#2185). Returns non-zero when
+# the invitations cannot be read. With ORCHESTRATOR_DOTNET_GITHUB=1 the tool reads them through the
+# cfwf MCP server's repo_invitation_list (`ORCHESTRATOR_CMD github repo-invitations --owner <owner>`);
+# when the tool fails (a server too old for the read, say), gh reads them instead.
+fetch_owner_repo_invitations() {
+    local owner="$1" pages
+    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github repo-invitations; then
+        _github_read_with_orchestrator_cmd repo-invitations --owner "${owner}" 2> /dev/null && return 0
+    fi
+    pages=$(gh api --paginate 'user/repository_invitations?per_page=100' 2> /dev/null) || return 1
+    # --paginate prints one JSON array a page, so -s gathers them before the filter
+    printf '%s' "${pages}" | jq -rs --arg owner "${owner}" '
+        add // []
+        | map(select((.repository.owner.login // "" | ascii_downcase) == ($owner | ascii_downcase)))
+        | sort_by(.repository.full_name)
+        | .[]
+        | [(.id | tostring), .repository.full_name, (.expired | tostring)]
+        | @tsv' 2> /dev/null
+}
+
+# Accepts the repository invitation <id> for the GitHub token's account (#2185). GitHub answers 204;
+# returns non-zero when the accept fails.
+accept_repo_invitation() {
+    gh api -X PATCH "user/repository_invitations/$1" > /dev/null 2>&1
+}
+
+# The path of the marker that says the expired repository invitation <id> of <owner> was warned about.
+repo_invitation_expired_marker_file_path() {
+    printf '%s/repo-invitations/%s/%s.expired-warned' "${ORCHESTRATOR_STATE_DIR}" "$1" "$2"
+}
+
+# The first step of each tick (#2185): accepts every pending repository invitation the GitHub
+# token's account holds for a repository of <owner>, so a repository the owner invites the account
+# to can be worked on the next item scan, instead of failing every item there with "Failed to fetch
+# trusted collaborators" once the invitation has quietly expired after GitHub's 7 days. Invitations
+# for any other owner are left alone (both owners' orchestrators can run as one account). An expired
+# invitation cannot be accepted: it is warned about once, with a marker so later ticks stay quiet,
+# and is never declined. Nothing here stops the tick: a read or accept that fails is warned about and
+# tried again next tick. Does nothing without an owner.
+accept_owner_repo_invitations() {
+    local owner="$1" invitations id repository expired marker
+    [ -n "${owner}" ] || return 0
+    if ! invitations=$(fetch_owner_repo_invitations "${owner}"); then
+        warn "Could not read the repository invitations for ${owner} — trying again next tick"
+        return 0
+    fi
+    while IFS=$'\t' read -r id repository expired; do
+        # Only what GitHub could have sent: a numeric id and an owner/name repository
+        [[ "${id}" =~ ^[0-9]+$ ]] || continue
+        [[ "${repository}" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || continue
+        if [ "${expired}" = true ]; then
+            marker=$(repo_invitation_expired_marker_file_path "${owner}" "${id}")
+            [ -f "${marker}" ] && continue
+            warn "The invitation to ${repository} has expired and cannot be accepted — ask the owner to send a new one"
+            mkdir -p "${marker%/*}" 2> /dev/null && touch "${marker}" 2> /dev/null
+            continue
+        fi
+        if accept_repo_invitation "${id}"; then
+            info "✓ Accepted the invitation to ${repository}"
+        else
+            warn "Could not accept the invitation to ${repository} — trying again next tick"
+        fi
+    done <<< "${invitations}"
+    return 0
+}
+
 # Runs one work-discovery command of Credfeto.Orchestrator.Cmd (ORCHESTRATOR_DOTNET_DISCOVERY=1, #252):
 # the priorities feed, the trusted logins (whose collaborators read asks the cfwf MCP server at
 # ORCHESTRATOR_CFWF_MCP_URL, as _github_read_with_orchestrator_cmd does) or the GitHub health gate.

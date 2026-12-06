@@ -310,6 +310,10 @@ main() {
         warn "Could not read GitHub status from ${GITHUB_STATUS_URL} — carrying on as if GitHub is healthy"
     fi
 
+    # Accept the owner's pending repository invitations first (#2185), so a repository the account was
+    # invited to is workable on this tick's scan; a failure only warns.
+    accept_owner_repo_invitations "${owner_filter}"
+
     local items_json item_count fetch_rc
     # Resolve the login here, not only inside fetch_all_priorities' command substitution, so
     # _GH_ME stays cached for the rest of the run. A failure is not fatal: the feed is then

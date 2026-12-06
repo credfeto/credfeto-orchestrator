@@ -101,6 +101,25 @@ public sealed class GitHubCommandParserTests : TestBase
     }
 
     [Fact]
+    public static void TheRepositoryInvitationsReadTakesTheOwner()
+    {
+        GitHubCommand? command = GitHubCommandParser.Parse(
+            args: ["github", "repo-invitations", "--owner", "credfeto"],
+            error: out string error
+        );
+
+        Assert.Equal(
+            expected: new GitHubCommand(
+                Read: GitHubRead.REPOSITORY_INVITATIONS,
+                Repository: string.Empty,
+                Name: "credfeto"
+            ),
+            actual: command
+        );
+        Assert.Equal(expected: string.Empty, actual: error);
+    }
+
+    [Fact]
     public static void TheClosingIssuesReadTakesTheRepository()
     {
         GitHubCommand? command = GitHubCommandParser.Parse(
@@ -201,6 +220,9 @@ public sealed class GitHubCommandParserTests : TestBase
     [InlineData("unknown option '--head'", "github|own-open-prs|--repo|org/repo|--head|main")]
     [InlineData("unknown option '--me'", "github|open-prs|--repo|org/repo|--me|bot-user")]
     [InlineData("unknown option '--repo'", "github|whoami|--repo|org/repo")]
+    [InlineData("--owner is required", "github|repo-invitations")]
+    [InlineData("--owner is required", "github|repo-invitations|--owner|")]
+    [InlineData("unknown option '--repo'", "github|repo-invitations|--repo|org/repo")]
     [InlineData("--repo is required", "github|open-prs-closing-issues")]
     [InlineData("unknown option '--head'", "github|open-prs-closing-issues|--repo|org/repo|--head|main")]
     [InlineData("--pr is required", "github|pr-commit-authors|--repo|org/repo")]
