@@ -28,4 +28,6 @@ public enum StateQuery
     PRUNE_SESSION_DENIALS,
     ENSURE_ITEM_DIR,
     LINK_PIVOT_DIR,
+    PROJECT_CACHE,
+    SAVE_PROJECT_CACHE,
 }
