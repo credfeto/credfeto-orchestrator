@@ -75,8 +75,10 @@ public sealed class DiscoveryCommandRunner
             DiscoveryRead.BOARD_RESPONSE_FIELD
             or DiscoveryRead.BOARD_SETUP_ISSUE
             or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
-            or DiscoveryRead.BOARD_COLLABORATOR_INVITE => throw new ArgumentException(
-                message: "the board write reads read the GitHub response on stdin: call BoardWriteRead",
+            or DiscoveryRead.BOARD_COLLABORATOR_INVITE
+            or DiscoveryRead.GITHUB_RESPONSE_FIELD
+            or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => throw new ArgumentException(
+                message: "the GitHub response reads read the GitHub response on stdin: call BoardWriteRead",
                 paramName: nameof(command)
             ),
             _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
@@ -174,9 +176,10 @@ public sealed class DiscoveryCommandRunner
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
 
-    // One GitHub response around a Workflow board write read as lib/workflow-board reads it (gh's --jq filter for
-    // board-response-field and board-setup-issue, the shell's jq for the collaborator reads), or exit 3 so the shell
-    // reads it its own way
+    // One GitHub response read as the shell reads it: around a Workflow board write as lib/workflow-board reads it
+    // (gh's --jq filter for board-response-field and board-setup-issue, the shell's jq for the collaborator reads), and
+    // outside the board (gh's --jq filter for github-response-field and issue-number-by-title, which reads the issue
+    // list as board-setup-issue does), or exit 3 so the shell reads it its own way
     public static DiscoveryOutcome BoardWriteRead(DiscoveryCommand command, string response)
     {
         string problem;
@@ -187,7 +190,12 @@ public sealed class DiscoveryCommandRunner
                 field: command.BoardId,
                 problem: out problem
             ),
-            DiscoveryRead.BOARD_SETUP_ISSUE => BoardWrites.SetupIssueNumber(
+            DiscoveryRead.GITHUB_RESPONSE_FIELD => GitHubResponses.ResponseField(
+                response: response,
+                field: command.BoardId,
+                problem: out problem
+            ),
+            DiscoveryRead.BOARD_SETUP_ISSUE or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => BoardWrites.SetupIssueNumber(
                 issues: response,
                 title: command.BoardId,
                 problem: out problem

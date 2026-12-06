@@ -273,6 +273,13 @@ public sealed class DiscoveryCommandParserTests : TestBase
         "discovery|board-response-field|--field|id"
     )]
     [InlineData("--title is required", "discovery|board-setup-issue")]
+    [InlineData("--field is required", "discovery|github-response-field")]
+    [InlineData(
+        "unknown --field 'node-id': expected allow-auto-merge, auto-merge-armed, issue-texts",
+        "discovery|github-response-field|--field|node-id"
+    )]
+    [InlineData("--title is required", "discovery|issue-number-by-title")]
+    [InlineData("unknown option '--field'", "discovery|issue-number-by-title|--title|t|--field|x")]
     [InlineData("unknown option '--title'", "discovery|board-collaborator-lookup|--title|t")]
     [InlineData("--project-id is required", "discovery|board-collaborator-invite|--count|1")]
     [InlineData("--count is required", "discovery|board-collaborator-invite|--project-id|p")]
@@ -301,6 +308,13 @@ public sealed class DiscoveryCommandParserTests : TestBase
         "discovery|board-response-field|--field|node-id|--field|status-option-id"
     )]
     [InlineData(DiscoveryRead.BOARD_SETUP_ISSUE, "Set up", 0, "discovery|board-setup-issue|--title|Set up")]
+    [InlineData(
+        DiscoveryRead.GITHUB_RESPONSE_FIELD,
+        "allow-auto-merge",
+        0,
+        "discovery|github-response-field|--field|allow-auto-merge"
+    )]
+    [InlineData(DiscoveryRead.ISSUE_NUMBER_BY_TITLE, "Tracker", 0, "discovery|issue-number-by-title|--title|Tracker")]
     [InlineData(DiscoveryRead.BOARD_COLLABORATOR_LOOKUP, "", 0, "discovery|board-collaborator-lookup")]
     [InlineData(
         DiscoveryRead.BOARD_COLLABORATOR_INVITE,
@@ -348,15 +362,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|issue-number-by-title [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|issue-number-by-title [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup or board-collaborator-invite",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field or issue-number-by-title",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]

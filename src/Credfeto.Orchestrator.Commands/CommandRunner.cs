@@ -51,6 +51,8 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery board-setup-issue --title <title>
                credfeto-orchestrator discovery board-collaborator-lookup
                credfeto-orchestrator discovery board-collaborator-invite --project-id <id> --count <n>
+               credfeto-orchestrator discovery github-response-field --field allow-auto-merge|auto-merge-armed|issue-texts
+               credfeto-orchestrator discovery issue-number-by-title --title <title>
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
                credfeto-orchestrator checks has-running-check-runs --repo <owner/repo> --sha <commit>
@@ -124,7 +126,11 @@ public sealed class CommandRunner
         board-collaborator-lookup reads the trusted logins and prints how many to invite, then the batched user-node
         lookup query for them; board-collaborator-invite reads that query's response and prints the
         updateProjectV2Collaborators request for the --count logins with a node id on the --project-id board,
-        or nothing when none has one (each exit 3, refusing, for a response the shell must read itself).
+        or nothing when none has one; github-response-field reads the response of a gh call outside the board and
+        prints the --field (the repository's allow_auto_merge // false, whether the pull request's
+        autoMergeRequest is set, or an Issue's body and comment bodies) as gh's --jq filter prints it;
+        issue-number-by-title reads gh issue list's issues and prints the number of the first titled --title, as
+        board-setup-issue does (each exit 3, refusing, for a response the shell must read itself).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
@@ -367,26 +373,7 @@ public sealed class CommandRunner
         CancellationToken cancellationToken
     )
     {
-        if (
-            command.Read
-            is not (
-                DiscoveryRead.WORK_ITEMS
-                or DiscoveryRead.WORK_LIST
-                or DiscoveryRead.ITEM_GATES
-                or DiscoveryRead.STANDOFF_CANDIDATES
-                or DiscoveryRead.PR_FIELDS
-                or DiscoveryRead.PR_FIELDS_FOR
-                or DiscoveryRead.ISSUE_FIELDS
-                or DiscoveryRead.QUEUED_ITEMS
-                or DiscoveryRead.BOARD_APPROVED_ITEMS
-                or DiscoveryRead.BOARD_ITEM_STATUSES
-                or DiscoveryRead.BOARD_ITEM_CARD
-                or DiscoveryRead.BOARD_RESPONSE_FIELD
-                or DiscoveryRead.BOARD_SETUP_ISSUE
-                or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
-                or DiscoveryRead.BOARD_COLLABORATOR_INVITE
-            )
-        )
+        if (!ReadsStdin(command.Read))
         {
             return await this._discovery.RunAsync(command: command, cancellationToken: cancellationToken);
         }
@@ -410,7 +397,9 @@ public sealed class CommandRunner
             DiscoveryRead.BOARD_RESPONSE_FIELD
             or DiscoveryRead.BOARD_SETUP_ISSUE
             or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
-            or DiscoveryRead.BOARD_COLLABORATOR_INVITE => DiscoveryCommandRunner.BoardWriteRead(
+            or DiscoveryRead.BOARD_COLLABORATOR_INVITE
+            or DiscoveryRead.GITHUB_RESPONSE_FIELD
+            or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => DiscoveryCommandRunner.BoardWriteRead(
                 command: command,
                 response: items
             ),
@@ -423,6 +412,29 @@ public sealed class CommandRunner
                     )
             ),
         };
+    }
+
+    // The discovery reads that read their input on stdin
+    private static bool ReadsStdin(DiscoveryRead read)
+    {
+        return read
+            is DiscoveryRead.WORK_ITEMS
+                or DiscoveryRead.WORK_LIST
+                or DiscoveryRead.ITEM_GATES
+                or DiscoveryRead.STANDOFF_CANDIDATES
+                or DiscoveryRead.PR_FIELDS
+                or DiscoveryRead.PR_FIELDS_FOR
+                or DiscoveryRead.ISSUE_FIELDS
+                or DiscoveryRead.QUEUED_ITEMS
+                or DiscoveryRead.BOARD_APPROVED_ITEMS
+                or DiscoveryRead.BOARD_ITEM_STATUSES
+                or DiscoveryRead.BOARD_ITEM_CARD
+                or DiscoveryRead.BOARD_RESPONSE_FIELD
+                or DiscoveryRead.BOARD_SETUP_ISSUE
+                or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
+                or DiscoveryRead.BOARD_COLLABORATOR_INVITE
+                or DiscoveryRead.GITHUB_RESPONSE_FIELD
+                or DiscoveryRead.ISSUE_NUMBER_BY_TITLE;
     }
 
     private ValueTask<int> RunChecksReadAsync(
