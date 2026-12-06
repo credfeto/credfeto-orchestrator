@@ -133,6 +133,7 @@ state link-pivot-dir
 state mark
 state marker
 state precheck-result
+state project-cache
 state prune-session-denials
 state pull-duration-baseline
 state rate-limit
@@ -144,5 +145,6 @@ state save-infra-failures
 state save-invocations
 state save-last-diagnostic
 state save-precheck-result
+state save-project-cache
 state save-rate-limit
 state session-denials-summary

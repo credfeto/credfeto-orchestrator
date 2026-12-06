@@ -41,6 +41,8 @@
     <!-- The golden cases test/oneshot-state-writes-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/state-writes-parity.json" LogicalName="state-writes-parity.json" />
     <EmbeddedResource Include="../../test/fixtures/state-dirs-parity.json" LogicalName="state-dirs-parity.json" />
+    <!-- The golden cases test/oneshot-project-cache-parity.bats checks the shell version against -->
+    <EmbeddedResource Include="../../test/fixtures/project-cache-parity.json" LogicalName="project-cache-parity.json" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Credfeto.Orchestrator.State/Credfeto.Orchestrator.State.csproj" />
