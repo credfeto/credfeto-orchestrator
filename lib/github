@@ -1437,7 +1437,7 @@ pr_should_use_dependency_prompt() {
 # assignee, so it is a person, not the repository owner), so the assignment is the adopted state,
 # not a person claiming the work, and the PR counts as the orchestrator's own. Its assignees are never changed: the agent's prompt for a dependency PR
 # has no assign step and forbids any assignee change (_build_dependency_pr_rule, lib/prompts), because
-# cfwf --assign-self refuses such a PR like any other PR assigned to someone else. No assignee at
+# the cfwf MCP tools' assignSelf refuses such a PR like any other PR assigned to someone else. No assignee at
 # all, only neutral assignees, any other assignee who is not trusted, or a missing or unreadable
 # trusted list is not an adoption: an untrusted assignee is a claim like on any other item.
 pr_json_is_owner_adopted_dependency_pr() {
@@ -1458,7 +1458,7 @@ pr_json_is_owner_adopted_dependency_pr() {
 }
 
 # Whether a PR is assigned to someone other than the orchestrator ($2, _GH_ME), so that the
-# orchestrator stands off it (#1142) and cfwf --assign-self refuses it (#1962): it has an assignee
+# orchestrator stands off it (#1142) and the cfwf MCP tools' assignSelf refuses it (#1962): it has an assignee
 # and the orchestrator is not one of them (logins compared without regard to case). A dependency PR
 # adopted by trusted maintainers (pr_json_is_owner_adopted_dependency_pr, $3 the trusted logins JSON
 # the caller already holds from get_trusted_logins, so no API call is made here) is not: it is the

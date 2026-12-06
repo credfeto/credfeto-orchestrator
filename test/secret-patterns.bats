@@ -1,17 +1,16 @@
 #!/usr/bin/env bats
 # shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable modifications are intentionally scoped
 
-# Covers lib/secret-patterns and the copies of it that cannot source it. notify-unit-failure runs
-# when the orchestrator itself is broken and cfwf is installed on its own, so both carry their own
-# version of the secret forms. These tests are what stops the copies drifting apart: a form added
-# to one list and not the others would leave one outbound channel still leaking it.
+# Covers lib/secret-patterns and the copy of it that cannot source it. notify-unit-failure runs
+# when the orchestrator itself is broken, so it carries its own version of the secret forms. These
+# tests are what stops the copy drifting apart: a form added to one list and not the other would
+# leave one outbound channel still leaking it.
 
 bats_require_minimum_version 1.5.0
 
 load test_helper
 
 NOTIFY_SCRIPT="${REPO_ROOT}/notify-unit-failure"
-CFWF_SCRIPT="${REPO_ROOT}/containers/base/development-full/scripts/cfwf"
 
 # One sample of every form the shared list redacts. Each is long enough to pass every copy's
 # minimum length, so a test failure means a missing form rather than a too-short sample.
@@ -29,8 +28,6 @@ SECRET_SAMPLES=(
 
 setup() {
     setup_isolated_env
-    # cfwf body check must refuse a leaking body before it ever reaches gh, so any gh call fails.
-    make_stub gh 'printf "gh must not be called\n" >&2; exit 99'
     # shellcheck source=../lib/secret-patterns disable=SC1091
     source "${REPO_ROOT}/lib/secret-patterns"
 }
@@ -55,18 +52,6 @@ setup() {
             return 1
         fi
         [[ "${output_text}" == "before "*"[REDACTED"*"] after" ]]
-    done
-}
-
-@test "secret-patterns: cfwf body check refuses every sample the shared list redacts" {
-    local sample
-    for sample in "${SECRET_SAMPLES[@]}"; do
-        printf 'before %s after\n' "${sample}" > "${TEST_TMP}/leak.md"
-        run --separate-stderr "${CFWF_SCRIPT}" body check --repo credfeto/credfeto-orchestrator --body-file "${TEST_TMP}/leak.md"
-        if [ "${status}" -ne 8 ]; then
-            printf 'cfwf accepted (status %s): %s\n' "${status}" "${sample}" >&2
-            return 1
-        fi
     done
 }
 

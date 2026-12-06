@@ -828,16 +828,36 @@ assert_blocked() {
     assert_blocked "cfwf" 'cfwf CLI is retired'
 }
 
-@test "cfwf task wait is still allowed: it waits on the container's own background commands (#2174)" {
-    assert_allowed "cfwf task wait --task abc123"
-    assert_allowed "cfwf task wait"
+@test "cfwf task wait is refused, naming cfwf-task-wait, the script that replaced it (#2176)" {
+    run_hook_in_dir "cfwf task wait --output ${ROOT}/b1.output --timeout 570" "${ROOT}"
+    assert_retry_block
+    [[ "${output}" == *"use cfwf-task-wait --output <file> --timeout <seconds> instead of 'cfwf task wait'"* ]]
+    assert_blocked "cfwf task wait" 'cfwf-task-wait'
+}
+
+@test "cfwf-task-wait is allowed, and no cfwf refusal reaches it, a sub-agent's output outside the allowed directories included (#2176)" {
+    assert_allowed "cfwf-task-wait --output ${ROOT}/tasks/b1.output --timeout 570"
+    assert_allowed "cfwf-task-wait --output /tmp/claude-1000/-workspace-repo/s1/tasks/b1.output --timeout 570"
+    # A sub-agent's output resolves into the transcript directory: cfwf-task-wait only reads, so the
+    # path is not a write target, and the script itself refuses it with the right way to wait.
+    mkdir -p "${TEST_TMP}/transcripts/subagents" "${TEST_TMP}/tasks"
+    : > "${TEST_TMP}/transcripts/subagents/agent-a1.jsonl"
+    ln -s "${TEST_TMP}/transcripts/subagents/agent-a1.jsonl" "${TEST_TMP}/tasks/a1.output"
+    assert_allowed "cfwf-task-wait --output ${TEST_TMP}/tasks/a1.output --timeout 570"
+    assert_blocked "touch ${TEST_TMP}/tasks/a1.output" 'outside the allowed directories'
+    assert_allowed "cfwf-task-wait --help"
 }
 
 @test "the cfwf subcommands the unattended flows need until their MCP tools land are still allowed (#2174)" {
     assert_allowed "cfwf workflow-status --set --repo o/r --issue 5 --status Development"
     assert_allowed "cfwf workflow-status --check --repo o/r --pr 5"
     assert_allowed "cfwf issue plan-status --repo o/r --issue 5 --approval"
-    assert_allowed "cfwf pr finalise-dependency --repo o/r --pr 5"
+}
+
+@test "cfwf pr finalise-dependency is refused, naming its cfwf MCP tool (#2176)" {
+    run_hook_in_dir "cfwf pr finalise-dependency --repo o/r --pr 5" "${ROOT}"
+    assert_retry_block
+    [[ "${output}" == *"use the cfwf MCP tool mcp__cfwf__pr_finalise_dependency instead of 'cfwf pr finalise-dependency'"* ]]
 }
 
 @test "a cfwf subcommand with no MCP tool yet is refused outright, naming the issue that adds it (#2174)" {

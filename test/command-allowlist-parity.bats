@@ -110,11 +110,11 @@ NARROW_ALLOW_ONLY_NAMES=(set)
     [ "${failed}" -eq 0 ]
 }
 
-# Raw gh is denied to the agent's Bash tool (#1805), and so is the cfwf CLI apart from the few
-# subcommands with no MCP tool yet (#2174): every GitHub operation goes through the cfwf MCP
-# tools. The permission rules allow only those cfwf subcommands, never Bash(cfwf *), and the
-# command-allowlist hook refuses the rest, so cfwf stays a writer there.
-@test "raw gh is denied to the agent by both layers, and the cfwf CLI only for its listed exceptions (#1805, #2174)" {
+# Raw gh is denied to the agent's Bash tool (#1805), and so is the cfwf CLI apart from the two
+# commands with no MCP tool yet (#2174, #2176): every GitHub operation goes through the cfwf MCP
+# tools. The permission rules allow only those two, never Bash(cfwf *), and the command-allowlist
+# hook refuses the rest, so cfwf stays a writer there.
+@test "raw gh is denied to the agent by both layers, and the cfwf CLI only for its two commands (#1805, #2174, #2176)" {
     [ -s "${SETTINGS}" ] || { echo "SETTINGS not found or empty: ${SETTINGS}" >&2; return 1; }
 
     local deny_entries allow_entries gh_allow
@@ -127,10 +127,10 @@ NARROW_ALLOW_ONLY_NAMES=(set)
     run grep -qxF 'Bash(cfwf *)' <<< "${allow_entries}"
     [ "${status}" -ne 0 ]
     local entry
-    for entry in 'Bash(cfwf task wait)' 'Bash(cfwf task wait *)' 'Bash(cfwf workflow-status *)' 'Bash(cfwf issue plan-status *)' 'Bash(cfwf pr finalise-dependency *)'; do
+    for entry in 'Bash(cfwf workflow-status *)' 'Bash(cfwf issue plan-status *)'; do
         printf '%s\n' "${allow_entries}" | grep -qxF "${entry}"
     done
-    [ "$(printf '%s\n' "${allow_entries}" | grep -c '^Bash(cfwf ')" -eq 5 ]
+    [ "$(printf '%s\n' "${allow_entries}" | grep -c '^Bash(cfwf ')" -eq 2 ]
     printf '%s\n' "${allow_entries}" | grep -qxF 'mcp__cfwf__*'
 
     run grep -E '^[[:space:]]*gh[[:space:]]' "${ALLOWLIST}"
@@ -329,4 +329,27 @@ EXPECTED_NON_BASH_TOOLS=(
     done
     printf '%s\n' "${allow_entries}" | grep -qxF 'Bash(dotnet nuget list source)'
     printf '%s\n' "${allow_entries}" | grep -qxF 'mcp__build-dotnet__*'
+}
+
+# cfwf-task-wait replaced cfwf task wait (#2176). It is a command of its own: allowed by both
+# layers, classified read-only (it only reads the output file it waits on), and never matched by a
+# cfwf permission rule, whose patterns all need the word cfwf followed by a space.
+@test "cfwf-task-wait is allowed by both layers, read-only, and no cfwf deny rule matches it (#2176)" {
+    local entry pattern call='cfwf-task-wait --output /tmp/claude-1000/tasks/b1.output --timeout 570'
+    jq -r '.permissions.allow[]' "${SETTINGS}" | grep -qxF 'Bash(cfwf-task-wait *)'
+    grep -qE '^cfwf-task-wait[[:space:]]+read-only$' "${ALLOWLIST}"
+
+    # Each Bash(...) deny rule as Claude Code matches it: a prefix with * as a wildcard.
+    while IFS= read -r entry; do
+        [[ "${entry}" == 'Bash('*')' ]] || continue
+        pattern="${entry#Bash(}"
+        pattern="${pattern%)}"
+        # shellcheck disable=SC2053  # the right side is a glob on purpose
+        if [[ "${call}" == ${pattern} ]]; then
+            echo "the deny rule ${entry} matches ${call}" >&2
+            return 1
+        fi
+    done < <(jq -r '.permissions.deny[]' "${SETTINGS}")
+    # The cfwf deny rules exist, so the loop above checked something.
+    [ "$(jq -r '.permissions.deny[]' "${SETTINGS}" | grep -c '^Bash(cfwf ')" -gt 0 ]
 }

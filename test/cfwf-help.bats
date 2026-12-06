@@ -8,66 +8,59 @@ load cfwf_helper
 
 # --- help and usage ------------------------------------------------------------
 
-@test "help, --help and -h print the usage listing every command and exit 0" {
+@test "help, --help and -h print the usage listing the two commands left and exit 0" {
     local flag
     for flag in help --help -h; do
         run "${SCRIPT}" "${flag}"
         [ "${status}" -eq 0 ]
-        [[ "${output}" == *"Usage: cfwf <command>"* ]]
-        [[ "${output}" == *"workflow-status --set"* ]]
-        [[ "${output}" == *"workflow-status --check"* ]]
-        [[ "${output}" == *"closing-issue-labels"* ]]
-        [[ "${output}" == *"issue create"* ]]
-        [[ "${output}" == *"issue view"*"(exit 9 when not found)"* ]]
-        [[ "${output}" == *"issue plan-status"* ]]
-        [[ "${output}" == *$'\n'"  issue list               List a repository's open issues, highest priority first, one line each"$'\n'* ]]
-        [[ "${output}" == *$'\n'"  issue search             Search one repository's issues by words in their title or body, one line each"$'\n'* ]]
-        [[ "${output}" == *$'\n'"  repo view                Print a repository's default branch, visibility, merge methods and description"$'\n'* ]]
-        [[ "${output}" == *$'\n'"  repo collaborators       List a repository's collaborators and their roles, sorted by login in the C locale"$'\n'* ]]
-        [[ "${output}" == *$'\n'"  auth status              Print the authenticated login, the host and the gh version, never a token"$'\n'* ]]
-        [[ "${output}" == *$'\n'"  branch required-checks   Print the checks a branch requires, from its protection and rulesets (exit 9 when not found)"$'\n'* ]]
-        [[ "${output}" == *"body check"*"exit 8 when refused"* ]]
-        [[ "${output}" == *"pr checks"*"(exit 0, 3, 4 or 5)"* ]]
-        [[ "${output}" == *"pr view"*"(exit 9 when not found)"* ]]
-        [[ "${output}" == *"pr diff"*"(exit 9 when not found)"* ]]
-        [[ "${output}" == *"comment add"* ]]
-        [[ "${output}" == *$'\n'"  comment edit             Replace the body of the agent's own comment, by id, and print its URL (exit 8 refused, 9 not found)"$'\n'* ]]
-        [[ "${output}" == *"release view"*"(exit 9 when it has none)"* ]]
-        [[ "${output}" == *"release list"* ]]
-        [[ "${output}" == *"tag view"*"(exit 9 when not found)"* ]]
-        [[ "${output}" == *"run rerun"*"(exit 4 while it runs, 8 when refused, 9 when not found)"* ]]
+        [[ "${output}" == "Usage: cfwf <command> [options]"* ]]
+        [[ "${output}" == *$'\n'"  workflow-status --set    Move an issue or PR to a Workflow board status"$'\n'* ]]
+        [[ "${output}" == *$'\n'"  workflow-status --check  Print the current Workflow board status of an issue or PR"$'\n'* ]]
+        [[ "${output}" == *$'\n'"  issue plan-status        Print whether an issue has a plan and is Blocked"* ]]
+        [[ "${output}" == *"cfwf MCP tool (mcp__cfwf__*)"* ]]
+        [[ "${output}" == *"use cfwf-task-wait"* ]]
+        [ "$(grep -c '^  [a-z]' <<< "${output}")" -eq 4 ]
     done
 }
 
-@test "help <command> prints the usage of that command" {
+@test "help <command> prints the usage of that command, and the general usage for any other" {
     run "${SCRIPT}" help workflow-status
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"--repo <owner/repo> (--pr <n> | --issue <n>) --status <name>"* ]]
 
-    run "${SCRIPT}" help closing-issue-labels
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"cfwf closing-issue-labels --repo <owner/repo> --pr <n>"* ]]
+    local topic
+    for topic in issue "issue plan-status"; do
+        # shellcheck disable=SC2086  # each topic is split into its words on purpose
+        run "${SCRIPT}" help ${topic}
+        [ "${status}" -eq 0 ]
+        [[ "${output}" == "Usage: cfwf issue plan-status --repo <owner/repo> --issue <n> [--approval]"* ]]
+    done
 
-    run "${SCRIPT}" help issue
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"cfwf issue create --repo <owner/repo> --priority <priority> --title <title> --body-file <file> [--label <label> ...]"* ]]
-    [[ "${output}" == *"there is no --status"* ]]
-    [[ "${output}" == *"a bad call leaves no issue behind"* ]]
-    [[ "${output}" == *"The body is checked for leaks"* ]]
-    [[ "${output}" == *"A refused body exits 8"* ]]
-    [[ "${output}" == *"and so are the title and each --label"* ]]
+    for topic in closing-issue-labels "issue create" "task wait" frobnicate; do
+        # shellcheck disable=SC2086  # each topic is split into its words on purpose
+        run "${SCRIPT}" help ${topic}
+        [ "${status}" -eq 0 ]
+        [[ "${output}" == "Usage: cfwf <command> [options]"* ]]
+    done
+    [ ! -f "${GH_LOG}" ]
+}
 
-    run "${SCRIPT}" help body
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"cfwf body check --repo <owner/repo> --body-file <file|->"* ]]
-    [[ "${output}" == *"and exits 8"* ]]
-    [[ "${output}" == *"CFWF_PRIVATE_OWNERS"* ]]
-    [[ "${output}" == *"There is no option to skip"*"the check."* ]]
-
-    run "${SCRIPT}" help comment
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"cfwf comment add --repo <owner/repo> (--pr <n> | --issue <n>) --body-file <file|->"* ]]
-    [[ "${output}" == *"cfwf comment edit --repo <owner/repo> --comment-id <id> (--issue-comment | --review-comment) --body-file <file|->"* ]]
+@test "every command the cfwf MCP server took over is unknown (exit 2), calling no gh" {
+    local args
+    for args in "closing-issue-labels --repo ${REPO} --pr 1" "issue create --repo ${REPO}" "issue view --repo ${REPO} --issue 1" \
+        "issue post-plan --repo ${REPO} --issue 1" "issue approve --repo ${REPO} --issue 1" "pr create --repo ${REPO}" \
+        "pr hand-off --repo ${REPO} --pr 1" "pr finalise-dependency --repo ${REPO} --pr 1" "pr checks --repo ${REPO} --pr 1" \
+        "comment add --repo ${REPO} --pr 1" "label add --repo ${REPO} --pr 1" "body check --repo ${REPO}" \
+        "run log --repo ${REPO} --run 1" "task wait --output x" "repo view --repo ${REPO}" "auth status"; do
+        # shellcheck disable=SC2086  # each case is split into its words on purpose
+        run --separate-stderr "${SCRIPT}" ${args}
+        if [ "${status}" -ne 2 ] || [ -n "${output}" ]; then
+            echo "${args}: ${status}" >&2
+            return 1
+        fi
+        [[ "${stderr}" == "cfwf: unknown "* ]]
+    done
+    [ ! -f "${GH_LOG}" ]
 }
 
 @test "the workflow-status help states that --set does not read back, the fallback listing limit and the GraphQL exception" {

@@ -354,17 +354,11 @@ PR_UNADDRESSED_COMMENT_MAX_CHARS=2000
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 RATE_LIMIT_RESUME_BUFFER_SECS=3600
 
-# The cfwf script that ships in this repository, found from BASEDIR (set by the script that sources
-# this file) rather than PATH, so the orchestrator always runs the version it was released with and
-# ignores any other cfwf that happens to be installed. An unset BASEDIR stops the script here.
-# shellcheck disable=SC2034  # read by lib/state after sourcing
-CFWF_SCRIPT="${BASEDIR:?BASEDIR must be set by the script that sources lib/globals}/containers/base/development-full/scripts/cfwf"
-
 # The directory holding the secret-files pattern list (and any host-only secret-files.local) that
 # lib/podman reads to mask secret-bearing files in the repository, and that the block-secret-file-reads
 # hook reads from its own directory. One list serves both layers so they cannot drift apart.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
-SECRET_FILES_DIR="${BASEDIR}/containers/base/development-full/claude-hooks"
+SECRET_FILES_DIR="${BASEDIR:?BASEDIR must be set by the script that sources lib/globals}/containers/base/development-full/claude-hooks"
 
 # File names that are never treated as secret, by the mask or by the block-secret-file-reads hook,
 # wherever they are and whether or not git tracks them: an explicit exception to the secret-files

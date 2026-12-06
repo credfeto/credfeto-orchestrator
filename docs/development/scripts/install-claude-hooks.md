@@ -1,6 +1,6 @@
 # install-claude-hooks
 
-Installs the development-full container's Claude Code settings, hook scripts, managed MCP servers and the `cfwf` helper onto the host.
+Installs the development-full container's Claude Code settings, hook scripts, managed MCP servers and their helpers onto the host, and removes a `cfwf` CLI an earlier version installed.
 
 Back to the [development guide](../README.md).
 
@@ -101,4 +101,4 @@ Run just this file with `bats test/install-claude-hooks.bats`.
 - The script never removes hooks from `/etc/claude-code/hooks/` that have been deleted from the repository.
 - `settings.json.bak` has a single fixed name and is overwritten on each run, so a second run replaces the backup of your original settings with the previously installed copy.
 - `allowed-dirs` (shipped) lists container paths. On a host, `enforce-allowed-dirs` blocks directory-taking commands until an `allowed-dirs.local` is installed; the script never writes one, so create it by hand. An `allowed-dirs.local` left in `~/.claude/hooks/` by an earlier version is no longer read: copy it to `/etc/claude-code/hooks/allowed-dirs.local` by hand.
-- GitHub API behaviour (listing lag, `gh project` having no single-item read, `-L` paging limits) does not affect this script: it makes no GitHub calls. Those concerns live in `cfwf`, which it merely installs.
+- GitHub API behaviour (listing lag, `gh project` having no single-item read, `-L` paging limits) does not affect this script: it makes no GitHub calls. Those concerns live in the cfwf MCP server and the image's `cfwf` script, neither of which it installs.

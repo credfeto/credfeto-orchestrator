@@ -486,7 +486,7 @@ load oneshot_helper
     [[ "${output}" == *"FIRST COMMAND (MANDATORY):"* ]]
     [[ "${output}" == *"- Start the session with exactly this call: the mcp__cfwf__pr_status tool with repo credfeto/example-repo and pr 1234."$'\n'* ]]
     [[ "${output}" == *"the required-check verdict (checks.verdict: passed, failed, pending, or no checks yet)"* ]]
-    [[ "${output}" == *"- The cfwf CLI is not available to agents apart from workflow-status, issue plan-status, pr finalise-dependency and task wait. Run each of those as its own Bash call, with no \`;\`, \`&&\`, \`|\`, \`echo \$?\` or redirection around it, and read the exit code from the tool result. A compound command containing cfwf is refused in unattended runs and ends the session."* ]]
+    [[ "${output}" == *"- The cfwf CLI is not available to agents apart from workflow-status and issue plan-status; wait for a background Bash command with cfwf-task-wait. Run each of those as its own Bash call, with no \`;\`, \`&&\`, \`|\`, \`echo \$?\` or redirection around it, and read the exit code from the tool result. A compound command containing cfwf is refused in unattended runs and ends the session."* ]]
     [[ "${output}" == *"- Use mcp__cfwf__pr_comments, mcp__cfwf__pr_view (with fields) and mcp__cfwf__pr_diff only for detail mcp__cfwf__pr_status does not return."* ]]
     # Placed after the board block and ahead of the phase instructions.
     local before_first="${output%%FIRST COMMAND (MANDATORY):*}"
@@ -532,13 +532,13 @@ load oneshot_helper
     [[ "${output}" == *$'\n'"1. FIRST COMMAND (MANDATORY): read this PR's whole state."$'\n'"   - Start the session with exactly this call: the mcp__cfwf__pr_status tool with repo credfeto/example-repo and pr 1234."$'\n'* ]]
     [[ "${output}" == *$'\n'"     It returns the PR metadata, the Workflow board status"* ]]
     [[ "${output}" == *"the required-check verdict (checks.verdict: passed, failed, pending, or no checks yet)"* ]]
-    [[ "${output}" == *"   - The cfwf CLI is not available to agents apart from workflow-status, issue plan-status, pr finalise-dependency and task wait. Run each of those as its own Bash call, with no \`;\`, \`&&\`, \`|\`, \`echo \$?\` or redirection around it, and read the exit code from the tool result. A compound command containing cfwf is refused in unattended runs and ends the session."* ]]
+    [[ "${output}" == *"   - The cfwf CLI is not available to agents apart from workflow-status and issue plan-status; wait for a background Bash command with cfwf-task-wait. Run each of those as its own Bash call, with no \`;\`, \`&&\`, \`|\`, \`echo \$?\` or redirection around it, and read the exit code from the tool result. A compound command containing cfwf is refused in unattended runs and ends the session."* ]]
     [[ "${output}" == *"   Its checks verdict is the CI verdict step 4 uses; do NOT make a separate mcp__cfwf__pr_checks call."$'\n'"2. No assign or claim step: the DEPENDENCY PR RULE above applies."$'\n'"3. "* ]]
     [[ "${output}" == *"4. Decide from the checks verdict of step 1's mcp__cfwf__pr_status (passed: every required check passed; failed: at least one failed; pending: none failed and at least one is pending; no checks yet: treat as pending)"* ]]
     [[ "${output}" == *"auto-merge is already enabled (the autoMerge field of step 1's mcp__cfwf__pr_status is on)"* ]]
     # The state comes from mcp__cfwf__pr_status alone: no separate checks call is prescribed.
     [[ "${output}" != *"mcp__cfwf__pr_checks tool with repo credfeto/example-repo"* ]]
-    [[ "${output}" != *"cfwf pr "*"--repo credfeto/example-repo"* ]] || [[ "${output}" == *"cfwf pr finalise-dependency --repo credfeto/example-repo"* ]]
+    [[ "${output}" != *"cfwf pr "* ]]
 }
 
 @test "build_pr_claude_md's dependency-PR prompt starts with mcp__cfwf__pr_status for the real repo and PR, without a board (#1800)" {
