@@ -478,16 +478,16 @@ load oneshot_helper
 
 # --- build_pr_claude_md FIRST COMMAND section (#1787) -------------------------
 
-@test "build_pr_claude_md with a board starts the session with cfwf pr status for the real repo and PR (#1787)" {
+@test "build_pr_claude_md with a board starts the session with mcp__cfwf__pr_status for the real repo and PR (#1787)" {
     REPO_FULL="credfeto/example-repo"
     _WF_PROJECT_ID="PVT_pr_proj"
     run build_pr_claude_md 1234 "/resolved/.ai-instructions" "CLEAN" "feat/x" "" "" "false"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"FIRST COMMAND (MANDATORY):"* ]]
-    [[ "${output}" == *"- Start the session with exactly this command, as its own Bash call: cfwf pr status --repo credfeto/example-repo --pr 1234"$'\n'* ]]
-    [[ "${output}" == *"Its exit code follows cfwf pr checks: 0 every required check passed, 3 at least one failed, 4 at least one pending, 5 no checks yet."* ]]
-    [[ "${output}" == *"- Run one cfwf command per Bash call, with no \`;\`, \`&&\`, \`|\`, \`echo \$?\` or redirection around it, and read the exit code from the tool result. A compound command containing cfwf is refused in unattended runs and ends the session."* ]]
-    [[ "${output}" == *"- Use cfwf pr comments, cfwf pr view --field ... and cfwf pr diff only for detail cfwf pr status does not print, each as its own Bash call."* ]]
+    [[ "${output}" == *"- Start the session with exactly this call: the mcp__cfwf__pr_status tool with repo credfeto/example-repo and pr 1234."$'\n'* ]]
+    [[ "${output}" == *"the required-check verdict (checks.verdict: passed, failed, pending, or no checks yet)"* ]]
+    [[ "${output}" == *"- The cfwf CLI is not available to agents apart from workflow-status, issue plan-status, pr finalise-dependency and task wait. Run each of those as its own Bash call, with no \`;\`, \`&&\`, \`|\`, \`echo \$?\` or redirection around it, and read the exit code from the tool result. A compound command containing cfwf is refused in unattended runs and ends the session."* ]]
+    [[ "${output}" == *"- Use mcp__cfwf__pr_comments, mcp__cfwf__pr_view (with fields) and mcp__cfwf__pr_diff only for detail mcp__cfwf__pr_status does not return."* ]]
     # Placed after the board block and ahead of the phase instructions.
     local before_first="${output%%FIRST COMMAND (MANDATORY):*}"
     local before_phases="${output%%PHASE DISCIPLINE (MANDATORY*}"
@@ -495,22 +495,22 @@ load oneshot_helper
     [ "${#before_first}" -lt "${#before_phases}" ]
 }
 
-@test "build_pr_claude_md without a board still starts the session with cfwf pr status for the real repo and PR (#1787)" {
+@test "build_pr_claude_md without a board still starts the session with mcp__cfwf__pr_status for the real repo and PR (#1787)" {
     REPO_FULL="credfeto/example-repo"
     _WF_PROJECT_ID=""
     run build_pr_claude_md 1234 "/resolved/.ai-instructions" "CLEAN" "feat/x" "" "" "false"
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"Workflow board: this repository has a Workflow board"* ]]
     [[ "${output}" == *"FIRST COMMAND (MANDATORY):"* ]]
-    [[ "${output}" == *"- Start the session with exactly this command, as its own Bash call: cfwf pr status --repo credfeto/example-repo --pr 1234"$'\n'* ]]
-    [[ "${output}" == *"- Run one cfwf command per Bash call"* ]]
+    [[ "${output}" == *"- Start the session with exactly this call: the mcp__cfwf__pr_status tool with repo credfeto/example-repo and pr 1234."$'\n'* ]]
+    [[ "${output}" == *"- The cfwf CLI is not available to agents apart from"* ]]
     local before_first="${output%%FIRST COMMAND (MANDATORY):*}"
     local before_phases="${output%%PHASE DISCIPLINE (MANDATORY*}"
     [ "${#before_first}" -lt "${#before_phases}" ]
 }
 
-@test "_build_permission_denial_rule tells the agent to split chained cfwf calls or use cfwf pr status, with and without a board (#1787)" {
-    local sentence="If the refused command chained cfwf calls, run each as its own Bash call, or use \`cfwf pr status\` for the PR's whole state."
+@test "_build_permission_denial_rule tells the agent to split chained cfwf calls or use mcp__cfwf__pr_status, with and without a board (#1787)" {
+    local sentence="If the refused command chained cfwf calls, run each as its own Bash call, or use the mcp__cfwf__pr_status tool for the PR's whole state."
     _WF_PROJECT_ID="PVT_pr_proj"
     run _build_permission_denial_rule pr 7
     [ "${status}" -eq 0 ]
@@ -523,32 +523,33 @@ load oneshot_helper
 
 # --- build_pr_claude_md dependency-PR FIRST COMMAND step (#1800) -------------------------------
 
-@test "build_pr_claude_md's dependency-PR prompt starts with cfwf pr status for the real repo and PR, with a board (#1800)" {
+@test "build_pr_claude_md's dependency-PR prompt starts with mcp__cfwf__pr_status for the real repo and PR, with a board (#1800)" {
     REPO_FULL="credfeto/example-repo"
     _WF_PROJECT_ID="PVT_pr_proj"
     run build_pr_claude_md 1234 "/resolved/.ai-instructions" "CLEAN" "depends/x" "" "" "true"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"dependency update PR"* ]]
-    [[ "${output}" == *$'\n'"1. FIRST COMMAND (MANDATORY): read this PR's whole state."$'\n'"   - Start the session with exactly this command, as its own Bash call: cfwf pr status --repo credfeto/example-repo --pr 1234"$'\n'* ]]
-    [[ "${output}" == *$'\n'"     It prints the PR metadata, the Workflow board status"* ]]
-    [[ "${output}" == *"Its exit code follows cfwf pr checks: 0 every required check passed, 3 at least one failed, 4 at least one pending, 5 no checks yet."* ]]
-    [[ "${output}" == *"   - Run one cfwf command per Bash call, with no \`;\`, \`&&\`, \`|\`, \`echo \$?\` or redirection around it, and read the exit code from the tool result. A compound command containing cfwf is refused in unattended runs and ends the session."* ]]
-    [[ "${output}" == *"   Its exit code is the CI verdict step 4 uses; do NOT run a separate cfwf pr checks call."$'\n'"2. No assign or claim step: the DEPENDENCY PR RULE above applies."$'\n'"3. "* ]]
-    [[ "${output}" == *"4. Decide from the exit code of step 1's cfwf pr status (0 every required check passed; 3 at least one failed; 4 none failed and at least one is pending; 5 no checks yet, treat as pending)"* ]]
-    [[ "${output}" == *"auto-merge is already enabled (the auto-merge line of step 1's cfwf pr status reads on)"* ]]
-    # The state comes from cfwf pr status alone: no separate checks call is prescribed.
-    [[ "${output}" != *"cfwf pr checks --repo credfeto/example-repo"* ]]
+    [[ "${output}" == *$'\n'"1. FIRST COMMAND (MANDATORY): read this PR's whole state."$'\n'"   - Start the session with exactly this call: the mcp__cfwf__pr_status tool with repo credfeto/example-repo and pr 1234."$'\n'* ]]
+    [[ "${output}" == *$'\n'"     It returns the PR metadata, the Workflow board status"* ]]
+    [[ "${output}" == *"the required-check verdict (checks.verdict: passed, failed, pending, or no checks yet)"* ]]
+    [[ "${output}" == *"   - The cfwf CLI is not available to agents apart from workflow-status, issue plan-status, pr finalise-dependency and task wait. Run each of those as its own Bash call, with no \`;\`, \`&&\`, \`|\`, \`echo \$?\` or redirection around it, and read the exit code from the tool result. A compound command containing cfwf is refused in unattended runs and ends the session."* ]]
+    [[ "${output}" == *"   Its checks verdict is the CI verdict step 4 uses; do NOT make a separate mcp__cfwf__pr_checks call."$'\n'"2. No assign or claim step: the DEPENDENCY PR RULE above applies."$'\n'"3. "* ]]
+    [[ "${output}" == *"4. Decide from the checks verdict of step 1's mcp__cfwf__pr_status (passed: every required check passed; failed: at least one failed; pending: none failed and at least one is pending; no checks yet: treat as pending)"* ]]
+    [[ "${output}" == *"auto-merge is already enabled (the autoMerge field of step 1's mcp__cfwf__pr_status is on)"* ]]
+    # The state comes from mcp__cfwf__pr_status alone: no separate checks call is prescribed.
+    [[ "${output}" != *"mcp__cfwf__pr_checks tool with repo credfeto/example-repo"* ]]
+    [[ "${output}" != *"cfwf pr "*"--repo credfeto/example-repo"* ]] || [[ "${output}" == *"cfwf pr finalise-dependency --repo credfeto/example-repo"* ]]
 }
 
-@test "build_pr_claude_md's dependency-PR prompt starts with cfwf pr status for the real repo and PR, without a board (#1800)" {
+@test "build_pr_claude_md's dependency-PR prompt starts with mcp__cfwf__pr_status for the real repo and PR, without a board (#1800)" {
     REPO_FULL="credfeto/example-repo"
     _WF_PROJECT_ID=""
     run build_pr_claude_md 1234 "/resolved/.ai-instructions" "CLEAN" "depends/x" "" "" "true"
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"Workflow board: this repository has a Workflow board"* ]]
-    [[ "${output}" == *$'\n'"1. FIRST COMMAND (MANDATORY): read this PR's whole state."$'\n'"   - Start the session with exactly this command, as its own Bash call: cfwf pr status --repo credfeto/example-repo --pr 1234"$'\n'* ]]
-    [[ "${output}" == *"   - Run one cfwf command per Bash call"* ]]
-    [[ "${output}" != *"cfwf pr checks --repo credfeto/example-repo"* ]]
+    [[ "${output}" == *$'\n'"1. FIRST COMMAND (MANDATORY): read this PR's whole state."$'\n'"   - Start the session with exactly this call: the mcp__cfwf__pr_status tool with repo credfeto/example-repo and pr 1234."$'\n'* ]]
+    [[ "${output}" == *"   - The cfwf CLI is not available to agents apart from"* ]]
+    [[ "${output}" != *"mcp__cfwf__pr_checks tool with repo credfeto/example-repo"* ]]
     # Step 1 comes before every other step.
     local before_first="${output%%1. FIRST COMMAND (MANDATORY)*}"
     local before_assign="${output%%2. No assign or claim step*}"
@@ -557,11 +558,12 @@ load oneshot_helper
 
 # --- build_pr_claude_md: a dependency PR has its own rule and no assign step (#1977) -----------
 
-# The rule's one mention of --assign-self is the sentence forbidding it; with that sentence taken
+# The rule's one mention of assignSelf is the sentence forbidding it; with that sentence taken
 # out, a dependency PR's prompt must not mention the flag, an assign step or an assignee write.
 assert_no_assign_instruction() {
-    local text="${1//"Never pass --assign-self to any cfwf command"/}"
+    local text="${1//"Never set assignSelf on any mcp__cfwf__ tool"/}"
     [[ "${text}" != *"--assign-self"* ]]
+    [[ "${text}" != *"assignSelf"* ]]
     [[ "${text}" != *"Assign yourself"* ]]
     [[ "${text}" != *"assign yourself first"* ]]
     [[ "${text}" != *"assign refused"* ]]
@@ -573,7 +575,7 @@ assert_no_assign_instruction() {
     run build_pr_claude_md 1234 "/resolved/.ai-instructions" "CLEAN" "depends/x" "" "" "true"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *$'\n'"DEPENDENCY PR RULE (MANDATORY): this is a dependency PR, so follow this rule:"$'\n'"- It is already yours. "* ]]
-    [[ "${output}" == *$'\n'"- Do NOT run any assign or claim step. Never pass --assign-self to any cfwf command, and never add, remove or change an assignee of this PR or of any issue in any way. This overrides every \"assign yourself\" step in the AI instructions"* ]]
+    [[ "${output}" == *$'\n'"- Do NOT run any assign or claim step. Never set assignSelf on any mcp__cfwf__ tool, and never add, remove or change an assignee of this PR or of any issue in any way. This overrides every \"assign yourself\" step in the AI instructions"* ]]
     [[ "${output}" == *"applies to every sub-agent you start"* ]]
     [[ "${output}" == *$'\n'"- Act on the unaddressed trusted maintainer comments first: "* ]]
     [[ "${output}" == *$'\n'"- Then follow the normal dependency flow: the Steps below."$'\n\n'"Steps:"$'\n'* ]]
@@ -587,7 +589,7 @@ assert_no_assign_instruction() {
     run build_pr_claude_md "${args[@]}" true
     [ "${status}" -eq 0 ]
     [[ "${output}" == *$'\n'"- No assign or claim step on this PR: the DEPENDENCY PR RULE below applies."$'\n\n'"DEPENDENCY PR RULE (MANDATORY): this is a dependency PR, so follow this rule:"$'\n'* ]]
-    [[ "${output}" == *$'\n'"- Do NOT run any assign or claim step. Never pass --assign-self to any cfwf command"* ]]
+    [[ "${output}" == *$'\n'"- Do NOT run any assign or claim step. Never set assignSelf on any mcp__cfwf__ tool"* ]]
     [[ "${output}" == *$'\n'"- Act on the unaddressed trusted maintainer comments first: comments and reviews from the trusted commenters above that no reply or status comment of yours has answered. Do what each one asks and reply to each one on the PR, as TRUSTED COMMENTS FIRST below says."$'\n'* ]]
     [[ "${output}" == *$'\n'"- Then follow the normal flow for this PR: the phases below."$'\n\n'"TRUSTED COMMENTS FIRST (MANDATORY"* ]]
     [[ "${output}" == *"please bump y too"* ]]
@@ -602,14 +604,14 @@ assert_no_assign_instruction() {
     for flag in false ""; do
         run build_pr_claude_md "${args[@]}" "${flag}"
         [ "${status}" -eq 0 ]
-        [[ "${output}" == *$'\n'"- Always assign yourself first if you are not already the assignee: cfwf pr edit --repo credfeto/example-repo --pr 1234 --assign-self If it exits 8 with \"assign refused\", another user has claimed this item: STOP at once and change nothing."$'\n\n'"TRUSTED COMMENTS FIRST (MANDATORY"* ]]
+        [[ "${output}" == *$'\n'"- Always assign yourself first if you are not already the assignee: the mcp__cfwf__pr_edit tool with repo credfeto/example-repo, pr 1234 and assignSelf true. If it is refused because another user is assigned, another user has claimed this item: STOP at once and change nothing."$'\n\n'"TRUSTED COMMENTS FIRST (MANDATORY"* ]]
         [[ "${output}" != *"DEPENDENCY PR RULE"* ]]
         [[ "${output}" != *"No assign or claim step"* ]]
     done
     # The 12-argument call oneshot made before the dependency-branch argument existed reads the same.
     run build_pr_claude_md "${args[@]}"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"cfwf pr edit --repo credfeto/example-repo --pr 1234 --assign-self"* ]]
+    [[ "${output}" == *"the mcp__cfwf__pr_edit tool with repo credfeto/example-repo, pr 1234 and assignSelf true"* ]]
     [[ "${output}" != *"DEPENDENCY PR RULE"* ]]
 }
 
@@ -619,7 +621,7 @@ assert_no_assign_instruction() {
     for flag in "" "PVT_pr_proj"; do
         _WF_PROJECT_ID="${flag}"
         rule=$(_build_pr_first_command_rule 1234)
-        [[ "${rule}" == "- Start the session with exactly this command, as its own Bash call: cfwf pr status --repo credfeto/example-repo --pr 1234"$'\n'* ]]
+        [[ "${rule}" == "- Start the session with exactly this call: the mcp__cfwf__pr_status tool with repo credfeto/example-repo and pr 1234."$'\n'* ]]
         run build_pr_claude_md 1234 "/resolved/.ai-instructions" "CLEAN" "feat/x" "" "" "false"
         [ "${status}" -eq 0 ]
         [[ "${output}" == *"FIRST COMMAND (MANDATORY):"$'\n'"${rule}"$'\n'* ]]
