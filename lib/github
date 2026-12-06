@@ -2,6 +2,9 @@
 # GitHub trust/collaborators, the priorities feed, and PR/issue discovery: figuring out who is
 # trusted, which PR the bot is actually driving, and whether a PR looks human-taken-over.
 
+# What the tool's label-names answer may hold: lines of names, each ended by a newline (#252)
+_LABEL_NAMES_PATTERN=$'^([^[:cntrl:]]*\n)*$'
+
 # Fetches the current repo's collaborator logins (paginated), retrying on transient gh
 # failures. Outputs one login per line on success; returns non-zero after
 # GH_COLLABORATORS_RETRY_ATTEMPTS failed attempts (#1094).
@@ -1633,7 +1636,9 @@ pr_is_human_driven() {
 # Arguments: pr_id pr_json [fields]
 # With "fields" the caller has just run read_pr_fields on this same JSON, so the PR's label names come from
 # _PR_FIELDS_LABELS when the tool gave them (plain-text names, one per line) and are compared here, instead of one jq
-# call per linked label; otherwise jq reads and compares them (#252).
+# call per linked label; otherwise, with ORCHESTRATOR_DOTNET_DISCOVERY on, the tool reads them from the JSON
+# (discovery github-response-names --field label-names) and they are compared the same way; failing that, jq reads and
+# compares them (#252).
 sync_pr_labels_from_linked_issues() {
     local pr_id="$1" pr_json="$2"
     local issue_labels
@@ -1644,6 +1649,9 @@ sync_pr_labels_from_linked_issues() {
     if [ "${3:-}" = fields ] && [ "${#_PR_FIELDS_LABELS[@]}" -eq 2 ] && [ "${_PR_FIELDS_LABELS[0]}" = true ]; then
         use_fields=true
         pr_label_names="${_PR_FIELDS_LABELS[1]}"
+    elif pr_label_names=$(_discovery_read_with_orchestrator_cmd "comparing the labels with jq instead" \
+        github-response-names "${_LABEL_NAMES_PATTERN}" "${pr_json}" --field label-names); then
+        use_fields=true
     else
         pr_label_list=$(printf '%s' "${pr_json}" | jq -c '[(.labels // [])[] | .name]')
     fi

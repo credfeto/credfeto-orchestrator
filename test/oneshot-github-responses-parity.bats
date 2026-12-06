@@ -7,7 +7,11 @@
 # main-loop slice 22). The GitHub calls stay in the shell; with ORCHESTRATOR_DOTNET_DISCOVERY on, the tool reads their
 # responses in place of gh's own --jq filter (discovery github-response-field, through _wf_gh_read):
 # repo_allows_auto_merge's allow-auto-merge, arm_missing_auto_merge's auto-merge-armed and report_unparseable_rate_limit's
-# issue-texts. test/fixtures/github-responses-parity.json holds, for each case, the response and what real gh prints
+# issue-texts; and (main-loop slice 23, discovery github-response-names) the label names sync_pr_labels_from_linked_issues
+# compares (label-names, read from the pull request JSON it is given: the golden is what gh's --jq filter
+# (.labels // [])[] | .name prints for it).
+# test/fixtures/github-responses-parity.json holds, for each case (githubResponseFields, githubResponseNames), the
+# response and what real gh prints
 # with the --jq filter and its exit status. A case marked "refuses" is one the tool must refuse (exit 3), so the shell
 # fetches it again with the filter; every other case the tool must answer with exactly the golden. This file checks the
 # shell side against the fixture, with the switch off, with a tool that refuses everything and with one that answers
@@ -30,22 +34,42 @@ declare -gA _GR_FILTERS=(
     ["allow-auto-merge"]='.allow_auto_merge // false'
     ["auto-merge-armed"]='.autoMergeRequest != null'
     ["issue-texts"]='.body, .comments[].body'
+    ["label-names"]='(.labels // [])[] | .name'
 )
+
+# The discovery read that answers each field
+declare -gA _GR_READS=(
+    ["allow-auto-merge"]=github-response-field
+    ["auto-merge-armed"]=github-response-field
+    ["issue-texts"]=github-response-field
+    ["label-names"]=github-response-names
+)
+
+# The fixture's case lists; _GR_COLLECTION is the one _gr_case and _gr_count read
+_GR_COLLECTIONS=(githubResponseFields githubResponseNames)
+_GR_COLLECTION=githubResponseFields
+_GR_ALL_CASES='(.githubResponseFields[], .githubResponseNames[])'
 
 # The pattern each field's caller gives for its answer
 declare -gA _GR_PATTERNS=(
     ["allow-auto-merge"]=$'^(true|false)\n$'
     ["auto-merge-armed"]=$'^(true|false)\n$'
     ["issue-texts"]=$'^(.*\n)?$'
+    ["label-names"]=$'^([^[:cntrl:]]*\n)*$'
 )
 
 # Prints field $2 (a jq path) of case $1, as raw text without a trailing newline
 _gr_case() {
-    jq -j --argjson i "$1" ".githubResponseFields[\$i]$2" "${GITHUB_RESPONSES_FIXTURE}"
+    jq -j --argjson i "$1" ".${_GR_COLLECTION}[\$i]$2" "${GITHUB_RESPONSES_FIXTURE}"
 }
 
 _gr_count() {
-    jq '.githubResponseFields | length' "${GITHUB_RESPONSES_FIXTURE}"
+    jq ".${_GR_COLLECTION} | length" "${GITHUB_RESPONSES_FIXTURE}"
+}
+
+# The number of cases in every list
+_gr_total() {
+    jq "[${_GR_ALL_CASES}] | length" "${GITHUB_RESPONSES_FIXTURE}"
 }
 
 # A gh stand-in for one case: with --jq it prints ${TEST_TMP}/gh_golden and exits with ${TEST_TMP}/gh_status, as real
@@ -75,7 +99,7 @@ make_golden_cmd() {
     make_stub_multiline fake-orchestrator \
         'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_calls"' \
         'response=$(cat; printf x); response=${response%x}' \
-        'jq -e -j --arg r "${response}" --arg v "$4" '"'"'[.githubResponseFields[] | select(.response == $r and .field == $v)][0] | select(.tool == "answers") | .output'"'"' "'"${GITHUB_RESPONSES_FIXTURE}"'" || exit 3'
+        'jq -e -j --arg r "${response}" --arg v "$4" '"'"'[(.githubResponseFields[], .githubResponseNames[]) | select(.response == $r and .field == $v)][0] | select(.tool == "answers") | .output'"'"' "'"${GITHUB_RESPONSES_FIXTURE}"'" || exit 3'
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
@@ -98,7 +122,7 @@ _gr_check_gh_reads() {
             printf x
         )"
         actual=$(
-            _wf_gh_read /dev/null github-response-field --field "${field}" "${_GR_FILTERS[${field}]}" \
+            _wf_gh_read /dev/null "${_GR_READS[${field}]}" --field "${field}" "${_GR_FILTERS[${field}]}" \
                 "${_GR_PATTERNS[${field}]}" api repos/org/repo
             printf '%s.x' "$?"
         )
@@ -114,48 +138,60 @@ _gr_check_gh_reads() {
     [ "${failures}" -eq 0 ]
 }
 
+# _gr_check_gh_reads over every list of cases
+_gr_check_all_gh_reads() {
+    local collection failures=0
+    for collection in "${_GR_COLLECTIONS[@]}"; do
+        _GR_COLLECTION="${collection}" _gr_check_gh_reads || failures=$((failures + 1))
+    done
+    [ "${failures}" -eq 0 ]
+}
+
 @test "the GitHub responses parity fixture has cases the tool answers and cases it refuses for every field (#252)" {
     local field
-    for field in allow-auto-merge auto-merge-armed issue-texts; do
-        [ "$(jq --arg f "${field}" '[.githubResponseFields[] | select(.field == $f and .tool == "answers")] | length' \
+    for field in allow-auto-merge auto-merge-armed issue-texts label-names; do
+        [ "$(jq --arg f "${field}" "[${_GR_ALL_CASES}"' | select(.field == $f and .tool == "answers")] | length' \
             "${GITHUB_RESPONSES_FIXTURE}")" -gt 2 ]
-        [ "$(jq --arg f "${field}" '[.githubResponseFields[] | select(.field == $f and .tool == "refuses")] | length' \
+        [ "$(jq --arg f "${field}" "[${_GR_ALL_CASES}"' | select(.field == $f and .tool == "refuses")] | length' \
             "${GITHUB_RESPONSES_FIXTURE}")" -gt 2 ]
     done
-    [ "$(jq '[.githubResponseFields[] | select(.tool != "answers" and .tool != "refuses")] | length' \
+    [ "$(jq "[${_GR_ALL_CASES}"' | select(.tool != "answers" and .tool != "refuses")] | length' \
+        "${GITHUB_RESPONSES_FIXTURE}")" -eq 0 ]
+    # Every field is in the list of its read
+    [ "$(jq '[.githubResponseNames[] | select(.field != "label-names")] | length' \
         "${GITHUB_RESPONSES_FIXTURE}")" -eq 0 ]
     # Every case the tool answers is one gh answered without failing
-    [ "$(jq '[.githubResponseFields[] | select(.tool == "answers" and .status != 0)] | length' \
+    [ "$(jq "[${_GR_ALL_CASES}"' | select(.tool == "answers" and .status != 0)] | length' \
         "${GITHUB_RESPONSES_FIXTURE}")" -eq 0 ]
 }
 
 @test "the GitHub response reads give the golden answers with ORCHESTRATOR_DOTNET_DISCOVERY off, without asking the tool (#252)" {
     make_refusing_cmd
     ORCHESTRATOR_DOTNET_DISCOVERY=0
-    _gr_check_gh_reads
+    _gr_check_all_gh_reads
     [ ! -f "${TEST_TMP}/cmd_calls" ]
     # Each read is the one gh call with its --jq filter, as before #252
-    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq "$(_gr_count)" ]
-    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq "$(_gr_count)" ]
+    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq "$(_gr_total)" ]
+    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq "$(_gr_total)" ]
 }
 
 @test "the GitHub response reads give the golden answers when the tool refuses every response (#252)" {
     make_refusing_cmd
     ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _gr_check_gh_reads
-    [ "$(grep -c '^discovery github-response-field --field ' "${TEST_TMP}/cmd_calls")" -eq "$(_gr_count)" ]
+    _gr_check_all_gh_reads
+    [ "$(grep -Ec '^discovery github-response-(field|names) --field ' "${TEST_TMP}/cmd_calls")" -eq "$(_gr_total)" ]
     # Each read fetched the response once without --jq, then again with it for the refusal
-    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq "$(_gr_count)" ]
-    [ "$(grep -vc -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq "$(_gr_count)" ]
+    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq "$(_gr_total)" ]
+    [ "$(grep -vc -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq "$(_gr_total)" ]
 }
 
 @test "the GitHub response reads give the golden answers when the tool answers each case with its golden (#252)" {
     make_golden_cmd
     ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _gr_check_gh_reads
+    _gr_check_all_gh_reads
     # gh ran with --jq only for the cases the tool refuses
     [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" \
-        -eq "$(jq '[.githubResponseFields[] | select(.tool == "refuses")] | length' "${GITHUB_RESPONSES_FIXTURE}")" ]
+        -eq "$(jq "[${_GR_ALL_CASES}"' | select(.tool == "refuses")] | length' "${GITHUB_RESPONSES_FIXTURE}")" ]
 }
 
 @test "repo_allows_auto_merge reads gh's answer through the tool and caches it when switched on (#252)" {
@@ -262,4 +298,35 @@ _gr_check_gh_reads() {
     [[ "${output}" == *"already reported in issue #12"* ]]
     [ "$(grep -c -- '--jq' "${TEST_TMP}/gh_calls")" -eq 2 ]
     grep -q -- '--jq map(select(.title==env.RL_TITLE)) | .\[0\].number // empty|Unparseable rate limit$' "${TEST_TMP}/gh_calls"
+}
+
+@test "sync_pr_labels_from_linked_issues compares the tool's label names when switched on, without jq (#252)" {
+    make_stub gh 'printf "%s\n" "$*" >> "${TEST_TMP}/gh_calls"'
+    make_stub_multiline fake-orchestrator \
+        'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_calls"' \
+        'cat > /dev/null' \
+        'printf "AI-Work\nOn Hold\n"'
+    export ORCHESTRATOR_CMD=fake-orchestrator
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    REPO_FULL=org/repo
+    # shellcheck disable=SC2329  # called by sync_pr_labels_from_linked_issues
+    fetch_closing_issue_labels() { printf 'AI-Work\nHigh\nOn Hold\n'; }
+    jq() { printf 'jq\n' >> "${TEST_TMP}/jq_calls"; command jq "$@"; }
+    run sync_pr_labels_from_linked_issues 7 '{"labels":[{"name":"AI-Work"},{"name":"On Hold"}]}'
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${TEST_TMP}/cmd_calls")" = "discovery github-response-names --field label-names" ]
+    [ "$(cat "${TEST_TMP}/gh_calls")" = "pr edit 7 --repo org/repo --add-label High" ]
+    [ ! -f "${TEST_TMP}/jq_calls" ]
+}
+
+@test "sync_pr_labels_from_linked_issues falls back to jq when the tool refuses the pull request (#252)" {
+    make_stub gh 'printf "%s\n" "$*" >> "${TEST_TMP}/gh_calls"'
+    make_refusing_cmd
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    REPO_FULL=org/repo
+    fetch_closing_issue_labels() { printf 'AI-Work\nHigh\n'; }
+    run sync_pr_labels_from_linked_issues 7 '{"labels":[{"name":"AI-Work"}]}'
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${TEST_TMP}/cmd_calls")" = "discovery github-response-names --field label-names" ]
+    [ "$(cat "${TEST_TMP}/gh_calls")" = "pr edit 7 --repo org/repo --add-label High" ]
 }

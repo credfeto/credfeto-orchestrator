@@ -328,5 +328,191 @@
       "output": "top\ncomment 0\ncomment 1\ncomment 2\ncomment 3\ncomment 4\ncomment 5\ncomment 6\ncomment 7\ncomment 8\ncomment 9\ncomment 10\ncomment 11\n",
       "status": 0
     }
+  ],
+  "githubResponseNames": [
+    {
+      "name": "a pull request with two labels",
+      "field": "label-names",
+      "response": "{\"number\": 7, \"title\": \"fix: a thing\", \"state\": \"OPEN\", \"headRefName\": \"fix/7\", \"mergeStateStatus\": \"CLEAN\", \"labels\": [{\"id\": \"LA_1\", \"name\": \"AI-Work\", \"description\": \"Work for an AI Agent\", \"color\": \"ffa500\"}, {\"id\": \"LA_2\", \"name\": \"Medium\", \"description\": \"Medium Priority\", \"color\": \"ffff00\"}]}",
+      "tool": "answers",
+      "output": "AI-Work\nMedium\n",
+      "status": 0
+    },
+    {
+      "name": "a pull request with no labels",
+      "field": "label-names",
+      "response": "{\"number\": 7, \"title\": \"fix: a thing\", \"state\": \"OPEN\", \"headRefName\": \"fix/7\", \"mergeStateStatus\": \"CLEAN\", \"labels\": []}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a pull request without labels",
+      "field": "label-names",
+      "response": "{\"number\": 7}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "labels null",
+      "field": "label-names",
+      "response": "{\"labels\": null}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "label names with spaces and punctuation",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"name\": \"On Hold\"}, {\"name\": \"Needs Investigation\"}, {\"name\": \"type: bug\"}, {\"name\": \"a/b-c_d.e\"}]}",
+      "tool": "answers",
+      "output": "On Hold\nNeeds Investigation\ntype: bug\na/b-c_d.e\n",
+      "status": 0
+    },
+    {
+      "name": "label names with non-ASCII",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"name\": \"Caf\u00e9 \ud83d\ude80\"}, {\"name\": \"\u65e5\u672c\u8a9e\"}, {\"name\": \"\u2014\"}]}",
+      "tool": "answers",
+      "output": "Caf\u00e9 \ud83d\ude80\n\u65e5\u672c\u8a9e\n\u2014\n",
+      "status": 0
+    },
+    {
+      "name": "label names with quotes and backslashes",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"name\": \"say \\\"hi\\\"\"}, {\"name\": \"back\\\\slash\"}]}",
+      "tool": "answers",
+      "output": "say \"hi\"\nback\\slash\n",
+      "status": 0
+    },
+    {
+      "name": "an empty label name",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"name\": \"\"}, {\"name\": \"x\"}]}",
+      "tool": "answers",
+      "output": "\nx\n",
+      "status": 0
+    },
+    {
+      "name": "duplicate label names",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"name\": \"x\"}, {\"name\": \"x\"}]}",
+      "tool": "answers",
+      "output": "x\nx\n",
+      "status": 0
+    },
+    {
+      "name": "pretty-printed pull request",
+      "field": "label-names",
+      "response": "{\n  \"number\": 7,\n  \"title\": \"fix: a thing\",\n  \"state\": \"OPEN\",\n  \"headRefName\": \"fix/7\",\n  \"mergeStateStatus\": \"CLEAN\",\n  \"labels\": [\n    {\n      \"id\": \"LA_1\",\n      \"name\": \"AI-Work\",\n      \"description\": \"Work for an AI Agent\",\n      \"color\": \"ffa500\"\n    },\n    {\n      \"id\": \"LA_2\",\n      \"name\": \"Medium\",\n      \"description\": \"Medium Priority\",\n      \"color\": \"ffff00\"\n    }\n  ]\n}\n",
+      "tool": "answers",
+      "output": "AI-Work\nMedium\n",
+      "status": 0
+    },
+    {
+      "name": "labels an object",
+      "field": "label-names",
+      "response": "{\"labels\": {\"name\": \"x\"}}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "labels a string",
+      "field": "label-names",
+      "response": "{\"labels\": \"x\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "labels false",
+      "field": "label-names",
+      "response": "{\"labels\": false}",
+      "tool": "refuses",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a label that is a string",
+      "field": "label-names",
+      "response": "{\"labels\": [\"x\"]}",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a label with a null name",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"name\": null}]}",
+      "tool": "refuses",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a label without a name",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"id\": \"LA_1\"}]}",
+      "tool": "refuses",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a label name that is a number",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"name\": 5}]}",
+      "tool": "refuses",
+      "output": "5\n",
+      "status": 0
+    },
+    {
+      "name": "a label name with a newline",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"name\": \"a\\nb\"}]}",
+      "tool": "refuses",
+      "output": "a\nb\n",
+      "status": 0
+    },
+    {
+      "name": "a label name with a tab",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"name\": \"a\\tb\"}]}",
+      "tool": "refuses",
+      "output": "a\tb\n",
+      "status": 0
+    },
+    {
+      "name": "a label name with a NUL",
+      "field": "label-names",
+      "response": "{\"labels\": [{\"name\": \"a\\u0000b\"}]}",
+      "tool": "refuses",
+      "output": "a^@b\n",
+      "status": 0
+    },
+    {
+      "name": "a label name with a lone surrogate",
+      "field": "label-names",
+      "response": "{\"labels\":[{\"name\":\"\\ud800\"}]}",
+      "tool": "refuses",
+      "output": "\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "a pull request that is an array",
+      "field": "label-names",
+      "response": "[]",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    },
+    {
+      "name": "a pull request that is not JSON",
+      "field": "label-names",
+      "response": "{",
+      "tool": "refuses",
+      "output": "",
+      "status": 1
+    }
   ]
 }

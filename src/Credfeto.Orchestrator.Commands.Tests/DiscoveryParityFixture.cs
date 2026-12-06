@@ -15,8 +15,8 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 // which test/oneshot-board-reads-parity.bats checks the shell version against; the reads around the board writes
 // (BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups and BoardCollaboratorInvites) are
 // test/fixtures/board-writes-parity.json, which test/oneshot-board-writes-parity.bats checks; the reads of the GitHub
-// responses outside the board (GitHubResponseFields) are test/fixtures/github-responses-parity.json, which
-// test/oneshot-github-responses-parity.bats checks
+// responses outside the board (GitHubResponseFields and GitHubResponseNames) are
+// test/fixtures/github-responses-parity.json, which test/oneshot-github-responses-parity.bats checks
 internal static class DiscoveryParityFixture
 {
     public const string GitHubHealth = "githubHealth";
@@ -42,6 +42,7 @@ internal static class DiscoveryParityFixture
     public const string BoardCollaboratorLookups = "collaboratorLookups";
     public const string BoardCollaboratorInvites = "collaboratorInvites";
     public const string GitHubResponseFields = "githubResponseFields";
+    public const string GitHubResponseNames = "githubResponseNames";
 
     private const string RESOURCE_NAME = "discovery-parity.json";
     private const string BOARD_RESOURCE_NAME = "board-reads-parity.json";
@@ -137,7 +138,10 @@ internal static class DiscoveryParityFixture
 
     private static string ResourceFor(string collection)
     {
-        if (StringComparer.Ordinal.Equals(x: collection, y: GitHubResponseFields))
+        if (
+            StringComparer.Ordinal.Equals(x: collection, y: GitHubResponseFields)
+            || StringComparer.Ordinal.Equals(x: collection, y: GitHubResponseNames)
+        )
         {
             return GITHUB_RESPONSES_RESOURCE_NAME;
         }

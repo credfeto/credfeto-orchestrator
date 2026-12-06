@@ -21,12 +21,22 @@ public static class GitHubResponses
     private const string AUTO_MERGE_ARMED = "auto-merge-armed";
     private const string ISSUE_TEXTS = "issue-texts";
 
+    private const string LABEL_NAMES = "label-names";
+
     // The fields ResponseField reads, sorted
     public static IReadOnlyList<string> FieldNames { get; } = [ALLOW_AUTO_MERGE, AUTO_MERGE_ARMED, ISSUE_TEXTS];
+
+    // The name lists ResponseNames reads, sorted (#252, main-loop slice 23)
+    public static IReadOnlyList<string> NameListNames { get; } = [LABEL_NAMES];
 
     public static bool IsField(string field)
     {
         return FieldNames.Contains(value: field, comparer: StringComparer.Ordinal);
+    }
+
+    public static bool IsNameList(string field)
+    {
+        return NameListNames.Contains(value: field, comparer: StringComparer.Ordinal);
     }
 
     // The named field of the response as gh's --jq filter prints it
@@ -151,6 +161,76 @@ public static class GitHubResponses
         problem = string.Empty;
 
         return true;
+    }
+
+    // The named list, each name ended by a newline, as gh's --jq filter would print it (#252, main-loop slice 23): the
+    // label names sync_pr_labels_from_linked_issues compares, (.labels // [])[] | .name over the pull request JSON
+    // (label-names). Refused (null with the reason) unless every value read has the shape GitHub gives: an array (or
+    // no labels at all) of objects whose name is a string with no control character and no lone surrogate.
+    public static string? ResponseNames(string response, string field, out string problem)
+    {
+        if (!IsNameList(field))
+        {
+            problem = "there is no name list " + field;
+
+            return null;
+        }
+
+        JqValue? root = BoardWrites.Parse(json: response, problem: out problem);
+
+        return root is null ? null : LabelNames(root: root, problem: out problem);
+    }
+
+    // sync_pr_labels_from_linked_issues: the pull request's label names, (.labels // [])[] | .name
+    private static string? LabelNames(JqValue root, out string problem)
+    {
+        if (root.Kind != JqKind.DICTIONARY)
+        {
+            return Refuse(problem: out problem, reason: "the pull request is " + root.TypeName() + ", not an object");
+        }
+
+        JqValue labels = JqOps.Field(value: root, name: "labels");
+
+        if (labels.Kind == JqKind.NULL)
+        {
+            problem = string.Empty;
+
+            return string.Empty;
+        }
+
+        if (labels.Kind != JqKind.ARRAY)
+        {
+            return Refuse(problem: out problem, reason: "the labels are " + labels.TypeName() + ", not an array");
+        }
+
+        StringBuilder names = new();
+
+        foreach (JqValue label in labels.Items)
+        {
+            if (label.Kind != JqKind.DICTIONARY)
+            {
+                return Refuse(problem: out problem, reason: "a label is " + label.TypeName() + ", not an object");
+            }
+
+            JqValue name = JqOps.Field(value: label, name: "name");
+
+            if (name.Kind != JqKind.TEXT || !IsLabelName(name.Text))
+            {
+                return Refuse(problem: out problem, reason: "a label name is not a string without control characters");
+            }
+
+            names.Append(name.Text).Append(NEW_LINE);
+        }
+
+        problem = string.Empty;
+
+        return names.ToString();
+    }
+
+    // A label name gh prints on one line: no control character and no lone surrogate
+    private static bool IsLabelName(string name)
+    {
+        return !name.Any(char.IsControl) && WorkItemFields.IsWellFormed(name);
     }
 
     private static bool IsUnprintedControl(char c)

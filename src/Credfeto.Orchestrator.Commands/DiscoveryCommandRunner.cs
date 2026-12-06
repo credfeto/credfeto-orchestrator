@@ -77,6 +77,7 @@ public sealed class DiscoveryCommandRunner
             or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
             or DiscoveryRead.BOARD_COLLABORATOR_INVITE
             or DiscoveryRead.GITHUB_RESPONSE_FIELD
+            or DiscoveryRead.GITHUB_RESPONSE_NAMES
             or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => throw new ArgumentException(
                 message: "the GitHub response reads read the GitHub response on stdin: call BoardWriteRead",
                 paramName: nameof(command)
@@ -191,6 +192,11 @@ public sealed class DiscoveryCommandRunner
                 problem: out problem
             ),
             DiscoveryRead.GITHUB_RESPONSE_FIELD => GitHubResponses.ResponseField(
+                response: response,
+                field: command.BoardId,
+                problem: out problem
+            ),
+            DiscoveryRead.GITHUB_RESPONSE_NAMES => GitHubResponses.ResponseNames(
                 response: response,
                 field: command.BoardId,
                 problem: out problem
