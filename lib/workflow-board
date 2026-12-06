@@ -490,7 +490,8 @@ report_missing_workflow_project() {
     fi
 }
 
-# Invites all trusted logins (excluding the copilot bot) as WRITER collaborators
+# Invites the trusted users (get_trusted_users: people only, never the trusted Apps, which are not
+# Users and made GitHub's user lookup fail for the whole batch, #2181) as WRITER collaborators
 # on the given GitHub Project V2. Non-fatal: warns and returns 0 on any failure.
 # Collapses N+1 sequential GraphQL calls into 2 calls via batched alias lookup.
 # The GitHub calls stay here; with ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool builds the lookup query and the
@@ -498,9 +499,9 @@ report_missing_workflow_project() {
 _wf_invite_trusted_collaborators() {
     local project_id="$1"
 
-    # Phase 1 — collect logins, skipping the copilot bot (no gh calls yet)
+    # Phase 1 — collect the trusted users (no gh calls yet)
     local trusted_json
-    trusted_json=$(get_trusted_logins) || {
+    trusted_json=$(get_trusted_users) || {
         warn "Workflow project: failed to fetch trusted collaborators for ${REPO_FULL} — skipping collaborator invites"
         return 0
     }

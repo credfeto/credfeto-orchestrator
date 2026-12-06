@@ -898,6 +898,68 @@
       "status": 1,
       "output": "",
       "requests": 1
+    },
+    {
+      "name": "trusted apps are added, trimmed and sorted",
+      "repo": "myorg/myrepo",
+      "owner": "myorg",
+      "whitelist": "",
+      "apps": " review-app[bot] ,other-app",
+      "creator": "prpixie",
+      "collaborators": [
+        "alice"
+      ],
+      "failures": 0,
+      "attempts": 3,
+      "status": 0,
+      "output": "[\n  \"alice\",\n  \"copilot-pull-request-reviewer\",\n  \"github-advanced-security[bot]\",\n  \"myorg\",\n  \"other-app\",\n  \"review-app[bot]\"\n]",
+      "requests": 1
+    },
+    {
+      "name": "a trusted app already built in is not repeated",
+      "repo": "myorg/myrepo",
+      "owner": "myorg",
+      "whitelist": "",
+      "apps": "github-advanced-security[bot],,copilot-pull-request-reviewer",
+      "creator": "prpixie",
+      "collaborators": [
+        "collab1"
+      ],
+      "failures": 0,
+      "attempts": 3,
+      "status": 0,
+      "output": "[\n  \"collab1\",\n  \"copilot-pull-request-reviewer\",\n  \"github-advanced-security[bot]\",\n  \"myorg\"\n]",
+      "requests": 1
+    },
+    {
+      "name": "the pull request bot is never a trusted app",
+      "repo": "myorg/myrepo",
+      "owner": "myorg",
+      "whitelist": "friend",
+      "apps": "prpixie,x-app",
+      "creator": "prpixie",
+      "collaborators": [],
+      "failures": 0,
+      "attempts": 3,
+      "status": 0,
+      "output": "[\n  \"copilot-pull-request-reviewer\",\n  \"friend\",\n  \"github-advanced-security[bot]\",\n  \"myorg\",\n  \"x-app\"\n]",
+      "requests": 1
+    },
+    {
+      "name": "trusted apps sort by code point with the users",
+      "repo": "myorg/myrepo",
+      "owner": "myorg",
+      "whitelist": "zed",
+      "apps": "Zed-App",
+      "creator": "prpixie",
+      "collaborators": [
+        "alice"
+      ],
+      "failures": 0,
+      "attempts": 3,
+      "status": 0,
+      "output": "[\n  \"Zed-App\",\n  \"alice\",\n  \"copilot-pull-request-reviewer\",\n  \"github-advanced-security[bot]\",\n  \"myorg\",\n  \"zed\"\n]",
+      "requests": 1
     }
   ],
   "workItems": [

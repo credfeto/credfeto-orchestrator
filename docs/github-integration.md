@@ -10,18 +10,27 @@ label, and how the orchestrator tells its own work apart from a human's.
 
 ## Who counts as "trusted"
 
-A list of trusted GitHub logins is built fresh for each repository, from:
+A list of trusted GitHub logins is built fresh for each repository from two parts.
+
+The **trusted users** (people):
 
 - The repository's owner.
 - Every collaborator on the repository (fetched from GitHub directly, not hand-maintained).
-- GitHub's own automated Copilot code-review bot.
-- GitHub's own Advanced Security (code scanning) bot.
 - An explicit extra allow-list an operator can configure (`WHITELISTED_USERS`).
 
-This list gates two separate things: whether a comment/review counts towards a
+The **trusted Apps** (automated reviewers):
+
+- GitHub's own automated Copilot code-review bot.
+- GitHub's own Advanced Security (code scanning) bot.
+- Any extra Apps an operator configures (`TRUSTED_APPS`, comma-separated logins).
+
+The whole list gates whether a comment/review counts towards a
 [fingerprint](fingerprinting.md) (so a random stranger's comment can't force a re-invocation),
-and whether a commit on a Pull Request counts as "a trusted human is genuinely working on this"
-(see human-driven detection, below). If the collaborators list can't be fetched at all (a
+so a new finding from code scanning or the Copilot reviewer re-queues the Pull Request just as a
+maintainer's comment does. Only the trusted users count where a person is meant: whether a commit
+on a Pull Request counts as "a trusted human is genuinely working on this" (see human-driven
+detection, below), who approves a plan, who adopts a dependency Pull Request by assigning it, and
+who is invited to the repository's Workflow project. An App is never any of those (#2181). If the collaborators list can't be fetched at all (a
 transient GitHub API hiccup), the whole item is skipped for that one tick rather than proceeding
 with a silently-shrunken, wrong trust list — a fingerprint or trust decision made against the
 wrong set of people is worse than doing nothing for one tick.
