@@ -28,6 +28,7 @@ public sealed class CommandRunner
                credfeto-orchestrator github branch-behind-by --repo <owner/repo> --base <branch> --head <branch>
                credfeto-orchestrator github pr-review-comments|pr-issue-comments --repo <owner/repo> --pr <number>
                credfeto-orchestrator github pr-closing-issues|closing-issue-labels --repo <owner/repo> --pr <number>
+               credfeto-orchestrator github repo-invitations --owner <owner>
                credfeto-orchestrator prompt issue-claude-md|pr-claude-md|issue-launch|pr-launch|precheck-section
                credfeto-orchestrator prompt check-length --max <n>
                credfeto-orchestrator discovery priorities --url <url> [--user <login>] [--attempts <n>] [--delay-secs <n>]
@@ -74,7 +75,9 @@ public sealed class CommandRunner
         comments and top-level comments with the REST fields the shell reads, in id order, as one line
         of JSON; pr-closing-issues the numbers of the issues the pull request closes, one a line;
         closing-issue-labels the labels of those issues, leaving out Blocked, On Hold and On-Hold,
-        sorted, one a line.
+        sorted, one a line; repo-invitations the id, repository and expired flag (true or false) of
+        each repository invitation the token's account holds for a repository of --owner, tab-separated,
+        sorted by repository, one a line.
 
         discovery prints what the lib/github and lib/github-health function it replaces prints:
         priorities the priorities feed's open and draft items that are not on hold, as compact JSON,
@@ -545,6 +548,10 @@ public sealed class CommandRunner
                 command: command,
                 cancellationToken: cancellationToken
             ),
+            GitHubRead.REPOSITORY_INVITATIONS => this.RepositoryInvitationsAsync(
+                command: command,
+                cancellationToken: cancellationToken
+            ),
             _ => this.OpenPullRequestsOnHeadAsync(command: command, cancellationToken: cancellationToken),
         };
     }
@@ -590,6 +597,23 @@ public sealed class CommandRunner
         return command.Read == GitHubRead.OPEN_PULL_REQUEST_COUNT
             ? Line(numbers.Count)
             : string.Concat(numbers.Select(Line));
+    }
+
+    private async ValueTask<string> RepositoryInvitationsAsync(
+        GitHubCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<RepositoryInvitation> invitations = await this._github.RepositoryInvitationsAsync(
+            owner: command.Name,
+            cancellationToken: cancellationToken
+        );
+
+        return string.Concat(
+            invitations.Select(invitation =>
+                invitation.Id + "\t" + invitation.Repository + "\t" + (invitation.Expired ? "true" : "false") + "\n"
+            )
+        );
     }
 
     private async ValueTask<string> CurrentLoginAsync(CancellationToken cancellationToken)
