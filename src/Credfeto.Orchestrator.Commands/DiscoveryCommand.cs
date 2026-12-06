@@ -9,7 +9,8 @@ namespace Credfeto.Orchestrator.Commands;
 // GitHub health gate; Owner is the work list's --owner filter (null for none); SkipRepos is the item gates'
 // --skip-repos value, ORCHESTRATOR_SKIP_REPOS as the shell holds it; StandOff is the stand-off candidates' Issue,
 // logins and trusted logins (null for every other read); Repository is the queued items' --repo (empty for every other
-// read)
+// read); BoardId is the Workflow board reads' --option-id (board-approved-items) or --project-id (board-item-card),
+// empty for every other read
 [DebuggerDisplay("Read={Read}, Endpoint={Endpoint}")]
 public sealed record DiscoveryCommand(
     DiscoveryRead Read,
@@ -21,5 +22,6 @@ public sealed record DiscoveryCommand(
     string? Owner = null,
     string SkipRepos = "",
     StandOffRequest? StandOff = null,
-    string Repository = ""
+    string Repository = "",
+    string BoardId = ""
 );

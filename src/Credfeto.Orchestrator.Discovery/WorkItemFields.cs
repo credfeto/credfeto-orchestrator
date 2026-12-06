@@ -153,7 +153,8 @@ public static class WorkItemFields
         return text.TrimEnd(NEW_LINE);
     }
 
-    private static bool IsWellFormed(string text)
+    // Whether text is well-formed UTF-16 (no lone surrogate)
+    internal static bool IsWellFormed(string text)
     {
         try
         {
