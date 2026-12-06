@@ -341,8 +341,9 @@ stub_pr_merged() {
     for flag in true false; do
         run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "${flag}"
         [ "${status}" -eq 0 ]
-        [[ "${output}" == *"cfwf pr take-back --repo ${REPO_FULL} --pr 7 --body-file -"* ]]
-        [[ "${output}" == *"cfwf pr view --repo ${REPO_FULL} --pr 7 --field files"* ]]
+        [[ "${output}" == *"the mcp__cfwf__pr_take_back tool with repo ${REPO_FULL}, pr 7 and the comment as body"* ]]
+        [[ "${output}" == *"the mcp__cfwf__pr_view tool with repo ${REPO_FULL}, pr 7 and fields"* ]]
+        [[ "${output}" != *"cfwf pr take-back"* ]]
     done
 }
 

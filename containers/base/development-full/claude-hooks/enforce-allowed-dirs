@@ -1359,6 +1359,48 @@ check_npm() {
   return 0
 }
 
+# cfwf CLI: agents use the cfwf MCP server's mcp__cfwf__* tools instead (#2174). Still allowed:
+# `cfwf task wait`, which waits on a background command through the container's own /proc and so
+# has no remote MCP equivalent, and, until the MCP tool named beside each lands, the three the
+# unattended flows cannot run without: `workflow-status` (the MCP setter is denied to agents
+# because it can set Approved; credfeto/credfeto-workflow-mcp#210), `issue plan-status` (the
+# plan-approval verdict; #211) and `pr finalise-dependency` (#207). Every other subcommand is
+# refused, naming the MCP tool to call; the ones with no MCP tool yet name the issue that adds one,
+# and the human-only ones say so. A non-literal group or subcommand fails closed.
+cfwf_mcp_hint() {
+  local command="$1"
+  case "$command" in
+    "task wait" | "issue plan-status" | "pr finalise-dependency" | workflow-status) printf 'allowed' ;;
+    "pr post-merge-runs") printf 'pending:credfeto/credfeto-workflow-mcp#208' ;;
+    "comment view" | "comment edit") printf 'pending:credfeto/credfeto-workflow-mcp#209' ;;
+    "issue approve" | "issue unblock" | "pr unblock") printf 'human' ;;
+    "issue comment" | "pr comment") printf 'mcp__cfwf__comment_add' ;;
+    "issue label-history") printf 'mcp__cfwf__label_history' ;;
+    closing-issue-labels*) printf 'mcp__cfwf__closing_issue_labels' ;;
+    *" "*)
+      local tool="${command// /_}"
+      printf 'mcp__cfwf__%s' "${tool//-/_}"
+      ;;
+    *) printf 'mcp__cfwf__*' ;;
+  esac
+}
+
+check_cfwf() {
+  local group="${words[$((i + 1))]:-}" sub="${words[$((i + 2))]:-}" command hint
+  { [ "$group" = "$MARKER" ] || [ "$sub" = "$MARKER" ]; } && block 'cfwf with a non-literal subcommand could not be verified - failing closed'
+  case "$group" in
+    workflow-status | closing-issue-labels) command="$group" ;;
+    *) command="${group}${sub:+ ${sub}}" ;;
+  esac
+  hint=$(cfwf_mcp_hint "$command")
+  case "$hint" in
+    allowed) return 0 ;;
+    pending:*) block "the cfwf CLI is retired for agents (#2174) and 'cfwf ${command}' has no MCP tool yet (${hint#pending:} adds it) - stop and report that you needed it" ;;
+    human) block "'cfwf ${command}' is for humans only, and the cfwf CLI is retired for agents (#2174)" ;;
+    *) block_retry "the cfwf CLI is retired for agents (#2174) - use the cfwf MCP tool ${hint} instead of 'cfwf ${command}'" ;;
+  esac
+}
+
 check_find() {
   local j=$((i + 1)) tok paths=0
   # Starting points: everything before the first expression word. -H/-L/-P
@@ -2864,6 +2906,7 @@ process_call() {
     cd | pushd | popd) check_cd ;;
     git) check_git ;;
     npm) check_npm ;;
+    cfwf) check_cfwf ;;
     node) check_node ;;
     find) check_find ;;
     rm | mv | cp) check_rm_mv_cp ;;

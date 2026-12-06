@@ -17,9 +17,9 @@ explicit `permissions.allow` list naming exactly the commands and tools the mand
 uses, backed by `PreToolUse` hooks that enforce the same boundaries independently of Claude
 Code's own permission system. Raw `gh` is not on that list: it is denied outright (`Bash(gh)` and
 `Bash(gh *)` in `permissions.deny`, and `gh` on the hooks' `command-blocklist`), and a refused call
-says ``gh is not permitted - raw gh is not available to agents; use cfwf (run `cfwf help`)``.
-Every GitHub operation goes through `cfwf` or its MCP server; `cfwf` runs `gh` itself, as a
-subprocess the agent's permission rules do not see (#1805). Something has to make unattended
+says `gh is not permitted - raw gh is not available to agents; use the cfwf MCP tools (mcp__cfwf__*)`.
+Every GitHub operation goes through the `cfwf` MCP server (#1805). The `cfwf` CLI is retired for
+agents too, apart from the few subcommands with no MCP tool yet (#2174). Something has to make unattended
 operation safe. The container is that something:
 
 - It runs as an ordinary, unprivileged user (`developer`), not root.

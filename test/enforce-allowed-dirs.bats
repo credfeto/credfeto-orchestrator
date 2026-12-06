@@ -584,7 +584,7 @@ assert_blocked() {
 # --- non-ASCII in quoted heredoc bodies (#1658) -------------------------------------
 
 @test "non-ASCII in the body of a quoted-delimiter heredoc is allowed with a writer command" {
-    assert_allowed $'cfwf comment add --repo o/r --issue 5 --body-file - <<\'PLAN\'\n## Plan \xe2\x80\x94 with an em dash\nPLAN'
+    assert_allowed $'cat > sub/plan <<\'PLAN\'\n## Plan \xe2\x80\x94 with an em dash\nPLAN'
     assert_allowed $'tee sub/out <<"EOF"\ncaf\xc3\xa9 \xe2\x80\x98quoted\xe2\x80\x99\nEOF'
     assert_allowed $'tee sub/out <<\\EOF\n\xe2\x86\x92 arrow\nEOF'
     assert_allowed $'cat > sub/out <<\'EOF\'\n\xe2\x80\x9cx\xe2\x80\x9d\nEOF\ntee sub/two <<\'B2\'\n\xe2\x80\xa6\nB2'
@@ -811,4 +811,51 @@ assert_blocked() {
     run_hook_in_dir "cd -" "${ROOT}"
     assert_retry_block
     [[ "${output}" == *'use cd <absolute dir>'* ]]
+}
+
+# --- cfwf CLI retired for agents (#2174) -------------------------------------------
+
+@test "cfwf subcommands are refused with the cfwf MCP tool to use instead (#2174)" {
+    run_hook_in_dir "cfwf pr status --repo o/r --pr 1" "${ROOT}"
+    assert_retry_block
+    [[ "${output}" == *"use the cfwf MCP tool mcp__cfwf__pr_status instead of 'cfwf pr status'"* ]]
+    assert_blocked "cfwf comment add --repo o/r --issue 5 --body-file sub/body" 'mcp__cfwf__comment_add'
+    assert_blocked "cfwf issue comment --repo o/r --issue 5 --body-file sub/body" 'mcp__cfwf__comment_add'
+    assert_blocked "cfwf pr checks-wait --repo o/r --pr 1" 'mcp__cfwf__pr_checks_wait'
+    assert_blocked "cfwf issue label-history --repo o/r --issue 5" 'mcp__cfwf__label_history'
+    assert_blocked "cfwf pr view --repo o/r --pr 1 --field files" 'mcp__cfwf__pr_view'
+    assert_blocked "cfwf help" 'cfwf CLI is retired'
+    assert_blocked "cfwf" 'cfwf CLI is retired'
+}
+
+@test "cfwf task wait is still allowed: it waits on the container's own background commands (#2174)" {
+    assert_allowed "cfwf task wait --task abc123"
+    assert_allowed "cfwf task wait"
+}
+
+@test "the cfwf subcommands the unattended flows need until their MCP tools land are still allowed (#2174)" {
+    assert_allowed "cfwf workflow-status --set --repo o/r --issue 5 --status Development"
+    assert_allowed "cfwf workflow-status --check --repo o/r --pr 5"
+    assert_allowed "cfwf issue plan-status --repo o/r --issue 5 --approval"
+    assert_allowed "cfwf pr finalise-dependency --repo o/r --pr 5"
+}
+
+@test "a cfwf subcommand with no MCP tool yet is refused outright, naming the issue that adds it (#2174)" {
+    run_hook_in_dir "cfwf pr post-merge-runs --repo o/r --pr 1" "${ROOT}"
+    assert_outright_block
+    [[ "${output}" == *"credfeto/credfeto-workflow-mcp#208"* ]]
+    assert_blocked "cfwf comment view --repo o/r --comment 1" 'credfeto/credfeto-workflow-mcp#209'
+    assert_blocked "cfwf comment edit --repo o/r --comment 1" 'credfeto/credfeto-workflow-mcp#209'
+}
+
+@test "the human-only cfwf subcommands are refused outright (#2174)" {
+    run_hook_in_dir "cfwf issue approve --repo o/r --issue 1" "${ROOT}"
+    assert_outright_block
+    [[ "${output}" == *"for humans only"* ]]
+    assert_blocked "cfwf pr unblock --repo o/r --pr 1" 'for humans only'
+}
+
+@test "cfwf with a non-literal subcommand fails closed (#2174)" {
+    # shellcheck disable=SC2016  # the $X is literal command text for the hook
+    assert_blocked 'cfwf "$X" wait' 'failing closed'
 }
