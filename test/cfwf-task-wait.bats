@@ -22,9 +22,12 @@ setup() {
 }
 
 @test "cfwf-task-wait exits 4 at the timeout while a process still holds the output file, printing the output so far" {
-    local file="${TEST_TMP}/running.output" holder
-    sleep 30 > "${file}" &
+    local file="${TEST_TMP}/running.output" holder fd
+    # The file is opened here, before the wait starts, so the background job already holds it.
+    exec {fd}> "${file}"
+    sleep 30 >&"${fd}" &
     holder=$!
+    exec {fd}>&-
     run --separate-stderr "${SCRIPT}" --output "${file}" --timeout 1
     kill "${holder}" 2> /dev/null || true
     [ "${status}" -eq 4 ]
@@ -32,11 +35,13 @@ setup() {
 }
 
 @test "cfwf-task-wait returns 0 once the process holding the output file exits, before the timeout" {
-    local file="${TEST_TMP}/finishing.output"
+    local file="${TEST_TMP}/finishing.output" fd
+    exec {fd}> "${file}"
     (
         sleep 2
         printf 'done\n'
-    ) > "${file}" &
+    ) >&"${fd}" &
+    exec {fd}>&-
     run --separate-stderr "${SCRIPT}" --output "${file}" --timeout 20
     [ "${status}" -eq 0 ]
     [[ "${output}" == "finished"$'\n'"done" ]]
