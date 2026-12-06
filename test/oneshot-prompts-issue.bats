@@ -676,7 +676,7 @@ declare -gA _WF_OPTION_IDS
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "true"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"A dependabot/ branch: the mcp__cfwf__pr_finalise_dependency tool with repo ${REPO_FULL} and pr 7."* ]]
-    [[ "${output}" == *"A depends/ branch: the mcp__cfwf__pr_hand_off tool with repo ${REPO_FULL}, pr 7, title \"chore(deps): "* ]]
+    [[ "${output}" == *"A depends/ branch: the mcp__cfwf__pr_hand_off tool with repo ${REPO_FULL}, pr 7, title <the current title when it is already a Conventional Commits title, otherwise \"chore(deps): "* ]]
     [[ "${output}" == *"the PR's current description, unchanged, even when it is still the default template"* ]]
     [[ "${output}" == *"mcp__cfwf__pr_finalise_dependency refuses a depends/ branch."* ]]
     [[ "${output}" != *"finalise-dependency"* ]]
