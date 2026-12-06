@@ -40,6 +40,7 @@ discovery board-response-field
 discovery board-setup-issue
 discovery github-incident
 discovery github-response-field
+discovery github-response-names
 discovery issue-fields
 discovery issue-number-by-title
 discovery item-gates
