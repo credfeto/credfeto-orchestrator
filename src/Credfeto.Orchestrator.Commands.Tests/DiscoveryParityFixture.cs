@@ -14,7 +14,9 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 // reads' cases (BoardApprovedPages, BoardStatusPages and BoardItemCards) are test/fixtures/board-reads-parity.json,
 // which test/oneshot-board-reads-parity.bats checks the shell version against; the reads around the board writes
 // (BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups and BoardCollaboratorInvites) are
-// test/fixtures/board-writes-parity.json, which test/oneshot-board-writes-parity.bats checks
+// test/fixtures/board-writes-parity.json, which test/oneshot-board-writes-parity.bats checks; the reads of the GitHub
+// responses outside the board (GitHubResponseFields) are test/fixtures/github-responses-parity.json, which
+// test/oneshot-github-responses-parity.bats checks
 internal static class DiscoveryParityFixture
 {
     public const string GitHubHealth = "githubHealth";
@@ -39,10 +41,12 @@ internal static class DiscoveryParityFixture
     public const string BoardSetupIssues = "setupIssues";
     public const string BoardCollaboratorLookups = "collaboratorLookups";
     public const string BoardCollaboratorInvites = "collaboratorInvites";
+    public const string GitHubResponseFields = "githubResponseFields";
 
     private const string RESOURCE_NAME = "discovery-parity.json";
     private const string BOARD_RESOURCE_NAME = "board-reads-parity.json";
     private const string BOARD_WRITES_RESOURCE_NAME = "board-writes-parity.json";
+    private const string GITHUB_RESPONSES_RESOURCE_NAME = "github-responses-parity.json";
 
     private static readonly IReadOnlySet<string> BoardCollections = new HashSet<string>(
         collection: [BoardApprovedPages, BoardStatusPages, BoardItemCards],
@@ -133,6 +137,11 @@ internal static class DiscoveryParityFixture
 
     private static string ResourceFor(string collection)
     {
+        if (StringComparer.Ordinal.Equals(x: collection, y: GitHubResponseFields))
+        {
+            return GITHUB_RESPONSES_RESOURCE_NAME;
+        }
+
         if (BoardWriteCollections.Contains(collection))
         {
             return BOARD_WRITES_RESOURCE_NAME;

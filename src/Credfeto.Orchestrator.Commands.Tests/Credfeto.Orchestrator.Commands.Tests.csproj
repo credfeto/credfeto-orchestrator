@@ -45,6 +45,11 @@
     <EmbeddedResource Include="../../test/fixtures/board-reads-parity.json" LogicalName="board-reads-parity.json" />
     <!-- The golden cases test/oneshot-board-writes-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/board-writes-parity.json" LogicalName="board-writes-parity.json" />
+    <!-- The golden cases test/oneshot-github-responses-parity.bats checks the shell version against -->
+    <EmbeddedResource
+      Include="../../test/fixtures/github-responses-parity.json"
+      LogicalName="github-responses-parity.json"
+    />
     <!-- The golden cases test/oneshot-checks-reads-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/checks-reads-parity.json" LogicalName="checks-reads-parity.json" />
   </ItemGroup>
