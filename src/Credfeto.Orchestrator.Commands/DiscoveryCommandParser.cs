@@ -8,7 +8,7 @@ namespace Credfeto.Orchestrator.Commands;
 
 // discovery priorities --url <url> [--user <login>] [--attempts <n>] [--delay-secs <n>]
 // discovery trusted-logins --repo <owner/repo> [--owner <login>] [--whitelist <logins>] [--creator <login>]
-//     [--attempts <n>] [--delay-secs <n>]
+//     [--apps <logins>] [--attempts <n>] [--delay-secs <n>]
 // discovery github-incident --url <url> [--component <name>]... [--serious-impact <impact>]...
 //     [--outage-status <status>]...
 // discovery work-items (the priorities list on stdin)
@@ -40,6 +40,7 @@ public static class DiscoveryCommandParser
     private const string SKIP_REPOS = "--skip-repos";
     private const string WHITELIST = "--whitelist";
     private const string CREATOR = "--creator";
+    private const string APPS = "--apps";
     private const string COMPONENT = "--component";
     private const string SERIOUS_IMPACT = "--serious-impact";
     private const string OUTAGE_STATUS = "--outage-status";
@@ -182,7 +183,7 @@ public static class DiscoveryCommandParser
         return read switch
         {
             DiscoveryRead.PRIORITIES => [URL, USER, ATTEMPTS, DELAY_SECS],
-            DiscoveryRead.TRUSTED_LOGINS => [REPO, OWNER, WHITELIST, CREATOR, ATTEMPTS, DELAY_SECS],
+            DiscoveryRead.TRUSTED_LOGINS => [REPO, OWNER, WHITELIST, CREATOR, APPS, ATTEMPTS, DELAY_SECS],
             DiscoveryRead.WORK_ITEMS => [],
             DiscoveryRead.WORK_LIST => [OWNER],
             DiscoveryRead.ITEM_GATES => [SKIP_REPOS],
@@ -467,7 +468,8 @@ public static class DiscoveryCommandParser
                     Repository: repository,
                     Owner: Optional(options: options, option: OWNER),
                     Whitelist: Optional(options: options, option: WHITELIST),
-                    Creator: Optional(options: options, option: CREATOR)
+                    Creator: Optional(options: options, option: CREATOR),
+                    Apps: Optional(options: options, option: APPS)
                 ),
                 Rules: GitHubHealthRules.Default
             );
