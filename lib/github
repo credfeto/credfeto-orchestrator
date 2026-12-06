@@ -20,9 +20,72 @@ _fetch_repo_collaborators() {
     return 1
 }
 
-# Returns a JSON array of trusted GitHub logins for the current repo context.
-# Includes: OWNER, repo collaborators, GitHub's own Copilot reviewer and Advanced Security
-# (code scanning) bots, and WHITELISTED_USERS.
+# The GitHub Apps whose review comments are always trusted: GitHub's own Copilot reviewer and
+# Advanced Security (code scanning) bots. TRUSTED_APPS (.env) adds more.
+_BUILTIN_TRUSTED_APPS=("copilot-pull-request-reviewer" "github-advanced-security[bot]")
+
+# Prints the logins in a comma-separated list (the first argument, as WHITELISTED_USERS and
+# TRUSTED_APPS hold them), one a line: each with its leading and trailing spaces removed, empty
+# entries skipped.
+_split_login_list() {
+    local user remainder="$1"
+    while [ -n "${remainder}" ]; do
+        user="${remainder%%,*}"
+        remainder="${remainder#"${user}"}"
+        remainder="${remainder#,}"
+        user="${user#"${user%%[! ]*}"}"
+        user="${user%"${user##*[! ]}"}"
+        [ -n "${user}" ] && printf '%s\n' "${user}"
+    done
+    return 0
+}
+
+# Prints the trusted Apps one a line (get_trusted_apps' list before the PR create bot is left out and
+# the list sorted): the built-in ones, then TRUSTED_APPS.
+_trusted_app_lines() {
+    printf '%s\n' "${_BUILTIN_TRUSTED_APPS[@]}"
+    _split_login_list "${TRUSTED_APPS}"
+}
+
+# Returns the JSON array of trusted GitHub Apps (#2181): the built-in ones (_BUILTIN_TRUSTED_APPS)
+# and TRUSTED_APPS, less the PR create bot, sorted and unique. Their review comments are trusted
+# (they are part of get_trusted_logins, so a new code scanning or Copilot finding changes the PR
+# fingerprint and re-queues the PR), but an App is not a person: it is never invited to a Workflow
+# board, never adopts a dependency PR, never counts as a trusted human's commit and never approves a
+# plan (get_trusted_users, trusted_users_from). Makes no GitHub call.
+get_trusted_apps() {
+    _trusted_app_lines \
+        | jq -R -s --arg creator "${PR_CREATOR_LOGIN}" 'split("\n") | map(select(length > 0 and . != $creator)) | unique'
+}
+
+# Prints the trusted logins JSON array given as the first argument (get_trusted_logins' list) less
+# the trusted Apps (get_trusted_apps), compared without regard to case, as compact JSON: the trusted
+# users, the people only (#2181). Only strings are compared, so anything else in the list stays for
+# its reader to treat as it did before, and JSON that is not an array (never what get_trusted_logins
+# gives) is printed unchanged. An empty argument, or one that is not JSON, prints nothing and returns 1.
+trusted_users_from() {
+    local trusted_logins="$1"
+    [ -n "${trusted_logins}" ] || return 1
+    printf '%s' "${trusted_logins}" | jq -c --argjson apps "$(get_trusted_apps)" '
+        if type == "array" then
+            ($apps | map(ascii_downcase)) as $a
+            | map(select(type != "string" or ((ascii_downcase) as $l | $a | index($l) == null)))
+        else . end' 2> /dev/null
+}
+
+# Returns the JSON array of trusted users for the current repo context (#2181): get_trusted_logins'
+# list less the trusted Apps, so the owner, the collaborators and WHITELISTED_USERS. Used where only
+# a person will do: the Workflow board's collaborator invites (an App is not a User, so GitHub's
+# user lookup fails on it). Fails as get_trusted_logins fails.
+get_trusted_users() {
+    local trusted_logins
+    trusted_logins=$(get_trusted_logins) || return 1
+    trusted_users_from "${trusted_logins}"
+}
+
+# Returns a JSON array of trusted GitHub logins for the current repo context: the trusted users
+# (OWNER, repo collaborators and WHITELISTED_USERS) and the trusted Apps (get_trusted_apps). The
+# comment-trust and fingerprint reads use this combined list.
 # The result is cached in _TRUSTED_LOGINS_JSON; cache is cleared by set_repo_context.
 # Returns non-zero (and leaves _TRUSTED_LOGINS_JSON empty) if the collaborators list cannot be
 # fetched after retrying — callers must skip the item this tick rather than proceed with a
@@ -37,6 +100,7 @@ get_trusted_logins() {
         local dotnet_logins
         if dotnet_logins=$(_discovery_with_orchestrator_cmd trusted-logins --repo "${REPO_FULL}" \
             --owner "${OWNER}" --whitelist "${WHITELISTED_USERS}" --creator "${PR_CREATOR_LOGIN}" \
+            ${TRUSTED_APPS:+--apps "${TRUSTED_APPS}"} \
             --attempts "${GH_COLLABORATORS_RETRY_ATTEMPTS}" --delay-secs "${GH_COLLABORATORS_RETRY_DELAY_SECS}") \
             && [ -n "${dotnet_logins}" ]; then
             _TRUSTED_LOGINS_JSON="${dotnet_logins}"
@@ -49,26 +113,20 @@ get_trusted_logins() {
     local -a logins=()
     [ -n "${OWNER}" ] && logins+=("${OWNER}")
 
-    local login collaborators
+    local login user collaborators
     collaborators=$(_fetch_repo_collaborators) || return 1
     while IFS= read -r login; do
         [ -n "${login}" ] && logins+=("${login}")
     done <<< "${collaborators}"
 
-    logins+=("copilot-pull-request-reviewer")
-    logins+=("github-advanced-security[bot]")
+    local app
+    while IFS= read -r app; do
+        logins+=("${app}")
+    done < <(_trusted_app_lines)
 
-    if [ -n "${WHITELISTED_USERS}" ]; then
-        local user remainder="${WHITELISTED_USERS}"
-        while [ -n "${remainder}" ]; do
-            user="${remainder%%,*}"
-            remainder="${remainder#"${user}"}"
-            remainder="${remainder#,}"
-            user="${user#"${user%%[! ]*}"}"
-            user="${user%"${user##*[! ]}"}"
-            [ -n "${user}" ] && logins+=("${user}")
-        done
-    fi
+    while IFS= read -r user; do
+        logins+=("${user}")
+    done < <(_split_login_list "${WHITELISTED_USERS}")
 
     # The PR create bot is never trusted, whatever access it has to the repository: it only opens
     # PRs, and a trusted comment of its own must never count as a human's plan approval (#1517).
@@ -1430,9 +1488,9 @@ pr_should_use_dependency_prompt() {
 # decide it either way (#1981), it has at least one assignee, and every one of them is in the
 # trusted logins ($2, the JSON array get_trusted_logins gives: the repository's collaborators and
 # the extra trusted users), compared without regard to case. So a maintainer beside the PR create
-# bot adopts it, and the PR create bot alone does not. The neutral logins and the GitHub bots
-# get_trusted_logins adds (copilot-pull-request-reviewer and any [bot] login) never count as
-# adopters, and a GitHub bot as an assignee is not neutral: only a trusted human adopts one. That
+# bot adopts it, and the PR create bot alone does not. The neutral logins, the trusted Apps
+# get_trusted_logins adds (get_trusted_apps, left out by trusted_users_from, #2181) and any [bot]
+# login never count as adopters, and a GitHub bot as an assignee is not neutral: only a trusted human adopts one. That
 # is how a dependency PR is adopted: a maintainer assigns it (an organisation can never be an
 # assignee, so it is a person, not the repository owner), so the assignment is the adopted state,
 # not a person claiming the work, and the PR counts as the orchestrator's own. Its assignees are never changed: the agent's prompt for a dependency PR
@@ -1441,14 +1499,16 @@ pr_should_use_dependency_prompt() {
 # all, only neutral assignees, any other assignee who is not trusted, or a missing or unreadable
 # trusted list is not an adoption: an untrusted assignee is a claim like on any other item.
 pr_json_is_owner_adopted_dependency_pr() {
-    local pr_json="$1" trusted_logins="$2" me="${3:-}" from_fields="${4:-}"
+    local pr_json="$1" trusted_logins="$2" me="${3:-}" from_fields="${4:-}" trusted_users
     [ -n "${trusted_logins}" ] || return 1
+    # Only a trusted person adopts: the trusted Apps (get_trusted_apps) never do (#2181)
+    trusted_users=$(trusted_users_from "${trusted_logins}") || return 1
     if [ "${from_fields}" = fields ]; then
         [ "$(pr_field dependency-branch "${pr_json}")" = true ] || return 1
     else
         pr_has_dependency_update_branch "${pr_json}" || return 1
     fi
-    printf '%s' "${pr_json}" | jq -e --argjson trusted "${trusted_logins}" --arg me "${me}" --arg creator "${PR_CREATOR_LOGIN:-prpixie}" \
+    printf '%s' "${pr_json}" | jq -e --argjson trusted "${trusted_users}" --arg me "${me}" --arg creator "${PR_CREATOR_LOGIN:-prpixie}" \
         '([$trusted[] | strings | ascii_downcase | select(endswith("[bot]") | not)]
           - [($me | ascii_downcase), ($creator | ascii_downcase), "copilot-pull-request-reviewer", ""]) as $adopters
          | ([(.assignees // [])[] | .login // "" | ascii_downcase]
@@ -1510,7 +1570,7 @@ pr_json_assigned_to_another() {
 # Optional third argument "fields": the caller has just run read_pr_fields on this same pr_json, so the branch and
 # label answers come from pr_field dependency-branch and dependency-label (the tool's, or the same jq calls) (#252).
 pr_is_human_driven() {
-    local pr_json="$1" trusted_logins="$2" from_fields="${3:-}" dependency_branch=false dependency_label=false
+    local pr_json="$1" trusted_logins="$2" from_fields="${3:-}" dependency_branch=false dependency_label=false trusted_users
 
     resolve_gh_me || return 2
 
@@ -1547,7 +1607,9 @@ pr_is_human_driven() {
     # the bot's own GIT_USER_EMAIL, there is no "trusted emails" list anywhere in this codebase
     # to fall back to (get_trusted_logins/WHITELISTED_USERS only ever carry logins) - closing
     # this gap would need a genuinely new data source, not a threading-through of an existing one.
-    if printf '%s' "${pr_json}" | jq -e --arg me "${_GH_ME}" --argjson trusted "${trusted_logins}" '
+    # A trusted human: the trusted Apps (get_trusted_apps) are not people (#2181)
+    trusted_users=$(trusted_users_from "${trusted_logins}") || return 1
+    if printf '%s' "${pr_json}" | jq -e --arg me "${_GH_ME}" --argjson trusted "${trusted_users}" '
         [(.commits // [])[] | (.authors // [])[] | .login // empty]
         | any(. as $l | $l != $me and (($trusted | index($l)) != null))
     ' > /dev/null 2>&1; then
