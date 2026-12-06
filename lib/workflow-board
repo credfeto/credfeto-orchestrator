@@ -734,15 +734,17 @@ _wf_set_item_field() {
         > /dev/null 2>&1
 }
 
-# Runs `gh <arguments>` (the arguments after the first six) for a board write and prints what
-# `gh <arguments> --jq <filter>` prints, returning its exit status. Arguments: the file gh's stderr goes to (as the
-# caller's own 2> sent it before #252, so the shell's warnings still reach the log), the tool's read
-# (board-response-field or board-setup-issue), its option and value, the --jq filter, and the pattern the tool's
-# whole answer must match. With ORCHESTRATOR_DOTNET_DISCOVERY off, or a tool without the read, this is exactly that
-# gh call. With it on (#252), gh runs without --jq and `ORCHESTRATOR_CMD discovery <read>` reads its response as the
-# filter would; a failed gh call prints its output as is (gh prints a failed call's body the same with or without
-# --jq), and a response the tool refuses (exit 3), fails on or answers in a form the shell cannot read is fetched
-# again with the --jq filter, so every caller gets what the filter gives.
+# Runs `gh <arguments>` (the arguments after the first six) for a board write, or for another gh read whose response
+# the tool can read (repo_allows_auto_merge and arm_missing_auto_merge in lib/github-status,
+# report_unparseable_rate_limit in lib/state), and prints what `gh <arguments> --jq <filter>` prints, returning its exit status. Arguments: the file
+# gh's stderr goes to (as the caller's own 2> sent it before #252, so the shell's warnings still reach the log), the
+# tool's read (board-response-field, board-setup-issue, github-response-field or issue-number-by-title), its option and
+# value, the --jq filter, and the pattern the tool's whole answer must match. With ORCHESTRATOR_DOTNET_DISCOVERY off, or
+# a tool without the read, this is exactly that gh call. With it on (#252), gh runs without --jq and
+# `ORCHESTRATOR_CMD discovery <read>` reads its response as the filter would; a failed gh call prints its output as is
+# (gh prints a failed call's body the same with or without --jq), and a response the tool refuses (exit 3), fails on
+# or answers in a form the shell cannot read is fetched again with the --jq filter, so every caller gets what the
+# filter gives.
 _wf_gh_read() {
     local err="$1" read="$2" option="$3" value="$4" filter="$5" pattern="$6" response status text
     shift 6

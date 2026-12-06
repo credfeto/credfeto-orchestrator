@@ -733,7 +733,7 @@ main() {
                     # An unaddressed trusted comment goes to the agent first, as it does for a settled PR.
                     if [ "${review_pipeline_finished}" = "true" ] && [ "${pr_has_unaddressed_comment}" != "true" ] \
                         && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}" fields; then
-                        if arm_missing_auto_merge "${open_pr}" "${item_repo}" "${pr_json}"; then
+                        if arm_missing_auto_merge "${open_pr}" "${item_repo}" "${pr_json}" fields; then
                             info "PR #${open_pr} in ${item_repo}: auto-merge armed after missing auto-merge"
                             count_unchanged=$((count_unchanged + 1))
                             item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "auto-merge armed after missing auto-merge")")
@@ -1277,7 +1277,7 @@ main() {
                 # An unaddressed trusted comment goes to the agent first, as it does for a settled PR.
                 if [ "${review_pipeline_finished}" = "true" ] && [ "${pr_has_unaddressed_comment}" != "true" ] \
                     && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}" fields; then
-                    if arm_missing_auto_merge "${item_id}" "${item_repo}" "${pr_json}"; then
+                    if arm_missing_auto_merge "${item_id}" "${item_repo}" "${pr_json}" fields; then
                         info "PR #${item_id} in ${item_repo}: auto-merge armed after missing auto-merge"
                         count_unchanged=$((count_unchanged + 1))
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "auto-merge armed after missing auto-merge")")
