@@ -11,9 +11,7 @@ load test_helper
 
 SHELL_FILE_LIMIT=$((200 * 1024))
 
-declare -gA LARGE_SHELL_FILES=(
-    ["containers/base/development-full/scripts/cfwf"]=$((640 * 1024))
-)
+declare -gA LARGE_SHELL_FILES=()
 
 # Prints every file git knows of (tracked, or new and not ignored) that shellcheck lints: *.bats,
 # *.bash and *.sh files, and any other file whose first line is a sh or bash shebang.

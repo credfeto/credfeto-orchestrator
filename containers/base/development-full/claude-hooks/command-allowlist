@@ -29,8 +29,9 @@ ssh                                   read-only
 # Version control / forge
 git                                   writer
 # (gh deliberately excluded and blocklisted in command-blocklist - raw gh is
-# not available to agents, every GitHub operation goes through cfwf, listed
-# below, which runs gh as its own subprocess where no hook sees it, see #1805)
+# not available to agents, every GitHub operation goes through the cfwf MCP
+# tools, see #1805; the cfwf script listed below keeps only workflow-status and
+# issue plan-status, and runs gh as its own subprocess where no hook sees it)
 # (gpg deliberately excluded - only used for commit signing, which git
 # invokes internally via user.signingkey/commit.gpgsign; the agent's own
 # Bash tool has no legitimate reason to run gpg directly, see #1315)
@@ -122,6 +123,9 @@ testdb                                writer
 testdocker                            writer
 querydb                               writer
 cfwf                                  writer
+# cfwf-task-wait only reads: it waits for a background command's output file
+# to be released and prints its tail, so its --output is not a write target
+cfwf-task-wait                        read-only
 # create-project provisions and converts a repository's Workflow board; oneshot already runs
 # the same conversion (lib/project-status), so an agent running it adds nothing oneshot does not
 create-project                        writer

@@ -63,11 +63,11 @@ assignee who is not trusted is stood off like any other PR (#1977). Assignees ar
 
 Both prompts for a dependency PR (the verify-only one and the full flow on a dependency branch)
 carry their own DEPENDENCY PR RULE in place of the assign step every other PR has: the PR is
-already the agent's; the agent runs no assign or claim step at all (no `--assign-self`, no
+already the agent's; the agent runs no assign or claim step at all (no `assignSelf`, no
 assignee change of any kind, overriding the generic "assign yourself" steps in the AI
 instructions, sub-agents included); it acts on the trusted maintainers' unaddressed comments;
-then it follows the normal flow. `cfwf --assign-self` itself has no dependency exception: it
-refuses any PR assigned to someone else (exit 8), so an agent that tried to claim an adopted
+then it follows the normal flow. The cfwf MCP tools' `assignSelf` has no dependency exception: it
+refuses any PR assigned to someone else, so an agent that tried to claim an adopted
 dependency PR would only be stopped.
 
 The prompt itself is chosen by branch prefix only (`depends/` or `dependabot/`, see

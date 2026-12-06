@@ -19,8 +19,9 @@ this guide, not `CONTRIBUTING.md`; a change made there will be overwritten.
   [notify-unit-failure](scripts/notify-unit-failure.md),
   [oneshot](scripts/oneshot.md),
   [setup-owner](scripts/setup-owner.md),
-  [teardown-owner](scripts/teardown-owner.md), and the three scripts baked into the agent image:
+  [teardown-owner](scripts/teardown-owner.md), and the four scripts baked into the agent image:
   [cfwf](scripts/cfwf.md),
+  [cfwf-task-wait](scripts/cfwf-task-wait.md),
   [pre-commit-check](scripts/pre-commit-check.md),
   [querydb](scripts/querydb.md).
 - [The `lib/` function libraries](lib.md).
@@ -71,8 +72,8 @@ link in these pages is broken.
   ```
 
 - Shared helpers live in `lib/` and are only available to scripts that source it. A script that
-  is copied on its own into a container image (`cfwf`, `pre-commit-check`, `querydb`) cannot
-  source `lib/`, so anything it shares with the orchestrator exists twice and needs a parity test
+  is copied on its own into a container image (`cfwf`, `cfwf-task-wait`, `pre-commit-check`,
+  `querydb`) cannot source `lib/`, so anything it shares with the orchestrator exists twice and needs a parity test
   that fails when the copies drift. `cfwf`'s list of the ten workflow states (`WORKFLOW_STATES`,
   checked against `lib/project-status` and `_WF_STATUS_ORDER`) is the example:
   `test/status-mapping-parity.bats`.
@@ -82,7 +83,7 @@ link in these pages is broken.
   sandbox (the shared rules in `ai/global/agent-roles.instructions.md` say so; it is the outer
   sandbox, not `claude-managed-settings.json`), and long hand-built `gh` pipelines are the kind of thing
   its command checks reject:
-  put a recurring multi-step `gh` pattern behind a script (that is what `cfwf` is) rather than
+  put a recurring multi-step `gh` pattern behind a tool on the cfwf MCP server rather than
   asking agents to compose it each time.
 - Help text, README text and the guides describe behaviour; when the behaviour changes, change
   all of them and the tests together.
@@ -108,10 +109,11 @@ link in these pages is broken.
   glue mistake such as a missing space between two arguments is exactly what this catches.
 - Run one file with `bats test/<name>.bats`, or a subset of one with `bats -f '<pattern>'`. The
   `oneshot` tests are split by concern into `test/oneshot-<concern>.bats` files that share
-  `test/oneshot_helper.bash`, and the `cfwf` tests by subcommand into `test/cfwf-<area>.bats`
-  files that share `test/cfwf_helper.bash`, so run the one for the area you changed. Keep each
-  test file and script under 200 KB (`test/shell-file-size.bats`, which allows `cfwf` itself up
-  to 640 KB): shellcheck runs out of memory on much bigger files (#1982). The whole suite takes
+  `test/oneshot_helper.bash`, and the `cfwf` tests by command (`test/cfwf-help.bats`,
+  `test/cfwf-workflow-status.bats`, `test/cfwf-plan-status.bats`) that share
+  `test/cfwf_helper.bash`, so run the one for the area you changed. Keep each test file and
+  script under 200 KB (`test/shell-file-size.bats`, with no exceptions): shellcheck runs out of
+  memory on much bigger files (#1982). The whole suite takes
   minutes; CI runs it as `shell-tests`. The global pre-commit hooks (the hooks are not in this
   repository; they come from the developer's global `core.hooksPath`) also run it when a `.bats`
   file is staged, and always under `pre-commit-check`, so such a commit takes minutes.
@@ -183,8 +185,8 @@ These have all been seen in practice. Where a script has to cope with one, its g
   finding one means listing the whole board. Listing pages at 100 items per request and stops
   at the `-L` limit (30 by default), so a board larger than the limit silently loses items.
   `cfwf workflow-status --check` reads the single item with a read-only GraphQL query instead
-  (one of the two documented uses of `gh api graphql` there; the other is the `cfwf pr comments`
-  read) and falls back to a listing with a raised limit.
+  (the one documented use of `gh api graphql` there) and falls back to a listing with a raised
+  limit.
 - **Writes can be idempotent.** `gh project item-add` for an item already on the board returns
   the existing item, so "add then set" is safe to repeat.
 - **Default Workflows target an option by id.** The board's workflow lives in the project's

@@ -1,0 +1,140 @@
+#!/bin/bash
+
+# cfwf-task-wait: waits, in one blocking call, for a background Bash command to finish. A headless
+# agent session ends when the agent ends its turn, and its background commands end with it, so the
+# session cannot end its turn and wait to be told the command has finished: it waits here instead.
+# Run `cfwf-task-wait --help` for usage.
+
+# How long it blocks by default and at most, in seconds. The default fits under the Bash tool's
+# default 2-minute limit, so a call without a raised tool timeout still returns; the maximum fits
+# under the tool's 10-minute ceiling (a timeout of 600000 ms), so the call always returns before the
+# tool gives up on it.
+readonly TASK_WAIT_DEFAULT_SECONDS=100
+readonly TASK_WAIT_MAX_SECONDS=570
+# How often it looks again while the command is still running, in seconds.
+readonly TASK_WAIT_POLL_SECONDS=1
+# The last lines of the output it prints.
+readonly TASK_WAIT_TAIL_LINES=40
+# A command still running at the timeout is pending (call it again); a missing output file is not
+# found; an output file that is a background sub-agent's is refused: the call must change.
+readonly USAGE_EXIT=2
+readonly TASK_PENDING_EXIT=4
+readonly TASK_REFUSED_EXIT=8
+readonly TASK_NOT_FOUND_EXIT=9
+# Where a background sub-agent's output file leads: the output file named in an Agent call's
+# run_in_background result is a symlink to the sub-agent's transcript.
+readonly SUBAGENT_TRANSCRIPT_GLOB='*/subagents/agent-*.jsonl'
+
+TASK_OUTPUT=""
+TASK_TIMEOUT=""
+
+usage() {
+    cat << USAGE
+Usage: cfwf-task-wait --output <file> [--timeout <seconds>]
+
+Waits, in one blocking call, for the background Bash command that writes <file> to finish: the
+output file named in a Bash run_in_background result. The command counts as finished once no
+process has the file open any more. Run it in the foreground; give the Bash tool a timeout of
+600000 when --timeout is over 100.
+
+It is for background Bash commands only. A background sub-agent's result arrives on its own when
+the sub-agent finishes, so there is nothing to wait for, and its output file is refused.
+
+--output   Always required: the output file of the background command. It must exist.
+--timeout  How long to wait, in seconds, from 1 to ${TASK_WAIT_MAX_SECONDS} (default ${TASK_WAIT_DEFAULT_SECONDS}).
+
+Exit status:
+  0  the command has finished; the last ${TASK_WAIT_TAIL_LINES} lines of its output are printed
+  2  a usage error
+  4  it is still running at the timeout (the last lines so far are printed); call it again
+  8  the output file is a background sub-agent's, not a background Bash command's
+  9  the output file does not exist
+It never ends, kills or signals the command, and writes nothing.
+USAGE
+}
+
+# Prints $1 and the usage on stderr and exits 2. A value is never echoed: the message names the
+# option only.
+usage_error() {
+    printf 'cfwf-task-wait: %s\n\n' "$1" >&2
+    usage >&2
+    exit "${USAGE_EXIT}"
+}
+
+parse_options() {
+    local flag value
+    while [ "$#" -gt 0 ]; do
+        flag="$1"
+        case "${flag}" in
+            -h | --help)
+                usage
+                exit 0
+                ;;
+            --output | --timeout)
+                [ "$#" -ge 2 ] || usage_error "${flag} needs a value"
+                value="$2"
+                shift 2
+                ;;
+            *) usage_error "unknown option (its value is not shown)" ;;
+        esac
+        case "${flag}" in
+            --output)
+                [ -z "${TASK_OUTPUT}" ] || usage_error "--output can only be given once"
+                [ -n "${value}" ] || usage_error "invalid value for --output: it must be a file path"
+                TASK_OUTPUT="${value}"
+                ;;
+            --timeout)
+                [ -z "${TASK_TIMEOUT}" ] || usage_error "--timeout can only be given once"
+                [[ "${value}" =~ ^[0-9]{1,9}$ ]] || usage_error "invalid value for --timeout: it must be a number of seconds"
+                TASK_TIMEOUT=$((10#${value}))
+                [ "${TASK_TIMEOUT}" -ge 1 ] && [ "${TASK_TIMEOUT}" -le "${TASK_WAIT_MAX_SECONDS}" ] \
+                    || usage_error "invalid value for --timeout: it must be from 1 to ${TASK_WAIT_MAX_SECONDS} seconds"
+                ;;
+        esac
+    done
+    [ -n "${TASK_OUTPUT}" ] || usage_error "--output is required"
+    [ -n "${TASK_TIMEOUT}" ] || TASK_TIMEOUT="${TASK_WAIT_DEFAULT_SECONDS}"
+}
+
+# Succeeds while any process this user can see has the file $1 (a resolved path) open: its
+# /proc/<pid>/fd links are compared with it. A background command's shell and the command itself
+# hold its output file for as long as they run, and nothing else does once they have exited.
+task_output_held() {
+    local target="$1" fd
+    for fd in /proc/[0-9]*/fd/*; do
+        [ "$(readlink "${fd}" 2> /dev/null)" = "${target}" ] && return 0
+    done
+    return 1
+}
+
+# Blocks until no process has the output file open, or the timeout passes, then prints the last
+# lines of the output. It only reads: the command is never signalled.
+main() {
+    local target deadline
+    parse_options "$@"
+    # A sub-agent's output file leads to its transcript, which no process need hold open while the
+    # sub-agent works, so it is refused before anything is read, whether or not it exists yet.
+    target=$(readlink -m -- "${TASK_OUTPUT}")
+    # shellcheck disable=SC2053  # the right side is a glob on purpose
+    if [[ "${target}" == ${SUBAGENT_TRANSCRIPT_GLOB} ]]; then
+        printf 'cfwf-task-wait: %s is a background sub-agent'\''s output, not a background Bash command'\''s: a sub-agent'\''s result arrives on its own when it finishes, so there is nothing to wait for\n' "${TASK_OUTPUT}" >&2
+        exit "${TASK_REFUSED_EXIT}"
+    fi
+    if ! target=$(readlink -e -- "${TASK_OUTPUT}") || [ ! -f "${target}" ]; then
+        printf 'cfwf-task-wait: the output file %s was not found\n' "${TASK_OUTPUT}" >&2
+        exit "${TASK_NOT_FOUND_EXIT}"
+    fi
+    deadline=$((SECONDS + TASK_TIMEOUT))
+    while task_output_held "${target}"; do
+        if [ "${SECONDS}" -ge "${deadline}" ]; then
+            printf 'still running after %s seconds; run cfwf-task-wait again to keep waiting\n' "${TASK_TIMEOUT}"
+            tail -n "${TASK_WAIT_TAIL_LINES}" -- "${target}"
+            exit "${TASK_PENDING_EXIT}"
+        fi
+        sleep "${TASK_WAIT_POLL_SECONDS}"
+    done
+    printf 'finished\n'
+    tail -n "${TASK_WAIT_TAIL_LINES}" -- "${target}"
+}
+
+main "$@"
