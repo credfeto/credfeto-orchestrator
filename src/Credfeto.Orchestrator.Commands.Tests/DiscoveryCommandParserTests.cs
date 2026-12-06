@@ -58,6 +58,8 @@ public sealed class DiscoveryCommandParserTests : TestBase
             " a, b",
             "--creator",
             "prpixie",
+            "--apps",
+            "review-app",
             "--attempts",
             "2"
         );
@@ -65,7 +67,13 @@ public sealed class DiscoveryCommandParserTests : TestBase
         Assert.NotNull(command);
         Assert.Equal(expected: DiscoveryRead.TRUSTED_LOGINS, actual: command.Read);
         Assert.Equal(
-            expected: new(Repository: "org/repo", Owner: "org", Whitelist: " a, b", Creator: "prpixie"),
+            expected: new(
+                Repository: "org/repo",
+                Owner: "org",
+                Whitelist: " a, b",
+                Creator: "prpixie",
+                Apps: "review-app"
+            ),
             actual: command.TrustedLogins
         );
         Assert.Equal(expected: new(Attempts: 2, Delay: TimeSpan.FromSeconds(2)), actual: command.Retry);
@@ -78,7 +86,7 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
         Assert.NotNull(command);
         Assert.Equal(
-            expected: new(Repository: "org/repo", Owner: "", Whitelist: "", Creator: ""),
+            expected: new(Repository: "org/repo", Owner: "", Whitelist: "", Creator: "", Apps: ""),
             actual: command.TrustedLogins
         );
     }

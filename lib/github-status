@@ -919,6 +919,9 @@ issue_json_has_plan_comment() {
 # replaced on every dimension, so it never accepts what either refused.
 issue_json_has_human_plan_approval() {
     local issue_json="$1" me_login="$2" trusted_logins_json="$3"
+    # Only a trusted person approves a plan: the trusted Apps (get_trusted_apps) never do (#2181). A list
+    # that is missing or not an array stays null, which approves nothing, as before.
+    trusted_logins_json=$(trusted_users_from "${trusted_logins_json}") || trusted_logins_json=null
     if [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 1 ] && orchestrator_cmd_supports predicate issue-has-human-plan-approval; then
         _predicate_with_orchestrator_cmd issue-has-human-plan-approval "${issue_json}" \
             --me "${me_login}" --trusted-file "${trusted_logins_json:-null}" > /dev/null 2>&1 || return 1

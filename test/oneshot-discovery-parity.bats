@@ -136,6 +136,7 @@ make_parity_collaborators_stub() {
         REPO_FULL=$(_parity ".trustedLogins[${i}].repo")
         OWNER=$(_parity ".trustedLogins[${i}].owner")
         WHITELISTED_USERS=$(_parity ".trustedLogins[${i}].whitelist")
+        TRUSTED_APPS=$(_parity ".trustedLogins[${i}].apps // \"\"")
         PR_CREATOR_LOGIN=$(_parity ".trustedLogins[${i}].creator")
         GH_COLLABORATORS_RETRY_ATTEMPTS=$(_parity ".trustedLogins[${i}].attempts")
         expected_status=$(_parity ".trustedLogins[${i}].status")
