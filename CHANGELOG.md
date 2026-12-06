@@ -12,6 +12,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 - Agents use the cfwf MCP tools; the cfwf CLI is refused bar task wait and 3 interim gaps (#2174)
 ### Added
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads auto-merge and tracker gh responses
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE reads and writes the Workflow project cache
 - Discord: each webhook may be a URL list; blocked issues and PRs get own webhooks (#2167)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCORD reads notifier item fields and cuts titles
