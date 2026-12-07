@@ -28,6 +28,17 @@ public sealed class ClaudeResultQueries : IClaudeResultQueries
         return Answer(DeniedCommandNames.Read(result));
     }
 
+    public async ValueTask<PodmanResult> SessionReadAsync(
+        PodmanQuery query,
+        string resultFile,
+        CancellationToken cancellationToken
+    )
+    {
+        JqValue? result = await ReadAsync(resultFile: resultFile, cancellationToken: cancellationToken);
+
+        return Answer(ClaudeResultReads.Read(query: query, result: result));
+    }
+
     private static async ValueTask<JqValue?> ReadAsync(string resultFile, CancellationToken cancellationToken)
     {
         if (

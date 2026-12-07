@@ -12,4 +12,7 @@ public interface IClaudeResultQueries
 
     // claude_result_denied_command_names
     ValueTask<PodmanResult> DeniedCommandNamesAsync(string resultFile, CancellationToken cancellationToken);
+
+    // The session result reads of run_claude_fresh, handle_claude_is_error and invoke_claude (ClaudeResultReads)
+    ValueTask<PodmanResult> SessionReadAsync(PodmanQuery query, string resultFile, CancellationToken cancellationToken);
 }

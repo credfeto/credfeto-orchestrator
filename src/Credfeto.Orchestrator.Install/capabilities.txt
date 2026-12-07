@@ -104,6 +104,13 @@ podman prune-images
 podman pull-image
 podman remove-container
 podman remove-secrets
+podman result-api-error-status
+podman result-error-text
+podman result-is-error
+podman result-object-check
+podman result-terminal-reason
+podman result-text
+podman result-type-check
 podman review-result-marker
 podman run-container
 podman tool-denied-quit

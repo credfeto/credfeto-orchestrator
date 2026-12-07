@@ -11,6 +11,9 @@ namespace Credfeto.Orchestrator.Podman.Tests;
 // function's jq printed, with status 0, or refuse the cases marked "refuses"
 public sealed class ClaudeResultParityTests : TestBase
 {
+    // The fixture names a session result read of claude_result_read as claude_result_read:<tool query>
+    private const string SESSION_READ = "claude_result_read:";
+
     public static Task<TheoryData<int, string>> CasesAsync()
     {
         return ClaudeResultParityFixture.CaseNamesAsync();
@@ -64,6 +67,20 @@ public sealed class ClaudeResultParityTests : TestBase
     )
     {
         ClaudeResultQueries queries = new();
+
+        if (function.StartsWith(value: SESSION_READ, comparisonType: StringComparison.Ordinal))
+        {
+            PodmanCommand command = PodmanCommandParser.Parse(
+                args: ["podman", function[SESSION_READ.Length..], "--result", resultFile],
+                error: out string error
+            ) ?? throw new InvalidOperationException(error);
+
+            return await queries.SessionReadAsync(
+                query: command.Query,
+                resultFile: command.Argument,
+                cancellationToken: cancellationToken
+            );
+        }
 
         return function switch
         {

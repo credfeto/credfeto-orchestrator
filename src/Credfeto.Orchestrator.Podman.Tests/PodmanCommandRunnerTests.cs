@@ -165,6 +165,53 @@ public sealed class PodmanCommandRunnerTests : TestBase
         Assert.Equal(expected: (0, "git\n", ""), actual: (namesStatus, names, namesError));
     }
 
+    [Theory]
+    [InlineData("result-text", "limit\nreset\n")]
+    [InlineData("result-error-text", "limit\nreset\n")]
+    [InlineData("result-terminal-reason", "\n")]
+    [InlineData("result-api-error-status", "429\n")]
+    [InlineData("result-is-error", "true\n")]
+    [InlineData("result-type-check", "true\n")]
+    [InlineData("result-object-check", "true\n")]
+    public async Task ASessionResultReadPrintsWhatJqPrintsAndExitsZeroAsync(string query, string expected)
+    {
+        using ResultFiles files = new();
+        string resultFile = await files.WriteAsync(
+            content: """{"type":"result","is_error":true,"api_error_status":429,"result":"limit\nreset"}"""u8.ToArray(),
+            cancellationToken: this.CancellationToken()
+        );
+
+        (int status, string output, string error) = await this.RunAsync(
+            podman: new(),
+            args: "podman|" + query + "|--result|" + resultFile
+        );
+
+        Assert.Equal(expected: (0, expected, ""), actual: (status, output, error));
+    }
+
+    [Fact]
+    public async Task ASessionResultReadOfAnObjectJqWouldIndentExitsThreeAsync()
+    {
+        using ResultFiles files = new();
+        string resultFile = await files.WriteAsync(
+            content: """{"result":{"a":1}}"""u8.ToArray(),
+            cancellationToken: this.CancellationToken()
+        );
+
+        (int status, string output, string error) = await this.RunAsync(
+            podman: new(),
+            args: "podman|result-text|--result|" + resultFile
+        );
+
+        Assert.Equal(expected: PodmanCommandRunner.Refused, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.StartsWith(
+            expectedStartString: "credfeto-orchestrator: podman: jq -r would print the object as indented JSON",
+            actualString: error,
+            comparisonType: System.StringComparison.Ordinal
+        );
+    }
+
     [Fact]
     public async Task AResultReadJqWouldFailOnExitsThreeAsync()
     {
