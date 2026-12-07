@@ -19,10 +19,11 @@ this guide, not `CONTRIBUTING.md`; a change made there will be overwritten.
   [notify-unit-failure](scripts/notify-unit-failure.md),
   [oneshot](scripts/oneshot.md),
   [setup-owner](scripts/setup-owner.md),
-  [teardown-owner](scripts/teardown-owner.md), and the four scripts baked into the agent image:
+  [teardown-owner](scripts/teardown-owner.md), and the five scripts baked into the agent image:
   [cfwf](scripts/cfwf.md),
   [cfwf-task-wait](scripts/cfwf-task-wait.md),
   [pre-commit-check](scripts/pre-commit-check.md),
+  [push-keeps-remote-commits](scripts/push-keeps-remote-commits.md),
   [querydb](scripts/querydb.md).
 - [The `lib/` function libraries](lib.md).
 - [The Claude Code hooks and permission files](claude-hooks.md).

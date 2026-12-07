@@ -316,10 +316,13 @@ RUN : "${CREDFETO_PRECOMMIT_CACHE_BUST}"; \
     && mkdir -p /opt/git-global-hooks \
     && printf '#!/bin/bash\nexec /opt/pre-commit/src/hooks/pre-commit "$@"\n' \
         > /opt/git-global-hooks/pre-commit \
-    && printf '#!/bin/bash\nexec /opt/pre-commit/src/hooks/pre-push "$@"\n' \
-        > /opt/git-global-hooks/pre-push \
-    && chmod 0755 /opt/git-global-hooks/pre-commit /opt/git-global-hooks/pre-push \
+    && chmod 0755 /opt/git-global-hooks/pre-commit \
     && chown -R root:root /opt/pre-commit /opt/git-global-hooks
+
+# The pre-push shim refuses a push that would throw away commits the remote branch has (#2142), then runs the
+# global pre-commit repository's pre-push hook. It covers raw git pushes and the git MCP's push tool alike.
+COPY --chown=root:root --chmod=0755 scripts/push-keeps-remote-commits /usr/local/bin/push-keeps-remote-commits
+COPY --chown=root:root --chmod=0755 git-hooks/pre-push /opt/git-global-hooks/pre-push
 
 # Make pre-commit helper scripts available on PATH so pre-commit hooks that
 # invoke them (e.g. run-bats, buildcheck) can be found without a full path.
@@ -485,6 +488,8 @@ RUN set -e; \
         || { echo "FATAL sanity: /opt/git-global-hooks/pre-commit is not executable" >&2; exit 1; }; \
     test -x /opt/git-global-hooks/pre-push \
         || { echo "FATAL sanity: /opt/git-global-hooks/pre-push is not executable" >&2; exit 1; }; \
+    test -x /usr/local/bin/push-keeps-remote-commits \
+        || { echo "FATAL sanity: /usr/local/bin/push-keeps-remote-commits is not executable" >&2; exit 1; }; \
     for wrapper in run-eslint run-stylelint run-bats; do \
         command -v "$wrapper" >/dev/null 2>&1 \
             || { echo "FATAL sanity: $wrapper not on PATH — /opt/pre-commit/src/scripts/ missing from PATH?" >&2; exit 1; }; \
