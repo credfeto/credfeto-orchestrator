@@ -79,12 +79,51 @@ unset _ps_entry
 # shellcheck disable=SC2016  # $names, $have and $n are jq variables, not shell expansions
 _PS_JQ_DEF_HAS_ALL_STATES='def has_all_states($names): ([(.options // [])[].name]) as $have | all($names[]; . as $n | $have | index($n) != null);'
 
+# The patterns the tool's whole answer to each project-status-field read must match (#252): a compact JSON object on a
+# line; that or nothing; that or null; a raw text line or nothing; true or false.
+_PS_JSON_LINE=$'^\\{[^\n]*\\}\n$'
+_PS_JSON_LINE_OR_NOTHING=$'^(\\{[^\n]*\\}\n)?$'
+_PS_JSON_LINE_OR_NULL=$'^(null|\\{[^\n]*\\})\n$'
+_PS_TEXT_LINE_OR_NOTHING=$'^([^\n]*\n)?$'
+_PS_BOOLEAN=$'^(true|false)\n$'
+
+# Prints read <field> of the JSON <input> (the first and third arguments) as the jq program the remaining arguments
+# give prints it, and returns jq's exit status. With ORCHESTRATOR_DOTNET_DISCOVERY=1 and a tool that has it (lib/self-install
+# and lib/workflow-board loaded, as in the orchestrator; create-project has neither), `ORCHESTRATOR_CMD discovery
+# project-status-field --field <field>` reads the input (#252): an answer matching <pattern> (the second argument) is
+# printed and 0 returned; a refusal (exit 3), a failure or an answer the shell cannot read runs the jq program, so the
+# caller gets what jq gives either way. A first jq argument of --stderr-null drops jq's own error output, as a caller
+# that ran jq with 2> /dev/null did.
+_ps_read() {
+    local field="$1" pattern="$2" input="$3" quiet=0
+    shift 3
+    if [ "${1:-}" = --stderr-null ]; then
+        quiet=1
+        shift
+    fi
+    if _ps_tool_answer "${field}" "${pattern}" "${input}"; then
+        return 0
+    fi
+    if [ "${quiet}" = 1 ]; then
+        printf '%s' "${input}" | jq "$@" 2> /dev/null
+        return
+    fi
+    printf '%s' "${input}" | jq "$@"
+}
+
 # Prints the shape the conversion reads, {status, legacy, workflows}, from a project node with
 # .fields.nodes and .workflows.nodes on stdin (the node of the conversion's own read, or of the
 # orchestrator's discovery query): status and legacy are the Status and Workflow Status single-select
-# fields, null when absent.
+# fields, null when absent. Read through _ps_read (board-shape).
 project_status_board_shape() {
-    jq -c --arg legacy "${PROJECT_STATUS_LEGACY_FIELD}" '
+    local project
+    # The input as it came, its trailing newlines kept by the dot after it
+    project=$(
+        cat
+        printf '.'
+    )
+    # shellcheck disable=SC2016  # $legacy is a jq variable, not a shell expansion
+    _ps_read board-shape "${_PS_JSON_LINE}" "${project%.}" -c --arg legacy "${PROJECT_STATUS_LEGACY_FIELD}" '
         {status: ([(.fields.nodes // [])[] | select(.name? == "Status")] | first),
          legacy: ([(.fields.nodes // [])[] | select(.name? == $legacy)] | first),
          workflows: (.workflows.nodes // [])}'
@@ -129,11 +168,62 @@ _ps_read_project() {
 # is already converted: Status has all ten states, there is no Workflow Status field, and the
 # "Pull request linked to issue" Default Workflow is not enabled.
 project_status_is_converted() {
+    local answer
+    if answer=$(_ps_tool_answer converted "${_PS_BOOLEAN}" "$1"); then
+        [ "${answer}" = true ]
+        return
+    fi
     printf '%s' "$1" | jq -e --argjson names "${PROJECT_STATUS_NAMES_JSON}" --arg wf "${PROJECT_STATUS_REMOVED_WORKFLOW}" "${_PS_JQ_DEF_HAS_ALL_STATES}"'
         (.status // {} | has_all_states($names))
           and (.legacy == null)
           and (([(.workflows // [])[] | select(.name == $wf and .enabled)] | length) == 0)
     ' > /dev/null 2>&1
+}
+
+# Returns 0 when the Status field JSON (the first argument) has an option for every one of the ten states, as jq -e
+# with _PS_JQ_DEF_HAS_ALL_STATES decides it; through the tool (has-all-states) when it answers, as _ps_read does.
+_ps_has_all_states() {
+    local answer
+    if answer=$(_ps_tool_answer has-all-states "${_PS_BOOLEAN}" "$1"); then
+        [ "${answer}" = true ]
+        return
+    fi
+    printf '%s' "$1" | jq -e --argjson names "${PROJECT_STATUS_NAMES_JSON}" "${_PS_JQ_DEF_HAS_ALL_STATES}"' has_all_states($names)' > /dev/null 2>&1
+}
+
+# The tool's answer to project-status-field <field> (the first argument) for the JSON in the third, when the switch is
+# on and the tool has the read and answers in the form the pattern (the second) gives; returns 1, printing nothing,
+# otherwise, so the caller runs its jq program (see _ps_read).
+_ps_tool_answer() {
+    [ "${ORCHESTRATOR_DOTNET_DISCOVERY:-0}" = 1 ] || return 1
+    declare -F _discovery_read_with_orchestrator_cmd > /dev/null || return 1
+    _discovery_read_with_orchestrator_cmd "reading the board with jq instead" project-status-field "$2" "$3" --field "$1"
+}
+
+# The reads project_status_convert and the discovery (lib/workflow-board) take from a board shape (the first argument),
+# each through _ps_read: the Status field as compact JSON (nothing when absent; null when absent for the node read),
+# its id, the Workflow Status field's id, and the id of the enabled "Pull request linked to issue" Default Workflow.
+_ps_board_status() {
+    _ps_read status "${_PS_JSON_LINE_OR_NOTHING}" "$1" -c '.status // empty'
+}
+project_status_board_status_node() {
+    _ps_read status-node "${_PS_JSON_LINE_OR_NULL}" "$1" -c '.status'
+}
+project_status_board_status_id() {
+    _ps_read status-id "${_PS_TEXT_LINE_OR_NOTHING}" "$1" --stderr-null -r '.status // empty | .id // empty'
+}
+_ps_board_legacy_id() {
+    _ps_read legacy-id "${_PS_TEXT_LINE_OR_NOTHING}" "$1" -r '.legacy.id // empty'
+}
+_ps_board_removed_workflow_id() {
+    # shellcheck disable=SC2016  # $wf is a jq variable, not a shell expansion
+    _ps_read removed-workflow-id "${_PS_TEXT_LINE_OR_NOTHING}" "$1" -r --arg wf "${PROJECT_STATUS_REMOVED_WORKFLOW}" \
+        '[(.workflows // [])[] | select(.name == $wf and .enabled) | .id] | first // empty'
+}
+
+# The id of a single-select field JSON (the first argument), .id // empty, through _ps_read (id).
+project_status_field_id() {
+    _ps_read id "${_PS_TEXT_LINE_OR_NOTHING}" "$1" -r '.id // empty'
 }
 
 # Prints the singleSelectOptions input that turns the given Status field into the ten workflow
@@ -161,7 +251,7 @@ _ps_options_input() {
 # Makes the Status field carry the ten workflow states. Prints the updated field JSON.
 _ps_convert_options() {
     local status_field="$1" field_id options resp updated extra
-    field_id=$(printf '%s' "${status_field}" | jq -r '.id // empty')
+    field_id=$(project_status_field_id "${status_field}")
     [ -n "${field_id}" ] || { warn "the project has no built-in Status field"; return 1; }
 
     options=$(_ps_options_input "${status_field}") \
@@ -299,7 +389,7 @@ project_status_convert() {
     if [ -z "${project}" ]; then
         project=$(_ps_read_project "${project_id}") || { _ps_fail "reading the project" "its fields and workflows could not be read"; return 1; }
     fi
-    status=$(printf '%s' "${project}" | jq -c '.status // empty')
+    status=$(_ps_board_status "${project}")
     [ -n "${status}" ] || { _ps_fail "reading the Status field" "the project has no built-in Status field"; return 1; }
 
     if project_status_is_converted "${project}"; then
@@ -307,14 +397,14 @@ project_status_convert() {
         return 0
     fi
 
-    if ! printf '%s' "${status}" | jq -e --argjson names "${PROJECT_STATUS_NAMES_JSON}" "${_PS_JQ_DEF_HAS_ALL_STATES}"' has_all_states($names)' > /dev/null 2>&1; then
+    if ! _ps_has_all_states "${status}"; then
         info "Converting the built-in Status field to the workflow states..." >&2
         # _ps_convert_options runs in a subshell, so the step is recorded here, where it survives.
         status=$(_ps_convert_options "${status}") \
             || { _ps_fail "renaming and adding the Status options" "see the message above"; return 1; }
     fi
 
-    legacy=$(printf '%s' "${project}" | jq -r '.legacy.id // empty')
+    legacy=$(_ps_board_legacy_id "${project}")
     if [ -n "${legacy}" ]; then
         _ps_copy_values "${project_id}" "${status}" || return 1
         _ps_delete_field "${legacy}" \
@@ -322,8 +412,7 @@ project_status_convert() {
         info "Deleted the \"${PROJECT_STATUS_LEGACY_FIELD}\" field" >&2
     fi
 
-    workflow_id=$(printf '%s' "${project}" | jq -r --arg wf "${PROJECT_STATUS_REMOVED_WORKFLOW}" \
-        '[(.workflows // [])[] | select(.name == $wf and .enabled) | .id] | first // empty')
+    workflow_id=$(_ps_board_removed_workflow_id "${project}")
     if [ -n "${workflow_id}" ]; then
         _ps_delete_workflow "${workflow_id}" \
             || { _ps_fail "deleting the \"${PROJECT_STATUS_REMOVED_WORKFLOW}\" workflow" "deleteProjectV2Workflow was refused"; return 1; }
