@@ -34,6 +34,25 @@ _self_install_fetch() {
         --max-time "${2:-60}" "$1"
 }
 
+# What the tool's feed-response-field answer may be (#252): nothing, or one line ended by a newline
+_SELF_INSTALL_FEED_ANSWER_PATTERN=$'^([^[:cntrl:]]*\n)?$'
+
+# Prints field $1 of the feed response in $2 as the jq filter its caller runs would print it with -r (#252, main-loop
+# slice 25): with ORCHESTRATOR_DOTNET_DISCOVERY on, the tool reads it (discovery feed-response-field). Returns 1,
+# printing nothing, when the tool is not asked or does not answer, and the caller runs its jq filter. The tool asked is
+# the installed one this run may replace, and the self-install runs before check_orchestrator_cmd_capabilities, so it
+# is asked only when its own --capabilities lists the read: an older binary, or none at all, is never asked and logs
+# nothing.
+_self_install_feed_read() {
+    local field="$1" response="$2" capabilities text
+    [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] || return 1
+    capabilities=$("${ORCHESTRATOR_CMD}" --capabilities < /dev/null 2> /dev/null) || return 1
+    [[ $'\n'"${capabilities}"$'\n' == *$'\n'"discovery feed-response-field"$'\n'* ]] || return 1
+    text=$(_discovery_read_with_orchestrator_cmd "reading the feed with jq instead" feed-response-field \
+        "${_SELF_INSTALL_FEED_ANSWER_PATTERN}" "${response}" --field "${field}" && printf '.') || return 1
+    printf '%s' "${text%.}"
+}
+
 # Prints the version the channel wants: the newest exactly "-main" pre-release for prerelease, the newest version
 # with no pre-release tag for stable. Reads the flat container's version index for the package.
 _self_install_newest_version() {
@@ -52,12 +71,14 @@ _self_install_newest_version() {
         return 1
     fi
 
-    # Numeric parts compared as numbers, so 0.0.10 is newer than 0.0.9
-    version=$(jq -r --arg pattern "${pattern}" '
-        [.versions[]? | strings | ascii_downcase | select(test($pattern))]
-        | if length == 0 then empty
-          else max_by(sub("-main$"; "") | split(".") | map(tonumber))
-          end' <<< "${index}" 2> /dev/null) || version=""
+    # Numeric parts compared as numbers, so 0.0.10 is newer than 0.0.9; the tool reads it first when it can (#252)
+    if ! version=$(_self_install_feed_read "newest-${channel}-version" "${index}"); then
+        version=$(jq -r --arg pattern "${pattern}" '
+            [.versions[]? | strings | ascii_downcase | select(test($pattern))]
+            | if length == 0 then empty
+              else max_by(sub("-main$"; "") | split(".") | map(tonumber))
+              end' <<< "${index}" 2> /dev/null) || version=""
+    fi
 
     if [ -z "${version}" ]; then
         warn "Self-install: the feed lists no ${channel} version of ${ORCHESTRATOR_CMD_PACKAGE_ID} — keeping the installed tool"
@@ -112,18 +133,22 @@ _self_install_current_version() {
 }
 
 # Prints the hex SHA-512 the feed publishes for the package version: the registration leaf names the catalog entry,
-# whose packageHash is base64 (the flat container serves no .sha512 file)
+# whose packageHash is base64 (the flat container serves no .sha512 file). The tool reads the leaf and the entry
+# first when it can (#252), and jq when it does not answer.
 _self_install_published_sha512() {
     local version="$1" leaf catalog_url entry hash hex
     if ! leaf=$(_self_install_fetch "${ORCHESTRATOR_CMD_REGISTRATION_URL%/}/${ORCHESTRATOR_CMD_PACKAGE_ID}/${version}.json") \
-        || ! catalog_url=$(jq -r '.catalogEntry | if type == "object" then .["@id"] else . end | strings' <<< "${leaf}" 2> /dev/null) \
+        || ! catalog_url=$(_self_install_feed_read catalog-entry-url "${leaf}" \
+            || jq -r '.catalogEntry | if type == "object" then .["@id"] else . end | strings' <<< "${leaf}" 2> /dev/null) \
         || [ -z "${catalog_url}" ] \
         || ! entry=$(_self_install_fetch "${catalog_url}"); then
         warn "Self-install: could not read the published hash of ${ORCHESTRATOR_CMD_PACKAGE_ID} ${version} — keeping the installed tool"
         return 1
     fi
 
-    hash=$(jq -r 'select(.packageHashAlgorithm == "SHA512") | .packageHash | strings' <<< "${entry}" 2> /dev/null) || hash=""
+    hash=$(_self_install_feed_read package-sha512 "${entry}" \
+        || jq -r 'select(.packageHashAlgorithm == "SHA512") | .packageHash | strings' <<< "${entry}" 2> /dev/null) \
+        || hash=""
     hex=""
     if [[ "${hash}" =~ ^[A-Za-z0-9+/]{86}==$ ]]; then
         hex=$(printf '%s' "${hash}" | base64 -d 2> /dev/null | od -An -v -tx1 | tr -d ' \n')
