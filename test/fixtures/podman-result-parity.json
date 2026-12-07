@@ -1999,6 +1999,1742 @@
       "tool": "answers",
       "stdout": "(other)\\n",
       "status": 0
+    },
+    {
+      "name": "finished session",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done.\\\\nAll good\",\"terminal_reason\":\"completed\",\"permission_denials\":[]}\\n",
+      "tool": "answers",
+      "stdout": "Done.\\nAll good\\n",
+      "status": 0
+    },
+    {
+      "name": "finished session",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done.\\\\nAll good\",\"terminal_reason\":\"completed\",\"permission_denials\":[]}\\n",
+      "tool": "answers",
+      "stdout": "Done.\\nAll good\\n",
+      "status": 0
+    },
+    {
+      "name": "finished session",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done.\\\\nAll good\",\"terminal_reason\":\"completed\",\"permission_denials\":[]}\\n",
+      "tool": "answers",
+      "stdout": "completed\\n",
+      "status": 0
+    },
+    {
+      "name": "finished session",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done.\\\\nAll good\",\"terminal_reason\":\"completed\",\"permission_denials\":[]}\\n",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "finished session",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done.\\\\nAll good\",\"terminal_reason\":\"completed\",\"permission_denials\":[]}\\n",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "finished session",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done.\\\\nAll good\",\"terminal_reason\":\"completed\",\"permission_denials\":[]}\\n",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "finished session",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done.\\\\nAll good\",\"terminal_reason\":\"completed\",\"permission_denials\":[]}\\n",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "rate limited, numeric status",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":429,\"result\":\"Claude AI usage limit reached|1765000000\"}\\n",
+      "tool": "answers",
+      "stdout": "Claude AI usage limit reached|1765000000\\n",
+      "status": 0
+    },
+    {
+      "name": "rate limited, numeric status",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":429,\"result\":\"Claude AI usage limit reached|1765000000\"}\\n",
+      "tool": "answers",
+      "stdout": "Claude AI usage limit reached|1765000000\\n",
+      "status": 0
+    },
+    {
+      "name": "rate limited, numeric status",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":429,\"result\":\"Claude AI usage limit reached|1765000000\"}\\n",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "rate limited, numeric status",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":429,\"result\":\"Claude AI usage limit reached|1765000000\"}\\n",
+      "tool": "answers",
+      "stdout": "429\\n",
+      "status": 0
+    },
+    {
+      "name": "rate limited, numeric status",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":429,\"result\":\"Claude AI usage limit reached|1765000000\"}\\n",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "rate limited, numeric status",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":429,\"result\":\"Claude AI usage limit reached|1765000000\"}\\n",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "rate limited, numeric status",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":429,\"result\":\"Claude AI usage limit reached|1765000000\"}\\n",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "context window blocking limit",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"terminal_reason\":\"blocking_limit\",\"result\":\"Prompt is too long\"}",
+      "tool": "answers",
+      "stdout": "Prompt is too long\\n",
+      "status": 0
+    },
+    {
+      "name": "context window blocking limit",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"terminal_reason\":\"blocking_limit\",\"result\":\"Prompt is too long\"}",
+      "tool": "answers",
+      "stdout": "Prompt is too long\\n",
+      "status": 0
+    },
+    {
+      "name": "context window blocking limit",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"terminal_reason\":\"blocking_limit\",\"result\":\"Prompt is too long\"}",
+      "tool": "answers",
+      "stdout": "blocking_limit\\n",
+      "status": 0
+    },
+    {
+      "name": "context window blocking limit",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"terminal_reason\":\"blocking_limit\",\"result\":\"Prompt is too long\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "context window blocking limit",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"terminal_reason\":\"blocking_limit\",\"result\":\"Prompt is too long\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "context window blocking limit",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"terminal_reason\":\"blocking_limit\",\"result\":\"Prompt is too long\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "context window blocking limit",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"terminal_reason\":\"blocking_limit\",\"result\":\"Prompt is too long\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error absent",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":\"result\",\"subtype\":\"error_during_execution\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error absent",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":\"result\",\"subtype\":\"error_during_execution\"}",
+      "tool": "answers",
+      "stdout": "Unknown error\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error absent",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":\"result\",\"subtype\":\"error_during_execution\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error absent",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":\"result\",\"subtype\":\"error_during_execution\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error absent",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":\"result\",\"subtype\":\"error_during_execution\"}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error absent",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":\"result\",\"subtype\":\"error_during_execution\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error absent",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":\"result\",\"subtype\":\"error_during_execution\"}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error null",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":null,\"is_error\":null,\"terminal_reason\":null,\"api_error_status\":null}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error null",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":null,\"is_error\":null,\"terminal_reason\":null,\"api_error_status\":null}",
+      "tool": "answers",
+      "stdout": "Unknown error\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error null",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":null,\"is_error\":null,\"terminal_reason\":null,\"api_error_status\":null}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error null",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":null,\"is_error\":null,\"terminal_reason\":null,\"api_error_status\":null}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error null",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":null,\"is_error\":null,\"terminal_reason\":null,\"api_error_status\":null}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error null",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":null,\"is_error\":null,\"terminal_reason\":null,\"api_error_status\":null}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result and is_error null",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":null,\"is_error\":null,\"terminal_reason\":null,\"api_error_status\":null}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result false",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":false,\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result false",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":false,\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "Unknown error\\n",
+      "status": 0
+    },
+    {
+      "name": "result false",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":false,\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result false",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":false,\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result false",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":false,\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result false",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":false,\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result false",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":false,\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result empty, is_error a string",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":\"\",\"is_error\":\"true\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result empty, is_error a string",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":\"\",\"is_error\":\"true\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result empty, is_error a string",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":\"\",\"is_error\":\"true\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result empty, is_error a string",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":\"\",\"is_error\":\"true\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result empty, is_error a string",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":\"\",\"is_error\":\"true\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result empty, is_error a string",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":\"\",\"is_error\":\"true\"}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result empty, is_error a string",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":\"\",\"is_error\":\"true\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a string",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":\"529\",\"result\":\"Overloaded\"}",
+      "tool": "answers",
+      "stdout": "Overloaded\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a string",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":\"529\",\"result\":\"Overloaded\"}",
+      "tool": "answers",
+      "stdout": "Overloaded\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a string",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":\"529\",\"result\":\"Overloaded\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a string",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":\"529\",\"result\":\"Overloaded\"}",
+      "tool": "answers",
+      "stdout": "529\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a string",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":\"529\",\"result\":\"Overloaded\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a string",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":\"529\",\"result\":\"Overloaded\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a string",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":\"result\",\"is_error\":true,\"api_error_status\":\"529\",\"result\":\"Overloaded\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "is_error true, type not result",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":\"assistant\",\"is_error\":true}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "is_error true, type not result",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":\"assistant\",\"is_error\":true}",
+      "tool": "answers",
+      "stdout": "Unknown error\\n",
+      "status": 0
+    },
+    {
+      "name": "is_error true, type not result",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":\"assistant\",\"is_error\":true}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "is_error true, type not result",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":\"assistant\",\"is_error\":true}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "is_error true, type not result",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":\"assistant\",\"is_error\":true}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "is_error true, type not result",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":\"assistant\",\"is_error\":true}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "is_error true, type not result",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":\"assistant\",\"is_error\":true}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "stream fragment",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":\"assistant\",\"message\":{\"content\":[]}}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "stream fragment",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":\"assistant\",\"message\":{\"content\":[]}}",
+      "tool": "answers",
+      "stdout": "Unknown error\\n",
+      "status": 0
+    },
+    {
+      "name": "stream fragment",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":\"assistant\",\"message\":{\"content\":[]}}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "stream fragment",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":\"assistant\",\"message\":{\"content\":[]}}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "stream fragment",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":\"assistant\",\"message\":{\"content\":[]}}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "stream fragment",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":\"assistant\",\"message\":{\"content\":[]}}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "stream fragment",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":\"assistant\",\"message\":{\"content\":[]}}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "type a number",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":1,\"result\":\"x\"}",
+      "tool": "answers",
+      "stdout": "x\\n",
+      "status": 0
+    },
+    {
+      "name": "type a number",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":1,\"result\":\"x\"}",
+      "tool": "answers",
+      "stdout": "x\\n",
+      "status": 0
+    },
+    {
+      "name": "type a number",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":1,\"result\":\"x\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "type a number",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":1,\"result\":\"x\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "type a number",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":1,\"result\":\"x\"}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "type a number",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":1,\"result\":\"x\"}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "type a number",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":1,\"result\":\"x\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "duplicate keys keep the last",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":\"first\",\"is_error\":true,\"result\":\"second\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "second\\n",
+      "status": 0
+    },
+    {
+      "name": "duplicate keys keep the last",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":\"first\",\"is_error\":true,\"result\":\"second\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "second\\n",
+      "status": 0
+    },
+    {
+      "name": "duplicate keys keep the last",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":\"first\",\"is_error\":true,\"result\":\"second\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "duplicate keys keep the last",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":\"first\",\"is_error\":true,\"result\":\"second\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "duplicate keys keep the last",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":\"first\",\"is_error\":true,\"result\":\"second\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "duplicate keys keep the last",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":\"first\",\"is_error\":true,\"result\":\"second\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "duplicate keys keep the last",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":\"first\",\"is_error\":true,\"result\":\"second\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "unicode text",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":\"caf\\\\u00e9 \\\\u2713 \\xf0\\x9f\\x98\\x80 tab\\\\there\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "caf\\xc3\\xa9 \\xe2\\x9c\\x93 \\xf0\\x9f\\x98\\x80 tab\\there\\n",
+      "status": 0
+    },
+    {
+      "name": "unicode text",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":\"caf\\\\u00e9 \\\\u2713 \\xf0\\x9f\\x98\\x80 tab\\\\there\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "caf\\xc3\\xa9 \\xe2\\x9c\\x93 \\xf0\\x9f\\x98\\x80 tab\\there\\n",
+      "status": 0
+    },
+    {
+      "name": "unicode text",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":\"caf\\\\u00e9 \\\\u2713 \\xf0\\x9f\\x98\\x80 tab\\\\there\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "unicode text",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":\"caf\\\\u00e9 \\\\u2713 \\xf0\\x9f\\x98\\x80 tab\\\\there\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "unicode text",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":\"caf\\\\u00e9 \\\\u2713 \\xf0\\x9f\\x98\\x80 tab\\\\there\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "unicode text",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":\"caf\\\\u00e9 \\\\u2713 \\xf0\\x9f\\x98\\x80 tab\\\\there\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "unicode text",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":\"caf\\\\u00e9 \\\\u2713 \\xf0\\x9f\\x98\\x80 tab\\\\there\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result with trailing newlines",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":\"line\\\\n\\\\n\\\\n\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "line\\n\\n\\n\\n",
+      "status": 0
+    },
+    {
+      "name": "result with trailing newlines",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":\"line\\\\n\\\\n\\\\n\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "line\\n\\n\\n\\n",
+      "status": 0
+    },
+    {
+      "name": "result with trailing newlines",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":\"line\\\\n\\\\n\\\\n\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result with trailing newlines",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":\"line\\\\n\\\\n\\\\n\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result with trailing newlines",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":\"line\\\\n\\\\n\\\\n\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result with trailing newlines",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":\"line\\\\n\\\\n\\\\n\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result with trailing newlines",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":\"line\\\\n\\\\n\\\\n\",\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "empty file",
+      "function": "claude_result_read:result-text",
+      "result": "",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "empty file",
+      "function": "claude_result_read:result-error-text",
+      "result": "",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "empty file",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "empty file",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "empty file",
+      "function": "claude_result_read:result-is-error",
+      "result": "",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "empty file",
+      "function": "claude_result_read:result-type-check",
+      "result": "",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "empty file",
+      "function": "claude_result_read:result-object-check",
+      "result": "",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "whitespace only",
+      "function": "claude_result_read:result-text",
+      "result": " \\n\\t\\n",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "whitespace only",
+      "function": "claude_result_read:result-error-text",
+      "result": " \\n\\t\\n",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "whitespace only",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": " \\n\\t\\n",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "whitespace only",
+      "function": "claude_result_read:result-api-error-status",
+      "result": " \\n\\t\\n",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "whitespace only",
+      "function": "claude_result_read:result-is-error",
+      "result": " \\n\\t\\n",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "whitespace only",
+      "function": "claude_result_read:result-type-check",
+      "result": " \\n\\t\\n",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "whitespace only",
+      "function": "claude_result_read:result-object-check",
+      "result": " \\n\\t\\n",
+      "tool": "answers",
+      "stdout": "",
+      "status": 0
+    },
+    {
+      "name": "top-level null",
+      "function": "claude_result_read:result-text",
+      "result": "null",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "top-level null",
+      "function": "claude_result_read:result-error-text",
+      "result": "null",
+      "tool": "answers",
+      "stdout": "Unknown error\\n",
+      "status": 0
+    },
+    {
+      "name": "top-level null",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "null",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "top-level null",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "null",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "top-level null",
+      "function": "claude_result_read:result-is-error",
+      "result": "null",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "top-level null",
+      "function": "claude_result_read:result-type-check",
+      "result": "null",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "top-level null",
+      "function": "claude_result_read:result-object-check",
+      "result": "null",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "empty object",
+      "function": "claude_result_read:result-text",
+      "result": "{}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "empty object",
+      "function": "claude_result_read:result-error-text",
+      "result": "{}",
+      "tool": "answers",
+      "stdout": "Unknown error\\n",
+      "status": 0
+    },
+    {
+      "name": "empty object",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "empty object",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "empty object",
+      "function": "claude_result_read:result-is-error",
+      "result": "{}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "empty object",
+      "function": "claude_result_read:result-type-check",
+      "result": "{}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "empty object",
+      "function": "claude_result_read:result-object-check",
+      "result": "{}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result an object",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":\"result\",\"result\":{\"a\":1},\"is_error\":false}",
+      "tool": "refuses",
+      "stdout": "{\\n  \"a\": 1\\n}\\n",
+      "status": 0
+    },
+    {
+      "name": "result an object",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":\"result\",\"result\":{\"a\":1},\"is_error\":false}",
+      "tool": "refuses",
+      "stdout": "{\\n  \"a\": 1\\n}\\n",
+      "status": 0
+    },
+    {
+      "name": "result an object",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":\"result\",\"result\":{\"a\":1},\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result an object",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":\"result\",\"result\":{\"a\":1},\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result an object",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":\"result\",\"result\":{\"a\":1},\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result an object",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":\"result\",\"result\":{\"a\":1},\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result an object",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":\"result\",\"result\":{\"a\":1},\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result an array",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":\"result\",\"result\":[\"a\"],\"is_error\":false}",
+      "tool": "refuses",
+      "stdout": "[\\n  \"a\"\\n]\\n",
+      "status": 0
+    },
+    {
+      "name": "result an array",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":\"result\",\"result\":[\"a\"],\"is_error\":false}",
+      "tool": "refuses",
+      "stdout": "[\\n  \"a\"\\n]\\n",
+      "status": 0
+    },
+    {
+      "name": "result an array",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":\"result\",\"result\":[\"a\"],\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result an array",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":\"result\",\"result\":[\"a\"],\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result an array",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":\"result\",\"result\":[\"a\"],\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result an array",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":\"result\",\"result\":[\"a\"],\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result an array",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":\"result\",\"result\":[\"a\"],\"is_error\":false}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result a plain integer",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":42,\"is_error\":0}",
+      "tool": "answers",
+      "stdout": "42\\n",
+      "status": 0
+    },
+    {
+      "name": "result a plain integer",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":42,\"is_error\":0}",
+      "tool": "answers",
+      "stdout": "42\\n",
+      "status": 0
+    },
+    {
+      "name": "result a plain integer",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":42,\"is_error\":0}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result a plain integer",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":42,\"is_error\":0}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result a plain integer",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":42,\"is_error\":0}",
+      "tool": "answers",
+      "stdout": "0\\n",
+      "status": 0
+    },
+    {
+      "name": "result a plain integer",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":42,\"is_error\":0}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result a plain integer",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":42,\"is_error\":0}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result a large number",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":12345678901234567890}",
+      "tool": "refuses",
+      "stdout": "12345678901234567890\\n",
+      "status": 0
+    },
+    {
+      "name": "result a large number",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":12345678901234567890}",
+      "tool": "refuses",
+      "stdout": "12345678901234567890\\n",
+      "status": 0
+    },
+    {
+      "name": "result a large number",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":12345678901234567890}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result a large number",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":12345678901234567890}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result a large number",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":12345678901234567890}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result a large number",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":12345678901234567890}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result a large number",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":12345678901234567890}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a float",
+      "function": "claude_result_read:result-text",
+      "result": "{\"api_error_status\":429.0}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a float",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"api_error_status\":429.0}",
+      "tool": "answers",
+      "stdout": "Unknown error\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a float",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"api_error_status\":429.0}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a float",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"api_error_status\":429.0}",
+      "tool": "refuses",
+      "stdout": "429.0\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a float",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"api_error_status\":429.0}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a float",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"api_error_status\":429.0}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "api_error_status a float",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"api_error_status\":429.0}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result holding a NUL",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":\"a\\\\u0000b\"}",
+      "tool": "refuses",
+      "stdout": "ab\\n",
+      "status": 0
+    },
+    {
+      "name": "result holding a NUL",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":\"a\\\\u0000b\"}",
+      "tool": "refuses",
+      "stdout": "ab\\n",
+      "status": 0
+    },
+    {
+      "name": "result holding a NUL",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":\"a\\\\u0000b\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result holding a NUL",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":\"a\\\\u0000b\"}",
+      "tool": "answers",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "result holding a NUL",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":\"a\\\\u0000b\"}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result holding a NUL",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":\"a\\\\u0000b\"}",
+      "tool": "answers",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "result holding a NUL",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":\"a\\\\u0000b\"}",
+      "tool": "answers",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "result a lone surrogate",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":\"\\\\ud800\"}",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "result a lone surrogate",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":\"\\\\ud800\"}",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "result a lone surrogate",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":\"\\\\ud800\"}",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "result a lone surrogate",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":\"\\\\ud800\"}",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "result a lone surrogate",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":\"\\\\ud800\"}",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "result a lone surrogate",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":\"\\\\ud800\"}",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "result a lone surrogate",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":\"\\\\ud800\"}",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "truncated JSON",
+      "function": "claude_result_read:result-text",
+      "result": "{\"type\":\"result\",\"result\":\"x\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "truncated JSON",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"type\":\"result\",\"result\":\"x\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "truncated JSON",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"type\":\"result\",\"result\":\"x\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "truncated JSON",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"type\":\"result\",\"result\":\"x\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "truncated JSON",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"type\":\"result\",\"result\":\"x\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "truncated JSON",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"type\":\"result\",\"result\":\"x\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "truncated JSON",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"type\":\"result\",\"result\":\"x\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level array",
+      "function": "claude_result_read:result-text",
+      "result": "[{\"result\":\"x\"}]",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level array",
+      "function": "claude_result_read:result-error-text",
+      "result": "[{\"result\":\"x\"}]",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level array",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "[{\"result\":\"x\"}]",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level array",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "[{\"result\":\"x\"}]",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level array",
+      "function": "claude_result_read:result-is-error",
+      "result": "[{\"result\":\"x\"}]",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level array",
+      "function": "claude_result_read:result-type-check",
+      "result": "[{\"result\":\"x\"}]",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level array",
+      "function": "claude_result_read:result-object-check",
+      "result": "[{\"result\":\"x\"}]",
+      "tool": "refuses",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "top-level string",
+      "function": "claude_result_read:result-text",
+      "result": "\"text\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level string",
+      "function": "claude_result_read:result-error-text",
+      "result": "\"text\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level string",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "\"text\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level string",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "\"text\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level string",
+      "function": "claude_result_read:result-is-error",
+      "result": "\"text\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level string",
+      "function": "claude_result_read:result-type-check",
+      "result": "\"text\"",
+      "tool": "refuses",
+      "stdout": "",
+      "status": 5
+    },
+    {
+      "name": "top-level string",
+      "function": "claude_result_read:result-object-check",
+      "result": "\"text\"",
+      "tool": "refuses",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "two JSON texts",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":\"a\"}\\n{\"result\":\"b\",\"type\":\"result\"}\\n",
+      "tool": "refuses",
+      "stdout": "a\\nb\\n",
+      "status": 0
+    },
+    {
+      "name": "two JSON texts",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":\"a\"}\\n{\"result\":\"b\",\"type\":\"result\"}\\n",
+      "tool": "refuses",
+      "stdout": "a\\nb\\n",
+      "status": 0
+    },
+    {
+      "name": "two JSON texts",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":\"a\"}\\n{\"result\":\"b\",\"type\":\"result\"}\\n",
+      "tool": "refuses",
+      "stdout": "\\n\\n",
+      "status": 0
+    },
+    {
+      "name": "two JSON texts",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":\"a\"}\\n{\"result\":\"b\",\"type\":\"result\"}\\n",
+      "tool": "refuses",
+      "stdout": "\\n\\n",
+      "status": 0
+    },
+    {
+      "name": "two JSON texts",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":\"a\"}\\n{\"result\":\"b\",\"type\":\"result\"}\\n",
+      "tool": "refuses",
+      "stdout": "false\\nfalse\\n",
+      "status": 0
+    },
+    {
+      "name": "two JSON texts",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":\"a\"}\\n{\"result\":\"b\",\"type\":\"result\"}\\n",
+      "tool": "refuses",
+      "stdout": "false\\ntrue\\n",
+      "status": 0
+    },
+    {
+      "name": "two JSON texts",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":\"a\"}\\n{\"result\":\"b\",\"type\":\"result\"}\\n",
+      "tool": "refuses",
+      "stdout": "true\\ntrue\\n",
+      "status": 0
+    },
+    {
+      "name": "not UTF-8",
+      "function": "claude_result_read:result-text",
+      "result": "{\"result\":\"\\xff\"}",
+      "tool": "refuses",
+      "stdout": "\\xef\\xbf\\xbd\\n",
+      "status": 0
+    },
+    {
+      "name": "not UTF-8",
+      "function": "claude_result_read:result-error-text",
+      "result": "{\"result\":\"\\xff\"}",
+      "tool": "refuses",
+      "stdout": "\\xef\\xbf\\xbd\\n",
+      "status": 0
+    },
+    {
+      "name": "not UTF-8",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "{\"result\":\"\\xff\"}",
+      "tool": "refuses",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "not UTF-8",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "{\"result\":\"\\xff\"}",
+      "tool": "refuses",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "not UTF-8",
+      "function": "claude_result_read:result-is-error",
+      "result": "{\"result\":\"\\xff\"}",
+      "tool": "refuses",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "not UTF-8",
+      "function": "claude_result_read:result-type-check",
+      "result": "{\"result\":\"\\xff\"}",
+      "tool": "refuses",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "not UTF-8",
+      "function": "claude_result_read:result-object-check",
+      "result": "{\"result\":\"\\xff\"}",
+      "tool": "refuses",
+      "stdout": "true\\n",
+      "status": 0
+    },
+    {
+      "name": "byte order mark",
+      "function": "claude_result_read:result-text",
+      "result": "\\xef\\xbb\\xbf{\"result\":\"x\"}",
+      "tool": "refuses",
+      "stdout": "x\\n",
+      "status": 0
+    },
+    {
+      "name": "byte order mark",
+      "function": "claude_result_read:result-error-text",
+      "result": "\\xef\\xbb\\xbf{\"result\":\"x\"}",
+      "tool": "refuses",
+      "stdout": "x\\n",
+      "status": 0
+    },
+    {
+      "name": "byte order mark",
+      "function": "claude_result_read:result-terminal-reason",
+      "result": "\\xef\\xbb\\xbf{\"result\":\"x\"}",
+      "tool": "refuses",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "byte order mark",
+      "function": "claude_result_read:result-api-error-status",
+      "result": "\\xef\\xbb\\xbf{\"result\":\"x\"}",
+      "tool": "refuses",
+      "stdout": "\\n",
+      "status": 0
+    },
+    {
+      "name": "byte order mark",
+      "function": "claude_result_read:result-is-error",
+      "result": "\\xef\\xbb\\xbf{\"result\":\"x\"}",
+      "tool": "refuses",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "byte order mark",
+      "function": "claude_result_read:result-type-check",
+      "result": "\\xef\\xbb\\xbf{\"result\":\"x\"}",
+      "tool": "refuses",
+      "stdout": "false\\n",
+      "status": 0
+    },
+    {
+      "name": "byte order mark",
+      "function": "claude_result_read:result-object-check",
+      "result": "\\xef\\xbb\\xbf{\"result\":\"x\"}",
+      "tool": "refuses",
+      "stdout": "true\\n",
+      "status": 0
     }
   ]
 }

@@ -2,8 +2,9 @@
 # shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable modifications are intentionally scoped
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 
-# Golden parity cases for the two reads of the permission denials in a Claude JSON result in the .NET rewrite (#252):
-# claude_result_permission_denials_summary and claude_result_denied_command_names (lib/podman).
+# Golden parity cases for the reads of a Claude JSON result in the .NET rewrite (#252): the two reads of the permission
+# denials, claude_result_permission_denials_summary and claude_result_denied_command_names, and the session result
+# reads of claude_result_read (lib/podman), whose cases name the function as claude_result_read:<read>.
 # test/fixtures/podman-result-parity.json holds, for each case, the function, the result file's content, what the
 # function printed (stdout) and returned (status) in bash, and whether the tool answers or refuses it. The content and
 # the recorded stdout are printf %b text (only \\, \n, \r, \t and \xHH escapes), so a case can hold bytes that are not
@@ -31,14 +32,16 @@ _result_case() {
 # output, then a dot and its status; its stderr goes to $3.
 _result_parity_call() {
     local result_file="$1" index="$2" stderr_file="$3" function
+    local -a call
     function=$(_result_case "${index}" '.function')
     case "${function}" in
-        claude_result_permission_denials_summary | claude_result_denied_command_names) ;;
+        claude_result_permission_denials_summary | claude_result_denied_command_names) call=("${function}") ;;
+        claude_result_read:?*) call=(claude_result_read "${function#claude_result_read:}") ;;
         *) return 1 ;;
     esac
     printf '%b' "$(_result_case "${index}" '.result')" > "${result_file}"
     (
-        "${function}" "${result_file}"
+        "${call[@]}" "${result_file}"
         printf '.%s' "$?"
     ) 2> "${stderr_file}"
 }
@@ -146,13 +149,49 @@ _result_parity_locales() {
     done < <(_result_parity_locales)
 }
 
-@test "the result parity fixture covers both reads, each answered and refused (#252)" {
-    local function
-    for function in claude_result_permission_denials_summary claude_result_denied_command_names; do
+@test "the result parity fixture covers every read, each answered and refused (#252)" {
+    local function read
+    local -a functions=(claude_result_permission_denials_summary claude_result_denied_command_names)
+    for read in "${!_CLAUDE_RESULT_READS[@]}"; do
+        functions+=("claude_result_read:${read}")
+    done
+    for function in "${functions[@]}"; do
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${PODMAN_RESULT_FIXTURE}")" -gt 0 ]
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "refuses")] | length' "${PODMAN_RESULT_FIXTURE}")" -gt 0 ]
     done
     [ "$(jq '[.cases[] | select(.stdout == null or .status == null)] | length' "${PODMAN_RESULT_FIXTURE}")" -eq 0 ]
+}
+
+# claude_result_is_result_type and claude_result_has_result_object stand in for jq -e: each returns 0 exactly when
+# jq -e of its program does, switched off and, with the tool's answers, switched on
+@test "the session result checks return what jq -e returns (#252)" {
+    local file="${BATS_TEST_TMPDIR}/result.json" content expected_type expected_object
+    while IFS= read -r content; do
+        printf '%b' "${content}" > "${file}"
+        expected_type=0
+        jq -e '.type == "result"' "${file}" > /dev/null 2>&1 || expected_type=1
+        expected_object=0
+        jq -e 'type == "object" and (has("result") or has("is_error"))' "${file}" > /dev/null 2>&1 || expected_object=1
+        for ORCHESTRATOR_DOTNET_PODMAN in 0 ${ORCHESTRATOR_PARITY_CMD:+1}; do
+            ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD:-}"
+            run claude_result_is_result_type "${file}"
+            [ "${status}" -eq "${expected_type}" ] || { printf 'type [%s] switch %s: %s\n' "${content}" "${ORCHESTRATOR_DOTNET_PODMAN}" "${status}"; false; }
+            run claude_result_has_result_object "${file}"
+            [ "${status}" -eq "${expected_object}" ] || { printf 'object [%s] switch %s: %s\n' "${content}" "${ORCHESTRATOR_DOTNET_PODMAN}" "${status}"; false; }
+        done
+    done << 'EOF'
+{"type":"result","result":"x"}
+{"type":"assistant","is_error":true}
+{"type":"result"}
+{}
+
+null
+[1]
+"text"
+{"result":"a"}\n{"type":"result"}
+{"type":"result"}\n[1]
+{"type":"result","result":"x"
+EOF
 }
 
 # Rewrites the fixture's recorded results from the shell functions: PODMAN_RESULT_PARITY_REGENERATE names the file to
