@@ -138,6 +138,10 @@ registered against a separate `mcp__github__.*` matcher, not the `Bash` chain ab
 that write through the API directly (`create_or_update_file`, `delete_file`, `push_files`,
 `merge_pull_request`, `update_pull_request_branch`), since those bypass every local git hook this repo
 relies on (pre-commit, commit-msg, pre-push); it fails closed on a missing/empty `tool_name`.
+The global pre-push hook (`git-hooks/pre-push`, installed as `/opt/git-global-hooks/pre-push`) first runs
+`push-keeps-remote-commits`, which refuses a push, forced or not, when the remote branch's current head is a commit the
+local branch has never held (not in the pushed commit nor its reflog), so a stale copy can't throw away commits others
+pushed (#2142); a rebase of the branch's own commits still pushes. It covers raw `git push` and the git MCP's push.
 `enforce-ssh-host-and-key` runs next,
 restricting `ssh` to a strict `user@host.lan` grammar with a usable key already loaded in the forwarded
 ssh-agent, since `claude-managed-settings.json`'s own `Bash(ssh *)` allow entry is otherwise blanket; see
