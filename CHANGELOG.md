@@ -12,6 +12,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 - Agents use the cfwf MCP tools; the cfwf CLI is refused bar task wait and 3 interim gaps (#2174)
 ### Added
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the Workflow board's status field
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the self-install's NuGet feed responses
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_PODMAN reads a session result's fields and type checks
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's label names for the label sync
