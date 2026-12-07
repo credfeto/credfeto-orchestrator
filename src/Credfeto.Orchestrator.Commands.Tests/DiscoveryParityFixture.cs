@@ -16,7 +16,9 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 // (BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups and BoardCollaboratorInvites) are
 // test/fixtures/board-writes-parity.json, which test/oneshot-board-writes-parity.bats checks; the reads of the GitHub
 // responses outside the board (GitHubResponseFields and GitHubResponseNames) are
-// test/fixtures/github-responses-parity.json, which test/oneshot-github-responses-parity.bats checks
+// test/fixtures/github-responses-parity.json, which test/oneshot-github-responses-parity.bats checks; the self-install's
+// reads of the NuGet feed's responses (FeedResponseFields) are test/fixtures/feed-responses-parity.json, which
+// test/oneshot-feed-responses-parity.bats checks
 internal static class DiscoveryParityFixture
 {
     public const string GitHubHealth = "githubHealth";
@@ -43,11 +45,13 @@ internal static class DiscoveryParityFixture
     public const string BoardCollaboratorInvites = "collaboratorInvites";
     public const string GitHubResponseFields = "githubResponseFields";
     public const string GitHubResponseNames = "githubResponseNames";
+    public const string FeedResponseFields = "feedResponseFields";
 
     private const string RESOURCE_NAME = "discovery-parity.json";
     private const string BOARD_RESOURCE_NAME = "board-reads-parity.json";
     private const string BOARD_WRITES_RESOURCE_NAME = "board-writes-parity.json";
     private const string GITHUB_RESPONSES_RESOURCE_NAME = "github-responses-parity.json";
+    private const string FEED_RESPONSES_RESOURCE_NAME = "feed-responses-parity.json";
 
     private static readonly IReadOnlySet<string> BoardCollections = new HashSet<string>(
         collection: [BoardApprovedPages, BoardStatusPages, BoardItemCards],
@@ -138,6 +142,11 @@ internal static class DiscoveryParityFixture
 
     private static string ResourceFor(string collection)
     {
+        if (StringComparer.Ordinal.Equals(x: collection, y: FeedResponseFields))
+        {
+            return FEED_RESPONSES_RESOURCE_NAME;
+        }
+
         if (
             StringComparer.Ordinal.Equals(x: collection, y: GitHubResponseFields)
             || StringComparer.Ordinal.Equals(x: collection, y: GitHubResponseNames)
