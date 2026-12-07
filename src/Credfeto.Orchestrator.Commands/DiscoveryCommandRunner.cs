@@ -79,6 +79,7 @@ public sealed class DiscoveryCommandRunner
             or DiscoveryRead.GITHUB_RESPONSE_FIELD
             or DiscoveryRead.GITHUB_RESPONSE_NAMES
             or DiscoveryRead.FEED_RESPONSE_FIELD
+            or DiscoveryRead.PROJECT_STATUS_FIELD
             or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => throw new ArgumentException(
                 message: "the GitHub response reads read the GitHub response on stdin: call BoardWriteRead",
                 paramName: nameof(command)
@@ -182,7 +183,8 @@ public sealed class DiscoveryCommandRunner
     // (gh's --jq filter for board-response-field and board-setup-issue, the shell's jq for the collaborator reads), and
     // outside the board (gh's --jq filter for github-response-field and issue-number-by-title, which reads the issue
     // list as board-setup-issue does), the NuGet feed's responses as the self-install's jq filters read them
-    // (feed-response-field), or exit 3 so the shell reads it its own way
+    // (feed-response-field), the Workflow board's status field as lib/project-status reads it (project-status-field),
+    // or exit 3 so the shell reads it its own way
     public static DiscoveryOutcome BoardWriteRead(DiscoveryCommand command, string response)
     {
         string problem;
@@ -205,6 +207,11 @@ public sealed class DiscoveryCommandRunner
             ),
             DiscoveryRead.FEED_RESPONSE_FIELD => FeedResponses.ResponseField(
                 response: response,
+                field: command.BoardId,
+                problem: out problem
+            ),
+            DiscoveryRead.PROJECT_STATUS_FIELD => ProjectStatusFields.Field(
+                json: response,
                 field: command.BoardId,
                 problem: out problem
             ),
