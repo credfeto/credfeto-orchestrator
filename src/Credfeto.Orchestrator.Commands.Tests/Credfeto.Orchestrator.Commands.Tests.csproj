@@ -50,6 +50,8 @@
       Include="../../test/fixtures/github-responses-parity.json"
       LogicalName="github-responses-parity.json"
     />
+    <!-- The golden cases test/oneshot-feed-responses-parity.bats checks the shell version against -->
+    <EmbeddedResource Include="../../test/fixtures/feed-responses-parity.json" LogicalName="feed-responses-parity.json" />
     <!-- The golden cases test/oneshot-checks-reads-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/checks-reads-parity.json" LogicalName="checks-reads-parity.json" />
   </ItemGroup>
