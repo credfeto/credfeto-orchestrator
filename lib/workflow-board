@@ -398,12 +398,12 @@ discover_or_create_workflow_project() {
     local board status_field_node known_board=""
     board=$(printf '%s' "${project_json}" | project_status_board_shape 2>/dev/null)
     if project_status_is_converted "${board}"; then
-        status_field_node=$(printf '%s' "${board}" | jq -c '.status')
+        status_field_node=$(project_status_board_status_node "${board}")
     else
         info "Workflow project: converting the Status field of ${REPO_FULL} to the workflow states"
         # A discovered board is handed over so the conversion does not read it again; a project just
         # created here has no fields in this JSON, so the conversion reads it itself.
-        [ "$(printf '%s' "${board}" | jq -r '.status // empty | .id // empty' 2>/dev/null)" = "" ] || known_board="${board}"
+        [ "$(project_status_board_status_id "${board}")" = "" ] || known_board="${board}"
         # Called directly, never in $(...), so PROJECT_STATUS_FAILED_STEP survives for the alert.
         if ! project_status_convert "${_WF_PROJECT_ID}" "${known_board}"; then
             warn "Workflow project: converting ${REPO_FULL} failed at ${PROJECT_STATUS_FAILED_STEP:-an unknown step} — skipping the repository"
@@ -418,7 +418,7 @@ discover_or_create_workflow_project() {
         status_field_node="${PROJECT_STATUS_FIELD}"
     fi
 
-    _WF_STATUS_FIELD_ID=$(printf '%s' "${status_field_node}" | jq -r '.id // empty')
+    _WF_STATUS_FIELD_ID=$(project_status_field_id "${status_field_node}")
     [ -n "${_WF_STATUS_FIELD_ID}" ] || {
         warn "Workflow project: Status field not found in project ${_WF_PROJECT_ID} — status updates disabled"
         _WF_PROJECT_ID=""
