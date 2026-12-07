@@ -716,3 +716,14 @@ Did you fix the reference errors? $(echo injected)'
     [[ "${output}" == *"git -C /w stash pop"* ]]
     [ "$(printf '%s\n' "${output}" | grep -c 'reset HEAD')" -eq 0 ]
 }
+
+@test "build_pr_claude_md has a dirty tree that needs a rebase bring the PR's remote head in before rebasing onto main, on its own branch or another (#2142)" {
+    local dirty
+    for dirty in feat/x other/y; do
+        run build_pr_claude_md 7 "/resolved/.ai-instructions" "DIRTY" "feat/x" "/w" "${dirty}" "false" ""
+        [ "${status}" -eq 0 ]
+        [[ "${output}" == *"git -C /w fetch origin && git -C /w rebase origin/feat/x && git -C /w rebase origin/main"* ]]
+        [[ "${output}" == *"origin/feat/x is the PR's head on GitHub as just fetched"* ]]
+        [[ "${output}" == *"Never rebase onto origin/main or force-push without that step."* ]]
+    done
+}
