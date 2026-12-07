@@ -14,6 +14,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Added
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_PODMAN reads a session result's fields and type checks
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's label names for the label sync
+- Each tick accepts the owner's pending repository invitations before discovering work (#2185)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads auto-merge and tracker gh responses
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE reads and writes the Workflow project cache
 - Discord: each webhook may be a URL list; blocked issues and PRs get own webhooks (#2167)

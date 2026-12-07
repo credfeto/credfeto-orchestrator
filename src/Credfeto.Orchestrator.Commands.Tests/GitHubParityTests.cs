@@ -80,6 +80,25 @@ public sealed class GitHubParityTests : TestBase
         Assert.Equal(expected: parity.Repository, actual: tools.Arguments?["repo"]);
     }
 
+    public static Task<TheoryData<int, string>> RepositoryInvitationsCasesAsync()
+    {
+        return GitHubParityFixture.CaseNamesAsync("repositoryInvitations");
+    }
+
+    [Theory]
+    [MemberData(nameof(RepositoryInvitationsCasesAsync))]
+    public Task RepositoryInvitationsMatchTheShellVersionAsync(int index, string name)
+    {
+        return this.CheckCaseAsync(
+            collection: "repositoryInvitations",
+            index: index,
+            name: name,
+            tool: "repo_invitation_list",
+            args: static item => ["repo-invitations", "--owner", Text(item: item, field: "owner")],
+            arguments: static item => new(StringComparer.Ordinal) { ["owner"] = Text(item: item, field: "owner") }
+        );
+    }
+
     public static Task<TheoryData<int, string>> CurrentLoginCasesAsync()
     {
         return GitHubParityFixture.CaseNamesAsync("currentLogin");

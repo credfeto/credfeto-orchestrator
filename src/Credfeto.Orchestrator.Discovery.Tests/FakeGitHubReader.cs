@@ -123,6 +123,14 @@ internal sealed class FakeGitHubReader : IGitHubReader
         throw new NotSupportedException();
     }
 
+    public ValueTask<IReadOnlyList<RepositoryInvitation>> RepositoryInvitationsAsync(
+        string owner,
+        CancellationToken cancellationToken
+    )
+    {
+        throw new NotSupportedException();
+    }
+
     public ValueTask<IReadOnlyList<PullRequestCheck>> PullRequestChecksAsync(
         string repository,
         int pullRequest,

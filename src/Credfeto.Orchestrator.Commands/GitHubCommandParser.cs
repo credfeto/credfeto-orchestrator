@@ -13,6 +13,7 @@ namespace Credfeto.Orchestrator.Commands;
 // github pr-commit-authors --repo <owner/repo> --pr <number>
 // github branch-behind-by --repo <owner/repo> --base <branch> --head <branch>
 // github pr-review-comments|pr-issue-comments|pr-closing-issues|closing-issue-labels --repo <owner/repo> --pr <number>
+// github repo-invitations --owner <owner>
 public static class GitHubCommandParser
 {
     public const string Verb = "github";
@@ -25,11 +26,12 @@ public static class GitHubCommandParser
     private const string INCLUDE_BLOCKED = "--include-blocked";
     private const string PR = "--pr";
     private const string BASE = "--base";
+    private const string OWNER = "--owner";
 
     private const string READS =
         "open-prs, open-pr-count, branch-requires-status-checks, own-open-prs, whoami, open-prs-closing-issues, "
-        + "pr-commit-authors, branch-behind-by, pr-review-comments, pr-issue-comments, pr-closing-issues or "
-        + "closing-issue-labels";
+        + "pr-commit-authors, branch-behind-by, pr-review-comments, pr-issue-comments, pr-closing-issues, "
+        + "closing-issue-labels or repo-invitations";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, GitHubRead> ByName = new Dictionary<string, GitHubRead>(
@@ -48,6 +50,7 @@ public static class GitHubCommandParser
         ["pr-issue-comments"] = GitHubRead.PULL_REQUEST_ISSUE_COMMENTS,
         ["pr-closing-issues"] = GitHubRead.PULL_REQUEST_CLOSING_ISSUES,
         ["closing-issue-labels"] = GitHubRead.CLOSING_ISSUE_LABELS,
+        ["repo-invitations"] = GitHubRead.REPOSITORY_INVITATIONS,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -87,6 +90,7 @@ public static class GitHubCommandParser
             GitHubRead.BRANCH_REQUIRES_STATUS_CHECKS => [REPO, BRANCH],
             GitHubRead.OWN_OPEN_PULL_REQUESTS => [REPO, ME, CREATOR, INCLUDE_BLOCKED],
             GitHubRead.CURRENT_LOGIN => [],
+            GitHubRead.REPOSITORY_INVITATIONS => [OWNER],
             GitHubRead.OPEN_PULL_REQUESTS_WITH_CLOSING_ISSUES => [REPO],
             GitHubRead.PULL_REQUEST_COMMIT_AUTHORS
             or GitHubRead.PULL_REQUEST_REVIEW_COMMENTS
@@ -140,6 +144,13 @@ public static class GitHubCommandParser
             error = string.Empty;
 
             return new(Read: read, Repository: string.Empty, Name: string.Empty);
+        }
+
+        if (read == GitHubRead.REPOSITORY_INVITATIONS)
+        {
+            string? owner = Required(options: options, option: OWNER, error: out error);
+
+            return owner is null ? null : new(Read: read, Repository: string.Empty, Name: owner);
         }
 
         string? repository = Required(options: options, option: REPO, error: out error);
