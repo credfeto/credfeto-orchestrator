@@ -15,6 +15,13 @@ public sealed class PodmanCommandParserTests : TestBase
     [InlineData("podman|image-exists|--image|", PodmanQuery.IMAGE_EXISTS, "")]
     [InlineData("podman|denials-summary|--result|/tmp/r.json", PodmanQuery.DENIALS_SUMMARY, "/tmp/r.json")]
     [InlineData("podman|denied-command-names|--result|r", PodmanQuery.DENIED_COMMAND_NAMES, "r")]
+    [InlineData("podman|result-text|--result|r", PodmanQuery.RESULT_TEXT, "r")]
+    [InlineData("podman|result-error-text|--result|r", PodmanQuery.RESULT_ERROR_TEXT, "r")]
+    [InlineData("podman|result-terminal-reason|--result|r", PodmanQuery.RESULT_TERMINAL_REASON, "r")]
+    [InlineData("podman|result-api-error-status|--result|r", PodmanQuery.RESULT_API_ERROR_STATUS, "r")]
+    [InlineData("podman|result-is-error|--result|r", PodmanQuery.RESULT_IS_ERROR, "r")]
+    [InlineData("podman|result-type-check|--result|r", PodmanQuery.RESULT_TYPE_CHECK, "r")]
+    [InlineData("podman|result-object-check|--result|", PodmanQuery.RESULT_OBJECT_CHECK, "")]
     public static void EachQueryTakesItsOneOption(string args, PodmanQuery query, string argument)
     {
         PodmanCommand? command = PodmanCommandParser.Parse(args: args.Split('|'), error: out string error);
@@ -36,6 +43,8 @@ public sealed class PodmanCommandParserTests : TestBase
     [InlineData("podman|has-container", "podman has-container needs --name <value>, and nothing else")]
     [InlineData("podman|denials-summary|--name|r", "podman denials-summary needs --result <value>, and nothing else")]
     [InlineData("podman|denied-command-names", "podman denied-command-names needs --result <value>")]
+    [InlineData("podman|result-text|--name|r", "podman result-text needs --result <value>, and nothing else")]
+    [InlineData("podman|result-is-error", "podman result-is-error needs --result <value>")]
     public static void AnythingElseIsAUsageError(string args, string expected)
     {
         PodmanCommand? command = PodmanCommandParser.Parse(args: args.Split('|'), error: out string error);

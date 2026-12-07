@@ -101,6 +101,8 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("podman pull-image")]
     [InlineData("podman remove-container")]
     [InlineData("podman remove-secrets")]
+    [InlineData("podman result-object-check")]
+    [InlineData("podman result-text")]
     [InlineData("podman review-result-marker")]
     [InlineData("podman run-container")]
     [InlineData("podman tool-denied-quit")]

@@ -6,7 +6,8 @@ namespace Credfeto.Orchestrator.Podman;
 
 // podman image-sha|image-exists --image <image>
 // podman container-exists|container-running|has-container --name <name>
-// podman denials-summary|denied-command-names --result <file>
+// podman denials-summary|denied-command-names|result-text|result-error-text|result-terminal-reason|
+//     result-api-error-status|result-is-error|result-type-check|result-object-check --result <file>
 // (the text queries, which take several options, are parsed by PodmanTextCommandParser)
 // The option is required and may be empty, as the lib/podman function's argument may be
 public static class PodmanCommandParser
@@ -19,8 +20,9 @@ public static class PodmanCommandParser
 
     private const string QUERIES =
         "image-sha, container-exists, container-running, has-container, image-exists, denials-summary, "
-        + "denied-command-names, background-stall, diagnostic-refusal, tool-denied-quit, review-result-marker or "
-        + "clean-review";
+        + "denied-command-names, background-stall, diagnostic-refusal, tool-denied-quit, review-result-marker, "
+        + "clean-review, result-text, result-error-text, result-terminal-reason, result-api-error-status, "
+        + "result-is-error, result-type-check or result-object-check";
 
     // Every query name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, PodmanQuery> ByName = new Dictionary<string, PodmanQuery>(
@@ -34,6 +36,13 @@ public static class PodmanCommandParser
         ["image-exists"] = PodmanQuery.IMAGE_EXISTS,
         ["denials-summary"] = PodmanQuery.DENIALS_SUMMARY,
         ["denied-command-names"] = PodmanQuery.DENIED_COMMAND_NAMES,
+        ["result-text"] = PodmanQuery.RESULT_TEXT,
+        ["result-error-text"] = PodmanQuery.RESULT_ERROR_TEXT,
+        ["result-terminal-reason"] = PodmanQuery.RESULT_TERMINAL_REASON,
+        ["result-api-error-status"] = PodmanQuery.RESULT_API_ERROR_STATUS,
+        ["result-is-error"] = PodmanQuery.RESULT_IS_ERROR,
+        ["result-type-check"] = PodmanQuery.RESULT_TYPE_CHECK,
+        ["result-object-check"] = PodmanQuery.RESULT_OBJECT_CHECK,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -81,6 +90,7 @@ public static class PodmanCommandParser
         {
             PodmanQuery.IMAGE_SHA or PodmanQuery.IMAGE_EXISTS => IMAGE,
             PodmanQuery.DENIALS_SUMMARY or PodmanQuery.DENIED_COMMAND_NAMES => RESULT,
+            _ when ClaudeResultReads.IsRead(query) => RESULT,
             _ => NAME,
         };
     }

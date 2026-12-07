@@ -28,6 +28,8 @@ public sealed class PodmanCommandRunner
         Usage: credfeto-orchestrator podman image-sha|image-exists --image <image>
                credfeto-orchestrator podman container-exists|container-running|has-container --name <name>
                credfeto-orchestrator podman denials-summary|denied-command-names --result <file>
+               credfeto-orchestrator podman result-text|result-error-text|result-terminal-reason|
+                   result-api-error-status|result-is-error|result-type-check|result-object-check --result <file>
                credfeto-orchestrator podman background-stall|diagnostic-refusal --ctype <locale> --collate <locale>
                    --pattern <ere>
                credfeto-orchestrator podman tool-denied-quit --ctype <locale> --collate <locale> --mention <ere>
@@ -44,6 +46,11 @@ public sealed class PodmanCommandRunner
         podman's stderr is passed through. denials-summary
         (claude_result_permission_denials_summary) and denied-command-names (claude_result_denied_command_names)
         run no podman: they print what the function's jq program prints for the Claude JSON result in <file>.
+        So do the session result reads of claude_result_read (run_claude_fresh, handle_claude_is_error and
+        invoke_claude), each as jq -r prints it: result-text .result // "", result-error-text
+        .result // "Unknown error", result-terminal-reason .terminal_reason // "", result-api-error-status
+        .api_error_status // "", result-is-error .is_error // false, result-type-check .type == "result" and
+        result-object-check type == "object" and (has("result") or has("is_error")).
         The text queries read a session's final message on stdin, sent as a here-string, and answer as their
         lib/podman function does with the patterns, markers and effective LC_CTYPE and LC_COLLATE it passes:
         background-stall claude_result_indicates_background_stall, diagnostic-refusal
@@ -51,7 +58,7 @@ public sealed class PodmanCommandRunner
         claude_result_indicates_tool_denied_quit, clean-review claude_result_indicates_clean_review (past its empty
         test) and review-result-marker review_result_marker, which prints CLEAN, FINDINGS or nothing.
 
-        Exit codes: 0 or 1 the answer (the two result reads and review-result-marker answer only with 0); 2 a usage
+        Exit codes: 0 or 1 the answer (the result reads and review-result-marker answer only with 0); 2 a usage
         error; 3 the query cannot be answered exactly as bash would (an argument or podman output that is not UTF-8,
         or output holding a NUL byte; for a result read, a file jq could read differently or would fail on; for a
         text query, a locale other than C, POSIX, C.UTF-8 or en_*.UTF-8, a message that is not ASCII outside the C
@@ -221,6 +228,11 @@ public sealed class PodmanCommandRunner
                 cancellationToken: cancellationToken
             ),
             PodmanQuery.DENIED_COMMAND_NAMES => this._results.DeniedCommandNamesAsync(
+                resultFile: command.Argument,
+                cancellationToken: cancellationToken
+            ),
+            _ when ClaudeResultReads.IsRead(command.Query) => this._results.SessionReadAsync(
+                query: command.Query,
                 resultFile: command.Argument,
                 cancellationToken: cancellationToken
             ),

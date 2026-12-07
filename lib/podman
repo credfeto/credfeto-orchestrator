@@ -87,11 +87,10 @@ run_claude_fresh() {
         # Claude had already written a genuinely successful (is_error:false) result: that
         # completed work would be treated as a pre-flight infra failure — not counted, and
         # silently re-invoked next tick, risking duplicated agent actions (#1133 review).
-        if [ -s "${tmpfile}" ] \
-                && jq -e '.type == "result"' "${tmpfile}" >/dev/null 2>&1; then
+        if [ -s "${tmpfile}" ] && claude_result_is_result_type "${tmpfile}"; then
             return 0
         fi
-        jq -r '.result // ""' "${tmpfile}" 2>/dev/null >&2 || true
+        claude_result_read result-text "${tmpfile}" >&2 || true
         rm -f "${tmpfile}"
         PREFLIGHT_GITHUB_SSH_AUTH_FAILED="${ssh_auth_failed}"
         if [ "${ssh_auth_failed}" = "1" ]; then
@@ -144,9 +143,9 @@ handle_claude_is_error() {
     local tmpfile="$1" item_type="$2" item_id="$3"
     local terminal_reason api_error_status result_text
 
-    terminal_reason=$(jq -r '.terminal_reason // ""' "${tmpfile}" 2>/dev/null || printf '')
-    api_error_status=$(jq -r '.api_error_status // ""' "${tmpfile}" 2>/dev/null || printf '')
-    result_text=$(jq -r '.result // "Unknown error"' "${tmpfile}" 2>/dev/null || printf 'Unknown error')
+    terminal_reason=$(claude_result_read result-terminal-reason "${tmpfile}" || printf '')
+    api_error_status=$(claude_result_read result-api-error-status "${tmpfile}" || printf '')
+    result_text=$(claude_result_read result-error-text "${tmpfile}" || printf 'Unknown error')
     info "Claude error: ${result_text}" >&2
 
     if [ "${terminal_reason}" = "blocking_limit" ]; then
@@ -302,6 +301,55 @@ claude_result_permission_denials_summary() {
         | "- \(.tool_name // "unknown"): \($detail)"
         | gsub("[\r\n]+"; " ")
         ' "${tmpfile}" 2>/dev/null
+}
+
+# The jq -r program of each session result read (run_claude_fresh, handle_claude_is_error, invoke_claude), by the
+# name of the tool query that runs the same program (#252)
+declare -gA _CLAUDE_RESULT_READS=(
+    [result-text]='.result // ""'
+    [result-error-text]='.result // "Unknown error"'
+    [result-terminal-reason]='.terminal_reason // ""'
+    [result-api-error-status]='.api_error_status // ""'
+    [result-is-error]='.is_error // false'
+    [result-type-check]='.type == "result"'
+    [result-object-check]='type == "object" and (has("result") or has("is_error"))'
+)
+
+# Prints what jq -r prints for the session result read $1 (a key of _CLAUDE_RESULT_READS) of the Claude JSON result
+# in $2, and returns jq's status; jq's stderr goes to /dev/null. With ORCHESTRATOR_DOTNET_PODMAN=1 the tool runs the
+# same program (_claude_result_tool_answers), answering only where jq would succeed, so the status is then 0.
+claude_result_read() {
+    local read="$1" tmpfile="$2" podman_tool_output
+    [ -n "${_CLAUDE_RESULT_READS[${read}]:-}" ] || return 2
+    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] && _claude_result_tool_answers "${read}" "${tmpfile}"; then
+        printf '%s' "${podman_tool_output}"
+        return 0
+    fi
+    jq -r "${_CLAUDE_RESULT_READS[${read}]}" "${tmpfile}" 2> /dev/null
+}
+
+# Returns jq -e's answer for the boolean read $1 of the Claude JSON result in $2, as 0 or 1. With
+# ORCHESTRATOR_DOTNET_PODMAN=1 the tool's answer (what jq prints, as claude_result_read) is true exactly when jq -e
+# would succeed, as the tool answers only for a file holding at most one JSON text that jq reads without failing;
+# otherwise jq -e runs. Shared by claude_result_is_result_type and claude_result_has_result_object.
+_claude_result_check() {
+    local read="$1" tmpfile="$2" podman_tool_output
+    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] && _claude_result_tool_answers "${read}" "${tmpfile}"; then
+        [ "${podman_tool_output}" = $'true\n' ]
+        return
+    fi
+    jq -e "${_CLAUDE_RESULT_READS[${read}]}" "${tmpfile}" > /dev/null 2>&1 || return 1
+}
+
+# Returns 0 when the Claude JSON result in $1 is a result message (jq -e '.type == "result"')
+claude_result_is_result_type() {
+    _claude_result_check result-type-check "$1"
+}
+
+# Returns 0 when the Claude JSON result in $1 is an object holding result or is_error, as a finished session writes
+# (jq -e 'type == "object" and (has("result") or has("is_error"))')
+claude_result_has_result_object() {
+    _claude_result_check result-object-check "$1"
 }
 
 # Runs one read of a Claude JSON result (the file in $2) through Credfeto.Orchestrator.Cmd
@@ -1261,7 +1309,7 @@ invoke_claude() {
     denials_summary=$(handle_claude_permission_denials "${tmpfile}" "${item_type}" "${item_id}")
 
     local result_text
-    result_text=$(jq -r '.result // ""' "${tmpfile}" 2>/dev/null)
+    result_text=$(claude_result_read result-text "${tmpfile}")
 
     # Persisted here, before handle_claude_is_error's possible die below, so a run that both
     # recorded permission denials and ended in error still gets its diagnostic persisted (#1448)
@@ -1275,7 +1323,7 @@ invoke_claude() {
     capture_session_outcome "${tmpfile}" "${denials_summary}" "${result_text}"
 
     local is_error
-    is_error=$(jq -r '.is_error // false' "${tmpfile}" 2>/dev/null || printf 'false')
+    is_error=$(claude_result_read result-is-error "${tmpfile}" || printf 'false')
     if [ "${is_error}" = "true" ]; then
         record_session_outcome "${item_type}" "${item_id}" 0
         handle_claude_is_error "${tmpfile}" "${item_type}" "${item_id}"
@@ -1296,7 +1344,7 @@ invoke_claude() {
     # Sanity check that Claude actually produced a JSON result object rather than empty output
     # or a stream fragment — a fresh run that dies before the final result would otherwise be
     # treated as a silent success.
-    jq -e 'type == "object" and (has("result") or has("is_error"))' "${tmpfile}" >/dev/null 2>&1 \
+    claude_result_has_result_object "${tmpfile}" \
         || { record_session_outcome "${item_type}" "${item_id}" 0; rm -f "${tmpfile}"; cleanup_claude_invocation_tmpfiles; die "Claude did not return a result object"; }
     rm -f "${tmpfile}"
 
