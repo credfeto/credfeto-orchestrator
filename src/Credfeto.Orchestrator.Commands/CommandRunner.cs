@@ -55,6 +55,7 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery github-response-field --field allow-auto-merge|auto-merge-armed|issue-texts
                credfeto-orchestrator discovery github-response-names --field label-names
                credfeto-orchestrator discovery feed-response-field --field newest-prerelease-version|newest-stable-version|catalog-entry-url|package-sha512
+               credfeto-orchestrator discovery project-status-field --field board-shape|converted|has-all-states|id|legacy-id|removed-workflow-id|status|status-id|status-node
                credfeto-orchestrator discovery issue-number-by-title --title <title>
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
@@ -140,6 +141,9 @@ public sealed class CommandRunner
         feed-response-field reads a NuGet feed response of the self-install and prints the --field (the newest
         version of the channel in the version index, the registration leaf's catalog entry URL, or the catalog
         entry's SHA-512 package hash) as the self-install's jq filter prints it;
+        project-status-field reads a Workflow board's project node, its board shape or a single-select field and
+        prints the --field (the board shape, whether the board is converted, a field's id and the rest of the
+        reads lib/project-status takes) as lib/project-status's jq prints it;
         issue-number-by-title reads gh issue list's issues and prints the number of the first titled --title, as
         board-setup-issue does (each exit 3, refusing, for a response the shell must read itself).
 
@@ -412,6 +416,7 @@ public sealed class CommandRunner
             or DiscoveryRead.GITHUB_RESPONSE_FIELD
             or DiscoveryRead.GITHUB_RESPONSE_NAMES
             or DiscoveryRead.FEED_RESPONSE_FIELD
+            or DiscoveryRead.PROJECT_STATUS_FIELD
             or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => DiscoveryCommandRunner.BoardWriteRead(
                 command: command,
                 response: items
@@ -449,6 +454,8 @@ public sealed class CommandRunner
                 or DiscoveryRead.GITHUB_RESPONSE_FIELD
                 or DiscoveryRead.GITHUB_RESPONSE_NAMES
                 or DiscoveryRead.FEED_RESPONSE_FIELD
+                or DiscoveryRead.PROJECT_STATUS_FIELD
+                or DiscoveryRead.PROJECT_STATUS_FIELD
                 or DiscoveryRead.ISSUE_NUMBER_BY_TITLE;
     }
 
