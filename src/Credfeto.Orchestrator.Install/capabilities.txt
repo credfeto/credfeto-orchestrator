@@ -38,6 +38,7 @@ discovery board-item-card
 discovery board-item-statuses
 discovery board-response-field
 discovery board-setup-issue
+discovery feed-response-field
 discovery github-incident
 discovery github-response-field
 discovery github-response-names

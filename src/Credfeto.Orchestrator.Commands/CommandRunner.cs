@@ -53,6 +53,7 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery board-collaborator-invite --project-id <id> --count <n>
                credfeto-orchestrator discovery github-response-field --field allow-auto-merge|auto-merge-armed|issue-texts
                credfeto-orchestrator discovery github-response-names --field label-names
+               credfeto-orchestrator discovery feed-response-field --field newest-prerelease-version|newest-stable-version|catalog-entry-url|package-sha512
                credfeto-orchestrator discovery issue-number-by-title --title <title>
                credfeto-orchestrator predicate <name> [--<option> <value>]...
                credfeto-orchestrator checks required-check-names --repo <owner/repo> --pr <number>
@@ -133,6 +134,9 @@ public sealed class CommandRunner
         autoMergeRequest is set, or an Issue's body and comment bodies) as gh's --jq filter prints it;
         github-response-names reads a pull request and prints the --field list, its label names, one a line, as
         gh's --jq filter (.labels // [])[] | .name prints them;
+        feed-response-field reads a NuGet feed response of the self-install and prints the --field (the newest
+        version of the channel in the version index, the registration leaf's catalog entry URL, or the catalog
+        entry's SHA-512 package hash) as the self-install's jq filter prints it;
         issue-number-by-title reads gh issue list's issues and prints the number of the first titled --title, as
         board-setup-issue does (each exit 3, refusing, for a response the shell must read itself).
 
@@ -404,6 +408,7 @@ public sealed class CommandRunner
             or DiscoveryRead.BOARD_COLLABORATOR_INVITE
             or DiscoveryRead.GITHUB_RESPONSE_FIELD
             or DiscoveryRead.GITHUB_RESPONSE_NAMES
+            or DiscoveryRead.FEED_RESPONSE_FIELD
             or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => DiscoveryCommandRunner.BoardWriteRead(
                 command: command,
                 response: items
@@ -440,6 +445,7 @@ public sealed class CommandRunner
                 or DiscoveryRead.BOARD_COLLABORATOR_INVITE
                 or DiscoveryRead.GITHUB_RESPONSE_FIELD
                 or DiscoveryRead.GITHUB_RESPONSE_NAMES
+                or DiscoveryRead.FEED_RESPONSE_FIELD
                 or DiscoveryRead.ISSUE_NUMBER_BY_TITLE;
     }
 

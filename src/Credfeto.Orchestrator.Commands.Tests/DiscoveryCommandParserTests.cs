@@ -292,6 +292,12 @@ public sealed class DiscoveryCommandParserTests : TestBase
         "discovery|github-response-names|--field|issue-texts"
     )]
     [InlineData("unknown option '--title'", "discovery|github-response-names|--field|label-names|--title|t")]
+    [InlineData("--field is required", "discovery|feed-response-field")]
+    [InlineData(
+        "unknown --field 'label-names': expected catalog-entry-url, newest-prerelease-version, newest-stable-version, package-sha512",
+        "discovery|feed-response-field|--field|label-names"
+    )]
+    [InlineData("unknown option '--title'", "discovery|feed-response-field|--field|package-sha512|--title|t")]
     [InlineData("--title is required", "discovery|issue-number-by-title")]
     [InlineData("unknown option '--field'", "discovery|issue-number-by-title|--title|t|--field|x")]
     [InlineData("unknown option '--title'", "discovery|board-collaborator-lookup|--title|t")]
@@ -333,6 +339,12 @@ public sealed class DiscoveryCommandParserTests : TestBase
         "label-names",
         0,
         "discovery|github-response-names|--field|label-names"
+    )]
+    [InlineData(
+        DiscoveryRead.FEED_RESPONSE_FIELD,
+        "newest-prerelease-version",
+        0,
+        "discovery|feed-response-field|--field|newest-prerelease-version"
     )]
     [InlineData(DiscoveryRead.ISSUE_NUMBER_BY_TITLE, "Tracker", 0, "discovery|issue-number-by-title|--title|Tracker")]
     [InlineData(DiscoveryRead.BOARD_COLLABORATOR_LOOKUP, "", 0, "discovery|board-collaborator-lookup")]
@@ -382,15 +394,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|issue-number-by-title [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|issue-number-by-title [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names or issue-number-by-title",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field or issue-number-by-title",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
