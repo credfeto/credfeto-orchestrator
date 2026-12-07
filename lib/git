@@ -322,6 +322,38 @@ push_with_lease() {
     git -C "${REPO_WORK_DIR}" push --force-with-lease
 }
 
+# Returns 0 when force-pushing the checkout's local branch $1 to origin loses nothing: origin has no such branch, or
+# origin's head for it (read and fetched again now) is part of the local branch or of a commit the local branch pointed
+# at before (its reflog: a rebase replaces the branch's own earlier tip, which is fine). Returns 1, with a warning, when
+# the local branch has never held origin's head, because someone pushed to it after this checkout's copy was last
+# updated, or when origin can't be read or fetched (#2142). --force-with-lease alone doesn't catch that: the fetch
+# before the rebase has already moved origin/<branch> to the new head, so the lease holds and the push throws the other
+# commits away. The agent image's pre-push hook (containers/base/development-full/scripts/push-keeps-remote-commits)
+# applies the same rule to the agent's own pushes.
+force_push_keeps_remote_commits() {
+    local branch="$1" remote_refs remote_head
+    if ! remote_refs=$(git -C "${REPO_WORK_DIR}" ls-remote --heads origin "refs/heads/${branch}" 2> /dev/null); then
+        warn "Could not read '${branch}' on origin for ${REPO_FULL} - not force-pushing it"
+        return 1
+    fi
+    # ls-remote matches the pattern against the end of each ref name, so take the exact ref only
+    remote_head=$(awk -v ref="refs/heads/${branch}" '$2 == ref { print $1 }' <<< "${remote_refs}")
+    [ -n "${remote_head}" ] || return 0
+    if ! git -C "${REPO_WORK_DIR}" fetch --quiet origin "+refs/heads/${branch}:refs/remotes/origin/${branch}" 2> /dev/null; then
+        warn "Could not fetch '${branch}' from origin for ${REPO_FULL} - not force-pushing it"
+        return 1
+    fi
+    local held
+    while read -r held; do
+        git -C "${REPO_WORK_DIR}" merge-base --is-ancestor "${remote_head}" "${held}" 2> /dev/null && return 0
+    done < <(
+        git -C "${REPO_WORK_DIR}" rev-parse "refs/heads/${branch}" 2> /dev/null
+        git -C "${REPO_WORK_DIR}" reflog show --format=%H "refs/heads/${branch}" -- 2> /dev/null | awk '!seen[$0]++'
+    )
+    warn "Not force-pushing '${branch}' for ${REPO_FULL}: origin has commits on it (${remote_head:0:12}) that the local branch has never held, so the push would throw them away"
+    return 1
+}
+
 # Stashes the checkout's changes, untracked files included, under the message in $1 (git stash push
 # --include-untracked -m <message>, git's stdout hidden) and returns git's status. A stash is a commit: when the
 # checkout has no user.email configured, it is given an identity (orchestrator <orchestrator@localhost>) rather than
@@ -767,8 +799,9 @@ find_stale_issue_branch() {
 
 # Attempts a non-agentic rebase of branch_name onto origin/main.
 # Returns 0 if the rebase succeeded and changes were force-pushed; 1 if any
-# conflict was encountered or if the push failed. Always leaves the working
-# tree on main.
+# conflict was encountered, if origin's branch has commits the local branch
+# lacks (force_push_keeps_remote_commits, #2142) or if the push failed. Always
+# leaves the working tree on main.
 try_nonagentic_rebase() {
     local branch_name="$1"
 
@@ -786,7 +819,9 @@ try_nonagentic_rebase() {
         return 1
     fi
 
-    if ! push_with_lease; then
+    # The local branch can be older than origin's (an earlier checkout of it that was never updated): a rebase of that
+    # copy, force-pushed, would throw away whatever was pushed to the PR since (#2142).
+    if ! force_push_keeps_remote_commits "${branch_name}" || ! push_with_lease; then
         checkout_branch main quiet || true
         return 1
     fi

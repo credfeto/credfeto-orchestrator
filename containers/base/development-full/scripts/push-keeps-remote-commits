@@ -1,0 +1,53 @@
+#!/bin/bash
+# Refuses a push that would throw away commits the remote branch has and the pushed commit lacks (#2142).
+#
+# Run by the global pre-push hook shim (/opt/git-global-hooks/pre-push), so it covers every push in the agent
+# container: a raw git push and the git MCP's push tool alike. git hands a pre-push hook one line per ref it is about
+# to update, "<local ref> <local sha> <remote ref> <remote sha>", where <remote sha> is what the remote has NOW (read
+# from the remote during the push, not from the remote-tracking ref). A push is refused when this clone's branch has
+# never held that remote commit: it is not part of the commit being pushed, nor of anything the local branch pointed at
+# before (its reflog). That is what a stale copy looks like: someone pushed to the branch after this clone last took it,
+# and a forced push would drop their commits. --force-with-lease does not catch that case: a fetch before a rebase moves
+# origin/<branch> to the remote's new head, so the lease holds and the commits others pushed are lost.
+#
+# A rebase that rewrites the branch's own commits is let through: the remote head it replaces was the local branch's
+# tip before the rebase, so it is in the local branch's reflog. This is git's own --force-if-includes rule, checked
+# against the remote's actual head rather than the remote-tracking ref a fetch has already moved.
+#
+# A new remote branch (remote sha all zeros) and a branch deletion (local sha all zeros) are let through. Exit status:
+# 0 when every ref is safe, 1 when any is refused (git then aborts the whole push).
+
+set -uo pipefail
+
+is_all_zeros() {
+    case "$1" in
+        *[!0]*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+# Returns 0 when the commit $1 is part of the commit $2 being pushed, or of any commit the local ref $3 has pointed at
+# (its reflog, newest first, each commit checked once). A remote commit this clone doesn't have at all is never held.
+branch_has_held() {
+    local remote_sha="$1" local_sha="$2" local_ref="$3" held
+    git cat-file -e "${remote_sha}^{commit}" 2> /dev/null || return 1
+    git merge-base --is-ancestor "${remote_sha}" "${local_sha}" 2> /dev/null && return 0
+    while read -r held; do
+        git merge-base --is-ancestor "${remote_sha}" "${held}" 2> /dev/null && return 0
+    done < <(git reflog show --format=%H "${local_ref}" -- 2> /dev/null | awk '!seen[$0]++')
+    return 1
+}
+
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -n "${remote_sha:-}" ] || continue
+    is_all_zeros "${local_sha}" && continue
+    is_all_zeros "${remote_sha}" && continue
+    branch_has_held "${remote_sha}" "${local_sha}" "${local_ref}" && continue
+    branch="${remote_ref#refs/heads/}"
+    printf 'Push refused: %s on the remote is at %s, which has commits that %s has never held, so this push would throw them away. Someone else has pushed to this branch since your copy was last updated. Bring their commits in first, then push again: stash any uncommitted work, git fetch origin, git rebase origin/%s, check the result (build and tests), then push. Do not block the item for this.\n' \
+        "${branch}" "${remote_sha:0:12}" "${local_ref}" "${branch}" >&2
+    status=1
+done
+
+exit "${status}"

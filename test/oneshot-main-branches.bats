@@ -1819,3 +1819,62 @@ main_assigned_pr() {
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"behind origin/main"* ]]
 }
+
+# --- force_push_keeps_remote_commits / try_nonagentic_rebase (#2142) --------------------------------------------------
+
+# A checkout with feat/1-x pushed and tracking origin, and someone else's later commit pushed to it from another clone,
+# so the checkout's copy of the branch is stale. Prints the remote's new head.
+_setup_stale_pr_branch() {
+    local remote_dir="$1" other="${TEST_TMP}/other-clone"
+    git -C "${REPO_WORK_DIR}" checkout -q -b feat/1-x
+    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m mine
+    git -C "${REPO_WORK_DIR}" push -q -u origin feat/1-x
+    git -C "${REPO_WORK_DIR}" checkout -q main
+    git clone -q "${remote_dir}" "${other}"
+    git -C "${other}" config core.hooksPath /dev/null
+    git -C "${other}" checkout -q feat/1-x
+    git -C "${other}" -c commit.gpgsign=false -c user.email=t@example.com -c user.name=Test \
+        commit -q --allow-empty -m theirs
+    git -C "${other}" push -q origin feat/1-x
+    git -C "${remote_dir}" rev-parse refs/heads/feat/1-x
+}
+
+@test "try_nonagentic_rebase won't force-push a stale local branch over commits pushed to it since, and leaves origin as it was (#2142)" {
+    local remote_dir theirs
+    remote_dir=$(setup_ensure_repo_current_remote)
+    theirs=$(_setup_stale_pr_branch "${remote_dir}")
+    advance_remote_main "${remote_dir}" 1
+    git -C "${REPO_WORK_DIR}" fetch -q origin
+
+    run try_nonagentic_rebase feat/1-x
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Not force-pushing 'feat/1-x'"*"would throw them away"* ]]
+    [ "$(git -C "${remote_dir}" rev-parse refs/heads/feat/1-x)" = "${theirs}" ]
+    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
+}
+
+@test "try_nonagentic_rebase force-pushes the rebased branch when origin's head is already part of it (#2142)" {
+    local remote_dir
+    remote_dir=$(setup_ensure_repo_current_remote)
+    git -C "${REPO_WORK_DIR}" checkout -q -b feat/1-x
+    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m mine
+    git -C "${REPO_WORK_DIR}" push -q -u origin feat/1-x
+    git -C "${REPO_WORK_DIR}" checkout -q main
+    advance_remote_main "${remote_dir}" 1
+    git -C "${REPO_WORK_DIR}" fetch -q origin
+
+    run try_nonagentic_rebase feat/1-x
+    [ "${status}" -eq 0 ]
+    git -C "${remote_dir}" merge-base --is-ancestor refs/heads/main refs/heads/feat/1-x
+}
+
+@test "force_push_keeps_remote_commits passes a branch origin doesn't have and refuses when origin can't be read (#2142)" {
+    setup_ensure_repo_current_remote > /dev/null
+    git -C "${REPO_WORK_DIR}" checkout -q -b feat/2-new
+    run force_push_keeps_remote_commits feat/2-new
+    [ "${status}" -eq 0 ]
+    git -C "${REPO_WORK_DIR}" config remote.origin.url "${TEST_TMP}/no-such-remote.git"
+    run force_push_keeps_remote_commits feat/2-new
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Could not read 'feat/2-new' on origin"* ]]
+}
