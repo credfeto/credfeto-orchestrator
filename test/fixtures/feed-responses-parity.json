@@ -1,0 +1,636 @@
+{
+  "feedResponseFields": [
+    {
+      "name": "prerelease: a version index with both channels",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"0.0.1-main\", \"0.0.2-main\", \"0.0.10-main\", \"0.0.9-main\", \"0.0.9\", \"1.0.0\", \"0.10.0\"]}",
+      "tool": "answers",
+      "output": "0.0.10-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: no versions",
+      "field": "newest-prerelease-version",
+      "response": "{}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "prerelease: versions null",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": null}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "prerelease: an empty version list",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": []}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "prerelease: upper-case versions are compared and printed lower-case",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"0.0.3-MAIN\", \"0.0.2-main\", \"2.0.0\", \"1.0.0\"]}",
+      "tool": "answers",
+      "output": "0.0.3-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: values that are not strings are skipped",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [1, null, true, {\"v\": \"9.0-main\"}, [\"9.0\"], \"0.1-main\", \"0.1\"]}",
+      "tool": "answers",
+      "output": "0.1-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: nothing of the channel's form",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"1.0.0-beta\", \"1.0.0-main.1\", \"1.0.0+abc\", \"v1.0\", \"1..0\", \"-main\", \"\"]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "prerelease: four parts beat three equal ones",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"1.2.3-main\", \"1.2.3.0-main\", \"1.2.3\", \"1.2.3.0\"]}",
+      "tool": "answers",
+      "output": "1.2.3.0-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: five parts are not a version",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"9.9.9.9.9-main\", \"9.9.9.9.9\", \"1.2-main\", \"1.2\"]}",
+      "tool": "answers",
+      "output": "1.2-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: parts compare as numbers",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"01.2-main\", \"1.10-main\", \"1.9-main\", \"01.2\", \"1.10\", \"1.9\"]}",
+      "tool": "answers",
+      "output": "1.10-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: the same version twice",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"1.0-main\", \"1.0-main\", \"1.0\", \"1.0\"]}",
+      "tool": "answers",
+      "output": "1.0-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: full-width digits are not digits",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"\uff11.0-main\", \"\uff11.0\", \"0.5-main\", \"0.5\"]}",
+      "tool": "answers",
+      "output": "0.5-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: fifteen-digit parts",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"123456789012345.1-main\", \"99.1-main\", \"123456789012345.1\", \"99.1\"]}",
+      "tool": "answers",
+      "output": "123456789012345.1-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: other fields beside the versions",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"3.0-main\", \"3.0\"], \"other\": \"x\"}",
+      "tool": "answers",
+      "output": "3.0-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: a response that is an array",
+      "field": "newest-prerelease-version",
+      "response": "[\"1.0-main\", \"1.0\"]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "prerelease: a response that is a string",
+      "field": "newest-prerelease-version",
+      "response": "\"1.0\"",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "prerelease: a response that is null",
+      "field": "newest-prerelease-version",
+      "response": "null",
+      "tool": "refuses",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "prerelease: versions an object",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": {\"a\": \"1.0-main\", \"b\": \"1.0\"}}",
+      "tool": "refuses",
+      "output": "1.0-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: versions a string",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": \"1.0-main\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "prerelease: a version ending in a newline",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"1.0-main\\n\", \"1.0\\n\", \"0.1-main\", \"0.1\"]}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "prerelease: two versions with the same numbers",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"1.0-main\", \"1.00-main\", \"1.0\", \"1.00\"]}",
+      "tool": "refuses",
+      "output": "1.00-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: a sixteen-digit part",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"1234567890123456-main\", \"1234567890123456\"]}",
+      "tool": "refuses",
+      "output": "1234567890123456-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: not JSON",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "prerelease: two JSON texts",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\":[\"1.0-main\",\"1.0\"]} {\"versions\":[\"2.0-main\",\"2.0\"]}",
+      "tool": "refuses",
+      "output": "1.0-main\n2.0-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: a U+FFFD in the response",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"1.0-main\", \"1.0\", \"\ufffd\"]}",
+      "tool": "refuses",
+      "output": "1.0-main\n",
+      "status": 0
+    },
+    {
+      "name": "stable: a version index with both channels",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"0.0.1-main\", \"0.0.2-main\", \"0.0.10-main\", \"0.0.9-main\", \"0.0.9\", \"1.0.0\", \"0.10.0\"]}",
+      "tool": "answers",
+      "output": "1.0.0\n",
+      "status": 0
+    },
+    {
+      "name": "stable: no versions",
+      "field": "newest-stable-version",
+      "response": "{}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "stable: versions null",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": null}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "stable: an empty version list",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": []}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "stable: upper-case versions are compared and printed lower-case",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"0.0.3-MAIN\", \"0.0.2-main\", \"2.0.0\", \"1.0.0\"]}",
+      "tool": "answers",
+      "output": "2.0.0\n",
+      "status": 0
+    },
+    {
+      "name": "stable: values that are not strings are skipped",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [1, null, true, {\"v\": \"9.0-main\"}, [\"9.0\"], \"0.1-main\", \"0.1\"]}",
+      "tool": "answers",
+      "output": "0.1\n",
+      "status": 0
+    },
+    {
+      "name": "stable: nothing of the channel's form",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"1.0.0-beta\", \"1.0.0-main.1\", \"1.0.0+abc\", \"v1.0\", \"1..0\", \"-main\", \"\"]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "stable: four parts beat three equal ones",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"1.2.3-main\", \"1.2.3.0-main\", \"1.2.3\", \"1.2.3.0\"]}",
+      "tool": "answers",
+      "output": "1.2.3.0\n",
+      "status": 0
+    },
+    {
+      "name": "stable: five parts are not a version",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"9.9.9.9.9-main\", \"9.9.9.9.9\", \"1.2-main\", \"1.2\"]}",
+      "tool": "answers",
+      "output": "1.2\n",
+      "status": 0
+    },
+    {
+      "name": "stable: parts compare as numbers",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"01.2-main\", \"1.10-main\", \"1.9-main\", \"01.2\", \"1.10\", \"1.9\"]}",
+      "tool": "answers",
+      "output": "1.10\n",
+      "status": 0
+    },
+    {
+      "name": "stable: the same version twice",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"1.0-main\", \"1.0-main\", \"1.0\", \"1.0\"]}",
+      "tool": "answers",
+      "output": "1.0\n",
+      "status": 0
+    },
+    {
+      "name": "stable: full-width digits are not digits",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"\uff11.0-main\", \"\uff11.0\", \"0.5-main\", \"0.5\"]}",
+      "tool": "answers",
+      "output": "0.5\n",
+      "status": 0
+    },
+    {
+      "name": "stable: fifteen-digit parts",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"123456789012345.1-main\", \"99.1-main\", \"123456789012345.1\", \"99.1\"]}",
+      "tool": "answers",
+      "output": "123456789012345.1\n",
+      "status": 0
+    },
+    {
+      "name": "stable: other fields beside the versions",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"3.0-main\", \"3.0\"], \"other\": \"x\"}",
+      "tool": "answers",
+      "output": "3.0\n",
+      "status": 0
+    },
+    {
+      "name": "stable: a response that is an array",
+      "field": "newest-stable-version",
+      "response": "[\"1.0-main\", \"1.0\"]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "stable: a response that is a string",
+      "field": "newest-stable-version",
+      "response": "\"1.0\"",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "stable: a response that is null",
+      "field": "newest-stable-version",
+      "response": "null",
+      "tool": "refuses",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "stable: versions an object",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": {\"a\": \"1.0-main\", \"b\": \"1.0\"}}",
+      "tool": "refuses",
+      "output": "1.0\n",
+      "status": 0
+    },
+    {
+      "name": "stable: versions a string",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": \"1.0-main\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "stable: a version ending in a newline",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"1.0-main\\n\", \"1.0\\n\", \"0.1-main\", \"0.1\"]}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "stable: two versions with the same numbers",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"1.0-main\", \"1.00-main\", \"1.0\", \"1.00\"]}",
+      "tool": "refuses",
+      "output": "1.00\n",
+      "status": 0
+    },
+    {
+      "name": "stable: a sixteen-digit part",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"1234567890123456-main\", \"1234567890123456\"]}",
+      "tool": "refuses",
+      "output": "1234567890123456\n",
+      "status": 0
+    },
+    {
+      "name": "stable: not JSON",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "stable: two JSON texts",
+      "field": "newest-stable-version",
+      "response": "{\"versions\":[\"1.0-main\",\"1.0\"]} {\"versions\":[\"2.0-main\",\"2.0\"]}",
+      "tool": "refuses",
+      "output": "1.0\n2.0\n",
+      "status": 0
+    },
+    {
+      "name": "stable: a U+FFFD in the response",
+      "field": "newest-stable-version",
+      "response": "{\"versions\": [\"1.0-main\", \"1.0\", \"\ufffd\"]}",
+      "tool": "refuses",
+      "output": "1.0\n",
+      "status": 0
+    },
+    {
+      "name": "the catalog entry an object with @id",
+      "field": "catalog-entry-url",
+      "response": "{\"@id\": \"https://feed.example/registration/p/1.0.0.json\", \"catalogEntry\": {\"@id\": \"https://feed.example/catalog/entry.json\", \"@type\": \"PackageDetails\"}, \"packageContent\": \"https://feed.example/flat/p/1.0.0/p.1.0.0.nupkg\"}",
+      "tool": "answers",
+      "output": "https://feed.example/catalog/entry.json\n",
+      "status": 0
+    },
+    {
+      "name": "the catalog entry a URL string",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\": \"https://feed.example/catalog/entry.json\"}",
+      "tool": "answers",
+      "output": "https://feed.example/catalog/entry.json\n",
+      "status": 0
+    },
+    {
+      "name": "no catalog entry",
+      "field": "catalog-entry-url",
+      "response": "{\"@id\": \"x\"}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "the catalog entry null",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\": null}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "the catalog entry an object without @id",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\": {\"id\": \"x\"}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "the catalog entry a number",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\": 5}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "the catalog entry's @id a number",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\": {\"@id\": 5}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "the catalog entry an empty string",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\": \"\"}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a non-ASCII URL",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\": {\"@id\": \"https://feed.example/caf\u00e9/\u4f8b.json\"}}",
+      "tool": "answers",
+      "output": "https://feed.example/caf\u00e9/\u4f8b.json\n",
+      "status": 0
+    },
+    {
+      "name": "the catalog entry an array",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\": [\"https://feed.example/a.json\"]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a response that is an array",
+      "field": "catalog-entry-url",
+      "response": "[{\"catalogEntry\": \"https://feed.example/a.json\"}]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "a response that is null",
+      "field": "catalog-entry-url",
+      "response": "null",
+      "tool": "refuses",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "a URL with a newline",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\": {\"@id\": \"https://feed.example/a.json\\nhttps://evil.example/b.json\"}}",
+      "tool": "refuses",
+      "output": "https://feed.example/a.json\nhttps://evil.example/b.json\n",
+      "status": 0
+    },
+    {
+      "name": "a URL with a tab",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\": \"https://feed.example/a.json\\t\"}",
+      "tool": "refuses",
+      "output": "https://feed.example/a.json\t\n",
+      "status": 0
+    },
+    {
+      "name": "not JSON",
+      "field": "catalog-entry-url",
+      "response": "{\"catalogEntry\":",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "a SHA512 package hash",
+      "field": "package-sha512",
+      "response": "{\"@id\": \"https://feed.example/catalog/p.1.0.0.json\", \"packageHash\": \"ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\", \"packageHashAlgorithm\": \"SHA512\", \"packageSize\": 1234}",
+      "tool": "answers",
+      "output": "ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\n",
+      "status": 0
+    },
+    {
+      "name": "a SHA256 package hash",
+      "field": "package-sha512",
+      "response": "{\"packageHash\": \"abc\", \"packageHashAlgorithm\": \"SHA256\"}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "no algorithm",
+      "field": "package-sha512",
+      "response": "{\"packageHash\": \"ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\"}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "the algorithm in lower case",
+      "field": "package-sha512",
+      "response": "{\"packageHash\": \"ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\", \"packageHashAlgorithm\": \"sha512\"}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "the algorithm a number",
+      "field": "package-sha512",
+      "response": "{\"packageHash\": \"ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\", \"packageHashAlgorithm\": 512}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "no hash",
+      "field": "package-sha512",
+      "response": "{\"packageHashAlgorithm\": \"SHA512\"}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "the hash a number",
+      "field": "package-sha512",
+      "response": "{\"packageHash\": 5, \"packageHashAlgorithm\": \"SHA512\"}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "the hash an empty string",
+      "field": "package-sha512",
+      "response": "{\"packageHash\": \"\", \"packageHashAlgorithm\": \"SHA512\"}",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "a hash that is not base64",
+      "field": "package-sha512",
+      "response": "{\"packageHash\": \"not base64!\", \"packageHashAlgorithm\": \"SHA512\"}",
+      "tool": "answers",
+      "output": "not base64!\n",
+      "status": 0
+    },
+    {
+      "name": "a response that is an array",
+      "field": "package-sha512",
+      "response": "[{\"packageHash\": \"ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\", \"packageHashAlgorithm\": \"SHA512\"}]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "a response that is a string",
+      "field": "package-sha512",
+      "response": "\"SHA512\"",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "a hash with a tab",
+      "field": "package-sha512",
+      "response": "{\"packageHash\": \"ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\\t\", \"packageHashAlgorithm\": \"SHA512\"}",
+      "tool": "refuses",
+      "output": "ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\t\n",
+      "status": 0
+    },
+    {
+      "name": "a hash with a NUL",
+      "field": "package-sha512",
+      "response": "{\"packageHash\": \"a\\u0000b\", \"packageHashAlgorithm\": \"SHA512\"}",
+      "tool": "refuses",
+      "output": "ab\n",
+      "status": 0
+    },
+    {
+      "name": "not JSON",
+      "field": "package-sha512",
+      "response": "{]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    }
+  ]
+}
