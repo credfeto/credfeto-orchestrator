@@ -34,7 +34,12 @@
 #     the bare git token, before any -C auto-correction below) must be in
 #     GIT_ALLOWED_SUBCOMMANDS below. A missing subcommand or one not on the
 #     list blocks outright (rm and mv instead name their plain rm/mv plus
-#     git add -A route to retry in, except rm --cached and dry runs - see
+#     git add -A route to retry in, except when an argument before the
+#     first -- is --cached (rm), -n/--dry-run, or one this hook cannot
+#     resolve - $VAR, $(...), an escaped $'...' or an unquoted brace
+#     expansion - which still stop outright; a -- straight after rm
+#     --pathspec-from-file given without = is that option's file name, not
+#     the end of the options - see
 #     block_disallowed_subcommand), regardless of whether -C is present or would be
 #     auto-corrected - this runs before the config/clone/auto-correct
 #     handling below, so a disallowed subcommand is never rewritten into an
@@ -644,7 +649,11 @@ git_rm_mv_leaves_work_tree() {
 # permitted route: the plain rm or mv, which enforce-allowed-dirs checks against the
 # allowed directories, then git add -A to stage the result. git rm --cached keeps the file
 # on disk and a dry run changes nothing, which that route cannot do, so they have no
-# permitted form and stop outright.
+# permitted form and stop outright. So does an argument this hook cannot resolve ($VAR,
+# $(...), an escaped $'...', or an unquoted brace expansion such as --c{ached,}), since it
+# could expand to either. Each counts only before the first --, except that a -- straight
+# after rm --pathspec-from-file is that option's file name, so the scan carries on past it
+# (see git_rm_mv_leaves_work_tree).
 block_disallowed_subcommand() {
   case "$sub" in
     rm)
