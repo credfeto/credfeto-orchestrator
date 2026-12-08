@@ -175,7 +175,7 @@ source_create_project() {
 make_repo_fixture_dir() {
     REPO_FIXTURE_DIR="$(mktemp -d "${REPO_ROOT}/test/.fixture.XXXXXX")"
     REPO_FIXTURE_DIRS+=("${REPO_FIXTURE_DIR}")
-    cp -r "${REPO_ROOT}/lib" "${REPO_FIXTURE_DIR}/lib"
+    cp -R "${REPO_ROOT}/lib" "${REPO_FIXTURE_DIR}/lib"
 }
 
 # Removes any repo-tree fixture directories created during the test.
