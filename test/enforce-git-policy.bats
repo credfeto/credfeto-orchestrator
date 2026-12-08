@@ -203,6 +203,51 @@ make_writable_repo() {
     [[ "${output}" == *'git -C <dir> add -A <path>'* ]]
 }
 
+@test "git rm dry run is blocked outright, since the rm route would make a real deletion" {
+    run_hook_in_dir "git -C . rm -n f"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+    run_hook_in_dir "git -C . rm -rn f"
+    assert_outright_block
+    run_hook_in_dir "git -C . rm --dry-run f"
+    assert_outright_block
+    run_hook_in_dir "git -C . rm --dry f"
+    assert_outright_block
+}
+
+@test "git rm with a short-option bundle without n still gets the route" {
+    run_hook_in_dir "git -C . rm -rf f"
+    assert_retry_block
+}
+
+@test "git rm and git mv with a non-dry-run long option still get the route, even one containing n" {
+    run_hook_in_dir "git -C . rm --ignore-unmatch f"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir> add -A <path>'* ]]
+    run_hook_in_dir "git -C . mv --verbose a b"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir> add -A <old> <new>'* ]]
+}
+
+@test "git mv dry run is blocked outright, since the mv route would make a real move" {
+    run_hook_in_dir "git -C . mv -n a b"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'mv' is not permitted"* ]]
+    run_hook_in_dir "git -C . mv --dry-run a b"
+    assert_outright_block
+}
+
+@test "git mv with a dynamic argument is blocked outright, since it could expand to --dry-run" {
+    # shellcheck disable=SC2016  # literal $FLAG - must reach the hook unexpanded
+    run_hook_in_dir 'git -C . mv $FLAG a b'
+    assert_outright_block
+}
+
+@test "git mv of a file literally named -n after -- still gets the route" {
+    run_hook_in_dir "git -C . mv -- -n b"
+    assert_retry_block
+}
+
 @test "git tag is blocked outright - no confirmed use in this repo" {
     run_hook_in_dir "git -C . tag v1.0.0"
     assert_outright_block
