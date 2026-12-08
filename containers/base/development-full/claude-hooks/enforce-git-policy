@@ -335,10 +335,13 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # syntax or folded into the opaque marker itself - check_hook_bypass_flags fails closed on it
 # explicitly rather than either. A word whose unquoted parts hold a brace expansion gets a
 # third sentinel (BRACE_EXPANSION_MARKER, see its definition above) for the same reason:
-# bash turns it into other words before git sees them. Kept as a separate line rather than
-# widening the words line's own resolution: the "an obfuscated git name is opaque to this
-# hook" test relies on the words line staying conservative for the command-name/-C gate,
-# which must keep treating adjacent-quoted-literal splicing as opaque and deferring to
+# bash turns it into other words before git sees them. The brace test runs before the
+# ANSI-C one, so a word holding both ({$'\x61',--no-verify}) gets the brace sentinel: only
+# that one is blocked as a -m/-F/-c/-C value, which bash would otherwise split into a flag.
+# Kept as a separate line rather than widening the words line's own resolution: the "an
+# obfuscated git name is opaque to this hook" test relies on the words line staying
+# conservative for the command-name/-C gate, which must keep treating
+# adjacent-quoted-literal splicing as opaque and deferring to
 # reject-obfuscated-commands upstream - only the hook-bypass argument scan benefits from the
 # richer resolution). A fourth quoting form - a bare backslash in an unquoted word, e.g.
 # --no-\verify - is decoded too (#1399 code review round 3): outside any quoting, bash's own
@@ -399,10 +402,10 @@ calls=$(printf '%s' "$ast" | jq -r '
   ] | join("\t")),
   ([ .Args[] | (.End.Offset | tostring) ] | join("\t")),
   ([ .Args[] |
-     if (.Parts | any(.Type == "SglQuoted" and (.Dollar // false) and ((.Value // "") | test("\\\\")))) then
-       ([2] | implode)
-     elif ([.Parts[] | select(.Type == "Lit") | .Value] | join("") | has_brace_expansion) then
+     if ([.Parts[] | select(.Type == "Lit") | .Value] | join("") | has_brace_expansion) then
        ([3] | implode)
+     elif (.Parts | any(.Type == "SglQuoted" and (.Dollar // false) and ((.Value // "") | test("\\\\")))) then
+       ([2] | implode)
      else
        (.Parts | resolve_parts(true)) as $r |
        if $r == null or ($r | explode | any(. == 9 or . == 10 or . == 13 or . == 31)) then
