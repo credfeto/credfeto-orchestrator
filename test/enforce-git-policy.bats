@@ -307,11 +307,25 @@ make_writable_repo() {
     [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
 }
 
-# A comma at brace depth one counts even when an inner pair sits before it: bash expands
-# {{x},--cached} to {x} --cached, so a check of the innermost pair alone would miss it.
+# A comma after an inner pair still counts: bash expands {{x},--cached} to {x} --cached,
+# so a check of the innermost pair alone would miss it.
 @test "git rm with a nested brace expansion whose comma follows an inner pair is blocked outright" {
     run_hook_in_dir "git -C . rm {{x},--cached} f"
     assert_outright_block
+}
+
+# bash treats a } that comes before any comma as text and keeps the pair open, so
+# {x},--cached} reaches git as x} --cached.
+@test "git rm with a brace expansion whose comma follows an unpaired } is blocked outright" {
+    run_hook_in_dir "git -C . rm {x},--cached} f"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+}
+
+@test "git mv with a brace expansion whose comma follows an unpaired } is blocked outright" {
+    run_hook_in_dir "git -C . mv {x},--dry-run} a b"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'mv' is not permitted"* ]]
 }
 
 # rm's --pathspec-from-file takes the next word as its file even when that word is --, so
@@ -1385,19 +1399,40 @@ line two" && git -C . push'
     [[ "${output}" == *'unquoted brace expansion'* ]]
 }
 
-# A } with no open pair before it does not drive the depth below zero: bash expands
-# }{x,--no-verify} to }x }--no-verify, so the comma in the later pair still counts.
+# bash expands }{x,--no-verify} to }x }--no-verify: a } before the first { does not stop
+# the later { , } from counting.
 @test "a brace expansion after a stray leading } is blocked, since bash still yields --no-verify" {
     run_hook_in_dir 'git -C . commit -m wip }{x,--no-verify}'
     assert_retry_block
     [[ "${output}" == *'unquoted brace expansion'* ]]
 }
 
-# bash leaves an unclosed {a,b literal, but the check errs towards flagging it.
-@test "an unclosed brace followed by a comma is blocked, erring towards flagging" {
-    run_hook_in_dir 'git -C . commit -m wip {a,b'
+# bash treats a } that comes before any comma as text and keeps the pair open, so
+# {x},--no-verify} reaches git as x} --no-verify. The check ignores pairing and flags any
+# {, later , and later } in that order.
+@test "a brace expansion whose comma follows an unpaired } is blocked, since bash still yields --no-verify" {
+    run_hook_in_dir 'git -C . commit -m {x},--no-verify}'
     assert_retry_block
     [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a brace expansion whose comma follows a nested unpaired } is blocked, since bash still yields --no-verify" {
+    run_hook_in_dir 'git -C . commit -m wip {a{b}c}d,--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "an unquoted letter sequence expansion (f{a..c}) is blocked" {
+    run_hook_in_dir 'git -C . commit -m wip f{a..c}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+# bash expands a comma form only with a later } and leaves an unclosed {a,b literal, so
+# the check does not flag it.
+@test "an unclosed brace followed by a comma is not blocked, since bash does not expand it" {
+    run_hook_in_dir 'git -C . commit -m wip {a,b'
+    [ "${status}" -eq 0 ]
 }
 
 @test "a brace expansion with a single dot before its comma is blocked" {

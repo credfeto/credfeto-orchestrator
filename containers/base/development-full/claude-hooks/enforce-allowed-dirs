@@ -2672,8 +2672,10 @@ to_json_array() {
 # `sed w.cl\aude/x` receives, while `sed 'w .cl\aude/x'` keeps the
 # backslash sed receives. shfmt keeps every backslash raw in a Lit except a
 # backslash-newline, which it drops itself. The flags come from the raw
-# text. Flag r: an unquoted brace expansion (a `,` or `..` at brace depth one
-# or more, the has_brace_expansion rule enforce-git-policy also applies), a
+# text. Flag r: an unquoted brace expansion (by the deliberately fail-safe
+# has_brace_expansion rule enforce-git-policy also applies: an unescaped `{`,
+# later `,` and later `}` in that order, ignoring nesting, or a bash sequence
+# expression such as `{1..3}`; so `{x},{y}` is flagged too), a
 # tilde bash would expand, or a
 # backslash outside single quotes; flag g: an unquoted glob character. The
 # command name a call dispatches on is word 0,
@@ -2708,16 +2710,9 @@ transport=$(printf '%s' "$ast" | jq -r \
   --argjson redirects '[">",">>",">|","&>","&>>","<>"]' \
   --arg op_src "$op_src" '
   def has_brace_expansion:
-    reduce explode[] as $c ({d: 0, p: 0, e: false, hit: false};
-      if .hit then .
-      elif .e then .e = false | .p = 0
-      elif $c == 92 then .e = true | .p = $c
-      elif $c == 123 then .d += 1 | .p = $c
-      elif $c == 125 then .d = ([.d - 1, 0] | max) | .p = $c
-      elif .d > 0 and ($c == 44 or ($c == 46 and .p == 46)) then .hit = true
-      else .p = $c
-      end)
-    | .hit;
+    gsub("\\\\[\\s\\S]"; "_") as $s
+    | ($s | test("\\{[\\s\\S]*,[\\s\\S]*\\}"))
+      or ($s | test("\\{([-+]?[0-9]+|[A-Za-z])\\.\\.([-+]?[0-9]+|[A-Za-z])(\\.\\.[-+]?[0-9]+)?\\}"));
   def part_info:
     if .Type == "Lit" then {ok: true, q: "u", t: .Value, v: (.Value | gsub("\\\\(?<c>.)"; "\(.c)"))}
     elif .Type == "SglQuoted" and ((.Dollar // false) | not) then {ok: true, q: "s", t: .Value, v: .Value}
