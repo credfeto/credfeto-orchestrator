@@ -104,6 +104,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): podman rm, prune, secret rm and run go through the tool; own dry runs gone
 - .NET rewrite (#252): push, clean and pre-check restore: no bash fallback; GIT_WRITES removed
 - .NET rewrite (#252): an item whose checkout the pre-check cannot restore is skipped for the tick
+- TBD - to be finalized after review
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
