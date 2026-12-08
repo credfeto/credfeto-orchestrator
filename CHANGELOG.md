@@ -70,6 +70,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Changed
 - Target linux-x64 only in the orchestrator tool, so restore stops fetching arm64 runtime packs
 - Hook denials say whether to retry in the named form or stop and report, never route around (#1538)
+- TBD - to be finalized after review
 ### Deprecated
 ### Removed
 - install-claude-hooks no longer installs the cfwf CLI and removes an existing copy (#2173)
