@@ -44,7 +44,8 @@ skipped with one log line and a clean exit. See [the README](../README.md#github
    - If it's an Issue with an already-open Pull Request driving it, switch to treating it as
      that Pull Request instead (the "pivot" — see below).
    - Skip it if it's already closed, carries the `Blocked` label, or is assigned to a human
-     other than the bot. One exception: a `Blocked` Issue (with no open Pull Request) whose
+     other than the bot (a `claimed-by:<login>` label naming someone else counts as such an
+     assignee, #2193). One exception: a `Blocked` Issue (with no open Pull Request) whose
      Workflow board status is `Not Started` or `Planning` and which has no
      `## Implementation Plan` comment has nothing for a human to approve, so it is re-invoked
      with the planning prompt instead of skipped. This recovery runs at most once per `Blocked`

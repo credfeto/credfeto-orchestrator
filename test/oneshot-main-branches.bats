@@ -1640,6 +1640,81 @@ main_assigned_pr() {
     [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
 }
 
+# --- main() claim label stand-off (#2193) -------------------------------------
+
+# Runs main once over a single feed Issue in org/repo with the given labels and assignees JSON.
+main_claimed_issue() {
+    ISSUE_LABELS="$1" ISSUE_ASSIGNEES="${2:-[]}"
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
+    }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":%s,"comments":[],"assignees":%s,"milestone":null}\n' "${ISSUE_LABELS}" "${ISSUE_ASSIGNEES}"; }
+    issue_json_has_blocked_label() { return 1; }
+    _GH_ME="testuser"
+    run main
+}
+
+@test "main stands off an unassigned issue that carries another login's claim label, in any case (#2193)" {
+    local labels
+    for labels in '[{"name":"claimed-by:someone"}]' '[{"name":"AI-Work"},{"name":"CLAIMED-BY:Someone"}]'; do
+        main_claimed_issue "${labels}"
+        [ "${status}" -eq 0 ]
+        [[ "${output}" == *"Issue #10 in org/repo is assigned to another user — standing off"* ]]
+        [[ "${output}" != *"Found actionable"* ]]
+        [[ "${output}" == *"human-driven: 1"* ]]
+    done
+    # Assigned to the orchestrator, but claimed by someone else
+    main_claimed_issue '[{"name":"claimed-by:someone"}]' '[{"login":"testuser"}]'
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Issue #10 in org/repo is assigned to another user — standing off"* ]]
+}
+
+@test "main processes an issue that carries its own claim label, in any case, or a label that is no claim (#2193)" {
+    local labels
+    for labels in '[{"name":"claimed-by:testuser"}]' '[{"name":"Claimed-By:TESTUSER"}]' '[{"name":"claimed-by:"}]' \
+        '[{"name":"claimed by someone"}]'; do
+        main_claimed_issue "${labels}"
+        [ "${status}" -eq 0 ]
+        [[ "${output}" != *"assigned to another user"* ]]
+        [[ "${output}" == *"Found actionable Issue #10"* ]]
+    done
+}
+
+@test "main stands off an unassigned PR that carries another login's claim label, in any case (#2193)" {
+    local labels
+    for labels in '[{"name":"claimed-by:someone"}]' '[{"name":"Claimed-By:SOMEONE"}]'; do
+        main_assigned_pr "feat/2193-x" "${labels}" '[]'
+        [ "${status}" -eq 0 ]
+        [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
+        [[ "${output}" != *"Found actionable"* ]]
+        [[ "${output}" == *"human-driven: 1"* ]]
+    done
+}
+
+@test "main processes a PR that carries its own claim label, in any case (#2193)" {
+    local labels
+    for labels in '[{"name":"claimed-by:testuser"}]' '[{"name":"CLAIMED-BY:TestUser"}]'; do
+        main_assigned_pr "feat/2193-x" "${labels}" '[]'
+        [ "${status}" -eq 0 ]
+        [[ "${output}" != *"assigned to another user"* ]]
+        [[ "${output}" == *"Found actionable PullRequest #5"* ]]
+    done
+}
+
+@test "main stands off a maintainer-adopted dependency PR that carries another login's claim label (#2193)" {
+    main_assigned_pr "depends/update-foo/1.2.3" '[{"name":"claimed-by:someone"}]' '[{"login":"credfeto"}]'
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
+    [[ "${output}" != *"Found actionable"* ]]
+    # Its own claim label leaves the adoption alone
+    main_assigned_pr "depends/update-foo/1.2.3" '[{"name":"claimed-by:testuser"}]' '[{"login":"credfeto"}]'
+    [ "${status}" -eq 0 ]
+    [[ "${output}" != *"assigned to another user"* ]]
+    [[ "${output}" == *"Found actionable PullRequest #5"* ]]
+}
+
 @test "main marks the repo active when a feed PR's state fetch fails, keeping issues serialized (#1134)" {
     setup_main_mocks
     fetch_all_priorities() {

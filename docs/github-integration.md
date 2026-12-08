@@ -79,6 +79,18 @@ then it follows the normal flow. The cfwf MCP tools' `assignSelf` has no depende
 refuses any PR assigned to someone else, so an agent that tried to claim an adopted
 dependency PR would only be stopped.
 
+On a public repository, a contributor who works through a fork can't be assigned. For an
+allowlisted contributor the workflow MCP adds a `claimed-by:<login>` label instead, and the
+orchestrator treats an open Issue or Pull Request carrying one exactly like an item assigned to
+that person: it stands off it (#2193). The label and its login are matched without regard to
+case; a claim label naming the orchestrator's own account doesn't block it, and one naming no
+login is ignored. The dependency-PR adoption rule above is about assignees only, so a claim label
+stands off even a dependency PR a trusted maintainer has adopted: a claim is always a claim.
+`issue_assigned_to_another` and `pr_json_assigned_to_another` (lib/github) make the check with
+`item_json_claimed_by_another`; with `ORCHESTRATOR_DOTNET_DISCOVERY` on, the tool's
+`discovery issue-fields` and `discovery pr-fields-for` reads print the same answer as their last
+field.
+
 The prompt itself is chosen by branch prefix only (`depends/` or `dependabot/`, see
 `pr_should_use_dependency_prompt` in lib/github), never by the `dependencies` label, because
 issue-label sync copies that label onto any bot PR. A dependency-prefixed PR still gets the full

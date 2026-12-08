@@ -718,11 +718,51 @@ public sealed class DiscoveryParityTests : TestBase
         string[] fields = result.Output.Split('\0');
         Assert.Equal(expected: string.Empty, actual: fields[^1]);
         Assert.Equal(
-            expected: name + ": 21",
+            expected: name + ": 22",
             actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
         );
         string expected = parity.GetProperty("assignedToAnother").ValueKind == JsonValueKind.True ? "true" : "false";
-        Assert.Equal(expected: name + ": " + expected, actual: name + ": " + fields[^2]);
+        Assert.Equal(expected: name + ": " + expected, actual: name + ": " + fields[^3]);
+    }
+
+    public static Task<TheoryData<int, string>> ClaimLabelCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.ClaimLabel);
+    }
+
+    [Theory]
+    [MemberData(nameof(ClaimLabelCasesAsync))]
+    public async Task TheClaimLabelAnswerMatchesTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.ClaimLabel,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        string me = DiscoveryParityFixture.Text(element: parity, name: "me");
+        string item = DiscoveryParityFixture.Text(element: parity, name: "item");
+        string expected = parity.GetProperty("claimedByAnother").ValueKind == JsonValueKind.True ? "true" : "false";
+
+        // item_json_claimed_by_another's answer is the last field of pr-fields-for and of issue-fields --me (#2193)
+        string[][] reads =
+        [
+            ["discovery", "pr-fields-for", "--me", me],
+            ["discovery", "issue-fields", "--me", me],
+        ];
+
+        foreach (string[] args in reads)
+        {
+            Result result = await this.RunAsync(urls: new(), mcp: Unused(), args: args, stdin: item);
+
+            Assert.Equal(
+                expected: name + ": 0",
+                actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            string[] fields = result.Output.Split('\0');
+            Assert.Equal(expected: string.Empty, actual: fields[^1]);
+            Assert.Equal(expected: name + ": " + expected, actual: name + ": " + fields[^2]);
+        }
     }
 
     public static Task<TheoryData<int, string>> IssueFieldsCasesAsync()
@@ -783,7 +823,7 @@ public sealed class DiscoveryParityTests : TestBase
             actual: fields[..3]
         );
         Assert.Equal(
-            expected: name + ": 4",
+            expected: name + ": 5",
             actual: name + ": " + (fields.Length - 1).ToString(CultureInfo.InvariantCulture)
         );
     }
@@ -819,7 +859,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             item: item,
-            count: 21,
+            count: 22,
             index: 10,
             expected: expected
         );
@@ -827,7 +867,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "issue-fields"],
             item: item,
-            count: 4,
+            count: 5,
             index: 3,
             expected: expected
         );
@@ -835,7 +875,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "issue-fields", "--me", "bot"],
             item: item,
-            count: 4,
+            count: 5,
             index: 3,
             expected: expected
         );
@@ -881,7 +921,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             pr: pr,
-            count: 21,
+            count: 22,
             refuses: refuses,
             expected: expected
         );
@@ -966,7 +1006,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             pr: pr,
-            count: 21,
+            count: 22,
             refuses: refuses,
             range: new(start: 14, end: 18),
             expected: expected
@@ -1012,7 +1052,7 @@ public sealed class DiscoveryParityTests : TestBase
             name: name,
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             pr: pr,
-            count: 21,
+            count: 22,
             refuses: refuses,
             range: new(start: 18, end: 20),
             expected: expected

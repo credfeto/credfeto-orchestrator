@@ -9,7 +9,9 @@ namespace Credfeto.Orchestrator.Discovery;
 // The fields oneshot's item scan reads from an Issue it has just fetched (#252): what the shell's $(jq -r '.state')
 // and $(jq -r '.title // empty') give, then true or false for whether the Issue is assigned to someone other than the
 // login asked about, as the stand-off's jq -e test decides it (empty when no login is asked about), then whether it
-// carries Blocked (issue_json_has_blocked_label: true, false, or empty when only grep can say), each ended by a NUL
+// carries Blocked (issue_json_has_blocked_label: true, false, or empty when only grep can say), then true or false for
+// whether it carries a claim label naming someone other than that login (ClaimLabels, empty when no login is asked
+// about), each ended by a NUL
 public static class IssueFields
 {
     private const char NUL = '\0';
@@ -84,7 +86,25 @@ public static class IssueFields
 
         problem = string.Empty;
 
-        return [state, titleText, Assignment(issue: value, me: me), PrFields.BlockedLabel(value)];
+        return
+        [
+            state,
+            titleText,
+            Assignment(issue: value, me: me),
+            PrFields.BlockedLabel(value),
+            Claim(issue: value, me: me),
+        ];
+    }
+
+    // The claim label answer for the login asked about, or empty when none is (#2193)
+    private static string Claim(JqValue issue, string? me)
+    {
+        if (me is null)
+        {
+            return string.Empty;
+        }
+
+        return ClaimLabels.ClaimedByAnother(item: issue, me: me) ? "true" : "false";
     }
 
     // The assignee answer for the login asked about, or empty when none is

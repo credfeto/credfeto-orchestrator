@@ -31,6 +31,7 @@ internal static class DiscoveryParityFixture
     public const string PrFields = "prFields";
     public const string IssueFields = "issueFields";
     public const string PrAssignment = "prAssignment";
+    public const string ClaimLabel = "claimLabel";
     public const string BlockedLabel = "blockedLabel";
     public const string PrMergeFields = "prMergeFields";
     public const string PrRoutingFields = "prRoutingFields";

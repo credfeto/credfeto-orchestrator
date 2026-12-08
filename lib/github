@@ -412,7 +412,9 @@ read_work_item_fields_with_jq() {
 # pr_json_has_placeholder_file's jq -e tests succeed, then (moved out to _PR_FIELDS_LABELS) true and the label names
 # one per line for sync_pr_labels_from_linked_issues, or empty twice, then, when _GH_ME is resolved and the tool takes
 # `discovery pr-fields-for`, true or false for whether the pull request is assigned to someone other than _GH_ME, as
-# pr_json_assigned_to_another's jq -e test decides it; _PR_FIELDS_ME holds the login it was asked about. With
+# pr_json_assigned_to_another's jq -e test decides it, and then (moved out to _PR_FIELDS_CLAIMED, a field an older tool
+# does not print) true or false for whether it carries a claim label naming someone other than _GH_ME (#2193);
+# _PR_FIELDS_ME holds the login it was asked about. With
 # ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once (`ORCHESTRATOR_CMD discovery pr-fields-for --me <login>`,
 # or `discovery pr-fields` without the assignee answer, the pull request on stdin, each field ended by a NUL); an
 # older tool prints no label answers, or no routing answers either, or no auto-merge, review or base branch answers
@@ -431,6 +433,7 @@ read_pr_fields() {
     _PR_FIELDS=()
     _PR_FIELDS_ME=""
     _PR_FIELDS_BLOCKED=""
+    _PR_FIELDS_CLAIMED=""
     _PR_FIELDS_MERGE=()
     _PR_FIELDS_ROUTING=()
     _PR_FIELDS_LABELS=()
@@ -452,6 +455,12 @@ read_pr_fields() {
         mapfile -d '' -t _PR_FIELDS < "${fields_file}"
     fi
     rm -f "${fields_file}"
+    # The claim label answer follows the assignee answer (22 fields from pr-fields-for); take it out first, so the
+    # fields before it keep the positions an older tool prints them at
+    if [ "${cmd_rc}" -eq 0 ] && [ -n "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 22 ]; then
+        _PR_FIELDS_CLAIMED="${_PR_FIELDS[21]}"
+        _PR_FIELDS=("${_PR_FIELDS[@]:0:21}")
+    fi
     # The label answers follow the routing answers (21 fields from pr-fields-for, 20 from pr-fields); take them out
     # first, so the fields before them keep the positions an older tool prints them at
     if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 21 ] || { [ -z "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 20 ]; }; }; then
@@ -490,6 +499,7 @@ read_pr_fields() {
     fi
     _PR_FIELDS=()
     _PR_FIELDS_BLOCKED=""
+    _PR_FIELDS_CLAIMED=""
     _PR_FIELDS_MERGE=()
     _PR_FIELDS_ROUTING=()
     _PR_FIELDS_LABELS=()
@@ -580,7 +590,9 @@ pr_field() {
 # fetch_issue_json's JSON): $(jq -r '.state'), $(jq -r '.title // empty') and, when _GH_ME is resolved, true or false
 # for whether the Issue is assigned to someone else, as the stand-off's jq -e test decides it for that login (empty
 # otherwise); _ISSUE_FIELDS_ME holds the login it was asked about, and _ISSUE_FIELDS_BLOCKED true, false or empty for
-# whether it carries Blocked as issue_json_has_blocked_label decides it (a fourth field an older tool does not print).
+# whether it carries Blocked as issue_json_has_blocked_label decides it (a fourth field an older tool does not print),
+# and _ISSUE_FIELDS_CLAIMED true, false or empty for whether it carries a claim label naming someone other than that
+# login (a fifth field an older tool does not print, #2193).
 # With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool
 # reads them once (`ORCHESTRATOR_CMD discovery issue-fields [--me <login>]`, the Issue on stdin, each field ended by a
 # NUL). When the switch is off, or the tool refuses (exit 3: JSON or a login only jq reads the same way), fails or
@@ -593,6 +605,7 @@ read_issue_fields() {
     _ISSUE_FIELDS=()
     _ISSUE_FIELDS_ME=""
     _ISSUE_FIELDS_BLOCKED=""
+    _ISSUE_FIELDS_CLAIMED=""
 
     if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] && orchestrator_cmd_supports discovery issue-fields \
         && fields_file=$(mktemp); then
@@ -603,6 +616,10 @@ read_issue_fields() {
             mapfile -d '' -t _ISSUE_FIELDS < "${fields_file}"
         fi
         rm -f "${fields_file}"
+        if [ "${cmd_rc}" -eq 0 ] && [ "${#_ISSUE_FIELDS[@]}" -eq 5 ]; then
+            _ISSUE_FIELDS_CLAIMED="${_ISSUE_FIELDS[4]}"
+            _ISSUE_FIELDS=("${_ISSUE_FIELDS[@]:0:4}")
+        fi
         if [ "${cmd_rc}" -eq 0 ] && [ "${#_ISSUE_FIELDS[@]}" -eq 4 ]; then
             _ISSUE_FIELDS_BLOCKED="${_ISSUE_FIELDS[3]}"
             _ISSUE_FIELDS=("${_ISSUE_FIELDS[@]:0:3}")
@@ -618,6 +635,7 @@ read_issue_fields() {
         fi
         _ISSUE_FIELDS=()
         _ISSUE_FIELDS_BLOCKED=""
+        _ISSUE_FIELDS_CLAIMED=""
     fi
     return 1
 }
@@ -648,17 +666,35 @@ issue_field() {
 }
 
 # Whether the Issue <issue_json> is assigned to someone other than <me> (returns 0): it has assignees and <me> is not
-# one of them, as the stand-off's jq -e test decides it (a jq failure counts as no). The answer comes from
-# _ISSUE_FIELDS when read_issue_fields asked the tool about this same login, otherwise from that test (#1142, #252).
+# one of them, as the stand-off's jq -e test decides it (a jq failure counts as no), or it carries a claim label naming
+# someone other than <me> (item_json_claimed_by_another, #2193), which counts exactly like such an assignee. The
+# answers come from _ISSUE_FIELDS and _ISSUE_FIELDS_CLAIMED when read_issue_fields asked the tool about this same login,
+# otherwise from one jq call that makes both tests (#1142, #252).
 issue_assigned_to_another() {
     local issue_json="$1" me="$2"
     # shellcheck disable=SC2016  # $me is jq's variable, set with --arg
     local filter='((.assignees // []) | length > 0) and ([(.assignees // [])[].login] | index($me) == null)'
     if [ "${#_ISSUE_FIELDS[@]}" -eq 3 ] && [ -n "${_ISSUE_FIELDS_ME}" ] && [ "${_ISSUE_FIELDS_ME}" = "${me}" ]; then
-        [ "${_ISSUE_FIELDS[2]}" = true ]
+        [ "${_ISSUE_FIELDS[2]}" = true ] && return 0
+        case "${_ISSUE_FIELDS_CLAIMED}" in
+            true) return 0 ;;
+            false) return 1 ;;
+        esac
+        item_json_claimed_by_another "${issue_json}" "${me}"
         return
     fi
-    printf '%s' "${issue_json}" | jq -e --arg me "${me}" "${filter}" > /dev/null 2>&1
+    printf '%s' "${issue_json}" | jq -e --arg me "${me}" "${_JQ_DEF_CLAIMED_BY_ANOTHER} claimed_by_another or (${filter})" \
+        > /dev/null 2>&1
+}
+
+# Whether the Issue or pull request <item_json> carries a claim label, claimed-by:<login>, naming someone other than
+# <me> (returns 0), as _JQ_DEF_CLAIMED_BY_ANOTHER decides it (#2193): the workflow MCP adds that label for an
+# allowlisted contributor who cannot be assigned on a public repository. A claim label naming <me>, in any case, is
+# not someone else's.
+item_json_claimed_by_another() {
+    local item_json="$1" me="$2"
+    printf '%s' "${item_json}" | jq -e --arg me "${me}" "${_JQ_DEF_CLAIMED_BY_ANOTHER} claimed_by_another" \
+        > /dev/null 2>&1
 }
 
 # Fills _ITEM_GATES with the main loop's per-item gate for the priorities list <items_json> of <item_count>
@@ -1595,15 +1631,28 @@ pr_json_is_owner_adopted_dependency_pr() {
 # the caller already holds from get_trusted_logins, so no API call is made here) is not: it is the
 # orchestrator's own (#1977). A dependency PR with any untrusted assignee is stood off like any other
 # PR: the agent's assign step would be refused, so a session there could only stop at once.
+# A PR carrying a claim label naming someone other than the orchestrator (item_json_claimed_by_another, #2193) is
+# stood off like one assigned to that person, an adopted dependency PR included: the adoption rule is about
+# assignees, and a claim is always a claim.
 # Optional fourth argument "fields": the caller has just run read_pr_fields on this same pr_json, so the
-# dependency-branch answer comes from pr_field, and the assignee answer from _PR_FIELDS when the tool was asked
-# about this same login (_PR_FIELDS_ME); otherwise the jq test below decides it (#252).
+# dependency-branch answer comes from pr_field, and the assignee and claim label answers from _PR_FIELDS and
+# _PR_FIELDS_CLAIMED when the tool was asked about this same login (_PR_FIELDS_ME); otherwise the jq tests below
+# decide them (#252).
 pr_json_assigned_to_another() {
-    local pr_json="$1" me="$2" trusted_logins="${3:-}" from_fields="${4:-}"
-    pr_json_is_owner_adopted_dependency_pr "${pr_json}" "${trusted_logins}" "${me}" "${from_fields}" && return 1
+    local pr_json="$1" me="$2" trusted_logins="${3:-}" from_fields="${4:-}" assigned="" claimed=""
     if [ "${from_fields}" = fields ] && [ "${#_PR_FIELDS[@]}" -eq 11 ] && [ -n "${_PR_FIELDS_ME}" ] \
         && [ "${_PR_FIELDS_ME}" = "${me}" ]; then
-        [ "${_PR_FIELDS[10]}" = true ]
+        assigned="${_PR_FIELDS[10]}"
+        claimed="${_PR_FIELDS_CLAIMED}"
+    fi
+    case "${claimed}" in
+        true) return 0 ;;
+        false) ;;
+        *) item_json_claimed_by_another "${pr_json}" "${me}" && return 0 ;;
+    esac
+    pr_json_is_owner_adopted_dependency_pr "${pr_json}" "${trusted_logins}" "${me}" "${from_fields}" && return 1
+    if [ -n "${assigned}" ]; then
+        [ "${assigned}" = true ]
         return
     fi
     printf '%s' "${pr_json}" | jq -e --arg me "${me}" \

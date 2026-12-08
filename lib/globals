@@ -931,6 +931,18 @@ PR_CREATOR_LOGIN="${PR_CREATOR_LOGIN:-prpixie}"
 # shellcheck disable=SC2016  # $login, $me and $creator are jq variables, not shell expansions
 _JQ_DEF_OWN_PR_AUTHOR='def own_pr_author: ((.author.login // "") | ascii_downcase) as $login | ($login == ($me | ascii_downcase) or $login == ($creator | ascii_downcase));'
 
+# jq definition, prepended to every jq program that asks whether an Issue or pull request carries a claim label,
+# claimed-by:<login>, naming someone other than the orchestrator ($me) (#2193). The workflow MCP adds that label for
+# an allowlisted contributor who cannot be assigned on a public repository, so the orchestrator stands off such an
+# item like one assigned to someone else. The label and the login are matched without regard to ASCII case, a label
+# with no login after the prefix is no claim, and a name that is not a string is skipped. Labels jq cannot read (it
+# fails before it finds a claim) are no claim either, so the answer never depends on whether the jq around it fails.
+# The Credfeto.Orchestrator.Discovery ClaimLabels class answers the same question. The program must be given --arg me.
+# shellcheck disable=SC2016,SC2034  # $me and $mine are jq variables; read by lib/github after sourcing
+_JQ_DEF_CLAIMED_BY_ANOTHER='def claimed_by_another: try (($me | ascii_downcase) as $mine
+    | [first((.labels // [])[] | (.name // "") | strings | ascii_downcase | select(startswith("claimed-by:"))
+        | .[11:] | select(. != "" and . != $mine))] | length > 0) catch false;'
+
 # jq definition shared by the lib/github-status predicates that judge check results: keeps only
 # the most recent run of each check, keyed on name (or a legacy StatusContext's context) and
 # workflow, so a failure that a later run of the same check has superseded no longer counts.
@@ -1003,6 +1015,10 @@ _PR_FIELDS_ME=""
 # Whether that pull request carries Blocked as pr_json_has_blocked_label decides it (true/false), from the same read
 # of the tool, which prints it after the dependency answers; empty when the tool did not answer it (#252).
 _PR_FIELDS_BLOCKED=""
+# Whether that pull request carries a claim label naming someone other than _PR_FIELDS_ME (true/false), from the same
+# read of the tool (pr-fields-for), which prints it after the assignee answer; empty when the tool did not answer it,
+# and pr_json_assigned_to_another then asks jq (#2193).
+_PR_FIELDS_CLAIMED=""
 # The auto-merge, review and base branch answers from that read of the tool, which prints them after the Blocked
 # answer: whether its autoMergeRequest is null (true/false), whether its reviewDecision is REVIEW_REQUIRED or APPROVED
 # (true/false), then its baseRefName as $(jq -r '.baseRefName // empty') gives it; empty when the tool did not
@@ -1026,6 +1042,10 @@ _ISSUE_FIELDS_ME=""
 # Whether that Issue carries Blocked as issue_json_has_blocked_label decides it (true/false), from the same read of
 # the tool, which prints it after the assignee answer; empty when the tool did not answer it (#252).
 _ISSUE_FIELDS_BLOCKED=""
+# Whether that Issue carries a claim label naming someone other than _ISSUE_FIELDS_ME (true/false), from the same
+# read of the tool, which prints it after the Blocked answer; empty when the tool did not answer it, and
+# issue_assigned_to_another then asks jq (#2193).
+_ISSUE_FIELDS_CLAIMED=""
 # The item scan's per-item gates from the tool (read_item_gates, lib/github): one of ok, bad-id, bad-type,
 # bad-repo or skip-setting an item, in priorities order (empty when the shell checks each item itself), the
 # ORCHESTRATOR_SKIP_REPOS entries that are not owner/name, whether item_gate has warned about those yet, and

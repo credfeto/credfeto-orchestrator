@@ -7,7 +7,7 @@
 # holds, for each case, what the shell function reads (the githubstatus.com summary body, the priorities
 # feed's response to each attempt, the repository's collaborators) and what it must print and return.
 # This file checks github_incident_open (lib/github-health), fetch_all_priorities, get_trusted_logins
-# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell, standoff_candidates_with_jq, queued_items_in_repo_with_jq, pr_field (with pr_has_dependency_update_branch and pr_has_dependency_label), issue_field and issue_assigned_to_another (lib/github), pr_json_has_blocked_label and issue_json_has_blocked_label (lib/github-status) and sync_pr_labels_from_linked_issues (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
+# read_work_list_with_jq, read_work_item_fields_with_jq, item_gate_with_shell, standoff_candidates_with_jq, queued_items_in_repo_with_jq, pr_field (with pr_has_dependency_update_branch and pr_has_dependency_label), issue_field, issue_assigned_to_another and item_json_claimed_by_another (lib/github), pr_json_has_blocked_label and issue_json_has_blocked_label (lib/github-status) and sync_pr_labels_from_linked_issues (lib/github) against it, and Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the
 # same file, so a change to what either side prints fails that side's own suite until the fixture and
 # the other side agree. A null body or response means that read fails.
 
@@ -369,6 +369,37 @@ make_parity_collaborators_stub() {
         expected=$(jq -c ".prAssignment[${i}].assignedToAnother" "${PARITY_FIXTURE}")
         if [ "${assigned}" != "${expected}" ]; then
             printf 'pull request assignee case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${assigned}"
+            failures=$((failures + 1))
+        fi
+    done
+    [ "${failures}" -eq 0 ]
+}
+
+@test "item_json_claimed_by_another gives the golden answer for every claim label parity case, and a claim stands off an Issue or PR (#2193)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY
+    local count i name item me expected claimed failures=0
+    count=$(jq '.claimLabel | length' "${PARITY_FIXTURE}")
+    [ "${count}" -gt 0 ]
+    for ((i = 0; i < count; i++)); do
+        name=$(_parity ".claimLabel[${i}].name")
+        item=$(_parity ".claimLabel[${i}].item")
+        me=$(_parity ".claimLabel[${i}].me")
+        claimed=false
+        item_json_claimed_by_another "${item}" "${me}" && claimed=true
+        expected=$(jq -c ".claimLabel[${i}].claimedByAnother" "${PARITY_FIXTURE}")
+        if [ "${claimed}" != "${expected}" ]; then
+            printf 'claim label case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${claimed}"
+            failures=$((failures + 1))
+        fi
+        # A claim by someone else stands off the item, a maintainer-adopted dependency PR included
+        _ISSUE_FIELDS=()
+        _PR_FIELDS=()
+        if [ "${claimed}" = true ] && ! issue_assigned_to_another "${item}" "${me}"; then
+            printf 'claim label case %d (%s): the Issue is not stood off\n' "${i}" "${name}"
+            failures=$((failures + 1))
+        fi
+        if [ "${claimed}" = true ] && ! pr_json_assigned_to_another "${item}" "${me}" '["credfeto"]'; then
+            printf 'claim label case %d (%s): the pull request is not stood off\n' "${i}" "${name}"
             failures=$((failures + 1))
         fi
     done

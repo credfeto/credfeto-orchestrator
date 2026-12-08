@@ -45,7 +45,7 @@ public sealed class DiscoveryIssueFieldsTests : TestBase
     }
 
     [Fact]
-    public static void TheFourFieldsArePrintedNulEnded()
+    public static void TheFiveFieldsArePrintedNulEnded()
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.IssueFields(
             issue: "{\"state\":\"OPEN\",\"title\":\"feat: x\",\"assignees\":[{\"login\":\"human\"}]}",
@@ -53,12 +53,12 @@ public sealed class DiscoveryIssueFieldsTests : TestBase
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "OPEN\0feat: x\0true\0false\0", actual: outcome.Printed);
+        Assert.Equal(expected: "OPEN\0feat: x\0true\0false\0false\0", actual: outcome.Printed);
         Assert.Null(outcome.Problem);
     }
 
     [Fact]
-    public static void WithoutALoginTheAssigneeAnswerIsEmpty()
+    public static void WithoutALoginTheAssigneeAndClaimAnswersAreEmpty()
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.IssueFields(
             issue: "{\"state\":\"OPEN\",\"assignees\":[{\"login\":\"human\"}]}",
@@ -66,7 +66,7 @@ public sealed class DiscoveryIssueFieldsTests : TestBase
         );
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
-        Assert.Equal(expected: "OPEN\0\0\0false\0", actual: outcome.Printed);
+        Assert.Equal(expected: "OPEN\0\0\0false\0\0", actual: outcome.Printed);
     }
 
     [Theory]
@@ -98,11 +98,33 @@ public sealed class DiscoveryIssueFieldsTests : TestBase
         Assert.Equal(expected: expected, actual: IssueFields.Read(issue: issue, me: null, problem: out _)?[3]);
     }
 
+    [Theory]
+    [InlineData("{\"labels\":[{\"name\":\"claimed-by:alice\"}]}", "true")]
+    [InlineData("{\"labels\":[{\"name\":\"CLAIMED-BY:Bot\"}]}", "false")]
+    [InlineData("{\"labels\":[{\"name\":\"AI-Work\"}]}", "false")]
+    public static void TheClaimAnswerIsTheFifthField(string issue, string expected)
+    {
+        Assert.Equal(expected: expected, actual: IssueFields.Read(issue: issue, me: "bot", problem: out _)?[4]);
+    }
+
+    [Fact]
+    public static void AClaimedIssueIsNotReportedAsAssigned()
+    {
+        Assert.Equal(
+            expected: ["OPEN", "t", "false", "false", "true"],
+            actual: IssueFields.Read(
+                issue: "{\"state\":\"OPEN\",\"title\":\"t\",\"labels\":[{\"name\":\"claimed-by:alice\"}]}",
+                me: "bot",
+                problem: out _
+            )
+        );
+    }
+
     [Fact]
     public static void TheReadsAreAvailableAsAList()
     {
         Assert.Equal(
-            expected: ["CLOSED", string.Empty, "false", "false"],
+            expected: ["CLOSED", string.Empty, "false", "false", "false"],
             actual: IssueFields.Read(
                 issue: "{\"state\":\"CLOSED\",\"title\":null}",
                 me: "bot",

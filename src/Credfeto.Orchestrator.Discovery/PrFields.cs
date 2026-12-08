@@ -19,7 +19,8 @@ namespace Credfeto.Orchestrator.Discovery;
 // sync compares (true and the names one per line, or empty twice when only jq can compare them), each ended by a NUL;
 // asked about a login,
 // then true or false for whether the pull request is assigned to someone other than that login, as
-// pr_json_assigned_to_another's jq -e test decides it
+// pr_json_assigned_to_another's jq -e test decides it, then whether it carries a claim label naming someone other than
+// that login (ClaimLabels, #2193)
 public static class PrFields
 {
     private const char NUL = '\0';
@@ -144,7 +145,7 @@ public static class PrFields
     }
 
     // The dependency-branch, dependency-label and Blocked answers, then the auto-merge, review and base branch answers
-    // and the routing answers, then the assignee answer when a login is asked about
+    // and the routing answers, then the assignee and claim label answers when a login is asked about
     private static List<string> Answers(JqValue pr, string? me, List<string> merge)
     {
         List<string> answers = [Answer(IsDependencyBranch(pr)), Answer(HasDependencyLabel(pr)), BlockedLabel(pr)];
@@ -153,6 +154,7 @@ public static class PrFields
         if (me is not null)
         {
             answers.Add(Answer(AssignedToAnother(pr: pr, me: me)));
+            answers.Add(Answer(ClaimLabels.ClaimedByAnother(item: pr, me: me)));
         }
 
         return answers;

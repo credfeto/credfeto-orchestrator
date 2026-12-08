@@ -252,6 +252,38 @@ stub_pr_merged() {
     [ "${status}" -eq 1 ]
 }
 
+@test "pr_json_assigned_to_another stands off another login's claim label, an adopted dependency PR included, but not its own (#2193)" {
+    local trusted='["credfeto","alice"]'
+    run pr_json_assigned_to_another '{"headRefName":"feat/x","labels":[{"name":"claimed-by:someone"}]}' testuser "${trusted}"
+    [ "${status}" -eq 0 ]
+    run pr_json_assigned_to_another '{"headRefName":"feat/x","labels":[{"name":"CLAIMED-BY:Someone"}],"assignees":[{"login":"testuser"}]}' testuser "${trusted}"
+    [ "${status}" -eq 0 ]
+    run pr_json_assigned_to_another '{"headRefName":"depends/x","labels":[{"name":"claimed-by:someone"}],"assignees":[{"login":"credfeto"}]}' testuser "${trusted}"
+    [ "${status}" -eq 0 ]
+    # A claim by a trusted maintainer is a claim too
+    run pr_json_assigned_to_another '{"headRefName":"depends/x","labels":[{"name":"claimed-by:credfeto"}],"assignees":[{"login":"credfeto"}]}' testuser "${trusted}"
+    [ "${status}" -eq 0 ]
+    # Its own claim, in any case, or a label naming no login, is not someone else's
+    run pr_json_assigned_to_another '{"headRefName":"feat/x","labels":[{"name":"Claimed-By:TESTUSER"}]}' testuser "${trusted}"
+    [ "${status}" -eq 1 ]
+    run pr_json_assigned_to_another '{"headRefName":"feat/x","labels":[{"name":"claimed-by:"}]}' testuser "${trusted}"
+    [ "${status}" -eq 1 ]
+    run pr_json_assigned_to_another '{"headRefName":"depends/x","labels":[{"name":"claimed-by:testuser"}],"assignees":[{"login":"credfeto"}]}' testuser "${trusted}"
+    [ "${status}" -eq 1 ]
+}
+
+@test "issue_assigned_to_another stands off another login's claim label, in any case, but not its own (#2193)" {
+    _ISSUE_FIELDS=()
+    issue_assigned_to_another '{"labels":[{"name":"claimed-by:someone"}],"assignees":[]}' testuser
+    issue_assigned_to_another '{"labels":[{"name":"CLAIMED-BY:Someone"}],"assignees":[{"login":"testuser"}]}' testuser
+    run ! issue_assigned_to_another '{"labels":[{"name":"claimed-by:TestUser"}],"assignees":[]}' testuser
+    run ! issue_assigned_to_another '{"labels":[{"name":"claimed-by:"}]}' testuser
+    run ! issue_assigned_to_another '{"labels":[{"name":"claimed by someone"}]}' testuser
+    # Labels jq cannot read are no claim, and leave the assignee test to decide it
+    run ! issue_assigned_to_another '{"labels":"claimed-by:someone"}' testuser
+    issue_assigned_to_another '{"labels":"claimed-by:someone","assignees":[{"login":"someone"}]}' testuser
+}
+
 @test "main gives a maintainer-adopted dependency PR with an unaddressed trusted comment the full flow, told it is a dependency PR (#1977)" {
     setup_main_mocks
     fetch_all_priorities() {

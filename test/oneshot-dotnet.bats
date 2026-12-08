@@ -1201,6 +1201,64 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
     [ "${status}" -eq 0 ]
 }
 
+@test "read_pr_fields takes the claim label answer after the assignee answer, and pr_json_assigned_to_another takes it before the adoption check (#2193)" {
+    make_orchestrator_pr_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=testuser
+    # A dependency PR a trusted maintainer has adopted, with no claim label in its own JSON
+    local adopted='{"headRefName":"depends/x","assignees":[{"login":"credfeto"}],"labels":[]}'
+    local claimed='{"headRefName":"depends/x","assignees":[{"login":"credfeto"}],"labels":[{"name":"claimed-by:mallory"}]}'
+    local fields='OPEN\0false\0CLEAN\0depends/x\0T\0abc\0false\0[]\0true\0false\0false\0true\0false\0main\0false\0false\0false\0false\0true\0\0true\0'
+
+    # The tool says another login has claimed it: that stands off even an adopted dependency PR
+    printf '%b' "${fields}true\0" > "${TEST_TMP}/pr_fields_output"
+    run --separate-stderr read_pr_fields "${adopted}"
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    read_pr_fields "${adopted}"
+    [ "${#_PR_FIELDS[@]}" -eq 11 ]
+    [ "${_PR_FIELDS_ME}" = testuser ]
+    [ "${_PR_FIELDS_CLAIMED}" = true ]
+    [ "${#_PR_FIELDS_LABELS[@]}" -eq 2 ]
+    [ "$(pr_field head-branch "${adopted}")" = depends/x ]
+    run pr_json_assigned_to_another "${adopted}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 0 ]
+    # Without fields, or for another login than the one asked about, jq decides it from the labels
+    run pr_json_assigned_to_another "${adopted}" testuser '["credfeto"]'
+    [ "${status}" -eq 1 ]
+    run pr_json_assigned_to_another "${adopted}" someone '["credfeto"]' fields
+    [ "${status}" -eq 1 ]
+
+    # The tool says nobody else has claimed it, whatever the labels say
+    printf '%b' "${fields}false\0" > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${claimed}"
+    [ "${_PR_FIELDS_CLAIMED}" = false ]
+    run pr_json_assigned_to_another "${claimed}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 1 ]
+    run pr_json_assigned_to_another "${claimed}" testuser '["credfeto"]'
+    [ "${status}" -eq 0 ]
+
+    # An older tool's twenty-one fields leave the claim to jq
+    printf '%b' "${fields}" > "${TEST_TMP}/pr_fields_output"
+    read_pr_fields "${claimed}"
+    [ "${#_PR_FIELDS[@]}" -eq 11 ]
+    [ -z "${_PR_FIELDS_CLAIMED}" ]
+    run pr_json_assigned_to_another "${claimed}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 0 ]
+    run pr_json_assigned_to_another "${adopted}" testuser '["credfeto"]' fields
+    [ "${status}" -eq 1 ]
+
+    # A refused read, or the switch off, leaves no answer from an earlier read behind
+    _PR_FIELDS_CLAIMED=true
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    read_pr_fields "${adopted}" 2> /dev/null || true
+    [ -z "${_PR_FIELDS_CLAIMED}" ]
+    _PR_FIELDS_CLAIMED=true
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    read_pr_fields "${adopted}" || true
+    [ -z "${_PR_FIELDS_CLAIMED}" ]
+}
+
 @test "read_pr_fields asks discovery pr-fields while _GH_ME is unresolved or the tool does not list pr-fields-for (#252)" {
     make_orchestrator_pr_fields_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=1
@@ -1628,6 +1686,58 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     ORCHESTRATOR_DOTNET_DISCOVERY=0
     read_issue_fields "${unlabelled}" || true
     [ -z "${_ISSUE_FIELDS_BLOCKED}" ]
+}
+
+@test "read_issue_fields takes the claim label answer after the Blocked answer, and issue_assigned_to_another takes it (#2193)" {
+    make_orchestrator_issue_fields_stub
+    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    _GH_ME=bot
+    local unclaimed='{"state":"OPEN","title":"t","labels":[],"assignees":[]}'
+    local claimed='{"state":"OPEN","title":"t","labels":[{"name":"claimed-by:alice"}],"assignees":[]}'
+
+    # The tool's answer decides it, whatever the labels say
+    printf 'OPEN\0t\0false\0false\0true\0' > "${TEST_TMP}/issue_fields_output"
+    run --separate-stderr read_issue_fields "${unclaimed}"
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    read_issue_fields "${unclaimed}"
+    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]
+    [ "${_ISSUE_FIELDS_BLOCKED}" = false ]
+    [ "${_ISSUE_FIELDS_CLAIMED}" = true ]
+    issue_assigned_to_another "${unclaimed}" bot
+
+    printf 'OPEN\0t\0false\0false\0false\0' > "${TEST_TMP}/issue_fields_output"
+    read_issue_fields "${claimed}"
+    [ "${_ISSUE_FIELDS_CLAIMED}" = false ]
+    run ! issue_assigned_to_another "${claimed}" bot
+    # A different login is not what the tool was asked about, so jq answers it
+    issue_assigned_to_another "${claimed}" other
+    # An assignee answer of true stands off whatever the claim answer is
+    printf 'OPEN\0t\0true\0false\0false\0' > "${TEST_TMP}/issue_fields_output"
+    read_issue_fields "${unclaimed}"
+    issue_assigned_to_another "${unclaimed}" bot
+
+    # An older tool's four fields, or an empty answer, leave the claim to jq
+    printf 'OPEN\0t\0false\0false\0' > "${TEST_TMP}/issue_fields_output"
+    read_issue_fields "${claimed}"
+    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]
+    [ -z "${_ISSUE_FIELDS_CLAIMED}" ]
+    issue_assigned_to_another "${claimed}" bot
+    run ! issue_assigned_to_another "${unclaimed}" bot
+    printf 'OPEN\0t\0false\0false\0\0' > "${TEST_TMP}/issue_fields_output"
+    read_issue_fields "${claimed}"
+    [ -z "${_ISSUE_FIELDS_CLAIMED}" ]
+    issue_assigned_to_another "${claimed}" bot
+
+    # A refused read, or the switch off, leaves no answer from an earlier read behind
+    _ISSUE_FIELDS_CLAIMED=true
+    printf '3' > "${TEST_TMP}/discovery_rc"
+    read_issue_fields "${unclaimed}" 2> /dev/null || true
+    [ -z "${_ISSUE_FIELDS_CLAIMED}" ]
+    _ISSUE_FIELDS_CLAIMED=true
+    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    read_issue_fields "${unclaimed}" || true
+    [ -z "${_ISSUE_FIELDS_CLAIMED}" ]
 }
 
 @test "read_issue_fields falls back to the jq calls when ORCHESTRATOR_CMD discovery issue-fields refuses, fails or miscounts (#252)" {

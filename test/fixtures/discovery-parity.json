@@ -6568,5 +6568,224 @@
       ],
       "tool": "refuses"
     }
+  ],
+  "claimLabel": [
+    {
+      "name": "an item with no labels",
+      "item": "{\"number\":7,\"labels\":[]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an item claimed by another login",
+      "item": "{\"labels\":[{\"name\":\"AI-Work\"},{\"name\":\"claimed-by:alice\"}]}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "an item claimed by the orchestrator",
+      "item": "{\"labels\":[{\"name\":\"claimed-by:bot\"}]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an item claimed by the orchestrator, in another case",
+      "item": "{\"labels\":[{\"name\":\"Claimed-By:BOT\"}]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an item claimed by another login, in upper case",
+      "item": "{\"labels\":[{\"name\":\"CLAIMED-BY:Alice\"}]}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "an item claimed by another login, asked about a mixed-case login",
+      "item": "{\"labels\":[{\"name\":\"claimed-by:alice\"}]}",
+      "me": "BoT",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "an item claimed by the login asked about, in another case",
+      "item": "{\"labels\":[{\"name\":\"claimed-by:bot\"}]}",
+      "me": "BOT",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a claim label naming no login",
+      "item": "{\"labels\":[{\"name\":\"claimed-by:\"}]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "an item assigned to the orchestrator and claimed by another login",
+      "item": "{\"labels\":[{\"name\":\"claimed-by:alice\"}],\"assignees\":[{\"login\":\"bot\"}]}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "an item assigned to another login with no claim",
+      "item": "{\"labels\":[],\"assignees\":[{\"login\":\"alice\"}]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "claims by the orchestrator and another login",
+      "item": "{\"labels\":[{\"name\":\"claimed-by:bot\"},{\"name\":\"claimed-by:alice\"}]}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a label without the colon",
+      "item": "{\"labels\":[{\"name\":\"claimed by alice\"}]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a label with text before the prefix",
+      "item": "{\"labels\":[{\"name\":\"not-claimed-by:alice\"}]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a claim with a trailing space",
+      "item": "{\"labels\":[{\"name\":\"claimed-by:bot \"}]}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a claim label holding a non-ASCII login that differs only by case",
+      "item": "{\"labels\":[{\"name\":\"claimed-by:B\\u00d6T\"}]}",
+      "me": "b\u00f6t",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a claim whose login holds a Kelvin sign",
+      "item": "{\"labels\":[{\"name\":\"claimed-by:\\u212ait\"}]}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a non-ASCII prefix that ascii_downcase does not lower",
+      "item": "{\"labels\":[{\"name\":\"CLA\\u0130MED-BY:alice\"}]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "labels null",
+      "item": "{\"labels\":null}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "labels false",
+      "item": "{\"labels\":false}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "labels missing",
+      "item": "{\"state\":\"OPEN\"}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a null item",
+      "item": "null",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "labels a string",
+      "item": "{\"labels\":\"claimed-by:alice\"}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "labels an object of labels",
+      "item": "{\"labels\":{\"a\":{\"name\":\"claimed-by:alice\"}}}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a label that is a number before a claim",
+      "item": "{\"labels\":[3,{\"name\":\"claimed-by:alice\"}]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a claim before a label that is a number",
+      "item": "{\"labels\":[{\"name\":\"claimed-by:alice\"},3]}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a label that is a string",
+      "item": "{\"labels\":[\"claimed-by:alice\"]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a null label before a claim",
+      "item": "{\"labels\":[null,{\"name\":\"claimed-by:alice\"}]}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a name that is a number before a claim",
+      "item": "{\"labels\":[{\"name\":5},{\"name\":\"claimed-by:alice\"}]}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "a name that is false or null",
+      "item": "{\"labels\":[{\"name\":false},{\"name\":null},{}]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a name that is an array",
+      "item": "{\"labels\":[{\"name\":[\"claimed-by:alice\"]}]}",
+      "me": "bot",
+      "claimedByAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "a claim label on an adopted dependency pull request",
+      "item": "{\"headRefName\":\"depends/update-x/1.0.0\",\"isCrossRepository\":false,\"labels\":[{\"name\":\"claimed-by:mallory\"}],\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "bot",
+      "claimedByAnother": true,
+      "tool": "answers"
+    }
   ]
 }

@@ -113,11 +113,13 @@ public sealed class CommandRunner
         and the label names one per line (both empty when a label or its name is not plain text),
         each ended by a NUL (exit 3, refusing, for JSON the shell must read itself); pr-fields-for prints the same
         fields and then true or false for whether the pull request is assigned to someone other than --me, logins
-        compared without regard to ASCII case (exit 3, refusing, for JSON or a login the shell must read itself);
+        compared without regard to ASCII case, and whether it carries a claimed-by:<login> label naming someone
+        other than --me (exit 3, refusing, for JSON or a login the shell must read itself);
         issue-fields reads an Issue's JSON on stdin and prints its state and title (empty when missing) as the shell's
         $(jq -r) calls give them, then true or false for whether it is assigned to someone other than --me, as the
-        stand-off's jq -e test decides it (empty without --me), each ended by a NUL (exit 3, refusing, for JSON or a
-        login the shell must read itself); queued-items reads the priorities list on stdin and prints, one a line,
+        stand-off's jq -e test decides it (empty without --me), then whether it carries Blocked, then whether it
+        carries a claimed-by:<login> label naming someone other than --me (empty without --me), each ended by a NUL
+        (exit 3, refusing, for JSON or a login the shell must read itself); queued-items reads the priorities list on stdin and prints, one a line,
         the itemType, id and whether it is on hold (true or false), tab-separated, of each item in --repo, in
         order (exit 3, refusing, for a list the shell must read itself); board-approved-items and
         board-item-statuses read one page of the Workflow board's items listing on stdin and print whether another

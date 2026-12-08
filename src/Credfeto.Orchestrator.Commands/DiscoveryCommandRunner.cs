@@ -266,7 +266,8 @@ public sealed class DiscoveryCommandRunner
         return PrFields(pr: pr, me: null);
     }
 
-    // As PrFields, with the assignee answer for <me> as a twenty-first field when it is not null (pr-fields-for)
+    // As PrFields, with the assignee and claim label answers for <me> as the twenty-first and twenty-second fields when
+    // it is not null (pr-fields-for)
     public static DiscoveryOutcome PrFields(string pr, string? me)
     {
         string? fields = Discovery.PrFields.Render(pr: pr, me: me, problem: out string problem);

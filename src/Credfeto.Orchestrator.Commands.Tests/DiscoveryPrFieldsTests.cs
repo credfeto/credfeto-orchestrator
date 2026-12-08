@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Credfeto.Orchestrator.Discovery;
 using FunFair.Test.Common;
 using Xunit;
@@ -174,7 +175,7 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     }
 
     [Fact]
-    public static void TheAssigneeAnswerIsTheLastFieldWhenALoginIsAskedAbout()
+    public static void TheAssigneeAndClaimAnswersAreTheLastFieldsWhenALoginIsAskedAbout()
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
             pr: "{\"state\":\"OPEN\",\"assignees\":[{\"login\":\"alice\"}]}",
@@ -183,13 +184,13 @@ public sealed class DiscoveryPrFieldsTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
         Assert.Equal(
-            expected: "OPEN\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0false\0false\0false\0false\0true\0\0true\0",
+            expected: "OPEN\0false\0UNKNOWN\0\0\0\0false\0[]\0false\0false\0false\0true\0false\0\0false\0false\0false\0false\0true\0\0true\0false\0",
             actual: outcome.Printed
         );
     }
 
     [Fact]
-    public static void NoLoginLeavesTheAssigneeAnswerOut()
+    public static void NoLoginLeavesTheAssigneeAndClaimAnswersOut()
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
             pr: "{\"assignees\":[{\"login\":\"alice\"}]}",
@@ -236,6 +237,20 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     public static void TheAssigneeAnswerIsReadAsTheShellReadsIt(string pr, string me, string expected)
     {
         Assert.Equal(expected: expected, actual: PrFields.Read(pr: pr, me: me, problem: out _)?[20]);
+    }
+
+    [Theory]
+    [InlineData("{\"labels\":[{\"name\":\"claimed-by:alice\"}]}", "true")]
+    [InlineData("{\"labels\":[{\"name\":\"Claimed-By:BOT\"}],\"assignees\":[]}", "false")]
+    [InlineData("{\"labels\":[{\"name\":\"claimed-by:alice\"}],\"assignees\":[{\"login\":\"bot\"}]}", "true")]
+    [InlineData("{\"labels\":[{\"name\":\"dependencies\"}]}", "false")]
+    public static void TheClaimAnswerFollowsTheAssigneeAnswer(string pr, string expected)
+    {
+        IReadOnlyList<string>? fields = PrFields.Read(pr: pr, me: "bot", problem: out _);
+
+        Assert.NotNull(fields);
+        Assert.Equal(expected: 22, actual: fields.Count);
+        Assert.Equal(expected: expected, actual: fields[21]);
     }
 
     [Theory]
