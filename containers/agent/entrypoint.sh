@@ -79,7 +79,7 @@ verify_hooks_fresh() {
     remote_sha=$(curl -sf --connect-timeout 3 --max-time 5 \
         "https://pre-commit.markridgwell.com/sha.txt" 2>/dev/null \
         | head -1 | tr -d '[:space:]') || true
-    printf '%s' "${remote_sha}" | grep -qE '^[0-9a-fA-F]{7,40}$' 2>/dev/null \
+    grep -qE '^[0-9a-fA-F]{7,40}$' <<<"${remote_sha}" 2>/dev/null \
         || remote_sha=""
 
     [ -n "${remote_sha}" ] || return 0
@@ -156,7 +156,7 @@ verify_ssh_signing() {
     local github_auth ssh_rc=0
     github_auth=$(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 \
         -o ServerAliveCountMax=3 -nT git@github.com 2>&1) || ssh_rc=$?
-    if printf '%s' "${github_auth}" | grep -q 'successfully authenticated'; then
+    if grep -q 'successfully authenticated' <<<"${github_auth}"; then
         return 0
     fi
     # GitHub always responds even on a rejected key (never silence) — the response text
@@ -166,10 +166,10 @@ verify_ssh_signing() {
     # agent offering many keys can hit GitHub's max-auth-attempts limit and disconnect
     # with this message before ever presenting the right key, which is a distinct
     # problem (too many identities offered) from that key being genuinely unregistered.
-    if printf '%s' "${github_auth}" | grep -qi 'too many authentication failures'; then
+    if grep -qi 'too many authentication failures' <<<"${github_auth}"; then
         die "SSH agent offered too many keys to GitHub before trying the right one (exceeds GitHub's auth-attempt limit) — reduce the keys loaded in the agent, or use 'IdentitiesOnly=yes' with an explicit IdentityFile: ${github_auth}"
     fi
-    if printf '%s' "${github_auth}" | grep -qiE 'permission denied|denied \(publickey\)'; then
+    if grep -qiE 'permission denied|denied \(publickey\)' <<<"${github_auth}"; then
         die "SSH key is not authorized to access GitHub — this can also be a GitHub Git Operations outage, when GitHub refuses git over SSH for keys that are fine: check https://www.githubstatus.com before re-registering the public key at https://github.com/settings/keys"
     fi
     # Deliberately no specific cause claimed here (e.g. "network failure") — this branch
