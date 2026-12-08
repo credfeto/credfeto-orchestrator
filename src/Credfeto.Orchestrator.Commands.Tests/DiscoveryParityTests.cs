@@ -440,6 +440,36 @@ public sealed class DiscoveryParityTests : TestBase
         );
     }
 
+    public static Task<TheoryData<int, string>> ProjectStatusConversionCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.ProjectStatusConversion);
+    }
+
+    [Theory]
+    [MemberData(nameof(ProjectStatusConversionCasesAsync))]
+    public async Task TheProjectStatusConversionMatchesLibProjectStatusJqAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.ProjectStatusConversion,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        await this.AssertBoardReadAsync(
+            name: name,
+            parity: parity,
+            args:
+            [
+                "discovery",
+                "project-status-conversion",
+                "--field",
+                DiscoveryParityFixture.Text(element: parity, name: "field"),
+            ],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "input"),
+            expected: DiscoveryParityFixture.Text(element: parity, name: "output")
+        );
+    }
+
     public static Task<TheoryData<int, string>> BoardSetupIssuesCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardSetupIssues);

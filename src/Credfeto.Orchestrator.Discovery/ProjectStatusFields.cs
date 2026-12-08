@@ -299,7 +299,7 @@ public static class ProjectStatusFields
     }
 
     // A value printed by jq -c, on a line. A number is refused: jq prints some literals other than as written
-    private static string? Json(JqValue value, string name, out string problem)
+    internal static string? Json(JqValue value, string name, out string problem)
     {
         if (HoldsNumber(value))
         {
@@ -322,19 +322,19 @@ public static class ProjectStatusFields
         };
     }
 
-    private static string Boolean(bool value)
+    internal static string Boolean(bool value)
     {
         return (value ? "true" : "false") + NEW_LINE;
     }
 
-    private static string Answer(out string problem, string answer)
+    internal static string Answer(out string problem, string answer)
     {
         problem = string.Empty;
 
         return answer;
     }
 
-    private static string? Refuse(out string problem, string reason)
+    internal static string? Refuse(out string problem, string reason)
     {
         problem = reason;
 

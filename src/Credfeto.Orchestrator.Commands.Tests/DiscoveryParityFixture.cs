@@ -19,7 +19,9 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 // test/fixtures/github-responses-parity.json, which test/oneshot-github-responses-parity.bats checks; the self-install's
 // reads of the NuGet feed's responses (FeedResponseFields) are test/fixtures/feed-responses-parity.json, which
 // test/oneshot-feed-responses-parity.bats checks; lib/project-status's reads of the Workflow board (ProjectStatusFields)
-// are test/fixtures/project-status-parity.json, which test/oneshot-project-status-parity.bats checks
+// are test/fixtures/project-status-parity.json, which test/oneshot-project-status-parity.bats checks; the Workflow
+// board conversion's jq (ProjectStatusConversion) is test/fixtures/project-status-conversion-parity.json, which
+// test/oneshot-project-status-conversion-parity.bats checks
 internal static class DiscoveryParityFixture
 {
     public const string GitHubHealth = "githubHealth";
@@ -48,6 +50,7 @@ internal static class DiscoveryParityFixture
     public const string GitHubResponseNames = "githubResponseNames";
     public const string FeedResponseFields = "feedResponseFields";
     public const string ProjectStatusFields = "projectStatusFields";
+    public const string ProjectStatusConversion = "projectStatusConversion";
 
     private const string RESOURCE_NAME = "discovery-parity.json";
     private const string BOARD_RESOURCE_NAME = "board-reads-parity.json";
@@ -55,6 +58,7 @@ internal static class DiscoveryParityFixture
     private const string GITHUB_RESPONSES_RESOURCE_NAME = "github-responses-parity.json";
     private const string FEED_RESPONSES_RESOURCE_NAME = "feed-responses-parity.json";
     private const string PROJECT_STATUS_RESOURCE_NAME = "project-status-parity.json";
+    private const string PROJECT_STATUS_CONVERSION_RESOURCE_NAME = "project-status-conversion-parity.json";
 
     private static readonly IReadOnlySet<string> BoardCollections = new HashSet<string>(
         collection: [BoardApprovedPages, BoardStatusPages, BoardItemCards],
@@ -145,6 +149,11 @@ internal static class DiscoveryParityFixture
 
     private static string ResourceFor(string collection)
     {
+        if (StringComparer.Ordinal.Equals(x: collection, y: ProjectStatusConversion))
+        {
+            return PROJECT_STATUS_CONVERSION_RESOURCE_NAME;
+        }
+
         if (StringComparer.Ordinal.Equals(x: collection, y: ProjectStatusFields))
         {
             return PROJECT_STATUS_RESOURCE_NAME;
