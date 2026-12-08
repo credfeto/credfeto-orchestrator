@@ -1465,6 +1465,43 @@ line two" && git -C . push'
     [ "${status}" -eq 0 ]
 }
 
+# shfmt splits {@(a,--no-verify,b)} into a { literal, an extglob and a } literal, so its
+# commas are in no literal part, but with extglob on bash may still brace-split it into a
+# separate --no-verify. Each unquoted non-literal part counts as a comma for the check.
+@test "a brace holding an extglob as a -m value is blocked, since bash may split it into a further flag" {
+    run_hook_in_dir 'git -C . commit -m {@(a,--no-verify,b)}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a brace expansion holding a command substitution is blocked, since bash still yields --no-verify" {
+    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    run_hook_in_dir 'git -C . commit -m wip {$(echo a),--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a brace whose only content is a command substitution is blocked as a -m value, since a non-literal part counts as a comma" {
+    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    run_hook_in_dir 'git -C . commit -m {$(echo a)}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a non-literal part with no brace after it, or a brace with no comma or non-literal part, is not falsely blocked" {
+    # shellcheck disable=SC2016  # literal $(...) and $x — must reach the hook unexpanded
+    run_hook_in_dir 'git -C . commit -m wip$(echo x)'
+    [ "${status}" -eq 0 ]
+    # shellcheck disable=SC2016
+    run_hook_in_dir 'git -C . commit -m $x{a}'
+    [ "${status}" -eq 0 ]
+    # shellcheck disable=SC2016
+    run_hook_in_dir 'git -C . commit -m "{$x}" {x}'
+    [ "${status}" -eq 0 ]
+    run_hook_in_dir 'git -C . stash show stash@{0}'
+    [ "${status}" -eq 0 ]
+}
+
 # git's own end-of-options marker (#1399 code review round 8): every argument after the
 # first literal -- is an operand/pathspec, never a flag, regardless of spelling - so a
 # legitimate `git commit -- --no-verify` (referencing a file literally named --no-verify)
