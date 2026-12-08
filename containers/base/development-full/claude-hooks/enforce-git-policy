@@ -249,12 +249,15 @@ ANSI_C_ESCAPE_MARKER=$'\x02'
 # value) and must never collide.
 OPAQUE_MARKER=$'\x01'
 
-# Sentinel for a resolved argument whose unquoted text holds a brace expansion: a { with a
-# comma or a .. sequence outside quotes, the rule enforce-allowed-dirs applies to its own
-# flag r. shfmt keeps --c{ached,} as one literal, but bash passes --cached and --c to git, so
-# the literal is not the argument git sees. Only the unquoted Lit parts count: '{a,b}' is
-# literal, while {a,'b'} still expands. A { with neither (HEAD@{1}, stash@{0}) does not
-# expand. Codepoint 3, built and kept distinct from the two markers above the same way.
+# Sentinel for a resolved argument whose unquoted text holds a brace expansion: a comma or a
+# .. sequence inside a { } pair (at brace depth one or more, so nested pairs count), the
+# rule enforce-allowed-dirs applies to its own flag r. shfmt keeps --c{ached,} as one
+# literal, but bash passes --cached and --c to git, so the literal is not the argument git
+# sees. Only the unquoted Lit parts count: '{a,b}' is literal, while {a,'b'} still expands. A
+# pair with neither inside (HEAD@{1}, stash@{0}) does not expand, nor does a comma or .. that
+# sits outside every pair (HEAD@{2}..HEAD@{1}, ../d/{x}.txt). An unclosed { followed by a
+# comma or .. is flagged too, erring towards flagging. Codepoint 3, built and kept distinct
+# from the two markers above the same way.
 BRACE_EXPANSION_MARKER=$'\x03'
 
 input=$(cat)
@@ -357,6 +360,15 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # its own words line. The jq program is guarded like the ast=$(...) assignment above: a jq
 # error would otherwise leave $calls empty and the hook would silently allow the command.
 calls=$(printf '%s' "$ast" | jq -r '
+  def has_brace_expansion:
+    reduce explode[] as $c ({d: 0, p: 0, hit: false};
+      if .hit then .
+      elif $c == 123 then .d += 1 | .p = $c
+      elif $c == 125 then .d = ([.d - 1, 0] | max) | .p = $c
+      elif .d > 0 and ($c == 44 or ($c == 46 and .p == 46)) then .hit = true
+      else .p = $c
+      end)
+    | .hit;
   def resolve_parts(unquoted):
     if length == 0 then ""
     else
@@ -382,7 +394,7 @@ calls=$(printf '%s' "$ast" | jq -r '
   ([ .Args[] |
      if (.Parts | any(.Type == "SglQuoted" and (.Dollar // false) and ((.Value // "") | test("\\\\")))) then
        ([2] | implode)
-     elif ([.Parts[] | select(.Type == "Lit") | .Value] | join("") | test("[{]") and test(",|[.][.]")) then
+     elif ([.Parts[] | select(.Type == "Lit") | .Value] | join("") | has_brace_expansion) then
        ([3] | implode)
      else
        (.Parts | resolve_parts(true)) as $r |
@@ -505,7 +517,7 @@ check_config_call() {
 # turns --no-verif{y,} into --no-verify --no-verif before git sees it, so the literal text
 # cannot show whether a bypass flag is there. Reads sub.
 block_brace_expansion_argument() {
-  block_retry "git ${sub}: an argument containing an unquoted brace expansion ({a,b} or {1..3}) cannot be checked for a hook-bypass flag - write each argument out in full instead"
+  block_retry "git ${sub}: an argument containing an unquoted brace expansion ({a,b} or {1..3}) cannot be checked for a hook-bypass flag - write each argument out in full instead, or quote it ('{a,b}') to keep the brace literal"
 }
 
 # Steps check_hook_bypass_flags' k past the value word of a value-consuming option, failing
