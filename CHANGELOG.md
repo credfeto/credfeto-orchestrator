@@ -65,10 +65,12 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Claude hooks now fail closed when required data files are missing or unreadable (#1613)
 - Images install every dotnet tool with --allow-roll-forward so net8.0 tools like tsqllint start
 - Hooks: skip git's single-token and --key=value global options when finding the subcommand (#1544)
+- Hooks: the git rm/git mv denial names the permitted plain rm/mv plus git add route
+- Hooks: git rm --cached, dry runs and unresolvable arguments are blocked outright
+- Hooks: unquoted brace expansion is detected and blocked, failing safe, in git and dir checks
 ### Changed
 - Target linux-x64 only in the orchestrator tool, so restore stops fetching arm64 runtime packs
 - Hook denials say whether to retry in the named form or stop and report, never route around (#1538)
-- TBD - to be finalized after review
 ### Deprecated
 ### Removed
 - install-claude-hooks no longer installs the cfwf CLI and removes an existing copy (#2173)
