@@ -249,6 +249,14 @@ ANSI_C_ESCAPE_MARKER=$'\x02'
 # value) and must never collide.
 OPAQUE_MARKER=$'\x01'
 
+# Sentinel for a resolved argument whose unquoted text holds a brace expansion: a { with a
+# comma or a .. sequence outside quotes, the rule enforce-allowed-dirs applies to its own
+# flag r. shfmt keeps --c{ached,} as one literal, but bash passes --cached and --c to git, so
+# the literal is not the argument git sees. Only the unquoted Lit parts count: '{a,b}' is
+# literal, while {a,'b'} still expands. A { with neither (HEAD@{1}, stash@{0}) does not
+# expand. Codepoint 3, built and kept distinct from the two markers above the same way.
+BRACE_EXPANSION_MARKER=$'\x03'
+
 input=$(cat)
 raw_cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // .command // ""')
 
@@ -288,7 +296,8 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # the checks below), then the offsets line (each word's raw_cmd byte offset one past its
 # end - shfmt's own End.Offset - used by the auto-correction rewrite below to know
 # exactly where to splice "-C <dir>" in after a bare git token), then the resolved line
-# (#1399 - used only by check_hook_bypass_flags below, never for command-name/-C/subcommand
+# (#1399 - used only by check_hook_bypass_flags and git_rm_mv_leaves_work_tree below, and the
+# empty -C argument check, never for command-name/-C/subcommand
 # identification: a word built entirely from Lit/SglQuoted/DblQuoted-of-only-those pieces is
 # concatenated to its real literal value even when quoted - "--no-verify" or '--no-verify' is
 # indistinguishable from --no-verify to git itself, since the shell already stripped the
@@ -316,7 +325,9 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # (ANSI_C_ESCAPE_MARKER, a different codepoint from the opaque marker so the two can never
 # collide, computed once above) rather than being silently resolved to raw, undecoded escape
 # syntax or folded into the opaque marker itself - check_hook_bypass_flags fails closed on it
-# explicitly rather than either. Kept as a separate line rather than
+# explicitly rather than either. A word whose unquoted parts hold a brace expansion gets a
+# third sentinel (BRACE_EXPANSION_MARKER, see its definition above) for the same reason:
+# bash turns it into other words before git sees them. Kept as a separate line rather than
 # widening the words line's own resolution: the "an obfuscated git name is opaque to this
 # hook" test relies on the words line staying conservative for the command-name/-C gate,
 # which must keep treating adjacent-quoted-literal splicing as opaque and deferring to
@@ -371,6 +382,8 @@ calls=$(printf '%s' "$ast" | jq -r '
   ([ .Args[] |
      if (.Parts | any(.Type == "SglQuoted" and (.Dollar // false) and ((.Value // "") | test("\\\\")))) then
        ([2] | implode)
+     elif ([.Parts[] | select(.Type == "Lit") | .Value] | join("") | test("[{]") and test(",|[.][.]")) then
+       ([3] | implode)
      else
        (.Parts | resolve_parts(true)) as $r |
        if $r == null or ($r | explode | any(. == 9 or . == 10 or . == 13 or . == 31)) then
@@ -488,6 +501,22 @@ check_config_call() {
   return 0
 }
 
+# Blocks a hook-bypass-checked call whose argument holds an unquoted brace expansion: bash
+# turns --no-verif{y,} into --no-verify --no-verif before git sees it, so the literal text
+# cannot show whether a bypass flag is there. Reads sub.
+block_brace_expansion_argument() {
+  block_retry "git ${sub}: an argument containing an unquoted brace expansion ({a,b} or {1..3}) cannot be checked for a hook-bypass flag - write each argument out in full instead"
+}
+
+# Steps check_hook_bypass_flags' k past the value word of a value-consuming option, failing
+# on a brace expansion there: {x,--no-verify} is not one value but x then --no-verify, which
+# git reads as a flag. Reads and updates the caller's k; reads resolved and sub.
+skip_option_value() {
+  k=$((k + 1))
+  [ "${resolved[$k]:-}" = "$BRACE_EXPANSION_MARKER" ] && block_brace_expansion_argument
+  return 0
+}
+
 # Blocks the git-hook-bypass flag (#1399) on subcommands whose hooks it
 # actually skips (GIT_SUBCOMMANDS_HOOK_BYPASS_CHECK above). Reads the
 # surrounding loop's state: resolved (per-word values, quoted literals
@@ -521,11 +550,14 @@ check_hook_bypass_flags() {
       "$OPAQUE_MARKER")
         block_retry "git ${sub}: an argument containing a dynamic expansion (\$VAR, \$(...), etc.) cannot be checked for a hook-bypass flag - spell it out plainly instead"
         ;;
+      "$BRACE_EXPANSION_MARKER")
+        block_brace_expansion_argument
+        ;;
       --no-verify | --no-v | --no-ve | --no-ver | --no-veri | --no-verif)
         block "git ${sub} --no-verify is not permitted - hook bypass is blocked"
         ;;
       -m | -F | -c | -C)
-        letter_consumes_value "${tk#-}" "$sub" && k=$((k + 1))
+        letter_consumes_value "${tk#-}" "$sub" && skip_option_value
         ;;
       -m* | -F* | -c* | -C*) : ;;
       -[!-]*)
@@ -549,7 +581,7 @@ check_hook_bypass_flags() {
               [ "$sub" = "commit" ] && block 'git commit -n is not permitted - hook bypass is blocked'
               ;;
             F | c | C | m)
-              letter_consumes_value "$bc" "$sub" && [ "$((pos + 1))" -eq "${#bundle}" ] && k=$((k + 1))
+              letter_consumes_value "$bc" "$sub" && [ "$((pos + 1))" -eq "${#bundle}" ] && skip_option_value
               break
               ;;
           esac
@@ -567,14 +599,26 @@ check_hook_bypass_flags() {
 # either command's short options takes a value, so an n anywhere in a single-dash bundle
 # (-rn) is -n. mv has no --cached, so git rejects it there anyway. Reads the surrounding
 # loop's state: resolved, j. A dynamic or undecoded argument counts too, since it could
-# expand to one of them.
+# expand to one of them, and so does an unquoted brace expansion (--c{ached,}), which bash
+# expands into several words before git sees them.
+#
+# rm's --pathspec-from-file, given without =, takes the next word as its file even when that
+# word is --: git's parse-options takes a required value from the next argv without checking
+# it, so in `git rm --pathspec-from-file -- --cached` the -- is the file name and --cached is
+# still an option. Its unambiguous abbreviations start at --pathspec-fr, as --pathspec-f is
+# shared with --pathspec-file-nul. Only a following -- is stepped over: any other value word
+# is then tested like an option, which can only stop the call outright.
 git_rm_mv_leaves_work_tree() {
   local k=$((j + 1)) tk
   while [ "$k" -lt "${#resolved[@]}" ]; do
     tk="${resolved[$k]}"
     case "$tk" in
       --) return 1 ;;
-      --c | --ca | --cac | --cach | --cache | --cached | "$OPAQUE_MARKER" | "$ANSI_C_ESCAPE_MARKER") return 0 ;;
+      --c | --ca | --cac | --cach | --cache | --cached) return 0 ;;
+      "$OPAQUE_MARKER" | "$ANSI_C_ESCAPE_MARKER" | "$BRACE_EXPANSION_MARKER") return 0 ;;
+      --pathspec-fr | --pathspec-fro | --pathspec-from | --pathspec-from- | --pathspec-from-f | --pathspec-from-fi | --pathspec-from-fil | --pathspec-from-file)
+        [ "${resolved[$((k + 1))]:-}" = -- ] && k=$((k + 1))
+        ;;
       --d | --dr | --dry | --dry- | --dry-r | --dry-ru | --dry-run) return 0 ;;
       --*) ;;
       -*n*) return 0 ;;
