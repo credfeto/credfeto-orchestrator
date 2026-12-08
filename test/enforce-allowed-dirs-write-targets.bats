@@ -1240,6 +1240,11 @@ assert_protected_git_path() {
     assert_each 0 '' "touch '{a,b}.txt'" "python3 tool.py '{\"a\": 1}'"
 }
 
+@test "a write target is blocked for a {1..3} or nested brace expansion, but not for a .. or comma outside every pair" {
+    assert_each 2 'brace' "touch f{1..3}.txt" "touch {{x},y}.txt" "touch }{a,b}.txt"
+    assert_each 0 '' "touch a@{2}..b@{1}" "touch {x},{y}"
+}
+
 @test "ordinary writes, reads of config and non-write redirections are allowed" {
     assert_each 0 '' \
         "echo hi > out.txt" \

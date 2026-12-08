@@ -331,7 +331,9 @@
 # prefix before the first glob character is resolved: a glob cannot expand
 # to `..` (pathname expansion never matches `..`, and `.`-prefixed names only
 # with dotglob), so the expansion can never climb above that prefix. Brace
-# expansion (an unquoted `{` with a `,` or `..`), a tilde bash would expand
+# expansion (a `,` or `..` inside an unquoted `{ }` pair, nested pairs
+# included; one outside every pair, as in `../d/{x}.txt`, does not expand),
+# a tilde bash would expand
 # (leading, or after an unquoted `=` or `:`) and a backslash outside single
 # quotes are blocked in a path word - each can turn one literal into a
 # different word (or several) at runtime, and enforce-ssh-host-and-key
@@ -2670,7 +2672,9 @@ to_json_array() {
 # `sed w.cl\aude/x` receives, while `sed 'w .cl\aude/x'` keeps the
 # backslash sed receives. shfmt keeps every backslash raw in a Lit except a
 # backslash-newline, which it drops itself. The flags come from the raw
-# text. Flag r: an unquoted brace expansion, a tilde bash would expand, or a
+# text. Flag r: an unquoted brace expansion (a `,` or `..` at brace depth one
+# or more, the has_brace_expansion rule enforce-git-policy also applies), a
+# tilde bash would expand, or a
 # backslash outside single quotes; flag g: an unquoted glob character. The
 # command name a call dispatches on is word 0,
 # or word 1 when word 0 is a known wrapper - the same two positions the
@@ -2703,6 +2707,15 @@ transport=$(printf '%s' "$ast" | jq -r \
   --argjson cd_names "$(to_json_array "${CD_NAMES[@]}")" \
   --argjson redirects '[">",">>",">|","&>","&>>","<>"]' \
   --arg op_src "$op_src" '
+  def has_brace_expansion:
+    reduce explode[] as $c ({d: 0, p: 0, hit: false};
+      if .hit then .
+      elif $c == 123 then .d += 1 | .p = $c
+      elif $c == 125 then .d = ([.d - 1, 0] | max) | .p = $c
+      elif .d > 0 and ($c == 44 or ($c == 46 and .p == 46)) then .hit = true
+      else .p = $c
+      end)
+    | .hit;
   def part_info:
     if .Type == "Lit" then {ok: true, q: "u", t: .Value, v: (.Value | gsub("\\\\(?<c>.)"; "\(.c)"))}
     elif .Type == "SglQuoted" and ((.Dollar // false) | not) then {ok: true, q: "s", t: .Value, v: .Value}
@@ -2720,7 +2733,7 @@ transport=$(printf '%s' "$ast" | jq -r \
            t: ($ps | map(.v) | join("")),
            r: (($ps[0].q == "u" and ($ps[0].t | startswith("~")))
                or ($u | test("[=:]~"))
-               or (($u | test("[{]")) and ($u | test(",|[.][.]")))
+               or ($u | has_brace_expansion)
                or any($ps[]; .q != "s" and (.t | test("[\\\\]")))),
            g: ($u | test("[*?\\[]"))}
       end;
