@@ -151,12 +151,12 @@ _assert_kept_with_warning() {
     [ -z "$(find "${INSTALL_DIR}" -maxdepth 1 -name '.download.*')" ]
 }
 
-@test "ORCHESTRATOR_DOTNET_SELF_INSTALL is off by default, and the feed defaults are nuget.org's (#252)" {
+@test "ORCHESTRATOR_DOTNET_SELF_INSTALL is on by default, and the feed defaults are nuget.org's (#252)" {
     run env -u ORCHESTRATOR_DOTNET_SELF_INSTALL -u ORCHESTRATOR_CMD_FEED_URL -u ORCHESTRATOR_CMD_REGISTRATION_URL \
         -u ORCHESTRATOR_CMD_CHANNEL -u ORCHESTRATOR_CMD_VERSION -u ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES bash -c \
         'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|" "${ORCHESTRATOR_DOTNET_SELF_INSTALL}" "${ORCHESTRATOR_CMD_FEED_URL}" "${ORCHESTRATOR_CMD_REGISTRATION_URL}" "${ORCHESTRATOR_CMD_CHANNEL}" "${ORCHESTRATOR_CMD_VERSION}" "${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}" "${ORCHESTRATOR_CMD_INSTALL_DIR}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0|https://api.nuget.org/v3-flatcontainer|https://api.nuget.org/v3/registration5-semver1|prerelease||60|${XDG_STATE_HOME}/orchestrator/bin|" ]
+    [ "${output}" = "1|https://api.nuget.org/v3-flatcontainer|https://api.nuget.org/v3/registration5-semver1|prerelease||60|${XDG_STATE_HOME}/orchestrator/bin|" ]
 }
 
 @test "ORCHESTRATOR_CMD stays credfeto-orchestrator when no binary is installed (#252)" {

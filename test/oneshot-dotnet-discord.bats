@@ -63,7 +63,7 @@ _call_builder() {
     "$1" "${args[@]}"
 }
 
-@test "ORCHESTRATOR_DOTNET_DISCORD defaults to off (#252)" {
+@test "ORCHESTRATOR_DOTNET_DISCORD is off where no tool is found (#252)" {
     run env -u ORCHESTRATOR_DOTNET_DISCORD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_DISCORD}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]

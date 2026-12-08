@@ -44,7 +44,7 @@ assert_predicate_files_removed() {
     done < "${TEST_TMP}/cmd_files"
 }
 
-@test "ORCHESTRATOR_DOTNET_PREDICATES defaults to off (#252)" {
+@test "ORCHESTRATOR_DOTNET_PREDICATES is off where no tool is found (#252)" {
     run env -u ORCHESTRATOR_DOTNET_PREDICATES bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PREDICATES}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]
