@@ -34,7 +34,7 @@
 #     the bare git token, before any -C auto-correction below) must be in
 #     GIT_ALLOWED_SUBCOMMANDS below. A missing subcommand or one not on the
 #     list blocks outright (rm and mv instead name their plain rm/mv plus
-#     git add -A route to retry in, except rm --cached - see
+#     git add -A route to retry in, except rm --cached and dry runs - see
 #     block_disallowed_subcommand), regardless of whether -C is present or would be
 #     auto-corrected - this runs before the config/clone/auto-correct
 #     handling below, so a disallowed subcommand is never rewritten into an
@@ -561,16 +561,23 @@ check_hook_bypass_flags() {
   done
 }
 
-# Whether the git rm call names --cached (or a git abbreviation of it, --c being unique
-# among rm's options) before its first --. Reads the surrounding loop's state: resolved, j.
-# A dynamic or undecoded argument counts as --cached, since it could expand to it.
-git_rm_names_cached() {
+# Whether the git rm or git mv call names an option that leaves the work tree untouched
+# before its first --: --cached, or -n/--dry-run. Abbreviations follow git's documented
+# options: --c is unique among rm's, and --d among both rm's and mv's, to --dry-run; none of
+# either command's short options takes a value, so an n anywhere in a single-dash bundle
+# (-rn) is -n. mv has no --cached, so git rejects it there anyway. Reads the surrounding
+# loop's state: resolved, j. A dynamic or undecoded argument counts too, since it could
+# expand to one of them.
+git_rm_mv_leaves_work_tree() {
   local k=$((j + 1)) tk
   while [ "$k" -lt "${#resolved[@]}" ]; do
     tk="${resolved[$k]}"
     case "$tk" in
       --) return 1 ;;
       --c | --ca | --cac | --cach | --cache | --cached | "$OPAQUE_MARKER" | "$ANSI_C_ESCAPE_MARKER") return 0 ;;
+      --d | --dr | --dry | --dry- | --dry-r | --dry-ru | --dry-run) return 0 ;;
+      --*) ;;
+      -*n*) return 0 ;;
     esac
     k=$((k + 1))
   done
@@ -580,15 +587,17 @@ git_rm_names_cached() {
 # Blocks a subcommand that is not on GIT_ALLOWED_SUBCOMMANDS. git rm and git mv have a
 # permitted route: the plain rm or mv, which enforce-allowed-dirs checks against the
 # allowed directories, then git add -A to stage the result. git rm --cached keeps the file
-# on disk, which that route cannot do, so it has no permitted form and stops outright.
+# on disk and a dry run changes nothing, which that route cannot do, so they have no
+# permitted form and stop outright.
 block_disallowed_subcommand() {
   case "$sub" in
     rm)
-      git_rm_names_cached ||
+      git_rm_mv_leaves_work_tree ||
         block_retry "git rm is not permitted - delete the file with rm <path> inside the work tree, then stage the deletion with git -C <dir> add -A <path>"
       ;;
     mv)
-      block_retry "git mv is not permitted - move the file with mv <old> <new> inside the work tree, then stage both paths with git -C <dir> add -A <old> <new>"
+      git_rm_mv_leaves_work_tree ||
+        block_retry "git mv is not permitted - move the file with mv <old> <new> inside the work tree, then stage both paths with git -C <dir> add -A <old> <new>"
       ;;
   esac
   block "git subcommand '${sub}' is not permitted"
