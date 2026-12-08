@@ -1,0 +1,13 @@
+#!/bin/bash
+# Global pre-push hook shim (core.hooksPath=/opt/git-global-hooks in /etc/gitconfig). First refuses a push that would
+# throw away commits the remote branch has (push-keeps-remote-commits, #2142), then runs the global pre-commit
+# repository's own pre-push hook. Both read the same ref lines, which git gives on standard input only once.
+
+set -euo pipefail
+
+refs=$(cat)
+if [ -n "${refs}" ]; then
+    printf '%s\n' "${refs}" | /usr/local/bin/push-keeps-remote-commits "$@"
+    printf '%s\n' "${refs}" | exec /opt/pre-commit/src/hooks/pre-push "$@"
+fi
+exec /opt/pre-commit/src/hooks/pre-push "$@" < /dev/null
