@@ -80,6 +80,7 @@ public sealed class DiscoveryCommandRunner
             or DiscoveryRead.GITHUB_RESPONSE_NAMES
             or DiscoveryRead.FEED_RESPONSE_FIELD
             or DiscoveryRead.PROJECT_STATUS_FIELD
+            or DiscoveryRead.PROJECT_STATUS_CONVERSION
             or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => throw new ArgumentException(
                 message: "the GitHub response reads read the GitHub response on stdin: call BoardWriteRead",
                 paramName: nameof(command)
@@ -184,6 +185,7 @@ public sealed class DiscoveryCommandRunner
     // outside the board (gh's --jq filter for github-response-field and issue-number-by-title, which reads the issue
     // list as board-setup-issue does), the NuGet feed's responses as the self-install's jq filters read them
     // (feed-response-field), the Workflow board's status field as lib/project-status reads it (project-status-field),
+    // the conversion's responses, option lists, item rows and request bodies (project-status-conversion),
     // or exit 3 so the shell reads it its own way
     public static DiscoveryOutcome BoardWriteRead(DiscoveryCommand command, string response)
     {
@@ -210,9 +212,9 @@ public sealed class DiscoveryCommandRunner
                 field: command.BoardId,
                 problem: out problem
             ),
-            DiscoveryRead.PROJECT_STATUS_FIELD => ProjectStatusFields.Field(
-                json: response,
-                field: command.BoardId,
+            DiscoveryRead.PROJECT_STATUS_FIELD or DiscoveryRead.PROJECT_STATUS_CONVERSION => ProjectStatusRead(
+                command: command,
+                input: response,
                 problem: out problem
             ),
             DiscoveryRead.BOARD_SETUP_ISSUE or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => BoardWrites.SetupIssueNumber(
@@ -244,6 +246,14 @@ public sealed class DiscoveryCommandRunner
                 Problem: "refusing the GitHub response, which the shell reads itself: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
+    // lib/project-status's reads: the Workflow board's status field, or the conversion's
+    private static string? ProjectStatusRead(DiscoveryCommand command, string input, out string problem)
+    {
+        return command.Read == DiscoveryRead.PROJECT_STATUS_CONVERSION
+            ? ProjectStatusConversion.Field(input: input, field: command.BoardId, problem: out problem)
+            : ProjectStatusFields.Field(json: input, field: command.BoardId, problem: out problem);
     }
 
     // find_human_taken_over_pr_for_issue's candidates, one number a line, or exit 3 so the shell picks them with jq
