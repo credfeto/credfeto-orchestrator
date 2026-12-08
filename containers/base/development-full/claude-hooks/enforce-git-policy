@@ -366,8 +366,10 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # error would otherwise leave $calls empty and the hook would silently allow the command.
 calls=$(printf '%s' "$ast" | jq -r '
   def has_brace_expansion:
-    reduce explode[] as $c ({d: 0, p: 0, hit: false};
+    reduce explode[] as $c ({d: 0, p: 0, e: false, hit: false};
       if .hit then .
+      elif .e then .e = false | .p = 0
+      elif $c == 92 then .e = true | .p = $c
       elif $c == 123 then .d += 1 | .p = $c
       elif $c == 125 then .d = ([.d - 1, 0] | max) | .p = $c
       elif .d > 0 and ($c == 44 or ($c == 46 and .p == 46)) then .hit = true

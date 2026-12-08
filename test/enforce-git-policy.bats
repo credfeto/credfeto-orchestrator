@@ -299,6 +299,14 @@ make_writable_repo() {
     assert_outright_block
 }
 
+# A backslash-escaped } is literal to bash, so the comma after it is still inside the
+# outer pair: {f\},--cached} reaches git as f} --cached.
+@test "git rm with a brace expansion whose comma follows an escaped } is blocked outright" {
+    run_hook_in_dir 'git -C . rm {f\},--cached} x'
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+}
+
 # A comma at brace depth one counts even when an inner pair sits before it: bash expands
 # {{x},--cached} to {x} --cached, so a check of the innermost pair alone would miss it.
 @test "git rm with a nested brace expansion whose comma follows an inner pair is blocked outright" {
@@ -1376,6 +1384,30 @@ line two" && git -C . push'
     run_hook_in_dir 'git -C . commit -m wip {a.b,c}'
     assert_retry_block
     [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+# bash treats a backslash-escaped brace or comma as literal: {x\},--no-verify} is one
+# pair holding x} and --no-verify, so it reaches git as x} --no-verify.
+@test "a brace expansion whose comma follows an escaped } is blocked, since bash still yields --no-verify" {
+    run_hook_in_dir 'git -C . commit -m wip {x\},--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a brace expansion with an escaped } as a -m value is blocked, since bash splits it into a further flag" {
+    run_hook_in_dir 'git -C . commit -m {x\},--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a word whose braces are all escaped (f\{a,b\}) is not falsely blocked, since bash does not expand it" {
+    run_hook_in_dir "git -C . commit -m 'x' f\\{a,b\\}"
+    [ "${status}" -eq 0 ]
+}
+
+@test "an escaped comma ({a\,b}) or an escaped dot before a dot ({a\..b}) is not falsely blocked, since bash does not expand either" {
+    run_hook_in_dir 'git -C . commit -m wip {a\,b} {a\..b}'
+    [ "${status}" -eq 0 ]
 }
 
 # git's own end-of-options marker (#1399 code review round 8): every argument after the
