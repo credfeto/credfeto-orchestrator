@@ -1475,21 +1475,21 @@ line two" && git -C . push'
 }
 
 @test "a brace expansion holding a command substitution is blocked, since bash still yields --no-verify" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook_in_dir 'git -C . commit -m wip {$(echo a),--no-verify}'
     assert_retry_block
     [[ "${output}" == *'unquoted brace expansion'* ]]
 }
 
 @test "a brace whose only content is a command substitution is blocked as a -m value, since a non-literal part counts as a comma" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook_in_dir 'git -C . commit -m {$(echo a)}'
     assert_retry_block
     [[ "${output}" == *'unquoted brace expansion'* ]]
 }
 
 @test "a non-literal part with no brace after it, or a brace with no comma or non-literal part, is not falsely blocked" {
-    # shellcheck disable=SC2016  # literal $(...) and $x — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) and $x - must reach the hook unexpanded
     run_hook_in_dir 'git -C . commit -m wip$(echo x)'
     [ "${status}" -eq 0 ]
     # shellcheck disable=SC2016
