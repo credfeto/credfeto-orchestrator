@@ -128,15 +128,17 @@ make_writable_repo() {
 
 # The following have no confirmed use in this repo's own instructions, unlike every entry
 # actually on GIT_ALLOWED_SUBCOMMANDS - pinned as blocked so a future edit can't silently
-# widen the list back to them without a deliberate, reviewed change.
+# widen the list back to them without a deliberate, reviewed change. git rm and git mv are
+# fix-and-retry blocks naming the plain rm/mv plus git add -A route; the rest stop outright.
 @test "git am is blocked - no confirmed use in this repo" {
     run_hook_in_dir "git -C . am some.patch"
     [ "${status}" -eq 2 ]
 }
 
-@test "git mv is blocked - no confirmed use in this repo" {
+@test "git mv is blocked with a retry naming the plain mv then git add -A route" {
     run_hook_in_dir "git -C . mv old new"
-    [ "${status}" -eq 2 ]
+    assert_retry_block
+    [[ "${output}" == *'mv <old> <new> inside the work tree, then stage both paths with git -C <dir> add -A <old> <new>'* ]]
 }
 
 @test "git remote is blocked - actively moved away from in favour of git config --local" {
@@ -154,14 +156,57 @@ make_writable_repo() {
     [ "${status}" -eq 2 ]
 }
 
-@test "git rm is blocked - no confirmed use in this repo" {
+@test "git rm is blocked with a retry naming the plain rm then git add -A route" {
     run_hook_in_dir "git -C . rm file"
-    [ "${status}" -eq 2 ]
+    assert_retry_block
+    [[ "${output}" == *'rm <path> inside the work tree, then stage the deletion with git -C <dir> add -A <path>'* ]]
 }
 
-@test "git tag is blocked - no confirmed use in this repo" {
+@test "git rm without -C still gets the route, not an auto-correct rewrite" {
+    local repo
+    repo=$(make_writable_repo)
+    run_hook_in_dir "git rm file" "${repo}"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir> add -A <path>'* ]]
+}
+
+@test "git rm --cached is blocked outright, since the rm route would delete the file it keeps" {
+    run_hook_in_dir "git -C . rm --cached file"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+}
+
+@test "git rm with an abbreviated or quoted --cached is blocked outright" {
+    run_hook_in_dir "git -C . rm -r --cach file"
+    assert_outright_block
+    run_hook_in_dir "git -C . rm '--cached' file"
+    assert_outright_block
+}
+
+@test "git rm with a dynamic argument is blocked outright, since it could expand to --cached" {
+    # shellcheck disable=SC2016  # literal $FLAG - must reach the hook unexpanded
+    run_hook_in_dir 'git -C . rm $FLAG file'
+    assert_outright_block
+}
+
+# $'...' with no escape resolves like any other quoting, so only an escape reaches the
+# undecoded ANSI-C marker.
+@test "git rm with an ANSI-C quoted escaped argument is blocked outright, since it could decode to --cached" {
+    run_hook_in_dir "git -C . rm \$'\x2d\x2dcached' file"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+}
+
+@test "git rm of a file literally named --cached after -- still gets the route" {
+    run_hook_in_dir "git -C . rm -- --cached"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir> add -A <path>'* ]]
+}
+
+@test "git tag is blocked outright - no confirmed use in this repo" {
     run_hook_in_dir "git -C . tag v1.0.0"
-    [ "${status}" -eq 2 ]
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'tag' is not permitted"* ]]
 }
 
 @test "a disallowed subcommand is blocked outright when -C is missing, not offered an auto-correct rewrite (#1387)" {
