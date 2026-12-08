@@ -1340,6 +1340,26 @@ line two" && git -C . push'
     [[ "${output}" == *'unquoted brace expansion'* ]]
 }
 
+# A word holding an escaped $'...' as well as a brace expansion still splits: bash turns
+# -m {$'\x61',--no-verify} into -m a --no-verify. The brace test has to win over the
+# ANSI-C one, since an escaped -m value on its own is skipped as a message.
+@test "a brace expansion holding an escaped ANSI-C part as a -m value is blocked, since bash splits it into a further flag" {
+    run_hook_in_dir "git -C . commit -m {\$'\x61',--no-verify}"
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a brace expansion holding an escaped ANSI-C part as a bundle-trailing -F value is blocked" {
+    run_hook_in_dir "git -C . commit -aF {\$'\x61',--no-verify}"
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "an escaped ANSI-C -m value with no brace is still skipped as a message, not blocked" {
+    run_hook_in_dir "git -C . commit -m \$'line\n'"
+    [ "${status}" -eq 0 ]
+}
+
 @test "a quoted brace and a brace with no comma (HEAD@{1}) are not falsely blocked" {
     run_hook_in_dir "git -C . commit -m wip '{a,b}'"
     [ "${status}" -eq 0 ]
