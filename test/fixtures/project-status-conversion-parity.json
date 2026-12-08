@@ -1,0 +1,1348 @@
+{
+  "projectStatusConversion": [
+    {
+      "name": "has-errors: a response with data",
+      "field": "has-errors",
+      "input": "{\"data\": {\"node\": {\"fields\": {\"nodes\": [{\"id\": \"PVTF_title\"}, {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"t1\", \"name\": \"Todo\", \"color\": \"GRAY\", \"description\": \"This item hasn't been started\"}, {\"id\": \"t2\", \"name\": \"In Progress\", \"color\": \"YELLOW\", \"description\": \"This is actively being worked on\"}, {\"id\": \"t3\", \"name\": \"Done\", \"color\": \"PURPLE\", \"description\": \"This has been completed\"}]}, {\"id\": \"PVTSSF_legacy\", \"name\": \"Workflow Status\", \"options\": [{\"id\": \"w0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, {}]}, \"workflows\": {\"nodes\": [{\"id\": \"PWF_1\", \"name\": \"Item closed\", \"enabled\": true}, {\"id\": \"PWF_2\", \"name\": \"Pull request linked to issue\", \"enabled\": true}]}}}}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "has-errors: one error",
+      "field": "has-errors",
+      "input": "{\"data\": null, \"errors\": [{\"type\": \"NOT_FOUND\", \"path\": [\"node\"], \"message\": \"Could not resolve to a node with the global id of 'PVT_missing'\"}]}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "has-errors: an empty error list",
+      "field": "has-errors",
+      "input": "{\"errors\": [], \"data\": {}}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "has-errors: null errors",
+      "field": "has-errors",
+      "input": "{\"errors\":null}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "has-errors: a null response",
+      "field": "has-errors",
+      "input": "null",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "has-errors: an errors object",
+      "field": "has-errors",
+      "input": "{\"errors\": {\"message\": \"x\"}}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "has-errors: an errors string",
+      "field": "has-errors",
+      "input": "{\"errors\": \"bad\"}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "has-errors: false errors",
+      "field": "has-errors",
+      "input": "{\"errors\": false}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "has-errors: an array response",
+      "field": "has-errors",
+      "input": "[]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "has-errors: a number of errors",
+      "field": "has-errors",
+      "input": "{\"errors\": 2}",
+      "tool": "refuses",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "has-errors: true errors",
+      "field": "has-errors",
+      "input": "{\"errors\": true}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "has-errors: an empty response",
+      "field": "has-errors",
+      "input": "",
+      "tool": "refuses",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "has-errors: two responses",
+      "field": "has-errors",
+      "input": "{\"errors\":[]} {\"errors\":[{\"message\":\"x\"}]}",
+      "tool": "refuses",
+      "output": "false\ntrue\n",
+      "status": 0
+    },
+    {
+      "name": "has-errors: not JSON",
+      "field": "has-errors",
+      "input": "Bad gateway",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "error-messages: one message",
+      "field": "error-messages",
+      "input": "{\"errors\": [{\"type\": \"NOT_FOUND\", \"locations\": [{\"line\": 1, \"column\": 20}], \"message\": \"Could not resolve to a node with the global id of 'PVT_missing'\"}]}",
+      "tool": "answers",
+      "output": "Could not resolve to a node with the global id of 'PVT_missing'\n",
+      "status": 0
+    },
+    {
+      "name": "error-messages: two messages",
+      "field": "error-messages",
+      "input": "{\"errors\": [{\"message\": \"first\"}, {\"message\": \"second, with \\u00fcn\\u00efcode\"}]}",
+      "tool": "answers",
+      "output": "first\nsecond, with \u00fcn\u00efcode\n",
+      "status": 0
+    },
+    {
+      "name": "error-messages: no errors",
+      "field": "error-messages",
+      "input": "{\"data\": {}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "error-messages: a null message and a null error",
+      "field": "error-messages",
+      "input": "{\"errors\": [{\"message\": null}, null]}",
+      "tool": "answers",
+      "output": "null\nnull\n",
+      "status": 0
+    },
+    {
+      "name": "error-messages: an error without a message",
+      "field": "error-messages",
+      "input": "{\"errors\": [{\"type\": \"FORBIDDEN\"}]}",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "error-messages: a message across lines",
+      "field": "error-messages",
+      "input": "{\"errors\": [{\"message\": \"line one\\nline two\"}]}",
+      "tool": "refuses",
+      "output": "line one\nline two\n",
+      "status": 0
+    },
+    {
+      "name": "error-messages: a number message",
+      "field": "error-messages",
+      "input": "{\"errors\": [{\"message\": 404}]}",
+      "tool": "refuses",
+      "output": "404\n",
+      "status": 0
+    },
+    {
+      "name": "error-messages: a string error",
+      "field": "error-messages",
+      "input": "{\"errors\": [\"boom\"]}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "error-messages: an errors object",
+      "field": "error-messages",
+      "input": "{\"errors\": {\"a\": {\"message\": \"m\"}}}",
+      "tool": "refuses",
+      "output": "m\n",
+      "status": 0
+    },
+    {
+      "name": "error-messages: an array response",
+      "field": "error-messages",
+      "input": "[]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "error-messages: an array message",
+      "field": "error-messages",
+      "input": "{\"errors\": [{\"message\": [\"a\"]}]}",
+      "tool": "refuses",
+      "output": "[\n  \"a\"\n]\n",
+      "status": 0
+    },
+    {
+      "name": "project-node: a board",
+      "field": "project-node",
+      "input": "{\"data\": {\"node\": {\"fields\": {\"nodes\": [{\"id\": \"PVTF_title\"}, {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"t1\", \"name\": \"Todo\", \"color\": \"GRAY\", \"description\": \"This item hasn't been started\"}, {\"id\": \"t2\", \"name\": \"In Progress\", \"color\": \"YELLOW\", \"description\": \"This is actively being worked on\"}, {\"id\": \"t3\", \"name\": \"Done\", \"color\": \"PURPLE\", \"description\": \"This has been completed\"}]}, {\"id\": \"PVTSSF_legacy\", \"name\": \"Workflow Status\", \"options\": [{\"id\": \"w0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"w9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, {}]}, \"workflows\": {\"nodes\": [{\"id\": \"PWF_1\", \"name\": \"Item closed\", \"enabled\": true}, {\"id\": \"PWF_2\", \"name\": \"Pull request linked to issue\", \"enabled\": true}]}}}}",
+      "tool": "answers",
+      "output": "{\"fields\":{\"nodes\":[{\"id\":\"PVTF_title\"},{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"t1\",\"name\":\"Todo\",\"color\":\"GRAY\",\"description\":\"This item hasn't been started\"},{\"id\":\"t2\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"This is actively being worked on\"},{\"id\":\"t3\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"This has been completed\"}]},{\"id\":\"PVTSSF_legacy\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"w0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"w1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"w2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"w3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"w4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"w5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"w6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"w7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"w8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"w9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},{}]},\"workflows\":{\"nodes\":[{\"id\":\"PWF_1\",\"name\":\"Item closed\",\"enabled\":true},{\"id\":\"PWF_2\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}}\n",
+      "status": 0
+    },
+    {
+      "name": "project-node: a converted board",
+      "field": "project-node",
+      "input": "{\"data\": {\"node\": {\"fields\": {\"nodes\": [{\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"BLUE\", \"description\": \"kept\"}]}]}, \"workflows\": {\"nodes\": []}}}}",
+      "tool": "answers",
+      "output": "{\"fields\":{\"nodes\":[{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"BLUE\",\"description\":\"kept\"}]}]},\"workflows\":{\"nodes\":[]}}\n",
+      "status": 0
+    },
+    {
+      "name": "project-node: a null node",
+      "field": "project-node",
+      "input": "{\"data\": {\"node\": null}}",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "project-node: null data",
+      "field": "project-node",
+      "input": "{\"data\": null, \"errors\": [{\"message\": \"x\"}]}",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "project-node: an empty response",
+      "field": "project-node",
+      "input": "{}",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "project-node: a node holding a number",
+      "field": "project-node",
+      "input": "{\"data\": {\"node\": {\"fields\": {\"totalCount\": 3}}}}",
+      "tool": "refuses",
+      "output": "{\"fields\":{\"totalCount\":3}}\n",
+      "status": 0
+    },
+    {
+      "name": "project-node: a string node",
+      "field": "project-node",
+      "input": "{\"data\": {\"node\": \"PVT_1\"}}",
+      "tool": "refuses",
+      "output": "\"PVT_1\"\n",
+      "status": 0
+    },
+    {
+      "name": "project-node: false node",
+      "field": "project-node",
+      "input": "{\"data\": {\"node\": false}}",
+      "tool": "refuses",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "project-node: an array of data",
+      "field": "project-node",
+      "input": "{\"data\": []}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "project-node: two responses",
+      "field": "project-node",
+      "input": "{\"data\":{\"node\":null}}\n{\"data\":{\"node\":null}}",
+      "tool": "refuses",
+      "output": "null\nnull\n",
+      "status": 0
+    },
+    {
+      "name": "updated-field: the updated Status",
+      "field": "updated-field",
+      "input": "{\"data\": {\"updateProjectV2Field\": {\"projectV2Field\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"BLUE\", \"description\": \"kept\"}]}}}}",
+      "tool": "answers",
+      "output": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"BLUE\",\"description\":\"kept\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "updated-field: a null mutation",
+      "field": "updated-field",
+      "input": "{\"data\": {\"updateProjectV2Field\": null}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "updated-field: an empty field",
+      "field": "updated-field",
+      "input": "{\"data\": {\"updateProjectV2Field\": {\"projectV2Field\": {}}}}",
+      "tool": "answers",
+      "output": "{}\n",
+      "status": 0
+    },
+    {
+      "name": "updated-field: an error response",
+      "field": "updated-field",
+      "input": "{\"data\": null, \"errors\": [{\"message\": \"x\"}]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "updated-field: false field",
+      "field": "updated-field",
+      "input": "{\"data\": {\"updateProjectV2Field\": {\"projectV2Field\": false}}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "updated-field: a string field",
+      "field": "updated-field",
+      "input": "{\"data\": {\"updateProjectV2Field\": {\"projectV2Field\": \"x\"}}}",
+      "tool": "refuses",
+      "output": "\"x\"\n",
+      "status": 0
+    },
+    {
+      "name": "updated-field: an array field",
+      "field": "updated-field",
+      "input": "{\"data\": {\"updateProjectV2Field\": {\"projectV2Field\": []}}}",
+      "tool": "refuses",
+      "output": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "updated-field: string data",
+      "field": "updated-field",
+      "input": "{\"data\": \"x\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "updated-field: a field holding a number",
+      "field": "updated-field",
+      "input": "{\"data\": {\"updateProjectV2Field\": {\"projectV2Field\": {\"id\": \"F\", \"n\": 1.0}}}}",
+      "tool": "refuses",
+      "output": "{\"id\":\"F\",\"n\":1.0}\n",
+      "status": 0
+    },
+    {
+      "name": "items-page: a page",
+      "field": "items-page",
+      "input": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"hasNextPage\": true, \"endCursor\": \"Y3Vyc29yOnYyOpHOAAE=\"}, \"nodes\": [{\"id\": \"PVTI_1\", \"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": \"Planning\"}, \"status\": null}, {\"id\": \"PVTI_2\", \"content\": {\"state\": \"CLOSED\"}, \"legacy\": {\"name\": \"Development\"}, \"status\": {\"name\": \"In Progress\"}}, {\"id\": \"PVTI_3\", \"content\": {\"state\": \"MERGED\"}, \"legacy\": null, \"status\": null}, {\"id\": \"PVTI_4\", \"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": \"Human Review\"}, \"status\": {\"name\": \"Human Review\"}}]}}}}",
+      "tool": "answers",
+      "output": "{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"Y3Vyc29yOnYyOpHOAAE=\"},\"nodes\":[{\"id\":\"PVTI_1\",\"content\":{\"state\":\"OPEN\"},\"legacy\":{\"name\":\"Planning\"},\"status\":null},{\"id\":\"PVTI_2\",\"content\":{\"state\":\"CLOSED\"},\"legacy\":{\"name\":\"Development\"},\"status\":{\"name\":\"In Progress\"}},{\"id\":\"PVTI_3\",\"content\":{\"state\":\"MERGED\"},\"legacy\":null,\"status\":null},{\"id\":\"PVTI_4\",\"content\":{\"state\":\"OPEN\"},\"legacy\":{\"name\":\"Human Review\"},\"status\":{\"name\":\"Human Review\"}}]}\n",
+      "status": 0
+    },
+    {
+      "name": "items-page: the last page",
+      "field": "items-page",
+      "input": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"hasNextPage\": false, \"endCursor\": null}, \"nodes\": []}}}}",
+      "tool": "answers",
+      "output": "{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "items-page: a null node",
+      "field": "items-page",
+      "input": "{\"data\": {\"node\": null}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "items-page: an error response",
+      "field": "items-page",
+      "input": "{\"errors\": [{\"message\": \"x\"}], \"data\": null}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "items-page: a node without items",
+      "field": "items-page",
+      "input": "{\"data\": {\"node\": {}}}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "items-page: a page holding a number",
+      "field": "items-page",
+      "input": "{\"data\": {\"node\": {\"items\": {\"totalCount\": 4, \"nodes\": []}}}}",
+      "tool": "refuses",
+      "output": "{\"totalCount\":4,\"nodes\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "items-page: string items",
+      "field": "items-page",
+      "input": "{\"data\": {\"node\": {\"items\": \"x\"}}}",
+      "tool": "refuses",
+      "output": "\"x\"\n",
+      "status": 0
+    },
+    {
+      "name": "items-page: an array node",
+      "field": "items-page",
+      "input": "{\"data\": {\"node\": []}}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "items-page: an array response",
+      "field": "items-page",
+      "input": "[]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "item-rows: a page",
+      "field": "item-rows",
+      "input": "{\"pageInfo\": {\"hasNextPage\": true, \"endCursor\": \"Y3Vyc29yOnYyOpHOAAE=\"}, \"nodes\": [{\"id\": \"PVTI_1\", \"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": \"Planning\"}, \"status\": null}, {\"id\": \"PVTI_2\", \"content\": {\"state\": \"CLOSED\"}, \"legacy\": {\"name\": \"Development\"}, \"status\": {\"name\": \"In Progress\"}}, {\"id\": \"PVTI_3\", \"content\": {\"state\": \"MERGED\"}, \"legacy\": null, \"status\": null}, {\"id\": \"PVTI_4\", \"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": \"Human Review\"}, \"status\": {\"name\": \"Human Review\"}}]}",
+      "tool": "answers",
+      "output": "{\"id\":\"PVTI_1\",\"closed\":false,\"legacy\":\"Planning\",\"status\":null}\n{\"id\":\"PVTI_2\",\"closed\":true,\"legacy\":\"Development\",\"status\":\"In Progress\"}\n{\"id\":\"PVTI_3\",\"closed\":true,\"legacy\":null,\"status\":null}\n{\"id\":\"PVTI_4\",\"closed\":false,\"legacy\":\"Human Review\",\"status\":\"Human Review\"}\n",
+      "status": 0
+    },
+    {
+      "name": "item-rows: an empty page",
+      "field": "item-rows",
+      "input": "{\"pageInfo\": {\"hasNextPage\": false, \"endCursor\": null}, \"nodes\": []}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "item-rows: a draft and a redacted item",
+      "field": "item-rows",
+      "input": "{\"nodes\": [{\"id\": \"PVTI_5\", \"content\": {}, \"legacy\": {}, \"status\": {}}, {\"id\": \"PVTI_6\", \"content\": null, \"legacy\": null, \"status\": null}]}",
+      "tool": "answers",
+      "output": "{\"id\":\"PVTI_5\",\"closed\":false,\"legacy\":null,\"status\":null}\n{\"id\":\"PVTI_6\",\"closed\":false,\"legacy\":null,\"status\":null}\n",
+      "status": 0
+    },
+    {
+      "name": "item-rows: a closed pull request",
+      "field": "item-rows",
+      "input": "{\"nodes\": [{\"id\": \"PVTI_7\", \"content\": {\"state\": \"CLOSED\"}, \"legacy\": {\"name\": \"AI Review\"}, \"status\": {\"name\": \"AI Review\"}}]}",
+      "tool": "answers",
+      "output": "{\"id\":\"PVTI_7\",\"closed\":true,\"legacy\":\"AI Review\",\"status\":\"AI Review\"}\n",
+      "status": 0
+    },
+    {
+      "name": "item-rows: an item without an id",
+      "field": "item-rows",
+      "input": "{\"nodes\": [{\"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": \"Planning\"}}]}",
+      "tool": "answers",
+      "output": "{\"id\":null,\"closed\":false,\"legacy\":\"Planning\",\"status\":null}\n",
+      "status": 0
+    },
+    {
+      "name": "item-rows: no nodes",
+      "field": "item-rows",
+      "input": "{\"pageInfo\": {\"hasNextPage\": false}}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "item-rows: a nodes object",
+      "field": "item-rows",
+      "input": "{\"nodes\": {\"a\": {\"id\": \"PVTI_1\", \"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": \"Planning\"}, \"status\": null}}}",
+      "tool": "refuses",
+      "output": "{\"id\":\"PVTI_1\",\"closed\":false,\"legacy\":\"Planning\",\"status\":null}\n",
+      "status": 0
+    },
+    {
+      "name": "item-rows: a string node",
+      "field": "item-rows",
+      "input": "{\"nodes\": [\"PVTI_1\"]}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "item-rows: a number value name",
+      "field": "item-rows",
+      "input": "{\"nodes\": [{\"id\": \"PVTI_1\", \"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": 3}, \"status\": null}]}",
+      "tool": "refuses",
+      "output": "{\"id\":\"PVTI_1\",\"closed\":false,\"legacy\":3,\"status\":null}\n",
+      "status": 0
+    },
+    {
+      "name": "item-rows: a string content",
+      "field": "item-rows",
+      "input": "{\"nodes\": [{\"id\": \"PVTI_1\", \"content\": \"x\", \"legacy\": null, \"status\": null}]}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "has-next-page: another page",
+      "field": "has-next-page",
+      "input": "{\"pageInfo\": {\"hasNextPage\": true, \"endCursor\": \"Y3Vyc29yOnYyOpHOAAE=\"}, \"nodes\": [{\"id\": \"PVTI_1\", \"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": \"Planning\"}, \"status\": null}, {\"id\": \"PVTI_2\", \"content\": {\"state\": \"CLOSED\"}, \"legacy\": {\"name\": \"Development\"}, \"status\": {\"name\": \"In Progress\"}}, {\"id\": \"PVTI_3\", \"content\": {\"state\": \"MERGED\"}, \"legacy\": null, \"status\": null}, {\"id\": \"PVTI_4\", \"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": \"Human Review\"}, \"status\": {\"name\": \"Human Review\"}}]}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "has-next-page: the last page",
+      "field": "has-next-page",
+      "input": "{\"pageInfo\": {\"hasNextPage\": false, \"endCursor\": null}, \"nodes\": []}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "has-next-page: no page info",
+      "field": "has-next-page",
+      "input": "{\"nodes\": []}",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "has-next-page: a null page",
+      "field": "has-next-page",
+      "input": "null",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "has-next-page: a number",
+      "field": "has-next-page",
+      "input": "{\"pageInfo\": {\"hasNextPage\": 1}}",
+      "tool": "refuses",
+      "output": "1\n",
+      "status": 0
+    },
+    {
+      "name": "has-next-page: string page info",
+      "field": "has-next-page",
+      "input": "{\"pageInfo\": \"x\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "has-next-page: an array page",
+      "field": "has-next-page",
+      "input": "[]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "has-next-page: an object",
+      "field": "has-next-page",
+      "input": "{\"pageInfo\": {\"hasNextPage\": {}}}",
+      "tool": "refuses",
+      "output": "{}\n",
+      "status": 0
+    },
+    {
+      "name": "end-cursor: a cursor",
+      "field": "end-cursor",
+      "input": "{\"pageInfo\": {\"hasNextPage\": true, \"endCursor\": \"Y3Vyc29yOnYyOpHOAAE=\"}, \"nodes\": [{\"id\": \"PVTI_1\", \"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": \"Planning\"}, \"status\": null}, {\"id\": \"PVTI_2\", \"content\": {\"state\": \"CLOSED\"}, \"legacy\": {\"name\": \"Development\"}, \"status\": {\"name\": \"In Progress\"}}, {\"id\": \"PVTI_3\", \"content\": {\"state\": \"MERGED\"}, \"legacy\": null, \"status\": null}, {\"id\": \"PVTI_4\", \"content\": {\"state\": \"OPEN\"}, \"legacy\": {\"name\": \"Human Review\"}, \"status\": {\"name\": \"Human Review\"}}]}",
+      "tool": "answers",
+      "output": "Y3Vyc29yOnYyOpHOAAE=\n",
+      "status": 0
+    },
+    {
+      "name": "end-cursor: a null cursor",
+      "field": "end-cursor",
+      "input": "{\"pageInfo\": {\"hasNextPage\": false, \"endCursor\": null}, \"nodes\": []}",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "end-cursor: no page info",
+      "field": "end-cursor",
+      "input": "{\"nodes\": []}",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "end-cursor: a cursor with unicode",
+      "field": "end-cursor",
+      "input": "{\"pageInfo\": {\"endCursor\": \"caf\\u00e9\"}}",
+      "tool": "answers",
+      "output": "caf\u00e9\n",
+      "status": 0
+    },
+    {
+      "name": "end-cursor: a cursor across lines",
+      "field": "end-cursor",
+      "input": "{\"pageInfo\": {\"endCursor\": \"a\\nb\"}}",
+      "tool": "refuses",
+      "output": "a\nb\n",
+      "status": 0
+    },
+    {
+      "name": "end-cursor: a number cursor",
+      "field": "end-cursor",
+      "input": "{\"pageInfo\": {\"endCursor\": 100}}",
+      "tool": "refuses",
+      "output": "100\n",
+      "status": 0
+    },
+    {
+      "name": "end-cursor: an array cursor",
+      "field": "end-cursor",
+      "input": "{\"pageInfo\": {\"endCursor\": [\"a\"]}}",
+      "tool": "refuses",
+      "output": "[\n  \"a\"\n]\n",
+      "status": 0
+    },
+    {
+      "name": "end-cursor: string page info",
+      "field": "end-cursor",
+      "input": "{\"pageInfo\": \"x\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "raw-id: a field",
+      "field": "raw-id",
+      "input": "{\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"BLUE\", \"description\": \"kept\"}]}",
+      "tool": "answers",
+      "output": "PVTSSF_status\n",
+      "status": 0
+    },
+    {
+      "name": "raw-id: no id",
+      "field": "raw-id",
+      "input": "{\"name\": \"Status\"}",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "raw-id: null",
+      "field": "raw-id",
+      "input": "null",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "raw-id: true id",
+      "field": "raw-id",
+      "input": "{\"id\": true}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "raw-id: a number id",
+      "field": "raw-id",
+      "input": "{\"id\": 12}",
+      "tool": "refuses",
+      "output": "12\n",
+      "status": 0
+    },
+    {
+      "name": "raw-id: an array id",
+      "field": "raw-id",
+      "input": "{\"id\": []}",
+      "tool": "refuses",
+      "output": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "raw-id: an id with a tab",
+      "field": "raw-id",
+      "input": "{\"id\": \"a\\tb\"}",
+      "tool": "refuses",
+      "output": "a\tb\n",
+      "status": 0
+    },
+    {
+      "name": "raw-id: an array",
+      "field": "raw-id",
+      "input": "[]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "raw-id: an object id",
+      "field": "raw-id",
+      "input": "{\"id\": {\"a\": \"b\"}}",
+      "tool": "refuses",
+      "output": "{\n  \"a\": \"b\"\n}\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: GitHub's default Status",
+      "field": "options-input",
+      "input": "{\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"t1\", \"name\": \"Todo\", \"color\": \"GRAY\", \"description\": \"This item hasn't been started\"}, {\"id\": \"t2\", \"name\": \"In Progress\", \"color\": \"YELLOW\", \"description\": \"This is actively being worked on\"}, {\"id\": \"t3\", \"name\": \"Done\", \"color\": \"PURPLE\", \"description\": \"This has been completed\"}]}",
+      "tool": "answers",
+      "output": "[{\"id\":\"t1\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"\"},{\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"\"},{\"id\":\"t2\",\"name\":\"Development\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Simplify\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Review\",\"color\":\"ORANGE\",\"description\":\"\"},{\"name\":\"AI Security Review\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"AI Coverage\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"Human Review\",\"color\":\"GREEN\",\"description\":\"\"},{\"id\":\"t3\",\"name\":\"Complete\",\"color\":\"PINK\",\"description\":\"\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: a converted Status",
+      "field": "options-input",
+      "input": "{\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"BLUE\", \"description\": \"kept\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"BLUE\", \"description\": \"kept\"}]}",
+      "tool": "answers",
+      "output": "[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"BLUE\",\"description\":\"kept\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: a Status with extra options",
+      "field": "options-input",
+      "input": "{\"id\": \"F\", \"options\": [{\"id\": \"t1\", \"name\": \"Todo\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"x1\", \"name\": \"Blocked\", \"color\": null, \"description\": null}, {\"id\": \"x2\", \"name\": \"Backlog\", \"color\": \"RED\", \"description\": \"later\"}, {\"id\": \"p1\", \"name\": \"Planning\", \"color\": \"GREEN\", \"description\": \"mine\"}]}",
+      "tool": "answers",
+      "output": "[{\"id\":\"t1\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"p1\",\"name\":\"Planning\",\"color\":\"GREEN\",\"description\":\"mine\"},{\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"\"},{\"name\":\"Development\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Simplify\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Review\",\"color\":\"ORANGE\",\"description\":\"\"},{\"name\":\"AI Security Review\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"AI Coverage\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"Human Review\",\"color\":\"GREEN\",\"description\":\"\"},{\"name\":\"Complete\",\"color\":\"PINK\",\"description\":\"\"},{\"id\":\"x1\",\"name\":\"Blocked\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"x2\",\"name\":\"Backlog\",\"color\":\"RED\",\"description\":\"later\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: no options",
+      "field": "options-input",
+      "input": "{\"id\": \"F\"}",
+      "tool": "answers",
+      "output": "[{\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"\"},{\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"\"},{\"name\":\"Development\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Simplify\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Review\",\"color\":\"ORANGE\",\"description\":\"\"},{\"name\":\"AI Security Review\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"AI Coverage\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"Human Review\",\"color\":\"GREEN\",\"description\":\"\"},{\"name\":\"Complete\",\"color\":\"PINK\",\"description\":\"\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: an empty option list",
+      "field": "options-input",
+      "input": "{\"id\": \"F\", \"options\": []}",
+      "tool": "answers",
+      "output": "[{\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"\"},{\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"\"},{\"name\":\"Development\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Simplify\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Review\",\"color\":\"ORANGE\",\"description\":\"\"},{\"name\":\"AI Security Review\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"AI Coverage\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"Human Review\",\"color\":\"GREEN\",\"description\":\"\"},{\"name\":\"Complete\",\"color\":\"PINK\",\"description\":\"\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: a null field",
+      "field": "options-input",
+      "input": "null",
+      "tool": "answers",
+      "output": "[{\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"\"},{\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"\"},{\"name\":\"Development\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Simplify\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Review\",\"color\":\"ORANGE\",\"description\":\"\"},{\"name\":\"AI Security Review\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"AI Coverage\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"Human Review\",\"color\":\"GREEN\",\"description\":\"\"},{\"name\":\"Complete\",\"color\":\"PINK\",\"description\":\"\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: an option without an id",
+      "field": "options-input",
+      "input": "{\"options\": [{\"name\": \"Done\", \"color\": \"GREEN\"}, {\"name\": \"Other\"}]}",
+      "tool": "answers",
+      "output": "[{\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"\"},{\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"\"},{\"name\":\"Development\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Simplify\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Review\",\"color\":\"ORANGE\",\"description\":\"\"},{\"name\":\"AI Security Review\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"AI Coverage\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"Human Review\",\"color\":\"GREEN\",\"description\":\"\"},{\"id\":null,\"name\":\"Complete\",\"color\":\"PINK\",\"description\":\"\"},{\"id\":null,\"name\":\"Done\",\"color\":\"GREEN\",\"description\":\"\"},{\"id\":null,\"name\":\"Other\",\"color\":\"GRAY\",\"description\":\"\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: a renamed option and its state both present",
+      "field": "options-input",
+      "input": "{\"options\": [{\"id\": \"t1\", \"name\": \"Todo\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"n1\", \"name\": \"Not Started\", \"color\": \"RED\", \"description\": \"x\"}]}",
+      "tool": "answers",
+      "output": "[{\"id\":\"n1\",\"name\":\"Not Started\",\"color\":\"RED\",\"description\":\"x\"},{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"\"},{\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"\"},{\"name\":\"Development\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Simplify\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Review\",\"color\":\"ORANGE\",\"description\":\"\"},{\"name\":\"AI Security Review\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"AI Coverage\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"Human Review\",\"color\":\"GREEN\",\"description\":\"\"},{\"name\":\"Complete\",\"color\":\"PINK\",\"description\":\"\"},{\"id\":\"t1\",\"name\":\"Todo\",\"color\":\"GRAY\",\"description\":\"\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: string options",
+      "field": "options-input",
+      "input": "{\"options\": \"x\"}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "options-input: an option holding a number",
+      "field": "options-input",
+      "input": "{\"options\": [{\"id\": \"t1\", \"name\": \"Todo\", \"color\": \"GRAY\", \"description\": \"\", \"position\": 1}]}",
+      "tool": "refuses",
+      "output": "[{\"id\":\"t1\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"\"},{\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"\"},{\"name\":\"Development\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Simplify\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Review\",\"color\":\"ORANGE\",\"description\":\"\"},{\"name\":\"AI Security Review\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"AI Coverage\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"Human Review\",\"color\":\"GREEN\",\"description\":\"\"},{\"name\":\"Complete\",\"color\":\"PINK\",\"description\":\"\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: a string option",
+      "field": "options-input",
+      "input": "{\"options\": [\"Todo\"]}",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "options-input: an options object",
+      "field": "options-input",
+      "input": "{\"options\": {\"a\": {\"id\": \"t1\", \"name\": \"Todo\", \"color\": \"GRAY\", \"description\": \"\"}}}",
+      "tool": "refuses",
+      "output": "[{\"id\":\"t1\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"\"},{\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"\"},{\"name\":\"Development\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Simplify\",\"color\":\"PURPLE\",\"description\":\"\"},{\"name\":\"AI Review\",\"color\":\"ORANGE\",\"description\":\"\"},{\"name\":\"AI Security Review\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"AI Coverage\",\"color\":\"RED\",\"description\":\"\"},{\"name\":\"Human Review\",\"color\":\"GREEN\",\"description\":\"\"},{\"name\":\"Complete\",\"color\":\"PINK\",\"description\":\"\"}]\n",
+      "status": 0
+    },
+    {
+      "name": "options-input: an array field",
+      "field": "options-input",
+      "input": "[]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "extra-option-names: the states only",
+      "field": "extra-option-names",
+      "input": "[{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "extra-option-names: two extras",
+      "field": "extra-option-names",
+      "input": "[{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"x1\", \"name\": \"Blocked\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"x2\", \"name\": \"Backlog\", \"color\": \"GRAY\", \"description\": \"\"}]",
+      "tool": "answers",
+      "output": "Blocked, Backlog\n",
+      "status": 0
+    },
+    {
+      "name": "extra-option-names: a new option without an id",
+      "field": "extra-option-names",
+      "input": "[{\"name\": \"Planning\", \"color\": \"YELLOW\", \"description\": \"\"}, {\"name\": \"Later\", \"color\": \"GRAY\", \"description\": \"\"}]",
+      "tool": "answers",
+      "output": "Later\n",
+      "status": 0
+    },
+    {
+      "name": "extra-option-names: a null name",
+      "field": "extra-option-names",
+      "input": "[{\"id\": \"x\", \"name\": null}]",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "extra-option-names: an empty list",
+      "field": "extra-option-names",
+      "input": "[]",
+      "tool": "answers",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "extra-option-names: an object",
+      "field": "extra-option-names",
+      "input": "{}",
+      "tool": "refuses",
+      "output": "\n",
+      "status": 0
+    },
+    {
+      "name": "extra-option-names: null",
+      "field": "extra-option-names",
+      "input": "null",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "extra-option-names: a string option",
+      "field": "extra-option-names",
+      "input": "[\"Todo\"]",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "extra-option-names: a number name",
+      "field": "extra-option-names",
+      "input": "[{\"name\": 7}]",
+      "tool": "refuses",
+      "output": "7\n",
+      "status": 0
+    },
+    {
+      "name": "extra-option-names: a name across lines",
+      "field": "extra-option-names",
+      "input": "[{\"name\": \"a\\nb\"}]",
+      "tool": "refuses",
+      "output": "a\nb\n",
+      "status": 0
+    },
+    {
+      "name": "item-writes: a board's rows",
+      "field": "item-writes",
+      "input": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"BLUE\",\"description\":\"kept\"}]}\n{\"id\":\"PVTI_1\",\"closed\":false,\"legacy\":\"Planning\",\"status\":null}\n{\"id\":\"PVTI_2\",\"closed\":true,\"legacy\":\"Development\",\"status\":\"Development\"}\n{\"id\":\"PVTI_3\",\"closed\":true,\"legacy\":null,\"status\":null}\n{\"id\":\"PVTI_4\",\"closed\":false,\"legacy\":\"Human Review\",\"status\":\"Human Review\"}\n{\"id\":\"PVTI_5\",\"closed\":false,\"legacy\":null,\"status\":\"Planning\"}\n",
+      "tool": "answers",
+      "output": "PVTI_1\u001fo1\u001fPlanning\nPVTI_2\u001fo9\u001fComplete\nPVTI_3\u001fo9\u001fComplete\n",
+      "status": 0
+    },
+    {
+      "name": "item-writes: no rows",
+      "field": "item-writes",
+      "input": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"BLUE\",\"description\":\"kept\"}]}\n\n",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "item-writes: a target that is not an option",
+      "field": "item-writes",
+      "input": "{\"id\":\"F\",\"options\":[{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}\n{\"id\":\"PVTI_1\",\"closed\":false,\"legacy\":\"Planning\",\"status\":null}\n{\"id\":\"PVTI_3\",\"closed\":true,\"legacy\":null,\"status\":null}\n",
+      "tool": "answers",
+      "output": "PVTI_1\u001f\u001fPlanning\nPVTI_3\u001fo9\u001fComplete\n",
+      "status": 0
+    },
+    {
+      "name": "item-writes: no options",
+      "field": "item-writes",
+      "input": "{\"id\":\"F\"}\n{\"id\":\"PVTI_1\",\"closed\":false,\"legacy\":\"Planning\",\"status\":null}\n",
+      "tool": "answers",
+      "output": "PVTI_1\u001f\u001fPlanning\n",
+      "status": 0
+    },
+    {
+      "name": "item-writes: every row already set",
+      "field": "item-writes",
+      "input": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"BLUE\",\"description\":\"kept\"}]}\n{\"id\":\"PVTI_4\",\"closed\":false,\"legacy\":\"Human Review\",\"status\":\"Human Review\"}\n{\"id\":\"PVTI_5\",\"closed\":false,\"legacy\":null,\"status\":\"Planning\"}\n",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "item-writes: an option without an id",
+      "field": "item-writes",
+      "input": "{\"options\":[{\"name\":\"Planning\"}]}\n{\"id\":\"PVTI_1\",\"closed\":false,\"legacy\":\"Planning\",\"status\":null}\n",
+      "tool": "answers",
+      "output": "PVTI_1\u001f\u001fPlanning\n",
+      "status": 0
+    },
+    {
+      "name": "item-writes: a number id",
+      "field": "item-writes",
+      "input": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"BLUE\",\"description\":\"kept\"}]}\n{\"id\":5,\"closed\":true,\"legacy\":null,\"status\":null}\n",
+      "tool": "refuses",
+      "output": "5\u001fo9\u001fComplete\n",
+      "status": 0
+    },
+    {
+      "name": "item-writes: a number target",
+      "field": "item-writes",
+      "input": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"BLUE\",\"description\":\"kept\"}]}\n{\"id\":\"PVTI_1\",\"closed\":false,\"legacy\":4,\"status\":null}\n",
+      "tool": "refuses",
+      "output": "PVTI_1\u001f\u001f4\n",
+      "status": 0
+    },
+    {
+      "name": "item-writes: a string row",
+      "field": "item-writes",
+      "input": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"BLUE\",\"description\":\"kept\"}]}\n\"PVTI_1\"\n",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "item-writes: an options object",
+      "field": "item-writes",
+      "input": "{\"options\":{\"a\":{\"id\":\"o1\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}}}\n{\"id\":\"PVTI_3\",\"closed\":true,\"legacy\":null,\"status\":null}\n",
+      "tool": "refuses",
+      "output": "PVTI_3\u001fo1\u001fComplete\n",
+      "status": 0
+    },
+    {
+      "name": "item-writes: a target across lines",
+      "field": "item-writes",
+      "input": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"BLUE\",\"description\":\"kept\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"BLUE\",\"description\":\"kept\"}]}\n{\"id\":\"PVTI_1\",\"closed\":false,\"legacy\":\"a\\nb\",\"status\":null}\n",
+      "tool": "refuses",
+      "output": "PVTI_1\u001f\u001fa\nb\n",
+      "status": 0
+    },
+    {
+      "name": "item-writes: a number option id",
+      "field": "item-writes",
+      "input": "{\"options\":[{\"id\":9,\"name\":\"Complete\"}]}\n{\"id\":\"PVTI_3\",\"closed\":true,\"legacy\":null,\"status\":null}\n",
+      "tool": "refuses",
+      "output": "PVTI_3\u001f9\u001fComplete\n",
+      "status": 0
+    },
+    {
+      "name": "mismatches: some differ",
+      "field": "mismatches",
+      "input": "{\"id\":\"PVTI_1\",\"closed\":false,\"legacy\":\"Planning\",\"status\":null}\n{\"id\":\"PVTI_2\",\"closed\":true,\"legacy\":\"Development\",\"status\":\"Development\"}\n{\"id\":\"PVTI_3\",\"closed\":true,\"legacy\":null,\"status\":null}\n{\"id\":\"PVTI_4\",\"closed\":false,\"legacy\":\"Human Review\",\"status\":\"Human Review\"}\n{\"id\":\"PVTI_5\",\"closed\":false,\"legacy\":null,\"status\":\"Planning\"}\n",
+      "tool": "answers",
+      "output": "[\"PVTI_1\",\"PVTI_2\",\"PVTI_3\"]\n",
+      "status": 0
+    },
+    {
+      "name": "mismatches: none differ",
+      "field": "mismatches",
+      "input": "{\"id\":\"PVTI_4\",\"closed\":false,\"legacy\":\"Human Review\",\"status\":\"Human Review\"}\n{\"id\":\"PVTI_5\",\"closed\":false,\"legacy\":null,\"status\":\"Planning\"}\n{\"id\":\"PVTI_9\",\"closed\":true,\"legacy\":null,\"status\":\"Complete\"}\n",
+      "tool": "answers",
+      "output": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "mismatches: no rows",
+      "field": "mismatches",
+      "input": "\n",
+      "tool": "answers",
+      "output": "[]\n",
+      "status": 0
+    },
+    {
+      "name": "mismatches: a null id",
+      "field": "mismatches",
+      "input": "{\"id\":null,\"closed\":true,\"legacy\":null,\"status\":null}\n",
+      "tool": "answers",
+      "output": "[null]\n",
+      "status": 0
+    },
+    {
+      "name": "mismatches: a number id",
+      "field": "mismatches",
+      "input": "{\"id\":3,\"closed\":true,\"legacy\":null,\"status\":null}\n",
+      "tool": "refuses",
+      "output": "[3]\n",
+      "status": 0
+    },
+    {
+      "name": "mismatches: a string row",
+      "field": "mismatches",
+      "input": "\"PVTI_1\"\n",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "mismatches: a broken row",
+      "field": "mismatches",
+      "input": "{\"id\":\n",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "mismatches: an array row",
+      "field": "mismatches",
+      "input": "[]\n",
+      "tool": "refuses",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "read-project-request: a board",
+      "field": "read-project-request",
+      "input": "PVT_kwDOABCDEF",
+      "tool": "answers",
+      "output": "{\"query\":\"query($p:ID!){node(id:$p){... on ProjectV2{fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name color description}}}} workflows(first:30){nodes{id name enabled}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "read-project-request: an empty id",
+      "field": "read-project-request",
+      "input": "",
+      "tool": "answers",
+      "output": "{\"query\":\"query($p:ID!){node(id:$p){... on ProjectV2{fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name color description}}}} workflows(first:30){nodes{id name enabled}}}}}\",\"variables\":{\"p\":\"\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "read-project-request: an id with quotes and unicode",
+      "field": "read-project-request",
+      "input": "PVT_\"q\"_caf\u00e9",
+      "tool": "answers",
+      "output": "{\"query\":\"query($p:ID!){node(id:$p){... on ProjectV2{fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name color description}}}} workflows(first:30){nodes{id name enabled}}}}}\",\"variables\":{\"p\":\"PVT_\\\"q\\\"_caf\u00e9\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "read-project-request: an id across lines",
+      "field": "read-project-request",
+      "input": "PVT_1\nPVT_2",
+      "tool": "refuses",
+      "output": "{\"query\":\"query($p:ID!){node(id:$p){... on ProjectV2{fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name color description}}}} workflows(first:30){nodes{id name enabled}}}}}\",\"variables\":{\"p\":\"PVT_1\\nPVT_2\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "read-project-request: an id holding the separator",
+      "field": "read-project-request",
+      "input": "PVT_1\u001fPVT_2",
+      "tool": "refuses",
+      "output": "{\"query\":\"query($p:ID!){node(id:$p){... on ProjectV2{fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name color description}}}} workflows(first:30){nodes{id name enabled}}}}}\",\"variables\":{\"p\":\"PVT_1\\u001fPVT_2\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "read-project-request: an id with a tab",
+      "field": "read-project-request",
+      "input": "PVT\t1",
+      "tool": "refuses",
+      "output": "{\"query\":\"query($p:ID!){node(id:$p){... on ProjectV2{fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name color description}}}} workflows(first:30){nodes{id name enabled}}}}}\",\"variables\":{\"p\":\"PVT\\t1\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "update-field-request: an option list",
+      "field": "update-field-request",
+      "input": "PVTSSF_status\u001f[{\"id\":\"t1\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"\"}]",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($f:ID!,$o:[ProjectV2SingleSelectFieldOptionInput!]!){updateProjectV2Field(input:{fieldId:$f,singleSelectOptions:$o}){projectV2Field{... on ProjectV2SingleSelectField{id name options{id name color description}}}}}\",\"variables\":{\"f\":\"PVTSSF_status\",\"o\":[{\"id\":\"t1\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"\"}]}}\n",
+      "status": 0
+    },
+    {
+      "name": "update-field-request: an empty option list",
+      "field": "update-field-request",
+      "input": "PVTSSF_status\u001f[]",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($f:ID!,$o:[ProjectV2SingleSelectFieldOptionInput!]!){updateProjectV2Field(input:{fieldId:$f,singleSelectOptions:$o}){projectV2Field{... on ProjectV2SingleSelectField{id name options{id name color description}}}}}\",\"variables\":{\"f\":\"PVTSSF_status\",\"o\":[]}}\n",
+      "status": 0
+    },
+    {
+      "name": "update-field-request: spaced JSON",
+      "field": "update-field-request",
+      "input": "PVTSSF_status\u001f[ {\"name\" : \"Planning\", \"color\":\"YELLOW\", \"description\":\"caf\\u00e9\"} ]",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($f:ID!,$o:[ProjectV2SingleSelectFieldOptionInput!]!){updateProjectV2Field(input:{fieldId:$f,singleSelectOptions:$o}){projectV2Field{... on ProjectV2SingleSelectField{id name options{id name color description}}}}}\",\"variables\":{\"f\":\"PVTSSF_status\",\"o\":[{\"name\":\"Planning\",\"color\":\"YELLOW\",\"description\":\"caf\u00e9\"}]}}\n",
+      "status": 0
+    },
+    {
+      "name": "update-field-request: options holding a number",
+      "field": "update-field-request",
+      "input": "PVTSSF_status\u001f[{\"name\":\"Planning\",\"position\":1}]",
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($f:ID!,$o:[ProjectV2SingleSelectFieldOptionInput!]!){updateProjectV2Field(input:{fieldId:$f,singleSelectOptions:$o}){projectV2Field{... on ProjectV2SingleSelectField{id name options{id name color description}}}}}\",\"variables\":{\"f\":\"PVTSSF_status\",\"o\":[{\"name\":\"Planning\",\"position\":1}]}}\n",
+      "status": 0
+    },
+    {
+      "name": "update-field-request: options that are not JSON",
+      "field": "update-field-request",
+      "input": "PVTSSF_status\u001f[{",
+      "tool": "refuses",
+      "output": "",
+      "status": 2
+    },
+    {
+      "name": "update-field-request: two option lists",
+      "field": "update-field-request",
+      "input": "PVTSSF_status\u001f[] []",
+      "tool": "refuses",
+      "output": "",
+      "status": 2
+    },
+    {
+      "name": "update-field-request: an id holding the separator",
+      "field": "update-field-request",
+      "input": "PVTSSF\u001fstatus\u001f[]",
+      "tool": "refuses",
+      "output": "",
+      "status": 2
+    },
+    {
+      "name": "read-items-request: the first page",
+      "field": "read-items-request",
+      "input": "PVT_1\u001f\u001fWorkflow Status",
+      "tool": "answers",
+      "output": "{\"query\":\"query($p:ID!,$c:String,$legacy:String!){node(id:$p){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{state} ... on PullRequest{state}} legacy:fieldValueByName(name:$legacy){... on ProjectV2ItemFieldSingleSelectValue{name}} status:fieldValueByName(name:\\\"Status\\\"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}\",\"variables\":{\"p\":\"PVT_1\",\"legacy\":\"Workflow Status\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "read-items-request: a later page",
+      "field": "read-items-request",
+      "input": "PVT_1\u001fY3Vyc29yOnYyOpHOAAE=\u001fWorkflow Status",
+      "tool": "answers",
+      "output": "{\"query\":\"query($p:ID!,$c:String,$legacy:String!){node(id:$p){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{state} ... on PullRequest{state}} legacy:fieldValueByName(name:$legacy){... on ProjectV2ItemFieldSingleSelectValue{name}} status:fieldValueByName(name:\\\"Status\\\"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}\",\"variables\":{\"p\":\"PVT_1\",\"legacy\":\"Workflow Status\",\"c\":\"Y3Vyc29yOnYyOpHOAAE=\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "read-items-request: another legacy name",
+      "field": "read-items-request",
+      "input": "PVT_1\u001fabc\u001fWorkfl\u00f6w",
+      "tool": "answers",
+      "output": "{\"query\":\"query($p:ID!,$c:String,$legacy:String!){node(id:$p){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{state} ... on PullRequest{state}} legacy:fieldValueByName(name:$legacy){... on ProjectV2ItemFieldSingleSelectValue{name}} status:fieldValueByName(name:\\\"Status\\\"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}\",\"variables\":{\"p\":\"PVT_1\",\"legacy\":\"Workfl\u00f6w\",\"c\":\"abc\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "read-items-request: a cursor across lines",
+      "field": "read-items-request",
+      "input": "PVT_1\u001fa\nb\u001fWorkflow Status",
+      "tool": "refuses",
+      "output": "{\"query\":\"query($p:ID!,$c:String,$legacy:String!){node(id:$p){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{state} ... on PullRequest{state}} legacy:fieldValueByName(name:$legacy){... on ProjectV2ItemFieldSingleSelectValue{name}} status:fieldValueByName(name:\\\"Status\\\"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}\",\"variables\":{\"p\":\"PVT_1\",\"legacy\":\"Workflow Status\",\"c\":\"a\\nb\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "read-items-request: a legacy name holding the separator",
+      "field": "read-items-request",
+      "input": "PVT_1\u001f\u001fWorkflow\u001fStatus",
+      "tool": "refuses",
+      "output": "{\"query\":\"query($p:ID!,$c:String,$legacy:String!){node(id:$p){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{state} ... on PullRequest{state}} legacy:fieldValueByName(name:$legacy){... on ProjectV2ItemFieldSingleSelectValue{name}} status:fieldValueByName(name:\\\"Status\\\"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}\",\"variables\":{\"p\":\"PVT_1\",\"legacy\":\"Workflow\\u001fStatus\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "read-items-request: a project id with a control character",
+      "field": "read-items-request",
+      "input": "PVT\u00011\u001f\u001fWorkflow Status",
+      "tool": "refuses",
+      "output": "{\"query\":\"query($p:ID!,$c:String,$legacy:String!){node(id:$p){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{state} ... on PullRequest{state}} legacy:fieldValueByName(name:$legacy){... on ProjectV2ItemFieldSingleSelectValue{name}} status:fieldValueByName(name:\\\"Status\\\"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}\",\"variables\":{\"p\":\"PVT\\u00011\",\"legacy\":\"Workflow Status\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "set-item-request: a write",
+      "field": "set-item-request",
+      "input": "PVT_1\u001fPVTI_1\u001fPVTSSF_status\u001fo1",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}\",\"variables\":{\"p\":\"PVT_1\",\"i\":\"PVTI_1\",\"f\":\"PVTSSF_status\",\"o\":\"o1\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "set-item-request: an empty option id",
+      "field": "set-item-request",
+      "input": "PVT_1\u001fPVTI_1\u001fPVTSSF_status\u001f",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}\",\"variables\":{\"p\":\"PVT_1\",\"i\":\"PVTI_1\",\"f\":\"PVTSSF_status\",\"o\":\"\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "set-item-request: unicode values",
+      "field": "set-item-request",
+      "input": "PVT_1\u001fPVTI_\u00e9\u001fF\u001fo\u2603",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}\",\"variables\":{\"p\":\"PVT_1\",\"i\":\"PVTI_\u00e9\",\"f\":\"F\",\"o\":\"o\u2603\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "set-item-request: an option id holding the separator",
+      "field": "set-item-request",
+      "input": "PVT_1\u001fPVTI_1\u001fF\u001fo1\u001fo2",
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}\",\"variables\":{\"p\":\"PVT_1\",\"i\":\"PVTI_1\",\"f\":\"F\",\"o\":\"o1\\u001fo2\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "set-item-request: an item id across lines",
+      "field": "set-item-request",
+      "input": "PVT_1\u001fPVTI\n1\u001fF\u001fo1",
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}\",\"variables\":{\"p\":\"PVT_1\",\"i\":\"PVTI\\n1\",\"f\":\"F\",\"o\":\"o1\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "set-item-request: a value with a delete character",
+      "field": "set-item-request",
+      "input": "PVT_1\u001fPVTI_1\u001fF\u001fo\u007f",
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}\",\"variables\":{\"p\":\"PVT_1\",\"i\":\"PVTI_1\",\"f\":\"F\",\"o\":\"o\\u007f\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-field-request: the Workflow Status field",
+      "field": "delete-field-request",
+      "input": "PVTSSF_legacy",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($f:ID!){deleteProjectV2Field(input:{fieldId:$f}){projectV2Field{... on ProjectV2SingleSelectField{id}}}}\",\"variables\":{\"f\":\"PVTSSF_legacy\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-field-request: an empty id",
+      "field": "delete-field-request",
+      "input": "",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($f:ID!){deleteProjectV2Field(input:{fieldId:$f}){projectV2Field{... on ProjectV2SingleSelectField{id}}}}\",\"variables\":{\"f\":\"\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-field-request: an id with a backslash",
+      "field": "delete-field-request",
+      "input": "PVTSSF_\\1",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($f:ID!){deleteProjectV2Field(input:{fieldId:$f}){projectV2Field{... on ProjectV2SingleSelectField{id}}}}\",\"variables\":{\"f\":\"PVTSSF_\\\\1\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-field-request: an id across lines",
+      "field": "delete-field-request",
+      "input": "a\nb",
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($f:ID!){deleteProjectV2Field(input:{fieldId:$f}){projectV2Field{... on ProjectV2SingleSelectField{id}}}}\",\"variables\":{\"f\":\"a\\nb\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-field-request: an id holding the separator",
+      "field": "delete-field-request",
+      "input": "a\u001fb",
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($f:ID!){deleteProjectV2Field(input:{fieldId:$f}){projectV2Field{... on ProjectV2SingleSelectField{id}}}}\",\"variables\":{\"f\":\"a\\u001fb\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-field-request: an id with a carriage return",
+      "field": "delete-field-request",
+      "input": "a\rb",
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($f:ID!){deleteProjectV2Field(input:{fieldId:$f}){projectV2Field{... on ProjectV2SingleSelectField{id}}}}\",\"variables\":{\"f\":\"a\\rb\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-workflow-request: the Default Workflow",
+      "field": "delete-workflow-request",
+      "input": "PWF_lADOABCDEF",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($w:ID!){deleteProjectV2Workflow(input:{workflowId:$w}){deletedWorkflowId}}\",\"variables\":{\"w\":\"PWF_lADOABCDEF\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-workflow-request: an empty id",
+      "field": "delete-workflow-request",
+      "input": "",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($w:ID!){deleteProjectV2Workflow(input:{workflowId:$w}){deletedWorkflowId}}\",\"variables\":{\"w\":\"\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-workflow-request: a unicode id",
+      "field": "delete-workflow-request",
+      "input": "PWF_\u65e5\u672c",
+      "tool": "answers",
+      "output": "{\"query\":\"mutation($w:ID!){deleteProjectV2Workflow(input:{workflowId:$w}){deletedWorkflowId}}\",\"variables\":{\"w\":\"PWF_\u65e5\u672c\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-workflow-request: an id across lines",
+      "field": "delete-workflow-request",
+      "input": "a\nb",
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($w:ID!){deleteProjectV2Workflow(input:{workflowId:$w}){deletedWorkflowId}}\",\"variables\":{\"w\":\"a\\nb\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-workflow-request: an id holding the separator",
+      "field": "delete-workflow-request",
+      "input": "a\u001fb",
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($w:ID!){deleteProjectV2Workflow(input:{workflowId:$w}){deletedWorkflowId}}\",\"variables\":{\"w\":\"a\\u001fb\"}}\n",
+      "status": 0
+    },
+    {
+      "name": "delete-workflow-request: an id with an escape character",
+      "field": "delete-workflow-request",
+      "input": "a\u001bb",
+      "tool": "refuses",
+      "output": "{\"query\":\"mutation($w:ID!){deleteProjectV2Workflow(input:{workflowId:$w}){deletedWorkflowId}}\",\"variables\":{\"w\":\"a\\u001bb\"}}\n",
+      "status": 0
+    }
+  ]
+}
