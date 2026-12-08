@@ -330,9 +330,12 @@
 # unquoted glob (`*`, `?`, `[`) in a path word is allowed but only the literal
 # prefix before the first glob character is resolved: a glob cannot expand
 # to `..` (pathname expansion never matches `..`, and `.`-prefixed names only
-# with dotglob), so the expansion can never climb above that prefix. Brace
-# expansion (a `,` or `..` inside an unquoted `{ }` pair, nested pairs
-# included; one outside every pair, as in `../d/{x}.txt`, does not expand),
+# with dotglob), so the expansion can never climb above that prefix. An
+# unquoted brace expansion (by the fail-safe has_brace_expansion rule over brace_scan_text,
+# see flag r in the transport comment below: an unescaped `{`, later `,` and
+# later `}` in that order, ignoring nesting, or a sequence expression such as
+# `{1..3}`; so `{x},{y}` and a brace around a non-literal part are flagged,
+# while `../d/{x}.txt` and `{foo..bar}` are not),
 # a tilde bash would expand
 # (leading, or after an unquoted `=` or `:`) and a backslash outside single
 # quotes are blocked in a path word - each can turn one literal into a
