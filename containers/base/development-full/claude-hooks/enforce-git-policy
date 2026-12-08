@@ -254,15 +254,19 @@ ANSI_C_ESCAPE_MARKER=$'\x02'
 # value) and must never collide.
 OPAQUE_MARKER=$'\x01'
 
-# Sentinel for a resolved argument whose unquoted text holds a brace expansion: a comma or a
-# .. sequence inside a { } pair (at brace depth one or more, so nested pairs count), the
-# rule enforce-allowed-dirs applies to its own flag r. shfmt keeps --c{ached,} as one
-# literal, but bash passes --cached and --c to git, so the literal is not the argument git
-# sees. Only the unquoted Lit parts count: '{a,b}' is literal, while {a,'b'} still expands. A
-# pair with neither inside (HEAD@{1}, stash@{0}) does not expand, nor does a comma or .. that
-# sits outside every pair (HEAD@{2}..HEAD@{1}, ../d/{x}.txt). An unclosed { followed by a
-# comma or .. is flagged too, erring towards flagging. Codepoint 3, built and kept distinct
-# from the two markers above the same way.
+# Sentinel for a resolved argument whose unquoted text may hold a brace expansion, the
+# has_brace_expansion rule enforce-allowed-dirs applies to its own flag r. shfmt keeps
+# --c{ached,} as one literal, but bash passes --cached and --c to git, so the literal is not
+# the argument git sees. Only the unquoted Lit parts count: '{a,b}' is literal, while {a,'b'}
+# still expands. The rule is deliberately fail-safe rather than an emulation of bash's brace
+# parser (which pair a } closes depends on whether a comma came first, so {x},--no-verify}
+# expands to x} and --no-verify): it flags a word with a {, a later , and a later } in that
+# order anywhere, ignoring nesting, or a bash sequence expression ({1..3}, {a..c},
+# {-1..2..1}). A backslash-escaped character counts as none of these. This over-flags words
+# such as {x},{y}, which quoting fixes, but never flags a word with no comma and no sequence
+# (HEAD@{1}, stash@{0}, HEAD@{2}..HEAD@{1}, ../d/{x}.txt), nor an unclosed {a,b, which
+# bash leaves literal. Codepoint 3, built and kept distinct from the two markers above the
+# same way.
 BRACE_EXPANSION_MARKER=$'\x03'
 
 input=$(cat)
@@ -369,16 +373,9 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # error would otherwise leave $calls empty and the hook would silently allow the command.
 calls=$(printf '%s' "$ast" | jq -r '
   def has_brace_expansion:
-    reduce explode[] as $c ({d: 0, p: 0, e: false, hit: false};
-      if .hit then .
-      elif .e then .e = false | .p = 0
-      elif $c == 92 then .e = true | .p = $c
-      elif $c == 123 then .d += 1 | .p = $c
-      elif $c == 125 then .d = ([.d - 1, 0] | max) | .p = $c
-      elif .d > 0 and ($c == 44 or ($c == 46 and .p == 46)) then .hit = true
-      else .p = $c
-      end)
-    | .hit;
+    gsub("\\\\[\\s\\S]"; "_") as $s
+    | ($s | test("\\{[\\s\\S]*,[\\s\\S]*\\}"))
+      or ($s | test("\\{([-+]?[0-9]+|[A-Za-z])\\.\\.([-+]?[0-9]+|[A-Za-z])(\\.\\.[-+]?[0-9]+)?\\}"));
   def resolve_parts(unquoted):
     if length == 0 then ""
     else
