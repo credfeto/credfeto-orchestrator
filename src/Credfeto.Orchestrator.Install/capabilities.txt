@@ -48,6 +48,7 @@ discovery item-gates
 discovery pr-fields
 discovery pr-fields-for
 discovery priorities
+discovery project-status-conversion
 discovery project-status-field
 discovery queued-items
 discovery standoff-candidates

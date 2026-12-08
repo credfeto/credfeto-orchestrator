@@ -57,6 +57,11 @@
       Include="../../test/fixtures/project-status-parity.json"
       LogicalName="project-status-parity.json"
     />
+    <!-- The golden cases test/oneshot-project-status-conversion-parity.bats checks the shell version against -->
+    <EmbeddedResource
+      Include="../../test/fixtures/project-status-conversion-parity.json"
+      LogicalName="project-status-conversion-parity.json"
+    />
     <!-- The golden cases test/oneshot-checks-reads-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/checks-reads-parity.json" LogicalName="checks-reads-parity.json" />
   </ItemGroup>
