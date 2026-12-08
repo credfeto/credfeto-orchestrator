@@ -980,9 +980,19 @@ RELATIVE_OK=1
 # main shell (never inside $(...)) so that block's exit is the hook's exit.
 PREPARED_ABS=""
 PREPARED_GLOB=""
+
+# The clause a non-literal argument block adds when a word of the current call
+# or redirection is a non-literal brace expansion (a "B" word line, see the
+# transport comment), so the message names the brace. It is set per item, so
+# it names the call rather than the word that blocked first.
+nonliteral_brace_note() {
+  [ "${ITEM_NONLITERAL_BRACE:-0}" = 1 ] && printf '%s' "; the command has an unquoted brace expansion around a non-literal part, which could expand into a different path at runtime - quote the brace to keep it literal"
+  return 0
+}
+
 prepare_word() {
   local word="$1" flags="$2" label="$3" base="${4:-$BASE_DIR}" relative_ok="${5:-$RELATIVE_OK}" prefix
-  [ "$flags" = N ] && block_retry "${label} argument could not be verified (non-literal argument)"
+  [ "$flags" = N ] && block_retry "${label} argument could not be verified (non-literal argument)$(nonliteral_brace_note)"
   case "$word" in
     *$'\n'* | *$'\t'* | *$'\r'*) block "${label} argument contains a control character" ;;
   esac
@@ -1569,7 +1579,7 @@ check_operand() {
 queue_source_in_directory() {
   local dest="$1" dflags="$2" src="$3" sflags="$4" label="$5" match base dir
   local -a bases=() dirs=()
-  { [ "$dflags" = N ] || [ "$sflags" = N ]; } && block_retry "${label} argument could not be verified (non-literal argument)"
+  { [ "$dflags" = N ] || [ "$sflags" = N ]; } && block_retry "${label} argument could not be verified (non-literal argument)$(nonliteral_brace_note)"
   if [[ "$sflags" == *g* ]]; then
     prepare_word "$src" "$sflags" "$label"
     while IFS= read -r match; do
@@ -2664,8 +2674,11 @@ to_json_array() {
 # word, and a line "R" per writing redirection followed by its word (a
 # statement's redirections come before its command, as they are applied
 # first). A word line is "N" for anything not fully literal (substitution,
-# expansion, ANSI-C or $"..." quoting, a double-quoted part that is not plain
-# text), else "L<flags>:<base64 of the text>", the text being every part
+# expansion, extglob, ANSI-C or $"..." quoting, a double-quoted part that is
+# not plain text), or "B" for such a word that the has_brace_expansion rule
+# below also flags; the reader treats "B" exactly as "N" and only adds the
+# brace to the block message. Otherwise a word line is
+# "L<flags>:<base64 of the text>", the text being every part
 # joined as bash passes it to the command: quoting removed, and with it each
 # backslash bash removes (every unquoted one, and inside double quotes one
 # before $, `, " or \), so a text check sees the `w.claude/x` that
@@ -2675,7 +2688,10 @@ to_json_array() {
 # text. Flag r: an unquoted brace expansion (by the deliberately fail-safe
 # has_brace_expansion rule enforce-git-policy also applies: an unescaped `{`,
 # later `,` and later `}` in that order, ignoring nesting, or a bash sequence
-# expression such as `{1..3}`; so `{x},{y}` is flagged too), a
+# expression such as `{1..3}`; so `{x},{y}` is flagged too. It scans the
+# word's unquoted Lit parts joined with a `,` in place of each unquoted
+# non-literal part, so `{@(a,/etc/y)}`, which shfmt splits into `{`, an
+# extglob and `}`, is flagged, and quoted parts count as nothing), a
 # tilde bash would expand, or a
 # backslash outside single quotes; flag g: an unquoted glob character. The
 # command name a call dispatches on is word 0,
@@ -2713,6 +2729,13 @@ transport=$(printf '%s' "$ast" | jq -r \
     gsub("\\\\[\\s\\S]"; "_") as $s
     | ($s | test("\\{[\\s\\S]*,[\\s\\S]*\\}"))
       or ($s | test("\\{([-+]?[0-9]+|[A-Za-z])\\.\\.([-+]?[0-9]+|[A-Za-z])(\\.\\.[-+]?[0-9]+)?\\}"));
+  def brace_scan_text:
+    [(.Parts // [])[]
+     | if .Type == "Lit" then .Value
+       elif .Type == "SglQuoted" or .Type == "DblQuoted" then ""
+       else ","
+       end
+    ] | join("");
   def part_info:
     if .Type == "Lit" then {ok: true, q: "u", t: .Value, v: (.Value | gsub("\\\\(?<c>.)"; "\(.c)"))}
     elif .Type == "SglQuoted" and ((.Dollar // false) | not) then {ok: true, q: "s", t: .Value, v: .Value}
@@ -2723,19 +2746,21 @@ transport=$(printf '%s' "$ast" | jq -r \
     end;
   def word_info:
     [(.Parts // [])[] | part_info] as $ps
-    | if ($ps | length) == 0 or any($ps[]; .ok | not) then {lit: false}
+    | (brace_scan_text | has_brace_expansion) as $brace
+    | if ($ps | length) == 0 or any($ps[]; .ok | not) then {lit: false, brace: $brace}
       else
         ([$ps[] | select(.q == "u") | .t] | join("")) as $u
         | {lit: true,
            t: ($ps | map(.v) | join("")),
            r: (($ps[0].q == "u" and ($ps[0].t | startswith("~")))
                or ($u | test("[=:]~"))
-               or ($u | has_brace_expansion)
+               or $brace
                or any($ps[]; .q != "s" and (.t | test("[\\\\]")))),
            g: ($u | test("[*?\\[]"))}
       end;
   def word_line:
     if .lit then "L" + (if .r then "r" else "" end) + (if .g then "g" else "" end) + ":" + (.t | @base64)
+    elif .brace then "B"
     else "N" end;
   def basename: split("/") | last // "";
   def name_at($n): if (.[$n].lit // false) then (.[$n].t | basename) else "" end;
@@ -2958,6 +2983,7 @@ process_item() {
 words=()
 wflags=()
 item=""
+ITEM_NONLITERAL_BRACE=0
 while IFS= read -r line; do
   case "$line" in
     H*) ;;
@@ -2966,6 +2992,7 @@ while IFS= read -r line; do
       item="$line"
       words=()
       wflags=()
+      ITEM_NONLITERAL_BRACE=0
       ;;
     L*:*)
       tag="${line%%:*}"
@@ -2979,9 +3006,12 @@ while IFS= read -r line; do
       wflags+=("${tag#L}")
       ;;
     *)
-      # "N", or any unrecognised tag - fail closed, not silently drop
+      # "N", "B", or any unrecognised tag - fail closed, not silently drop
       words+=("$MARKER")
       wflags+=(N)
+      if [ "$line" = B ]; then
+        ITEM_NONLITERAL_BRACE=1
+      fi
       ;;
   esac
 done <<<"$transport"

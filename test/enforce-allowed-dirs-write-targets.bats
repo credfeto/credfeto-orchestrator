@@ -1248,6 +1248,13 @@ assert_protected_git_path() {
     assert_each 0 '' "touch a@{2}..b@{1}" "touch '{x},{y}'"
 }
 
+# shfmt splits {@(a,/etc/y)} into a { literal, an extglob and a } literal. The word is
+# non-literal, so it already blocks, but the message names the brace, since with extglob on
+# bash may brace-split it into /etc/y.
+@test "a write target with a brace holding an extglob is blocked as a brace expansion" {
+    assert_each 2 'brace' "touch {@(a,/etc/y)}"
+}
+
 @test "ordinary writes, reads of config and non-write redirections are allowed" {
     assert_each 0 '' \
         "echo hi > out.txt" \
