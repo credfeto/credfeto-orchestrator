@@ -27,6 +27,8 @@ setup_main_mocks() {
     # themselves.
     unset ORCHESTRATOR_SELF_UPDATE_MANAGED
     make_stub flock 'exit 0'
+    # The self-install has its own tests (oneshot-self-install.bats); main tests never reach a feed
+    ORCHESTRATOR_DOTNET_SELF_INSTALL=0
     check_required_tools()      { return 0; }
     # The invitation step (#2185) has its own tests; main tests never reach GitHub for it
     accept_owner_repo_invitations() { return 0; }
