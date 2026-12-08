@@ -33,7 +33,9 @@
 #   * Subcommand allowlist (#1387): whatever git subcommand follows -C (or
 #     the bare git token, before any -C auto-correction below) must be in
 #     GIT_ALLOWED_SUBCOMMANDS below. A missing subcommand or one not on the
-#     list blocks outright, regardless of whether -C is present or would be
+#     list blocks outright (rm and mv instead name their plain rm/mv plus
+#     git add -A route to retry in, except rm --cached - see
+#     block_disallowed_subcommand), regardless of whether -C is present or would be
 #     auto-corrected - this runs before the config/clone/auto-correct
 #     handling below, so a disallowed subcommand is never rewritten into an
 #     allowed-looking call. `config` and `clone` still need their own listed
@@ -125,7 +127,8 @@ export LC_ALL=C
 # Two denial classes (#1538). block: no permitted form exists, so the agent stops and reports
 # the message verbatim rather than reaching the same outcome another way. block_retry: the
 # reason names the exact form to retry in (git -C <dir>, run_in_background: true, a literal or
-# absolute path, a named replacement tool), and only that form may be retried.
+# absolute path, a named replacement tool, the plain rm/mv route for git rm/mv), and only that
+# form may be retried.
 block() {
   printf 'Blocked outright (command did not run - stop and report this message verbatim, do not wait for it; do not reach the same outcome by another tool, language, container or file rewrite): %s\n' "$1" >&2
   exit 2
@@ -172,7 +175,8 @@ GIT_SUBCOMMANDS_BESPOKE_POLICY=(config)
 #   - GIT_SUBCOMMANDS_REQUIRE_C: the default case - must be preceded by -C.
 #     cherry-pick added back (#1411) after a confirmed live need; the other subcommands #1394
 #     dropped as having no confirmed use (am, mv, remote, restore, revert, rm, tag) stay blocked -
-#     see test/enforce-git-policy.bats's pinned-blocked cases for those.
+#     see test/enforce-git-policy.bats's pinned-blocked cases for those. mv and rm stay off this
+#     list too: block_disallowed_subcommand names their plain rm/mv route instead.
 GIT_SUBCOMMANDS_REQUIRE_C=(add branch checkout cherry-pick commit diff fetch log ls-files ls-remote ls-tree merge pull push rebase reset rev-list rev-parse show stash status switch worktree)
 
 # Combined allowlist derived from the three lists above - single source of
@@ -557,6 +561,39 @@ check_hook_bypass_flags() {
   done
 }
 
+# Whether the git rm call names --cached (or a git abbreviation of it, --c being unique
+# among rm's options) before its first --. Reads the surrounding loop's state: resolved, j.
+# A dynamic or undecoded argument counts as --cached, since it could expand to it.
+git_rm_names_cached() {
+  local k=$((j + 1)) tk
+  while [ "$k" -lt "${#resolved[@]}" ]; do
+    tk="${resolved[$k]}"
+    case "$tk" in
+      --) return 1 ;;
+      --c | --ca | --cac | --cach | --cache | --cached | "$OPAQUE_MARKER" | "$ANSI_C_ESCAPE_MARKER") return 0 ;;
+    esac
+    k=$((k + 1))
+  done
+  return 1
+}
+
+# Blocks a subcommand that is not on GIT_ALLOWED_SUBCOMMANDS. git rm and git mv have a
+# permitted route: the plain rm or mv, which enforce-allowed-dirs checks against the
+# allowed directories, then git add -A to stage the result. git rm --cached keeps the file
+# on disk, which that route cannot do, so it has no permitted form and stops outright.
+block_disallowed_subcommand() {
+  case "$sub" in
+    rm)
+      git_rm_names_cached ||
+        block_retry "git rm is not permitted - delete the file with rm <path> inside the work tree, then stage the deletion with git -C <dir> add -A <path>"
+      ;;
+    mv)
+      block_retry "git mv is not permitted - move the file with mv <old> <new> inside the work tree, then stage both paths with git -C <dir> add -A <old> <new>"
+      ;;
+  esac
+  block "git subcommand '${sub}' is not permitted"
+}
+
 while IFS= read -r words_line && IFS= read -r ends_line && IFS= read -r resolved_line; do
   [ -z "$words_line" ] && continue
   IFS=$'\t' read -ra words <<< "$words_line"
@@ -624,7 +661,7 @@ while IFS= read -r words_line && IFS= read -r ends_line && IFS= read -r resolved
       if [ -z "$sub" ]; then
         block "git commands must include a subcommand"
       elif ! is_allowed_subcommand "$sub"; then
-        block "git subcommand '${sub}' is not permitted"
+        block_disallowed_subcommand
       fi
 
       in_list "$sub" "${GIT_SUBCOMMANDS_HOOK_BYPASS_CHECK[@]}" && check_hook_bypass_flags
