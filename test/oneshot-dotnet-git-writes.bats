@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# ORCHESTRATOR_DOTNET_GIT_WRITES (#252): off by default; when on, the lib/git writes (those that keep the checkout
+# ORCHESTRATOR_DOTNET_GIT_WRITES (#252): on by default where ORCHESTRATOR_CMD is found; when on, the lib/git writes (those that keep the checkout
 # current, the push after a non-agentic rebase, the autostash push and drop, the clones and the rules checkout's update,
 # the clean after each session and the pre-check's detached checkout and restore) ask ORCHESTRATOR_CMD git to do them, take its status when it is git's own (0, 1, 128 or 129) and run their bash version,
 # with a warning, when it is not. With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, the tool is asked with
@@ -52,8 +52,8 @@ _commit_tracked_file() {
     git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q -m tracked
 }
 
-@test "ORCHESTRATOR_DOTNET_GIT_WRITES and its dry run default to off, the push's and the clean's own dry runs to on and the clones' to off (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN \
+@test "with no ORCHESTRATOR_CMD, ORCHESTRATOR_DOTNET_GIT_WRITES falls back to off; its dry run defaults to off, the push's and the clean's own dry runs to on and the clones' to off (#252)" {
+    run env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN \
         -u ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN -u ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN \
         -u ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN bash -c \
         'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s %s" "${ORCHESTRATOR_DOTNET_GIT_WRITES}" \

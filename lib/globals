@@ -149,20 +149,16 @@ ORCHESTRATOR_CMD_CAPABILITIES=""
 # before the defaults below are kept in ORCHESTRATOR_DOTNET_SET_IN_ENV. An empty owner list turns the test bed off. A
 # new slice's switch joins the test bed by being added to the list, and leaves it once it is on by default for every
 # owner (switch-on, #252: SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES default to 1 in batch 1, GITHUB,
-# PROMPTS, DISCOVERY and CHECKS in batch 2, and STATE, AGENTS, GIT and PODMAN in batch 3). The write areas join with their area dry run on, so the tool only logs
-# what it would run and bash still runs it; the per-action dry runs that default to 1 (push, clean, container and
-# secret removal, prune, container run) stay at 1. See docs/development/dotnet-test-bed.md.
+# PROMPTS, DISCOVERY and CHECKS in batch 2, STATE, AGENTS, GIT and PODMAN in batch 3, and GIT_WRITES and
+# PODMAN_WRITES, with their area dry runs off, in slice 66 of ~70). The list is empty until a new switch joins it; the
+# per-action dry runs that default to 1 (push, clean, container and secret removal, prune, container run) stay at 1
+# for every owner. See docs/development/dotnet-test-bed.md.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_SET_IN_ENV=" $(compgen -v ORCHESTRATOR_DOTNET_ | tr '\n' ' ')"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_TESTBED_OWNERS="${ORCHESTRATOR_DOTNET_TESTBED_OWNERS-funfair-tech}"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
-ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=(
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
-)
+ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=()
 # shellcheck disable=SC2034  # read by lib/fingerprints after sourcing
 ORCHESTRATOR_DOTNET_FINGERPRINTS="${ORCHESTRATOR_DOTNET_FINGERPRINTS:-1}"
 # ORCHESTRATOR_DOTNET_DISCORD: the lib/discord webhook payloads (build_discord_*_payload), which the tool builds
@@ -221,7 +217,7 @@ ORCHESTRATOR_DOTNET_GIT="${ORCHESTRATOR_DOTNET_GIT:-1}"
 # and changes nothing (a push sends nothing), and bash runs them, so the tool's plan can be watched before
 # it is let act.
 # shellcheck disable=SC2034  # read by lib/git after sourcing
-ORCHESTRATOR_DOTNET_GIT_WRITES="${ORCHESTRATOR_DOTNET_GIT_WRITES:-0}"
+ORCHESTRATOR_DOTNET_GIT_WRITES="${ORCHESTRATOR_DOTNET_GIT_WRITES:-1}"
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN:-0}"
 # ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN: the push's own dry run (push_with_lease, the push after a
@@ -268,7 +264,7 @@ ORCHESTRATOR_DOTNET_PODMAN="${ORCHESTRATOR_DOTNET_PODMAN:-1}"
 # podman commands it would run and changes nothing, and bash runs them, so the tool's plan can be watched before it is
 # let act.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
-ORCHESTRATOR_DOTNET_PODMAN_WRITES="${ORCHESTRATOR_DOTNET_PODMAN_WRITES:-0}"
+ORCHESTRATOR_DOTNET_PODMAN_WRITES="${ORCHESTRATOR_DOTNET_PODMAN_WRITES:-1}"
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN:-0}"
 # ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN: container removal's own dry run (remove_container), ON (1) by default like
@@ -307,13 +303,14 @@ ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN
 # ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES, and a version that failed its checks is retried after the same time.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_SELF_INSTALL="${ORCHESTRATOR_DOTNET_SELF_INSTALL:-1}"
-# Switch-on (#252): FINGERPRINTS, DISCORD, PREDICATES, GITHUB, PROMPTS, DISCOVERY, CHECKS, STATE, AGENTS, GIT and
-# PODMAN default to 1, but only where there is a tool to call. With no
+# Switch-on (#252): FINGERPRINTS, DISCORD, PREDICATES, GITHUB, PROMPTS, DISCOVERY, CHECKS, STATE, AGENTS, GIT,
+# PODMAN, GIT_WRITES and PODMAN_WRITES default to 1, but only where there is a tool to call. With no
 # ORCHESTRATOR_CMD on the PATH or installed (a host before its first self-install, or a test), each of them that took
 # its default goes back to 0, so bash answers as before; one the environment set is left alone. The run after the
 # self-install finds the installed binary and keeps them on.
 if ! command -v "${ORCHESTRATOR_CMD}" > /dev/null 2>&1; then
-    for _dotnet_switch in FINGERPRINTS DISCORD PREDICATES GITHUB PROMPTS DISCOVERY CHECKS STATE AGENTS GIT PODMAN; do
+    for _dotnet_switch in FINGERPRINTS DISCORD PREDICATES GITHUB PROMPTS DISCOVERY CHECKS STATE AGENTS GIT PODMAN \
+        GIT_WRITES PODMAN_WRITES; do
         case "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" in
             *" ORCHESTRATOR_DOTNET_${_dotnet_switch} "*) ;;
             *) printf -v "ORCHESTRATOR_DOTNET_${_dotnet_switch}" '%s' 0 ;;
