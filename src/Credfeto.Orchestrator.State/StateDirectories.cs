@@ -25,6 +25,9 @@ public static class StateDirectories
     private const int WRITE_AND_SEARCH = 0x2 | 0x1;
     private const int WRITE = 0x2;
 
+    private const string PULL_REQUEST_PREFIX = "PullRequest_";
+    private const string ISSUE_PREFIX = "Issue_";
+
     private static readonly byte[] Kept = Encoding.ASCII.GetBytes("kept\n");
 
     // What the command prints: only link-pivot-dir prints anything, kept when it kept the PR's own directory
@@ -32,7 +35,7 @@ public static class StateDirectories
     {
         if (command.Query == StateQuery.ENSURE_ITEM_DIR)
         {
-            Ensure(Plan(directory: command.Option(StateCommandParser.ItemDirectory), option: "--dir"));
+            Ensure(Plan(directory: command.Option(StateCommandParser.ItemDirectory), option: "--dir", pivotLink: true));
 
             return ReadOnlyMemory<byte>.Empty;
         }
@@ -52,7 +55,7 @@ public static class StateDirectories
     // Issue directory's name
     private static bool LinkPivot(string issueDirectory, string pullRequestPath, string activity)
     {
-        DirectoryPlan issue = Plan(directory: issueDirectory, option: "--issue-dir");
+        DirectoryPlan issue = Plan(directory: issueDirectory, option: "--issue-dir", pivotLink: false);
         string? activityFile = ActivityFile(issue: issue, activity: activity);
         RequireSibling(issue: issue, pullRequestPath: pullRequestPath);
         PullRequestStep step = PlanPullRequest(pullRequestPath);
@@ -81,8 +84,9 @@ public static class StateDirectories
 
     // mkdir -p of a directory whose parent is there (the levels in between mkdir -p makes get modes of its own), then
     // chmod 0700 of the parent and the directory, which needs both to be the user's; a link, which both follow, or
-    // something other than a directory at either is left to bash
-    private static DirectoryPlan Plan(string directory, string option)
+    // something other than a directory at either is left to bash, except (pivotLink) the link link_pivot_pr_item_dir
+    // makes from a PR's directory to its Issue's beside it, which mkdir -p and chmod follow to that directory
+    private static DirectoryPlan Plan(string directory, string option, bool pivotLink)
     {
         int slash = directory.AsSpan().LastIndexOf('/');
 
@@ -113,9 +117,41 @@ public static class StateDirectories
             return new(Directory: directory, Parent: parent, Name: name, Create: true);
         }
 
-        RequireOwnDirectory(path: directory, status: existing);
+        if (pivotLink && existing.IsSymbolicLink)
+        {
+            RequirePivotLink(directory: directory, parent: parent, name: name);
+        }
+        else
+        {
+            RequireOwnDirectory(path: directory, status: existing);
+        }
 
         return new(Directory: directory, Parent: parent, Name: name, Create: false);
+    }
+
+    // Only the link link_pivot_pr_item_dir makes: a PullRequest_ name whose target is one Issue_ name beside it (no
+    // slash, so the same parent: the same kind of state for the same repository), which is the user's own directory
+    // rather than another link. Any other link is left to bash.
+    private static void RequirePivotLink(string directory, string parent, string name)
+    {
+        string? target = new FileInfo(directory).LinkTarget;
+
+        if (
+            !name.StartsWith(value: PULL_REQUEST_PREFIX, comparisonType: StringComparison.Ordinal)
+            || target is null
+            || !target.StartsWith(value: ISSUE_PREFIX, comparisonType: StringComparison.Ordinal)
+            || target.Contains('/', StringComparison.Ordinal)
+        )
+        {
+            throw new StateRefusedException(
+                $"{directory} is not a directory: a link, which mkdir -p and chmod follow, or a file they fail on"
+            );
+        }
+
+        string issue = parent + "/" + target;
+        UnixFileStatus issueStatus = UnixFiles.Status(issue)
+            ?? throw new StateRefusedException($"{directory} links to {target}, which is not there, so mkdir -p fails");
+        RequireOwnDirectory(path: issue, status: issueStatus);
     }
 
     private static void RequireOwnDirectory(string path, UnixFileStatus status)
