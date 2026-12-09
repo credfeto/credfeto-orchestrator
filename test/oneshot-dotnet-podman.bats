@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# ORCHESTRATOR_DOTNET_PODMAN (#252): off by default; when on, the read-only lib/podman queries ask ORCHESTRATOR_CMD
+# ORCHESTRATOR_DOTNET_PODMAN (#252): on by default where the tool is found; when on, the read-only lib/podman queries ask ORCHESTRATOR_CMD
 # podman, take its answer when it gives one (exit 0 or 1) and run their bash version, with a warning, when it does not.
 # test/oneshot-podman-parity.bats checks what both sides print and return.
 
@@ -43,8 +43,8 @@ make_bash_podman_stub() {
         esac'
 }
 
-@test "ORCHESTRATOR_DOTNET_PODMAN defaults to off (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_PODMAN bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PODMAN}"'
+@test "ORCHESTRATOR_DOTNET_PODMAN is off where no tool is found (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_PODMAN -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PODMAN}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]
 }

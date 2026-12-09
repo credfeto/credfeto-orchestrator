@@ -78,6 +78,25 @@ make_orchestrator_cmd_stub() {
     [ "${output}" = "0010" ]
 }
 
+@test "STATE, AGENTS, GIT and PODMAN default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
+    mkdir -p "${TEST_TMP}/toolbin"
+    printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
+    chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
+    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s%s%s" "${ORCHESTRATOR_DOTNET_STATE}" "${ORCHESTRATOR_DOTNET_AGENTS}" "${ORCHESTRATOR_DOTNET_GIT}" "${ORCHESTRATOR_DOTNET_PODMAN}"'
+    run env -u ORCHESTRATOR_DOTNET_STATE -u ORCHESTRATOR_DOTNET_AGENTS -u ORCHESTRATOR_DOTNET_GIT \
+        -u ORCHESTRATOR_DOTNET_PODMAN -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "1111" ]
+    run env -u ORCHESTRATOR_DOTNET_STATE -u ORCHESTRATOR_DOTNET_AGENTS -u ORCHESTRATOR_DOTNET_GIT \
+        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PODMAN=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "1110" ]
+    run env -u ORCHESTRATOR_DOTNET_STATE -u ORCHESTRATOR_DOTNET_AGENTS -u ORCHESTRATOR_DOTNET_PODMAN \
+        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_GIT=1 bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "0010" ]
+}
+
 @test "fingerprint_pr_json and fingerprint_issue_json never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_FINGERPRINTS is off (#252)" {
     make_orchestrator_cmd_stub
     ORCHESTRATOR_DOTNET_FINGERPRINTS=0

@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# ORCHESTRATOR_DOTNET_AGENTS (#252): off by default; when on, ssh_agent_key_state asks ORCHESTRATOR_CMD agent
+# ORCHESTRATOR_DOTNET_AGENTS (#252): on by default where the tool is found; when on, ssh_agent_key_state asks ORCHESTRATOR_CMD agent
 # ssh-key-state, takes its answer when it gives one (exit 0, 1, or 4 for ssh-add's 2) and runs ssh-add, with a
 # warning, when it does not; stop_ssh_agent asks ORCHESTRATOR_CMD agent stop-ssh-agent and runs pkill, with a warning,
 # unless it exits 0. test/oneshot-agents-parity.bats and test/oneshot-agents-stop-parity.bats check what both sides do.
@@ -48,8 +48,8 @@ _key_state() {
     printf '.%s' "$?"
 }
 
-@test "ORCHESTRATOR_DOTNET_AGENTS defaults to off (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_AGENTS bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_AGENTS}"'
+@test "ORCHESTRATOR_DOTNET_AGENTS is off where no tool is found (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_AGENTS -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_AGENTS}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]
 }
