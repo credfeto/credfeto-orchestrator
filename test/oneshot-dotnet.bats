@@ -34,10 +34,29 @@ make_orchestrator_cmd_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-@test "ORCHESTRATOR_DOTNET_FINGERPRINTS defaults to off and ORCHESTRATOR_CMD to credfeto-orchestrator (#252)" {
+@test "ORCHESTRATOR_DOTNET_FINGERPRINTS is off where no tool is found, and ORCHESTRATOR_CMD defaults to credfeto-orchestrator (#252)" {
     run env -u ORCHESTRATOR_DOTNET_FINGERPRINTS -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|%s" "${ORCHESTRATOR_DOTNET_FINGERPRINTS}" "${ORCHESTRATOR_CMD}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0|credfeto-orchestrator" ]
+}
+
+@test "FINGERPRINTS, DISCORD and PREDICATES default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
+    mkdir -p "${TEST_TMP}/toolbin"
+    printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
+    chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
+    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s%s" "${ORCHESTRATOR_DOTNET_FINGERPRINTS}" "${ORCHESTRATOR_DOTNET_DISCORD}" "${ORCHESTRATOR_DOTNET_PREDICATES}"'
+    run env -u ORCHESTRATOR_DOTNET_FINGERPRINTS -u ORCHESTRATOR_DOTNET_DISCORD -u ORCHESTRATOR_DOTNET_PREDICATES \
+        -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "111" ]
+    run env -u ORCHESTRATOR_DOTNET_FINGERPRINTS -u ORCHESTRATOR_DOTNET_PREDICATES -u ORCHESTRATOR_CMD \
+        ORCHESTRATOR_DOTNET_DISCORD=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "101" ]
+    run env -u ORCHESTRATOR_DOTNET_FINGERPRINTS -u ORCHESTRATOR_DOTNET_DISCORD -u ORCHESTRATOR_CMD \
+        ORCHESTRATOR_DOTNET_PREDICATES=1 bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "001" ]
 }
 
 @test "fingerprint_pr_json and fingerprint_issue_json never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_FINGERPRINTS is off (#252)" {

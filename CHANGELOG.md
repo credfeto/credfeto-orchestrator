@@ -68,6 +68,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Images install every dotnet tool with --allow-roll-forward so net8.0 tools like tsqllint start
 - Hooks: skip git's single-token and --key=value global options when finding the subcommand (#1544)
 ### Changed
+- .NET rewrite (#252): SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES are on by default
 - Target linux-x64 only in the orchestrator tool, so restore stops fetching arm64 runtime packs
 - Hook denials say whether to retry in the named form or stop and report, never route around (#1538)
 ### Deprecated
