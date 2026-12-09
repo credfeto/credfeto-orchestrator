@@ -71,6 +71,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES are on by default
 - Target linux-x64 only in the orchestrator tool, so restore stops fetching arm64 runtime packs
 - Hook denials say whether to retry in the named form or stop and report, never route around (#1538)
+- SDK - Updated DotNet SDK to 11.0.101
 ### Deprecated
 ### Removed
 - install-claude-hooks no longer installs the cfwf CLI and removes an existing copy (#2173)
