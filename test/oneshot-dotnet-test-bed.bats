@@ -3,7 +3,8 @@
 
 # The .NET test bed (#2164): for an owner in ORCHESTRATOR_DOTNET_TESTBED_OWNERS, apply_dotnet_test_bed_defaults sets
 # each switch in ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS, except one the environment set, and leaves any other owner on
-# the lib/globals defaults.
+# the lib/globals defaults. The real list is empty once every switch is on by default (slice 66 of ~70), so these
+# tests set a fixture list, the write areas in dry run as the test bed last ran them, after sourcing oneshot.
 
 bats_require_minimum_version 1.5.0
 
@@ -21,6 +22,8 @@ switches_after() {
         -u ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN \
         -u ORCHESTRATOR_DOTNET_TESTBED_OWNERS "$@" \
         bash -c 'source "'"${REPO_ROOT}"'/oneshot"
+            ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=(ORCHESTRATOR_DOTNET_GIT_WRITES=1 ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1
+                ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1)
             apply_dotnet_test_bed_defaults "'"${owner}"'" >/dev/null 2>&1
             for n in SELF_INSTALL GIT_WRITES GIT_WRITES_DRY_RUN GIT_PUSH_DRY_RUN GIT_CLEAN_DRY_RUN \
                 PODMAN_WRITES PODMAN_WRITES_DRY_RUN PODMAN_REMOVE_DRY_RUN PODMAN_RUN_DRY_RUN; do
@@ -29,7 +32,7 @@ switches_after() {
             done'
 }
 
-@test "a test-bed owner gets every listed switch on and the write areas in dry run (#2164)" {
+@test "a test-bed owner gets every listed switch (#2164)" {
     run switches_after funfair-tech
     [ "${status}" -eq 0 ]
     [ "${output}" = "SELF_INSTALL=1 GIT_WRITES=1 GIT_WRITES_DRY_RUN=1 GIT_PUSH_DRY_RUN=1 GIT_CLEAN_DRY_RUN=1 PODMAN_WRITES=1 PODMAN_WRITES_DRY_RUN=1 PODMAN_REMOVE_DRY_RUN=1 PODMAN_RUN_DRY_RUN=1 " ]
@@ -96,4 +99,13 @@ switches_after() {
     [ -n "${apply_line}" ]
     [ -n "${self_install_line}" ]
     [ "${apply_line}" -lt "${self_install_line}" ]
+}
+
+@test "the shipped test-bed list is empty now that every switch is on by default, and an empty list changes nothing (#252)" {
+    run bash -c 'source "'"${REPO_ROOT}"'/oneshot"
+        printf "%s|" "${#ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS[@]}"
+        apply_dotnet_test_bed_defaults funfair-tech
+        printf "%s" "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}"'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "0|0" ]
 }

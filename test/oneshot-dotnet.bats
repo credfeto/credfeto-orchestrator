@@ -97,6 +97,25 @@ make_orchestrator_cmd_stub() {
     [ "${output}" = "0010" ]
 }
 
+@test "GIT_WRITES and PODMAN_WRITES default to on where ORCHESTRATOR_CMD is found, with their area dry runs off, and the environment wins either way (#252)" {
+    mkdir -p "${TEST_TMP}/toolbin"
+    printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
+    chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
+    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s%s%s" "${ORCHESTRATOR_DOTNET_GIT_WRITES}" "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}"'
+    run env -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_WRITES \
+        -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "1010" ]
+    run env -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
+        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PODMAN_WRITES=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "1000" ]
+    run env -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
+        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_GIT_WRITES=1 bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "1000" ]
+}
+
 @test "fingerprint_pr_json and fingerprint_issue_json never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_FINGERPRINTS is off (#252)" {
     make_orchestrator_cmd_stub
     ORCHESTRATOR_DOTNET_FINGERPRINTS=0

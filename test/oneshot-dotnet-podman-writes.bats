@@ -4,7 +4,7 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # stand-in functions defined in test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES (#252): off by default; when on, the lib/podman writes (remove_container, the
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES (#252): on by default where ORCHESTRATOR_CMD is found; when on, the lib/podman writes (remove_container, the
 # podman rm -f of a leftover agent container, of a failed pre-check's container and of a timed-out agent container;
 # pull_image, the podman pull of the agent image; cleanup_dangling_images, the podman image prune --force;
 # remove_podman_secrets, the podman secret rm of the launch's secrets; create_secret, the podman secret create of each)
@@ -73,8 +73,8 @@ _live() {
     ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN=0
 }
 
-@test "ORCHESTRATOR_DOTNET_PODMAN_WRITES and its dry run default to off, the removal's, prune's and secret removal's own dry runs to on (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
+@test "with no ORCHESTRATOR_CMD, ORCHESTRATOR_DOTNET_PODMAN_WRITES falls back to off; its dry run defaults to off, the removal's, prune's and secret removal's own dry runs to on (#252)" {
+    run env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
         -u ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN \
         -u ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN bash -c \
         'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s %s" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" \

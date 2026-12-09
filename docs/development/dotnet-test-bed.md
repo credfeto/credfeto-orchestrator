@@ -25,20 +25,15 @@ Switch-on (#252) moves a switch out of the test bed once it has run cleanly ther
 | `ORCHESTRATOR_DOTNET_AGENTS` | 1 | The ssh-agent key query, and stopping the run's own agent with the same process match pkill would use. |
 | `ORCHESTRATOR_DOTNET_GIT` | 1 | Read-only checkout queries. |
 | `ORCHESTRATOR_DOTNET_PODMAN` | 1 | Read-only podman queries and the session-outcome text reads. |
+| `ORCHESTRATOR_DOTNET_GIT_WRITES` | 1 | The checkout writes, run by the tool with the same git commands. Its area dry run (`ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN`) defaults to `0`; the push and the clean keep their own dry runs. |
+| `ORCHESTRATOR_DOTNET_PODMAN_WRITES` | 1 | The podman writes, run by the tool with the same podman commands. Its area dry run (`ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN`) defaults to `0`; container removal, the prune, secret removal and the container run keep their own dry runs. |
 
-SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES moved in batch 1; GITHUB, PROMPTS, DISCOVERY and CHECKS in batch 2; STATE, AGENTS, GIT and PODMAN in batch 3. Every one of them except SELF_INSTALL takes its default of `1` only where `ORCHESTRATOR_CMD` is found (on the `PATH`, or the self-installed binary). Before a host's first self-install, or in a test, they fall back to `0`, so bash answers; the run after the install picks the binary up. A switch the environment sets wins either way: to keep an area in bash for one owner, set it to `0` in that owner's unit.
+SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES moved in batch 1; GITHUB, PROMPTS, DISCOVERY and CHECKS in batch 2; STATE, AGENTS, GIT and PODMAN in batch 3; GIT_WRITES and PODMAN_WRITES in slice 66 of ~70, after the test bed's dry-run plans matched what bash ran (6,390 logged commands over about 20 hours, every git and podman command shape the same). Every one of them except SELF_INSTALL takes its default of `1` only where `ORCHESTRATOR_CMD` is found (on the `PATH`, or the self-installed binary). Before a host's first self-install, or in a test, they fall back to `0`, so bash answers; the run after the install picks the binary up. A switch the environment sets wins either way: to keep an area in bash for one owner, set it to `0` in that owner's unit.
 
 ## What the test bed turns on
 
-| Switch | Test bed | Why |
-| --- | --- | --- |
-| `ORCHESTRATOR_DOTNET_GIT_WRITES` | 1 | Only together with the area dry run below. |
-| `ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN` | 1 | The tool logs the git commands it would run and bash runs them, so its plan can be compared with what bash did before it is allowed to act. |
-| `ORCHESTRATOR_DOTNET_PODMAN_WRITES` | 1 | Only together with the area dry run below. |
-| `ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN` | 1 | As for git: the tool logs and bash runs the podman commands. |
+Nothing at the moment: every switch so far has moved to on by default. A new slice's switch joins by being added to `ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS`, with its row here.
 
 ## What it leaves alone
 
-The per-action dry runs that default to `1` stay at `1` everywhere: `ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN`, `ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN`, `ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN`, `ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN`, `ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN` and `ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN`. Each one covers a write that can't be undone (a push, removing ignored files, removing a container, a secret or an image, or running a session). With the area dry runs on, the tool doesn't run those writes anyway. `ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN` keeps its default of `0`, because the area dry run already makes clones dry.
-
-The next step for the write areas is to set their area dry run to `0` on the test bed, once the tool's logged plans match what bash did. That leaves the per-action dry runs above as the last guard.
+The per-action dry runs that default to `1` stay at `1` everywhere: `ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN`, `ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN`, `ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN`, `ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN`, `ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN` and `ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN`. Each one covers a write that can't be undone (a push, removing ignored files, removing a container, a secret or an image, or running a session). They are the last guard now that the area dry runs default to `0`, and are lifted one at a time once each write's logged plan has been watched. `ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN` keeps its default of `0`, so the clones and the rules checkout's pull run through the tool; set it to `1` to watch them first.
