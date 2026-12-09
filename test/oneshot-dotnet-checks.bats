@@ -58,8 +58,8 @@ _ask_each() {
     done
 }
 
-@test "ORCHESTRATOR_DOTNET_CHECKS defaults to off (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_CHECKS bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_CHECKS}"'
+@test "ORCHESTRATOR_DOTNET_CHECKS is off where no tool is found (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_CHECKS -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_CHECKS}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]
 }

@@ -37,8 +37,8 @@ _setup_prompt_globals() {
     _WF_STATUS_ORDER=("Not Started" "Done")
 }
 
-@test "ORCHESTRATOR_DOTNET_PROMPTS defaults to off (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_PROMPTS bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PROMPTS}"'
+@test "ORCHESTRATOR_DOTNET_PROMPTS is off where no tool is found (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PROMPTS}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]
 }
