@@ -55,10 +55,10 @@ NARROW_ALLOW_ONLY_NAMES=(set)
     blocklist_names=$(grep -vE '^[[:space:]]*(#|$)' "${BLOCKLIST}" | cut -f1 | sort -u)
     # Whole-command denies only - Bash(name), Bash(name *), or the no-space
     # Bash(name*) style also used elsewhere in this same deny array. A
-    # narrow, args-scoped deny like Bash(git config --add *) does NOT mean
-    # "git" itself needs no allow entry (git still needs one for its other,
-    # permitted invocations); only a deny that blocks the bare command
-    # outright, e.g. Bash(sqlcmd *), does.
+    # narrow, args-scoped deny like Bash(dotnet tool install*) does NOT mean
+    # "dotnet" itself needs no allow entry (dotnet still needs one for its
+    # other, permitted invocations); only a deny that blocks the bare command
+    # outright, e.g. Bash(sqlcmd *) or Bash(git *), does.
     #
     # NOTE for whoever implements #1315 (per-tool argument scoping for
     # high-risk denied/allowed tools): a future narrow allow override
