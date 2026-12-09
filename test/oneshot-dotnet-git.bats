@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# ORCHESTRATOR_DOTNET_GIT (#252): off by default; when on, the read-only lib/git queries ask ORCHESTRATOR_CMD git, take
+# ORCHESTRATOR_DOTNET_GIT (#252): on by default where the tool is found; when on, the read-only lib/git queries ask ORCHESTRATOR_CMD git, take
 # its answer when it gives one (exit 0, 1, 128 or 129) and run their bash version, with a warning, when it does not.
 # test/oneshot-git-parity.bats checks what both sides print and return.
 
@@ -51,8 +51,8 @@ _setup_git_checkout() {
     setup_local_git_remote > /dev/null
 }
 
-@test "ORCHESTRATOR_DOTNET_GIT defaults to off (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_GIT bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_GIT}"'
+@test "ORCHESTRATOR_DOTNET_GIT is off where no tool is found (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_GIT -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_GIT}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]
 }

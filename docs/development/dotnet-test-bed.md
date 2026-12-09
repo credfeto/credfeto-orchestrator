@@ -21,19 +21,19 @@ Switch-on (#252) moves a switch out of the test bed once it has run cleanly ther
 | `ORCHESTRATOR_DOTNET_PROMPTS` | 1 | Prompt text built from the same templates, with byte-for-byte parity. |
 | `ORCHESTRATOR_DOTNET_DISCOVERY` | 1 | The work list and the main loop's field reads, with parity and live checks for every slice. |
 | `ORCHESTRATOR_DOTNET_CHECKS` | 1 | Routing reads and the CI-check reads. It refuses, and bash answers, when the server is too old. Label writes and escalations stay in bash. |
+| `ORCHESTRATOR_DOTNET_STATE` | 1 | Reads and writes of the local state files, with file-level parity: every path left under the state directory is compared. The files are local, and setting the switch to `0` hands them straight back to bash. |
+| `ORCHESTRATOR_DOTNET_AGENTS` | 1 | The ssh-agent key query, and stopping the run's own agent with the same process match pkill would use. |
+| `ORCHESTRATOR_DOTNET_GIT` | 1 | Read-only checkout queries. |
+| `ORCHESTRATOR_DOTNET_PODMAN` | 1 | Read-only podman queries and the session-outcome text reads. |
 
-SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES moved in batch 1; GITHUB, PROMPTS, DISCOVERY and CHECKS in batch 2. Every one of them except SELF_INSTALL takes its default of `1` only where `ORCHESTRATOR_CMD` is found (on the `PATH`, or the self-installed binary). Before a host's first self-install, or in a test, they fall back to `0`, so bash answers; the run after the install picks the binary up. A switch the environment sets wins either way: to keep an area in bash for one owner, set it to `0` in that owner's unit.
+SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES moved in batch 1; GITHUB, PROMPTS, DISCOVERY and CHECKS in batch 2; STATE, AGENTS, GIT and PODMAN in batch 3. Every one of them except SELF_INSTALL takes its default of `1` only where `ORCHESTRATOR_CMD` is found (on the `PATH`, or the self-installed binary). Before a host's first self-install, or in a test, they fall back to `0`, so bash answers; the run after the install picks the binary up. A switch the environment sets wins either way: to keep an area in bash for one owner, set it to `0` in that owner's unit.
 
 ## What the test bed turns on
 
 | Switch | Test bed | Why |
 | --- | --- | --- |
-| `ORCHESTRATOR_DOTNET_STATE` | 1 | Reads and writes of the local state files, with file-level parity: every path left under the state directory is compared. The files are local, and setting the switch to `0` hands them straight back to bash. |
-| `ORCHESTRATOR_DOTNET_AGENTS` | 1 | The ssh-agent key query, and stopping the run's own agent with the same process match pkill would use. |
-| `ORCHESTRATOR_DOTNET_GIT` | 1 | Read-only checkout queries. |
 | `ORCHESTRATOR_DOTNET_GIT_WRITES` | 1 | Only together with the area dry run below. |
 | `ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN` | 1 | The tool logs the git commands it would run and bash runs them, so its plan can be compared with what bash did before it is allowed to act. |
-| `ORCHESTRATOR_DOTNET_PODMAN` | 1 | Read-only podman queries and the session-outcome text reads. |
 | `ORCHESTRATOR_DOTNET_PODMAN_WRITES` | 1 | Only together with the area dry run below. |
 | `ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN` | 1 | As for git: the tool logs and bash runs the podman commands. |
 

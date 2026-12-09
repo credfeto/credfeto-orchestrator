@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# ORCHESTRATOR_DOTNET_STATE (#252): off by default; when on, the read-only lib/state queries ask ORCHESTRATOR_CMD
+# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found; when on, the read-only lib/state queries ask ORCHESTRATOR_CMD
 # state, take its answer when it gives one (exit 0 or 1, or 4 from rate-limit) and run their bash version, with a
 # warning, when it does not. test/oneshot-state-parity.bats checks what both sides print and return.
 
@@ -89,8 +89,8 @@ baseline [30] 0
 rate-limited 0
 summary {"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]} 0'
 
-@test "ORCHESTRATOR_DOTNET_STATE defaults to off (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_STATE bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_STATE}"'
+@test "ORCHESTRATOR_DOTNET_STATE is off where no tool is found (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_STATE -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_STATE}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]
 }
