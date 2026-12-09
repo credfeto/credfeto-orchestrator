@@ -148,20 +148,16 @@ ORCHESTRATOR_CMD_CAPABILITIES=""
 # switch the environment sets (the unit's Environment= lines) is never touched, in either direction: the names set
 # before the defaults below are kept in ORCHESTRATOR_DOTNET_SET_IN_ENV. An empty owner list turns the test bed off. A
 # new slice's switch joins the test bed by being added to the list, and leaves it once it is on by default for every
-# owner (switch-on, #252: SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES default to 1). The write areas join
-# with their area dry run on, so the tool only logs what it would run and bash still runs it; the per-action dry runs
-# that default to 1 (push, clean, container and secret removal, prune, container run) stay at 1. See
-# docs/development/dotnet-test-bed.md.
+# owner (switch-on, #252: SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES default to 1 in batch 1, and GITHUB,
+# PROMPTS, DISCOVERY and CHECKS in batch 2). The write areas join with their area dry run on, so the tool only logs
+# what it would run and bash still runs it; the per-action dry runs that default to 1 (push, clean, container and
+# secret removal, prune, container run) stay at 1. See docs/development/dotnet-test-bed.md.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_SET_IN_ENV=" $(compgen -v ORCHESTRATOR_DOTNET_ | tr '\n' ' ')"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_TESTBED_OWNERS="${ORCHESTRATOR_DOTNET_TESTBED_OWNERS-funfair-tech}"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=(
-    ORCHESTRATOR_DOTNET_GITHUB=1
-    ORCHESTRATOR_DOTNET_PROMPTS=1
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    ORCHESTRATOR_DOTNET_CHECKS=1
     ORCHESTRATOR_DOTNET_STATE=1
     ORCHESTRATOR_DOTNET_AGENTS=1
     ORCHESTRATOR_DOTNET_GIT=1
@@ -179,12 +175,12 @@ ORCHESTRATOR_DOTNET_FINGERPRINTS="${ORCHESTRATOR_DOTNET_FINGERPRINTS:-1}"
 # shellcheck disable=SC2034  # read by lib/discord after sourcing
 ORCHESTRATOR_DOTNET_DISCORD="${ORCHESTRATOR_DOTNET_DISCORD:-1}"
 # shellcheck disable=SC2034  # read by lib/github and lib/fingerprints after sourcing
-ORCHESTRATOR_DOTNET_GITHUB="${ORCHESTRATOR_DOTNET_GITHUB:-0}"
+ORCHESTRATOR_DOTNET_GITHUB="${ORCHESTRATOR_DOTNET_GITHUB:-1}"
 # ORCHESTRATOR_DOTNET_PROMPTS: the lib/prompts builders and the MAX_PROMPT_CHARS count (lib/prompts).
 # shellcheck disable=SC2034  # read by lib/prompts after sourcing
-ORCHESTRATOR_DOTNET_PROMPTS="${ORCHESTRATOR_DOTNET_PROMPTS:-0}"
+ORCHESTRATOR_DOTNET_PROMPTS="${ORCHESTRATOR_DOTNET_PROMPTS:-1}"
 # shellcheck disable=SC2034  # read by lib/github and lib/github-health after sourcing
-ORCHESTRATOR_DOTNET_DISCOVERY="${ORCHESTRATOR_DOTNET_DISCOVERY:-0}"
+ORCHESTRATOR_DOTNET_DISCOVERY="${ORCHESTRATOR_DOTNET_DISCOVERY:-1}"
 # shellcheck disable=SC2034  # read by lib/github-status after sourcing
 ORCHESTRATOR_DOTNET_PREDICATES="${ORCHESTRATOR_DOTNET_PREDICATES:-1}"
 # ORCHESTRATOR_DOTNET_CHECKS: the lib/github-status routing reads (the phase a session on an unchanged PR starts
@@ -195,7 +191,7 @@ ORCHESTRATOR_DOTNET_PREDICATES="${ORCHESTRATOR_DOTNET_PREDICATES:-1}"
 # checks and whether a check run on its head commit is still running, which the tool asks of the cfwf MCP server
 # (ORCHESTRATOR_CFWF_MCP_URL) instead of gh, refusing, so bash answers, when the server is too old for them.
 # shellcheck disable=SC2034  # read by lib/github, lib/github-status and lib/workflow-board after sourcing
-ORCHESTRATOR_DOTNET_CHECKS="${ORCHESTRATOR_DOTNET_CHECKS:-0}"
+ORCHESTRATOR_DOTNET_CHECKS="${ORCHESTRATOR_DOTNET_CHECKS:-1}"
 # ORCHESTRATOR_DOTNET_STATE: the read-only lib/state queries over the state files (counters, markers,
 # the last diagnostic, the pre-check cache, the pull-duration baseline, the rate-limit check and the
 # session-denials summary), and the writes: the counters, the rate-limit reset, the pre-check record,
@@ -315,12 +311,13 @@ ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN
 # ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES, and a version that failed its checks is retried after the same time.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_SELF_INSTALL="${ORCHESTRATOR_DOTNET_SELF_INSTALL:-1}"
-# Switch-on (#252): FINGERPRINTS, DISCORD and PREDICATES default to 1, but only where there is a tool to call. With no
+# Switch-on (#252): FINGERPRINTS, DISCORD, PREDICATES, GITHUB, PROMPTS, DISCOVERY and CHECKS default to 1, but only
+# where there is a tool to call. With no
 # ORCHESTRATOR_CMD on the PATH or installed (a host before its first self-install, or a test), each of them that took
 # its default goes back to 0, so bash answers as before; one the environment set is left alone. The run after the
 # self-install finds the installed binary and keeps them on.
 if ! command -v "${ORCHESTRATOR_CMD}" > /dev/null 2>&1; then
-    for _dotnet_switch in FINGERPRINTS DISCORD PREDICATES; do
+    for _dotnet_switch in FINGERPRINTS DISCORD PREDICATES GITHUB PROMPTS DISCOVERY CHECKS; do
         case "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" in
             *" ORCHESTRATOR_DOTNET_${_dotnet_switch} "*) ;;
             *) printf -v "ORCHESTRATOR_DOTNET_${_dotnet_switch}" '%s' 0 ;;

@@ -59,6 +59,25 @@ make_orchestrator_cmd_stub() {
     [ "${output}" = "001" ]
 }
 
+@test "GITHUB, PROMPTS, DISCOVERY and CHECKS default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
+    mkdir -p "${TEST_TMP}/toolbin"
+    printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
+    chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
+    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s%s%s" "${ORCHESTRATOR_DOTNET_GITHUB}" "${ORCHESTRATOR_DOTNET_PROMPTS}" "${ORCHESTRATOR_DOTNET_DISCOVERY}" "${ORCHESTRATOR_DOTNET_CHECKS}"'
+    run env -u ORCHESTRATOR_DOTNET_GITHUB -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_DISCOVERY \
+        -u ORCHESTRATOR_DOTNET_CHECKS -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "1111" ]
+    run env -u ORCHESTRATOR_DOTNET_GITHUB -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_DISCOVERY \
+        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_CHECKS=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "1110" ]
+    run env -u ORCHESTRATOR_DOTNET_GITHUB -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_CHECKS \
+        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_DISCOVERY=1 bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "0010" ]
+}
+
 @test "fingerprint_pr_json and fingerprint_issue_json never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_FINGERPRINTS is off (#252)" {
     make_orchestrator_cmd_stub
     ORCHESTRATOR_DOTNET_FINGERPRINTS=0
@@ -148,8 +167,8 @@ make_orchestrator_github_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-@test "ORCHESTRATOR_DOTNET_GITHUB defaults to off and ORCHESTRATOR_CFWF_MCP_URL to the cfwf MCP server (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_GITHUB -u ORCHESTRATOR_CFWF_MCP_URL bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|%s" "${ORCHESTRATOR_DOTNET_GITHUB}" "${ORCHESTRATOR_CFWF_MCP_URL}"'
+@test "ORCHESTRATOR_DOTNET_GITHUB is off where no tool is found, and ORCHESTRATOR_CFWF_MCP_URL defaults to the cfwf MCP server (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_GITHUB -u ORCHESTRATOR_CFWF_MCP_URL -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|%s" "${ORCHESTRATOR_DOTNET_GITHUB}" "${ORCHESTRATOR_CFWF_MCP_URL}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0|https://workflow-mcp.markridgwell.com/mcp" ]
 }
@@ -573,8 +592,8 @@ make_orchestrator_discovery_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-@test "ORCHESTRATOR_DOTNET_DISCOVERY defaults to off (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_DISCOVERY bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_DISCOVERY}"'
+@test "ORCHESTRATOR_DOTNET_DISCOVERY is off where no tool is found (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_DISCOVERY -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_DISCOVERY}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]
 }

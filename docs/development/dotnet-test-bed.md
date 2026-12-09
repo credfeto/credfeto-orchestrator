@@ -17,17 +17,17 @@ Switch-on (#252) moves a switch out of the test bed once it has run cleanly ther
 | `ORCHESTRATOR_DOTNET_FINGERPRINTS` | 1 | Read-only item fingerprints, covered by parity tests. |
 | `ORCHESTRATOR_DOTNET_DISCORD` | 1 | Builds the webhook payloads only. Posting, URLs and dedup stay in bash. |
 | `ORCHESTRATOR_DOTNET_PREDICATES` | 1 | Decisions over the JSON already read. It refuses, and bash answers, wherever the locale could decide. |
+| `ORCHESTRATOR_DOTNET_GITHUB` | 1 | GitHub reads through the workflow MCP server, covered by parity tests and live checks. |
+| `ORCHESTRATOR_DOTNET_PROMPTS` | 1 | Prompt text built from the same templates, with byte-for-byte parity. |
+| `ORCHESTRATOR_DOTNET_DISCOVERY` | 1 | The work list and the main loop's field reads, with parity and live checks for every slice. |
+| `ORCHESTRATOR_DOTNET_CHECKS` | 1 | Routing reads and the CI-check reads. It refuses, and bash answers, when the server is too old. Label writes and escalations stay in bash. |
 
-FINGERPRINTS, DISCORD and PREDICATES take their default of `1` only where `ORCHESTRATOR_CMD` is found (on the `PATH`, or the self-installed binary). Before a host's first self-install, or in a test, they fall back to `0`, so bash answers; the run after the install picks the binary up. A switch the environment sets wins either way: to keep an area in bash for one owner, set it to `0` in that owner's unit.
+SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES moved in batch 1; GITHUB, PROMPTS, DISCOVERY and CHECKS in batch 2. Every one of them except SELF_INSTALL takes its default of `1` only where `ORCHESTRATOR_CMD` is found (on the `PATH`, or the self-installed binary). Before a host's first self-install, or in a test, they fall back to `0`, so bash answers; the run after the install picks the binary up. A switch the environment sets wins either way: to keep an area in bash for one owner, set it to `0` in that owner's unit.
 
 ## What the test bed turns on
 
 | Switch | Test bed | Why |
 | --- | --- | --- |
-| `ORCHESTRATOR_DOTNET_GITHUB` | 1 | GitHub reads through the workflow MCP server, covered by parity tests and live checks. |
-| `ORCHESTRATOR_DOTNET_PROMPTS` | 1 | Prompt text built from the same templates, with byte-for-byte parity. |
-| `ORCHESTRATOR_DOTNET_DISCOVERY` | 1 | The work list and the main loop's field reads, with parity and live checks for every slice. |
-| `ORCHESTRATOR_DOTNET_CHECKS` | 1 | Routing reads and the CI-check reads. It refuses, and bash answers, when the server is too old. Label writes and escalations stay in bash. |
 | `ORCHESTRATOR_DOTNET_STATE` | 1 | Reads and writes of the local state files, with file-level parity: every path left under the state directory is compared. The files are local, and setting the switch to `0` hands them straight back to bash. |
 | `ORCHESTRATOR_DOTNET_AGENTS` | 1 | The ssh-agent key query, and stopping the run's own agent with the same process match pkill would use. |
 | `ORCHESTRATOR_DOTNET_GIT` | 1 | Read-only checkout queries. |
