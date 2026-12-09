@@ -328,11 +328,11 @@ stub_pr_merged() {
 @test "build_pr_claude_md's full flow removes a placeholder left next to the real change, and the dependency flow only stops" {
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "false"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"remove it in its own commit (git rm .deleteme.now)"* ]]
+    [[ "${output}" == *"remove it in its own commit (mcp__git__rm .deleteme.now)"* ]]
     [[ "${output}" == *"If .deleteme.now is the only file listed, the real change has not landed"* ]]
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "true"
     [ "${status}" -eq 0 ]
-    [[ "${output}" != *"git rm .deleteme.now"* ]]
+    [[ "${output}" != *"mcp__git__rm .deleteme.now"* ]]
     [[ "${output}" == *"If .deleteme.now is listed, the real change has not landed"* ]]
 }
 

@@ -49,21 +49,21 @@ declare -gA _WF_OPTION_IDS
 @test "build_pr_prompt with BEHIND merge state does not include rebase notice (moved to CLAUDE.md)" {
     run build_pr_prompt 7 "/resolved/.ai-instructions" "BEHIND" "feat/my-branch"
     [ "${status}" -eq 0 ]
-    [[ "${output}" != *"force-with-lease"* ]]
+    [[ "${output}" != *"force_with_lease"* ]]
     [[ "${output}" != *"BEHIND"* ]]
 }
 
 @test "build_pr_prompt with CLEAN merge state does not include rebase notice" {
     run build_pr_prompt 7 "/resolved/.ai-instructions" "CLEAN" ""
     [ "${status}" -eq 0 ]
-    [[ "${output}" != *"force-with-lease"* ]]
+    [[ "${output}" != *"force_with_lease"* ]]
     [[ "${output}" != *"BEHIND"* ]]
 }
 
 @test "build_pr_prompt with DIRTY merge state does not include rebase notice (moved to CLAUDE.md)" {
     run build_pr_prompt 7 "/resolved/.ai-instructions" "DIRTY" "feat/my-branch"
     [ "${status}" -eq 0 ]
-    [[ "${output}" != *"force-with-lease"* ]]
+    [[ "${output}" != *"force_with_lease"* ]]
     [[ "${output}" != *"DIRTY"* ]]
 }
 
@@ -147,7 +147,7 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"foreground"* ]]
 }
 
-@test "build_issue_claude_md instructs backgrounding git commit and waiting for it to finish instead of ending the turn (#1270)" {
+@test "build_issue_claude_md instructs backgrounding long-running local commands and waiting for them to finish instead of ending the turn (#1270)" {
     run build_issue_claude_md 42 "/resolved/.ai-instructions"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"MUST be started with run_in_background: true"* ]]
@@ -240,7 +240,7 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"unconditional, not a per-invocation judgement call"* ]]
     [[ "${output}" == *"npm test"* ]]
     [[ "${output}" == *"bun test"* ]]
-    [[ "${output}" == *"git push and other bounded git operations are NOT covered by this rule"* ]]
+    [[ "${output}" == *"every other git operation go through the git MCP tools (mcp__git__*), never raw git, so they are NOT covered by this rule"* ]]
 }
 
 @test "build_issue_claude_md instructs that a denied tool call never started and must be retried, not waited for (#1281)" {
@@ -248,7 +248,7 @@ declare -gA _WF_OPTION_IDS
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"never ran at all"* ]]
     [[ "${output}" == *"never started, try again correctly"* ]]
-    [[ "${output}" == *'git -C <dir> commit -m "..." with run_in_background: true'* ]]
+    [[ "${output}" == *"A denied raw git command is retried as the mcp__git__* tool the denial names."* ]]
     [[ "${output}" == *"never a shell-level"* ]]
 }
 
@@ -292,8 +292,8 @@ declare -gA _WF_OPTION_IDS
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"WORKING TREE IS DIRTY"* ]]
     [[ "${output}" == *"dependabot/github_actions/actions/checkout-7.0.0"* ]]
-    [[ "${output}" == *"git -C /workspace/repo status"* ]]
-    [[ "${output}" == *"git -C /workspace/repo checkout main"* ]]
+    [[ "${output}" == *"a. mcp__git__status"* ]]
+    [[ "${output}" == *"c. mcp__git__switch to main, then mcp__git__fast_forward"* ]]
     # Must explicitly say this is not grounds to block — the whole point of the fix.
     [[ "${output}" == *"not a reason to block the issue"* ]]
 }
@@ -309,18 +309,17 @@ declare -gA _WF_OPTION_IDS
     [ "${dirty_pos}" -lt "${step1_pos}" ]
 }
 
-@test "build_issue_claude_md dirty-branch cleanup resets the index before checking out (#1140 review)" {
-    # git reset HEAD must come BEFORE git checkout -- . — the reverse order leaves staged
-    # changes present in the working tree, since checkout -- . only copies index -> worktree.
+@test "build_issue_claude_md dirty-branch cleanup restores both the index and the work tree (#1140 review)" {
+    # Restoring only the work tree leaves staged changes in place, so both must be set.
     run build_issue_claude_md 42 "/resolved/.ai-instructions" "/workspace/repo" "false" "" "some-branch"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"git -C /workspace/repo reset HEAD && git -C /workspace/repo checkout -- ."* ]]
+    [[ "${output}" == *"mcp__git__restore with every changed path mcp__git__status listed, staged and worktree both set"* ]]
 }
 
 @test "build_issue_claude_md dirty-branch section offers stashing when changes may be relevant (#1140)" {
     run build_issue_claude_md 42 "/resolved/.ai-instructions" "/workspace/repo" "false" "" "some-branch"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"git -C /workspace/repo stash"* ]]
+    [[ "${output}" == *"stash them — mcp__git__stash_push —"* ]]
     [[ "${output}" == *"clearly relevant to THIS issue"* ]]
 }
 
@@ -336,7 +335,7 @@ declare -gA _WF_OPTION_IDS
     run build_issue_claude_md 42 "/resolved/.ai-instructions" "/workspace/repo" "false" "" "" "chore/42-fix-something"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"AN EXISTING BRANCH FOR THIS ISSUE ALREADY EXISTS"* ]]
-    [[ "${output}" == *"git -C /workspace/repo checkout chore/42-fix-something"* ]]
+    [[ "${output}" == *"mcp__git__switch to chore/42-fix-something"* ]]
     [[ "${output}" == *"Do NOT create a second branch"* ]]
 }
 
@@ -355,7 +354,7 @@ declare -gA _WF_OPTION_IDS
     run build_issue_claude_md 42 "/resolved/.ai-instructions" "/workspace/repo" "false" "" "" "chore/42-fix-something"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"7. When ready to start work: an existing branch for this issue already exists"* ]]
-    [[ "${output}" == *"git -C /workspace/repo checkout chore/42-fix-something"* ]]
+    [[ "${output}" == *"mcp__git__switch to chore/42-fix-something"* ]]
     [[ "${output}" == *"INSTEAD OF creating a new one"* ]]
     [[ "${output}" != *"7. When ready to start work: create a new branch BEFORE"* ]]
 }
@@ -386,7 +385,7 @@ declare -gA _WF_OPTION_IDS
 @test "build_issue_claude_md merged dirty/stale section does not instruct resetting to main (#1262 review)" {
     run build_issue_claude_md 42 "/resolved/.ai-instructions" "/workspace/repo" "false" "" "chore/42-fix-something" "chore/42-fix-something"
     [ "${status}" -eq 0 ]
-    [[ "${output}" != *"checkout main && git -C /workspace/repo pull"* ]]
+    [[ "${output}" != *"mcp__git__switch to main"* ]]
     [[ "${output}" == *"do NOT reset to main"* ]]
 }
 
@@ -395,7 +394,7 @@ declare -gA _WF_OPTION_IDS
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"WORKING TREE IS DIRTY (MANDATORY"* ]]
     [[ "${output}" == *"AN EXISTING BRANCH FOR THIS ISSUE ALREADY EXISTS"* ]]
-    [[ "${output}" == *"git -C /workspace/repo checkout chore/42-fix-something"* ]]
+    [[ "${output}" == *"mcp__git__switch to chore/42-fix-something"* ]]
 }
 
 # --- board status only advances to Development after the draft PR exists (#1262) -
@@ -561,7 +560,7 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" != *"MANDATORY, READ FIRST"* ]]
 }
 
-@test "build_pr_claude_md instructs backgrounding git commit and waiting for it to finish instead of ending the turn (#1270)" {
+@test "build_pr_claude_md instructs backgrounding long-running local commands and waiting for them to finish instead of ending the turn (#1270)" {
     run build_pr_claude_md 7 "/resolved/.ai-instructions"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"MUST be started with run_in_background: true"* ]]
@@ -587,7 +586,7 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"unconditional, not a per-invocation judgement call"* ]]
     [[ "${output}" == *"npm test"* ]]
     [[ "${output}" == *"bun test"* ]]
-    [[ "${output}" == *"git push and other bounded git operations are NOT covered by this rule"* ]]
+    [[ "${output}" == *"every other git operation go through the git MCP tools (mcp__git__*), never raw git, so they are NOT covered by this rule"* ]]
 }
 
 @test "build_pr_claude_md instructs that a denied tool call never started and must be retried, not waited for (#1281)" {
@@ -595,7 +594,7 @@ declare -gA _WF_OPTION_IDS
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"never ran at all"* ]]
     [[ "${output}" == *"never started, try again correctly"* ]]
-    [[ "${output}" == *'git -C <dir> commit -m "..." with run_in_background: true'* ]]
+    [[ "${output}" == *"A denied raw git command is retried as the mcp__git__* tool the denial names."* ]]
     [[ "${output}" == *"never a shell-level"* ]]
 }
 
@@ -614,13 +613,13 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"survives independently of this container"* ]]
 }
 
-@test "build_pr_claude_md with BEHIND merge state includes rebase notice with branch name and force-with-lease" {
+@test "build_pr_claude_md with BEHIND merge state includes rebase notice with branch name and a force_with_lease push" {
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "BEHIND" "feat/my-branch"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"BEHIND"* ]]
     [[ "${output}" == *"feat/my-branch"* ]]
-    [[ "${output}" == *"force-with-lease"* ]]
-    [[ "${output}" == *"rebase origin/main"* ]]
+    [[ "${output}" == *"mcp__git__push with force_with_lease set"* ]]
+    [[ "${output}" == *"mcp__git__rebase_on_main"* ]]
 }
 
 @test "build_pr_claude_md with CLEAN merge state does not include rebase notice" {
@@ -628,17 +627,17 @@ declare -gA _WF_OPTION_IDS
     [ "${status}" -eq 0 ]
     # A CLEAN PR must not be given rebase instructions (the word "BEHIND" still appears in the
     # generic phase-selection guidance, so assert on the rebase commands, not that token).
-    [[ "${output}" != *"force-with-lease"* ]]
-    [[ "${output}" != *"rebase origin/main"* ]]
+    [[ "${output}" != *"force_with_lease"* ]]
+    [[ "${output}" != *"mcp__git__rebase_on_main"* ]]
 }
 
-@test "build_pr_claude_md with DIRTY merge state includes rebase notice with branch name and force-with-lease" {
+@test "build_pr_claude_md with DIRTY merge state includes rebase notice with branch name and a force_with_lease push" {
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "DIRTY" "feat/my-branch"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"DIRTY"* ]]
     [[ "${output}" == *"feat/my-branch"* ]]
-    [[ "${output}" == *"force-with-lease"* ]]
-    [[ "${output}" == *"rebase origin/main"* ]]
+    [[ "${output}" == *"mcp__git__push with force_with_lease set"* ]]
+    [[ "${output}" == *"mcp__git__rebase_on_main"* ]]
 }
 
 @test "build_pr_claude_md rebase notice covers COVERAGE.md conflicts alongside CHANGELOG.md" {
@@ -646,8 +645,8 @@ declare -gA _WF_OPTION_IDS
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"CHANGELOG.md conflicts: keep entries from both sides."* ]]
     [[ "${output}" == *"COVERAGE.md conflicts: take origin/main's copy"* ]]
-    [[ "${output}" == *"checkout --ours -- COVERAGE.md"* ]]
-    [[ "${output}" == *"rebase reverses ours/theirs vs a merge"* ]]
+    [[ "${output}" == *"(mcp__git__restore with paths [COVERAGE.md], source origin/main, and staged and worktree both true)"* ]]
+    [[ "${output}" != *"checkout --ours"* ]]
     [[ "${output}" == *"once the build/tests pass have Code Tester re-measure coverage"* ]]
     [[ "${output}" != *"re-run the coverage extraction"* ]]
 }
@@ -658,7 +657,7 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"/workspace/repo"* ]]
     [[ "${output}" != *"${REPO_WORK_DIR}"* ]]
     [[ "${output}" == *"feat/my-branch"* ]]
-    [[ "${output}" == *"force-with-lease"* ]]
+    [[ "${output}" == *"mcp__git__push with force_with_lease set"* ]]
 }
 
 @test "build_pr_claude_md hands regular PRs off with mcp__cfwf__pr_hand_off, never the cfwf CLI or raw gh pr ready or merge (#1761, #2174)" {
@@ -719,7 +718,7 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" == *"the mcp__cfwf__pr_finalise_dependency tool with repo ${REPO_FULL} and pr 7"* ]]
     [[ "${output}" == *"If any required check has FAILED: stop without taking action"* ]]
     [[ "${output}" != *"mandatory rules from the AI instructions"* ]]
-    [[ "${output}" != *"force-with-lease"* ]]
+    [[ "${output}" != *"force_with_lease"* ]]
 }
 
 @test "build_pr_claude_md for dependency PR instructs agent to stop if CI is still pending" {
@@ -755,33 +754,33 @@ declare -gA _WF_OPTION_IDS
     [ "${#before_failed}" -lt "${#before_automerge}" ]
 }
 
-@test "build_pr_claude_md tells a BEHIND or DIRTY PR to continue the rebase with plain git -C rebase --continue" {
+@test "build_pr_claude_md tells a BEHIND or DIRTY PR to continue the rebase with mcp__git__rebase_continue" {
     for state in BEHIND DIRTY; do
         run build_pr_claude_md 7 "/workspace/rules/.ai-instructions" "${state}" "feat/my-branch" "/workspace/repo"
         [ "${status}" -eq 0 ]
-        [[ "${output}" == *"git -C /workspace/repo rebase --continue as its own command"* ]]
-        [[ "${output}" == *"do not set GIT_EDITOR or -c core.editor"* ]]
+        [[ "${output}" == *"mcp__git__add the resolved files, then mcp__git__rebase_continue."* ]]
+        [[ "${output}" != *"rebase --continue"* ]]
     done
 }
 
 @test "build_pr_claude_md names the rebase-continue rule in every dirty-tree rebase variant" {
     run build_pr_claude_md 7 "/workspace/rules/.ai-instructions" "BEHIND" "feat/my-branch" "/workspace/repo" "feat/my-branch"
-    [[ "${output}" == *"rebase --continue as its own command"* ]]
+    [[ "${output}" == *"then mcp__git__rebase_continue."* ]]
     run build_pr_claude_md 7 "/workspace/rules/.ai-instructions" "DIRTY" "feat/my-branch" "/workspace/repo" "other/branch"
-    [[ "${output}" == *"rebase --continue as its own command"* ]]
+    [[ "${output}" == *"then mcp__git__rebase_continue."* ]]
 }
 
 @test "build_pr_claude_md omits the rebase-continue rule when no rebase is needed" {
     run build_pr_claude_md 7 "/workspace/rules/.ai-instructions" "CLEAN" "feat/my-branch" "/workspace/repo"
     [ "${status}" -eq 0 ]
-    [[ "${output}" != *"rebase --continue as its own command"* ]]
+    [[ "${output}" != *"mcp__git__rebase_continue"* ]]
 }
 
 @test "build_pr_claude_md for dependency PR skips rebase steps even when merge state is BEHIND" {
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "BEHIND" "feat/my-branch" "" "" "true"
     [ "${status}" -eq 0 ]
-    [[ "${output}" != *"force-with-lease"* ]]
-    [[ "${output}" != *"rebase origin/main"* ]]
+    [[ "${output}" != *"force_with_lease"* ]]
+    [[ "${output}" != *"mcp__git__rebase_on_main"* ]]
 }
 
 @test "build_issue_claude_md says a permission denial refuses only one command and Bash is still available" {
