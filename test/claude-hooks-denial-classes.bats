@@ -25,7 +25,7 @@ function_first_line() {
             return 1
         fi
     done
-    [ "${count}" -eq 11 ]
+    [ "${count}" -eq 12 ]
 }
 
 @test "every hook's block_retry() prints the fix-and-retry wording (#1538)" {
@@ -39,7 +39,7 @@ function_first_line() {
             return 1
         fi
     done
-    [ "${count}" -eq 9 ]
+    [ "${count}" -eq 10 ]
 }
 
 @test "no hook prints the old fix-and-retry-for-everything wording (#1538)" {

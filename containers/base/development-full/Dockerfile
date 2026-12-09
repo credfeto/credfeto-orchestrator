@@ -278,6 +278,7 @@ COPY --chown=root:root --chmod=0755 claude-hooks/reject-obfuscated-commands /etc
 COPY --chown=root:root --chmod=0755 claude-hooks/enforce-allowed-dirs /etc/claude-code/hooks/enforce-allowed-dirs
 COPY --chown=root:root --chmod=0755 claude-hooks/block-config-skills /etc/claude-code/hooks/block-config-skills
 COPY --chown=root:root --chmod=0755 claude-hooks/block-git-worktree /etc/claude-code/hooks/block-git-worktree
+COPY --chown=root:root --chmod=0755 claude-hooks/require-git-mcp /etc/claude-code/hooks/require-git-mcp
 COPY --chown=root:root --chmod=0755 claude-hooks/block-dotnet-tool-install /etc/claude-code/hooks/block-dotnet-tool-install
 COPY --chown=root:root --chmod=0755 claude-hooks/block-github-mcp-write-tools /etc/claude-code/hooks/block-github-mcp-write-tools
 COPY --chown=root:root --chmod=0755 claude-hooks/enforce-ssh-host-and-key /etc/claude-code/hooks/enforce-ssh-host-and-key
@@ -512,11 +513,13 @@ RUN set -e; \
     ! jq -r '.hooks.PreToolUse[].hooks[].command' /etc/claude-code/managed-settings.json | grep -vxE '/etc/claude-code/hooks/[A-Za-z0-9-]+' \
         || { echo "FATAL sanity: managed-settings.json runs a hook from outside /etc/claude-code/hooks (listed above)" >&2; exit 1; }; \
     for h in reject-obfuscated-commands enforce-allowed-dirs block-config-skills enforce-git-identity enforce-git-policy \
-             block-git-worktree block-dotnet-tool-install block-github-mcp-write-tools enforce-ssh-host-and-key enforce-curl-host \
+             block-git-worktree require-git-mcp block-dotnet-tool-install block-github-mcp-write-tools enforce-ssh-host-and-key enforce-curl-host \
              enforce-background-for-long-running-commands cache-gh-lookups block-secret-file-reads; do \
         [ "$(stat -c '%U:%G %a' /etc/claude-code/hooks/$h)" = "root:root 755" ] \
             || { echo "FATAL sanity: $h hook missing or wrong owner/perms (want root:root 755)" >&2; exit 1; }; \
     done; \
+    jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command] | index("/etc/claude-code/hooks/require-git-mcp")' /etc/claude-code/managed-settings.json >/dev/null \
+        || { echo "FATAL sanity: managed-settings.json must run require-git-mcp in the Bash hook chain, which refuses raw git and names the git MCP tool to use" >&2; exit 1; }; \
     jq -e '.mcpServers.cfwf == {"type": "http", "url": "https://workflow-mcp.markridgwell.com/mcp", "headersHelper": "/etc/claude-code/mcp/cfwf-mcp-headers"}' /etc/claude-code/managed-mcp.json >/dev/null \
         || { echo "FATAL sanity: managed-mcp.json must hold the required cfwf server, and as the file is world-readable it must be exactly the http server at its https URL with its headers from /etc/claude-code/mcp/cfwf-mcp-headers, carrying no literal headers or env" >&2; exit 1; }; \
     jq -e '.mcpServers.kb == {"type": "http", "url": "https://memory.markridgwell.com/dev/mcp", "headersHelper": "/etc/claude-code/mcp/kb-mcp-headers"}' /etc/claude-code/managed-mcp.json >/dev/null \
