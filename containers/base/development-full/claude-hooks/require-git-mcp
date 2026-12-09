@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# Refuses every Bash command that runs git, in every directory, and names the
+# git MCP tool (mcp__git__*) that does the same job. Agents reach git only
+# through the git MCP server; claude-managed-settings.json denies Bash(git)
+# and Bash(git *), and this hook holds the same rule for the shapes those
+# text patterns cannot see.
+# Exit 2 = blocked, 0 = allowed.
+#
+# A call runs git when its command word is `git` or a path ending in /git
+# (`/usr/bin/git`, `./git`), wherever the call sits: after `cd x &&`, `;`,
+# `||` or a pipe, inside `$(...)`, backticks or `<(...)`, in a loop or
+# subshell, or inside an unquoted heredoc's command substitution. Behind a
+# wrapper (WRAPPERS below, plus the argument runners in ARGUMENT_RUNNERS) any
+# later word that is git counts, because a wrapper takes its own options and
+# values first (`timeout 30 git`, `env A=b git`, `sudo -u x git`,
+# `xargs -0 git add`); this over-blocks a git word that is only data behind a
+# wrapper (`xargs grep git`), which costs nothing, since command-blocklist
+# refuses every one of those names upstream. `find ... -exec git` (and
+# -execdir, -ok, -okdir) runs git too. A git word anywhere else is an ordinary
+# argument (`echo git`, `grep git file`), and a quoted heredoc body is data.
+#
+# Words resolve with the literal_value rule block-dotnet-tool-install and
+# enforce-background-for-long-running-commands use: a plain literal (unquoted
+# backslash escapes decoded, as bash decodes them) or one layer of static
+# quoting is its text, so `"git"` and `g\it` are git. Anything else is opaque.
+# An opaque command word is left to reject-obfuscated-commands, which refuses
+# every non-literal command name before this hook runs.
+#
+# Once a call is git, it is always refused: a subcommand in GIT_MCP_TOOLS gets
+# a fix-and-retry message naming its MCP tool; a missing, option-only,
+# opaque or unmapped subcommand gets an outright refusal, since no permitted
+# form exists for it.
+#
+# Fails closed: jq or shfmt missing, or the command not parsing as shell,
+# blocks the command.
+
+# Byte-exact pattern semantics regardless of the host locale.
+export LC_ALL=C
+
+# The message says the command never ran (not "blocked mid-run") because a denial is easy to
+# misread as "started, now wait for it" - which then waits forever, since a denied call never
+# started in the first place (#1281).
+# Two denial classes (#1538). block: no permitted form exists, so the agent stops and reports
+# the message verbatim rather than reaching the same outcome another way. block_retry: the
+# reason names the exact form to retry in (git -C <dir>, run_in_background: true, a literal or
+# absolute path, a named replacement tool), and only that form may be retried.
+block() {
+  printf 'Blocked outright (command did not run - stop and report this message verbatim, do not wait for it; do not reach the same outcome by another tool, language, container or file rewrite): %s\n' "$1" >&2
+  exit 2
+}
+
+block_retry() {
+  printf 'Blocked (command did not run - fix and retry only in the exact form this message names, do not wait for it): %s\n' "$1" >&2
+  exit 2
+}
+
+in_list() {
+  local needle="$1" item
+  shift
+  for item in "$@"; do
+    [ "$needle" = "$item" ] && return 0
+  done
+  return 1
+}
+
+# Sort order: the order of the "Wrapper commands" section of command-blocklist, which this
+# mirrors (the same copy the other hooks carry).
+WRAPPERS=(env nice command sudo doas exec nohup stdbuf builtin setsid timeout ionice taskset chroot nsenter flock watch time)
+
+# Commands that run another command named among their arguments without being a WRAPPERS
+# entry in the other hooks' shared copy.
+# Sort order: alphabetical, ascending, case-insensitive
+ARGUMENT_RUNNERS=(xargs)
+
+# find options whose next word is a command find runs.
+# Sort order: alphabetical, ascending, case-insensitive
+FIND_EXEC_OPTIONS=(-exec -execdir -ok -okdir)
+
+is_git_word() {
+  [ "$1" = "git" ] || [[ "$1" == */git ]]
+}
+
+is_find_word() {
+  [ "$1" = "find" ] || [[ "$1" == */find ]]
+}
+
+# Git subcommand, or subcommand plus one of its arguments, -> the git MCP tool that does that
+# job. A "<subcommand> <argument>" key is tried for each argument first, then the bare
+# subcommand. `show <ref>:<path>` stands for any `git show` argument naming a file at a ref.
+# Keys are quoted: shfmt misparses a bare hyphenated subscript as a subtraction.
+# Sort order: alphabetical by key, ascending, case-insensitive
+declare -A GIT_MCP_TOOLS=(
+  ['add']='mcp__git__add'
+  ['apply']='mcp__git__apply'
+  ['branch']='mcp__git__branches'
+  ['branch --delete']='mcp__git__delete_branch'
+  ['branch -D']='mcp__git__delete_branch'
+  ['branch -d']='mcp__git__delete_branch'
+  ['checkout']='mcp__git__switch'
+  ['checkout --']='mcp__git__restore'
+  ['checkout -B']='mcp__git__create_branch'
+  ['checkout -b']='mcp__git__create_branch'
+  ['commit']='mcp__git__commit'
+  ['commit --amend']='mcp__git__amend_message'
+  ['config --get']='mcp__git__identity'
+  ['config --get-all']='mcp__git__identity'
+  ['diff']='mcp__git__diff'
+  ['fetch']='mcp__git__fetch'
+  ['grep']='mcp__git__grep'
+  ['log']='mcp__git__log'
+  ['ls-files']='mcp__git__ls_files'
+  ['ls-remote']='mcp__git__ls_remote'
+  ['ls-tree']='mcp__git__ls_tree'
+  ['merge --ff-only']='mcp__git__fast_forward'
+  ['merge-base']='mcp__git__compare'
+  ['mv']='mcp__git__mv'
+  ['pull']='mcp__git__fast_forward'
+  ['push']='mcp__git__push (set its force_with_lease parameter for a force push)'
+  ['rebase']='mcp__git__rebase_on_main'
+  ['rebase --abort']='mcp__git__rebase_abort'
+  ['rebase --continue']='mcp__git__rebase_continue'
+  ['remote --verbose']='mcp__git__origin'
+  ['remote -v']='mcp__git__origin'
+  ['remote get-url']='mcp__git__origin'
+  ['restore']='mcp__git__restore'
+  ['rev-list --count']='mcp__git__compare'
+  ['rev-parse']='mcp__git__rev_parse'
+  ['rm']='mcp__git__rm'
+  ['show']='mcp__git__show_commit'
+  ['show <ref>:<path>']='mcp__git__show_file'
+  ['stash']='the stash tools (mcp__git__stash_push, mcp__git__stash_list, mcp__git__stash_show, mcp__git__stash_pop)'
+  ['status']='mcp__git__status'
+  ['switch']='mcp__git__switch'
+  ['switch --create']='mcp__git__create_branch'
+  ['switch -C']='mcp__git__create_branch'
+  ['switch -c']='mcp__git__create_branch'
+  ['var']='mcp__git__identity'
+)
+
+RAW_GIT_REFUSED='raw git is refused for agents in every directory'
+
+mcp_tool_for() {
+  local sub="$1" arg key
+  shift
+  for arg in "$@"; do
+    key="${sub} ${arg}"
+    [ "$sub" = "show" ] && [[ "$arg" != -* && "$arg" == *:* ]] && key='show <ref>:<path>'
+    if [ -n "${GIT_MCP_TOOLS[$key]+set}" ]; then
+      printf '%s' "${GIT_MCP_TOOLS[$key]}"
+      return 0
+    fi
+  done
+  [ -n "${GIT_MCP_TOOLS[$sub]+set}" ] || return 1
+  printf '%s' "${GIT_MCP_TOOLS[$sub]}"
+}
+
+# $1 is the index of the git word in the words array of the call being checked.
+refuse_git_call() {
+  local j=$(($1 + 1)) sub tool
+  # Skip git's global options before the subcommand, the same walk
+  # enforce-background-for-long-running-commands uses to find it.
+  while :; do
+    case "${words[$j]:-}" in
+      -c | -C | --config-env) j=$((j + 2)) ;;
+      -p | -P | --paginate | --no-pager | --bare | --no-optional-locks | \
+        --literal-pathspecs | --no-literal-pathspecs | --glob-pathspecs | --noglob-pathspecs | \
+        --icase-pathspecs | --no-advice | --no-lazy-fetch | --no-replace-objects | \
+        --config-env=* | --git-dir=* | --work-tree=* | --namespace=* | --attr-source=* | --exec-path=*)
+        j=$((j + 1))
+        ;;
+      *) break ;;
+    esac
+  done
+  sub="${words[$j]:-}"
+  if [ -z "$sub" ] || [ "$sub" = "$OPAQUE_MARKER" ] || [[ "$sub" == -* ]]; then
+    block "${RAW_GIT_REFUSED} - git with no plain subcommand is not available to agents; use the git MCP server's tools (mcp__git__*) for the operations they cover"
+  fi
+  tool=$(mcp_tool_for "$sub" "${words[@]:$((j + 1))}") \
+    && block_retry "${RAW_GIT_REFUSED} - git ${sub} is not permitted; use ${tool} from the git MCP server instead"
+  block "${RAW_GIT_REFUSED} - git ${sub} has no git MCP tool, so the operation is not available to agents; use the git MCP server's tools (mcp__git__*) for the operations they cover"
+}
+
+# The opaque marker the jq extraction below emits for a word it cannot resolve.
+OPAQUE_MARKER=$'\x01'
+
+command -v jq > /dev/null 2>&1 || block 'jq is not available to parse the tool payload - failing closed'
+
+input=$(cat)
+raw_cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // .command // ""') || block 'tool payload could not be parsed - failing closed'
+
+[ -z "$raw_cmd" ] && exit 0
+
+command -v shfmt > /dev/null 2>&1 || block 'shfmt is not available to parse the command - failing closed'
+
+ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command could not be parsed as shell - failing closed'
+
+# One tab-joined line per CallExpr, the extraction block-dotnet-tool-install uses: a word that
+# resolves (see the header) is its text; anything else, and an empty word or one holding a raw
+# tab, newline or CR (which would split on the tab join and shift every later index), is the
+# \x01 marker. Layer 0 of reject-obfuscated-commands guarantees a real \x01 byte never reaches
+# this hook, so the marker is unambiguous.
+calls=$(printf '%s' "$ast" | jq -r '
+  def literal_value:
+    if (.Parts | length) != 1 then null
+    else
+      .Parts[0] as $p |
+      if ($p.Dollar // false) then null
+      elif $p.Type == "Lit" then ($p.Value | if . == null then null else gsub("\\\\(?<c>.)"; "\(.c)") end)
+      elif $p.Type == "SglQuoted" then $p.Value
+      elif $p.Type == "DblQuoted" and (($p.Parts // []) | length) == 1 and ($p.Parts[0].Type == "Lit")
+        then $p.Parts[0].Value
+      else null
+      end
+    end;
+  .. | objects | select(.Type? == "CallExpr") | select((.Args // [] | length) > 0) |
+  [ .Args[] | literal_value as $w |
+    if $w == null or $w == "" or ($w | explode | any(. == 9 or . == 10 or . == 13)) then "\u0001" else $w end
+  ] |
+  join("\t")') || block 'command AST could not be analysed - failing closed'
+
+while IFS= read -r call_line; do
+  [ -z "$call_line" ] && continue
+  IFS=$'\t' read -ra words <<< "$call_line"
+  cmd="${words[0]}"
+
+  is_git_word "$cmd" && refuse_git_call 0
+
+  if in_list "$cmd" "${WRAPPERS[@]}" "${ARGUMENT_RUNNERS[@]}"; then
+    for ((i = 1; i < ${#words[@]}; i++)); do
+      is_git_word "${words[$i]}" && refuse_git_call "$i"
+    done
+  fi
+
+  if is_find_word "$cmd"; then
+    for ((i = 1; i + 1 < ${#words[@]}; i++)); do
+      in_list "${words[$i]}" "${FIND_EXEC_OPTIONS[@]}" && is_git_word "${words[$((i + 1))]}" && refuse_git_call $((i + 1))
+    done
+  fi
+done <<< "$calls"
+
+exit 0
