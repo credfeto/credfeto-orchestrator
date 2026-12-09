@@ -755,5 +755,5 @@ Did you fix the reference errors?' predicate pr-unaddressed-trusted-comments
 @test "build_pr_claude_md still offers the discard route for leftovers on an unrelated branch" {
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "feat/x" "/w" "fix/other" "false" ""
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"git -C /w reset HEAD"* ]]
+    [[ "${output}" == *"Otherwise: mcp__git__restore with every changed path mcp__git__status listed, staged and worktree both set, then mcp__git__switch to feat/x"* ]]
 }
