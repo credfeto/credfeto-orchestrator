@@ -17,7 +17,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REAL_MV="$(command -v mv)"
 
 # The .NET tool's stand-in (setup_tool_stub, installed by source_oneshot)
-# shellcheck source=test/tool_stub.bash
+# shellcheck source=/dev/null
 source "${REPO_ROOT}/test/tool_stub.bash"
 
 # Tracks repo-tree fixture directories so teardown can remove them.
