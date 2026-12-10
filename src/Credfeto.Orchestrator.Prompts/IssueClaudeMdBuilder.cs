@@ -95,7 +95,6 @@ internal static class IssueClaudeMdBuilder
                 templates: templates,
                 board: board,
                 itemId: request.ItemId,
-                repositoryPath: request.RepositoryPath,
                 staleBranch: request.Tree.StaleBranch
             )
         );

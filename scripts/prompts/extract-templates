@@ -155,8 +155,8 @@ _tpl_between() {
     _tpl_emit IssueStaleBranch _build_issue_stale_branch_section '{{stale_branch}}' '{{repo_path}}' ''
     (
         _board_set_clause() { _tpl_ph board_development; }
-        _tpl_emit IssueBranchStepResume _build_issue_branch_step '{{item_id}}' '{{repo_path}}' '{{stale_branch}}'
-        _tpl_emit IssueBranchStepNew _build_issue_branch_step '{{item_id}}' '{{repo_path}}' ''
+        _tpl_emit IssueBranchStepResume _build_issue_branch_step '{{item_id}}' '{{stale_branch}}'
+        _tpl_emit IssueBranchStepNew _build_issue_branch_step '{{item_id}}' ''
     )
     (
         _build_trusted_commenters_section() { _tpl_ph trusted_commenters; }

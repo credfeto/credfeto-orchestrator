@@ -298,7 +298,7 @@ EOF
 # override the default "create a new branch" text — an agent that only skims or forgets that
 # aside must still see the right instruction right here, where it actually acts (#1262 review).
 _build_issue_branch_step() {
-    local item_id="$1" stale_branch="$3"
+    local item_id="$1" stale_branch="$2"
     local board_note
     board_note="Only once the draft pull request (with its placeholder CHANGELOG.md entry) has been successfully created, update the Workflow board status to \"Development\"$(_board_set_clause issue "${item_id}" "Development") (if board data is present above) — do NOT advance the board before the draft PR exists, so a session that dies mid-step does not leave the board looking further along than the work actually is (#1262). Once the draft pull request exists, STOP — the pull-request workflow takes over on the next cycle to implement, review, and merge it."
     if [ -n "${stale_branch}" ]; then
@@ -440,7 +440,7 @@ $(_build_plan_approval_check "${item_id}" "${plan_approved}" "${trusted_logins}"
    If it fails part way (it names the comment it posted and the steps done), the plan IS posted: do NOT post it again, and STOP; the orchestrator marks it Blocked on its next cycle.
 5. (Implementation mode) Proceed with the plan from the plan comment.
 6. Reply to every issue comment that prompted an action with "<one sentence description>"
-7. $(_build_issue_branch_step "${item_id}" "${repo_path}" "${stale_branch}")
+7. $(_build_issue_branch_step "${item_id}" "${stale_branch}")
 8. All interaction with humans including status reports must be made as either a comment to the issue or a comment to the pull request if we've opened one (the one exception is the denied-command report on credfeto/credfeto-orchestrator#1167 in step 10).
 9. $(_build_background_commands_rule)
 10. $(_build_permission_denial_rule issue "${item_id}")

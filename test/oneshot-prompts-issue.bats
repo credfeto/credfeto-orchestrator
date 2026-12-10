@@ -651,7 +651,7 @@ declare -gA _WF_OPTION_IDS
     [[ "${output}" != *"re-run the coverage extraction"* ]]
 }
 
-@test "build_pr_claude_md uses provided repo_path in rebase notice" {
+@test "build_pr_claude_md for a BEHIND PR names the provided repo_path, not REPO_WORK_DIR, with the branch and a force-with-lease push" {
     run build_pr_claude_md 7 "/workspace/rules/.ai-instructions" "BEHIND" "feat/my-branch" "/workspace/repo"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"/workspace/repo"* ]]
