@@ -10,114 +10,6 @@ load oneshot_helper
 
 # --- CI pending gate ---------------------------------------------------------
 
-@test "pr_json_has_pending_ci_checks returns true when a required check has status IN_PROGRESS" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns true when a required check has status QUEUED" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"ci","status":"QUEUED","conclusion":null,"isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns true when one of many required checks is not COMPLETED" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true},{"name":"lint","status":"IN_PROGRESS","conclusion":null,"isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false when all checks are COMPLETED" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false when a non-required check is pending" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"badge","status":"IN_PROGRESS","conclusion":null,"isRequired":false}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns true when a pending check has no isRequired field" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false when statusCheckRollup is empty" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false when statusCheckRollup is absent" {
-    run pr_json_has_pending_ci_checks '{}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false for a completed legacy StatusContext with no status field" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"legacy","state":"SUCCESS"}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false for a failed legacy StatusContext with no status field" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"legacy","state":"FAILURE"}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns true for a legacy StatusContext with state PENDING" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"legacy","state":"PENDING"}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns true for a legacy StatusContext with state EXPECTED" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"legacy","state":"EXPECTED"}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false when a failed required CheckRun is mixed with a completed legacy StatusContext" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE","isRequired":true},{"name":"legacy","state":"SUCCESS"}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false for a CheckRun with a stale non-COMPLETED status but a terminal conclusion already set" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"no-merge-commits","status":"IN_PROGRESS","conclusion":"SUCCESS","isRequired":true}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false when status is COMPLETED even if conclusion has not propagated yet" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":null,"isRequired":true}]}'
-    [ "${status}" -ne 0 ]
-}
-
-# `gh pr view --json statusCheckRollup` reports an unset conclusion as "" rather than null (#1483).
-@test "pr_json_has_pending_ci_checks returns true when a required check is IN_PROGRESS with an empty-string conclusion" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":"","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns true when a required check is QUEUED with an empty-string conclusion" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"ci","status":"QUEUED","conclusion":"","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns true for an IN_PROGRESS empty-string conclusion among completed checks with no isRequired field" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"build-development-full","status":"IN_PROGRESS","conclusion":""}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false when a non-required check is IN_PROGRESS with an empty-string conclusion" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"badge","status":"IN_PROGRESS","conclusion":"","isRequired":false}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns false when status is COMPLETED with an empty-string conclusion" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"","isRequired":true}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_pending_ci_checks returns true when a head-commit check run is still running, whatever the rollup says (#1860)" {
-    run pr_json_has_pending_ci_checks '{"headCheckRunsRunning":true,"statusCheckRollup":[]}'
-    [ "${status}" -eq 0 ]
-    run pr_json_has_pending_ci_checks '{"headCheckRunsRunning":true,"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
 # A gh stand-in for the REST check-runs endpoint: records its arguments and applies the --jq
 # filter it was given to ${TEST_TMP}/check_runs.json with the real jq, so the filter
 # head_commit_has_running_check_runs hands to gh is exercised against real-shaped JSON.
@@ -170,6 +62,10 @@ _stub_gh_check_runs() {
 }
 
 @test "annotate_pr_json_head_check_runs marks a PR whose head commit has a running check run as CI-pending, even with an empty or terminal rollup (#1860)" {
+    tool_stub_answer_once 3 "" predicate pr-has-pending-ci-checks
+    tool_stub_answer_once 0 "" predicate pr-has-pending-ci-checks
+    tool_stub_answer_once 3 "" predicate pr-has-pending-ci-checks
+    tool_stub_answer_once 0 "" predicate pr-has-pending-ci-checks
     head_commit_has_running_check_runs() { printf '%s %s\n' "$1" "$2" >> "${TEST_TMP}/lookups"; return 0; }
     local pr
     for pr in '{"headRefOid":"abc","statusCheckRollup":[]}' '{"headRefOid":"abc","statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}]}'; do
@@ -205,6 +101,8 @@ _stub_gh_check_runs() {
 }
 
 @test "annotate_pr_json_head_check_runs makes no lookup when the rollup is already pending or there is no head commit (#1860)" {
+    tool_stub_answer_once 0 "" predicate pr-has-pending-ci-checks
+    tool_stub_answer_once 3 "" predicate pr-has-pending-ci-checks
     head_commit_has_running_check_runs() { printf 'called\n' >> "${TEST_TMP}/lookups"; return 0; }
     local pr='{"headRefOid":"abc","statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}]}'
     run annotate_pr_json_head_check_runs "${pr}" 5 "org/repo"
@@ -256,6 +154,7 @@ _stub_gh_check_runs() {
 }
 
 @test "fetch_pr_latest_trusted_comment_timestamp fetches fresh PR state rather than reusing stale data (#1307 review)" {
+    tool_stub_answer 0 2026-08-12T10:05:07Z predicate pr-latest-trusted-comment-timestamp
     fetch_pr_json() { printf '{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T10:05:07Z"}],"reviews":[]}\n'; }
     get_trusted_logins() { printf '["credfeto"]\n'; }
     fetch_pr_review_comments() { printf '[]\n'; }
@@ -289,6 +188,7 @@ _stub_gh_check_runs() {
 }
 
 @test "fetch_pr_latest_trusted_comment_timestamp picks up an issue comment's updated_at via fetch_pr_issue_comments (#1309)" {
+    tool_stub_answer 0 2026-08-12T10:05:07Z predicate pr-latest-trusted-comment-timestamp
     fetch_pr_json() { printf '{"comments":[],"reviews":[]}\n'; }
     get_trusted_logins() { printf '["credfeto"]\n'; }
     fetch_pr_review_comments() { printf '[]\n'; }
@@ -455,6 +355,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main defers agent invocation when PR has pending CI checks within timeout" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -472,6 +373,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main blocks PR and posts complaint when CI checks exceed timeout" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -833,6 +735,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main auto-clears Blocked on an environment-diagnosed PR once a newer agent image has been built (#1118)" {
+    tool_stub_answer 0 abc1234 predicate pr-env-block-image-sha
     # Reproduces the funfair-server-code-analysis#463 case: the agent diagnosed a missing-tool
     # environment failure and blocked itself; the fix has since shipped (a new image was built);
     # oneshot must notice on its own, without a human clearing the label — no agent work happens
@@ -878,6 +781,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main stops auto-unblocking an environment-diagnosed PR once MAX_PR_ENV_AUTO_UNBLOCKS is reached (#1118)" {
+    tool_stub_answer 0 abc1234 predicate pr-env-block-image-sha
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":463,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1110,6 +1014,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main blocks unchanged PR when CI has been pending past timeout in direct-PR path" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1217,6 +1122,8 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main does not charge the idle budget when a required check is still pending after the session, in direct-PR path (#1463)" {
+    stub_pending_ci_checks_from_rollup
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     # The pre-invocation CI-pending check (pr_json_has_pending_ci_checks, run against the
     # pre-session pr_json) can race a slower container startup: CI can still be genuinely
     # pending by the time the agent itself checks, several seconds to a minute later, so its
@@ -1259,6 +1166,8 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main defers agent invocation when only a head-commit check run is still running and the rollup is empty, in direct-PR path (#1860)" {
+    stub_pending_ci_checks_from_rollup
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1282,6 +1191,8 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main does not charge the idle budget when a head-commit check run is still running after the session with a terminal rollup, in direct-PR path (#1860)" {
+    stub_pending_ci_checks_from_rollup
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1467,6 +1378,8 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main does not invoke the agent for a changed-fingerprint terminal PR (auto-merge armed, nothing failed/pending) (#1256)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1504,6 +1417,10 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654)" {
+    tool_stub_answer_once 0 "" predicate pr-needs-review-approval
+    tool_stub_answer_once 3 "" predicate pr-needs-review-approval
+    tool_stub_answer_once 3 "" predicate pr-needs-review-approval
+    tool_stub_answer_once 3 "" predicate pr-needs-review-approval
     run pr_merge_state_allows_settled '{"reviewDecision":"REVIEW_REQUIRED"}' "DIRTY"
     [ "${status}" -ne 0 ]
     run pr_merge_state_allows_settled '{"reviewDecision":"REVIEW_REQUIRED"}' "BEHIND"
@@ -1532,6 +1449,9 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main rebases a handed-off BEHIND PR that only waits on human review non-agentically, with no agent session (#1889)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
+    tool_stub_answer 0 "" predicate pr-is-terminal
     # Settled means no agent session, not no rebase: a base that requires up-to-date branches never
     # merges a BEHIND PR, so it takes the same non-agentic rebase as any other BEHIND PR (#1889).
     setup_main_mocks
@@ -1575,6 +1495,9 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main hands a handed-off BEHIND PR that only waits on human review to the agent when its non-agentic rebase conflicts (#1889)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1594,6 +1517,9 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main still leaves a handed-off CLEAN PR that only waits on human review alone, with no rebase and no agent (#1889)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1627,6 +1553,18 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main does not treat a BEHIND PR as settled once it is approved, without auto-merge, or with an unaddressed trusted comment (#1654)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer_once 3 "" predicate pr-needs-review-approval
+    tool_stub_answer_once 0 "" predicate pr-needs-review-approval
+    tool_stub_answer_once 0 "" predicate pr-needs-review-approval
+    tool_stub_answer_once 0 "" predicate pr-needs-review-approval
+    tool_stub_answer_once 0 "" predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 "" predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-08-12T10:05:07Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-08-12T10:05:07Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 3 "" predicate pr-is-terminal
+    tool_stub_answer_once 0 "" predicate pr-is-terminal
+    tool_stub_answer 0 '- credfeto (comment, 2026-08-12T10:05:07Z):' predicate pr-unaddressed-trusted-comments
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1811,6 +1749,8 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main treats an UNKNOWN auto-merge-armed PR that is not behind as settled, without a rebase, and compares it once per interval (#2055)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1840,6 +1780,8 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main leaves an UNKNOWN PR as it is when the compare lookup fails (#2055)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1913,6 +1855,9 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main invokes the agent for a BEHIND PR with an unaddressed trusted comment instead of a non-agentic rebase (#1307)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 2026-08-12T10:05:07Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer 0 '- credfeto (comment, 2026-08-12T10:05:07Z):' predicate pr-unaddressed-trusted-comments
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1968,6 +1913,8 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main does not record last-agent-comment-seen after a terminal settled skip (#1307)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -2027,6 +1974,11 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main still sends the Discord review-approval nudge for a terminal PR even with an unaddressed comment (#1307 review)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
+    tool_stub_answer 0 2026-08-12T10:05:07Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer 0 '- credfeto (comment, 2026-08-12T10:05:07Z):' predicate pr-unaddressed-trusted-comments
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -2044,6 +1996,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main blocks PR and posts complaint when CI checks exceed timeout in Issue-to-PR pivot path" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -2097,6 +2050,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main preserves CI pending state file when the timeout escalation's label cannot be verified (#1092)" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -2153,6 +2107,8 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main clears CI pending state file when direct-PR CI completes and fingerprint is unchanged" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -2177,6 +2133,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main preserves CI pending state file when direct-PR is skipped while CI still pending" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -2196,6 +2153,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main preserves CI pending state file when Issue-to-PR pivot skips due to both FPs unchanged while CI still pending" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -2221,6 +2179,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main clears CI pending state file when work-block CI timeout fires (fingerprint changed)" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -2247,6 +2206,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main defers unchanged BEHIND PR without invoking agent while CI is pending (direct-PR path)" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -2264,6 +2224,7 @@ cat "'"${TEST_TMP}"'/behind"'
 }
 
 @test "main defers unchanged draft PR in Issue-to-PR path without invoking agent while CI is pending" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'

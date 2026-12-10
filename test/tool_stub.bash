@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+#
+# A stand-in for the .NET tool, ORCHESTRATOR_CMD (#252). Once an area's bash fallback is gone, the
+# logic it held is tested only by the tool's own C# tests (src/); bats tests only the bash around
+# the call: that the right command is asked with the right arguments and input, and that its output
+# and exit status are handled. source_oneshot (test_helper.bash) installs the stub for every test that
+# sources oneshot, after lib/globals has worked out the switch defaults with no tool on the PATH, so
+# areas that still have a switch keep running in bash.
+#
+# Every call is logged: one line of space-joined arguments per call in calls (tool_stub_calls), its
+# stdin in stdin.<n> (tool_stub_stdin n, 1-based), and the content of each file an option named --*-file
+# points at in file.<n>.<option> (tool_stub_file n option), since the callers delete those files.
+#
+# A call is answered by the oldest unused one-call answer (tool_stub_answer_once), else the newest standing answer
+# (tool_stub_answer, tool_stub_answer_run), whose words are the call's first arguments. With none, the stub
+# answers as a tool that knows nothing:
+#   predicate pr-annotate-required-checks  prints its stdin unchanged, exit 0
+#   predicate pr-latest-trusted-comment-timestamp, predicate pr-unaddressed-trusted-comments
+#                                          print nothing (no trusted comment), exit 0
+#   predicate <any other>                  prints nothing, exit 3 (false)
+#   fingerprint <kind> ...                 prints 2:stub-<sha256 of its arguments, stdin and files>, exit 0,
+#                                          so a fingerprint changes exactly when what it was given changes
+#   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
+
+# Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
+setup_tool_stub() {
+    TOOL_STUB_DIR="${TEST_TMP}/tool-stub"
+    mkdir -p "${TOOL_STUB_DIR}/answers"
+    : > "${TOOL_STUB_DIR}/calls"
+    printf '0\n' > "${TOOL_STUB_DIR}/count"
+    local tmp="${STUB_BIN}/.orchestrator-tool-stub.$$_${RANDOM}${RANDOM}"
+    {
+        printf '#!/usr/bin/env bash\n'
+        printf 'TOOL_STUB_DIR=%q\n' "${TOOL_STUB_DIR}"
+        cat << 'STUB'
+n=$(($(cat "${TOOL_STUB_DIR}/count") + 1))
+printf '%s\n' "${n}" > "${TOOL_STUB_DIR}/count"
+line="$*"
+printf '%s\n' "${line//$'\n'/\\n}" >> "${TOOL_STUB_DIR}/calls"
+stdin_file="${TOOL_STUB_DIR}/stdin.${n}"
+if [ -t 0 ]; then
+    : > "${stdin_file}"
+else
+    cat > "${stdin_file}"
+fi
+args=("$@")
+for ((i = 0; i + 1 < ${#args[@]}; i++)); do
+    case "${args[i]}" in
+        --*-file) cat -- "${args[i + 1]}" > "${TOOL_STUB_DIR}/file.${n}.${args[i]#--}" 2> /dev/null ;;
+    esac
+done
+# Answers given once come first, oldest first, each used by one call; then the newest standing answer
+_answer() {
+    local answer="$1"
+    if [ -f "${answer}/run" ]; then
+        set -- "${args[@]}"
+        # shellcheck source=/dev/null
+        source "${answer}/run" < "${stdin_file}"
+        exit $?
+    fi
+    cat "${answer}/stdout"
+    exit "$(cat "${answer}/status")"
+}
+_matches() {
+    local words
+    words=$(cat "$1/words")
+    [ "${line}" = "${words}" ] || [[ "${line}" == "${words} "* ]]
+}
+for answer in $(ls -1 "${TOOL_STUB_DIR}/answers" | sort -n); do
+    answer="${TOOL_STUB_DIR}/answers/${answer}"
+    if [ -f "${answer}/once" ] && [ ! -f "${answer}/used" ] && _matches "${answer}"; then
+        : > "${answer}/used"
+        _answer "${answer}"
+    fi
+done
+for answer in $(ls -1 "${TOOL_STUB_DIR}/answers" | sort -rn); do
+    answer="${TOOL_STUB_DIR}/answers/${answer}"
+    if [ ! -f "${answer}/once" ] && _matches "${answer}"; then
+        _answer "${answer}"
+    fi
+done
+case "$1 ${2:-}" in
+    "predicate pr-annotate-required-checks")
+        cat "${stdin_file}"
+        exit 0
+        ;;
+    "predicate pr-latest-trusted-comment-timestamp" | "predicate pr-unaddressed-trusted-comments") exit 0 ;;
+    predicate\ *) exit 3 ;;
+    fingerprint\ *)
+        hash=$({
+            printf '%s\0' "$@" | sed -z 's#^/.*##'
+            cat "${stdin_file}"
+            cat "${TOOL_STUB_DIR}/file.${n}."* 2> /dev/null
+        } | sha256sum)
+        printf '2:stub-%s' "${hash%% *}"
+        exit 0
+        ;;
+esac
+printf 'tool stub: no answer for %s\n' "$*" >&2
+exit 125
+STUB
+    } > "${tmp}"
+    _finalize_stub orchestrator-tool-stub "${tmp}"
+    # shellcheck disable=SC2034  # read by the sourced lib/ functions
+    ORCHESTRATOR_CMD="${STUB_BIN}/orchestrator-tool-stub"
+}
+
+_tool_stub_new_answer() {
+    local count
+    count=$(find "${TOOL_STUB_DIR}/answers" -mindepth 1 -maxdepth 1 | wc -l)
+    TOOL_STUB_ANSWER="${TOOL_STUB_DIR}/answers/$((count + 1))"
+    mkdir -p "${TOOL_STUB_ANSWER}"
+}
+
+# tool_stub_answer <status> <stdout> <word>...: calls whose arguments start with the words print stdout (as is,
+# no newline added) and exit with status. A later answer for the same words wins.
+tool_stub_answer() {
+    local status="$1" stdout="$2"
+    shift 2
+    _tool_stub_new_answer
+    printf '%s' "$*" > "${TOOL_STUB_ANSWER}/words"
+    printf '%s' "${status}" > "${TOOL_STUB_ANSWER}/status"
+    printf '%s' "${stdout}" > "${TOOL_STUB_ANSWER}/stdout"
+}
+
+# tool_stub_answer_once <status> <stdout> <word>...: as tool_stub_answer, for one call only. Answers given once are
+# used before any standing answer, in the order they were given, so a test can script a sequence of answers.
+tool_stub_answer_once() {
+    tool_stub_answer "$@"
+    : > "${TOOL_STUB_ANSWER}/once"
+}
+
+# tool_stub_answer_run <body> <word>...: calls whose arguments start with the words run body as bash, with the call's
+# arguments as "$@", its stdin as stdin and TOOL_STUB_DIR set; the call exits with body's status. For an answer
+# that depends on the input or on how many calls came before.
+tool_stub_answer_run() {
+    local body="$1"
+    shift
+    _tool_stub_new_answer
+    printf '%s' "$*" > "${TOOL_STUB_ANSWER}/words"
+    printf '%s\n' "${body}" > "${TOOL_STUB_ANSWER}/run"
+}
+
+# Prints every call made so far, one line of space-joined arguments each (a newline in an argument as \n).
+tool_stub_calls() {
+    cat "${TOOL_STUB_DIR}/calls"
+}
+
+# tool_stub_call_count <word>...: prints how many calls started with the words.
+tool_stub_call_count() {
+    local line count=0
+    while IFS= read -r line; do
+        if [ "${line}" = "$*" ] || [[ "${line}" == "$* "* ]]; then
+            count=$((count + 1))
+        fi
+    done < "${TOOL_STUB_DIR}/calls"
+    printf '%s\n' "${count}"
+}
+
+# tool_stub_stdin <n>: prints what call n (1-based) got on stdin.
+tool_stub_stdin() {
+    cat "${TOOL_STUB_DIR}/stdin.$1"
+}
+
+# tool_stub_file <n> <option>: prints the content of the file call n's --<option> pointed at (option without --).
+tool_stub_file() {
+    cat "${TOOL_STUB_DIR}/file.$1.$2"
+}

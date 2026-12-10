@@ -103,8 +103,8 @@ FINGERPRINT_SCHEMA_VERSION=2
 
 # The .NET rewrite, Credfeto.Orchestrator.Cmd (src/), takes over oneshot one area at a time (#252).
 # ORCHESTRATOR_CMD is the tool to run, and each ORCHESTRATOR_DOTNET_<AREA>=1 hands that area to it.
-# Every area is off unless set to exactly 1 in the environment, so nothing changes until an operator
-# opts in. ORCHESTRATOR_DOTNET_FINGERPRINTS: fingerprint_pr_json / fingerprint_issue_json.
+# The fingerprints (lib/fingerprints), the predicates of lib/github-status and lib/github but the
+# plan-approval two, and the self-install have no switch any more: they always use the tool (slice 67 of ~70).
 # ORCHESTRATOR_DOTNET_GITHUB: the lib/github reads the cfwf MCP server already offers, which the tool
 # makes through that server at ORCHESTRATOR_CFWF_MCP_URL (the agent's cfwf server).
 # ORCHESTRATOR_DOTNET_DISCOVERY: work discovery, that is the priorities feed (fetch_all_priorities), the
@@ -113,12 +113,12 @@ FINGERPRINT_SCHEMA_VERSION=2
 # (read_work_list), per-item fields (read_work_item_fields) and per-item gates (read_item_gates) for the
 # main loop's item scan, the Issue stand-off's candidate PRs (standoff_candidates), and the fields the
 # loop reads from each pull request (read_pr_fields) and Issue (read_issue_fields) it fetches.
-# ORCHESTRATOR_DOTNET_PREDICATES: the pure predicates and reads of lib/github-status over a pull
-# request's or Issue's JSON, including the plan-approval rule (label writes and auto-merge stay here).
-# ORCHESTRATOR_DOTNET_SELF_INSTALL: oneshot installs the tool itself (lib/self-install): the native linux-x64
-# binary, from the tool package on the NuGet feed, checked and kept under ORCHESTRATOR_CMD_INSTALL_DIR. When the
-# environment does not set ORCHESTRATOR_CMD and an installed binary is there, ORCHESTRATOR_CMD is that binary
-# (through the current link); with none installed it stays credfeto-orchestrator, as before.
+# ORCHESTRATOR_DOTNET_PREDICATES: the plan-approval predicates of lib/github-status (issue_json_has_plan_comment,
+# issue_json_has_human_plan_approval); the other predicates always ask the tool.
+# oneshot installs the tool itself (lib/self-install): the native linux-x64 binary, from the tool package on the
+# NuGet feed, checked and kept under ORCHESTRATOR_CMD_INSTALL_DIR. When the environment does not set
+# ORCHESTRATOR_CMD and an installed binary is there, ORCHESTRATOR_CMD is that binary (through the current link);
+# with none installed it stays credfeto-orchestrator.
 ORCHESTRATOR_CMD_INSTALL_DIR="${ORCHESTRATOR_STATE_DIR}/bin"
 ORCHESTRATOR_CMD_BINARY="Credfeto.Orchestrator.Cmd"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
@@ -150,7 +150,8 @@ ORCHESTRATOR_CMD_CAPABILITIES=""
 # new slice's switch joins the test bed by being added to the list, and leaves it once it is on by default for every
 # owner (switch-on, #252: SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES default to 1 in batch 1, GITHUB,
 # PROMPTS, DISCOVERY and CHECKS in batch 2, STATE, AGENTS, GIT and PODMAN in batch 3, and GIT_WRITES and
-# PODMAN_WRITES, with their area dry runs off, in slice 66 of ~70). The list is empty until a new switch joins it; the
+# PODMAN_WRITES, with their area dry runs off, in slice 66 of ~70; SELF_INSTALL and FINGERPRINTS are gone since
+# slice 67 of ~70). The list is empty until a new switch joins it; the
 # per-action dry runs that default to 1 (push, clean, container and secret removal, prune, container run) stay at 1
 # for every owner. See docs/development/dotnet-test-bed.md.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
@@ -159,8 +160,6 @@ ORCHESTRATOR_DOTNET_SET_IN_ENV=" $(compgen -v ORCHESTRATOR_DOTNET_ | tr '\n' ' '
 ORCHESTRATOR_DOTNET_TESTBED_OWNERS="${ORCHESTRATOR_DOTNET_TESTBED_OWNERS-funfair-tech}"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=()
-# shellcheck disable=SC2034  # read by lib/fingerprints after sourcing
-ORCHESTRATOR_DOTNET_FINGERPRINTS="${ORCHESTRATOR_DOTNET_FINGERPRINTS:-1}"
 # ORCHESTRATOR_DOTNET_DISCORD: the lib/discord webhook payloads (build_discord_*_payload), which the tool builds
 # from the same values, and the item-status log, the no-work breakdown and truncate_for_display; posting them, the
 # webhook URLs and the dedup markers stay in bash.
@@ -295,21 +294,19 @@ ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_S
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN:-1}"
 
-# ORCHESTRATOR_DOTNET_SELF_INSTALL (see ORCHESTRATOR_CMD above) and where it installs from. The feed URL is the
+# Where the self-install (see ORCHESTRATOR_CMD above) installs from. The feed URL is the
 # flat container (PackageBaseAddress) and the registration URL the registration base (RegistrationsBaseUrl) of a
 # NuGet v3 feed: nuget.org by default, or the NuGet mirror. The channel is prerelease (the newest version whose
 # pre-release tag is exactly -main, never a branch or pull request build) or stable (the newest with no
 # pre-release tag); ORCHESTRATOR_CMD_VERSION pins a version instead. The resolved version is cached for
 # ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES, and a version that failed its checks is retried after the same time.
-# shellcheck disable=SC2034  # read by lib/self-install after sourcing
-ORCHESTRATOR_DOTNET_SELF_INSTALL="${ORCHESTRATOR_DOTNET_SELF_INSTALL:-1}"
-# Switch-on (#252): FINGERPRINTS, DISCORD, PREDICATES, GITHUB, PROMPTS, DISCOVERY, CHECKS, STATE, AGENTS, GIT,
+# Switch-on (#252): DISCORD, PREDICATES, GITHUB, PROMPTS, DISCOVERY, CHECKS, STATE, AGENTS, GIT,
 # PODMAN, GIT_WRITES and PODMAN_WRITES default to 1, but only where there is a tool to call. With no
 # ORCHESTRATOR_CMD on the PATH or installed (a host before its first self-install, or a test), each of them that took
 # its default goes back to 0, so bash answers as before; one the environment set is left alone. The run after the
 # self-install finds the installed binary and keeps them on.
 if ! command -v "${ORCHESTRATOR_CMD}" > /dev/null 2>&1; then
-    for _dotnet_switch in FINGERPRINTS DISCORD PREDICATES GITHUB PROMPTS DISCOVERY CHECKS STATE AGENTS GIT PODMAN \
+    for _dotnet_switch in DISCORD PREDICATES GITHUB PROMPTS DISCOVERY CHECKS STATE AGENTS GIT PODMAN \
         GIT_WRITES PODMAN_WRITES; do
         case "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" in
             *" ORCHESTRATOR_DOTNET_${_dotnet_switch} "*) ;;
@@ -931,53 +928,6 @@ PR_CREATOR_LOGIN="${PR_CREATOR_LOGIN:-prpixie}"
 # comparison is too. The program must be given --arg me and --arg creator.
 # shellcheck disable=SC2016  # $login, $me and $creator are jq variables, not shell expansions
 _JQ_DEF_OWN_PR_AUTHOR='def own_pr_author: ((.author.login // "") | ascii_downcase) as $login | ($login == ($me | ascii_downcase) or $login == ($creator | ascii_downcase));'
-
-# jq definition shared by the lib/github-status predicates that judge check results: keeps only
-# the most recent run of each check, keyed on name (or a legacy StatusContext's context) and
-# workflow, so a failure that a later run of the same check has superseded no longer counts.
-# `gh pr checks` makes the same reduction, which is why its verdict and the raw rollup can
-# disagree without it.
-# shellcheck disable=SC2034  # read by lib/github-status after sourcing
-_JQ_DEF_LATEST_CHECK_RUNS='def latest_check_runs:
-    group_by([(.name // .context // ""), (.workflowName // "")])
-    | map(sort_by(.startedAt // .completedAt // "") | last);'
-
-# jq definition shared by the lib/github-status predicates that judge check results: whether one
-# statusCheckRollup entry has definitively failed, a CheckRun (it has .status) whose conclusion is
-# any unsuccessful terminal value (FAILURE, CANCELLED, TIMED_OUT, ACTION_REQUIRED, STALE or
-# STARTUP_FAILURE) or a legacy StatusContext (no .status) whose state is FAILURE or ERROR. SUCCESS,
-# NEUTRAL and SKIPPED are fine, and a missing conclusion means the run has not finished
-# (pr_json_has_pending_ci_checks). Matching FAILURE alone let a PR whose required check was
-# cancelled or timed out, with auto-merge armed, read as settled forever although GitHub will
-# never merge it (#1432). One definition, so the terminal check, the failed-required-check claim
-# and the next-phase routing cannot disagree about what counts as a failure.
-# shellcheck disable=SC2034  # read by lib/github-status after sourcing
-_JQ_DEF_CHECK_FAILED='def check_failed:
-    if (.status != null)
-    then ((.conclusion // "") | . == "FAILURE" or . == "CANCELLED" or . == "TIMED_OUT"
-        or . == "ACTION_REQUIRED" or . == "STALE" or . == "STARTUP_FAILURE")
-    else ((.state // "") | . == "FAILURE" or . == "ERROR")
-    end;'
-
-# jq definition shared by the lib/github-status functions that decide whose PR comments count as
-# trusted activity: a login counts when it is trusted (every login when $trusted is null) and is
-# not the orchestrator's own (no login is excluded when $me is empty). One definition, so the
-# last-agent-comment-seen marker and the quoted unaddressed-comment text cannot disagree about
-# whose comments they count. The program must be given --argjson trusted and --arg me.
-# shellcheck disable=SC2016,SC2034  # $trusted, $me and $l are jq variables; read by lib/github-status after sourcing
-_JQ_DEF_COUNTED_LOGIN='def counted_login($l): ($trusted == null or ($trusted | index($l)) != null) and ($me == "" or $l != $me);'
-
-# jq definition: true when a comment body is an automated CI summary comment rather than
-# something a person wrote, identified by the HTML marker such tools open the body with (e.g.
-# "<!-- sarif-summary ... -->" for Roslyn/SARIF findings tables, "<!-- super-linter-summary-comment
-# -->" for Super-linter). They are posted under a trusted login (the workflow's token), so without
-# this they count as unaddressed trusted comments and change the PR fingerprint, starting agent
-# sessions that only acknowledge them, even on a PR already waiting with auto-merge armed (#1660).
-# Their findings already reach the agent through the failed-check path. Excluded from the
-# unaddressed-comment check, the quoted comment text and the PR fingerprint. Top-level comments
-# only: reviews and inline review comments are never automated summaries.
-# shellcheck disable=SC2016,SC2034  # $b is a jq variable; read by lib/github-status and lib/fingerprints after sourcing
-_JQ_DEF_AUTOMATED_SUMMARY='def automated_summary($b): ($b // "") | test("^\\s*<!--\\s*[A-Za-z0-9._-]*-summary(-comment)?([^A-Za-z0-9_-]|$)");'
 
 # Comma-separated list of additional trusted GitHub users, loaded from .env.
 # shellcheck disable=SC2034  # read by lib/github after sourcing

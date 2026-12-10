@@ -95,6 +95,13 @@ _check_checks_parity_cases() {
             args+=("${arg}")
         done
         _checks_parity_decode "${encoded_output}" expected_output
+        # The bash answers of pr_next_phase_for_board_status and of a BEHIND pr_merge_state_allows_settled ask the
+        # tool-only predicates (#252), which the stub tool cannot answer: without a real tool they are not run here
+        if [ "${switched}" = off ] && [ -z "${ORCHESTRATOR_PARITY_CMD:-}" ] \
+            && { [ "${fn}" = pr_next_phase_for_board_status ] \
+                || { [ "${fn}" = pr_merge_state_allows_settled ] && [ "${args[1]:-}" = BEHIND ]; }; }; then
+            continue
+        fi
         if [ "${case_locale}" = "-" ]; then
             locales=("${all_locales[@]}")
         elif printf '%s\n' "${all_locales[@]}" | grep -qxF -- "${case_locale}"; then
@@ -135,8 +142,13 @@ _check_checks_parity_cases() {
     [ "${output}" = "answers refuses" ]
 }
 
+# With ORCHESTRATOR_PARITY_CMD set, the predicates the bash answers ask come from that tool; without it the cases
+# whose bash answer needs them are left out.
 @test "every checks parity case gives the golden status and output, in each locale (#252)" {
     unset ORCHESTRATOR_DOTNET_CHECKS
+    if [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ]; then
+        ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
+    fi
     run _check_checks_parity_cases
     if [ "${status}" -ne 0 ]; then
         printf '%s\n' "${output}"

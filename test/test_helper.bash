@@ -16,6 +16,10 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # with the real binary regardless of what the test under way is stubbing.
 REAL_MV="$(command -v mv)"
 
+# The .NET tool's stand-in (setup_tool_stub, installed by source_oneshot)
+# shellcheck source=test/tool_stub.bash
+source "${REPO_ROOT}/test/tool_stub.bash"
+
 # Tracks repo-tree fixture directories so teardown can remove them.
 REPO_FIXTURE_DIRS=()
 
@@ -115,6 +119,7 @@ source_oneshot() {
     SESSION_BASE_DIR="${TEST_TMP}/sessions"
     export CLAUDE_STATE_DIR="${SESSION_BASE_DIR}/claude"
     export ORCHESTRATOR_CACHE_DIR="${SESSION_BASE_DIR}/orchestrator-cache"
+    setup_tool_stub
 }
 
 # Creates a legacy ~/.orchestrator/myorg/myrepo directory with a single fingerprint file, for
@@ -175,7 +180,7 @@ source_create_project() {
 make_repo_fixture_dir() {
     REPO_FIXTURE_DIR="$(mktemp -d "${REPO_ROOT}/test/.fixture.XXXXXX")"
     REPO_FIXTURE_DIRS+=("${REPO_FIXTURE_DIR}")
-    cp -r "${REPO_ROOT}/lib" "${REPO_FIXTURE_DIR}/lib"
+    cp -R "${REPO_ROOT}/lib" "${REPO_FIXTURE_DIR}/lib"
 }
 
 # Removes any repo-tree fixture directories created during the test.
