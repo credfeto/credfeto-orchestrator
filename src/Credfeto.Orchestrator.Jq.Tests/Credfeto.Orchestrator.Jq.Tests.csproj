@@ -34,6 +34,10 @@
   </PropertyGroup>
   <Import Project="$(SolutionDir)UnitTests.props" Condition="Exists('$(SolutionDir)UnitTests.props')" />
   <ItemGroup>
+    <!-- What jq 1.8.2 printed for bytes that are not all UTF-8, given as an argument and as raw input -->
+    <EmbeddedResource Include="../../test/fixtures/jq-utf8-parity.json" LogicalName="jq-utf8-parity.json" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Credfeto.Orchestrator.Jq/Credfeto.Orchestrator.Jq.csproj" />
   </ItemGroup>
   <ItemGroup>

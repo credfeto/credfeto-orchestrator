@@ -13,7 +13,6 @@ Switch-on (#252) moves a switch out of the test bed once it has run cleanly ther
 
 | Switch | Default | Notes |
 | --- | --- | --- |
-| `ORCHESTRATOR_DOTNET_DISCORD` | 1 | Builds the webhook payloads only. Posting, URLs and dedup stay in bash. |
 | `ORCHESTRATOR_DOTNET_PREDICATES` | 1 | Now only the two plan-approval predicates; the other predicates always use the tool. |
 | `ORCHESTRATOR_DOTNET_GITHUB` | 1 | GitHub reads through the workflow MCP server, covered by parity tests and live checks. |
 | `ORCHESTRATOR_DOTNET_PROMPTS` | 1 | Prompt text built from the same templates, with byte-for-byte parity. |

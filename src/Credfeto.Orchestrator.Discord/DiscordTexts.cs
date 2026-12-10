@@ -9,32 +9,27 @@ public static class DiscordTexts
 {
     public static string Build(DiscordTextCommand command, ReadOnlySpan<byte> input)
     {
-        foreach (string value in command.Options.Values)
-        {
-            DiscordTextInput.RefuseReplaced(value);
-        }
-
         IReadOnlyDictionary<string, string> options = command.Options;
 
         return command.Kind switch
         {
             DiscordTextKind.ITEM_FIELD => ItemFields.Read(
-                input: DiscordTextInput.Json(DiscordTextInput.Text(input)),
+                input: DiscordTextInput.Json(DiscordTextInput.JsonText(input)),
                 field: options[DiscordTextCommandParser.Field]
             ),
             DiscordTextKind.ITEM_STATUS => ItemStatus(options),
-            DiscordTextKind.ITEM_STATUS_LOG => ItemStatusLog(DiscordTextInput.Json(DiscordTextInput.Text(input))),
+            DiscordTextKind.ITEM_STATUS_LOG => ItemStatusLog(DiscordTextInput.Json(DiscordTextInput.JsonText(input))),
             DiscordTextKind.NO_WORK_BREAKDOWN => NoWorkBreakdown.Build(
-                input: DiscordTextInput.Json(DiscordTextInput.Text(input)),
+                input: DiscordTextInput.Json(DiscordTextInput.JsonText(input)),
                 defaultRepo: options[DiscordTextCommandParser.DefaultRepo],
                 unit: NoWorkBreakdown.ParseUnit(options[DiscordTextCommandParser.LengthUnit])
             ),
             DiscordTextKind.SLICE => DisplayTruncation.Slice(
-                text: DiscordTextInput.Text(input),
+                text: DiscordTextInput.RawText(input),
                 maxLength: options[DiscordTextCommandParser.MaxLength]
             ),
             DiscordTextKind.TRUNCATE => DisplayTruncation.Truncate(
-                text: DiscordTextInput.Text(input),
+                text: DiscordTextInput.RawText(input),
                 maxLength: options[DiscordTextCommandParser.MaxLength]
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(command), command.Kind, "Unknown Discord text command"),

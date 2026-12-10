@@ -449,13 +449,15 @@ load oneshot_helper
     [[ "${output}" == *"- Bash: git status"* ]]
 }
 
-@test "append_last_diagnostic_to_reason truncates an oversized diagnostic" {
+@test "append_last_diagnostic_to_reason fences the diagnostic as truncate_for_display cuts it" {
     local long_diagnostic
     long_diagnostic=$(printf 'x%.0s' $(seq 1 1000))
     save_last_diagnostic "Issue" "42" "${long_diagnostic}"
+    tool_stub_answer 0 'CUT DIAGNOSTIC' discord truncate --max-length 900
     run append_last_diagnostic_to_reason "Issue" "42" "Generic block reason."
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"... (truncated; see the run log for the full list)"* ]]
+    [ "$(tool_stub_stdin "$(tool_stub_calls | grep -n -- '^discord truncate --max-length 900$' | head -n 1 | cut -d: -f1)")" = "${long_diagnostic}" ]
+    [[ "${output}" == *$'```\nCUT DIAGNOSTIC\n```' ]]
     [[ "${output}" != *"${long_diagnostic}"* ]]
 }
 

@@ -136,13 +136,7 @@ public static class Program
     {
         return DiscordCommandParser.IsVerb(args)
             ? DiscordCommandRunner
-                .RunAsync(
-                    args: args,
-                    input: Console.OpenStandardInput,
-                    output: Console.Out,
-                    error: Console.Error,
-                    cancellationToken: cancellationToken
-                )
+                .RunAsync(args: args, output: Console.Out, error: Console.Error, cancellationToken: cancellationToken)
                 .AsTask()
             : ChecksCommandRunner
                 .RunAsync(

@@ -78,6 +78,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - SDK - Updated DotNet SDK to 11.0.101
 ### Deprecated
 ### Removed
+- .NET rewrite (#252): Discord loses its bash fallback; the tool reads non-UTF-8 args as jq does
 - install-claude-hooks no longer installs the cfwf CLI and removes an existing copy (#2173)
 - Drop the unused dotnet-ef and reportgenerator tools from the agent images (#1669)
 - Cut the cfwf CLI to workflow-status and issue plan-status; task wait is now cfwf-task-wait (#2176)
@@ -532,8 +533,8 @@ Releases that have at least been deployed to staging, BUT NOT necessarily releas
 - Disable Trivy secret scanning for image scans to avoid a gitleaks config false positive
 - Skip trufflehog in the Trivy scan until a build with the patched Go stdlib ships
 - Replace rooted Docker with rootless Podman for agent container execution
-- Revoke sudo access granted by setup-owner — no longer required with rootless Podman
-- Remove insecure ~/.gnupg:rw fallback mount — hard-fail when GPG agent extra socket is absent
+- Revoke sudo access granted by setup-owner - no longer required with rootless Podman
+- Remove insecure ~/.gnupg:rw fallback mount - hard-fail when GPG agent extra socket is absent
 - Pass the Claude OAuth token via a Podman secret instead of --env
 - Add NoNewPrivileges and other systemd hardening options to the service unit
 - Pass GH_ENTERPRISE_TOKEN via a Podman secret instead of --env
@@ -806,7 +807,7 @@ Releases that have at least been deployed to staging, BUT NOT necessarily releas
 - Increase the container pids-limit from 1024 to 4096
 - Timer interval configurable via ORCHESTRATOR_TIMER_INTERVAL env var, defaulting to 30sec
 - Improve git configuration: add standard settings to setup-owner and system-gitconfig
-- Suppress SC2016 in shellcheck — single-quoted GraphQL query strings are intentional
+- Suppress SC2016 in shellcheck - single-quoted GraphQL query strings are intentional
 - Defer Workflow-project discovery until after the per-item skip checks
 - Skip fetch_board_approved_items for pull request items
 - Batch user-node lookups in _wf_invite_trusted_collaborators into one GraphQL query
@@ -856,13 +857,13 @@ Releases that have at least been deployed to staging, BUT NOT necessarily releas
 - development-node: add a CLAUDE_CODE_CACHE_BUST ARG to rebuild npm @latest installs
 - load_token_for_owner exits 0 when no token is configured
 - Filter open PRs by author client-side to avoid gh 2.93.0's broken --author flag
-- Include Draft PRs in priority scan — Draft status indicates work still needed
+- Include Draft PRs in priority scan - Draft status indicates work still needed
 - Preserve the /priorities API order by removing sort_by(.priority)
 - Log claude output before dying on failed invocation
 - ExecStartPre fetches then merges --ff-only instead of git pull --ff-only
 - Retry as a new session when Claude reports the stored session ID no longer exists
 - An expired stored session retry no longer sends a Discord notification
-- Draft PRs no longer skipped when fingerprint is unchanged — a draft PR always has pending work
+- Draft PRs no longer skipped when fingerprint is unchanged - a draft PR always has pending work
 - Evaluate all open PRs in a repository independently
 - Use sudo docker for container invocations in invoke_claude
 - Pass GH_ENTERPRISE_TOKEN, not GH_TOKEN, to the agent container

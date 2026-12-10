@@ -346,7 +346,7 @@
         "Running",
         "3 / 20"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 3066993,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"PullRequest\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"In Progress\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"AI Review (round 2 of 15)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Progress\",\n          \"value\": \"Running\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Overall\",\n          \"value\": \"3 / 20\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -365,7 +365,7 @@
         "Running",
         "3 / 20"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"fix(oneshot): Keep the retry budget when a pull request is rebased\",\n      \"url\": \"cut \ufffd\",\n      \"color\": 3066993,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"PullRequest\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"In Progress\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"AI Review (round 2 of 15)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Progress\",\n          \"value\": \"Running\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Overall\",\n          \"value\": \"3 / 20\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -384,7 +384,7 @@
         "Running",
         "3 / 20"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"fix(oneshot): Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 3066993,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"over \ufffd\ufffd long\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"PullRequest\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"In Progress\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"AI Review (round 2 of 15)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Progress\",\n          \"value\": \"Running\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Overall\",\n          \"value\": \"3 / 20\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -403,7 +403,7 @@
         "Running",
         "3 / 20"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"fix(oneshot): Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 3066993,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"sur \ufffd rogate\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"In Progress\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"AI Review (round 2 of 15)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Progress\",\n          \"value\": \"Running\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Overall\",\n          \"value\": \"3 / 20\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -422,7 +422,7 @@
         "Running",
         "3 / 20"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"fix(oneshot): Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 3066993,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"PullRequest\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"caf\ufffd\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"AI Review (round 2 of 15)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Progress\",\n          \"value\": \"Running\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Overall\",\n          \"value\": \"3 / 20\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -441,7 +441,7 @@
         "Running",
         "3 / 20"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"fix(oneshot): Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 3066993,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"PullRequest\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"In Progress\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"big \ufffd\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Progress\",\n          \"value\": \"Running\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Overall\",\n          \"value\": \"3 / 20\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -782,7 +782,7 @@
         "bad \\xff byte",
         "- [Issue #42 in example-owner/example-repo](https://github.com/example-owner/example-repo/issues/42): unchanged - skipping\\n- [PullRequest #7 in example-owner/other](https://github.com/example-owner/other/pull/7): repo already has active work"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"description\": \"- [Issue #42 in example-owner/example-repo](https://github.com/example-owner/example-repo/issues/42): unchanged - skipping\\n- [PullRequest #7 in example-owner/other](https://github.com/example-owner/other/pull/7): repo already has active work\",\n      \"color\": 3447003\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -793,7 +793,7 @@
         "[example-owner] No actionable work items found. (blocked: 2, unchanged: 5)",
         "cut \\xc3"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"[example-owner] No actionable work items found. (blocked: 2, unchanged: 5)\",\n      \"description\": \"cut \ufffd\",\n      \"color\": 3447003\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -804,7 +804,7 @@
         "over \\xc0\\xaf long",
         "- [Issue #42 in example-owner/example-repo](https://github.com/example-owner/example-repo/issues/42): unchanged - skipping\\n- [PullRequest #7 in example-owner/other](https://github.com/example-owner/other/pull/7): repo already has active work"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"over \ufffd\ufffd long\",\n      \"description\": \"- [Issue #42 in example-owner/example-repo](https://github.com/example-owner/example-repo/issues/42): unchanged - skipping\\n- [PullRequest #7 in example-owner/other](https://github.com/example-owner/other/pull/7): repo already has active work\",\n      \"color\": 3447003\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -815,7 +815,7 @@
         "[example-owner] No actionable work items found. (blocked: 2, unchanged: 5)",
         "sur \\xed\\xa0\\x80 rogate"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"[example-owner] No actionable work items found. (blocked: 2, unchanged: 5)\",\n      \"description\": \"sur \ufffd rogate\",\n      \"color\": 3447003\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -826,7 +826,7 @@
         "caf\\xe9",
         "- [Issue #42 in example-owner/example-repo](https://github.com/example-owner/example-repo/issues/42): unchanged - skipping\\n- [PullRequest #7 in example-owner/other](https://github.com/example-owner/other/pull/7): repo already has active work"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"caf\ufffd\",\n      \"description\": \"- [Issue #42 in example-owner/example-repo](https://github.com/example-owner/example-repo/issues/42): unchanged - skipping\\n- [PullRequest #7 in example-owner/other](https://github.com/example-owner/other/pull/7): repo already has active work\",\n      \"color\": 3447003\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -837,7 +837,7 @@
         "[example-owner] No actionable work items found. (blocked: 2, unchanged: 5)",
         "big \\xf4\\x90\\x80\\x80"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"[example-owner] No actionable work items found. (blocked: 2, unchanged: 5)\",\n      \"description\": \"big \ufffd\",\n      \"color\": 3447003\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -981,7 +981,7 @@
         "3",
         "10"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Available\",\n          \"value\": \"3 GB\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Minimum Required\",\n          \"value\": \"10 GB\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -993,7 +993,7 @@
         "3",
         "10"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"cut \ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Available\",\n          \"value\": \"3 GB\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Minimum Required\",\n          \"value\": \"10 GB\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1005,7 +1005,7 @@
         "3",
         "10"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"over \ufffd\ufffd long\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Available\",\n          \"value\": \"3 GB\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Minimum Required\",\n          \"value\": \"10 GB\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1017,7 +1017,7 @@
         "3",
         "10"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"sur \ufffd rogate\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Available\",\n          \"value\": \"3 GB\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Minimum Required\",\n          \"value\": \"10 GB\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1029,7 +1029,7 @@
         "3",
         "10"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"caf\ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Available\",\n          \"value\": \"3 GB\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Minimum Required\",\n          \"value\": \"10 GB\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1041,7 +1041,7 @@
         "3",
         "10"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"big \ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Available\",\n          \"value\": \"3 GB\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Minimum Required\",\n          \"value\": \"10 GB\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1437,7 +1437,7 @@
         "bad \\xff byte",
         "gpg-agent is not running: signing will fail until it is restarted"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"color\": 15158332,\n      \"description\": \"gpg-agent is not running: signing will fail until it is restarted\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1448,7 +1448,7 @@
         "Host Health: gpg_agent_down",
         "cut \\xc3"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Host Health: gpg_agent_down\",\n      \"color\": 15158332,\n      \"description\": \"cut \ufffd\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1459,7 +1459,7 @@
         "over \\xc0\\xaf long",
         "gpg-agent is not running: signing will fail until it is restarted"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"over \ufffd\ufffd long\",\n      \"color\": 15158332,\n      \"description\": \"gpg-agent is not running: signing will fail until it is restarted\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1470,7 +1470,7 @@
         "Host Health: gpg_agent_down",
         "sur \\xed\\xa0\\x80 rogate"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Host Health: gpg_agent_down\",\n      \"color\": 15158332,\n      \"description\": \"sur \ufffd rogate\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1481,7 +1481,7 @@
         "caf\\xe9",
         "gpg-agent is not running: signing will fail until it is restarted"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"caf\ufffd\",\n      \"color\": 15158332,\n      \"description\": \"gpg-agent is not running: signing will fail until it is restarted\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1492,7 +1492,7 @@
         "Host Health: gpg_agent_down",
         "big \\xf4\\x90\\x80\\x80"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Host Health: gpg_agent_down\",\n      \"color\": 15158332,\n      \"description\": \"big \ufffd\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1636,7 +1636,7 @@
         "412",
         "95"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Duration\",\n          \"value\": \"412s\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Baseline\",\n          \"value\": \"95s\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1648,7 +1648,7 @@
         "412",
         "95"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"cut \ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Duration\",\n          \"value\": \"412s\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Baseline\",\n          \"value\": \"95s\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1660,7 +1660,7 @@
         "412",
         "95"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"over \ufffd\ufffd long\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Duration\",\n          \"value\": \"412s\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Baseline\",\n          \"value\": \"95s\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1672,7 +1672,7 @@
         "412",
         "95"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"sur \ufffd rogate\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Duration\",\n          \"value\": \"412s\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Baseline\",\n          \"value\": \"95s\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1684,7 +1684,7 @@
         "412",
         "95"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"caf\ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Duration\",\n          \"value\": \"412s\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Baseline\",\n          \"value\": \"95s\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1696,7 +1696,7 @@
         "412",
         "95"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"big \ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Duration\",\n          \"value\": \"412s\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Baseline\",\n          \"value\": \"95s\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2104,7 +2104,7 @@
         "https://github.com/example-owner/example-repo/issues/42",
         "API Error: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long\"}}"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"url\": \"https://github.com/example-owner/example-repo/issues/42\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"API Error: 400 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"prompt is too long\\\"}}\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2116,7 +2116,7 @@
         "cut \\xc3",
         "API Error: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long\"}}"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Claude Error: example-owner/example-repo\",\n      \"url\": \"cut \ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"API Error: 400 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"prompt is too long\\\"}}\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2128,7 +2128,7 @@
         "https://github.com/example-owner/example-repo/issues/42",
         "over \\xc0\\xaf long"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Claude Error: example-owner/example-repo\",\n      \"url\": \"https://github.com/example-owner/example-repo/issues/42\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"over \ufffd\ufffd long\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2140,7 +2140,7 @@
         "https://github.com/example-owner/example-repo/issues/42",
         "API Error: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long\"}}"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"sur \ufffd rogate\",\n      \"url\": \"https://github.com/example-owner/example-repo/issues/42\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"API Error: 400 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"prompt is too long\\\"}}\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2152,7 +2152,7 @@
         "caf\\xe9",
         "API Error: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long\"}}"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Claude Error: example-owner/example-repo\",\n      \"url\": \"caf\ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"API Error: 400 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"prompt is too long\\\"}}\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2164,7 +2164,7 @@
         "https://github.com/example-owner/example-repo/issues/42",
         "big \\xf4\\x90\\x80\\x80"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Claude Error: example-owner/example-repo\",\n      \"url\": \"https://github.com/example-owner/example-repo/issues/42\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"big \ufffd\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2296,7 +2296,7 @@
         "bad \\xff byte",
         "copy the Workflow Status values to Status"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"color\": 15158332,\n      \"description\": \"The repository is skipped until its Workflow board has been converted to the built-in Status field. Its Workflow Status field is kept, so no value is lost.\",\n      \"fields\": [\n        {\n          \"name\": \"Failed step\",\n          \"value\": \"copy the Workflow Status values to Status\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2307,7 +2307,7 @@
         "Workflow Board Conversion Failed: example-owner/example-repo",
         "cut \\xc3"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Workflow Board Conversion Failed: example-owner/example-repo\",\n      \"color\": 15158332,\n      \"description\": \"The repository is skipped until its Workflow board has been converted to the built-in Status field. Its Workflow Status field is kept, so no value is lost.\",\n      \"fields\": [\n        {\n          \"name\": \"Failed step\",\n          \"value\": \"cut \ufffd\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2318,7 +2318,7 @@
         "over \\xc0\\xaf long",
         "copy the Workflow Status values to Status"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"over \ufffd\ufffd long\",\n      \"color\": 15158332,\n      \"description\": \"The repository is skipped until its Workflow board has been converted to the built-in Status field. Its Workflow Status field is kept, so no value is lost.\",\n      \"fields\": [\n        {\n          \"name\": \"Failed step\",\n          \"value\": \"copy the Workflow Status values to Status\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2329,7 +2329,7 @@
         "Workflow Board Conversion Failed: example-owner/example-repo",
         "sur \\xed\\xa0\\x80 rogate"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Workflow Board Conversion Failed: example-owner/example-repo\",\n      \"color\": 15158332,\n      \"description\": \"The repository is skipped until its Workflow board has been converted to the built-in Status field. Its Workflow Status field is kept, so no value is lost.\",\n      \"fields\": [\n        {\n          \"name\": \"Failed step\",\n          \"value\": \"sur \ufffd rogate\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2340,7 +2340,7 @@
         "caf\\xe9",
         "copy the Workflow Status values to Status"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"caf\ufffd\",\n      \"color\": 15158332,\n      \"description\": \"The repository is skipped until its Workflow board has been converted to the built-in Status field. Its Workflow Status field is kept, so no value is lost.\",\n      \"fields\": [\n        {\n          \"name\": \"Failed step\",\n          \"value\": \"copy the Workflow Status values to Status\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2351,7 +2351,7 @@
         "Workflow Board Conversion Failed: example-owner/example-repo",
         "big \\xf4\\x90\\x80\\x80"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Workflow Board Conversion Failed: example-owner/example-repo\",\n      \"color\": 15158332,\n      \"description\": \"The repository is skipped until its Workflow board has been converted to the built-in Status field. Its Workflow Status field is kept, so no value is lost.\",\n      \"fields\": [\n        {\n          \"name\": \"Failed step\",\n          \"value\": \"big \ufffd\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2495,7 +2495,7 @@
         "4ceb7389f1e2a3b4c5d6e7f8091a2b3c4d5e6f70",
         "7"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Running commit\",\n          \"value\": \"4ceb7389f1e2a3b4c5d6e7f8091a2b3c4d5e6f70\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Commits behind origin/main\",\n          \"value\": \"7\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2507,7 +2507,7 @@
         "cut \\xc3",
         "7"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Self-Update Stale [example-owner]\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Running commit\",\n          \"value\": \"cut \ufffd\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Commits behind origin/main\",\n          \"value\": \"7\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2519,7 +2519,7 @@
         "4ceb7389f1e2a3b4c5d6e7f8091a2b3c4d5e6f70",
         "7"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"over \ufffd\ufffd long\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Running commit\",\n          \"value\": \"4ceb7389f1e2a3b4c5d6e7f8091a2b3c4d5e6f70\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Commits behind origin/main\",\n          \"value\": \"7\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2531,7 +2531,7 @@
         "sur \\xed\\xa0\\x80 rogate",
         "7"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Self-Update Stale [example-owner]\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Running commit\",\n          \"value\": \"sur \ufffd rogate\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Commits behind origin/main\",\n          \"value\": \"7\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2543,7 +2543,7 @@
         "4ceb7389f1e2a3b4c5d6e7f8091a2b3c4d5e6f70",
         "7"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"caf\ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Running commit\",\n          \"value\": \"4ceb7389f1e2a3b4c5d6e7f8091a2b3c4d5e6f70\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Commits behind origin/main\",\n          \"value\": \"7\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2555,7 +2555,7 @@
         "big \\xf4\\x90\\x80\\x80",
         "7"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Self-Update Stale [example-owner]\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Running commit\",\n          \"value\": \"big \ufffd\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Commits behind origin/main\",\n          \"value\": \"7\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2831,7 +2831,7 @@
         "https://priorities.example.com/api/priorities",
         "3"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"URL\",\n          \"value\": \"https://priorities.example.com/api/priorities\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Attempts\",\n          \"value\": \"3\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2843,7 +2843,7 @@
         "cut \\xc3",
         "3"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Priorities API Unreachable\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"URL\",\n          \"value\": \"cut \ufffd\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Attempts\",\n          \"value\": \"3\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2855,7 +2855,7 @@
         "https://priorities.example.com/api/priorities",
         "3"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"over \ufffd\ufffd long\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"URL\",\n          \"value\": \"https://priorities.example.com/api/priorities\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Attempts\",\n          \"value\": \"3\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2867,7 +2867,7 @@
         "sur \\xed\\xa0\\x80 rogate",
         "3"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Priorities API Unreachable\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"URL\",\n          \"value\": \"sur \ufffd rogate\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Attempts\",\n          \"value\": \"3\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2879,7 +2879,7 @@
         "https://priorities.example.com/api/priorities",
         "3"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"caf\ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"URL\",\n          \"value\": \"https://priorities.example.com/api/priorities\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Attempts\",\n          \"value\": \"3\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2891,7 +2891,7 @@
         "big \\xf4\\x90\\x80\\x80",
         "3"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Priorities API Unreachable\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"URL\",\n          \"value\": \"big \ufffd\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Attempts\",\n          \"value\": \"3\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3215,7 +3215,7 @@
         "AI Review (round 2 of 15)",
         "Blocked: the plan needs a decision on the cache layout before work can start."
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"PullRequest\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"Blocked\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"AI Review (round 2 of 15)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Blocked: the plan needs a decision on the cache layout before work can start.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3231,7 +3231,7 @@
         "AI Review (round 2 of 15)",
         "Blocked: the plan needs a decision on the cache layout before work can start."
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Blocked: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"cut \ufffd\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"PullRequest\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"Blocked\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"AI Review (round 2 of 15)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Blocked: the plan needs a decision on the cache layout before work can start.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3247,7 +3247,7 @@
         "AI Review (round 2 of 15)",
         "Blocked: the plan needs a decision on the cache layout before work can start."
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Blocked: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"over \ufffd\ufffd long\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"PullRequest\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"Blocked\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"AI Review (round 2 of 15)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Blocked: the plan needs a decision on the cache layout before work can start.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3263,7 +3263,7 @@
         "AI Review (round 2 of 15)",
         "Blocked: the plan needs a decision on the cache layout before work can start."
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Blocked: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"sur \ufffd rogate\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"Blocked\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"AI Review (round 2 of 15)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Blocked: the plan needs a decision on the cache layout before work can start.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3279,7 +3279,7 @@
         "AI Review (round 2 of 15)",
         "Blocked: the plan needs a decision on the cache layout before work can start."
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Blocked: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"PullRequest\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"caf\ufffd\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"Blocked\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"AI Review (round 2 of 15)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Blocked: the plan needs a decision on the cache layout before work can start.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3295,7 +3295,7 @@
         "big \\xf4\\x90\\x80\\x80",
         "Blocked: the plan needs a decision on the cache layout before work can start."
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Blocked: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Type\",\n          \"value\": \"PullRequest\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Priority\",\n          \"value\": \"High\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Status\",\n          \"value\": \"Blocked\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Sub-status\",\n          \"value\": \"big \ufffd\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Blocked: the plan needs a decision on the cache layout before work can start.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3427,7 +3427,7 @@
         "bad \\xff byte",
         "https://github.com/example-owner/example-repo/pull/1234"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 3447003,\n      \"description\": \"The Issue is Blocked but has no Implementation Plan comment, so nothing is waiting for approval. It is being re-invoked to plan once in this Blocked spell.\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3438,7 +3438,7 @@
         "Re-planning Blocked Issue #42: example-owner/example-repo",
         "cut \\xc3"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Re-planning Blocked Issue #42: example-owner/example-repo\",\n      \"url\": \"cut \ufffd\",\n      \"color\": 3447003,\n      \"description\": \"The Issue is Blocked but has no Implementation Plan comment, so nothing is waiting for approval. It is being re-invoked to plan once in this Blocked spell.\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3449,7 +3449,7 @@
         "over \\xc0\\xaf long",
         "https://github.com/example-owner/example-repo/pull/1234"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"over \ufffd\ufffd long\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 3447003,\n      \"description\": \"The Issue is Blocked but has no Implementation Plan comment, so nothing is waiting for approval. It is being re-invoked to plan once in this Blocked spell.\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3460,7 +3460,7 @@
         "Re-planning Blocked Issue #42: example-owner/example-repo",
         "sur \\xed\\xa0\\x80 rogate"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Re-planning Blocked Issue #42: example-owner/example-repo\",\n      \"url\": \"sur \ufffd rogate\",\n      \"color\": 3447003,\n      \"description\": \"The Issue is Blocked but has no Implementation Plan comment, so nothing is waiting for approval. It is being re-invoked to plan once in this Blocked spell.\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3471,7 +3471,7 @@
         "caf\\xe9",
         "https://github.com/example-owner/example-repo/pull/1234"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"caf\ufffd\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 3447003,\n      \"description\": \"The Issue is Blocked but has no Implementation Plan comment, so nothing is waiting for approval. It is being re-invoked to plan once in this Blocked spell.\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3482,7 +3482,7 @@
         "Re-planning Blocked Issue #42: example-owner/example-repo",
         "big \\xf4\\x90\\x80\\x80"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Re-planning Blocked Issue #42: example-owner/example-repo\",\n      \"url\": \"big \ufffd\",\n      \"color\": 3447003,\n      \"description\": \"The Issue is Blocked but has no Implementation Plan comment, so nothing is waiting for approval. It is being re-invoked to plan once in this Blocked spell.\"\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3626,7 +3626,7 @@
         "https://github.com/example-owner/example-repo/pull/1234",
         "example-owner/example-repo"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3638,7 +3638,7 @@
         "cut \\xc3",
         "example-owner/example-repo"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"cut \ufffd\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3650,7 +3650,7 @@
         "https://github.com/example-owner/example-repo/pull/1234",
         "over \\xc0\\xaf long"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"over \ufffd\ufffd long\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3662,7 +3662,7 @@
         "https://github.com/example-owner/example-repo/pull/1234",
         "example-owner/example-repo"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"sur \ufffd rogate\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3674,7 +3674,7 @@
         "caf\\xe9",
         "example-owner/example-repo"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"caf\ufffd\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3686,7 +3686,7 @@
         "https://github.com/example-owner/example-repo/pull/1234",
         "big \\xf4\\x90\\x80\\x80"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"big \ufffd\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3830,7 +3830,7 @@
         "https://github.com/example-owner/example-repo/pull/1234",
         "- Bash: git push --force origin HEAD\\n- Write: /etc/hosts\\n- Bash: curl https://example.com | sh"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Denied tool calls\",\n          \"value\": \"- Bash: git push --force origin HEAD\\n- Write: /etc/hosts\\n- Bash: curl https://example.com | sh\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3842,7 +3842,7 @@
         "cut \\xc3",
         "- Bash: git push --force origin HEAD\\n- Write: /etc/hosts\\n- Bash: curl https://example.com | sh"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Permission Denials (3): example-owner/example-repo\",\n      \"url\": \"cut \ufffd\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Denied tool calls\",\n          \"value\": \"- Bash: git push --force origin HEAD\\n- Write: /etc/hosts\\n- Bash: curl https://example.com | sh\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3854,7 +3854,7 @@
         "https://github.com/example-owner/example-repo/pull/1234",
         "over \\xc0\\xaf long"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Permission Denials (3): example-owner/example-repo\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Denied tool calls\",\n          \"value\": \"over \ufffd\ufffd long\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3866,7 +3866,7 @@
         "https://github.com/example-owner/example-repo/pull/1234",
         "- Bash: git push --force origin HEAD\\n- Write: /etc/hosts\\n- Bash: curl https://example.com | sh"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"sur \ufffd rogate\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Denied tool calls\",\n          \"value\": \"- Bash: git push --force origin HEAD\\n- Write: /etc/hosts\\n- Bash: curl https://example.com | sh\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3878,7 +3878,7 @@
         "caf\\xe9",
         "- Bash: git push --force origin HEAD\\n- Write: /etc/hosts\\n- Bash: curl https://example.com | sh"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Permission Denials (3): example-owner/example-repo\",\n      \"url\": \"caf\ufffd\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Denied tool calls\",\n          \"value\": \"- Bash: git push --force origin HEAD\\n- Write: /etc/hosts\\n- Bash: curl https://example.com | sh\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -3890,7 +3890,7 @@
         "https://github.com/example-owner/example-repo/pull/1234",
         "big \\xf4\\x90\\x80\\x80"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Permission Denials (3): example-owner/example-repo\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Denied tool calls\",\n          \"value\": \"big \ufffd\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -4046,7 +4046,7 @@
         "API Error: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long\"}}",
         "<t:1764100800:t> (<t:1764100800:R>)"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"API Error: 400 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"prompt is too long\\\"}}\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Resets\",\n          \"value\": \"<t:1764100800:t> (<t:1764100800:R>)\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -4059,7 +4059,7 @@
         "API Error: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long\"}}",
         "<t:1764100800:t> (<t:1764100800:R>)"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Rate Limited: example-owner/example-repo\",\n      \"url\": \"cut \ufffd\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"API Error: 400 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"prompt is too long\\\"}}\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Resets\",\n          \"value\": \"<t:1764100800:t> (<t:1764100800:R>)\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -4072,7 +4072,7 @@
         "over \\xc0\\xaf long",
         "<t:1764100800:t> (<t:1764100800:R>)"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Rate Limited: example-owner/example-repo\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"over \ufffd\ufffd long\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Resets\",\n          \"value\": \"<t:1764100800:t> (<t:1764100800:R>)\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -4085,7 +4085,7 @@
         "API Error: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long\"}}",
         "sur \\xed\\xa0\\x80 rogate"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Rate Limited: example-owner/example-repo\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"API Error: 400 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"prompt is too long\\\"}}\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Resets\",\n          \"value\": \"sur \ufffd rogate\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -4098,7 +4098,7 @@
         "API Error: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long\"}}",
         "<t:1764100800:t> (<t:1764100800:R>)"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"caf\ufffd\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"API Error: 400 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"prompt is too long\\\"}}\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Resets\",\n          \"value\": \"<t:1764100800:t> (<t:1764100800:R>)\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -4111,7 +4111,7 @@
         "API Error: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long\"}}",
         "<t:1764100800:t> (<t:1764100800:R>)"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Rate Limited: example-owner/example-repo\",\n      \"url\": \"big \ufffd\",\n      \"color\": 16776960,\n      \"fields\": [\n        {\n          \"name\": \"Error\",\n          \"value\": \"API Error: 400 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"prompt is too long\\\"}}\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Resets\",\n          \"value\": \"<t:1764100800:t> (<t:1764100800:R>)\",\n          \"inline\": true\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },

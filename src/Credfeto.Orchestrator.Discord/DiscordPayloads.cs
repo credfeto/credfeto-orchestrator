@@ -35,7 +35,6 @@ public static class DiscordPayloads
 
     public static JqValue Build(DiscordCommand command)
     {
-        RefuseReplacedArguments(command);
         IReadOnlyDictionary<string, string> options = command.Options;
 
         return command.Kind switch
@@ -62,16 +61,6 @@ public static class DiscordPayloads
             DiscordPayloadKind.DAILY_DIGEST => DailyDigestPayload.Build(options),
             _ => throw new ArgumentOutOfRangeException(nameof(command), command.Kind, "Unknown Discord payload"),
         };
-    }
-
-    // An argument that was not UTF-8 reaches .NET with U+FFFD in place of the bad bytes, which jq may replace
-    // differently
-    private static void RefuseReplacedArguments(DiscordCommand command)
-    {
-        if (command.Options.Values.Any(value => value.Contains('�', StringComparison.Ordinal)))
-        {
-            throw new DiscordRefusedException("an argument is not UTF-8");
-        }
     }
 
     // Title, link, colour and six inline fields, then an Overall field only when that text is not empty

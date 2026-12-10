@@ -725,35 +725,6 @@ STUBEOF
     [[ "${output}" == *"Daily digest for org: could not work out today's date"* ]]
 }
 
-@test "send_daily_digest_if_due reports no record for the day before when that file is missing" {
-    orchestrator_today() { printf '2026-10-05'; }
-    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
-    local args_log="${TEST_TMP}/curl_args"
-    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
-    mkdir -p "${ORCHESTRATOR_STATE_DIR}/org"
-    printf '2026-10-04T01:00:00+00:00\torg/a\tPullRequest\t1\t3\t1\t0\tgit\n' > "${ORCHESTRATOR_STATE_DIR}/org/session-denials.2026-10-04"
-
-    send_daily_digest_if_due "org"
-    grep -q "Daily session digest: org, 2026-10-04" "${args_log}"
-    grep -q "3 (no record for the day before)" "${args_log}"
-    grep -q "org/a: 3 denial(s), 1 stalled, 1 session(s)" "${args_log}"
-    grep -q "git (1)" "${args_log}"
-}
-
-@test "send_daily_digest_if_due reports the change against the day before" {
-    orchestrator_today() { printf '2026-10-05'; }
-    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
-    local args_log="${TEST_TMP}/curl_args"
-    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
-    mkdir -p "${ORCHESTRATOR_STATE_DIR}/org"
-    printf '2026-10-04T01:00:00+00:00\torg/a\tPullRequest\t1\t3\t1\t0\tgit\n' > "${ORCHESTRATOR_STATE_DIR}/org/session-denials.2026-10-04"
-    printf '2026-10-03T01:00:00+00:00\torg/a\tPullRequest\t1\t1\t1\t0\tgit\n' > "${ORCHESTRATOR_STATE_DIR}/org/session-denials.2026-10-03"
-
-    send_daily_digest_if_due "org"
-    grep -q "3 (+2 vs the day before)" "${args_log}"
-    grep -q "1 (no change vs the day before)" "${args_log}"
-}
-
 # Replaces curl with a stub that writes the JSON body it was given with -d to the named file.
 stub_curl_capturing_payload() {
     local payload_file="$1"
@@ -768,7 +739,38 @@ STUBEOF
     hash -r
 }
 
-@test "send_daily_digest_if_due shows the change in sessions against the day before" {
+# The digest's text is the tool's (test/fixtures/discord-stalled-digest-parity.json); bash hands it the owner, the day
+# and each day's summary, which these check through the stub's stand-in payload.
+@test "send_daily_digest_if_due hands the tool null for the day before when that file is missing" {
+    orchestrator_today() { printf '2026-10-05'; }
+    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
+    local payload_file="${TEST_TMP}/payload.json"
+    stub_curl_capturing_payload "${payload_file}"
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/org"
+    printf '2026-10-04T01:00:00+00:00\torg/a\tPullRequest\t1\t3\t1\t0\tgit\n' > "${ORCHESTRATOR_STATE_DIR}/org/session-denials.2026-10-04"
+
+    send_daily_digest_if_due "org"
+    [ "$(jq -r .stub "${payload_file}")" = "discord payload daily-digest" ]
+    [ "$(jq -r '.owner + " " + .day' "${payload_file}")" = "org 2026-10-04" ]
+    [ "$(jq -r .summary "${payload_file}")" = '{"sessions":1,"denials":3,"stalled":1,"quits":0,"repos":[{"repo":"org/a","sessions":1,"denials":3,"stalled":1}],"top_commands":[{"name":"git","count":1}]}' ]
+    [ "$(jq -r .previous "${payload_file}")" = null ]
+}
+
+@test "send_daily_digest_if_due hands the tool the day before's summary" {
+    orchestrator_today() { printf '2026-10-05'; }
+    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
+    local payload_file="${TEST_TMP}/payload.json"
+    stub_curl_capturing_payload "${payload_file}"
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/org"
+    printf '2026-10-04T01:00:00+00:00\torg/a\tPullRequest\t1\t3\t1\t0\tgit\n' > "${ORCHESTRATOR_STATE_DIR}/org/session-denials.2026-10-04"
+    printf '2026-10-03T01:00:00+00:00\torg/a\tPullRequest\t1\t1\t1\t0\tgit\n' > "${ORCHESTRATOR_STATE_DIR}/org/session-denials.2026-10-03"
+
+    send_daily_digest_if_due "org"
+    [ "$(jq -r .summary "${payload_file}")" = '{"sessions":1,"denials":3,"stalled":1,"quits":0,"repos":[{"repo":"org/a","sessions":1,"denials":3,"stalled":1}],"top_commands":[{"name":"git","count":1}]}' ]
+    [ "$(jq -r .previous "${payload_file}")" = '{"sessions":1,"denials":1,"stalled":1,"quits":0,"repos":[{"repo":"org/a","sessions":1,"denials":1,"stalled":1}],"top_commands":[{"name":"git","count":1}]}' ]
+}
+
+@test "send_daily_digest_if_due counts every session of the day in the summary it hands the tool" {
     orchestrator_today() { printf '2026-10-05'; }
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     local payload_file="${TEST_TMP}/payload.json"
@@ -778,23 +780,7 @@ STUBEOF
     printf '2026-10-03T01:00:00+00:00\torg/a\tPullRequest\t1\t1\t1\t0\tgit\n' > "${ORCHESTRATOR_STATE_DIR}/org/session-denials.2026-10-03"
 
     send_daily_digest_if_due "org"
-    [ "$(jq -r '.embeds[0].fields[] | select(.name == "Sessions") | .value' "${payload_file}")" = "2 (+1 vs the day before)" ]
-}
-
-@test "notify_discord_daily_digest judges each delta by its own previous value, not by whether the day before has a record" {
-    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
-    local payload_file="${TEST_TMP}/payload.json"
-    stub_curl_capturing_payload "${payload_file}"
-    # A day-before summary that exists but lacks the denials total (as an older summary shape
-    # might): that one field has no previous value, while the others compare normally.
-    local summary='{"sessions":4,"denials":3,"stalled":1,"quits":0,"repos":[],"top_commands":[]}'
-    local previous='{"sessions":2,"stalled":1,"quits":0,"repos":[],"top_commands":[]}'
-
-    run notify_discord_daily_digest "org" "2026-10-04" "${summary}" "${previous}"
-    [ "${status}" -eq 0 ]
-    [ "$(jq -r '.embeds[0].fields[] | select(.name == "Sessions") | .value' "${payload_file}")" = "4 (+2 vs the day before)" ]
-    [ "$(jq -r '.embeds[0].fields[] | select(.name == "Denials") | .value' "${payload_file}")" = "3 (no record for the day before)" ]
-    [ "$(jq -r '.embeds[0].fields[] | select(.name == "Stalled sessions") | .value' "${payload_file}")" = "1 (no change vs the day before)" ]
+    [ "$(jq -r .summary "${payload_file}")" = '{"sessions":2,"denials":3,"stalled":1,"quits":0,"repos":[{"repo":"org/a","sessions":2,"denials":3,"stalled":1}],"top_commands":[{"name":"git","count":1}]}' ]
 }
 
 @test "send_daily_digest_if_due prunes old per-day files on rollover" {
@@ -828,7 +814,6 @@ STUBEOF
     run notify_discord_daily_digest "org" "2026-10-04" "null" "null"
     [ "${status}" -eq 0 ]
     grep -q "https://discord.example.com/permissions" "${args_log}"
-    grep -q "No sessions were recorded for this day." "${args_log}"
     [ "$(grep -c "https://discord.example.com/general" "${args_log}")" -eq 0 ]
 }
 
@@ -865,7 +850,10 @@ STUBEOF
     [ ! -f "${args_log}" ]
 }
 
-@test "notify_discord_session_stalled posts the repo, item link, count, command names and the first 240 characters of the final message" {
+# The masking and the 240-character cut are the tool's (test/fixtures/discord-stalled-digest-parity.json); bash hands it
+# the repository, the item, its link, the count, the command names and the final message with every
+# lib/secret-patterns form redacted, which these check through the stub's stand-in payload.
+@test "notify_discord_session_stalled hands the tool the repo, item, link, count, command names and the whole final message" {
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     DISCORD_WEBHOOK_URL_PERMISSIONS="https://discord.example.com/permissions"
     set_repo_context "org/repo"
@@ -877,14 +865,10 @@ STUBEOF
     run notify_discord_session_stalled "PullRequest" "7" "3" "gh,git" "${final_message}"
     [ "${status}" -eq 0 ]
     grep -q "https://discord.example.com/permissions" "${args_log}"
-    grep -q "Session stalled: org/repo" "${args_log}"
-    grep -q "https://github.com/org/repo/pull/7" "${args_log}"
-    grep -Eq '"value": ?"3"' "${args_log}"
-    grep -q "gh, git" "${args_log}"
-    [ "$(grep -c "TAILMARKER" "${args_log}")" -eq 0 ]
+    [ "$(tool_stub_calls)" = "discord payload session-stalled --repository org/repo --item PullRequest #7 --url https://github.com/org/repo/pull/7 --count 3 --commands gh,git --message ${final_message}" ]
 }
 
-@test "notify_discord_session_stalled masks tokens and path-like strings in the final message before cutting it" {
+@test "notify_discord_session_stalled redacts every secret form in the final message before handing it to the tool" {
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     set_repo_context "org/repo"
     local payload_file="${TEST_TMP}/payload.json"
@@ -893,30 +877,7 @@ STUBEOF
 
     run notify_discord_session_stalled "Issue" "42" "1" "git" "${final_message}"
     [ "${status}" -eq 0 ]
-    local excerpt
-    excerpt=$(jq -r '.embeds[0].fields[] | select(.name == "Final message") | .value' "${payload_file}")
-    [[ "${excerpt}" == "Bash is now denied. Token [REDACTED], [token], sha [token] and key [token]; file [path] and [path]"* ]]
-    [[ "${excerpt}" != *ghp_* ]]
-    [[ "${excerpt}" != *github_pat_* ]]
-    [[ "${excerpt}" != *0123456789abcdef* ]]
-    [[ "${excerpt}" != *QUJDREVG* ]]
-    [[ "${excerpt}" != */* ]]
-}
-
-@test "notify_discord_session_stalled masks a path that straddles the 240-character cut" {
-    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
-    set_repo_context "org/repo"
-    local payload_file="${TEST_TMP}/payload.json"
-    stub_curl_capturing_payload "${payload_file}"
-    local final_message
-    final_message="$(printf 'word %.0s' $(seq 1 46))/home/someone/private-repo/very/long/path/notes.txt"
-
-    run notify_discord_session_stalled "Issue" "42" "1" "git" "${final_message}"
-    [ "${status}" -eq 0 ]
-    local excerpt
-    excerpt=$(jq -r '.embeds[0].fields[] | select(.name == "Final message") | .value' "${payload_file}")
-    [[ "${excerpt}" == *"[path]" ]]
-    [[ "${excerpt}" != *someone* ]]
+    [ "$(jq -r .message "${payload_file}")" = "${final_message/ghp_AbC123secretXYZ/[REDACTED]}" ]
 }
 
 # Each lib/secret-patterns form must be named by its own marker rather than collapsed into a
@@ -931,9 +892,7 @@ assert_session_stalled_form_redacted() {
 
     run notify_discord_session_stalled "Issue" "42" "1" "git" "before ${secret} after"
     [ "${status}" -eq 0 ]
-    local excerpt
-    excerpt=$(jq -r '.embeds[0].fields[] | select(.name == "Final message") | .value' "${payload_file}")
-    [ "${excerpt}" = "before ${marker} after" ]
+    [ "$(jq -r .message "${payload_file}")" = "before ${marker} after" ]
 }
 
 @test "notify_discord_session_stalled names a discord.com webhook in the final message" {

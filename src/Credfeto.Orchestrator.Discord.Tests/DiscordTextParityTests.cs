@@ -11,9 +11,9 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Discord.Tests;
 
-// Every fixture case, run through the discord command line with exactly the arguments and stdin lib/discord's
-// _discord_text_from_tool hands the tool for that function: the text must be what the shell function printed, or the
-// cases marked "refuses" refused
+// Every fixture case, run through the discord command line with exactly the arguments (their bytes, and the strings
+// .NET makes of them) and stdin lib/discord's _discord_text_from_tool hands the tool for that function: the text must
+// be what the shell function printed with jq, or the cases marked "refuses" refused
 public sealed class DiscordTextParityTests : TestBase
 {
     // How the runtime reads an argument on Linux: UTF-8, every invalid sequence replaced with U+FFFD
@@ -45,12 +45,13 @@ public sealed class DiscordTextParityTests : TestBase
             return;
         }
 
-        (IReadOnlyList<string> args, byte[] input) = Invocation(parity);
+        (IReadOnlyList<byte[]> raw, byte[] input) = Invocation(parity);
         await using StringWriter error = new(CultureInfo.InvariantCulture);
         await using StringWriter output = new(CultureInfo.InvariantCulture);
         int status = await DiscordCommandRunner.RunAsync(
-            args: args,
+            args: [.. raw.Select(Arguments.GetString)],
             input: () => new MemoryStream(input),
+            rawArguments: () => [.. raw.Select(bytes => new ReadOnlyMemory<byte>(bytes))],
             output: output,
             error: error,
             cancellationToken: cancellationToken
@@ -69,7 +70,7 @@ public sealed class DiscordTextParityTests : TestBase
     }
 
     // The tool's arguments and stdin for the case, as lib/discord builds them
-    private static (IReadOnlyList<string> Args, byte[] Input) Invocation(DiscordTextParityCase parity)
+    private static (IReadOnlyList<byte[]> Args, byte[] Input) Invocation(DiscordTextParityCase parity)
     {
         IReadOnlyList<byte[]> values = [.. parity.Arguments.Select(PrintfEscapes.Decode)];
 
@@ -77,50 +78,56 @@ public sealed class DiscordTextParityTests : TestBase
         {
             "record_item_status" => (
                 [
-                    "discord",
-                    "item-status",
-                    "--type",
-                    Argument(values[0]),
-                    "--id",
-                    Argument(values[1]),
-                    "--repo",
-                    Argument(values[2]),
-                    "--reason",
-                    Argument(values[3]),
+                    Utf8("discord"),
+                    Utf8("item-status"),
+                    Utf8("--type"),
+                    values[0],
+                    Utf8("--id"),
+                    values[1],
+                    Utf8("--repo"),
+                    values[2],
+                    Utf8("--reason"),
+                    values[3],
                 ],
                 []
             ),
-            "serialize_item_status_log" => (["discord", "item-status-log"], HereString(Lines(values))),
+            "serialize_item_status_log" => ([Utf8("discord"), Utf8("item-status-log")], HereString(Lines(values))),
             "_build_no_work_item_breakdown" => (
                 [
-                    "discord",
-                    "no-work-breakdown",
-                    "--default-repo",
-                    Argument(PrintfEscapes.Decode(parity.RepoFull ?? string.Empty)),
-                    "--length-unit",
-                    StringComparer.Ordinal.Equals(x: parity.Locale, y: "C") ? "bytes" : "characters",
+                    Utf8("discord"),
+                    Utf8("no-work-breakdown"),
+                    Utf8("--default-repo"),
+                    PrintfEscapes.Decode(parity.RepoFull ?? string.Empty),
+                    Utf8("--length-unit"),
+                    StringComparer.Ordinal.Equals(x: parity.Locale, y: "C") ? Utf8("bytes") : Utf8("characters"),
                 ],
                 HereString(values[0])
             ),
-            "discord_text_slice" => (["discord", "slice", "--max-length", Argument(values[0])], HereString(values[1])),
-            "discord_item_field" => (["discord", "item-field", "--field", Argument(values[0])], HereString(values[1])),
+            "discord_text_slice" => (
+                [Utf8("discord"), Utf8("slice"), Utf8("--max-length"), values[0]],
+                HereString(values[1])
+            ),
+            "discord_item_field" => (
+                [Utf8("discord"), Utf8("item-field"), Utf8("--field"), values[0]],
+                HereString(values[1])
+            ),
             "truncate_for_display" => (
-                ["discord", "truncate", "--max-length", MaxLength(values)],
+                [Utf8("discord"), Utf8("truncate"), Utf8("--max-length"), MaxLength(values)],
                 HereString(values[0])
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(parity), parity.Function, "Unknown text function"),
         };
     }
 
-    private static string Argument(byte[] value)
+    private static byte[] Utf8(string text)
     {
-        return Arguments.GetString(value);
+        return Encoding.UTF8.GetBytes(text);
     }
 
     // truncate_for_display's "${2:-900}"
-    private static string MaxLength(IReadOnlyList<byte[]> values)
+    private static byte[] MaxLength(IReadOnlyList<byte[]> values)
     {
-        return values.Count > 1 && values[1].Length > 0 ? Argument(values[1]) : "900";
+        return values.Count > 1 && values[1].Length > 0 ? values[1] : Utf8("900");
     }
 
     // printf -v entries '%s\n' "$@"

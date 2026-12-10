@@ -9,14 +9,12 @@
 # argument order ("json" names the options whose value is JSON), and under "cases" the function, its arguments
 # (printf %b text: only \\, \n, \r, \t and \xHH escapes, so an argument can hold bytes that are not UTF-8), whether the
 # tool answers or refuses it, and what the function printed (stdout, exact text, trailing newline included) and
-# returned (status) in bash. Every case runs in C.UTF-8, and in en_GB.UTF-8 where the host has it. This file checks
-# the shell functions against the fixture, and Credfeto.Orchestrator.Discord.Tests (src/) builds the same payloads
-# with the tool and checks them against the same file. A case marked "refuses" is one the tool must refuse, so bash
-# builds it.
-#
-# To regenerate the recorded results after a change to the cases or to a payload, run the last test with
-# DISCORD_PARITY_REGENERATE set to the directory to write both fixtures to; it keeps each fixture's functions and
-# cases and records what the shell prints and returns.
+# returned (status) in bash with its jq program, recorded before slice 68 of ~70 deleted that program.
+# Credfeto.Orchestrator.Discord.Tests (src/) builds the same payloads with the tool and checks them against the same
+# file. A case marked "refuses" is one the tool must refuse, so the builder fails and nothing is sent (its recorded
+# stdout is what jq printed). lib/discord has no jq path any more, so this file runs the cases through the shell
+# functions only with a real tool, given as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build
+# of src/Credfeto.Orchestrator.Cmd), in C.UTF-8 and in en_GB.UTF-8 where the host has it; CI has none and skips them.
 
 bats_require_minimum_version 1.5.0
 
@@ -47,12 +45,11 @@ _discord_parity_call() {
     printf '.%s' "$?"
 }
 
-# Runs every case of fixture $2 for the locale the caller set in LC_ALL, as the caller has set
-# ORCHESTRATOR_DOTNET_DISCORD, and prints one line for each whose output or status differs from the fixture. Switched on, it also checks that the tool
-# built exactly the "answers" cases (lib/discord warns when bash builds the payload instead) and that their stderr is
-# empty, as the switched-off run's is.
+# Runs every case of fixture $2 through ORCHESTRATOR_CMD for the locale the caller set in LC_ALL, and prints one line
+# for each that differs from the fixture: an "answers" case must print and return what it records, with nothing on
+# stderr, and a "refuses" case must fail, printing nothing, with the builder's warning that the tool refused it.
 _check_discord_parity_cases() {
-    local root="$1" fixture="$2" index=0 failures=0 fields name function tool status result warned expected=()
+    local root="$1" fixture="$2" index=0 failures=0 fields name function tool status result expected=()
     mapfile -d '' -t expected < <(jq -j '.cases[] | .stdout + "\u0000"' "${fixture}")
     [ "${#expected[@]}" -gt 0 ] || return 1
     while IFS=$'\x1f' read -r -a fields; do
@@ -62,23 +59,18 @@ _check_discord_parity_cases() {
         status=${fields[3]}
         DISCORD_PARITY_STDERR="${root}/stderr-${index}"
         result=$(_discord_parity_call "${function}" "${fields[@]:4}")
-        if [ "${result%.*}" != "${expected[index]}" ] || [ "${result##*.}" != "${status}" ]; then
-            printf 'case %d (%s): printed [%s] status %s, expected [%s] status %s\n' "${index}" "${name}" \
-                "${result%.*}" "${result##*.}" "${expected[index]}" "${status}"
+        if [ "${tool}" = refuses ]; then
+            if [ -n "${result%.*}" ] || [ "${result##*.}" = 0 ] \
+                || ! grep -q "discord payload [a-z-]* failed (exit 3)" "${DISCORD_PARITY_STDERR}"; then
+                printf 'case %d (%s): printed [%s] status %s, stderr [%s]; expected the tool to refuse it\n' "${index}" \
+                    "${name}" "${result%.*}" "${result##*.}" "$(cat "${DISCORD_PARITY_STDERR}")"
+                failures=$((failures + 1))
+            fi
+        elif [ "${result%.*}" != "${expected[index]}" ] || [ "${result##*.}" != "${status}" ] \
+            || [ -s "${DISCORD_PARITY_STDERR}" ]; then
+            printf 'case %d (%s): printed [%s] status %s, stderr [%s], expected [%s] status %s\n' "${index}" "${name}" \
+                "${result%.*}" "${result##*.}" "$(cat "${DISCORD_PARITY_STDERR}")" "${expected[index]}" "${status}"
             failures=$((failures + 1))
-        fi
-        if [ "${ORCHESTRATOR_DOTNET_DISCORD}" = 1 ]; then
-            warned=answers
-            if grep -q 'building it in bash instead' "${DISCORD_PARITY_STDERR}"; then
-                warned=refuses
-            fi
-            if [ "${warned}" != "${tool}" ]; then
-                printf 'case %d (%s): the tool %s it, not %s\n' "${index}" "${name}" "${warned}" "${tool}"
-                failures=$((failures + 1))
-            elif [ "${warned}" = answers ] && [ -s "${DISCORD_PARITY_STDERR}" ]; then
-                printf 'case %d (%s): stderr [%s], expected none\n' "${index}" "${name}" "$(cat "${DISCORD_PARITY_STDERR}")"
-                failures=$((failures + 1))
-            fi
         fi
         index=$((index + 1))
     done < <(_discord_parity_cases "${fixture}")
@@ -94,7 +86,7 @@ _discord_parity_locales() {
     fi
 }
 
-# Runs every case of every fixture in every locale, as the caller has set ORCHESTRATOR_DOTNET_DISCORD
+# Runs every case of every fixture in every locale through ORCHESTRATOR_CMD
 _check_every_discord_parity_case() {
     local fixture locale
     for fixture in "${DISCORD_FIXTURES[@]}"; do
@@ -108,22 +100,15 @@ _check_every_discord_parity_case() {
     done
 }
 
-@test "the lib/discord payload builders print and return what the fixture records for every discord parity case (#252)" {
-    ORCHESTRATOR_DOTNET_DISCORD=0
-    _check_every_discord_parity_case
-}
-
-# The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
-# as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd).
-# Skipped when it is not set, as in CI, which has no tool on PATH.
-@test "every discord parity case prints and returns the same through ORCHESTRATOR_CMD when switched on (#252)" {
+# The cases through the freshly built tool, given as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release
+# build of src/Credfeto.Orchestrator.Cmd). Skipped when it is not set, as in CI, which has no tool on PATH.
+@test "every discord parity case prints and returns what the fixture records through ORCHESTRATOR_CMD (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
-    ORCHESTRATOR_DOTNET_DISCORD=1
     ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
     _check_every_discord_parity_case
 }
 
-@test "the discord parity fixtures cover every lib/discord payload builder once, each answered and refused (#252)" {
+@test "the discord parity fixtures cover every lib/discord payload builder once, each answered (#252)" {
     local fixture function builders
     builders=$(grep -o '^build_discord_[a-z_]*_payload()' "${REPO_ROOT}/lib/discord" | tr -d '()' | sort)
     [ -n "${builders}" ]
@@ -131,30 +116,9 @@ _check_every_discord_parity_case() {
     for fixture in "${DISCORD_FIXTURES[@]}"; do
         for function in $(jq -r '.functions | keys[]' "${fixture}"); do
             [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${fixture}")" -gt 0 ]
-            [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "refuses")] | length' "${fixture}")" -gt 0 ]
         done
         [ "$(jq '[.cases[] | select(.stdout == null or .status == null)] | length' "${fixture}")" -eq 0 ]
         [ "$(jq '[.cases[] | select((.args | length) != ($fixture[0].functions[.function].options | length))] | length' \
             --slurpfile fixture "${fixture}" "${fixture}")" -eq 0 ]
-    done
-}
-
-# Rewrites the fixtures' recorded results from the shell functions: DISCORD_PARITY_REGENERATE names the directory to
-# write them to, under their own names. The fixtures are written with --ascii-output, so they hold no raw U+2028, NBSP
-# or other character a JSON linter flags.
-@test "regenerate the discord parity fixtures when DISCORD_PARITY_REGENERATE is set (#252)" {
-    [ -n "${DISCORD_PARITY_REGENERATE:-}" ] || skip "DISCORD_PARITY_REGENERATE is not set"
-    local fixture fields result results="${BATS_TEST_TMPDIR}/results"
-    ORCHESTRATOR_DOTNET_DISCORD=0
-    DISCORD_PARITY_STDERR=/dev/null
-    for fixture in "${DISCORD_FIXTURES[@]}"; do
-        : > "${results}"
-        while IFS=$'\x1f' read -r -a fields; do
-            result=$(LC_ALL=C.UTF-8 _discord_parity_call "${fields[1]}" "${fields[@]:4}")
-            jq -n -c --arg stdout "${result%.*}" --argjson status "${result##*.}" \
-                '{stdout: $stdout, status: $status}' >> "${results}"
-        done < <(_discord_parity_cases "${fixture}")
-        jq -a --slurpfile r "${results}" '.cases |= [to_entries[] | .value + $r[.key]]' "${fixture}" \
-            > "${DISCORD_PARITY_REGENERATE}/${fixture##*/}"
     done
 }

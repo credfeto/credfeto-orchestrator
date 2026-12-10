@@ -16,7 +16,7 @@ load oneshot_helper
     run bash -c 'printf "%s" "${ORCHESTRATOR_CMD:-unset}"'
     [ "${output}" = "unset" ]
     [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 0 ]
-    [ "${ORCHESTRATOR_DOTNET_DISCORD}" = 0 ]
+    [ "${ORCHESTRATOR_DOTNET_DISCORD-unset}" = unset ]
     [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 0 ]
     [ -z "$(tool_stub_calls)" ]
 }
@@ -48,9 +48,30 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     run "${ORCHESTRATOR_CMD}" predicate pr-latest-trusted-comment-timestamp <<< '{}'
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
-    run --separate-stderr "${ORCHESTRATOR_CMD}" discord payload work-item < /dev/null
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git head-sha < /dev/null
     [ "${status}" -eq 125 ]
-    [ "${stderr}" = "tool stub: no answer for discord payload work-item" ]
+    [ "${stderr}" = "tool stub: no answer for git head-sha" ]
+}
+
+@test "with no answer the stub answers the discord commands with stand-ins built from what it was given (#252)" {
+    run --separate-stderr "${ORCHESTRATOR_CMD}" discord payload work-item --title 'A --b' --url x < /dev/null
+    [ "${status}" -eq 0 ]
+    [ "$(jq -c . <<< "${output}")" = '{"stub":"discord payload work-item","title":"A --b","url":"x"}' ]
+    run "${ORCHESTRATOR_CMD}" discord payload no-work < /dev/null
+    [ "$(jq -c . <<< "${output}")" = '{"stub":"discord payload no-work"}' ]
+    run "${ORCHESTRATOR_CMD}" discord truncate --max-length 3 <<< 'abcdef'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = 'abcdef' ]
+    run "${ORCHESTRATOR_CMD}" discord item-field --field title <<< '{"title":"T"}'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = 'T' ]
+    run "${ORCHESTRATOR_CMD}" discord item-status --type Issue --id 1 --repo o/r --reason why < /dev/null
+    [ "${output}" = '{"type":"Issue","id":"1","repo":"o/r","reason":"why"}' ]
+    run "${ORCHESTRATOR_CMD}" discord item-status-log <<< $'{"a":1}\n{"b":2}'
+    [ "${output}" = '[{"a":1},{"b":2}]' ]
+    run "${ORCHESTRATOR_CMD}" discord no-work-breakdown <<< '[]'
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
 }
 
 @test "the stub's fingerprint changes exactly when what it was given changes, whatever the temporary file names" {

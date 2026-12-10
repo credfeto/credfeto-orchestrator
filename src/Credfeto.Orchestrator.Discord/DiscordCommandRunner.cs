@@ -14,7 +14,7 @@ public static class DiscordCommandRunner
 {
     public const int Usage = 2;
 
-    // The payload cannot be built exactly as bash would build it, so lib/discord builds it in bash
+    // The payload cannot be built exactly as jq would build it, so lib/discord sends nothing
     public const int Refused = 3;
 
     // The payload could not be written
@@ -66,10 +66,14 @@ public static class DiscordCommandRunner
         (truncate_for_display). Their stdin is what the function hands jq, followed by the one newline a here-string
         adds, which is dropped.
 
-        Exit codes: 0 printed; 2 a usage error; 3 the text cannot be built exactly as bash would build it (an
-        argument or input that is not UTF-8, a number that is not a plain JSON integer, JSON jq might read
-        differently or would fail on, a summary that is not compact JSON or that the jq program would fail on, or a
-        message that takes too long to mask), so lib/discord builds it; 125 the text could not be written.
+        Text that is not UTF-8 is read as jq 1.8.2 reads it, every bad sequence replaced with U+FFFD: an --arg
+        value's bytes come from the process's own command line, and truncate and slice read stdin in jq's raw reads.
+
+        Exit codes: 0 printed; 2 a usage error; 3 the text cannot be built exactly as jq would build it (an
+        --argjson value or JSON input that is not UTF-8, a number that is not a plain JSON integer, JSON jq might
+        read differently or would fail on, a summary that is not compact JSON or that the jq program would fail on,
+        or a message that takes too long to mask), so lib/discord fails as it would if jq failed; 125 the text could
+        not be written.
         """;
 
     public static ValueTask<int> RunAsync(
@@ -88,7 +92,7 @@ public static class DiscordCommandRunner
         );
     }
 
-    public static async ValueTask<int> RunAsync(
+    public static ValueTask<int> RunAsync(
         IReadOnlyList<string> args,
         Func<Stream> input,
         TextWriter output,
@@ -96,11 +100,33 @@ public static class DiscordCommandRunner
         CancellationToken cancellationToken
     )
     {
+        return RunAsync(
+            args: args,
+            input: input,
+            rawArguments: ProcessArguments.ReadOwn,
+            output: output,
+            error: error,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // rawArguments gives the bytes of the process's command line (ProcessArguments.ReadOwn), read only when an
+    // argument was not UTF-8
+    public static async ValueTask<int> RunAsync(
+        IReadOnlyList<string> args,
+        Func<Stream> input,
+        Func<IReadOnlyList<ReadOnlyMemory<byte>>?> rawArguments,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
         try
         {
-            (string? text, string problem) = DiscordTextCommandParser.IsTextCommand(args)
-                ? await BuildTextAsync(args: args, input: input, cancellationToken: cancellationToken)
-                : BuildPayload(args);
+            IReadOnlyList<string> values = DiscordArguments.AsJqReadsThem(args: args, rawArguments: rawArguments);
+            (string? text, string problem) = DiscordTextCommandParser.IsTextCommand(values)
+                ? await BuildTextAsync(args: values, input: input, cancellationToken: cancellationToken)
+                : BuildPayload(values);
 
             if (text is null)
             {

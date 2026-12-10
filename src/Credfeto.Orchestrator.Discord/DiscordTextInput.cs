@@ -13,7 +13,6 @@ public static class DiscordTextInput
     // never come near the stack limit
     private const int MAXIMUM_DEPTH = 64;
 
-    private const char REPLACEMENT = '\uFFFD';
     private const char BYTE_ORDER_MARK = '\uFEFF';
 
     private static readonly UTF8Encoding Strict = new(
@@ -29,43 +28,52 @@ public static class DiscordTextInput
         MaxDepth = MAXIMUM_DEPTH,
     };
 
-    // The text with the here-string's newline dropped. Refuses bytes that are not UTF-8 (jq would put U+FFFD in
-    // their place, possibly not as .NET would), a byte order mark (jq skips one when it parses JSON) and NUL (which
-    // no bash variable holds)
-    public static string Text(ReadOnlySpan<byte> input)
+    // The text jq -R reads, with the here-string's newline dropped: every sequence that is not UTF-8 replaced with
+    // U+FFFD as jq replaces it in its raw reads (JqUtf8.DecodeRawInput), and a byte order mark kept, as jq keeps it.
+    // Refuses NUL, which no bash variable holds
+    public static string RawText(ReadOnlySpan<byte> input)
     {
-        if (input.Length == 0 || input[^1] != (byte)'\n')
-        {
-            throw new DiscordRefusedException("the input does not end with the newline a here-string adds");
-        }
+        return JqUtf8.DecodeRawInput(Bytes(input));
+    }
 
+    // The JSON text jq parses, with the here-string's newline and a byte order mark at its start dropped, as jq skips
+    // one. Refuses bytes that are not UTF-8: jq replaces them in each JSON string by itself, which the tool does not
+    // follow, and every JSON text lib/discord hands over (gh's, or the tool's own) is UTF-8
+    public static string JsonText(ReadOnlySpan<byte> input)
+    {
         string text;
 
         try
         {
-            text = Strict.GetString(input[..^1]);
+            text = Strict.GetString(Bytes(input));
         }
         catch (DecoderFallbackException exception)
         {
             throw new DiscordRefusedException(message: "the input is not UTF-8", innerException: exception);
         }
 
-        if (text.Length > 0 && text[0] == BYTE_ORDER_MARK)
+        return text.Length > 0 && text[0] == BYTE_ORDER_MARK ? text[1..] : text;
+    }
+
+    // The input's bytes with the here-string's newline dropped; refuses input with no such newline, and NUL
+    private static ReadOnlySpan<byte> Bytes(ReadOnlySpan<byte> input)
+    {
+        if (input.Length == 0 || input[^1] != (byte)'\n')
         {
-            throw new DiscordRefusedException("the input starts with a byte order mark");
+            throw new DiscordRefusedException("the input does not end with the newline a here-string adds");
         }
 
-        if (text.Contains('\0', StringComparison.Ordinal))
+        if (input.Contains((byte)0))
         {
             throw new DiscordRefusedException("the input holds a NUL");
         }
 
-        return text;
+        return input[..^1];
     }
 
     // Every JSON text of the input, as jq reads them, when the tool can be sure jq reads them the same: anything
-    // System.Text.Json will not parse (jq's parser is laxer), nesting deeper than MAXIMUM_DEPTH, a string holding
-    // U+FFFD (jq's stand-in for a lone surrogate escape) and a number jq might print differently are refused
+    // System.Text.Json will not parse (jq's parser is laxer), nesting deeper than MAXIMUM_DEPTH and a number jq might
+    // print differently are refused. A lone low surrogate escape is read as U+FFFD, as jq reads it
     public static JqInput Json(string text)
     {
         if (CountTokens(text) == 0)
@@ -94,16 +102,6 @@ public static class DiscordTextInput
         bool negative = text.Length > 0 && text[0] == '-';
 
         return DiscordPayloads.IsPlainInteger(digits: negative ? text.AsSpan(1) : text.AsSpan(), negative: negative);
-    }
-
-    // A string argument the runtime decoded from bytes that were not UTF-8 holds U+FFFD, which jq may place
-    // differently
-    public static void RefuseReplaced(string value)
-    {
-        if (value.Contains(REPLACEMENT, StringComparison.Ordinal))
-        {
-            throw new DiscordRefusedException("an argument is not UTF-8");
-        }
     }
 
     // How many JSON tokens the input holds; the reader throws past MAXIMUM_DEPTH or on JSON it will not parse
@@ -135,10 +133,6 @@ public static class DiscordTextInput
     {
         switch (value.Kind)
         {
-            case JqKind.TEXT:
-                CheckText(value.Text);
-
-                break;
             case JqKind.NUMBER when !IsPlainInteger(value.Text):
                 throw new DiscordRefusedException("the input holds a number jq might print differently");
             case JqKind.ARRAY:
@@ -166,18 +160,7 @@ public static class DiscordTextInput
     {
         foreach (JqProperty property in value.Properties)
         {
-            CheckText(property.Name);
             CheckValue(property.Value);
-        }
-    }
-
-    private static void CheckText(string text)
-    {
-        if (text.Contains(REPLACEMENT, StringComparison.Ordinal))
-        {
-            throw new DiscordRefusedException(
-                "the input holds U+FFFD, which jq also puts in place of a lone surrogate"
-            );
         }
     }
 }
