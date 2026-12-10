@@ -4,9 +4,9 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # functions in @test bodies are invoked indirectly via 'run'
 
-# The strangler switches that hand an area of oneshot to Credfeto.Orchestrator.Cmd (#252): each is
-# off by default, and when on the shell function delegates to ORCHESTRATOR_CMD with the same
-# inputs, output and failure contract.
+# The strangler switches that hand an area of oneshot to Credfeto.Orchestrator.Cmd (#252): when on, the
+# shell function delegates to ORCHESTRATOR_CMD with the same inputs, output and failure contract. The
+# fingerprints have no switch since slice 67 of ~70: they always delegate.
 
 bats_require_minimum_version 1.5.0
 
@@ -34,29 +34,29 @@ make_orchestrator_cmd_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-@test "ORCHESTRATOR_DOTNET_FINGERPRINTS is off where no tool is found, and ORCHESTRATOR_CMD defaults to credfeto-orchestrator (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_FINGERPRINTS -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|%s" "${ORCHESTRATOR_DOTNET_FINGERPRINTS}" "${ORCHESTRATOR_CMD}"'
+@test "ORCHESTRATOR_CMD defaults to credfeto-orchestrator, and the fingerprint and self-install switches are gone (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_FINGERPRINTS -u ORCHESTRATOR_DOTNET_SELF_INSTALL -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|%s|%s" "${ORCHESTRATOR_DOTNET_FINGERPRINTS-unset}" "${ORCHESTRATOR_DOTNET_SELF_INSTALL-unset}" "${ORCHESTRATOR_CMD}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0|credfeto-orchestrator" ]
+    [ "${output}" = "unset|unset|credfeto-orchestrator" ]
 }
 
-@test "FINGERPRINTS, DISCORD and PREDICATES default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
+@test "DISCORD and PREDICATES default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
     mkdir -p "${TEST_TMP}/toolbin"
     printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
     chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s%s" "${ORCHESTRATOR_DOTNET_FINGERPRINTS}" "${ORCHESTRATOR_DOTNET_DISCORD}" "${ORCHESTRATOR_DOTNET_PREDICATES}"'
-    run env -u ORCHESTRATOR_DOTNET_FINGERPRINTS -u ORCHESTRATOR_DOTNET_DISCORD -u ORCHESTRATOR_DOTNET_PREDICATES \
+    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s" "${ORCHESTRATOR_DOTNET_DISCORD}" "${ORCHESTRATOR_DOTNET_PREDICATES}"'
+    run env -u ORCHESTRATOR_DOTNET_DISCORD -u ORCHESTRATOR_DOTNET_PREDICATES \
         -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "111" ]
-    run env -u ORCHESTRATOR_DOTNET_FINGERPRINTS -u ORCHESTRATOR_DOTNET_PREDICATES -u ORCHESTRATOR_CMD \
+    [ "${output}" = "11" ]
+    run env -u ORCHESTRATOR_DOTNET_PREDICATES -u ORCHESTRATOR_CMD \
         ORCHESTRATOR_DOTNET_DISCORD=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "101" ]
-    run env -u ORCHESTRATOR_DOTNET_FINGERPRINTS -u ORCHESTRATOR_DOTNET_DISCORD -u ORCHESTRATOR_CMD \
+    [ "${output}" = "01" ]
+    run env -u ORCHESTRATOR_DOTNET_DISCORD -u ORCHESTRATOR_CMD \
         ORCHESTRATOR_DOTNET_PREDICATES=1 bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "001" ]
+    [ "${output}" = "01" ]
 }
 
 @test "GITHUB, PROMPTS, DISCOVERY and CHECKS default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
@@ -116,21 +116,8 @@ make_orchestrator_cmd_stub() {
     [ "${output}" = "1000" ]
 }
 
-@test "fingerprint_pr_json and fingerprint_issue_json never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_FINGERPRINTS is off (#252)" {
+@test "fingerprint_pr_json hands the PR JSON, trusted logins and inline review comments to ORCHESTRATOR_CMD (#252)" {
     make_orchestrator_cmd_stub
-    ORCHESTRATOR_DOTNET_FINGERPRINTS=0
-    run fingerprint_pr_json "${PR_JSON}"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == "${FINGERPRINT_SCHEMA_VERSION}:"* ]]
-    run fingerprint_issue_json "${ISSUE_JSON}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${FINGERPRINT_SCHEMA_VERSION}:36d5acf9d9297f831145e17ec71ce45fcbd20d60b9af5b25ef6773cacbdc5116" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "fingerprint_pr_json hands the PR JSON, trusted logins and inline review comments to ORCHESTRATOR_CMD when switched on (#252)" {
-    make_orchestrator_cmd_stub
-    ORCHESTRATOR_DOTNET_FINGERPRINTS=1
     run fingerprint_pr_json "${PR_JSON}" '["owner"]' '[{"user":{"login":"owner"},"updated_at":"t"}]'
     [ "${status}" -eq 0 ]
     [ "${output}" = "9:from-the-tool" ]
@@ -146,18 +133,16 @@ make_orchestrator_cmd_stub() {
     done < "${TEST_TMP}/cmd_files"
 }
 
-@test "fingerprint_pr_json passes the jq path's defaults to ORCHESTRATOR_CMD when the optional arguments are omitted (#252)" {
+@test "fingerprint_pr_json passes the defaults to ORCHESTRATOR_CMD when the optional arguments are omitted (#252)" {
     make_orchestrator_cmd_stub
-    ORCHESTRATOR_DOTNET_FINGERPRINTS=1
     run fingerprint_pr_json "${PR_JSON}"
     [ "${status}" -eq 0 ]
     [ "$(cat "${TEST_TMP}/cmd_trusted")" = 'null' ]
     [ "$(cat "${TEST_TMP}/cmd_review_comments")" = '[]' ]
 }
 
-@test "fingerprint_issue_json hands the issue JSON, trusted logins and plan approval to ORCHESTRATOR_CMD when switched on (#252)" {
+@test "fingerprint_issue_json hands the issue JSON, trusted logins and plan approval to ORCHESTRATOR_CMD (#252)" {
     make_orchestrator_cmd_stub
-    ORCHESTRATOR_DOTNET_FINGERPRINTS=1
     run fingerprint_issue_json "${ISSUE_JSON}" '["owner"]' true
     [ "${status}" -eq 0 ]
     [ "${output}" = "9:from-the-tool" ]
@@ -174,7 +159,6 @@ make_orchestrator_cmd_stub() {
 
 @test "fingerprint_pr_json and fingerprint_issue_json fail when ORCHESTRATOR_CMD fails, prints nothing or is missing (#252)" {
     make_orchestrator_cmd_stub
-    ORCHESTRATOR_DOTNET_FINGERPRINTS=1
     touch "${TEST_TMP}/fail"
     run fingerprint_pr_json "${PR_JSON}"
     [ "${status}" -ne 0 ]
@@ -355,9 +339,10 @@ make_orchestrator_github_stub() {
 
 # A stand-in for the tool that answers each github read differently: records its arguments (one
 # line per call, joined with spaces) and prints ${TEST_TMP}/github_<read>, or fails when that file
-# is missing.
+# is missing. A predicate call goes to the tool stub (test/tool_stub.bash) instead.
 make_orchestrator_github_reads_stub() {
     make_stub_multiline fake-orchestrator \
+        "[ \"\$1\" = predicate ] && exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\"" \
         'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_calls"' \
         '[ -f "${TEST_TMP}/github_$2" ] || exit 1' \
         'cat "${TEST_TMP}/github_$2"'
@@ -430,6 +415,10 @@ make_orchestrator_github_reads_stub() {
 }
 
 @test "the takeover stand-off, the pivot, the identity and the behind check use the tool's reads when switched on (#252)" {
+    tool_stub_answer_once 3 "" predicate commits-have-author-identity
+    tool_stub_answer_once 0 "" predicate commits-have-author-identity
+    tool_stub_answer_once 0 "" predicate commits-have-author-identity
+    tool_stub_answer_once 0 "" predicate commits-have-author-identity
     make_orchestrator_github_reads_stub
     make_stub gh 'exit 1'
     ORCHESTRATOR_DOTNET_GITHUB=1
@@ -1043,9 +1032,11 @@ _QUEUED_ITEMS='[{"repository":"o/r","itemType":"Issue","id":3},{"repository":"o/
 }
 
 # A stand-in for `discovery pr-fields`: records its arguments and stdin, prints
-# ${TEST_TMP}/pr_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc.
+# ${TEST_TMP}/pr_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc. A predicate call goes
+# to the tool stub (test/tool_stub.bash) instead.
 make_orchestrator_pr_fields_stub() {
     make_stub_multiline fake-orchestrator \
+        "[ \"\$1\" = predicate ] && exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\"" \
         'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
         'cat > "${TEST_TMP}/cmd_stdin"' \
         '[ -f "${TEST_TMP}/pr_fields_output" ] && cat "${TEST_TMP}/pr_fields_output"' \
@@ -1985,6 +1976,8 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
 @test "the review-decision, merge-state and placeholder checks take the tool's answers only when asked to, and only true or false (#252)" {
     unset ORCHESTRATOR_DOTNET_PREDICATES
     local pr='{"reviewDecision":"REVIEW_REQUIRED","mergeStateStatus":"CLEAN","files":[]}'
+    # Without usable answers the predicates ask the tool (#252), which says what this pull request's JSON says
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
 
     # With "fields" the tool's answers decide, whatever the pull request's own JSON says
     _PR_FIELDS_ROUTING=(true false true true)
@@ -2013,6 +2006,10 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     [ "${status}" -eq 1 ]
     run pr_json_has_placeholder_file "${pr}" fields
     [ "${status}" -eq 1 ]
+    # Only the calls without usable answers asked the tool
+    [ "$(tool_stub_call_count predicate pr-has-unaddressed-review-request)" -eq 2 ]
+    [ "$(tool_stub_call_count predicate pr-needs-review-approval)" -eq 2 ]
+    [ "$(tool_stub_call_count predicate pr-has-placeholder-file)" -eq 2 ]
 }
 
 @test "pr_should_use_dependency_prompt takes the routing answers only with fields (#252)" {

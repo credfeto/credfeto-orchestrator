@@ -542,6 +542,7 @@ make_dirty_branch_checkout() {
 }
 
 @test "dirty_branch_owned_by_queued_item does not count a queued Issue whose open PR on the branch is Blocked (#2053)" {
+    tool_stub_answer 0 "" predicate labels-include-blocked
     local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":42,"itemType":"Issue","repository":"org/repo"}]'
     make_stub gh 'case "$*" in *"pr list"*"--head fix/42-sdk"*) printf "77\n" ;; *"pr view 77"*) printf "{\"labels\":[{\"name\":\"Blocked\"}]}" ;; esac'
 

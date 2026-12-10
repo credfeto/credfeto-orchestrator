@@ -1,9 +1,8 @@
 # shellcheck shell=bash
-# oneshot's self-install of the .NET tool, Credfeto.Orchestrator.Cmd (#252 phase 10), behind
-# ORCHESTRATOR_DOTNET_SELF_INSTALL (off unless exactly 1). Once a cycle it works out which version to run, and
-# when that is not the installed one it downloads the linux-x64 tool package from the feed, checks the package's
-# SHA-512 against the hash the feed publishes, takes only the native binary out of it, and runs the binary's
-# --version (must print the version) and --self-test (must exit 0) before pointing the current link at it.
+# oneshot's self-install of the .NET tool, Credfeto.Orchestrator.Cmd (#252 phase 10). Once a cycle it works out which
+# version to run, and when that is not the installed one it downloads the linux-x64 tool package from the feed, checks
+# the package's SHA-512 against the hash the feed publishes, takes only the native binary out of it, and runs the
+# binary's --version (must print the version) and --self-test (must exit 0) before pointing the current link at it.
 #
 # Layout under ORCHESTRATOR_CMD_INSTALL_DIR (<state dir>/bin): one directory per version holding the binary,
 # `current` and `previous` links naming a version directory, the resolved-version cache, the record of a version
@@ -298,7 +297,7 @@ _self_install_locked() {
     rm -f "${dir}/failed-version"
 }
 
-# Installs the tool's wanted version when ORCHESTRATOR_DOTNET_SELF_INSTALL=1, then points ORCHESTRATOR_CMD at the
+# Installs the tool's wanted version, then points ORCHESTRATOR_CMD at the
 # installed binary unless the environment set ORCHESTRATOR_CMD. Never fails: see the top of this file.
 # apply_dotnet_test_bed_defaults OWNER (#2164): when OWNER is in ORCHESTRATOR_DOTNET_TESTBED_OWNERS (lib/globals),
 # sets each NAME=value of ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS, except a NAME the environment set before lib/globals
@@ -326,7 +325,6 @@ apply_dotnet_test_bed_defaults() {
 }
 
 self_install_orchestrator_cmd() {
-    [ "${ORCHESTRATOR_DOTNET_SELF_INSTALL}" = 1 ] || return 0
     local dir="${ORCHESTRATOR_CMD_INSTALL_DIR}"
 
     if ! mkdir -p "${dir}" 2> /dev/null; then
@@ -356,7 +354,8 @@ _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 
 # Returns 0 when the ORCHESTRATOR_DOTNET_<AREA> switch for the tool verb in $1 is on, or for git and podman their
 # writes' switch (ORCHESTRATOR_DOTNET_GIT_WRITES, ORCHESTRATOR_DOTNET_PODMAN_WRITES), which ask the same verb; 1 when
-# they are off
+# they are off. predicate is ORCHESTRATOR_DOTNET_PREDICATES, which now covers only the plan-approval predicates.
+# fingerprint has no switch since slice 67 of ~70 and every installed binary has it, so it is never checked: always 1
 _orchestrator_cmd_area_on() {
     local switch writes=""
     case "$1" in
@@ -364,7 +363,7 @@ _orchestrator_cmd_area_on() {
         checks) switch=ORCHESTRATOR_DOTNET_CHECKS ;;
         discord) switch=ORCHESTRATOR_DOTNET_DISCORD ;;
         discovery) switch=ORCHESTRATOR_DOTNET_DISCOVERY ;;
-        fingerprint) switch=ORCHESTRATOR_DOTNET_FINGERPRINTS ;;
+        fingerprint) return 1 ;;
         git) switch=ORCHESTRATOR_DOTNET_GIT writes=ORCHESTRATOR_DOTNET_GIT_WRITES ;;
         github) switch=ORCHESTRATOR_DOTNET_GITHUB ;;
         podman) switch=ORCHESTRATOR_DOTNET_PODMAN writes=ORCHESTRATOR_DOTNET_PODMAN_WRITES ;;

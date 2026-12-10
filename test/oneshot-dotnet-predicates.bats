@@ -3,10 +3,10 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# The ORCHESTRATOR_DOTNET_PREDICATES switch (#252): off by default, and when on each ported
-# lib/github-status predicate or read hands its JSON to `ORCHESTRATOR_CMD predicate <name>` with the
-# same inputs, output and failure contract. test/oneshot-predicates-parity.bats checks what both sides
-# answer; this file checks the hand-over.
+# The lib/github-status and lib/github predicates and reads hand their JSON to `ORCHESTRATOR_CMD predicate <name>`
+# (#252), always since slice 67 of ~70 deleted their jq paths, but for the two plan-approval predicates, which do so
+# only with ORCHESTRATOR_DOTNET_PREDICATES=1. The tool's own tests check what it answers; this file checks the
+# hand-over, and test/oneshot-predicates-parity.bats the plan-approval predicates' jq.
 
 bats_require_minimum_version 1.5.0
 
@@ -50,26 +50,19 @@ assert_predicate_files_removed() {
     [ "${output}" = "0" ]
 }
 
-@test "the lib/github-status predicates never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PREDICATES is off (#252)" {
+@test "with ORCHESTRATOR_DOTNET_PREDICATES off only the plan-approval predicates answer with jq, and the rest still ask ORCHESTRATOR_CMD (#252)" {
     make_orchestrator_predicate_stub
     ORCHESTRATOR_DOTNET_PREDICATES=0
-    run pr_json_has_only_passed_checks "${PR_JSON}"
-    [ "${status}" -eq 0 ]
-    run pr_json_is_terminal "${PR_JSON}" true
-    [ "${status}" -eq 0 ]
-    run pr_json_has_pending_ci_checks "${PR_JSON}"
-    [ "${status}" -eq 1 ]
     run issue_json_has_plan_comment "${ISSUE_JSON}"
     [ "${status}" -eq 0 ]
     run issue_json_has_human_plan_approval "${ISSUE_JSON}" me '["owner"]'
     [ "${status}" -eq 1 ]
-    run pr_json_latest_trusted_comment_timestamp "${PR_JSON}"
-    [ "${status}" -eq 0 ]
-    run annotate_pr_json_required_checks "${PR_JSON}" '["build"]'
-    [ "${output}" = '{"title":"T","isDraft":false,"statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}]}' ]
-    run pr_json_lowest_closing_issue '{"closingIssuesReferences":[{"number":3}]}' org/repo
-    [ "${output}" = "3" ]
     [ ! -f "${TEST_TMP}/cmd_args" ]
+    run pr_json_has_only_passed_checks "${PR_JSON}"
+    [ "${status}" -eq 0 ]
+    [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "predicate pr-has-only-passed-checks " ]
+    run json_labels_include_blocked '{"labels":[]}'
+    [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "predicate labels-include-blocked " ]
 }
 
 @test "each boolean predicate hands its JSON to ORCHESTRATOR_CMD predicate and answers from the exit status when switched on (#252)" {
@@ -289,16 +282,6 @@ assert_predicate_files_removed() {
     [ "${status}" -eq 1 ]
 }
 
-@test "commits_json_has_author_identity answers with jq while ORCHESTRATOR_DOTNET_PREDICATES is off (#252)" {
-    make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=0
-    run commits_json_has_author_identity '{"commits":[{"authors":[{"login":"bot"}]}]}' bot ""
-    [ "${status}" -eq 0 ]
-    run commits_json_has_author_identity '{"commits":[{"authors":[{"login":"human"}]}]}' bot ""
-    [ "${status}" -eq 1 ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
 @test "json_labels_include_blocked hands the JSON to the tool when switched on (#252)" {
     make_orchestrator_predicate_stub
     ORCHESTRATOR_DOTNET_PREDICATES=1
@@ -317,18 +300,6 @@ assert_predicate_files_removed() {
     printf '1' > "${TEST_TMP}/predicate_rc"
     run json_labels_include_blocked '{"labels":[{"name":"Blocked"}]}'
     [ "${status}" -eq 1 ]
-}
-
-@test "json_labels_include_blocked answers with jq while ORCHESTRATOR_DOTNET_PREDICATES is off (#252)" {
-    make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=0
-    run json_labels_include_blocked '{"labels":[{"name":"BLOCKED"}]}'
-    [ "${status}" -eq 0 ]
-    run json_labels_include_blocked '{"labels":[{"name":"bug"}]}'
-    [ "${status}" -eq 1 ]
-    run json_labels_include_blocked '{"labels":"Blocked"}'
-    [ "${status}" -eq 1 ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
 }
 
 @test "_dirty_owner_pr_is_blocked asks json_labels_include_blocked about the PR's labels (#252)" {
