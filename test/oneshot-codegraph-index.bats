@@ -347,6 +347,7 @@ codegraph_mounts() {
 }
 
 @test "main links the CodeGraph index of the PR an Issue pivots to into the Issue's directory" {
+    tool_stub_answer 0 10 predicate pr-lowest-closing-issue
     setup_main_pivot_mocks
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[{"name":"Blocked"}],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"closingIssuesReferences":[{"number":10}]}\n'; }
     pr_json_has_blocked_label() { return 0; }

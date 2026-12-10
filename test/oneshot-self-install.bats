@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stand-in binary bodies are expanded when they run, not here
 
-# ORCHESTRATOR_DOTNET_SELF_INSTALL (#252 phase 10): lib/self-install against a fake local NuGet feed (file:// URLs,
+# The self-install (#252 phase 10): lib/self-install against a fake local NuGet feed (file:// URLs,
 # no network). Each test builds the feed it needs: the flat container's version index, real small zip packages
 # (made with python3's zipfile) holding a stand-in binary, the registration leaf and the catalog entry with the
 # package's SHA-512. The stand-in prints the version baked into it for --version and passes --self-test, unless
@@ -20,7 +20,6 @@ SELF_INSTALL_ID="credfeto.orchestrator.cmd.linux-x64"
 _self_install_setup() {
     FEED="${TEST_TMP}/feed"
     mkdir -p "${FEED}/flat/${SELF_INSTALL_ID}" "${FEED}/registration/${SELF_INSTALL_ID}" "${FEED}/catalog"
-    ORCHESTRATOR_DOTNET_SELF_INSTALL=1
     ORCHESTRATOR_CMD_FEED_URL="file://${FEED}/flat/"
     ORCHESTRATOR_CMD_REGISTRATION_URL="file://${FEED}/registration"
     ORCHESTRATOR_CMD_CHANNEL=prerelease
@@ -151,12 +150,12 @@ _assert_kept_with_warning() {
     [ -z "$(find "${INSTALL_DIR}" -maxdepth 1 -name '.download.*')" ]
 }
 
-@test "ORCHESTRATOR_DOTNET_SELF_INSTALL is on by default, and the feed defaults are nuget.org's (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_SELF_INSTALL -u ORCHESTRATOR_CMD_FEED_URL -u ORCHESTRATOR_CMD_REGISTRATION_URL \
+@test "the self-install's feed defaults are nuget.org's (#252)" {
+    run env -u ORCHESTRATOR_CMD_FEED_URL -u ORCHESTRATOR_CMD_REGISTRATION_URL \
         -u ORCHESTRATOR_CMD_CHANNEL -u ORCHESTRATOR_CMD_VERSION -u ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES bash -c \
-        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|" "${ORCHESTRATOR_DOTNET_SELF_INSTALL}" "${ORCHESTRATOR_CMD_FEED_URL}" "${ORCHESTRATOR_CMD_REGISTRATION_URL}" "${ORCHESTRATOR_CMD_CHANNEL}" "${ORCHESTRATOR_CMD_VERSION}" "${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}" "${ORCHESTRATOR_CMD_INSTALL_DIR}"'
+        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|" "${ORCHESTRATOR_CMD_FEED_URL}" "${ORCHESTRATOR_CMD_REGISTRATION_URL}" "${ORCHESTRATOR_CMD_CHANNEL}" "${ORCHESTRATOR_CMD_VERSION}" "${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}" "${ORCHESTRATOR_CMD_INSTALL_DIR}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "1|https://api.nuget.org/v3-flatcontainer|https://api.nuget.org/v3/registration5-semver1|prerelease||60|${XDG_STATE_HOME}/orchestrator/bin|" ]
+    [ "${output}" = "https://api.nuget.org/v3-flatcontainer|https://api.nuget.org/v3/registration5-semver1|prerelease||60|${XDG_STATE_HOME}/orchestrator/bin|" ]
 }
 
 @test "ORCHESTRATOR_CMD stays credfeto-orchestrator when no binary is installed (#252)" {
@@ -183,21 +182,6 @@ _assert_kept_with_warning() {
     [ "${output}" = "${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd|0" ]
     run env ORCHESTRATOR_CMD=/opt/tool bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|%s" "${ORCHESTRATOR_CMD}" "${ORCHESTRATOR_CMD_FROM_ENVIRONMENT}"'
     [ "${output}" = "/opt/tool|1" ]
-}
-
-@test "self_install_orchestrator_cmd reads and writes nothing while ORCHESTRATOR_DOTNET_SELF_INSTALL is off (#252)" {
-    _self_install_setup
-    make_stub curl 'printf "%s\n" "$*" >> "${TEST_TMP}/curl_args"; exit 7'
-    local value
-    for value in 0 "" true 01 yes; do
-        ORCHESTRATOR_DOTNET_SELF_INSTALL="${value}"
-        run --separate-stderr _install
-        [ "${status}" -eq 0 ]
-        [ "${output}" = "CMD=credfeto-orchestrator" ]
-        [ -z "${stderr}" ]
-    done
-    [ ! -e "${TEST_TMP}/curl_args" ]
-    [ ! -e "${INSTALL_DIR}" ]
 }
 
 @test "main runs the self-install after the stale-checkout check and before anything else runs the tool (#252)" {

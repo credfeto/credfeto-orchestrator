@@ -1153,27 +1153,12 @@ json_has_commit_author_identity() {
     commits_json_has_author_identity "${json}" "$1" "${2:-}"
 }
 
-# The same answer as json_has_commit_author_identity, for JSON given as the first argument (#252). With
-# ORCHESTRATOR_DOTNET_PREDICATES=1 and a tool that has it, `ORCHESTRATOR_CMD predicate
-# commits-have-author-identity` answers; any failure of the tool is read as no match, as a jq failure is.
+# The same answer as json_has_commit_author_identity, for JSON given as the first argument: `ORCHESTRATOR_CMD predicate
+# commits-have-author-identity` answers (#252); any failure of the tool is read as no match.
 commits_json_has_author_identity() {
     local json="$1" me="$2" my_email="${3:-}"
-    if [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 1 ] && orchestrator_cmd_supports predicate commits-have-author-identity; then
-        _predicate_with_orchestrator_cmd commits-have-author-identity "${json}" --me "${me}" --email "${my_email}" \
-            > /dev/null 2>&1 || return 1
-        return 0
-    fi
-    printf '%s' "${json}" | jq -e --arg me "${me}" --arg my_email "${my_email}" '
-        [(.commits // [])[] |
-            ((.authors // []) | map(.login // "") | map(select(. != ""))) as $resolved_logins
-            | ($resolved_logins | index($me) != null)
-              or (
-                  ($my_email != "")
-                  and ($resolved_logins | length == 0)
-                  and ((.authors // []) | any((.email // "" | ascii_downcase) == ($my_email | ascii_downcase)))
-              )
-        ] | any
-    ' > /dev/null 2>&1
+    _predicate_with_orchestrator_cmd commits-have-author-identity "${json}" --me "${me}" --email "${my_email}" \
+        > /dev/null 2>&1 || return 1
 }
 
 # Queries GitHub for the first open, non-blocked PR in the given repo that the bot is actually
@@ -1365,18 +1350,11 @@ _dirty_owner_pr_is_blocked() {
 
 # Says whether the .labels of a pull request's JSON (the first argument) hold one named Blocked in any ASCII case,
 # as [(.labels // [])[] | .name | ascii_downcase] | any(. == "blocked") decides it. Returns 0 when they do, and 1
-# when they do not or jq cannot read them. With ORCHESTRATOR_DOTNET_PREDICATES=1 and a tool that has it,
-# `ORCHESTRATOR_CMD predicate labels-include-blocked` answers (#252); any failure of the tool is read as no Blocked
-# label, as a jq failure is.
+# when they do not. `ORCHESTRATOR_CMD predicate labels-include-blocked` answers (#252); any failure of the tool is read
+# as no Blocked label.
 json_labels_include_blocked() {
     local json="$1"
-    if [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 1 ] && orchestrator_cmd_supports predicate labels-include-blocked; then
-        _predicate_with_orchestrator_cmd labels-include-blocked "${json}" > /dev/null 2>&1 || return 1
-        return 0
-    fi
-    printf '%s' "${json}" | jq -e '[(.labels // [])[] | .name | ascii_downcase] | any(. == "blocked")' \
-        > /dev/null 2>&1 || return 1
-    return 0
+    _predicate_with_orchestrator_cmd labels-include-blocked "${json}" > /dev/null 2>&1 || return 1
 }
 
 # Prints, one a line, the itemType, id and whether it is on hold (true or false), tab-separated, of each item of

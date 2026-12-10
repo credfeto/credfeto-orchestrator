@@ -28,7 +28,7 @@ setup_main_mocks() {
     unset ORCHESTRATOR_SELF_UPDATE_MANAGED
     make_stub flock 'exit 0'
     # The self-install has its own tests (oneshot-self-install.bats); main tests never reach a feed
-    ORCHESTRATOR_DOTNET_SELF_INSTALL=0
+    self_install_orchestrator_cmd() { return 0; }
     check_required_tools()      { return 0; }
     # The invitation step (#2185) has its own tests; main tests never reach GitHub for it
     accept_owner_repo_invitations() { return 0; }
@@ -181,4 +181,14 @@ setup_main_pivot_mocks() {
     find_open_nonblocked_pr_for_repo() { printf '99\n'; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
+}
+
+# Has the stub tool answer `predicate pr-has-pending-ci-checks` from the pull request JSON it is given: pending
+# when a check in its rollup has not completed or annotate_pr_json_head_check_runs flagged a running head-commit
+# check run. A stand-in for tests that drive the CI gate through main; the predicate's own cases are the tool's.
+stub_pending_ci_checks_from_rollup() {
+    tool_stub_answer_run 'jq -e '\''.headCheckRunsRunning == true
+        or any(.statusCheckRollup[]?; (.status // "COMPLETED") != "COMPLETED" or (.state // "") == "PENDING")'\'' \
+        > /dev/null 2>&1 && exit 0
+exit 3' predicate pr-has-pending-ci-checks
 }
