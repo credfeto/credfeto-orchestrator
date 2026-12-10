@@ -42,8 +42,8 @@ export LC_ALL=C
 # started in the first place (#1281).
 # Two denial classes (#1538). block: no permitted form exists, so the agent stops and reports
 # the message verbatim rather than reaching the same outcome another way. block_retry: the
-# reason names the exact form to retry in (git -C <dir>, run_in_background: true, a literal or
-# absolute path, a named replacement tool), and only that form may be retried.
+# reason names the exact form to retry in, which for this hook is always the named mcp__git__*
+# tool, and only that form may be retried.
 block() {
   printf 'Blocked outright (command did not run - stop and report this message verbatim, do not wait for it; do not reach the same outcome by another tool, language, container or file rewrite): %s\n' "$1" >&2
   exit 2
