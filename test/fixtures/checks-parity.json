@@ -1,5 +1,5 @@
 {
-  "description": "Golden parity cases for the lib/github-status routing and label reads and priority_for_labels (lib/workflow-board) in the .NET rewrite (#252): each case's shell function, its arguments (a JSON string is passed as its text, any other value as jq -c prints it), whether the tool answers it or refuses it (exit 3, so bash answers), the locale it was recorded in when the answer depends on it, and the status (0, 2 for pr_next_phase_for_board_status's no phase, 1 for any other failure) and output the function gives. test/oneshot-checks-parity.bats checks the shell side and regenerates status and output; Credfeto.Orchestrator.Predicates.Tests checks the tool.",
+  "description": "Golden parity cases for the lib/github-status routing and label reads and priority_for_labels (lib/workflow-board) in the .NET rewrite (#252): each case's shell function, its arguments (a JSON string is passed as its text, any other value as jq -c prints it), whether the tool answers it or refuses it (exit 3), the locale it was recorded in when the answer depends on it, and the status (0, 2 for pr_next_phase_for_board_status's no phase, 1 for any other failure) and output the function gave. Recorded from the shell functions before slice 70 of ~95 deleted their bash bodies (the cases named 'from bats:' from the bats tests deleted with them); Credfeto.Orchestrator.Predicates.Tests checks the tool against them.",
   "cases": [
     {
       "name": "next phase: board 'Not Started', armed auto-merge",
@@ -5940,6 +5940,753 @@
       ],
       "tool": "answers",
       "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: priority_for_labels matches Security with highest precedence",
+      "function": "priority_for_labels",
+      "args": [
+        [
+          {
+            "name": "Low"
+          },
+          {
+            "name": "Urgent"
+          },
+          {
+            "name": "Security"
+          }
+        ]
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "Security\n"
+    },
+    {
+      "name": "from bats: priority_for_labels matches Urgent over High",
+      "function": "priority_for_labels",
+      "args": [
+        [
+          {
+            "name": "High"
+          },
+          {
+            "name": "Urgent"
+          }
+        ]
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "Urgent\n"
+    },
+    {
+      "name": "from bats: priority_for_labels is case-insensitive",
+      "function": "priority_for_labels",
+      "args": [
+        [
+          {
+            "name": "URGENT"
+          }
+        ]
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "Urgent\n"
+    },
+    {
+      "name": "from bats: priority_for_labels returns Undefined when no priority label is present",
+      "function": "priority_for_labels",
+      "args": [
+        [
+          {
+            "name": "AI-Work"
+          },
+          {
+            "name": "bug"
+          }
+        ]
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "Undefined\n"
+    },
+    {
+      "name": "from bats: priority_for_labels returns Undefined without dying on malformed JSON",
+      "function": "priority_for_labels",
+      "args": [
+        "not json"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "Undefined"
+    },
+    {
+      "name": "from bats: pr_json_has_blocked_label detects 'blocked' case-insensitively and is false when absent",
+      "function": "pr_json_has_blocked_label",
+      "args": [
+        {
+          "labels": [
+            {
+              "name": "Blocked"
+            }
+          ]
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_json_has_blocked_label detects 'blocked' case-insensitively and is false when absent (2)",
+      "function": "pr_json_has_blocked_label",
+      "args": [
+        {
+          "labels": [
+            {
+              "name": "BLOCKED"
+            }
+          ]
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_json_has_blocked_label detects 'blocked' case-insensitively and is false when absent (3)",
+      "function": "pr_json_has_blocked_label",
+      "args": [
+        {
+          "labels": [
+            {
+              "name": "bug"
+            },
+            {
+              "name": "enhancement"
+            }
+          ]
+        }
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: issue_json_has_blocked_label detects 'blocked' case-insensitively and is false when absent",
+      "function": "pr_json_has_blocked_label",
+      "args": [
+        {
+          "labels": [
+            {
+              "name": "blocked"
+            }
+          ]
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: issue_json_has_blocked_label detects 'blocked' case-insensitively and is false when absent (2)",
+      "function": "pr_json_has_blocked_label",
+      "args": [
+        {
+          "labels": [
+            {
+              "name": "BlOcKeD"
+            }
+          ]
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: issue_json_has_blocked_label detects 'blocked' case-insensitively and is false when absent (3)",
+      "function": "pr_json_has_blocked_label",
+      "args": [
+        {
+          "labels": [
+            {
+              "name": "wontfix"
+            }
+          ]
+        }
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_json_has_blocked_label and issue_json_has_blocked_label do not error when labels is absent (#1102)",
+      "function": "pr_json_has_blocked_label",
+      "args": [
+        {}
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654)",
+      "function": "pr_merge_state_allows_settled",
+      "args": [
+        {
+          "reviewDecision": "REVIEW_REQUIRED"
+        },
+        "DIRTY"
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654) (2)",
+      "function": "pr_merge_state_allows_settled",
+      "args": [
+        {
+          "reviewDecision": "REVIEW_REQUIRED"
+        },
+        "BEHIND"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654) (3)",
+      "function": "pr_merge_state_allows_settled",
+      "args": [
+        {
+          "reviewDecision": "APPROVED"
+        },
+        "BEHIND"
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654) (4)",
+      "function": "pr_merge_state_allows_settled",
+      "args": [
+        {
+          "reviewDecision": "CHANGES_REQUESTED"
+        },
+        "BEHIND"
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654) (5)",
+      "function": "pr_merge_state_allows_settled",
+      "args": [
+        {},
+        "BEHIND"
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654) (6)",
+      "function": "pr_merge_state_allows_settled",
+      "args": [
+        {
+          "reviewDecision": "APPROVED"
+        },
+        "CLEAN"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654) (7)",
+      "function": "pr_merge_state_allows_settled",
+      "args": [
+        {
+          "reviewDecision": "APPROVED"
+        },
+        "BLOCKED"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654) (8)",
+      "function": "pr_merge_state_allows_settled",
+      "args": [
+        {
+          "reviewDecision": "APPROVED"
+        },
+        "UNSTABLE"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654) (9)",
+      "function": "pr_merge_state_allows_settled",
+      "args": [
+        {
+          "reviewDecision": "APPROVED"
+        },
+        "HAS_HOOKS"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654) (10)",
+      "function": "pr_merge_state_allows_settled",
+      "args": [
+        {
+          "reviewDecision": "APPROVED"
+        },
+        "UNKNOWN"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_session_progress_reason reports a board move",
+      "function": "pr_session_progress_reason",
+      "args": [
+        "AI Review",
+        "AI Security Review",
+        "",
+        "",
+        "abc",
+        "abc"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "board moved from AI Review to AI Security Review"
+    },
+    {
+      "name": "from bats: pr_session_progress_reason treats an Unknown board read on either side as inconclusive",
+      "function": "pr_session_progress_reason",
+      "args": [
+        "Unknown",
+        "AI Review",
+        "",
+        "",
+        "abc",
+        "abc"
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_session_progress_reason treats an Unknown board read on either side as inconclusive (2)",
+      "function": "pr_session_progress_reason",
+      "args": [
+        "AI Review",
+        "Unknown",
+        "",
+        "",
+        "abc",
+        "abc"
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_session_progress_reason reports a trusted comment that arrived during the session, not as agent progress",
+      "function": "pr_session_progress_reason",
+      "args": [
+        "AI Review",
+        "AI Review",
+        "2026-10-01T10:00:00Z",
+        "2026-10-01T11:00:00Z",
+        "abc",
+        "abc"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "a trusted comment arrived during the session and is left unaddressed for the next run"
+    },
+    {
+      "name": "from bats: pr_session_progress_reason does not treat a deleted newest comment as one arriving (#1557)",
+      "function": "pr_session_progress_reason",
+      "args": [
+        "AI Review",
+        "AI Review",
+        "2026-10-01T11:00:00Z",
+        "2026-10-01T10:00:00Z",
+        "abc",
+        "abc"
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_session_progress_reason counts a trusted comment when there was none before the session",
+      "function": "pr_session_progress_reason",
+      "args": [
+        "AI Review",
+        "AI Review",
+        "",
+        "2026-10-01T10:00:00Z",
+        "abc",
+        "abc"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "a trusted comment arrived during the session and is left unaddressed for the next run"
+    },
+    {
+      "name": "from bats: pr_session_progress_reason finds no progress when nothing moved or the post reads failed",
+      "function": "pr_session_progress_reason",
+      "args": [
+        "AI Review",
+        "AI Review",
+        "2026-10-01T10:00:00Z",
+        "2026-10-01T10:00:00Z",
+        "abc",
+        "abc"
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_session_progress_reason finds no progress when nothing moved or the post reads failed (2)",
+      "function": "pr_session_progress_reason",
+      "args": [
+        "AI Review",
+        "AI Review",
+        "2026-10-01T10:00:00Z",
+        "",
+        "abc",
+        ""
+      ],
+      "tool": "answers",
+      "status": 1,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status routes a CANCELLED required check to PHASE C ahead of the board (#1432)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "isDraft": false,
+          "autoMergeRequest": {
+            "enabledAt": "now"
+          },
+          "statusCheckRollup": [
+            {
+              "name": "ci",
+              "status": "COMPLETED",
+              "conclusion": "CANCELLED",
+              "isRequired": true
+            }
+          ]
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE C (fix the failed required check)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status names the phase each review-loop board status implies",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "AI Simplify",
+        {
+          "isDraft": true,
+          "autoMergeRequest": null,
+          "statusCheckRollup": []
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE D (simplify)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status names the phase each review-loop board status implies (2)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "AI Review",
+        {
+          "isDraft": true,
+          "autoMergeRequest": null,
+          "statusCheckRollup": []
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE E (code review)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status names the phase each review-loop board status implies (3)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "AI Security Review",
+        {
+          "isDraft": true,
+          "autoMergeRequest": null,
+          "statusCheckRollup": []
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE F (security review)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status names the phase each review-loop board status implies (4)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "AI Coverage",
+        {
+          "isDraft": true,
+          "autoMergeRequest": null,
+          "statusCheckRollup": []
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE G (coverage)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status names the phase each review-loop board status implies (5)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "isDraft": true,
+          "autoMergeRequest": null,
+          "statusCheckRollup": []
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE H (finalize)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status names the phase each review-loop board status implies (6)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Development",
+        {
+          "isDraft": true,
+          "autoMergeRequest": null,
+          "statusCheckRollup": []
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE C (finish any outstanding linked-issue work), otherwise PHASE D (simplify)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status puts a failed required check or requested changes ahead of the board",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "AI Review",
+        {
+          "statusCheckRollup": [
+            {
+              "name": "ci",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE",
+              "isRequired": true
+            }
+          ]
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE C (fix the failed required check)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status puts a failed required check or requested changes ahead of the board (2)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "AI Review",
+        {
+          "reviewDecision": "CHANGES_REQUESTED",
+          "statusCheckRollup": []
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE C (address the requested changes)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status sends a failing check to PHASE C when the required-check lookup failed (#1557)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "autoMergeRequest": null,
+          "statusCheckRollup": [
+            {
+              "name": "ci",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE"
+            }
+          ]
+        },
+        "true"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE C (fix the failed check: whether it is required could not be looked up)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status sends a failing check to PHASE C when the required-check lookup failed (#1557) (2)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Complete",
+        {
+          "autoMergeRequest": null,
+          "statusCheckRollup": [
+            {
+              "name": "ci",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE"
+            }
+          ]
+        },
+        "true"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE C (fix the failed check: whether it is required could not be looked up)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status sends a failing check to PHASE C when the required-check lookup failed (#1557) (3)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "autoMergeRequest": null,
+          "statusCheckRollup": [
+            {
+              "context": "legacy",
+              "state": "ERROR"
+            }
+          ]
+        },
+        "true"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE C (fix the failed check: whether it is required could not be looked up)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status sends a failing check to PHASE C when the required-check lookup failed (#1557) (4)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "autoMergeRequest": null,
+          "statusCheckRollup": [
+            {
+              "name": "ci",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE",
+              "startedAt": "2026-10-01T10:00:00Z"
+            },
+            {
+              "name": "ci",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "SUCCESS",
+              "startedAt": "2026-10-01T11:00:00Z"
+            }
+          ]
+        },
+        "true"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE H (finalize)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status sends a failing check to PHASE C when the required-check lookup failed (#1557) (5)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "autoMergeRequest": null,
+          "statusCheckRollup": [
+            {
+              "name": "ci",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE"
+            }
+          ]
+        },
+        "false"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE H (finalize)"
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status names no phase for Complete or an unknown status, so the caller still invokes (#1557)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Complete",
+        {}
+      ],
+      "tool": "answers",
+      "status": 2,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status names no phase for Complete or an unknown status, so the caller still invokes (#1557) (2)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Unknown",
+        {}
+      ],
+      "tool": "answers",
+      "status": 2,
+      "output": ""
+    },
+    {
+      "name": "from bats: pr_next_phase_for_board_status sends an armed but unmergeable Human Review PR back to PHASE C",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "autoMergeRequest": {
+            "enabledAt": "now"
+          },
+          "statusCheckRollup": []
+        }
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE C (auto-merge is armed but the PR cannot merge: find and fix what is stopping it)"
+    },
+    {
+      "name": "from bats: pr_clean_review_status_comment gives the phase's status comment and notes the orchestrator moved the board",
+      "function": "pr_clean_review_status_comment",
+      "args": [
+        "Development"
+      ],
+      "tool": "answers",
+      "status": 1,
       "output": ""
     }
   ]

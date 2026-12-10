@@ -1,5 +1,5 @@
 {
-  "description": "Golden parity cases for the CHECKS reads that ask GitHub (#252): fetch_pr_required_check_names and head_commit_has_running_check_runs in lib/github. Each case holds the gh response the shell function reads (null: that gh call fails; for the check runs, one entry a page), the cfwf MCP server result the tool reads (mcp) or its failure (mcpError), for the check runs also the server's tool list (tools, every tool when absent) or its failure (toolsError), what the tool does (required names: answers, fails with exit 1 or refuses with exit 3; check runs: toolStatus), and what the shell function prints (expected, null when it fails) or returns (expected). A tool that fails or refuses leaves the answer to the shell, except a check-run lookup failure, which is exit 2 as the shell's own.",
+  "description": "Golden parity cases for the CHECKS reads that ask GitHub (#252): fetch_pr_required_check_names and head_commit_has_running_check_runs in lib/github, recorded from their gh paths before slice 70 of ~95 deleted them. Each case holds the gh response the shell function read (null: that gh call failed; for the check runs, one entry a page), the cfwf MCP server result the tool reads (mcp) or its failure (mcpError), what the tool does (required names: answers, fails with exit 1 or refuses with exit 3; check runs: toolStatus), and what the shell function printed (expected, null when it failed) or returned (expected). The shell now reads any exit status but 0 as a failed lookup, and for the check runs any but 0 or 1.",
   "requiredCheckNames": [
     {
       "name": "recorded from a live pull request: 17 of its 34 checks are required, some run twice",
@@ -6869,21 +6869,6 @@
       "expected": 2
     },
     {
-      "name": "the server cannot list its tools",
-      "repo": "org/repo",
-      "sha": "f2705b59aecd50dc431f45b244e9246f37656e21",
-      "gh": null,
-      "toolsError": "the cfwf MCP server's tools could not be listed: connection refused",
-      "mcp": {
-        "repo": "org/repo",
-        "sha": "f2705b59aecd50dc431f45b244e9246f37656e21",
-        "running": 1,
-        "checkRuns": []
-      },
-      "toolStatus": 2,
-      "expected": 2
-    },
-    {
       "name": "an empty repository is never asked",
       "repo": "",
       "sha": "11f6ad8ec52a2984abaafd7c3b516503785c2072",
@@ -6910,91 +6895,6 @@
       },
       "toolStatus": 2,
       "expected": 2
-    },
-    {
-      "name": "a server without commit_check_runs: the tool refuses and the shell answers",
-      "repo": "org/repo",
-      "sha": "0150a4f4580ea237b8e83ff31678a13cd17963f3",
-      "gh": [
-        {
-          "total_count": 1,
-          "check_runs": [
-            {
-              "id": 1001,
-              "name": "build",
-              "status": "in_progress",
-              "conclusion": null
-            }
-          ]
-        }
-      ],
-      "tools": [
-        "auth_status",
-        "branch_compare",
-        "branch_required_checks",
-        "closing_issue_labels",
-        "pr_comments",
-        "pr_list",
-        "pr_view",
-        "repo_collaborators"
-      ],
-      "mcp": {
-        "repo": "org/repo",
-        "sha": "0150a4f4580ea237b8e83ff31678a13cd17963f3",
-        "running": 1,
-        "checkRuns": [
-          {
-            "id": 1001,
-            "name": "build",
-            "status": "in_progress"
-          }
-        ]
-      },
-      "toolStatus": 3,
-      "expected": 0
-    },
-    {
-      "name": "a server without commit_check_runs, nothing running: the shell answers",
-      "repo": "org/repo",
-      "sha": "bc60975436cf3bb7df95353f0839b80227267dfc",
-      "gh": [
-        {
-          "total_count": 1,
-          "check_runs": [
-            {
-              "id": 1001,
-              "name": "build",
-              "status": "completed",
-              "conclusion": "success"
-            }
-          ]
-        }
-      ],
-      "tools": [
-        "auth_status",
-        "branch_compare",
-        "branch_required_checks",
-        "closing_issue_labels",
-        "pr_comments",
-        "pr_list",
-        "pr_view",
-        "repo_collaborators"
-      ],
-      "mcp": {
-        "repo": "org/repo",
-        "sha": "bc60975436cf3bb7df95353f0839b80227267dfc",
-        "running": 0,
-        "checkRuns": [
-          {
-            "id": 1001,
-            "name": "build",
-            "status": "completed",
-            "conclusion": "success"
-          }
-        ]
-      },
-      "toolStatus": 3,
-      "expected": 1
     }
   ]
 }

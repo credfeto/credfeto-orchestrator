@@ -17,7 +17,7 @@ public static class ChecksCommandRunner
 
     public const int Usage = 2;
 
-    // The query cannot be answered exactly as bash would answer it, so bash answers it
+    // The query cannot be answered exactly as bash would have answered it; the caller reads it as unknown
     public const int Refused = 3;
 
     // stdin could not be read or the answer could not be written
@@ -48,8 +48,8 @@ public static class ChecksCommandRunner
         Exit codes: 0 the function returns 0; 1 it does not (next-phase: the board status names no phase, where the
         function returns 2); 2 a usage error; 3 the query cannot be answered exactly as bash would (an argument that
         is not UTF-8, JSON starting with a byte order mark, comment times the locale could order differently, or a
-        label name grep could read differently), so bash answers it; 125 stdin could not be read or the answer could
-        not be written.
+        label name grep could read differently), which the caller reads as unknown; 125 stdin could not be read or the
+        answer could not be written.
         """;
 
     private static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];

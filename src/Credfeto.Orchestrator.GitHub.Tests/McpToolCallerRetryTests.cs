@@ -248,26 +248,6 @@ public sealed class McpToolCallerRetryTests : TestBase
     }
 
     [Fact]
-    public async Task TheToolListIsAskedAgainWhenTheConnectionFailsAsync()
-    {
-        int failures = 1;
-        using FakeMcpServerHandler server = new(toolsCallResponse: Answered, tools: ["pr_view"])
-        {
-            Interrupt = (method, _) =>
-                StringComparer.Ordinal.Equals(x: method, y: INITIALIZE) && Interlocked.Decrement(ref failures) >= 0
-                    ? throw Unreachable()
-                    : Task.FromResult<HttpResponseMessage?>(null),
-        };
-        using HttpClient httpClient = new(handler: server, disposeHandler: false);
-        McpToolCaller caller = new(httpClient: httpClient, settings: Settings, policy: NoWait);
-
-        IReadOnlyList<string> tools = await caller.ListToolsAsync(this.CancellationToken());
-
-        Assert.Equal(expected: ["pr_view"], actual: tools, comparer: StringComparer.Ordinal);
-        Assert.Equal(expected: 2, actual: server.Count(INITIALIZE));
-    }
-
-    [Fact]
     public void TheDefaultPolicyTriesThreeTimesWithinBoundedWaits()
     {
         Assert.Equal(expected: 3, actual: McpCallPolicy.Default.Attempts);

@@ -11,12 +11,10 @@ using Credfeto.Orchestrator.Jq;
 namespace Credfeto.Orchestrator.Commands;
 
 // Runs the checks reads that ask GitHub, through the cfwf MCP server, printing and returning what the lib/github
-// function each replaces prints and returns, or refusing (Refused) when the server is older than the read needs, so
-// bash answers instead
+// function each replaced printed and returned; lib/github reads any other exit status as a failed lookup
 public sealed class ChecksReadCommandRunner
 {
-    // The server is older than the read needs: pr_view's checks carry no required flag, or commit_check_runs is not
-    // listed
+    // The server is older than the read needs: pr_view's checks carry no required flag
     public const int Refused = 3;
 
     // has-running-check-runs, as head_commit_has_running_check_runs returns: a check run is still running, none is,
@@ -147,15 +145,6 @@ public sealed class ChecksReadCommandRunner
             );
 
             return running > 0 ? Running : NotRunning;
-        }
-        catch (McpServerOutdatedException exception)
-        {
-            return await ProblemAsync(
-                error: error,
-                message: exception.Message,
-                exitCode: Refused,
-                cancellationToken: cancellationToken
-            );
         }
         catch (GitHubReadException exception)
         {

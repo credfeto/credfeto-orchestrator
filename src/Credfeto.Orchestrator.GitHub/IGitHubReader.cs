@@ -104,6 +104,6 @@ public interface IGitHubReader
 
     // How many check runs on the commit are still running: no conclusion and a queued, in_progress, waiting, pending
     // or requested status, over every run GitHub's default (latest) filter lists, as head_commit_has_running_check_runs
-    // reads them; throws McpServerOutdatedException when the server does not list commit_check_runs
+    // reads them; throws GitHubReadException when the read fails, a server without commit_check_runs included
     ValueTask<int> CommitRunningCheckRunsAsync(string repository, string sha, CancellationToken cancellationToken);
 }
