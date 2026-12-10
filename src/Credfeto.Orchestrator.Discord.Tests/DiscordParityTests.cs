@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,8 +11,9 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Discord.Tests;
 
-// Every fixture case, built through the discord command line from the same values: the payload must be the text the
-// shell function printed, or the cases marked "refuses" refused
+// Every fixture case, built through the discord command line from the same values (their bytes, and the strings .NET
+// makes of them): the payload must be the text the shell function printed with jq, or the cases marked "refuses"
+// refused
 public sealed class DiscordParityTests : TestBase
 {
     // How the runtime reads an argument on Linux: UTF-8, every invalid sequence replaced with U+FFFD
@@ -38,8 +40,11 @@ public sealed class DiscordParityTests : TestBase
 
         await using StringWriter error = new(CultureInfo.InvariantCulture);
         await using StringWriter output = new(CultureInfo.InvariantCulture);
+        IReadOnlyList<byte[]> raw = CommandLine(parity);
         int status = await DiscordCommandRunner.RunAsync(
-            args: CommandLine(parity),
+            args: [.. raw.Select(Arguments.GetString)],
+            input: () => throw new InvalidOperationException("stdin was opened"),
+            rawArguments: () => [.. raw.Select(bytes => new ReadOnlyMemory<byte>(bytes))],
             output: output,
             error: error,
             cancellationToken: cancellationToken
@@ -57,15 +62,21 @@ public sealed class DiscordParityTests : TestBase
         Assert.Equal(expected: string.Empty, actual: error.ToString());
     }
 
-    private static List<string> CommandLine(DiscordParityCase parity)
+    // The bytes of each argument lib/discord hands the tool
+    private static List<byte[]> CommandLine(DiscordParityCase parity)
     {
         Assert.Equal(expected: parity.Options.Count, actual: parity.Arguments.Count);
-        List<string> args = [DiscordCommandParser.Verb, DiscordCommandParser.Payload, parity.Kind];
+        List<byte[]> args =
+        [
+            Encoding.UTF8.GetBytes(DiscordCommandParser.Verb),
+            Encoding.UTF8.GetBytes(DiscordCommandParser.Payload),
+            Encoding.UTF8.GetBytes(parity.Kind),
+        ];
 
         for (int index = 0; index < parity.Options.Count; index++)
         {
-            args.Add("--" + parity.Options[index]);
-            args.Add(Arguments.GetString(PrintfEscapes.Decode(parity.Arguments[index])));
+            args.Add(Encoding.UTF8.GetBytes("--" + parity.Options[index]));
+            args.Add(PrintfEscapes.Decode(parity.Arguments[index]));
         }
 
         return args;

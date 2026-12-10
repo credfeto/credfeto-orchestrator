@@ -1567,7 +1567,7 @@
         "git",
         "bad \\xff byte"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"bad \ufffd byte\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1582,7 +1582,7 @@
         "git",
         "Bash is now denied"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/\ufffd\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"Bash is now denied\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1597,7 +1597,7 @@
         "git",
         "Bash is now denied"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #\ufffd\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"Bash is now denied\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1612,7 +1612,7 @@
         "git,\\xfe",
         "Bash is now denied"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git, \ufffd\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"Bash is now denied\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -1627,7 +1627,7 @@
         "git",
         "replacement \ufffd char"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"replacement \ufffd char\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2329,7 +2329,7 @@
         "{\"sessions\":4,\"denials\":3,\"stalled\":1,\"quits\":1,\"repos\":[{\"repo\":\"org/a\",\"sessions\":3,\"denials\":2,\"stalled\":1},{\"repo\":\"org/b\",\"sessions\":1,\"denials\":1,\"stalled\":0}],\"top_commands\":[{\"name\":\"git\",\"count\":2},{\"name\":\"gh\",\"count\":1}]}",
         "null"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Daily session digest: org\ufffd, 2026-10-04\",\n      \"color\": 3447003,\n      \"description\": \"Agent sessions, permission denials and stalled sessions for this day.\",\n      \"fields\": [\n        {\n          \"name\": \"Sessions\",\n          \"value\": \"4 (no record for the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"3 (no record for the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Stalled sessions\",\n          \"value\": \"1 (no record for the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Quit after a tool denial\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Per repository\",\n          \"value\": \"org/a: 2 denial(s), 1 stalled, 3 session(s)\\norg/b: 1 denial(s), 0 stalled, 1 session(s)\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Top denied commands\",\n          \"value\": \"git (2), gh (1)\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2342,7 +2342,7 @@
         "{\"sessions\":4,\"denials\":3,\"stalled\":1,\"quits\":1,\"repos\":[{\"repo\":\"org/\ufffd\"}],\"top_commands\":[{\"name\":\"git\",\"count\":2},{\"name\":\"gh\",\"count\":1}]}",
         "null"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Daily session digest: org, 2026-10-04\",\n      \"color\": 3447003,\n      \"description\": \"Agent sessions, permission denials and stalled sessions for this day.\",\n      \"fields\": [\n        {\n          \"name\": \"Sessions\",\n          \"value\": \"4 (no record for the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"3 (no record for the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Stalled sessions\",\n          \"value\": \"1 (no record for the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Quit after a tool denial\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Per repository\",\n          \"value\": \"org/\ufffd: null denial(s), null stalled, null session(s)\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Top denied commands\",\n          \"value\": \"git (2), gh (1)\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
@@ -2656,6 +2656,193 @@
       ],
       "tool": "answers",
       "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Daily session digest: org, 2026-10-04\",\n      \"color\": 3447003,\n      \"description\": \"Agent sessions, permission denials and stalled sessions for this day.\",\n      \"fields\": [\n        {\n          \"name\": \"Sessions\",\n          \"value\": \"12 (-3 vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"9 (no change vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Stalled sessions\",\n          \"value\": \"2 (-1 vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Quit after a tool denial\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Per repository\",\n          \"value\": \"credfeto/x: 6 denial(s), 2 stalled, 7 session(s)\\nfunfair-tech/y: 3 denial(s), 0 stalled, 5 session(s)\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Top denied commands\",\n          \"value\": \"git (4), gh (3), dotnet (1)\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "session-stalled: 48 words then a marker past the cut",
+      "function": "build_discord_session_stalled_payload",
+      "args": [
+        "org/repo",
+        "PullRequest #7",
+        "https://github.com/org/repo/pull/7",
+        "3",
+        "gh,git",
+        "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word TAILMARKER"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/pull/7\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"PullRequest #7\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"3\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"gh, git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "session-stalled: redacted and masked tokens, hex, base64 and paths",
+      "function": "build_discord_session_stalled_payload",
+      "args": [
+        "org/repo",
+        "Issue #42",
+        "https://github.com/org/repo/issues/42",
+        "1",
+        "git",
+        "Bash is now denied. Token [REDACTED], github_pat_11ABCDEF_secret, sha 0123456789abcdef0123456789abcdef01234567 and key QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9w; file /home/someone/private-repo/notes.txt and https://example.com/private/path."
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"Bash is now denied. Token [REDACTED], [token], sha [token] and key [token]; file [path] and [path]\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "session-stalled: 46 words then a long path across the cut",
+      "function": "build_discord_session_stalled_payload",
+      "args": [
+        "org/repo",
+        "Issue #42",
+        "https://github.com/org/repo/issues/42",
+        "1",
+        "git",
+        "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word /home/someone/private-repo/very/long/path/notes.txt"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word [path]\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "session-stalled: a discord.com webhook after redaction",
+      "function": "build_discord_session_stalled_payload",
+      "args": [
+        "org/repo",
+        "Issue #42",
+        "https://github.com/org/repo/issues/42",
+        "1",
+        "git",
+        "before [REDACTED-DISCORD-WEBHOOK] after"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"before [REDACTED-DISCORD-WEBHOOK] after\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "session-stalled: a discordapp.com webhook after redaction",
+      "function": "build_discord_session_stalled_payload",
+      "args": [
+        "org/repo",
+        "Issue #42",
+        "https://github.com/org/repo/issues/42",
+        "1",
+        "git",
+        "before [REDACTED-DISCORD-WEBHOOK] after"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"before [REDACTED-DISCORD-WEBHOOK] after\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "session-stalled: an OpenAI project key after redaction",
+      "function": "build_discord_session_stalled_payload",
+      "args": [
+        "org/repo",
+        "Issue #42",
+        "https://github.com/org/repo/issues/42",
+        "1",
+        "git",
+        "before [REDACTED-OPENAI-KEY] after"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"before [REDACTED-OPENAI-KEY] after\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "session-stalled: a Bearer token after redaction",
+      "function": "build_discord_session_stalled_payload",
+      "args": [
+        "org/repo",
+        "Issue #42",
+        "https://github.com/org/repo/issues/42",
+        "1",
+        "git",
+        "before Bearer [REDACTED] after"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"before Bearer [REDACTED] after\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "session-stalled: an AWS access key ID after redaction",
+      "function": "build_discord_session_stalled_payload",
+      "args": [
+        "org/repo",
+        "Issue #42",
+        "https://github.com/org/repo/issues/42",
+        "1",
+        "git",
+        "before [REDACTED-AWS-KEY-ID] after"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"before [REDACTED-AWS-KEY-ID] after\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "session-stalled: a GitHub token after redaction",
+      "function": "build_discord_session_stalled_payload",
+      "args": [
+        "org/repo",
+        "Issue #42",
+        "https://github.com/org/repo/issues/42",
+        "1",
+        "git",
+        "before [REDACTED-GH-TOKEN] after"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Session stalled: org/repo\",\n      \"url\": \"https://github.com/org/repo/issues/42\",\n      \"color\": 15105570,\n      \"fields\": [\n        {\n          \"name\": \"Item\",\n          \"value\": \"Issue #42\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"1\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denied commands\",\n          \"value\": \"git\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Final message\",\n          \"value\": \"before [REDACTED-GH-TOKEN] after\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "daily-digest: no record for the day before",
+      "function": "build_discord_daily_digest_payload",
+      "args": [
+        "org",
+        "2026-10-04",
+        "{\"sessions\":1,\"denials\":3,\"stalled\":1,\"quits\":0,\"repos\":[{\"repo\":\"org/a\",\"sessions\":1,\"denials\":3,\"stalled\":1}],\"top_commands\":[{\"name\":\"git\",\"count\":1}]}",
+        "null"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Daily session digest: org, 2026-10-04\",\n      \"color\": 3447003,\n      \"description\": \"Agent sessions, permission denials and stalled sessions for this day.\",\n      \"fields\": [\n        {\n          \"name\": \"Sessions\",\n          \"value\": \"1 (no record for the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"3 (no record for the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Stalled sessions\",\n          \"value\": \"1 (no record for the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Quit after a tool denial\",\n          \"value\": \"0\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Per repository\",\n          \"value\": \"org/a: 3 denial(s), 1 stalled, 1 session(s)\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Top denied commands\",\n          \"value\": \"git (1)\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "daily-digest: denials up against the day before",
+      "function": "build_discord_daily_digest_payload",
+      "args": [
+        "org",
+        "2026-10-04",
+        "{\"sessions\":1,\"denials\":3,\"stalled\":1,\"quits\":0,\"repos\":[{\"repo\":\"org/a\",\"sessions\":1,\"denials\":3,\"stalled\":1}],\"top_commands\":[{\"name\":\"git\",\"count\":1}]}",
+        "{\"sessions\":1,\"denials\":1,\"stalled\":1,\"quits\":0,\"repos\":[{\"repo\":\"org/a\",\"sessions\":1,\"denials\":1,\"stalled\":1}],\"top_commands\":[{\"name\":\"git\",\"count\":1}]}"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Daily session digest: org, 2026-10-04\",\n      \"color\": 3447003,\n      \"description\": \"Agent sessions, permission denials and stalled sessions for this day.\",\n      \"fields\": [\n        {\n          \"name\": \"Sessions\",\n          \"value\": \"1 (no change vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"3 (+2 vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Stalled sessions\",\n          \"value\": \"1 (no change vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Quit after a tool denial\",\n          \"value\": \"0\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Per repository\",\n          \"value\": \"org/a: 3 denial(s), 1 stalled, 1 session(s)\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Top denied commands\",\n          \"value\": \"git (1)\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "daily-digest: sessions up against the day before",
+      "function": "build_discord_daily_digest_payload",
+      "args": [
+        "org",
+        "2026-10-04",
+        "{\"sessions\":2,\"denials\":3,\"stalled\":1,\"quits\":0,\"repos\":[{\"repo\":\"org/a\",\"sessions\":2,\"denials\":3,\"stalled\":1}],\"top_commands\":[{\"name\":\"git\",\"count\":1}]}",
+        "{\"sessions\":1,\"denials\":1,\"stalled\":1,\"quits\":0,\"repos\":[{\"repo\":\"org/a\",\"sessions\":1,\"denials\":1,\"stalled\":1}],\"top_commands\":[{\"name\":\"git\",\"count\":1}]}"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Daily session digest: org, 2026-10-04\",\n      \"color\": 3447003,\n      \"description\": \"Agent sessions, permission denials and stalled sessions for this day.\",\n      \"fields\": [\n        {\n          \"name\": \"Sessions\",\n          \"value\": \"2 (+1 vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"3 (+2 vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Stalled sessions\",\n          \"value\": \"1 (no change vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Quit after a tool denial\",\n          \"value\": \"0\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Per repository\",\n          \"value\": \"org/a: 3 denial(s), 1 stalled, 2 session(s)\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Top denied commands\",\n          \"value\": \"git (1)\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "status": 0
+    },
+    {
+      "name": "daily-digest: a day before lacking the denials total",
+      "function": "build_discord_daily_digest_payload",
+      "args": [
+        "org",
+        "2026-10-04",
+        "{\"sessions\":4,\"denials\":3,\"stalled\":1,\"quits\":0,\"repos\":[],\"top_commands\":[]}",
+        "{\"sessions\":2,\"stalled\":1,\"quits\":0,\"repos\":[],\"top_commands\":[]}"
+      ],
+      "tool": "answers",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Daily session digest: org, 2026-10-04\",\n      \"color\": 3447003,\n      \"description\": \"Agent sessions, permission denials and stalled sessions for this day.\",\n      \"fields\": [\n        {\n          \"name\": \"Sessions\",\n          \"value\": \"4 (+2 vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Denials\",\n          \"value\": \"3 (no record for the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Stalled sessions\",\n          \"value\": \"1 (no change vs the day before)\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Quit after a tool denial\",\n          \"value\": \"0\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Per repository\",\n          \"value\": \"none\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Top denied commands\",\n          \"value\": \"none\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     }
   ]

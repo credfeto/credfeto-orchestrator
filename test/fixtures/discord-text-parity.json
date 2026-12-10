@@ -139,7 +139,7 @@
         "o/r",
         "bad \\xef\\xbf\\xbd char"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"type\":\"Issue\",\"id\":\"1\",\"repo\":\"o/r\",\"reason\":\"bad \ufffd char\"}\n",
       "status": 0
     },
@@ -152,7 +152,7 @@
         "o/r",
         "bad \\xff byte"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"type\":\"Issue\",\"id\":\"1\",\"repo\":\"o/r\",\"reason\":\"bad \ufffd byte\"}\n",
       "status": 0
     },
@@ -165,7 +165,7 @@
         "o/\\xc3",
         "x"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"type\":\"Issue\",\"id\":\"1\",\"repo\":\"o/\ufffd\",\"reason\":\"x\"}\n",
       "status": 0
     },
@@ -178,7 +178,7 @@
         "o/r",
         "\\xc0\\xaf"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"type\":\"Issue\",\"id\":\"1\",\"repo\":\"o/r\",\"reason\":\"\ufffd\ufffd\"}\n",
       "status": 0
     },
@@ -417,7 +417,7 @@
       "args": [
         "\"\\\\udc00\""
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "[\"\ufffd\"]\n",
       "status": 0
     },
@@ -437,7 +437,7 @@
       "args": [
         "\"\\xef\\xbf\\xbd\""
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "[\"\ufffd\"]\n",
       "status": 0
     },
@@ -457,7 +457,7 @@
       "args": [
         "\\xef\\xbb\\xbf{\"a\":\"1\"}"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "[{\"a\":\"1\"}]\n",
       "status": 0
     },
@@ -952,7 +952,7 @@
       "args": [
         "\\xef\\xbb\\xbf[]"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "",
       "status": 0
     },
@@ -1022,7 +1022,7 @@
       "args": [
         "[{\"type\":\"Issue\",\"id\":\"1\",\"repo\":\"o/r\",\"reason\":\"\\\\udc00\"}]"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "- [Issue #1 in o/r](https://github.com/o/r/issues/1): \ufffd",
       "status": 0
     },
@@ -1032,7 +1032,7 @@
       "args": [
         "[{\"type\":\"Issue\",\"id\":\"1\",\"repo\":\"o/r\",\"reason\":\"\\xef\\xbf\\xbd\"}]"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "- [Issue #1 in o/r](https://github.com/o/r/issues/1): \ufffd",
       "status": 0
     },
@@ -1419,7 +1419,7 @@
       "args": [
         "bad \\xff text"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "bad \ufffd text\n",
       "status": 0
     },
@@ -1429,7 +1429,7 @@
       "args": [
         "abc\\xe2\\x82"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "abc\ufffd\n",
       "status": 0
     },
@@ -1439,7 +1439,7 @@
       "args": [
         "\\xed\\xa0\\x80"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "\ufffd\n",
       "status": 0
     },
@@ -2110,7 +2110,7 @@
         "title",
         "\ufeff{\"title\":\"x\"}"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "x\n",
       "status": 0
     },
@@ -2385,7 +2385,7 @@
         "240",
         "caf\\xe9"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "caf\ufffd\n",
       "status": 0
     },
@@ -2396,7 +2396,7 @@
         "240",
         "\ufeffx"
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "\ufeffx\n",
       "status": 0
     },

@@ -87,7 +87,6 @@ public sealed class DiscordTextRunnerTests : TestBase
     [Theory]
     [InlineData("abc", "the input does not end with the newline a here-string adds")]
     [InlineData("", "the input does not end with the newline a here-string adds")]
-    [InlineData("\uFEFFabc\n", "the input starts with a byte order mark")]
     [InlineData("a\0b\n", "the input holds a NUL")]
     public async Task InputTheToolCannotReadAsJqWouldIsRefusedAsync(string input, string message)
     {
@@ -104,15 +103,42 @@ public sealed class DiscordTextRunnerTests : TestBase
         Assert.Equal(expected: "credfeto-orchestrator: discord: " + message + Environment.NewLine, actual: error);
     }
 
-    [Fact]
-    public async Task InputThatIsNotUtf8IsRefusedAsync()
+    // jq -R puts U+FFFD in place of each sequence that is not UTF-8, so truncate and slice do too; a cut sequence
+    // at the end of the text takes the rest of it
+    [Theory]
+    [InlineData("truncate", "61ff620a", "a\uFFFDb\n")]
+    [InlineData("slice", "61e2820a", "a\uFFFD\n")]
+    [InlineData("slice", "61f041420a", "a\uFFFD\n")]
+    [InlineData("truncate", "efbbbf610a", "\uFEFFa\n")]
+    public async Task RawTextThatIsNotUtf8IsReadAsJqReadsItAsync(string command, string hex, string expected)
     {
         await using StringWriter error = new(CultureInfo.InvariantCulture);
         await using StringWriter output = new(CultureInfo.InvariantCulture);
 
         int status = await DiscordCommandRunner.RunAsync(
-            args: ["discord", "truncate", "--max-length", "3"],
-            input: () => new MemoryStream([(byte)'a', 0xff, (byte)'\n']),
+            args: ["discord", command, "--max-length", "9"],
+            input: () => new MemoryStream(Convert.FromHexString(hex)),
+            output: output,
+            error: error,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: expected, actual: output.ToString());
+        Assert.Equal(expected: string.Empty, actual: error.ToString());
+    }
+
+    // gh prints UTF-8 JSON, and so does the tool, so JSON input that is not UTF-8 is refused rather than read as
+    // jq reads each of its strings
+    [Fact]
+    public async Task JsonInputThatIsNotUtf8IsRefusedAsync()
+    {
+        await using StringWriter error = new(CultureInfo.InvariantCulture);
+        await using StringWriter output = new(CultureInfo.InvariantCulture);
+
+        int status = await DiscordCommandRunner.RunAsync(
+            args: ["discord", "item-status-log"],
+            input: () => new MemoryStream([(byte)'"', (byte)'a', 0xff, (byte)'"', (byte)'\n']),
             output: output,
             error: error,
             cancellationToken: this.CancellationToken()
@@ -125,9 +151,23 @@ public sealed class DiscordTextRunnerTests : TestBase
         );
     }
 
+    // A U+FFFD in a JSON string, written as it is or as a lone low surrogate escape, is read as jq reads it, and a
+    // byte order mark before the JSON is skipped, as jq skips it
+    [Theory]
+    [InlineData("[\"\\udc00\"]\n", "[[\"\uFFFD\"]]\n")]
+    [InlineData("\"a \uFFFD b\"\n", "[\"a \uFFFD b\"]\n")]
+    [InlineData("\uFEFF{\"a\":\"1\"}\n", "[{\"a\":\"1\"}]\n")]
+    public async Task JsonHoldingTheReplacementCharacterIsReadAsJqReadsItAsync(string input, string expected)
+    {
+        (int status, string output, string error) = await this.RunAsync(input: input, "discord", "item-status-log");
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: expected, actual: output);
+        Assert.Equal(expected: string.Empty, actual: error);
+    }
+
     [Theory]
     [InlineData("[1.5]\n", "the input holds a number jq might print differently")]
-    [InlineData("[\"\\udc00\"]\n", "the input holds U+FFFD, which jq also puts in place of a lone surrogate")]
     [InlineData("{\"a\":\n", "the input is not JSON the tool reads exactly as jq does")]
     [InlineData("NaN\n", "the input is not JSON the tool reads exactly as jq does")]
     public async Task JsonJqMightReadDifferentlyIsRefusedAsync(string input, string message)
@@ -156,36 +196,27 @@ public sealed class DiscordTextRunnerTests : TestBase
         Assert.Equal(expected: "[" + new string('[', 64) + new string(']', 64) + "]\n", actual: output);
     }
 
-    [Theory]
-    [InlineData("--default-repo", "o/\uFFFD", "--length-unit", "characters", "an argument is not UTF-8")]
-    [InlineData(
-        "--default-repo",
-        "o/r",
-        "--length-unit",
-        "unknown",
-        "--length-unit unknown: the shell's locale counts neither characters nor bytes"
-    )]
-    public async Task ABreakdownTheToolCannotCountAsBashWouldIsRefusedAsync(
-        string repoOption,
-        string repo,
-        string unitOption,
-        string unit,
-        string message
-    )
+    [Fact]
+    public async Task ABreakdownTheToolCannotCountAsBashWouldIsRefusedAsync()
     {
         (int status, string output, string error) = await this.RunAsync(
             input: "[]\n",
             "discord",
             "no-work-breakdown",
-            repoOption,
-            repo,
-            unitOption,
-            unit
+            "--default-repo",
+            "o/r",
+            "--length-unit",
+            "unknown"
         );
 
         Assert.Equal(expected: DiscordCommandRunner.Refused, actual: status);
         Assert.Equal(expected: string.Empty, actual: output);
-        Assert.Equal(expected: "credfeto-orchestrator: discord: " + message + Environment.NewLine, actual: error);
+        Assert.Equal(
+            expected: "credfeto-orchestrator: discord: --length-unit unknown: the shell's locale counts neither characters"
+                + " nor bytes"
+                + Environment.NewLine,
+            actual: error
+        );
     }
 
     [Fact]
