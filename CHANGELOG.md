@@ -81,6 +81,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Removed
 - .NET rewrite (#252): Discord loses its bash fallback; the tool reads non-UTF-8 args as jq does
 - .NET rewrite (#252): GitHub reads lose their gh fallback; a failed read skips its board sync
+- .NET rewrite (#252): CHECKS reads lose their bash and gh fallback; a failed read is unknown
 - install-claude-hooks no longer installs the cfwf CLI and removes an existing copy (#2173)
 - Drop the unused dotnet-ef and reportgenerator tools from the agent images (#1669)
 - Cut the cfwf CLI to workflow-status and issue plan-status; task wait is now cfwf-task-wait (#2176)
