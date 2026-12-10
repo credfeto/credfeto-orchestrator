@@ -146,36 +146,6 @@ STUBEOF
     [ "${status}" -eq 0 ]
 }
 
-@test "a new review comment from either built-in trusted App still changes the PR fingerprint (#2181)" {
-    TRUSTED_APPS=""
-    local pr='{"title":"T","body":"B","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}'
-    local trusted='["copilot-pull-request-reviewer","credfeto","github-advanced-security[bot]"]'
-    local app fp_none fp_app
-    fp_none=$(fingerprint_pr_json "${pr}" "${trusted}" '[]')
-    for app in copilot-pull-request-reviewer 'github-advanced-security[bot]'; do
-        fp_app=$(fingerprint_pr_json "${pr}" "${trusted}" \
-            "[{\"user\":{\"login\":\"${app}\"},\"body\":\"Finding\",\"updated_at\":\"2026-12-06T10:00:00Z\"}]")
-        [ "${fp_none}" != "${fp_app}" ]
-    done
-}
-
-@test "a review comment from either built-in trusted App still counts as the latest trusted comment (#2181)" {
-    local trusted='["copilot-pull-request-reviewer","credfeto","github-advanced-security[bot]"]'
-    local app
-    for app in copilot-pull-request-reviewer 'github-advanced-security[bot]'; do
-        run pr_json_latest_trusted_comment_timestamp \
-            '{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-12-06T09:00:00Z"}],"reviews":[]}' "${trusted}" \
-            "[{\"user\":{\"login\":\"${app}\"},\"updated_at\":\"2026-12-06T10:00:00Z\"}]"
-        [ "${status}" -eq 0 ]
-        [ "${output}" = "2026-12-06T10:00:00Z" ]
-        run pr_json_latest_trusted_comment_timestamp \
-            '{"comments":[],"reviews":[{"author":{"login":"'"${app}"'"},"state":"COMMENTED","submittedAt":"2026-12-06T11:00:00Z"}]}' \
-            "${trusted}"
-        [ "${status}" -eq 0 ]
-        [ "${output}" = "2026-12-06T11:00:00Z" ]
-    done
-}
-
 @test "a trusted App never approves a plan, even as a collaborator with the approval keyword (#2181)" {
     unset ORCHESTRATOR_DOTNET_PREDICATES
     TRUSTED_APPS=review-app

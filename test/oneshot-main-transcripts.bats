@@ -324,6 +324,7 @@ stub_pr_open_blocked() {
 }
 
 @test "main links the transcripts of the PR an Issue pivots to into the Issue's directory" {
+    tool_stub_answer 0 10 predicate pr-lowest-closing-issue
     setup_main_pivot_mocks
     stub_pr_open_blocked
 
@@ -334,6 +335,7 @@ stub_pr_open_blocked() {
 }
 
 @test "main links a pivoted PR's transcripts to the Issue it closes, not the Issue being processed" {
+    tool_stub_answer 0 20 predicate pr-lowest-closing-issue
     setup_main_pivot_mocks
     stub_pr_open_blocked
     # The feed lists Issue #10, but the repository's open bot PR #99 closes #20.
@@ -361,6 +363,7 @@ stub_pr_open_blocked() {
 }
 
 @test "main links a pivoted PR's transcripts to the lowest-numbered Issue when the PR closes more than one" {
+    tool_stub_answer 0 20 predicate pr-lowest-closing-issue
     setup_main_pivot_mocks
     stub_pr_open_blocked
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[{"name":"Blocked"}],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"closingIssuesReferences":[{"number":30},{"number":20},{"number":25}]}\n'; }
@@ -374,56 +377,6 @@ stub_pr_open_blocked() {
     [ ! -e "${SESSION_BASE_DIR}/transcripts/Issue_30" ]
 }
 
-@test "pr_json_lowest_closing_issue prints the Issue the PR closes when it closes only one" {
-    run pr_json_lowest_closing_issue '{"closingIssuesReferences":[{"number":164}]}' "org/repo"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "164" ]
-}
-
-@test "pr_json_lowest_closing_issue counts a reference in the same repository, matched case-insensitively" {
-    run pr_json_lowest_closing_issue '{"closingIssuesReferences":[{"number":164,"repository":{"owner":{"login":"Org"},"name":"Repo"}}]}' "org/repo"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "164" ]
-}
-
-@test "pr_json_lowest_closing_issue ignores a reference to another repository" {
-    run pr_json_lowest_closing_issue '{"closingIssuesReferences":[{"number":7,"repository":{"owner":{"login":"org"},"name":"other"}},{"number":164,"repository":{"owner":{"login":"org"},"name":"repo"}}]}' "org/repo"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "164" ]
-    run pr_json_lowest_closing_issue '{"closingIssuesReferences":[{"number":7,"repository":{"owner":{"login":"org"},"name":"other"}}]}' "org/repo"
-    [ "${status}" -eq 1 ]
-    [ -z "${output}" ]
-}
-
-@test "pr_json_lowest_closing_issue counts the same Issue referenced twice as one" {
-    run pr_json_lowest_closing_issue '{"closingIssuesReferences":[{"number":164},{"number":164}]}' "org/repo"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "164" ]
-}
-
-@test "pr_json_lowest_closing_issue prints the lowest-numbered Issue when the PR closes several" {
-    run pr_json_lowest_closing_issue '{"closingIssuesReferences":[{"number":200},{"number":9},{"number":164},{"number":9}]}' "org/repo"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "9" ]
-}
-
-@test "pr_json_lowest_closing_issue picks the lowest-numbered Issue in this repository, ignoring a lower one elsewhere" {
-    run pr_json_lowest_closing_issue '{"closingIssuesReferences":[{"number":3,"repository":{"owner":{"login":"org"},"name":"other"}},{"number":164,"repository":{"owner":{"login":"ORG"},"name":"REPO"}},{"number":50}]}' "org/repo"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "50" ]
-}
-
-@test "pr_json_lowest_closing_issue fails when the PR closes no Issue, or the field is absent or malformed" {
-    local pr_json
-    for pr_json in '{"closingIssuesReferences":[]}' '{"closingIssuesReferences":null}' '{}' \
-        '{"closingIssuesReferences":[{"number":"x"}]}' '{"closingIssuesReferences":[{}]}' \
-        '{"closingIssuesReferences":[{"number":"x"},{"number":5}]}' 'not json'; do
-        run pr_json_lowest_closing_issue "${pr_json}" "org/repo"
-        [ "${status}" -eq 1 ]
-        [ -z "${output}" ]
-    done
-}
-
 @test "fetch_pr_json asks gh for closingIssuesReferences in the same call" {
     make_stub gh 'printf "%s\n" "$*" >> "'"${TEST_TMP}"'/gh_args"; printf "{}"'
     fetch_pr_json 42 > /dev/null
@@ -432,6 +385,7 @@ stub_pr_open_blocked() {
 }
 
 @test "main still processes a pivoted PR when its transcripts cannot be linked" {
+    tool_stub_answer 0 10 predicate pr-lowest-closing-issue
     setup_main_pivot_mocks
     stub_pr_open_blocked
     make_stub ln "exit 1"

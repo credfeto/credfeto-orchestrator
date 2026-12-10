@@ -141,17 +141,17 @@ _warnings() {
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
-@test "a predicate the self-installed binary lacks is answered by jq, not reported as a tool failure (#2095)" {
+@test "a plan-approval predicate the self-installed binary lacks is answered by jq, not reported as a tool failure (#2095)" {
     ORCHESTRATOR_DOTNET_PREDICATES=1
-    printf 'predicate pr-has-placeholder-file\n' > "${TEST_TMP}/lacks"
+    printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
 
-    run --separate-stderr pr_json_has_placeholder_file '{"files":[{"path":".deleteme.now"}]}'
+    run --separate-stderr issue_json_has_plan_comment '{"comments":[{"body":"## Implementation Plan"}]}'
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
-    run --separate-stderr pr_json_has_placeholder_file '{"files":[{"path":"README.md"}]}'
+    run --separate-stderr issue_json_has_plan_comment '{"comments":[{"body":"hello"}]}'
     [ "${status}" -eq 1 ]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
@@ -204,7 +204,7 @@ _warnings() {
         count=$((count + 1))
     done < <(grep -ohE 'orchestrator_cmd_supports [a-z]+ [a-z-]+( [a-z-]+)?(;| \|\|)' "${REPO_ROOT}"/lib/* \
         | sed -E 's/^orchestrator_cmd_supports //; s/(;| \|\|)$//' | sort -u)
-    [ "${count}" -ge 30 ]
+    [ "${count}" -ge 25 ]
 }
 
 # Messages for the session-outcome text heuristics: a background stall, a refusal, a clean review and one with findings

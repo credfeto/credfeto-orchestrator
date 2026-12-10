@@ -10,29 +10,6 @@ load oneshot_helper
 
 # --- environment-block auto-unblock (#1118) ---------------------------------
 
-@test "pr_json_env_block_image_sha extracts the sha from a single marker comment" {
-    run pr_json_env_block_image_sha '{"comments":[{"body":"Diagnosis text\n<!-- orchestrator:env-block image-sha=abc1234 -->"}]}'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "abc1234" ]
-}
-
-@test "pr_json_env_block_image_sha returns the LAST matching comment's sha when the agent re-diagnosed" {
-    run pr_json_env_block_image_sha '{"comments":[{"body":"first\n<!-- orchestrator:env-block image-sha=abc1234 -->"},{"body":"unrelated"},{"body":"second\n<!-- orchestrator:env-block image-sha=def5678 -->"}]}'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "def5678" ]
-}
-
-@test "pr_json_env_block_image_sha fails when no comment carries the marker" {
-    run pr_json_env_block_image_sha '{"comments":[{"body":"a normal blocked comment with no marker"}]}'
-    [ "${status}" -ne 0 ]
-    [ -z "${output}" ]
-}
-
-@test "pr_json_env_block_image_sha fails on an empty comments array" {
-    run pr_json_env_block_image_sha '{"comments":[]}'
-    [ "${status}" -ne 0 ]
-}
-
 @test "current_agent_image_sha extracts IMAGE_SHA_DEVELOPMENT_AGENT from podman inspect output" {
     # shellcheck disable=SC2016
     make_stub podman 'printf "PATH=/usr/bin\nIMAGE_SHA_DEVELOPMENT_AGENT=deadbeef\nHOME=/root\n"'
@@ -161,6 +138,7 @@ load oneshot_helper
 }
 
 @test "try_auto_unblock_env_diagnosed_pr does nothing when the image sha has not changed" {
+    tool_stub_answer 0 abc1234 predicate pr-env-block-image-sha
     make_stub podman 'printf "IMAGE_SHA_DEVELOPMENT_AGENT=abc1234\n"'
     export GH_CALL_LOG="${TEST_TMP}/gh_calls"
     # shellcheck disable=SC2016
@@ -171,6 +149,7 @@ load oneshot_helper
 }
 
 @test "try_auto_unblock_env_diagnosed_pr clears Blocked and comments when a newer image has been built" {
+    tool_stub_answer 0 abc1234 predicate pr-env-block-image-sha
     make_stub podman 'printf "IMAGE_SHA_DEVELOPMENT_AGENT=def5678\n"'
     export GH_CALL_LOG="${TEST_TMP}/gh_calls"
     # shellcheck disable=SC2016
@@ -183,6 +162,7 @@ load oneshot_helper
 }
 
 @test "try_auto_unblock_env_diagnosed_pr stops auto-clearing once MAX_PR_ENV_AUTO_UNBLOCKS is reached and notifies once" {
+    tool_stub_answer 0 abc1234 predicate pr-env-block-image-sha
     save_env_unblock_attempts 5 "${MAX_PR_ENV_AUTO_UNBLOCKS}"
     make_stub podman 'printf "IMAGE_SHA_DEVELOPMENT_AGENT=def5678\n"'
     export GH_CALL_LOG="${TEST_TMP}/gh_calls"
@@ -211,284 +191,6 @@ load oneshot_helper
     [ ! -f "${SESSION_BASE_DIR}/PullRequest_5.env-unblock-cap-notified" ]
     load_env_unblock_attempts 5
     [ "${ENV_UNBLOCK_ATTEMPTS}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal is true when auto-merge is enabled and false otherwise" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"}}'
-    [ "${status}" -eq 0 ]
-    run pr_json_is_terminal '{"autoMergeRequest":null}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_is_terminal is true when auto-merge is enabled and the only required check is COMPLETED/SUCCESS" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal is true when auto-merge is enabled and a required check is still IN_PROGRESS" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal is false when auto-merge is enabled but a required CheckRun has FAILED" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_is_terminal is false when auto-merge is enabled but a required CheckRun concluded unsuccessfully without FAILURE (#1432)" {
-    local conclusion
-    for conclusion in CANCELLED TIMED_OUT ACTION_REQUIRED STALE STARTUP_FAILURE; do
-        run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"'"${conclusion}"'","isRequired":true}]}'
-        [[ "${status}" -ne 0 ]] || { echo "terminal despite ${conclusion}"; return 1; }
-    done
-}
-
-@test "pr_json_is_terminal is true when auto-merge is enabled and a required CheckRun concluded NEUTRAL or SKIPPED (#1432)" {
-    local conclusion
-    for conclusion in NEUTRAL SKIPPED; do
-        run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"'"${conclusion}"'","isRequired":true}]}'
-        [[ "${status}" -eq 0 ]] || { echo "not terminal for ${conclusion}"; return 1; }
-    done
-}
-
-@test "pr_json_is_terminal is false when every required check on an auto-merge-armed PR was CANCELLED (#1432)" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"reviewDecision":"APPROVED","mergeStateStatus":"UNKNOWN","statusCheckRollup":[{"name":"lint","workflowName":"PR","status":"COMPLETED","conclusion":"CANCELLED","isRequired":true},{"name":"build","workflowName":"PR","status":"COMPLETED","conclusion":"CANCELLED","isRequired":true}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_is_terminal is true when a CANCELLED required run was superseded by a newer SUCCESS run (#1432)" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"CANCELLED","isRequired":true,"startedAt":"2026-10-01T10:00:00Z"},{"name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true,"startedAt":"2026-10-01T11:00:00Z"}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal is true when auto-merge is enabled and only a non-required check has FAILED" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"badge","status":"COMPLETED","conclusion":"FAILURE","isRequired":false}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal is false when auto-merge is enabled but a required legacy StatusContext has state FAILURE" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"legacy","state":"FAILURE","isRequired":true}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_is_terminal is true when auto-merge is enabled and a required legacy StatusContext has state SUCCESS" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"legacy","state":"SUCCESS","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal is false when auto-merge is enabled but reviewDecision is CHANGES_REQUESTED (#1083)" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"reviewDecision":"CHANGES_REQUESTED"}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_is_terminal is true when auto-merge is enabled and reviewDecision is APPROVED or absent (#1083)" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"reviewDecision":"APPROVED"}'
-    [ "${status}" -eq 0 ]
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"}}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal is false when isDraft is true even if autoMergeRequest is set" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"isDraft":true}'
-    [ "${status}" -ne 0 ]
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"isDraft":false}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal is true when auto-merge is enabled, mergeStateStatus is BLOCKED, and statusCheckRollup is empty (#1266)" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"mergeStateStatus":"BLOCKED","statusCheckRollup":[]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal is false when autoMergeRequest is null and review_pipeline_finished is omitted or false (#1479)" {
-    run pr_json_is_terminal '{"autoMergeRequest":null}'
-    [ "${status}" -ne 0 ]
-    run pr_json_is_terminal '{"autoMergeRequest":null}' false
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_is_terminal is true when autoMergeRequest is null but review_pipeline_finished is true (#1479)" {
-    run pr_json_is_terminal '{"autoMergeRequest":null}' true
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal with review_pipeline_finished true still requires no CHANGES_REQUESTED (#1479)" {
-    run pr_json_is_terminal '{"autoMergeRequest":null,"reviewDecision":"CHANGES_REQUESTED"}' true
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_is_terminal with review_pipeline_finished true still requires no failed required check (#1479)" {
-    run pr_json_is_terminal '{"autoMergeRequest":null,"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}]}' true
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_is_terminal with review_pipeline_finished true still requires not draft (#1479)" {
-    run pr_json_is_terminal '{"autoMergeRequest":null,"isDraft":true}' true
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_is_terminal ignores review_pipeline_finished when autoMergeRequest is already set (#1479)" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"}}' false
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment is false when there are no comments (#1307)" {
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[]}' '["credfeto"]' ""
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment is true for any trusted comment when last_seen_timestamp is empty (#1307)" {
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T07:26:12Z"}]}' '["credfeto"]' ""
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment is false when every trusted comment is at or before last_seen_timestamp (#1307)" {
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T07:26:12Z"}]}' '["credfeto"]' "2026-08-12T07:26:12Z"
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment is true when a trusted comment is newer than last_seen_timestamp (#1307)" {
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T10:05:07Z"}]}' '["credfeto"]' "2026-08-12T07:26:12Z"
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment ignores comments from untrusted logins (#1307)" {
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[{"author":{"login":"random-passerby"},"updatedAt":"2026-08-12T10:05:07Z"}]}' '["credfeto"]' "2026-08-12T07:26:12Z"
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment treats every commenter as trusted when trusted_logins is null (#1307)" {
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[{"author":{"login":"random-passerby"},"updatedAt":"2026-08-12T10:05:07Z"}]}' 'null' "2026-08-12T07:26:12Z"
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_latest_trusted_comment_timestamp returns empty string when there are no trusted comments (#1307)" {
-    run pr_json_latest_trusted_comment_timestamp '{"comments":[{"author":{"login":"random-passerby"},"updatedAt":"2026-08-12T10:05:07Z"}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "" ]
-}
-
-@test "pr_json_latest_trusted_comment_timestamp returns the newest trusted comment's timestamp (#1307)" {
-    run pr_json_latest_trusted_comment_timestamp '{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T07:26:12Z"},{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T10:05:07Z"}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "2026-08-12T10:05:07Z" ]
-}
-
-@test "pr_json_latest_trusted_comment_timestamp picks up a trusted review even with no top-level comments (#1307 review)" {
-    run pr_json_latest_trusted_comment_timestamp '{"comments":[],"reviews":[{"author":{"login":"credfeto"},"state":"COMMENTED","submittedAt":"2026-08-12T10:05:07Z"}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "2026-08-12T10:05:07Z" ]
-}
-
-@test "pr_json_latest_trusted_comment_timestamp picks up a trusted inline review comment via the third argument (#1307 review)" {
-    run pr_json_latest_trusted_comment_timestamp '{"comments":[],"reviews":[]}' '["credfeto"]' '[{"user":{"login":"credfeto"},"updated_at":"2026-08-12T10:05:07Z"}]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "2026-08-12T10:05:07Z" ]
-}
-
-@test "pr_json_latest_trusted_comment_timestamp ignores an untrusted review and inline comment (#1307 review)" {
-    run pr_json_latest_trusted_comment_timestamp '{"comments":[],"reviews":[{"author":{"login":"random-passerby"},"submittedAt":"2026-08-12T10:05:07Z"}]}' '["credfeto"]' '[{"user":{"login":"random-passerby"},"updated_at":"2026-08-12T10:05:07Z"}]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "" ]
-}
-
-@test "pr_json_latest_trusted_comment_timestamp returns the newest across all three trusted-activity sources (#1307 review)" {
-    run pr_json_latest_trusted_comment_timestamp '{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T06:00:00Z"}],"reviews":[{"author":{"login":"credfeto"},"submittedAt":"2026-08-12T07:00:00Z"}]}' '["credfeto"]' '[{"user":{"login":"credfeto"},"updated_at":"2026-08-12T10:05:07Z"}]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "2026-08-12T10:05:07Z" ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment is true for a trusted review with no top-level comments (#1307 review)" {
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[],"reviews":[{"author":{"login":"credfeto"},"submittedAt":"2026-08-12T10:05:07Z"}]}' '["credfeto"]' "2026-08-12T07:26:12Z"
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment is true for a trusted inline review comment via the fourth argument (#1307 review)" {
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[],"reviews":[]}' '["credfeto"]' "2026-08-12T07:26:12Z" '[{"user":{"login":"credfeto"},"updated_at":"2026-08-12T10:05:07Z"}]'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_latest_trusted_comment_timestamp picks up an edited top-level comment's updated_at via the fourth argument, unlike pr_json.comments alone (#1309)" {
-    # gh CLI's --json comments never actually populates updatedAt, so a human's edit to an
-    # already-seen comment is invisible to pr_json.comments (createdAt never advances). The REST
-    # issue-comments source (fourth argument) carries the edit's real updated_at instead.
-    run pr_json_latest_trusted_comment_timestamp '{"comments":[{"author":{"login":"credfeto"},"createdAt":"2026-08-12T07:26:12Z"}],"reviews":[]}' '["credfeto"]' '[]' '[{"user":{"login":"credfeto"},"created_at":"2026-08-12T07:26:12Z","updated_at":"2026-08-12T10:05:07Z"}]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "2026-08-12T10:05:07Z" ]
-}
-
-@test "pr_json_latest_trusted_comment_timestamp ignores an untrusted issue comment via the fourth argument (#1309)" {
-    run pr_json_latest_trusted_comment_timestamp '{"comments":[],"reviews":[]}' '["credfeto"]' '[]' '[{"user":{"login":"random-passerby"},"created_at":"2026-08-12T07:26:12Z","updated_at":"2026-08-12T10:05:07Z"}]'
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-}
-
-@test "pr_json_latest_trusted_comment_timestamp returns the newest across all four trusted-activity sources (#1309)" {
-    run pr_json_latest_trusted_comment_timestamp '{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T06:00:00Z"}],"reviews":[{"author":{"login":"credfeto"},"submittedAt":"2026-08-12T07:00:00Z"}]}' '["credfeto"]' '[{"user":{"login":"credfeto"},"updated_at":"2026-08-12T08:00:00Z"}]' '[{"user":{"login":"credfeto"},"created_at":"2026-08-12T07:26:12Z","updated_at":"2026-08-12T10:05:07Z"}]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "2026-08-12T10:05:07Z" ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment is true for an edited top-level comment detected via the fifth argument (#1309)" {
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[{"author":{"login":"credfeto"},"createdAt":"2026-08-12T07:26:12Z"}],"reviews":[]}' '["credfeto"]' "2026-08-12T07:26:12Z" '[]' '[{"user":{"login":"credfeto"},"created_at":"2026-08-12T07:26:12Z","updated_at":"2026-08-12T10:05:07Z"}]'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment ignores automated SARIF and Super-linter summary comments (#1660)" {
-    local pr='{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-10-20T07:00:00Z","body":"<!-- sarif-summary build -->\n| Rule | Count |"},{"author":{"login":"credfeto"},"updatedAt":"2026-10-20T07:05:00Z","body":"  <!-- super-linter-summary-comment -->\nAll linters passed"}],"reviews":[]}'
-    run pr_json_has_unaddressed_trusted_comment "${pr}" '["credfeto"]' ""
-    [ "${status}" -eq 1 ]
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[],"reviews":[]}' '["credfeto"]' "" '[]' '[{"user":{"login":"credfeto"},"created_at":"2026-10-20T07:00:00Z","updated_at":"2026-10-20T07:10:00Z","body":"<!-- sarif-summary -->"}]'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment still counts a human comment next to a summary comment, or one that merely mentions a marker (#1660)" {
-    local pr='{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-10-20T07:00:00Z","body":"<!-- sarif-summary -->"},{"author":{"login":"credfeto"},"updatedAt":"2026-10-20T07:05:00Z","body":"please fix the warning"}],"reviews":[]}'
-    run pr_json_has_unaddressed_trusted_comment "${pr}" '["credfeto"]' ""
-    [ "${status}" -eq 0 ]
-    run pr_json_has_unaddressed_trusted_comment '{"comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-10-20T07:05:00Z","body":"why did <!-- sarif-summary --> report this?"}],"reviews":[]}' '["credfeto"]' ""
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_unaddressed_trusted_comments_text omits automated summary comments (#1660)" {
-    local pr='{"comments":[{"author":{"login":"credfeto"},"createdAt":"2026-10-20T07:00:00Z","body":"<!-- super-linter-summary-comment -->\nAll linters passed"},{"author":{"login":"credfeto"},"createdAt":"2026-10-20T07:05:00Z","body":"please rename this"}],"reviews":[]}'
-    run pr_json_unaddressed_trusted_comments_text "${pr}" '["credfeto"]' ""
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"please rename this"* ]]
-    [[ "${output}" != *"super-linter"* ]]
-    [[ "${output}" != *"All linters passed"* ]]
-}
-
-@test "fingerprint_pr_json ignores automated summary comments but not human ones (#1660)" {
-    local base='{"title":"T","body":"B","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}'
-    local with_summary='{"title":"T","body":"B","isDraft":false,"labels":[],"headRefOid":"abc","comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-10-20T07:00:00Z","body":"<!-- sarif-summary -->\nfindings"}],"reviews":[],"statusCheckRollup":[]}'
-    local with_human='{"title":"T","body":"B","isDraft":false,"labels":[],"headRefOid":"abc","comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-10-20T07:00:00Z","body":"please fix"}],"reviews":[],"statusCheckRollup":[]}'
-    local fp_base fp_summary fp_human
-    fp_base=$(fingerprint_pr_json "${base}" '["credfeto"]')
-    fp_summary=$(fingerprint_pr_json "${with_summary}" '["credfeto"]')
-    fp_human=$(fingerprint_pr_json "${with_human}" '["credfeto"]')
-    [ -n "${fp_base}" ]
-    [ "${fp_base}" = "${fp_summary}" ]
-    [ "${fp_base}" != "${fp_human}" ]
-}
-
-@test "pr_json_has_unaddressed_review_request is true for reviewDecision CHANGES_REQUESTED (#1083)" {
-    run pr_json_has_unaddressed_review_request '{"reviewDecision":"CHANGES_REQUESTED"}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_needs_review_approval is true for reviewDecision REVIEW_REQUIRED (#1278)" {
-    run pr_json_needs_review_approval '{"reviewDecision":"REVIEW_REQUIRED"}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_needs_review_approval is false for reviewDecision APPROVED, CHANGES_REQUESTED, or absent (#1278)" {
-    run pr_json_needs_review_approval '{"reviewDecision":"APPROVED"}'
-    [ "${status}" -ne 0 ]
-    run pr_json_needs_review_approval '{"reviewDecision":"CHANGES_REQUESTED"}'
-    [ "${status}" -ne 0 ]
-    run pr_json_needs_review_approval '{}'
-    [ "${status}" -ne 0 ]
 }
 
 # --- apply_blocked_label (#1092) ----------------------------------------------
@@ -1040,72 +742,8 @@ load oneshot_helper
     [ -f "$(pr_head_oid_file_path 5)" ]
 }
 
-@test "pr_json_has_unaddressed_review_request is false for reviewDecision APPROVED, REVIEW_REQUIRED, or absent (#1083)" {
-    run pr_json_has_unaddressed_review_request '{"reviewDecision":"APPROVED"}'
-    [ "${status}" -ne 0 ]
-    run pr_json_has_unaddressed_review_request '{"reviewDecision":"REVIEW_REQUIRED"}'
-    [ "${status}" -ne 0 ]
-    run pr_json_has_unaddressed_review_request '{}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_failed_required_check is true for a required CheckRun with conclusion FAILURE" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_failed_required_check is true for a required CheckRun with conclusion CANCELLED or TIMED_OUT (#1432)" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"CANCELLED","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"TIMED_OUT","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_failed_required_check is false for a required CheckRun with conclusion NEUTRAL, SKIPPED or none yet (#1432)" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"NEUTRAL","isRequired":true},{"name":"lint","status":"COMPLETED","conclusion":"SKIPPED","isRequired":true},{"name":"build","status":"IN_PROGRESS","conclusion":null,"isRequired":true}]}'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_json_has_failed_check_of_unknown_requiredness is true for a CANCELLED check whose required-ness is unknown (#1432)" {
-    run pr_json_has_failed_check_of_unknown_requiredness '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"CANCELLED"}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_failed_required_check is false for a non-required CheckRun with conclusion FAILURE" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"badge","status":"COMPLETED","conclusion":"FAILURE","isRequired":false}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_failed_required_check is false when all required checks are SUCCESS or pending" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true},{"name":"lint","status":"IN_PROGRESS","conclusion":null,"isRequired":true}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_failed_required_check is true for a required legacy StatusContext with state FAILURE" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"legacy","state":"FAILURE","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_failed_required_check is true for a required legacy StatusContext with state ERROR" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"legacy","state":"ERROR","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_failed_required_check is false for a required legacy StatusContext with state SUCCESS or PENDING" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"legacy","state":"SUCCESS","isRequired":true}]}'
-    [ "${status}" -ne 0 ]
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"legacy","state":"PENDING","isRequired":true}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_failed_required_check is false when statusCheckRollup is empty or absent" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[]}'
-    [ "${status}" -ne 0 ]
-    run pr_json_has_failed_required_check '{}'
-    [ "${status}" -ne 0 ]
-}
-
 @test "pr_should_advance_unchanged parks a terminal (auto-merge enabled) PR" {
+    tool_stub_answer 0 "" predicate pr-is-terminal
     run pr_should_advance_unchanged 42 '{"autoMergeRequest":{"enabledAt":"now"}}'
     [ "${status}" -ne 0 ]
 }
@@ -1129,16 +767,19 @@ load oneshot_helper
 }
 
 @test "pr_should_advance_unchanged advances a terminal PR within the idle budget when has_unaddressed_comment is true (#1307 review)" {
+    tool_stub_answer 0 "" predicate pr-is-terminal
     run pr_should_advance_unchanged 42 '{"autoMergeRequest":{"enabledAt":"now"}}' "true"
     [ "${status}" -eq 0 ]
 }
 
 @test "pr_should_advance_unchanged still parks a terminal PR when has_unaddressed_comment is false (#1307 review)" {
+    tool_stub_answer 0 "" predicate pr-is-terminal
     run pr_should_advance_unchanged 42 '{"autoMergeRequest":{"enabledAt":"now"}}' "false"
     [ "${status}" -ne 0 ]
 }
 
 @test "pr_should_advance_unchanged parks a terminal PR with has_unaddressed_comment true once the idle budget is exhausted (#1307 review)" {
+    tool_stub_answer 0 "" predicate pr-is-terminal
     # The escalation-defeating regression this guards against: an unaddressed comment must not
     # exempt a PR from the idle budget forever, or the failed-check/unaddressed-review-request
     # escalation in oneshot's caller never gets a real chance to fire.
