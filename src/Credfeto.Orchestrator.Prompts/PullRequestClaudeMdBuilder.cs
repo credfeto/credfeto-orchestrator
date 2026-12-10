@@ -125,7 +125,6 @@ internal static class PullRequestClaudeMdBuilder
                 templates: templates,
                 mergeState: request.MergeState,
                 branchName: request.BranchName,
-                repositoryPath: request.RepositoryPath,
                 dirtyBranch: request.DirtyBranch
             )
         );
