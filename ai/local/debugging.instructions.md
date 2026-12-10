@@ -296,6 +296,6 @@ Summarise what you found, then act:
 - Which state files are present, and what they contain
 - Whether any containers are running or stale
 - Whether the lock is held
-- The current git state of the orchestrator repo itself
+- Whether the orchestrator checkout's self-update succeeded (Section 1)
 
 If the problem required any manual action to resolve (deleting a file, resetting a branch, removing a container), **that manual action is a bug**.  Fix it in the orchestrator's code so it cannot recur - raise a GitHub issue if a code fix is non-trivial.
