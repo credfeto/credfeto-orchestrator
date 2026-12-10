@@ -402,54 +402,6 @@ write_validate_config_fixture() {
     [ "${output}" = "45" ]
 }
 
-@test "fingerprint_pr_json is deterministic and changes when input changes" {
-    local pr_a='{"title":"T","body":"B","isDraft":false,"labels":[{"name":"bug"}],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}'
-    local pr_b='{"title":"T2","body":"B","isDraft":false,"labels":[{"name":"bug"}],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}'
-
-    local fp1 fp2 fp3
-    fp1=$(fingerprint_pr_json "${pr_a}")
-    fp2=$(fingerprint_pr_json "${pr_a}")
-    fp3=$(fingerprint_pr_json "${pr_b}")
-    [ -n "${fp1}" ]
-    [ "${fp1}" = "${fp2}" ]
-    [ "${fp1}" != "${fp3}" ]
-}
-
-@test "fingerprint_pr_json changes when autoMergeRequest transitions from null to set" {
-    local pr_no_automerge='{"title":"T","body":"B","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"autoMergeRequest":null}'
-    local pr_with_automerge='{"title":"T","body":"B","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"autoMergeRequest":{"mergeMethod":"MERGE"}}'
-
-    local fp1 fp2
-    fp1=$(fingerprint_pr_json "${pr_no_automerge}")
-    fp2=$(fingerprint_pr_json "${pr_with_automerge}")
-    [ -n "${fp1}" ]
-    [ "${fp1}" != "${fp2}" ]
-}
-
-@test "fingerprint_pr_json changes when a legacy StatusContext check's .state changes, with no .conclusion/.status present (#1210)" {
-    local pr_pending='{"title":"T","body":"B","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[{"name":"codecov/project","state":"PENDING"}]}'
-    local pr_failed='{"title":"T","body":"B","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[{"name":"codecov/project","state":"FAILURE"}]}'
-
-    local fp1 fp2
-    fp1=$(fingerprint_pr_json "${pr_pending}")
-    fp2=$(fingerprint_pr_json "${pr_failed}")
-    [ -n "${fp1}" ]
-    [ "${fp1}" != "${fp2}" ]
-}
-
-@test "fingerprint_issue_json is deterministic and changes when input changes" {
-    local issue_a='{"title":"T","body":"B","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}'
-    local issue_b='{"title":"T","body":"CHANGED","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}'
-
-    local fp1 fp2 fp3
-    fp1=$(fingerprint_issue_json "${issue_a}")
-    fp2=$(fingerprint_issue_json "${issue_a}")
-    fp3=$(fingerprint_issue_json "${issue_b}")
-    [ -n "${fp1}" ]
-    [ "${fp1}" = "${fp2}" ]
-    [ "${fp1}" != "${fp3}" ]
-}
-
 @test "pr_json_has_blocked_label detects 'blocked' case-insensitively and is false when absent" {
     run pr_json_has_blocked_label '{"labels":[{"name":"Blocked"}]}'
     [ "${status}" -eq 0 ]

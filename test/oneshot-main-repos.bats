@@ -49,11 +49,13 @@ stub_pr_merged() {
 }
 
 @test "pr_should_use_dependency_prompt falls back to the full flow when a required check has failed" {
+    tool_stub_answer 0 "" predicate pr-has-failed-required-check
     run pr_should_use_dependency_prompt '{"headRefName":"depends/update-xunit/3.0.1","reviewDecision":"APPROVED","statusCheckRollup":[{"name":"build-pre-release","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}]}'
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_should_use_dependency_prompt falls back to the full flow when a check of unknown required-ness has failed" {
+    tool_stub_answer 0 "" predicate pr-has-failed-check-of-unknown-requiredness
     run pr_should_use_dependency_prompt '{"headRefName":"dependabot/nuget/x-1.0.1","statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]}'
     [ "${status}" -eq 1 ]
 }
@@ -121,6 +123,7 @@ stub_pr_merged() {
 }
 
 @test "pr_should_use_dependency_prompt falls back to the full flow while .deleteme.now is present" {
+    tool_stub_answer 0 "" predicate pr-has-placeholder-file
     run pr_should_use_dependency_prompt '{"headRefName":"depends/x","files":[{"path":".deleteme.now"}]}'
     [ "${status}" -eq 1 ]
 }
@@ -253,6 +256,10 @@ stub_pr_merged() {
 }
 
 @test "main gives a maintainer-adopted dependency PR with an unaddressed trusted comment the full flow, told it is a dependency PR (#1977)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 2026-11-18T10:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer 0 '- credfeto (comment, 2026-11-18T10:00:00Z):
+Please also bump y' predicate pr-unaddressed-trusted-comments
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -295,25 +302,6 @@ stub_pr_merged() {
     run main
     [ "${status}" -eq 0 ]
     [ "$(cat "${TEST_TMP}/flags")" = "true true" ]
-}
-
-@test "pr_json_has_placeholder_file detects .deleteme.now only" {
-    run pr_json_has_placeholder_file '{"files":[{"path":".deleteme.now"}]}'
-    [ "${status}" -eq 0 ]
-    run pr_json_has_placeholder_file '{"files":[{"path":"src/a.cs"}]}'
-    [ "${status}" -eq 1 ]
-    run pr_json_has_placeholder_file '{}'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_json_is_terminal is false for a placeholder-only PR even with auto-merge armed and green CI" {
-    run pr_json_is_terminal '{"isDraft":false,"autoMergeRequest":{"enabledAt":"x"},"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":[],"files":[{"path":".deleteme.now"}]}'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_json_is_terminal is still true once the placeholder is gone" {
-    run pr_json_is_terminal '{"isDraft":false,"autoMergeRequest":{"enabledAt":"x"},"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":[],"files":[{"path":"a.yml"}]}'
-    [ "${status}" -eq 0 ]
 }
 
 @test "build_pr_claude_md guards auto-merge and ready against a leftover .deleteme.now in both flows" {
@@ -378,6 +366,8 @@ main_dependency_flag() {
 }
 
 @test "main gives a depends/ PR that still has the placeholder the full flow" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-has-placeholder-file
     main_dependency_flag "depends/dotnet/10.0.1" '[{"path":".deleteme.now"}]' false > "${TEST_TMP}/flag"
     [ "$(tail -1 "${TEST_TMP}/flag")" = "false" ]
 }
@@ -388,12 +378,14 @@ main_dependency_flag() {
 }
 
 @test "pr_is_human_driven returns 1 when the bot has authored a commit" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"testuser"}]}]}' '["credfeto"]'
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_is_human_driven returns 1 when login is unresolved but GIT_USER_EMAIL matches (#1294)" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     GIT_USER_EMAIL="bot@example.com"
     run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}' '["credfeto"]'
@@ -435,6 +427,7 @@ main_dependency_flag() {
 }
 
 @test "pr_is_human_driven returns 1 for a PR opened by the PR create bot that has the AI agent's commits (#1517)" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     run pr_is_human_driven '{"labels":[],"author":{"login":"prpixie"},"commits":[{"authors":[{"login":"testuser"}]}]}' '["credfeto"]'
     [ "${status}" -eq 1 ]
@@ -485,6 +478,8 @@ main_dependency_flag() {
 # function-level so no teardown stub cleanup is required beyond the common hook.
 
 @test "main is_skipped resets between iterations so different-repo items are not incorrectly skipped" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     # Three-item scenario that exercises the is_skipped reset:
     # Item 1 (PR #5, org/repo): non-blocked, unchanged → skip_repos += org/repo (is_skipped stays false)
     # Item 2 (Issue #10, org/repo): for-loop matches skip_repos → is_skipped=true → "active work" skip
@@ -518,6 +513,8 @@ main_dependency_flag() {
 }
 
 @test "main skips same-repo issue when repo has a non-blocked unchanged PR in priorities" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     # Item 1 (PR #5, org/repo): open, non-blocked, unchanged → skip_repos += org/repo, continue
     # Item 2 (Issue #10, org/repo): same repo → skipped with "repo already has active work"
     setup_main_mocks
@@ -539,6 +536,9 @@ main_dependency_flag() {
 }
 
 @test "main notifies Discord when a settled direct PR needs review approval (#1278)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -558,6 +558,8 @@ main_dependency_flag() {
 }
 
 @test "main does not notify Discord when a settled direct PR is already approved (#1278)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -576,6 +578,9 @@ main_dependency_flag() {
 }
 
 @test "main treats a direct PR as settled via the Workflow Status board fallback when auto-merge isn't supported (#1479)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -598,6 +603,8 @@ main_dependency_flag() {
 }
 
 @test "main arms a missing auto-merge on a direct PR at Human Review when the repo allows auto-merge, instead of calling it settled (#1798)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -626,6 +633,9 @@ main_dependency_flag() {
 }
 
 @test "main keeps the #1479 settled fallback, with no arm, for a direct PR on a repo that does not allow auto-merge (#1798)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -648,6 +658,7 @@ main_dependency_flag() {
 }
 
 @test "main defers a direct PR whose checks are pending without arming a missing auto-merge (#1798)" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -668,6 +679,9 @@ main_dependency_flag() {
 }
 
 @test "main leaves a direct PR whose auto-merge is already armed settled, with no arm (#1798)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -689,6 +703,9 @@ main_dependency_flag() {
 }
 
 @test "main does not call a direct PR settled when arming its missing auto-merge fails, so the agent finalises it (#1798)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer_once 0 "" predicate pr-is-terminal
+    tool_stub_answer_once 3 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -711,6 +728,8 @@ main_dependency_flag() {
 }
 
 @test "main arms a missing auto-merge on a pivot PR at Human Review when the repo allows auto-merge (#1798)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -760,6 +779,7 @@ main_dependency_flag() {
 }
 
 @test "main notifies Discord waiting on CI for a direct PR with pending required checks (#1375)" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -781,6 +801,8 @@ main_dependency_flag() {
 }
 
 @test "main notifies Discord waiting on human review for a settled direct PR (#1375)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -804,6 +826,9 @@ main_dependency_flag() {
 }
 
 @test "main evaluates second PR in same repo when first PR is unchanged" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer_once 0 "" predicate pr-is-terminal
+    tool_stub_answer_once 3 "" predicate pr-is-terminal
     # Item 1 (PR #5, org/repo): open, non-blocked, unchanged → skip_repos += org/repo, continue
     # Item 2 (PR #17, org/repo): same repo — PRs bypass the skip_repos guard → evaluated
     #   PR #17 fingerprint differs from saved → actionable → Claude invoked → exit 0
@@ -914,6 +939,8 @@ main_dependency_flag() {
 }
 
 @test "main skips same-repo issue when linked PR found via issue-to-PR pivot is unchanged" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     # Item 1 (Issue #10, org/repo): find_open_nonblocked_pr_for_repo returns PR #99.
     #   Issue is open and unblocked; PR is open, non-blocked, fingerprint matches saved;
     #   issue fingerprint also matches saved → "unchanged — skipping repo".
@@ -942,6 +969,9 @@ main_dependency_flag() {
 }
 
 @test "main notifies Discord when a settled pivot PR needs review approval (#1278)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     # Same pivot scenario as above (Issue #10 → linked PR #99, settled), but the linked PR's
     # reviewDecision is REVIEW_REQUIRED — the notifier must fire from the issue-pivot call site,
     # not just the direct-PR one.
@@ -968,6 +998,9 @@ main_dependency_flag() {
 }
 
 @test "main treats a pivot PR as settled via the Workflow Status board fallback when auto-merge isn't supported (#1479)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     # Same pivot scenario as above (Issue #10 → linked PR #99), but autoMergeRequest is null -
     # the fallback must still recognize the pipeline finished and both suppress the agent
     # invocation AND fire the review-needed nudge, from the issue-pivot call site.
@@ -997,6 +1030,7 @@ main_dependency_flag() {
 }
 
 @test "main notifies Discord waiting on CI for a pivot PR with pending required checks (#1375)" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     # This is the ONLY CI-pending check a pivoted PR ever reaches (#1375 review) — the shared
     # Work block used to have its own (unreachable) copy where this notification was originally,
     # and mistakenly, wired up.
@@ -1023,6 +1057,8 @@ main_dependency_flag() {
 }
 
 @test "main notifies Discord waiting on human review for a settled pivot PR (#1375)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1150,6 +1186,9 @@ main_dependency_flag() {
 }
 
 @test "main rebases a handed-off BEHIND pivot PR that only waits on human review non-agentically, with no agent session (#1889)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1183,6 +1222,9 @@ main_dependency_flag() {
 }
 
 @test "main hands a handed-off BEHIND pivot PR to the agent when its non-agentic rebase conflicts (#1889)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1210,6 +1252,9 @@ main_dependency_flag() {
 }
 
 @test "main still leaves a handed-off CLEAN pivot PR that only waits on human review alone, with no rebase and no agent (#1889)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1277,6 +1322,8 @@ main_dependency_flag() {
 }
 
 @test "main defers a pivot PR whose only running check is a head-commit run absent from the rollup, without charging it (#1860)" {
+    stub_pending_ci_checks_from_rollup
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1306,6 +1353,8 @@ main_dependency_flag() {
 }
 
 @test "main does not charge the idle budget when a required check is still pending after the session, via issue pivot (#1463)" {
+    stub_pending_ci_checks_from_rollup
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     # Same race as the direct-PR path equivalent test: the pre-invocation CI-pending check can
     # miss a check that is still genuinely running by the time the agent's own session checks
     # it, so the post-session re-check must catch it and leave the idle counter unchanged.
@@ -1932,6 +1981,8 @@ setup_main_feed_issue() {
 }
 
 @test "main stashes a dirty checkout whose owning Issue has a Blocked PR, and works a same-repo PR (#2053)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate labels-include-blocked
     setup_main_feed_pr feature/sdk-bump
     local log="${TEST_TMP}/calls"
     fetch_all_priorities() {
@@ -2412,6 +2463,8 @@ STUBEOF
 }
 
 @test "main passes repo-active count to no-work notification when items are skipped for active repo" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     # PR #5 (org/repo): unchanged → adds org/repo to skip_repos, count_unchanged=1
     # Issue #10 (org/repo): skipped because org/repo already in skip_repos, count_active_repo=1
     setup_main_mocks
@@ -2676,6 +2729,7 @@ setup_main_blocked_issue_mocks() {
 }
 
 @test "main finds and skips a Blocked linked PR via the real lookup instead of falling through to plan-approved re-invocation (#1463)" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     # Regression test for the real end-to-end bug: find_open_nonblocked_pr_for_repo used to
     # exclude Blocked PRs from its own candidates, making a Blocked linked PR invisible to the
     # issue-pivot lookup — the Issue then fell through into "plan approved, no PR yet" idle
