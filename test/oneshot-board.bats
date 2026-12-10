@@ -471,7 +471,7 @@ STUBEOF
     _wf_lookup_item_on_board() { printf 'absent'; }
     local status_log="${TEST_TMP}/status_calls"
     update_workflow_status() { printf '%s %s %s\n' "$1" "$2" "$3" >> "${status_log}"; }
-    make_stub gh 'printf "383\n"'
+    tool_stub_answer 0 383 github pr-closing-issues --repo "${REPO_FULL}" --pr 412
 
     sync_pr_workflow_status_from_linked_issues 412 "false"
     grep -q 'PullRequest 412 Development' "${status_log}"
@@ -487,7 +487,7 @@ STUBEOF
     }
     local status_log="${TEST_TMP}/status_calls"
     update_workflow_status() { printf '%s %s %s\n' "$1" "$2" "$3" >> "${status_log}"; }
-    make_stub gh 'printf "383\n"'
+    tool_stub_answer 0 383 github pr-closing-issues --repo "${REPO_FULL}" --pr 412
 
     sync_pr_workflow_status_from_linked_issues 412 "false"
     [ ! -f "${status_log}" ]
@@ -504,7 +504,7 @@ STUBEOF
     _wf_lookup_item_on_board() { printf 'absent'; }
     local status_log="${TEST_TMP}/status_calls"
     update_workflow_status() { printf '%s %s %s\n' "$1" "$2" "$3" >> "${status_log}"; }
-    make_stub gh 'printf "383\n"'
+    tool_stub_answer 0 383 github pr-closing-issues --repo "${REPO_FULL}" --pr 412
 
     sync_pr_workflow_status_from_linked_issues 412 "false"
     grep -q 'PullRequest 412 Development' "${status_log}"
@@ -514,7 +514,7 @@ STUBEOF
     _WF_PROJECT_ID="PVT_test"
     local status_log="${TEST_TMP}/status_calls"
     update_workflow_status() { printf '%s %s %s\n' "$1" "$2" "$3" >> "${status_log}"; }
-    make_stub gh 'printf ""'
+    tool_stub_answer 0 "" github pr-closing-issues
 
     sync_pr_workflow_status_from_linked_issues 500 "true"
     grep -q 'PullRequest 500 Not Started' "${status_log}"
@@ -524,7 +524,7 @@ STUBEOF
     _WF_PROJECT_ID="PVT_test"
     local status_log="${TEST_TMP}/status_calls"
     update_workflow_status() { printf '%s %s %s\n' "$1" "$2" "$3" >> "${status_log}"; }
-    make_stub gh 'printf ""'
+    tool_stub_answer 0 "" github pr-closing-issues
 
     sync_pr_workflow_status_from_linked_issues 500 "false"
     [ ! -f "${status_log}" ]
@@ -532,10 +532,23 @@ STUBEOF
 
 @test "sync_pr_workflow_status_from_linked_issues is a no-op when the board is not configured" {
     _WF_PROJECT_ID=""
-    local call_log="${TEST_TMP}/gh_calls"
-    make_stub gh "printf 'called\n' >> ${call_log}"
     sync_pr_workflow_status_from_linked_issues 412 "false"
-    [ ! -f "${call_log}" ]
+    [ -z "$(tool_stub_calls)" ]
+}
+
+@test "sync_pr_workflow_status_from_linked_issues leaves the board alone and warns when the closing issues cannot be read (#252)" {
+    # A failed read is not "no linked issue": even on a first touch the card must not be set to Not Started
+    _WF_PROJECT_ID="PVT_test"
+    REPO_FULL="org/repo"
+    local status_log="${TEST_TMP}/status_calls"
+    update_workflow_status() { printf '%s %s %s\n' "$1" "$2" "$3" >> "${status_log}"; }
+    tool_stub_answer 1 "" github pr-closing-issues
+
+    run sync_pr_workflow_status_from_linked_issues 500 "true"
+    [ "${status}" -eq 0 ]
+    [ ! -f "${status_log}" ]
+    [[ "${output}" == *"Could not read the issues PR #500 in org/repo closes"* ]]
+    [ "$(tool_stub_calls)" = "github pr-closing-issues --repo org/repo --pr 500" ]
 }
 
 @test "sync_pr_workflow_status_from_linked_issues leaves the card alone when the PR's own card cannot be read (#1688)" {
@@ -549,7 +562,7 @@ STUBEOF
     _wf_lookup_item_on_board() { printf 'unknown'; }
     local status_log="${TEST_TMP}/status_calls"
     update_workflow_status() { printf '%s %s %s\n' "$1" "$2" "$3" >> "${status_log}"; }
-    make_stub gh 'printf "383\n"'
+    tool_stub_answer 0 383 github pr-closing-issues --repo "${REPO_FULL}" --pr 412
 
     run sync_pr_workflow_status_from_linked_issues 412 "false"
     [ "${status}" -eq 0 ]
@@ -568,7 +581,7 @@ STUBEOF
     _wf_lookup_item_on_board() { printf 'present'; }
     local status_log="${TEST_TMP}/status_calls"
     update_workflow_status() { printf '%s %s %s\n' "$1" "$2" "$3" >> "${status_log}"; }
-    make_stub gh 'printf "383\n"'
+    tool_stub_answer 0 383 github pr-closing-issues --repo "${REPO_FULL}" --pr 412
 
     sync_pr_workflow_status_from_linked_issues 412 "false"
     grep -q 'PullRequest 412 Development' "${status_log}"
@@ -587,7 +600,6 @@ STUBEOF
     cat > "${STUB_BIN}/gh" << 'STUBEOF'
 #!/usr/bin/env bash
 case "$*" in
-    *closingIssuesReferences*) printf '383\n' ;;
     *issueOrPullRequest*)
         if [[ "$*" == *"i=412"* ]]; then
             printf '%s\n' '{"data":{"repository":{"issueOrPullRequest":{"projectItems":{"nodes":[{"project":{"id":"PVT_test"},"fieldValueByName":{"optionId":"opt_review"}}]}}}}}'
@@ -598,9 +610,11 @@ case "$*" in
 esac
 STUBEOF
     chmod +x "${STUB_BIN}/gh"
+    tool_stub_answer 0 383 github pr-closing-issues --repo org/repo --pr 412
 
     sync_pr_workflow_status_from_linked_issues 412 "false"
     [ ! -f "${status_log}" ]
+    [ "$(tool_stub_call_count github pr-closing-issues)" -eq 1 ]
 }
 
 # --- _wf_lookup_item_on_board (#1688) -------------------------------------------

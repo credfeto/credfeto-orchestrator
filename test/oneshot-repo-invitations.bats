@@ -13,22 +13,23 @@ bats_require_minimum_version 1.5.0
 load test_helper
 load oneshot_helper
 
-# A gh stand-in: the invitations listing prints invitations.json (a missing file fails it), and an
-# accept is logged to gh_calls and fails when accept_fails exists.
+# A gh stand-in for the accept: each call is logged to gh_calls, and an accept fails when accept_fails exists.
+# The invitations are read by the tool (github repo-invitations, #252): which ones it lists, filtered to the owner
+# and sorted, is tested in src/ (GitHubParityTests, repositoryInvitations).
 _invitations_gh_stub() {
     make_stub_multiline gh \
         'printf "%s\n" "$*" >> "${TEST_TMP}/gh_calls"' \
         'case "$*" in' \
-        '    "api --paginate user/repository_invitations?per_page=100") [ -f "${TEST_TMP}/invitations.json" ] || exit 1; cat "${TEST_TMP}/invitations.json" ;;' \
         '    "api -X PATCH user/repository_invitations/"*) [ ! -f "${TEST_TMP}/accept_fails" ] || exit 1 ;;' \
         '    *) exit 1 ;;' \
         'esac'
 }
 
-# Prints one invitation as GitHub lists it: id, repository (owner/name) and expired flag.
-_invitation() {
-    printf '{"id":%s,"repository":{"full_name":"%s","owner":{"login":"%s"}},"inviter":{"login":"owner"},"permissions":"write","created_at":"2026-12-01T17:40:22Z","expired":%s}' \
-        "$1" "$2" "${2%%/*}" "$3"
+# _invitations <line>...: the tool lists the owner's invitations as these <id>TAB<owner/name>TAB<expired> lines.
+_invitations() {
+    local lines
+    printf -v lines '%s\n' "$@"
+    tool_stub_answer 0 "${lines}" github repo-invitations --owner credfeto
 }
 
 _accepts() {
@@ -40,37 +41,31 @@ _accepts() {
 }
 
 setup_invitations() {
-    unset ORCHESTRATOR_DOTNET_GITHUB
     ORCHESTRATOR_STATE_DIR="${TEST_TMP}/state"
     _invitations_gh_stub
 }
 
-@test "fetch_owner_repo_invitations prints the owner's invitations sorted by repository, every page read (#2185)" {
+@test "fetch_owner_repo_invitations asks ORCHESTRATOR_CMD github repo-invitations for the owner and prints its lines (#2185)" {
     setup_invitations
-    printf '[%s,%s]\n[%s]\n' "$(_invitation 2 credfeto/zeta false)" "$(_invitation 9 other/x false)" \
-        "$(_invitation 1 credfeto/alpha true)" > "${TEST_TMP}/invitations.json"
+    _invitations $'4\tcredfeto/c\tfalse' $'5\tcredfeto/d\ttrue'
     run fetch_owner_repo_invitations credfeto
     [ "${status}" -eq 0 ]
-    [ "${output}" = "$(printf '1\tcredfeto/alpha\ttrue\n2\tcredfeto/zeta\tfalse')" ]
+    [ "${output}" = "$(printf '4\tcredfeto/c\tfalse\n5\tcredfeto/d\ttrue')" ]
+    [ "$(tool_stub_calls)" = "github repo-invitations --owner credfeto" ]
+    [ ! -f "${TEST_TMP}/gh_calls" ]
 }
 
-@test "fetch_owner_repo_invitations compares the owner without regard to case (#2185)" {
+@test "fetch_owner_repo_invitations fails, with no gh fallback, when the tool cannot read the invitations (#2185)" {
     setup_invitations
-    printf '[%s]\n' "$(_invitation 5 CredFeto/x false)" > "${TEST_TMP}/invitations.json"
-    run fetch_owner_repo_invitations credfeto
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "$(printf '5\tCredFeto/x\tfalse')" ]
-}
-
-@test "fetch_owner_repo_invitations fails when the invitations cannot be read (#2185)" {
-    setup_invitations
+    tool_stub_answer 1 "" github repo-invitations
     run fetch_owner_repo_invitations credfeto
     [ "${status}" -ne 0 ]
+    [ ! -f "${TEST_TMP}/gh_calls" ]
 }
 
 @test "accept_owner_repo_invitations accepts each pending invitation of the owner and logs it (#2185)" {
     setup_invitations
-    printf '[%s,%s]\n' "$(_invitation 7 credfeto/a false)" "$(_invitation 8 credfeto/b false)" > "${TEST_TMP}/invitations.json"
+    _invitations $'7\tcredfeto/a\tfalse' $'8\tcredfeto/b\tfalse'
     run accept_owner_repo_invitations credfeto
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Accepted the invitation to credfeto/a"* ]]
@@ -79,17 +74,9 @@ setup_invitations() {
     grep -qx 'api -X PATCH user/repository_invitations/8' "${TEST_TMP}/gh_calls"
 }
 
-@test "accept_owner_repo_invitations leaves another owner's invitations alone (#2185)" {
-    setup_invitations
-    printf '[%s]\n' "$(_invitation 9 funfair-tech/x false)" > "${TEST_TMP}/invitations.json"
-    run accept_owner_repo_invitations credfeto
-    [ "${status}" -eq 0 ]
-    [ "$(_accepts)" -eq 0 ]
-}
-
 @test "accept_owner_repo_invitations warns once about an expired invitation and never accepts or declines it (#2185)" {
     setup_invitations
-    printf '[%s]\n' "$(_invitation 3 credfeto/old true)" > "${TEST_TMP}/invitations.json"
+    _invitations $'3\tcredfeto/old\ttrue'
     run accept_owner_repo_invitations credfeto
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"The invitation to credfeto/old has expired"* ]]
@@ -97,11 +84,12 @@ setup_invitations() {
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"has expired"* ]]
     [ "$(_accepts)" -eq 0 ]
-    [[ "$(cat "${TEST_TMP}/gh_calls")" != *DELETE* ]]
+    [ ! -f "${TEST_TMP}/gh_calls" ]
 }
 
 @test "accept_owner_repo_invitations warns and carries on when the invitations cannot be read (#2185)" {
     setup_invitations
+    tool_stub_answer 1 "" github repo-invitations
     run accept_owner_repo_invitations credfeto
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Could not read the repository invitations for credfeto"* ]]
@@ -110,7 +98,7 @@ setup_invitations() {
 
 @test "accept_owner_repo_invitations warns and carries on when an accept fails (#2185)" {
     setup_invitations
-    printf '[%s]\n' "$(_invitation 7 credfeto/a false)" > "${TEST_TMP}/invitations.json"
+    _invitations $'7\tcredfeto/a\tfalse'
     touch "${TEST_TMP}/accept_fails"
     run accept_owner_repo_invitations credfeto
     [ "${status}" -eq 0 ]
@@ -130,31 +118,7 @@ setup_invitations() {
     run accept_owner_repo_invitations ""
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/gh_calls" ]
-}
-
-@test "fetch_owner_repo_invitations asks ORCHESTRATOR_CMD github repo-invitations when switched on (#2185)" {
-    setup_invitations
-    ORCHESTRATOR_DOTNET_GITHUB=1
-    make_stub_multiline fake-orchestrator \
-        'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_calls"' \
-        'printf "4\tcredfeto/c\tfalse\n"'
-    ORCHESTRATOR_CMD=fake-orchestrator
-    run fetch_owner_repo_invitations credfeto
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "$(printf '4\tcredfeto/c\tfalse')" ]
-    [ "$(cat "${TEST_TMP}/cmd_calls")" = "github repo-invitations --owner credfeto" ]
-    [ ! -f "${TEST_TMP}/gh_calls" ]
-}
-
-@test "fetch_owner_repo_invitations reads them with gh when the tool fails (#2185)" {
-    setup_invitations
-    ORCHESTRATOR_DOTNET_GITHUB=1
-    make_stub fake-orchestrator 'exit 1'
-    ORCHESTRATOR_CMD=fake-orchestrator
-    printf '[%s]\n' "$(_invitation 6 credfeto/d false)" > "${TEST_TMP}/invitations.json"
-    run fetch_owner_repo_invitations credfeto
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "$(printf '6\tcredfeto/d\tfalse')" ]
+    [ -z "$(tool_stub_calls)" ]
 }
 
 @test "main accepts the owner's invitations after the GitHub health gate and before the priorities fetch (#2185)" {

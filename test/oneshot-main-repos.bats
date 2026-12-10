@@ -1906,7 +1906,7 @@ setup_main_feed_issue() {
         [ "$1" = "6" ] && head="feature/other-item"
         printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"%s","comments":[],"reviews":[],"statusCheckRollup":[],"files":[],"isCrossRepository":false}\n' "${head}"
     }
-    make_stub gh 'case "$*" in *"--head feature/other-item"*) printf "6\n" ;; esac'
+    tool_stub_answer 0 6 github open-prs --repo org/repo --head feature/other-item
     ensure_repo_current() {
         DIRTY_BRANCH="feature/other-item"
         return 1
@@ -1936,7 +1936,7 @@ setup_main_feed_issue() {
     find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     # No open PR on the Issue's branch, so the Issue still owns it (#2053).
-    make_stub gh 'exit 0'
+    tool_stub_answer 0 "" github open-prs
     ensure_repo_current() {
         DIRTY_BRANCH="fix/10-precheck"
         return 1
@@ -1988,7 +1988,8 @@ setup_main_feed_issue() {
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]'
     }
-    make_stub gh 'case "$*" in *"pr list"*"--head fix/10-precheck"*) printf "77\n" ;; *"pr view 77"*) printf "{\"labels\":[{\"name\":\"Blocked\"}]}" ;; esac'
+    tool_stub_answer 0 77 github open-prs --repo org/repo --head fix/10-precheck
+    make_stub gh 'case "$*" in *"pr view 77"*) printf "{\"labels\":[{\"name\":\"Blocked\"}]}" ;; esac'
     ensure_repo_current() {
         printf 'ensure\n' >> "${log}"
         if [ -z "${_dirty_reported:-}" ]; then
@@ -2748,9 +2749,10 @@ setup_main_blocked_issue_mocks() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     _GH_ME="testuser"
-    printf '%s' '[{"number":99,"labels":[{"name":"Blocked"}],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
-    printf '%s' '{"commits":[{"authors":[{"login":"testuser"}]}]}' > "${TEST_TMP}/pr99.json"
-    make_stub gh 'case "$*" in *"pr list"*) cat "'"${TEST_TMP}"'/prlist.json" ;; *"pr view 99"*"--json commits"*) cat "'"${TEST_TMP}"'/pr99.json" ;; *) exit 1 ;; esac'
+    # The tool keeps the Blocked PR only when asked to (--include-blocked true): answer only that call
+    tool_stub_answer 0 99 github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked true
+    tool_stub_answer 0 '{"commits":[{"authors":[{"login":"testuser"}]}]}' github pr-commit-authors --repo org/repo --pr 99
+    make_stub gh 'exit 1'
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"PR title","body":"","isDraft":false,"labels":[{"name":"Blocked"}],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}\n'; }

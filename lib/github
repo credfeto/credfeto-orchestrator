@@ -209,36 +209,18 @@ fetch_all_priorities() {
 }
 
 # Prints the login the GitHub token authenticates as (empty when GitHub gives none); returns
-# non-zero when it cannot be read. With ORCHESTRATOR_DOTNET_GITHUB=1 the tool reads it through the
-# cfwf MCP server's auth_status (#252).
+# non-zero when it cannot be read. The tool reads it through the cfwf MCP server's auth_status (#252).
 fetch_current_login() {
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github whoami; then
-        _github_read_with_orchestrator_cmd whoami
-        return
-    fi
-    gh api user --jq '.login' 2> /dev/null
+    _github_read_with_orchestrator_cmd whoami
 }
 
 # Prints, one a line and sorted by repository, the tab-separated id, repository (owner/name) and
 # expired flag (true or false) of each repository invitation the GitHub token's account holds for a
 # repository of <owner>, the login compared without regard to case (#2185). Returns non-zero when
-# the invitations cannot be read. With ORCHESTRATOR_DOTNET_GITHUB=1 the tool reads them through the
-# cfwf MCP server's repo_invitation_list (`ORCHESTRATOR_CMD github repo-invitations --owner <owner>`);
-# when the tool fails (a server too old for the read, say), gh reads them instead.
+# the invitations cannot be read. The tool reads them through the cfwf MCP server's repo_invitation_list
+# (`ORCHESTRATOR_CMD github repo-invitations --owner <owner>`, #252).
 fetch_owner_repo_invitations() {
-    local owner="$1" pages
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github repo-invitations; then
-        _github_read_with_orchestrator_cmd repo-invitations --owner "${owner}" 2> /dev/null && return 0
-    fi
-    pages=$(gh api --paginate 'user/repository_invitations?per_page=100' 2> /dev/null) || return 1
-    # --paginate prints one JSON array a page, so -s gathers them before the filter
-    printf '%s' "${pages}" | jq -rs --arg owner "${owner}" '
-        add // []
-        | map(select((.repository.owner.login // "" | ascii_downcase) == ($owner | ascii_downcase)))
-        | sort_by(.repository.full_name)
-        | .[]
-        | [(.id | tostring), .repository.full_name, (.expired | tostring)]
-        | @tsv' 2> /dev/null
+    _github_read_with_orchestrator_cmd repo-invitations --owner "$1"
 }
 
 # Accepts the repository invitation <id> for the GitHub token's account (#2185). GitHub answers 204;
@@ -783,38 +765,18 @@ resolve_gh_me() {
 # is "true" — the pivot must never work a Blocked PR, but the takeover stand-off must still see
 # a Blocked human-driven PR, otherwise tagging it Blocked blinds the stand-off and a reopened
 # issue gets duplicate work (#1134 review).
-# Returns 1 if the identity lookup or the gh call fails.
-# Avoids --author @me because gh 2.93.0 broke that flag (exits 1 with "malformed version:").
-# Instead, fetches all open PRs with their author field and filters client-side on the author being
-# _GH_ME (the AI agent) or PR_CREATOR_LOGIN (the PR create bot that opens the PRs for its work).
+# Returns 1 if the identity lookup or the read fails.
+# The tool lists every open PR through the cfwf MCP server's pr_list and keeps those whose author is
+# _GH_ME (the AI agent) or PR_CREATOR_LOGIN (the PR create bot that opens the PRs for its work), the
+# logins compared without regard to case (#252).
 # _GH_ME is resolved lazily (with retries) on the first call and cached for subsequent calls.
 list_bot_created_open_prs() {
     local repo_full="$1" include_blocked="${2:-false}"
 
     resolve_gh_me || return 1
 
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github own-open-prs; then
-        _github_read_with_orchestrator_cmd own-open-prs --repo "${repo_full}" --me "${_GH_ME}" \
-            --creator "${PR_CREATOR_LOGIN}" --include-blocked "${include_blocked}"
-        return
-    fi
-
-    # --limit raised from gh's default page of 30: in a dependency-bot-heavy repo the bot's own
-    # PR can rank past 30, and a truncated list makes the pivot AND the stand-off blind to it —
-    # the issue then looks PR-less and gets duplicate work (#1134 review round 3).
-    local pr_list
-    pr_list=$(gh pr list \
-        --repo "${repo_full}" \
-        --state open \
-        --limit 200 \
-        --json number,labels,author \
-        2>/dev/null) || return 1
-    printf '%s' "${pr_list}" | jq -r --arg me "${_GH_ME}" --arg creator "${PR_CREATOR_LOGIN}" --argjson incb "${include_blocked}" "${_JQ_DEF_OWN_PR_AUTHOR}"'
-        .[] | select(
-            own_pr_author and
-            ($incb or (([(.labels // [])[] | .name | ascii_downcase] | index("blocked")) == null))
-        ) | .number
-    '
+    _github_read_with_orchestrator_cmd own-open-prs --repo "${repo_full}" --me "${_GH_ME}" \
+        --creator "${PR_CREATOR_LOGIN}" --include-blocked "${include_blocked}"
 }
 
 # Fetches the given comma-separated --json fields for a PR with the standard retry treatment
@@ -837,12 +799,13 @@ fetch_pr_fields_json() {
     return 1
 }
 
-# Makes one GitHub read through Credfeto.Orchestrator.Cmd (ORCHESTRATOR_DOTNET_GITHUB=1, #252), which
-# asks the cfwf MCP server at ORCHESTRATOR_CFWF_MCP_URL with the GitHub token oneshot exported from
+# Makes one GitHub read through Credfeto.Orchestrator.Cmd (#252), which asks the cfwf MCP server at ORCHESTRATOR_CFWF_MCP_URL with the GitHub token oneshot exported from
 # .env (GH_ENTERPRISE_TOKEN, then GH_TOKEN), as the agent's cfwf-mcp-headers helper does. Arguments:
-# the read's name and options. Prints what the gh call it replaces prints
-# (test/fixtures/github-parity.json holds the cases both are tested against); the tool prints
-# nothing unless the read succeeded, and its non-zero exit status is returned when it fails.
+# the read's name and options. The tool prints nothing unless the read succeeded, and its non-zero
+# exit status is returned when it fails; the callers treat a failed read as unknown and skip what
+# needed it until the next tick. The tool connects to the server's addresses one at a time with a short
+# connect timeout and retries a read that failed to connect, so one unreachable server address does not
+# fail the read.
 _github_read_with_orchestrator_cmd() {
     ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" github "$@" < /dev/null
 }
@@ -868,43 +831,19 @@ _checks_read_with_orchestrator_cmd() {
 # find_human_taken_over_pr_for_issue reads, newest first:
 # [{"number":N,"author":{"login":L},"closingIssuesReferences":[{"number":M}],"headRefName":H}],
 # where L is empty when GitHub gives no author and M is the number of an issue the PR closes, in
-# any repository. Returns non-zero when the list cannot be read. With ORCHESTRATOR_DOTNET_GITHUB=1
-# the tool reads it through the cfwf MCP server's pr_list, which lists every open PR where gh
-# stops at 200 (#252).
+# any repository. Returns non-zero when the list cannot be read. The tool reads it through the cfwf
+# MCP server's pr_list, which lists every open PR (#252).
 fetch_open_prs_with_closing_issues() {
-    local repo_full="$1" pr_list
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github open-prs-closing-issues; then
-        _github_read_with_orchestrator_cmd open-prs-closing-issues --repo "${repo_full}"
-        return
-    fi
-    pr_list=$(gh pr list \
-        --repo "${repo_full}" \
-        --state open \
-        --limit 200 \
-        --json number,author,closingIssuesReferences,headRefName \
-        2> /dev/null) || return 1
-    printf '%s' "${pr_list}" | jq -c '[.[] | {
-        number,
-        author: {login: (.author.login // "")},
-        closingIssuesReferences: [(.closingIssuesReferences // [])[] | {number}],
-        headRefName: (.headRefName // "")
-    }]'
+    _github_read_with_orchestrator_cmd open-prs-closing-issues --repo "$1"
 }
 
 # Prints, as one line of JSON, the login and email of every author and co-author of each commit on
 # PR pr_number in repo_full, the fields json_has_commit_author_identity reads:
 # {"commits":[{"authors":[{"login":L,"email":E}]}]}, where L is empty when GitHub has not linked
 # the email to an account. Retries like fetch_pr_fields_json and returns non-zero once it gives up.
-# With ORCHESTRATOR_DOTNET_GITHUB=1 the tool reads them through the cfwf MCP server's pr_view (#252).
+# The tool reads them through the cfwf MCP server's pr_view (#252).
 fetch_pr_commit_authors_json() {
     local repo_full="$1" pr_number="$2" attempt=1 result
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" != 1 ] || ! orchestrator_cmd_supports github pr-commit-authors; then
-        result=$(fetch_pr_fields_json "${pr_number}" commits "${repo_full}") || return 1
-        printf '%s' "${result}" | jq -c '{commits: [(.commits // [])[] | {
-            authors: [(.authors // [])[] | {login: (.login // ""), email: (.email // "")}]
-        }]}'
-        return
-    fi
     while [ "${attempt}" -le "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" ]; do
         if result=$(_github_read_with_orchestrator_cmd pr-commit-authors --repo "${repo_full}" --pr "${pr_number}"); then
             printf '%s' "${result}"
@@ -919,81 +858,38 @@ fetch_pr_commit_authors_json() {
 
 # Prints how many commits branch head_branch of repo_full is behind base_branch (the compare API's
 # behind_by, counted from their merge base). Returns non-zero when the comparison cannot be read.
-# Both branch names are encoded as single path segments, as fetch_branch_requires_status_checks
-# does. With ORCHESTRATOR_DOTNET_GITHUB=1 the tool reads it through the cfwf MCP server's
-# branch_compare (#252).
+# The tool reads it through the cfwf MCP server's branch_compare (#252).
 fetch_branch_behind_by() {
-    local repo_full="$1" base_branch="$2" head_branch="$3" encoded_base encoded_head
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github branch-behind-by; then
-        _github_read_with_orchestrator_cmd branch-behind-by --repo "${repo_full}" \
-            --base "${base_branch}" --head "${head_branch}"
-        return
-    fi
-    encoded_base=$(printf '%s' "${base_branch}" | jq -sRr '@uri') || return 1
-    encoded_head=$(printf '%s' "${head_branch}" | jq -sRr '@uri') || return 1
-    gh api "repos/${repo_full}/compare/${encoded_base}...${encoded_head}" --jq '.behind_by' 2> /dev/null
+    _github_read_with_orchestrator_cmd branch-behind-by --repo "$1" --base "$2" --head "$3"
 }
 
 # Prints the number of every issue PR pr_number in repo_full closes, in any repository, one per line in
-# GitHub's order; prints nothing when it closes none. Returns non-zero when the PR cannot be read. With
-# ORCHESTRATOR_DOTNET_GITHUB=1 the tool reads them through the cfwf MCP server's pr_view (#252).
+# GitHub's order; prints nothing when it closes none. Returns non-zero when the PR cannot be read. The
+# tool reads them through the cfwf MCP server's pr_view (#252).
 fetch_pr_closing_issue_numbers() {
-    local repo_full="$1" pr_number="$2"
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github pr-closing-issues; then
-        _github_read_with_orchestrator_cmd pr-closing-issues --repo "${repo_full}" --pr "${pr_number}"
-        return
-    fi
-    gh pr view "${pr_number}" --repo "${repo_full}" --json closingIssuesReferences \
-        --jq '.closingIssuesReferences[].number' 2> /dev/null
+    _github_read_with_orchestrator_cmd pr-closing-issues --repo "$1" --pr "$2"
 }
 
 # Prints the labels of every issue PR pr_number in repo_full closes, each read from the issue's own
 # repository, one per line, sorted (by code point) and without repeats. Blocked, On Hold and On-Hold, in
 # any case, are left out: they control the workflow of the issue they are on and are not copied (#1321).
 # An issue whose labels cannot be read is left out; returns non-zero only when the PR's closing issues
-# cannot be read. With ORCHESTRATOR_DOTNET_GITHUB=1 the tool reads them through the cfwf MCP server's
-# closing_issue_labels (#252).
+# cannot be read. The tool reads them through the cfwf MCP server's closing_issue_labels (#252).
 fetch_closing_issue_labels() {
-    local repo_full="$1" pr_number="$2" references issue_repo issue_number labels=""
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github closing-issue-labels; then
-        _github_read_with_orchestrator_cmd closing-issue-labels --repo "${repo_full}" --pr "${pr_number}"
-        return
-    fi
-    references=$(gh pr view "${pr_number}" --repo "${repo_full}" --json closingIssuesReferences \
-        --jq '.closingIssuesReferences[] | "\(.repository.owner.login)/\(.repository.name) \(.number)"' \
-        2> /dev/null) || return 1
-    while read -r issue_repo issue_number; do
-        [ -n "${issue_number}" ] || continue
-        labels+="$(gh issue view "${issue_number}" --repo "${issue_repo}" --json labels --jq '.labels[].name' 2> /dev/null)"
-        labels+=$'\n'
-    done <<< "${references}"
-    printf '%s' "${labels}" | jq -nRr '
-        [inputs | select(. != "" and ((ascii_downcase | . == "blocked" or . == "on hold" or . == "on-hold") | not))]
-        | unique | .[]
-    '
+    _github_read_with_orchestrator_cmd closing-issue-labels --repo "$1" --pr "$2"
 }
 
 # Prints the numbers of the open PRs in repo_full whose head branch is exactly branch, a fork's
 # branch of that name included, one per line, newest first; prints nothing when there is none.
-# Returns non-zero when the list cannot be read.
+# Returns non-zero when the list cannot be read. The tool reads it through the cfwf MCP server's pr_list (#252).
 fetch_open_pr_numbers_on_head() {
-    local repo_full="$1" branch="$2"
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github open-prs; then
-        _github_read_with_orchestrator_cmd open-prs --repo "${repo_full}" --head "${branch}"
-        return
-    fi
-    gh pr list --repo "${repo_full}" --head "${branch}" --state open --json number --jq '.[].number' 2> /dev/null
+    _github_read_with_orchestrator_cmd open-prs --repo "$1" --head "$2"
 }
 
 # Prints how many open PRs in repo_full have exactly branch as their head branch, counted as
 # fetch_open_pr_numbers_on_head lists them. Returns non-zero when the list cannot be read.
 fetch_open_pr_count_on_head() {
-    local repo_full="$1" branch="$2"
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github open-pr-count; then
-        _github_read_with_orchestrator_cmd open-pr-count --repo "${repo_full}" --head "${branch}"
-        return
-    fi
-    gh pr list --repo "${repo_full}" --head "${branch}" --state open --json number --jq 'length' 2>/dev/null
+    _github_read_with_orchestrator_cmd open-pr-count --repo "$1" --head "$2"
 }
 
 # Prints a JSON array of the names of the checks on the PR's head commit that GitHub reports as
@@ -1036,32 +932,13 @@ fetch_pr_required_check_names() {
 # itself rather than from a head commit, so it tells apart the two cases where
 # fetch_pr_required_check_names prints "[]": a branch that requires nothing, and one whose required
 # checks have not reported on this commit yet (just after a push, or a workflow whose paths filter
-# this PR does not match). The branch endpoint is used instead of .../protection/required_status_checks
-# because it needs only read access and reports an unprotected branch as enforcement_level "off"
-# rather than as a 404 that a permission failure also produces. Returns 1 when either call fails or
-# base_branch is empty, so the caller treats required-ness as unknown.
+# this PR does not match). The tool reads it through the cfwf MCP server's branch_required_checks
+# (#252). Returns 1 when the read fails or base_branch is empty, so the caller treats required-ness as
+# unknown.
 fetch_branch_requires_status_checks() {
-    local base_branch="$1" repo_full="${2:-${REPO_FULL}}" encoded_branch protection rules
+    local base_branch="$1" repo_full="${2:-${REPO_FULL}}"
     [ -n "${base_branch}" ] || return 1
-    if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github branch-requires-status-checks; then
-        _github_read_with_orchestrator_cmd branch-requires-status-checks --repo "${repo_full}" --branch "${base_branch}"
-        return
-    fi
-    # A branch name may contain "/", "#" or "%", so it is encoded as a single path segment.
-    encoded_branch=$(printf '%s' "${base_branch}" | jq -sRr '@uri') || return 1
-    protection=$(gh api "repos/${repo_full}/branches/${encoded_branch}" 2>/dev/null) || return 1
-    rules=$(gh api "repos/${repo_full}/rules/branches/${encoded_branch}?per_page=100" 2>/dev/null) || return 1
-    jq -nr --argjson protection "${protection}" --argjson rules "${rules}" '
-        ($protection.protection.required_status_checks // {}) as $classic
-        | if ($protection | type) != "object" or $protection.name == null or ($rules | type) != "array"
-          then error("unexpected branch or rules response")
-          else (
-              (($classic.enforcement_level // "off") != "off"
-                  and ((($classic.contexts // []) | length) > 0 or (($classic.checks // []) | length) > 0))
-              or ($rules | any(.[]; .type == "required_status_checks"))
-          )
-          end
-    ' 2>/dev/null
+    _github_read_with_orchestrator_cmd branch-requires-status-checks --repo "${repo_full}" --branch "${base_branch}"
 }
 
 # Returns 0 when a check run on commit head_sha in repository repo_full is still running: its status

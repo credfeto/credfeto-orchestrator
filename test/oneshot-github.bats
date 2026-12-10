@@ -14,78 +14,63 @@ declare -g pr_has_unaddressed_comment
 
 # --- fetch_pr_review_comments (#1127) -------------------------------------------
 
-@test "fetch_pr_review_comments requests the pulls/<n>/comments REST endpoint with pagination and slurp (#1127)" {
-    make_stub gh 'printf "%s" "$*" > "'"${TEST_TMP}"'/gh_args"; printf "[]"'
-    fetch_pr_review_comments 42 > /dev/null
-    run cat "${TEST_TMP}/gh_args"
-    [[ "${output}" == *"repos/credfeto/credfeto-orchestrator/pulls/42/comments"* ]]
-    [[ "${output}" == *"--paginate"* ]]
-    [[ "${output}" == *"--slurp"* ]]
-}
-
-@test "fetch_pr_review_comments flattens multiple pages into a single flat array of comments (#1127)" {
-    # --slurp wraps multi-page gh api --paginate output into one array of page-arrays
-    # ([[...page1...],[...page2...]]); without flattening, a PR with enough inline comments
-    # to span two pages would produce a nested structure that miscounts/breaks downstream jq.
-    # Only the fields the callers read are kept, in id order (#252).
-    make_stub gh 'printf "%s" "[[{\"id\":1,\"user\":{\"login\":\"a\",\"id\":9},\"path\":\"x\",\"body\":\"b\",\"updated_at\":\"t\",\"diff_hunk\":\"@@\"},{\"id\":3,\"user\":null}],[{\"id\":2,\"user\":{\"login\":\"c\"}}]]"'
+@test "fetch_pr_review_comments asks the tool for the PR's review comments and prints its answer (#1127, #252)" {
+    tool_stub_answer 0 '[{"user":{"login":"a"},"path":"x","body":"b","updated_at":"t"}]' github pr-review-comments
     run fetch_pr_review_comments 42
     [ "${status}" -eq 0 ]
-    [ "${output}" = '[{"user":{"login":"a"},"path":"x","body":"b","updated_at":"t"},{"user":{"login":"c"},"path":null,"body":null,"updated_at":null},{"user":null,"path":null,"body":null,"updated_at":null}]' ]
+    [ "${output}" = '[{"user":{"login":"a"},"path":"x","body":"b","updated_at":"t"}]' ]
+    [ "$(tool_stub_calls)" = "github pr-review-comments --repo credfeto/credfeto-orchestrator --pr 42" ]
 }
 
-@test "fetch_pr_review_comments retries and succeeds after a transient gh failure (#1127)" {
+@test "fetch_pr_review_comments retries and succeeds after a transient tool failure (#1127)" {
     GH_ITEM_FETCH_RETRY_ATTEMPTS=3
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    # shellcheck disable=SC2016  # $n/$(...) are intentionally literal — evaluated inside the stub at run time
-    make_stub gh 'n=$(cat "'"${TEST_TMP}"'/ghcount" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > "'"${TEST_TMP}"'/ghcount"; [ "$n" -lt 2 ] && exit 1; printf "[]\n"'
+    tool_stub_answer_once 1 "" github pr-review-comments
+    tool_stub_answer 0 "[]" github pr-review-comments
     run fetch_pr_review_comments 5
     [ "${status}" -eq 0 ]
     [ "${output}" = "[]" ]
+    [ "$(tool_stub_call_count github pr-review-comments)" -eq 2 ]
 }
 
 @test "fetch_pr_review_comments returns 1 without dying after exhausting retries (#1127)" {
     GH_ITEM_FETCH_RETRY_ATTEMPTS=2
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github pr-review-comments
     run fetch_pr_review_comments 5
     [ "${status}" -ne 0 ]
+    [ -z "${output}" ]
+    [ "$(tool_stub_call_count github pr-review-comments)" -eq 2 ]
 }
 
 # --- fetch_pr_issue_comments (#1309) --------------------------------------------
 
-@test "fetch_pr_issue_comments requests the issues/<n>/comments REST endpoint with pagination and slurp (#1309)" {
-    make_stub gh 'printf "%s" "$*" > "'"${TEST_TMP}"'/gh_args"; printf "[]"'
-    fetch_pr_issue_comments 42 > /dev/null
-    run cat "${TEST_TMP}/gh_args"
-    [[ "${output}" == *"repos/credfeto/credfeto-orchestrator/issues/42/comments"* ]]
-    [[ "${output}" == *"--paginate"* ]]
-    [[ "${output}" == *"--slurp"* ]]
-}
-
-@test "fetch_pr_issue_comments flattens multiple pages into a single flat array of comments (#1309)" {
-    make_stub gh 'printf "%s" "[[{\"id\":1,\"user\":{\"login\":\"a\"},\"body\":\"b\",\"created_at\":\"c\",\"updated_at\":\"u\",\"reactions\":{}},{\"id\":3,\"user\":null}],[{\"id\":2,\"user\":{\"login\":\"d\"}}]]"'
+@test "fetch_pr_issue_comments asks the tool for the PR's top-level comments and prints its answer (#1309, #252)" {
+    tool_stub_answer 0 '[{"user":{"login":"a"},"body":"b","created_at":"c","updated_at":"u"}]' github pr-issue-comments
     run fetch_pr_issue_comments 42
     [ "${status}" -eq 0 ]
-    [ "${output}" = '[{"user":{"login":"a"},"body":"b","created_at":"c","updated_at":"u"},{"user":{"login":"d"},"body":null,"created_at":null,"updated_at":null},{"user":null,"body":null,"created_at":null,"updated_at":null}]' ]
+    [ "${output}" = '[{"user":{"login":"a"},"body":"b","created_at":"c","updated_at":"u"}]' ]
+    [ "$(tool_stub_calls)" = "github pr-issue-comments --repo credfeto/credfeto-orchestrator --pr 42" ]
 }
 
-@test "fetch_pr_issue_comments retries and succeeds after a transient gh failure (#1309)" {
+@test "fetch_pr_issue_comments retries and succeeds after a transient tool failure (#1309)" {
     GH_ITEM_FETCH_RETRY_ATTEMPTS=3
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    # shellcheck disable=SC2016  # $n/$(...) are intentionally literal — evaluated inside the stub at run time
-    make_stub gh 'n=$(cat "'"${TEST_TMP}"'/ghcount" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > "'"${TEST_TMP}"'/ghcount"; [ "$n" -lt 2 ] && exit 1; printf "[]\n"'
+    tool_stub_answer_once 1 "" github pr-issue-comments
+    tool_stub_answer 0 "[]" github pr-issue-comments
     run fetch_pr_issue_comments 5
     [ "${status}" -eq 0 ]
     [ "${output}" = "[]" ]
+    [ "$(tool_stub_call_count github pr-issue-comments)" -eq 2 ]
 }
 
 @test "fetch_pr_issue_comments returns 1 without dying after exhausting retries (#1309)" {
     GH_ITEM_FETCH_RETRY_ATTEMPTS=2
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github pr-issue-comments
     run fetch_pr_issue_comments 5
     [ "${status}" -ne 0 ]
+    [ "$(tool_stub_call_count github pr-issue-comments)" -eq 2 ]
 }
 
 # --- get_trusted_logins --------------------------------------------------------
@@ -416,7 +401,7 @@ declare -g pr_has_unaddressed_comment
 
 @test "fetch_all_priorities sends the resolved GitHub login as the user query parameter (#1570)" {
     unset _GH_ME
-    make_stub gh 'printf "octocat\n"'
+    tool_stub_answer 0 octocat github whoami
     make_stub curl 'printf "%s\n" "$*" >> "'"${TEST_TMP}"'/curl_args"; printf "{\"priorities\":[]}\n"'
 
     run fetch_all_priorities
@@ -438,7 +423,7 @@ declare -g pr_has_unaddressed_comment
     unset _GH_ME
     GH_USER_RETRY_ATTEMPTS=1
     GH_USER_RETRY_DELAY_SECS=0
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github whoami
     make_stub curl 'printf "%s\n" "$*" >> "'"${TEST_TMP}"'/curl_args"; printf "{\"priorities\":[]}\n"'
 
     run fetch_all_priorities
@@ -476,7 +461,7 @@ declare -g pr_has_unaddressed_comment
     GH_USER_RETRY_DELAY_SECS=0
     PRIORITIES_FETCH_RETRY_ATTEMPTS=1
     PRIORITIES_FETCH_RETRY_DELAY_SECS=0
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github whoami
     make_stub curl 'exit 1'
 
     run fetch_all_priorities
@@ -485,48 +470,51 @@ declare -g pr_has_unaddressed_comment
 }
 
 # --- find_open_nonblocked_pr_for_repo -----------------------------------------
+# The tool lists the agent's and the PR create bot's open PRs (github own-open-prs, which leaves out a
+# Blocked one unless asked) and reads each candidate's commit authors (github pr-commit-authors); the
+# commits-have-author-identity predicate says whether the agent wrote one. Which PRs the list keeps
+# is the tool's own logic, tested in src/ (GitHubParityTests, ownOpenPullRequests).
 
-@test "find_open_nonblocked_pr_for_repo returns first non-blocked PR with a bot-authored commit (#1131)" {
+# stub_own_open_prs <numbers>: the tool lists <numbers> (one a line) as the agent's open PRs.
+stub_own_open_prs() {
+    tool_stub_answer 0 "$1" github own-open-prs
+}
+
+# stub_pr_commit_authors <pr> <json>: the tool reads <json> as PR <pr>'s commit authors in org/repo.
+stub_pr_commit_authors() {
+    tool_stub_answer 0 "$2" github pr-commit-authors --repo org/repo --pr "$1"
+}
+
+@test "find_open_nonblocked_pr_for_repo returns the first listed PR with a bot-authored commit (#1131)" {
     tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
-    printf '%s' '[{"number":42,"labels":[],"author":{"login":"testuser"}},{"number":99,"labels":[{"name":"enhancement"}],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
-    printf '%s' '{"commits":[{"authors":[{"login":"testuser"}]}]}' > "${TEST_TMP}/pr42.json"
-    make_stub gh 'case "$*" in *"pr list"*) cat "'"${TEST_TMP}"'/prlist.json" ;; *"pr view 42"*"--json commits"*) cat "'"${TEST_TMP}"'/pr42.json" ;; *) exit 1 ;; esac'
+    stub_own_open_prs $'42\n99'
+    stub_pr_commit_authors 42 '{"commits":[{"authors":[{"login":"testuser"}]}]}'
     run find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -eq 0 ]
     [ "${output}" = "42" ]
+    [ "$(tool_stub_call_count github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked false)" -eq 1 ]
+    [ "$(tool_stub_call_count github pr-commit-authors)" -eq 1 ]
 }
 
-@test "find_open_nonblocked_pr_for_repo skips PRs with the Blocked label" {
+@test "find_open_nonblocked_pr_for_repo asks the tool to keep Blocked PRs when include_blocked is true (#1463)" {
     tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
-    printf '%s' '[{"number":7,"labels":[{"name":"Blocked"}],"author":{"login":"testuser"}},{"number":8,"labels":[],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
-    printf '%s' '{"commits":[{"authors":[{"login":"testuser"}]}]}' > "${TEST_TMP}/pr8.json"
-    make_stub gh 'case "$*" in *"pr list"*) cat "'"${TEST_TMP}"'/prlist.json" ;; *"pr view 8"*"--json commits"*) cat "'"${TEST_TMP}"'/pr8.json" ;; *) exit 1 ;; esac'
-    run find_open_nonblocked_pr_for_repo "org/repo"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "8" ]
-}
-
-@test "find_open_nonblocked_pr_for_repo returns a Blocked PR when include_blocked is true (#1463)" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
-    _GH_ME="testuser"
-    printf '%s' '[{"number":7,"labels":[{"name":"Blocked"}],"author":{"login":"testuser"}},{"number":8,"labels":[],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
-    printf '%s' '{"commits":[{"authors":[{"login":"testuser"}]}]}' > "${TEST_TMP}/pr7.json"
-    make_stub gh 'case "$*" in *"pr list"*) cat "'"${TEST_TMP}"'/prlist.json" ;; *"pr view 7"*"--json commits"*) cat "'"${TEST_TMP}"'/pr7.json" ;; *) exit 1 ;; esac'
+    stub_own_open_prs 7
+    stub_pr_commit_authors 7 '{"commits":[{"authors":[{"login":"testuser"}]}]}'
     run find_open_nonblocked_pr_for_repo "org/repo" true
     [ "${status}" -eq 0 ]
     [ "${output}" = "7" ]
+    [ "$(tool_stub_call_count github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked true)" -eq 1 ]
 }
 
 @test "find_open_nonblocked_pr_for_repo skips a candidate with no bot-authored commits and returns the next (#1131)" {
     tool_stub_answer_once 3 "" predicate commits-have-author-identity
     tool_stub_answer_once 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
-    printf '%s' '[{"number":42,"labels":[],"author":{"login":"testuser"}},{"number":50,"labels":[],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
-    printf '%s' '{"commits":[{"authors":[{"login":"humanuser"}]}]}' > "${TEST_TMP}/pr42.json"
-    printf '%s' '{"commits":[{"authors":[{"login":"testuser"}]}]}' > "${TEST_TMP}/pr50.json"
-    make_stub gh 'case "$*" in *"pr list"*) cat "'"${TEST_TMP}"'/prlist.json" ;; *"pr view 42"*"--json commits"*) cat "'"${TEST_TMP}"'/pr42.json" ;; *"pr view 50"*"--json commits"*) cat "'"${TEST_TMP}"'/pr50.json" ;; *) exit 1 ;; esac'
+    stub_own_open_prs $'42\n50'
+    stub_pr_commit_authors 42 '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
+    stub_pr_commit_authors 50 '{"commits":[{"authors":[{"login":"testuser"}]}]}'
     run --separate-stderr find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -eq 0 ]
     [ "${output}" = "50" ]
@@ -536,9 +524,8 @@ declare -g pr_has_unaddressed_comment
 
 @test "find_open_nonblocked_pr_for_repo returns empty when the only candidate has no bot-authored commits (#1131)" {
     _GH_ME="testuser"
-    printf '%s' '[{"number":42,"labels":[],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
-    printf '%s' '{"commits":[{"authors":[{"login":"humanuser"}]}]}' > "${TEST_TMP}/pr42.json"
-    make_stub gh 'case "$*" in *"pr list"*) cat "'"${TEST_TMP}"'/prlist.json" ;; *"pr view 42"*"--json commits"*) cat "'"${TEST_TMP}"'/pr42.json" ;; *) exit 1 ;; esac'
+    stub_own_open_prs 42
+    stub_pr_commit_authors 42 '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
     run --separate-stderr find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
@@ -550,8 +537,8 @@ declare -g pr_has_unaddressed_comment
     _GH_ME="testuser"
     GH_ITEM_FETCH_RETRY_ATTEMPTS=1
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    printf '%s' '[{"number":42,"labels":[],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
-    make_stub gh 'case "$*" in *"pr list"*) cat "'"${TEST_TMP}"'/prlist.json" ;; *) exit 1 ;; esac'
+    stub_own_open_prs 42
+    tool_stub_answer 1 "" github pr-commit-authors
     run find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -ne 0 ]
 }
@@ -561,10 +548,10 @@ declare -g pr_has_unaddressed_comment
     _GH_ME="testuser"
     GH_ITEM_FETCH_RETRY_ATTEMPTS=1
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    printf '%s' '[{"number":7,"labels":[],"author":{"login":"testuser"}},{"number":9,"labels":[],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
-    printf '%s' '{"commits":[{"authors":[{"login":"testuser"}]}]}' > "${TEST_TMP}/pr9.json"
-    # PR 7's commits fetch always fails; PR 9 is healthy and bot-driven.
-    make_stub gh 'case "$*" in *"pr list"*) cat "'"${TEST_TMP}"'/prlist.json" ;; *"pr view 9"*"--json commits"*) cat "'"${TEST_TMP}"'/pr9.json" ;; *) exit 1 ;; esac'
+    stub_own_open_prs $'7\n9'
+    # PR 7's commits read always fails; PR 9 is healthy and bot-driven.
+    tool_stub_answer 1 "" github pr-commit-authors --repo org/repo --pr 7
+    stub_pr_commit_authors 9 '{"commits":[{"authors":[{"login":"testuser"}]}]}'
     run find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -eq 0 ]
     # stderr carries the "continuing scan" warning for PR 7; the selected PR is the last line.
@@ -572,119 +559,57 @@ declare -g pr_has_unaddressed_comment
     [ "${lines[-1]}" = "9" ]
 }
 
-@test "find_open_nonblocked_pr_for_repo returns empty when all PRs are blocked" {
+@test "find_open_nonblocked_pr_for_repo returns empty when the tool lists no PR" {
     _GH_ME="testuser"
-    make_stub gh 'printf '"'"'[{"number":7,"labels":[{"name":"blocked"}],"author":{"login":"testuser"}}]\n'"'"
+    stub_own_open_prs ""
     run find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
+    [ "$(tool_stub_call_count github pr-commit-authors)" -eq 0 ]
 }
 
-@test "find_open_nonblocked_pr_for_repo returns empty when no PRs exist" {
+@test "find_open_nonblocked_pr_for_repo returns 1 when the PR list cannot be read" {
     _GH_ME="testuser"
-    make_stub gh 'printf '"'"'[]\n'"'"
-    run find_open_nonblocked_pr_for_repo "org/repo"
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-}
-
-@test "find_open_nonblocked_pr_for_repo returns empty when all open PRs are by other authors" {
-    _GH_ME="testuser"
-    make_stub gh 'printf '"'"'[{"number":7,"labels":[],"author":{"login":"dependabot"}},{"number":8,"labels":[],"author":{"login":"github-actions"}}]\n'"'"
-    run find_open_nonblocked_pr_for_repo "org/repo"
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-}
-
-@test "find_open_nonblocked_pr_for_repo returns 1 when gh fails" {
-    _GH_ME="testuser"
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github own-open-prs
     run find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -ne 0 ]
 }
 
 # --- pr_has_bot_authored_commit (#1131) ----------------------------------------
+# Which commits count as the agent's (login, co-author, the GIT_USER_EMAIL fallback and its spoofing
+# guards, #1294) is the commits-have-author-identity predicate's logic, tested in src/ against
+# test/fixtures/predicates-parity.json. These tests check what bash hands it and does with the answer.
 
-@test "pr_has_bot_authored_commit returns 0 when the bot authored a commit" {
+@test "pr_has_bot_authored_commit returns 0 when the predicate finds the agent's identity in the PR's commits" {
     tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
-    make_stub gh 'printf '"'"'{"commits":[{"authors":[{"login":"humanuser"}]},{"authors":[{"login":"testuser"}]}]}\n'"'"
+    GIT_USER_EMAIL="bot@example.com"
+    stub_pr_commit_authors 5 '{"commits":[{"authors":[{"login":"testuser","email":""}]}]}'
     run pr_has_bot_authored_commit "org/repo" 5
     [ "${status}" -eq 0 ]
+    local n
+    n=$(tool_stub_calls | wc -l)
+    [ "$(tool_stub_calls | tail -n 1)" = "predicate commits-have-author-identity --me testuser --email bot@example.com" ]
+    [ "$(tool_stub_stdin "${n}")" = '{"commits":[{"authors":[{"login":"testuser","email":""}]}]}' ]
 }
 
-@test "pr_has_bot_authored_commit returns 0 when the bot co-authored a commit" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
+@test "pr_has_bot_authored_commit returns 1 when the predicate does not find the agent's identity" {
     _GH_ME="testuser"
-    make_stub gh 'printf '"'"'{"commits":[{"authors":[{"login":"humanuser"},{"login":"testuser"}]}]}\n'"'"
-    run pr_has_bot_authored_commit "org/repo" 5
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_has_bot_authored_commit returns 1 when only humans authored commits" {
-    _GH_ME="testuser"
-    make_stub gh 'printf '"'"'{"commits":[{"authors":[{"login":"humanuser"}]}]}\n'"'"
+    stub_pr_commit_authors 5 '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
     run pr_has_bot_authored_commit "org/repo" 5
     [ "${status}" -eq 1 ]
+    [ "$(tool_stub_call_count predicate commits-have-author-identity)" -eq 1 ]
 }
 
-@test "pr_has_bot_authored_commit ignores commits whose author has no mapped login" {
-    _GH_ME="testuser"
-    make_stub gh 'printf '"'"'{"commits":[{"authors":[{"login":null}]},{"authors":[]}]}\n'"'"
-    run pr_has_bot_authored_commit "org/repo" 5
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_has_bot_authored_commit falls back to matching GIT_USER_EMAIL when login is unresolved (#1294)" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
-    # Simulates GitHub's commit-author login resolution lagging right after a push: the login is
-    # still null, but the raw commit-author email (present immediately, not GitHub-derived) is
-    # the bot's own — this must still classify as bot-authored.
-    _GH_ME="testuser"
-    GIT_USER_EMAIL="bot@example.com"
-    make_stub gh 'printf '"'"'{"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}\n'"'"
-    run pr_has_bot_authored_commit "org/repo" 5
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_has_bot_authored_commit does not match on email when GIT_USER_EMAIL is unset" {
-    # Regression guard for the pre-#1294 behaviour: no email means no email-based match, so this
-    # falls back to login-only, matching every other pr_has_bot_authored_commit test in this file.
-    _GH_ME="testuser"
-    GIT_USER_EMAIL=""
-    make_stub gh 'printf '"'"'{"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}\n'"'"
-    run pr_has_bot_authored_commit "org/repo" 5
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_has_bot_authored_commit still returns 1 when neither login nor GIT_USER_EMAIL match (#1294)" {
-    _GH_ME="testuser"
-    GIT_USER_EMAIL="bot@example.com"
-    make_stub gh 'printf '"'"'{"commits":[{"authors":[{"login":"humanuser","email":"human@example.com"}]}]}\n'"'"
-    run pr_has_bot_authored_commit "org/repo" 5
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_has_bot_authored_commit returns 1 for a resolved human commit even with a spoofed matching email (#1294 review)" {
-    # Security regression guard: find_human_taken_over_pr_for_issue relies on this returning 1
-    # (not bot-authored) to detect a genuine takeover. A resolved, non-bot login must win over an
-    # unauthenticated commit-author email that happens to equal GIT_USER_EMAIL - otherwise a
-    # takeover is invisible to the stand-off logic and oneshot opens a duplicate branch/PR
-    # alongside the human's already-in-progress work.
-    _GH_ME="testuser"
-    GIT_USER_EMAIL="bot@example.com"
-    make_stub gh 'printf '"'"'{"commits":[{"authors":[{"login":"humanuser","email":"bot@example.com"}]}]}\n'"'"
-    run pr_has_bot_authored_commit "org/repo" 5
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_has_bot_authored_commit returns 2 when gh fails after retries" {
+@test "pr_has_bot_authored_commit returns 2 when the commits cannot be read after retries" {
     _GH_ME="testuser"
     GH_ITEM_FETCH_RETRY_ATTEMPTS=2
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github pr-commit-authors
     run pr_has_bot_authored_commit "org/repo" 5
     [ "${status}" -eq 2 ]
+    [ "$(tool_stub_call_count github pr-commit-authors --repo org/repo --pr 5)" -eq 2 ]
+    [ "$(tool_stub_call_count predicate)" -eq 0 ]
 }
 
 @test "pr_has_bot_authored_commit returns 2, without reading the commits, when the identity cannot be resolved (#1517)" {
@@ -692,24 +617,22 @@ declare -g pr_has_unaddressed_comment
     _GH_ME=""
     GH_USER_RETRY_ATTEMPTS=1
     GH_USER_RETRY_DELAY_SECS=0
-    # shellcheck disable=SC2016  # $* expands inside the stub at run time
-    make_stub gh 'printf "%s\n" "$*" >> "'"${TEST_TMP}"'/gh_args"; exit 1'
+    tool_stub_answer 1 "" github whoami
     run pr_has_bot_authored_commit "org/repo" 5
     [ "${status}" -eq 2 ]
-    [ "$(grep -c -- "pr view" "${TEST_TMP}/gh_args")" -eq 0 ]
+    [ "$(tool_stub_call_count github pr-commit-authors)" -eq 0 ]
 }
 
 # --- find_human_taken_over_pr_for_issue (#1131) --------------------------------
 
-# Stubs gh for the takeover lookup: `gh pr list` answers $1 (every open PR with its author, closing
-# references and branch name, in one call) and `gh pr view 42 --json commits` answers $2. The
-# repo's trusted logins are cached as the owner and one collaborator.
+# Answers the takeover lookup's tool reads: `github open-prs-closing-issues` prints $1 (every open PR
+# with its author, closing references and branch name, in one call) and `github pr-commit-authors` for
+# PR 42 prints $2. The repo's trusted logins are cached as the owner and one collaborator.
 stub_open_prs_and_commits() {
     _GH_ME="testuser"
     _TRUSTED_LOGINS_JSON='["credfeto","humanuser"]'
-    printf '%s' "$1" > "${TEST_TMP}/prlist.json"
-    printf '%s' "$2" > "${TEST_TMP}/pr42commits.json"
-    make_stub gh 'case "$*" in *"pr list"*) cat "'"${TEST_TMP}"'/prlist.json" ;; *"pr view 42"*"--json commits"*) cat "'"${TEST_TMP}"'/pr42commits.json" ;; *) exit 1 ;; esac'
+    tool_stub_answer 0 "$1" github open-prs-closing-issues
+    tool_stub_answer 0 "$2" github pr-commit-authors --repo "${REPO_FULL}" --pr 42
 }
 
 @test "find_human_taken_over_pr_for_issue returns the bot's PR that closes the issue when a human took it over" {
@@ -752,14 +675,10 @@ stub_open_prs_and_commits() {
 @test "find_human_taken_over_pr_for_issue asks for every open PR in one call (#1517)" {
     _GH_ME="testuser"
     _TRUSTED_LOGINS_JSON='["credfeto"]'
-    # shellcheck disable=SC2016  # $* expands inside the stub at run time
-    make_stub gh 'printf "%s\n" "$*" > "'"${TEST_TMP}"'/gh_args"; printf "[]"'
+    tool_stub_answer 0 "[]" github open-prs-closing-issues
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 1 ]
-    grep -q -- "--state open" "${TEST_TMP}/gh_args"
-    grep -q -- "--limit 200" "${TEST_TMP}/gh_args"
-    grep -q -- "--json number,author,closingIssuesReferences,headRefName" "${TEST_TMP}/gh_args"
-    [ "$(grep -c -- "--author" "${TEST_TMP}/gh_args")" -eq 0 ]
+    [ "$(tool_stub_calls)" = "github open-prs-closing-issues --repo ${REPO_FULL}" ]
 }
 
 @test "find_human_taken_over_pr_for_issue scans past PRs for other issues to the one that owns this issue (#1517)" {
@@ -803,7 +722,7 @@ stub_open_prs_and_commits() {
 @test "find_human_taken_over_pr_for_issue returns 2 when the PR list fetch fails" {
     _GH_ME="testuser"
     _TRUSTED_LOGINS_JSON='["credfeto"]'
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github open-prs-closing-issues
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 2 ]
 }
@@ -813,7 +732,7 @@ stub_open_prs_and_commits() {
     GH_USER_RETRY_ATTEMPTS=1
     GH_USER_RETRY_DELAY_SECS=0
     _TRUSTED_LOGINS_JSON='["credfeto"]'
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github whoami
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 2 ]
 }
@@ -834,8 +753,8 @@ stub_open_prs_and_commits() {
     _TRUSTED_LOGINS_JSON='["credfeto"]'
     GH_ITEM_FETCH_RETRY_ATTEMPTS=1
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    printf '%s' '[{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' > "${TEST_TMP}/prlist.json"
-    make_stub gh 'case "$*" in *"pr list"*) cat "'"${TEST_TMP}"'/prlist.json" ;; *) exit 1 ;; esac'
+    tool_stub_answer 0 '[{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' github open-prs-closing-issues
+    tool_stub_answer 1 "" github pr-commit-authors
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 2 ]
 }
@@ -861,33 +780,25 @@ stub_open_prs_and_commits() {
     [ "${status}" -eq 1 ]
 }
 
-@test "list_bot_created_open_prs raises the gh pr list page size above the default 30 (#1134)" {
+@test "list_bot_created_open_prs prints the tool's list, asked with the agent's login and the PR create bot (#1517, #252)" {
     _GH_ME="testuser"
-    # shellcheck disable=SC2016  # $* expands inside the stub at run time
-    make_stub gh 'printf "%s\n" "$*" > "'"${TEST_TMP}"'/gh_args"; printf "[]"'
-    run list_bot_created_open_prs "org/repo" false
-    [ "${status}" -eq 0 ]
-    grep -q -- "--limit 200" "${TEST_TMP}/gh_args"
-}
-
-@test "list_bot_created_open_prs returns PRs authored by the AI agent or the PR create bot, and none by anyone else (#1517)" {
-    _GH_ME="testuser"
-    printf '%s' '[{"number":1,"labels":[],"author":{"login":"testuser"}},{"number":2,"labels":[],"author":{"login":"prpixie"}},{"number":3,"labels":[],"author":{"login":"credfeto"}},{"number":4,"labels":[],"author":{"login":"app/dependabot"}}]' > "${TEST_TMP}/prlist.json"
-    make_stub gh 'cat "'"${TEST_TMP}"'/prlist.json"'
+    tool_stub_answer 0 $'1\n2' github own-open-prs
     run list_bot_created_open_prs "org/repo" false
     [ "${status}" -eq 0 ]
     [ "${output}" = $'1\n2' ]
+    [ "$(tool_stub_calls)" = "github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked false" ]
 }
 
-@test "list_bot_created_open_prs still leaves out a Blocked PR by the PR create bot unless asked (#1517)" {
+@test "list_bot_created_open_prs passes include_blocked on and fails when the list cannot be read (#1517, #252)" {
     _GH_ME="testuser"
-    printf '%s' '[{"number":2,"labels":[{"name":"Blocked"}],"author":{"login":"prpixie"}}]' > "${TEST_TMP}/prlist.json"
-    make_stub gh 'cat "'"${TEST_TMP}"'/prlist.json"'
-    run list_bot_created_open_prs "org/repo" false
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
+    tool_stub_answer 0 2 github own-open-prs
     run list_bot_created_open_prs "org/repo" true
+    [ "${status}" -eq 0 ]
     [ "${output}" = "2" ]
+    [ "$(tool_stub_call_count github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked true)" -eq 1 ]
+    tool_stub_answer 1 "" github own-open-prs
+    run list_bot_created_open_prs "org/repo" false
+    [ "${status}" -ne 0 ]
 }
 
 @test "PR_CREATOR_LOGIN defaults to prpixie, can be overridden, and falls back to the default when invalid (#1517)" {
@@ -903,14 +814,6 @@ stub_open_prs_and_commits() {
     [ "${output}" = "Some_Bot" ]
 }
 
-@test "list_bot_created_open_prs compares the author without regard to case, as GitHub logins are case-insensitive (#1517)" {
-    _GH_ME="TestUser"
-    printf '%s' '[{"number":1,"labels":[],"author":{"login":"testuser"}},{"number":2,"labels":[],"author":{"login":"PRPixie"}},{"number":3,"labels":[],"author":{"login":"someone"}}]' > "${TEST_TMP}/prlist.json"
-    make_stub gh 'cat "'"${TEST_TMP}"'/prlist.json"'
-    run list_bot_created_open_prs "org/repo" false
-    [ "${output}" = $'1\n2' ]
-}
-
 @test "pr_is_human_driven compares the PR author without regard to case (#1517)" {
     _GH_ME="testuser"
     run pr_is_human_driven '{"labels":[],"author":{"login":"PrPixie"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
@@ -920,10 +823,10 @@ stub_open_prs_and_commits() {
 @test "list_bot_created_open_prs follows an overridden PR_CREATOR_LOGIN (#1517)" {
     _GH_ME="testuser"
     PR_CREATOR_LOGIN="other-bot"
-    printf '%s' '[{"number":2,"labels":[],"author":{"login":"prpixie"}},{"number":3,"labels":[],"author":{"login":"other-bot"}}]' > "${TEST_TMP}/prlist.json"
-    make_stub gh 'cat "'"${TEST_TMP}"'/prlist.json"'
+    tool_stub_answer 0 3 github own-open-prs
     run list_bot_created_open_prs "org/repo" false
     [ "${output}" = "3" ]
+    [ "$(tool_stub_calls)" = "github own-open-prs --repo org/repo --me testuser --creator other-bot --include-blocked false" ]
 }
 
 # --- tag_pr_closed_issue result contract (#1134) --------------------------------
@@ -974,10 +877,7 @@ STUBEOF
 @test "resolve_resumable_issue_branch returns the branch when no PR covers it" {
     REPO_FULL="org/repo"
     find_stale_issue_branch() { printf 'chore/42-fix\n'; return 0; }
-    make_stub gh 'case "$*" in
-        "pr list --repo org/repo --head chore/42-fix --state open --json number --jq length") printf "0\n" ;;
-        *) exit 1 ;;
-    esac'
+    tool_stub_answer 0 0 github open-pr-count --repo org/repo --head chore/42-fix
     run resolve_resumable_issue_branch 42
     [ "${status}" -eq 0 ]
     [ "${output}" = "chore/42-fix" ]
@@ -986,19 +886,16 @@ STUBEOF
 @test "resolve_resumable_issue_branch returns 1 when a PR already covers the candidate branch (#1262)" {
     REPO_FULL="org/repo"
     find_stale_issue_branch() { printf 'chore/42-fix\n'; return 0; }
-    make_stub gh 'case "$*" in
-        "pr list --repo org/repo --head chore/42-fix --state open --json number --jq length") printf "1\n" ;;
-        *) exit 1 ;;
-    esac'
+    tool_stub_answer 0 1 github open-pr-count --repo org/repo --head chore/42-fix
     run resolve_resumable_issue_branch 42
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
 }
 
-@test "resolve_resumable_issue_branch returns 1 (fails safe) when the gh pr list check itself fails" {
+@test "resolve_resumable_issue_branch returns 1 (fails safe) when the open PR count cannot be read" {
     REPO_FULL="org/repo"
     find_stale_issue_branch() { printf 'chore/42-fix\n'; return 0; }
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github open-pr-count
     run resolve_resumable_issue_branch 42
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
@@ -1032,10 +929,10 @@ STUBEOF
 
 # --- resolve_gh_me (#1085) ----------------------------------------------------
 
-@test "resolve_gh_me sets _GH_ME and returns 0 when gh api user succeeds (#1085)" {
+@test "resolve_gh_me sets _GH_ME and returns 0 when the tool reads the login (#1085)" {
     _GH_ME=""
     GH_USER_RETRY_DELAY_SECS=0
-    make_stub gh 'printf "testuser\n"'
+    tool_stub_answer 0 testuser github whoami
     run resolve_gh_me
     [ "${status}" -eq 0 ]
     resolve_gh_me
@@ -1045,36 +942,47 @@ STUBEOF
 @test "resolve_gh_me short-circuits and returns 0 when _GH_ME is already cached (#1085)" {
     _GH_ME="cacheduser"
     GH_USER_RETRY_DELAY_SECS=0
-    make_stub gh 'exit 1'
     run resolve_gh_me
     [ "${status}" -eq 0 ]
+    [ -z "$(tool_stub_calls)" ]
 }
 
 @test "resolve_gh_me retries and succeeds after a transient failure (#1085)" {
     _GH_ME=""
     GH_USER_RETRY_ATTEMPTS=3
     GH_USER_RETRY_DELAY_SECS=0
-    # shellcheck disable=SC2016  # $n/$(...) are intentionally literal — evaluated inside the stub at run time
-    make_stub gh 'n=$(cat "'"${TEST_TMP}"'/ghuser" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > "'"${TEST_TMP}"'/ghuser"; [ "$n" -lt 2 ] && exit 1; printf "testuser\n"'
+    tool_stub_answer_once 1 "" github whoami
+    tool_stub_answer 0 testuser github whoami
     resolve_gh_me
     [ "${_GH_ME}" = "testuser" ]
+    [ "$(tool_stub_call_count github whoami)" -eq 2 ]
 }
 
 @test "resolve_gh_me returns 1 without dying after exhausting retries (#1085)" {
     _GH_ME=""
     GH_USER_RETRY_ATTEMPTS=2
     GH_USER_RETRY_DELAY_SECS=0
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github whoami
     run resolve_gh_me
     [ "${status}" -ne 0 ]
     [ -z "${_GH_ME}" ]
+    [ "$(tool_stub_call_count github whoami)" -eq 2 ]
+}
+
+@test "resolve_gh_me refuses an empty login (#1085)" {
+    _GH_ME=""
+    GH_USER_RETRY_ATTEMPTS=1
+    GH_USER_RETRY_DELAY_SECS=0
+    tool_stub_answer 0 "" github whoami
+    run resolve_gh_me
+    [ "${status}" -ne 0 ]
 }
 
 @test "find_open_nonblocked_pr_for_repo returns 1 (not fatal) when identity lookup fails (#1085)" {
     _GH_ME=""
     GH_USER_RETRY_ATTEMPTS=1
     GH_USER_RETRY_DELAY_SECS=0
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github whoami
     run find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -ne 0 ]
 }
@@ -1191,46 +1099,26 @@ JSON
     [ "${status}" -ne 0 ]
 }
 
-@test "fetch_branch_requires_status_checks reads classic protection and rulesets for the encoded branch (#1557)" {
-    # shellcheck disable=SC2016  # expanded by the stub, not here
-    make_stub gh 'printf "%s\n" "$*" >> "'"${TEST_TMP}"'/gh_args"
-case "$*" in
-    *"/rules/branches/"*) cat "'"${TEST_TMP}"'/rules.json" ;;
-    *"/branches/"*) cat "'"${TEST_TMP}"'/branch.json" ;;
-    *) exit 1 ;;
-esac'
-    printf '%s' '{"name":"release/1.0","protection":{"enabled":true,"required_status_checks":{"enforcement_level":"non_admins","contexts":["build"],"checks":[{"context":"build","app_id":1}]}}}' > "${TEST_TMP}/branch.json"
-    printf '%s' '[]' > "${TEST_TMP}/rules.json"
+@test "fetch_branch_requires_status_checks asks the tool for the base branch and prints its answer (#1557, #252)" {
+    tool_stub_answer 0 true github branch-requires-status-checks --repo org/repo --branch release/1.0
+    tool_stub_answer 0 false github branch-requires-status-checks --repo org/repo --branch main
     run fetch_branch_requires_status_checks "release/1.0" "org/repo"
     [ "${status}" -eq 0 ]
     [ "${output}" = "true" ]
-    grep -qF 'api repos/org/repo/branches/release%2F1.0' "${TEST_TMP}/gh_args"
-    grep -qF 'api repos/org/repo/rules/branches/release%2F1.0?per_page=100' "${TEST_TMP}/gh_args"
-
-    printf '%s' '{"name":"main","protected":false,"protection":{"enabled":false,"required_status_checks":{"enforcement_level":"off","contexts":[],"checks":[]}}}' > "${TEST_TMP}/branch.json"
     run fetch_branch_requires_status_checks "main" "org/repo"
     [ "${status}" -eq 0 ]
     [ "${output}" = "false" ]
-
-    printf '%s' '[{"type":"pull_request"},{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"build"}]}}]' > "${TEST_TMP}/rules.json"
-    run fetch_branch_requires_status_checks "main" "org/repo"
-    [ "${status}" -eq 0 ]
+    REPO_FULL="other/repo"
+    tool_stub_answer 0 true github branch-requires-status-checks --repo other/repo --branch main
+    run fetch_branch_requires_status_checks "main"
     [ "${output}" = "true" ]
 }
 
-@test "fetch_branch_requires_status_checks fails on an empty base, a failed call or an unexpected response (#1557)" {
+@test "fetch_branch_requires_status_checks fails on an empty base, without asking, or a failed read (#1557)" {
     run fetch_branch_requires_status_checks "" "org/repo"
     [ "${status}" -ne 0 ]
-    make_stub gh 'case "$*" in *"/rules/branches/"*) exit 1 ;; *) printf "%s" "{\"name\":\"main\"}" ;; esac'
-    run fetch_branch_requires_status_checks "main" "org/repo"
-    [ "${status}" -ne 0 ]
-    make_stub gh 'case "$*" in *"/rules/branches/"*) printf "[]" ;; *) exit 1 ;; esac'
-    run fetch_branch_requires_status_checks "main" "org/repo"
-    [ "${status}" -ne 0 ]
-    make_stub gh 'case "$*" in *"/rules/branches/"*) printf "{}" ;; *) printf "%s" "{\"name\":\"main\"}" ;; esac'
-    run fetch_branch_requires_status_checks "main" "org/repo"
-    [ "${status}" -ne 0 ]
-    make_stub gh 'case "$*" in *"/rules/branches/"*) printf "[]" ;; *) printf "{}" ;; esac'
+    [ -z "$(tool_stub_calls)" ]
+    tool_stub_answer 1 "" github branch-requires-status-checks
     run fetch_branch_requires_status_checks "main" "org/repo"
     [ "${status}" -ne 0 ]
 }

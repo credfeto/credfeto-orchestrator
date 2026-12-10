@@ -15,7 +15,7 @@ load oneshot_helper
     [ -x "${ORCHESTRATOR_CMD}" ]
     run bash -c 'printf "%s" "${ORCHESTRATOR_CMD:-unset}"'
     [ "${output}" = "unset" ]
-    [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 0 ]
+    [ "${ORCHESTRATOR_DOTNET_GITHUB-unset}" = unset ]
     [ "${ORCHESTRATOR_DOTNET_DISCORD-unset}" = unset ]
     [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 0 ]
     [ -z "$(tool_stub_calls)" ]
