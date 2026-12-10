@@ -5,13 +5,7 @@ namespace Credfeto.Orchestrator.Prompts;
 // PHASE A's checkout_step in build_pr_claude_md: what to do with a dirty working tree and a BEHIND or DIRTY branch
 internal static class PullRequestCheckout
 {
-    public static string Step(
-        PromptTemplateSet templates,
-        string mergeState,
-        string branchName,
-        string repositoryPath,
-        string dirtyBranch
-    )
+    public static string Step(PromptTemplateSet templates, string mergeState, string branchName, string dirtyBranch)
     {
         bool needsRebase =
             StringComparer.Ordinal.Equals(x: mergeState, y: "BEHIND")
@@ -35,15 +29,8 @@ internal static class PullRequestCheckout
             [
                 new(Name: "merge_state", Value: mergeState),
                 new(Name: "branch_name", Value: branchName),
-                new(Name: "repo_path", Value: repositoryPath),
                 new(Name: "dirty_branch", Value: dirtyBranch),
-                new(
-                    Name: "rebase_continue_rule",
-                    Value: templates.Render(
-                        name: "RebaseContinueRule",
-                        values: [new(Name: "repo_path", Value: repositoryPath)]
-                    )
-                ),
+                new(Name: "rebase_continue_rule", Value: templates.Text("RebaseContinueRule")),
             ]
         );
     }

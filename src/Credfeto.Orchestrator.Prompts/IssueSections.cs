@@ -77,13 +77,7 @@ internal static class IssueSections
     }
 
     // _build_issue_branch_step: continue on the resumable branch when there is one, otherwise open a new one
-    public static string BranchStep(
-        PromptTemplateSet templates,
-        BoardSettings board,
-        string itemId,
-        string repositoryPath,
-        string staleBranch
-    )
+    public static string BranchStep(PromptTemplateSet templates, BoardSettings board, string itemId, string staleBranch)
     {
         string boardNote = templates.Render(
             name: "IssueBranchStepBoardNote",
@@ -108,7 +102,6 @@ internal static class IssueSections
             [
                 new(Name: "item_id", Value: itemId),
                 new(Name: "repo_full", Value: board.Repository),
-                new(Name: "repo_path", Value: repositoryPath),
                 new(Name: "stale_branch", Value: staleBranch),
                 new(Name: "board_note", Value: boardNote),
             ]
