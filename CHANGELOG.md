@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ## [Unreleased]
 ### Security
 - Agents use the cfwf MCP tools; the cfwf CLI is refused bar task wait and 3 interim gaps (#2174)
+- Agent containers deny raw git; the require-git-mcp hook names the mcp__git__ tool to use (#2111)
 ### Added
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY runs the Workflow board conversion's jq
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the Workflow board's status field
@@ -74,6 +75,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): state reads leave out options an older installed tool lacks, skipping no items
 - .NET rewrite (#252): first-day-due read leaves out --ctype/--collate an older tool lacks
 - Set persist-credentials on checkout steps and clear zizmor findings in repo-owned workflows
+- Shellcheck SC2336, SC2337 and SC2115 findings in agent scripts and tests (#2111)
 ### Changed
 - .NET rewrite (#252): SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES are on by default
 - .NET rewrite (#252): GITHUB, PROMPTS, DISCOVERY and CHECKS are on by default
@@ -104,7 +106,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): podman rm, prune, secret rm and run go through the tool; own dry runs gone
 - .NET rewrite (#252): push, clean and pre-check restore: no bash fallback; GIT_WRITES removed
 - .NET rewrite (#252): an item whose checkout the pre-check cannot restore is skipped for the tick
-- TBD - to be finalized after review
+- Agent prompts, instructions and docs point agents at the git MCP tools, not raw git (#2111)
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
@@ -118,6 +120,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Cut the cfwf CLI to workflow-status and issue plan-status; task wait is now cfwf-task-wait (#2176)
 - .NET rewrite (#252): self-install, fingerprints and predicates lose their bash fallbacks
 - .NET rewrite (#252): PR and Issue field reads lose their jq fallback; unreadable items skip
+- Raw-git host debugging recipes and the unused repo_path prompt value (#2111)
 ### Deployment Changes
 
 <!--
