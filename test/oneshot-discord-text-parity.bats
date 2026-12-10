@@ -9,12 +9,11 @@
 # argument can hold bytes that are not UTF-8), REPO_FULL when the case sets it (unset otherwise), the locale when the
 # case needs one (C, where bash counts bytes; otherwise it runs in C.UTF-8, and in en_GB.UTF-8 where the host has it),
 # whether the tool answers, refuses or is not asked, and what the function printed (stdout, exact text) and returned
-# (status) in bash. This file checks the shell functions against the fixture, and Credfeto.Orchestrator.Discord.Tests
-# (src/) runs the tool on the same cases, given what lib/discord hands it, and checks it against the same file.
-#
-# To regenerate the recorded results after a change to the cases or to a function, run the last test with
-# DISCORD_TEXT_PARITY_REGENERATE set to the file to write; it keeps the cases and records what the shell prints and
-# returns.
+# (status) in bash with its jq program, recorded before slice 68 of ~70 deleted that program.
+# Credfeto.Orchestrator.Discord.Tests (src/) runs the tool on the same cases, given what lib/discord hands it, and
+# checks it against the same file. A case the tool refuses now makes the function fail with the tool's status and
+# print nothing. lib/discord has no jq path any more, so this file runs the cases through the shell functions only
+# with a real tool, given as ORCHESTRATOR_PARITY_CMD; CI has none and skips them.
 
 bats_require_minimum_version 1.5.0
 
@@ -63,12 +62,11 @@ _discord_text_parity_locales() {
     fi
 }
 
-# Runs every case in each of its locales, as the caller has set ORCHESTRATOR_DOTNET_DISCORD, and prints one line for
-# each whose output or status differs from the fixture. Switched on, it also checks that the tool answered exactly
-# the "answers" cases (lib/discord warns when bash runs instead) and that their stderr is empty, as the switched-off
-# run's is.
+# Runs every case in each of its locales through ORCHESTRATOR_CMD and prints one line for each that differs from the
+# fixture: an "answers" or "not-called" case must print and return what it records, with nothing on stderr, and a
+# "refuses" case must fail with the tool's status 3, printing nothing, with the function's warning that the tool failed.
 _check_discord_text_parity_cases() {
-    local root="$1" index=0 failures=0 fields name function tool status locale repo_full result warned expected=()
+    local root="$1" index=0 failures=0 fields name function tool status locale repo_full result expected=()
     mapfile -d '' -t expected < <(jq -j '.cases[] | .stdout + "\u0000"' "${DISCORD_TEXT_FIXTURE}")
     [ "${#expected[@]}" -gt 0 ] || return 1
     while IFS=$'\x1f' read -r -a fields; do
@@ -81,24 +79,20 @@ _check_discord_text_parity_cases() {
         DISCORD_TEXT_PARITY_STDERR="${root}/stderr-${index}"
         while IFS= read -r locale; do
             result=$(_discord_text_parity_call "${locale}" "${repo_full}" "${function}" "${fields[@]:7}")
-            if [ "${result%.*}" != "${expected[index]}" ] || [ "${result##*.}" != "${status}" ]; then
-                printf 'case %d (%s, %s): printed [%s] status %s, expected [%s] status %s\n' "${index}" "${name}" \
-                    "${locale}" "${result%.*}" "${result##*.}" "${expected[index]}" "${status}"
-                failures=$((failures + 1))
-            fi
-            if [ "${ORCHESTRATOR_DOTNET_DISCORD}" = 1 ]; then
-                warned=answers
-                if grep -q 'running it in bash instead' "${DISCORD_TEXT_PARITY_STDERR}"; then
-                    warned=refuses
-                fi
-                if [ "${tool}" != not-called ] && [ "${warned}" != "${tool}" ]; then
-                    printf 'case %d (%s, %s): the tool %s it, not %s\n' "${index}" "${name}" "${locale}" "${warned}" "${tool}"
-                    failures=$((failures + 1))
-                elif [ "${warned}" = answers ] && [ -s "${DISCORD_TEXT_PARITY_STDERR}" ]; then
-                    printf 'case %d (%s, %s): stderr [%s], expected none\n' "${index}" "${name}" "${locale}" \
+            if [ "${tool}" = refuses ]; then
+                if [ -n "${result%.*}" ] || [ "${result##*.}" != 3 ] \
+                    || ! grep -q "discord [a-z-]* failed (exit 3)" "${DISCORD_TEXT_PARITY_STDERR}"; then
+                    printf 'case %d (%s, %s): printed [%s] status %s, stderr [%s]; expected the tool to refuse it\n' \
+                        "${index}" "${name}" "${locale}" "${result%.*}" "${result##*.}" \
                         "$(cat "${DISCORD_TEXT_PARITY_STDERR}")"
                     failures=$((failures + 1))
                 fi
+            elif [ "${result%.*}" != "${expected[index]}" ] || [ "${result##*.}" != "${status}" ] \
+                || [ -s "${DISCORD_TEXT_PARITY_STDERR}" ]; then
+                printf 'case %d (%s, %s): printed [%s] status %s, stderr [%s], expected [%s] status %s\n' "${index}" \
+                    "${name}" "${locale}" "${result%.*}" "${result##*.}" "$(cat "${DISCORD_TEXT_PARITY_STDERR}")" \
+                    "${expected[index]}" "${status}"
+                failures=$((failures + 1))
             fi
         done < <(_discord_text_parity_locales "${fields[4]}")
         index=$((index + 1))
@@ -107,54 +101,24 @@ _check_discord_text_parity_cases() {
     [ "${failures}" -eq 0 ]
 }
 
-@test "the lib/discord text functions print and return what the fixture records for every discord text parity case (#252)" {
-    ORCHESTRATOR_DOTNET_DISCORD=0
-    run _check_discord_text_parity_cases "${BATS_TEST_TMPDIR}"
-    printf '%s\n' "${output}"
-    [ "${status}" -eq 0 ]
-}
-
-# The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
-# as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd).
+# The cases through the freshly built tool, given as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd).
 # Skipped when it is not set, as in CI, which has no tool on PATH.
-@test "every discord text parity case prints and returns the same through ORCHESTRATOR_CMD when switched on (#252)" {
+@test "every discord text parity case prints and returns what the fixture records through ORCHESTRATOR_CMD (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
-    ORCHESTRATOR_DOTNET_DISCORD=1
     ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
     run _check_discord_text_parity_cases "${BATS_TEST_TMPDIR}"
     printf '%s\n' "${output}"
     [ "${status}" -eq 0 ]
 }
 
-@test "the discord text parity fixture covers each text function, answered and refused, with recorded results (#252)" {
+@test "the discord text parity fixture covers each text function, answered, with recorded results (#252)" {
     local function
     for function in record_item_status serialize_item_status_log _build_no_work_item_breakdown truncate_for_display \
         discord_text_slice discord_item_field; do
         [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "answers")] | length' "${DISCORD_TEXT_FIXTURE}")" -gt 0 ]
-        [ "$(jq --arg f "${function}" '[.cases[] | select(.function == $f and .tool == "refuses")] | length' "${DISCORD_TEXT_FIXTURE}")" -gt 0 ]
     done
     [ "$(jq '[.cases[] | select(.stdout == null or .status == null)] | length' "${DISCORD_TEXT_FIXTURE}")" -eq 0 ]
     [ "$(jq '[.cases[] | select(.tool == "answers" and .status != 0)] | length' "${DISCORD_TEXT_FIXTURE}")" -eq 0 ]
     [ "$(jq '[.cases[] | select(.tool == "not-called" and (.function != "serialize_item_status_log" or (.args | length) != 0))] | length' \
         "${DISCORD_TEXT_FIXTURE}")" -eq 0 ]
-}
-
-# Rewrites the fixture's recorded results from the shell functions: DISCORD_TEXT_PARITY_REGENERATE names the file to
-# write. The fixture is written with --ascii-output, so it holds no raw U+2028, NBSP or other character a JSON linter
-# flags.
-@test "regenerate the discord text parity fixture when DISCORD_TEXT_PARITY_REGENERATE is set (#252)" {
-    [ -n "${DISCORD_TEXT_PARITY_REGENERATE:-}" ] || skip "DISCORD_TEXT_PARITY_REGENERATE is not set"
-    local fields result repo_full results="${BATS_TEST_TMPDIR}/results"
-    ORCHESTRATOR_DOTNET_DISCORD=0
-    DISCORD_TEXT_PARITY_STDERR=/dev/null
-    : > "${results}"
-    while IFS=$'\x1f' read -r -a fields; do
-        repo_full=""
-        [ "${fields[5]}" = unset ] || repo_full="=${fields[6]}"
-        result=$(_discord_text_parity_call "${fields[4]:-C.UTF-8}" "${repo_full}" "${fields[1]}" "${fields[@]:7}")
-        jq -n -c --arg stdout "${result%.*}" --argjson status "${result##*.}" \
-            '{stdout: $stdout, status: $status}' >> "${results}"
-    done < <(_discord_text_parity_cases)
-    jq -a --slurpfile r "${results}" '.cases |= [to_entries[] | .value + $r[.key]]' "${DISCORD_TEXT_FIXTURE}" \
-        > "${DISCORD_TEXT_PARITY_REGENERATE}"
 }

@@ -119,17 +119,22 @@ load oneshot_helper
     grep -q "Permission Denials (1)" "${args_log}"
 }
 
-@test "notify_discord_permission_denials appends a truncation marker when the summary exceeds the field limit" {
+@test "notify_discord_permission_denials posts the summary and title as the tool cuts them (#252)" {
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     set_repo_context "org/repo"
     local args_log="${TEST_TMP}/curl_args"
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
     local long_summary
     long_summary=$(printf -- '- Bash: git status %.0s' $(seq 1 100))
+    tool_stub_answer 0 'CUT SUMMARY' discord truncate
+    tool_stub_answer 0 'CUT TITLE' discord slice
     run notify_discord_permission_denials "Issue" "42" "${long_summary}" "100"
     [ "${status}" -eq 0 ]
-    grep -q "truncated; see the run log for the full list" "${args_log}"
-    grep -q "Permission Denials (100)" "${args_log}"
+    [ "$(tool_stub_stdin 1)" = "${long_summary}" ]
+    [ "$(tool_stub_stdin 2)" = "Permission Denials (100): org/repo" ]
+    [[ "$(tool_stub_calls)" == *"discord slice --max-length 240"* ]]
+    grep -qF '"summary": "CUT SUMMARY"' "${args_log}"
+    grep -qF '"title": "CUT TITLE"' "${args_log}"
 }
 
 @test "notify_discord_permission_denials does not append a truncation marker for a short summary" {
@@ -415,10 +420,8 @@ STUBEOF
     grep -q "https://github.com/org/repo/issues/42" "${args_log}"
     # No board configured and no labels passed — status/sub-status/priority fall back
     # gracefully (#1136) rather than the old meaningless New/Resume "session status".
-    grep -q "Priority" "${args_log}"
-    grep -q "Undefined" "${args_log}"
-    grep -q "Sub-status" "${args_log}"
-    grep -q "Unknown" "${args_log}"
+    grep -qF '"priority": "Undefined"' "${args_log}"
+    grep -qF '"status": "Unknown"' "${args_log}"
 }
 
 @test "notify_discord_work_item calls curl with embed payload for PullRequest resume" {
@@ -439,8 +442,7 @@ STUBEOF
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
     run notify_discord_work_item "start" "Issue" "42" "Fix the bug" "3"
     [ "${status}" -eq 0 ]
-    grep -q "Priority" "${args_log}"
-    grep -q "High" "${args_log}"
+    grep -qF '"priority": "High"' "${args_log}"
 }
 
 @test "notify_discord_work_item maps priority rank 5 to Security and 0 to Default (#1375)" {
@@ -493,9 +495,8 @@ STUBEOF
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
     run notify_discord_work_item "start" "Issue" "42" "Fix the bug"
     [ "${status}" -eq 0 ]
-    grep -q "Progress" "${args_log}"
-    grep -q "Running" "${args_log}"
-    [ "$(grep -c "Overall" "${args_log}")" -eq 0 ]
+    grep -qF '"progress": "Running"' "${args_log}"
+    grep -qF '"overall": ""' "${args_log}"
 }
 
 @test "notify_discord_work_item includes Overall when given (#1375)" {
@@ -505,8 +506,7 @@ STUBEOF
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
     run notify_discord_work_item "start" "Issue" "42" "Fix the bug" "" "" "Running" "3 / 57"
     [ "${status}" -eq 0 ]
-    grep -q "Overall" "${args_log}"
-    grep -q "3 / 57" "${args_log}"
+    grep -qF '"overall": "3 / 57"' "${args_log}"
 }
 
 @test "notify_discord_work_item waiting sends a Progress field describing why it's parked (#1375)" {
@@ -516,8 +516,7 @@ STUBEOF
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
     run notify_discord_work_item "waiting" "PullRequest" "42" "Fix the bug" "" "" "Waiting on CI"
     [ "${status}" -eq 0 ]
-    grep -q "Progress" "${args_log}"
-    grep -q "Waiting on CI" "${args_log}"
+    grep -qF '"progress": "Waiting on CI"' "${args_log}"
 }
 
 @test "notify_discord_work_item waiting suppresses an identical repeat but re-sends on a real change (#1375)" {
@@ -838,11 +837,13 @@ STUBEOF
     local args_log="${TEST_TMP}/curl_args"
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
     local items='[{"type":"Issue","id":"42","repo":"org/repo","reason":"blocked - skipping"}]'
+    tool_stub_answer 0 '- [Issue #42 in org/repo](https://github.com/org/repo/issues/42): blocked - skipping' \
+        discord no-work-breakdown
     run notify_discord_no_work "" 1 0 0 0 0 0 "${items}"
     [ "${status}" -eq 0 ]
-    grep -q "Issue #42 in org/repo" "${args_log}"
-    grep -q "https://github.com/org/repo/issues/42" "${args_log}"
-    grep -q "blocked - skipping" "${args_log}"
+    [ "$(tool_stub_stdin "$(tool_stub_calls | grep -n -- '^discord no-work-breakdown ' | cut -d: -f1)")" = "${items}" ]
+    grep -qF '"description": "- [Issue #42 in org/repo](https://github.com/org/repo/issues/42): blocked - skipping"' \
+        "${args_log}"
 }
 
 @test "notify_discord_no_work omits breakdown lines when items_json is empty" {
@@ -886,6 +887,8 @@ STUBEOF
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     make_stub date "echo 1700000000"
 
+    # The stand-in breakdown is the items as given, so it changes when they do
+    tool_stub_answer_run 'cat' discord no-work-breakdown
     local args_log1="${TEST_TMP}/curl_first"
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log1}'"
     run notify_discord_no_work "" 0 1 0 0 0 0 '[{"type":"Issue","id":"1","repo":"org/repo","reason":"unchanged - skipping"}]'
@@ -931,42 +934,15 @@ STUBEOF
 
 # --- _build_no_work_item_breakdown unit tests -----------------------------------
 
-@test "_build_no_work_item_breakdown returns empty for an empty items array" {
-    [ -z "$(_build_no_work_item_breakdown '[]')" ]
-}
-
-@test "_build_no_work_item_breakdown builds one markdown line per item with a working link" {
-    local items='[{"type":"Issue","id":"42","repo":"org/repo","reason":"blocked - skipping"}]'
-    run _build_no_work_item_breakdown "${items}"
+# The lines themselves are the tool's (NoWorkBreakdownTests and test/fixtures/discord-text-parity.json)
+@test "_build_no_work_item_breakdown asks the tool with the items, REPO_FULL and how this locale counts (#252)" {
+    REPO_FULL="org/repo"
+    tool_stub_answer 0 'LINES' discord no-work-breakdown
+    run _build_no_work_item_breakdown '[{"type":"Issue","id":"1"}]'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "- [Issue #42 in org/repo](https://github.com/org/repo/issues/42): blocked - skipping" ]
-}
-
-@test "_build_no_work_item_breakdown uses each item's own repo for its link" {
-    local items='[{"type":"PullRequest","id":"7","repo":"owner/other-repo","reason":"CI checks pending"}]'
-    run _build_no_work_item_breakdown "${items}"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"https://github.com/owner/other-repo/pull/7"* ]]
-}
-
-@test "_build_no_work_item_breakdown truncates and appends a trailer when over budget" {
-    local items
-    items=$(jq -cn '[range(0;400) | {type:"Issue", id:(.|tostring), repo:"org/repo", reason:"unchanged - skipping"}]')
-    run _build_no_work_item_breakdown "${items}"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"more (see the journal for full detail)"* ]]
-    [[ "${output}" != *"Issue #399"* ]]
-
-    # Assert the trailer's stated count and kept-item count actually add up to 400, and that a
-    # substantial number of items were kept (not just one) — an off-by-one in the trailer count,
-    # or a budget/line-length regression that keeps far fewer items than expected, would both
-    # still pass the substring-only assertions above (#1291 review).
-    local kept_count trailer_count
-    kept_count=$(printf '%s\n' "${output}" | grep -c '^- \[Issue #')
-    trailer_count=$(printf '%s\n' "${output}" | sed -n 's/^\.\.\. and \([0-9]\+\) more.*/\1/p')
-    [ -n "${trailer_count}" ]
-    [ "$(( kept_count + trailer_count ))" -eq 400 ]
-    [ "${kept_count}" -gt 30 ]
+    [ "${output}" = LINES ]
+    [ "$(tool_stub_calls)" = "discord no-work-breakdown --default-repo org/repo --length-unit $(_discord_length_unit)" ]
+    [ "$(tool_stub_stdin 1)" = '[{"type":"Issue","id":"1"}]' ]
 }
 
 # --- build_item_url: repo override (#1291) --------------------------------------
@@ -1094,8 +1070,7 @@ STUBEOF
     make_stub gh 'printf "{\"title\":\"T\",\"labels\":[{\"name\":\"Urgent\"}],\"comments\":[]}"'
     run notify_discord_blocked_item "Issue" "42"
     [ "${status}" -eq 0 ]
-    grep -q "Priority" "${args_log}"
-    grep -q "Urgent" "${args_log}"
+    grep -qF '"priority": "Urgent"' "${args_log}"
 }
 
 @test "notify_discord_blocked_item defaults priority to Undefined when the label fetch fails (#1136)" {
@@ -1106,8 +1081,7 @@ STUBEOF
     make_stub gh 'exit 1'
     run notify_discord_blocked_item "Issue" "42"
     [ "${status}" -eq 0 ]
-    grep -q "Priority" "${args_log}"
-    grep -q "Undefined" "${args_log}"
+    grep -qF '"priority": "Undefined"' "${args_log}"
 }
 
 @test "notify_discord_blocked_item uses the item's real title, not just type and number (#1140)" {
@@ -1169,7 +1143,7 @@ STUBEOF
     grep -q "No reason found" "${args_log}"
 }
 
-@test "notify_discord_blocked_item truncates a very long reason to 900 characters (#1140)" {
+@test "notify_discord_blocked_item posts the reason as the tool cuts it to 900 characters (#1140)" {
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     set_repo_context "org/repo"
     local args_log="${TEST_TMP}/curl_args"
@@ -1177,14 +1151,15 @@ STUBEOF
     make_stub gh 'printf "{\"title\":\"T\",\"labels\":[],\"comments\":[]}"'
     local long_reason
     long_reason=$(printf 'x%.0s' $(seq 1 2000))
+    tool_stub_answer 0 'CUT REASON' discord slice --max-length 900
     run notify_discord_blocked_item "Issue" "42" "${long_reason}"
     [ "${status}" -eq 0 ]
-    run grep -q "$(printf 'x%.0s' $(seq 1 2000))" "${args_log}"
-    [ "${status}" -ne 0 ]
-    grep -q "$(printf 'x%.0s' $(seq 1 900))" "${args_log}"
+    [ "$(tool_stub_call_count discord slice --max-length 900)" -eq 1 ]
+    [ "$(tool_stub_stdin "$(tool_stub_calls | grep -n -- '^discord slice --max-length 900$' | cut -d: -f1)")" = "${long_reason}" ]
+    grep -qF '"reason": "CUT REASON"' "${args_log}"
 }
 
-@test "notify_discord_blocked_item truncates a very long title to stay under Discord's embed title limit (#1140 review)" {
+@test "notify_discord_blocked_item posts the title as the tool cuts it to 240 characters (#1140 review)" {
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     set_repo_context "org/repo"
     local args_log="${TEST_TMP}/curl_args"
@@ -1192,11 +1167,11 @@ STUBEOF
     local long_title
     long_title=$(printf 'y%.0s' $(seq 1 300))
     make_stub gh "printf '{\"title\":\"${long_title}\",\"labels\":[],\"comments\":[]}'"
+    tool_stub_answer 0 'CUT TITLE' discord slice --max-length 240
     run notify_discord_blocked_item "Issue" "42"
     [ "${status}" -eq 0 ]
-    run grep -q "$(printf 'y%.0s' $(seq 1 300))" "${args_log}"
-    [ "${status}" -ne 0 ]
-    grep -q "$(printf 'y%.0s' $(seq 1 240))" "${args_log}"
+    [ "$(tool_stub_stdin "$(tool_stub_calls | grep -n -- '^discord slice --max-length 240$' | cut -d: -f1)")" = "${long_title}" ]
+    grep -qF '"title": "Blocked: CUT TITLE"' "${args_log}"
 }
 
 @test "notify_discord_blocked_item is silent on a repeat call while the item stays blocked" {
@@ -1914,7 +1889,7 @@ STUBEOF
     grep -q "PullRequest #397" "${curl_log}"
 }
 
-@test "notify_discord_pr_needs_approval truncates an over-long title to stay under Discord's embed-title cap" {
+@test "notify_discord_pr_needs_approval posts the title as the tool cuts it to stay under Discord's embed-title cap" {
     DISCORD_WEBHOOK_URL="https://discord.example.com/webhook"
     REPO_FULL="org/repo"
     local curl_log="${TEST_TMP}/curl_args"
@@ -1922,12 +1897,12 @@ STUBEOF
     hash curl
     local long_title
     long_title=$(printf '%*s' 300 '' | tr ' ' 'x')
+    tool_stub_answer 0 'CUT TITLE' discord slice --max-length 240
     run notify_discord_pr_needs_approval 397 "$(jq -n --arg t "${long_title}" '{title:$t}')"
     [ "${status}" -eq 0 ]
-    # 240-char slice of the title, plus the "Needs Approval: " prefix, must appear; the raw
-    # 300-char title must not (it would have been sliced down).
-    grep -qE "x{240}" "${curl_log}"
-    [ "$(grep -cE "x{300}" "${curl_log}")" -eq 0 ]
+    # The title the tool cut to 240 characters, after the "Needs Approval: " prefix
+    [ "$(tool_stub_stdin "$(tool_stub_calls | grep -n -- '^discord slice --max-length 240$' | cut -d: -f1)")" = "${long_title}" ]
+    grep -qF '"title": "Needs Approval: CUT TITLE"' "${curl_log}"
 }
 
 # --- _discord_post: webhook URL lists (#2167) ----------------------------------

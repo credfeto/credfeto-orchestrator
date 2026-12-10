@@ -5,7 +5,8 @@
 
 # The self-installed tool older than the bash checkout (#2095): check_orchestrator_cmd_capabilities (lib/self-install)
 # asks the installed binary for --capabilities once a run, and orchestrator_cmd_supports sends a call to it only when
-# it lists the command; any other call runs in bash, as with its area off, and the run logs one line at most. The
+# it lists the command; any other call runs in bash, as with its area off, and the run logs one line at most. Discord
+# (since slice 68 of ~70) has no bash to run instead, so the binary is asked for it whatever it lists. The
 # stand-in binaries here print a full usage text to stderr for any command they lack, as the real tool does, so a
 # test sees it if one is ever asked.
 
@@ -46,73 +47,44 @@ _install_stand_in() {
     ORCHESTRATOR_CMD="${dir}/current/Credfeto.Orchestrator.Cmd"
 }
 
-# One run's worth of tool use: the once-a-run check, then three work-item payloads, each built in a subshell as the
-# notifiers do, and one no-work payload, printing each payload as one line of JSON
-_run_cycle() {
-    local payload i
-    check_orchestrator_cmd_capabilities
-    for i in 1 2 3; do
-        payload=$(build_discord_work_item_payload 3066993 "Title ${i}" https://example.invalid/1 owner/repo Issue \
-            "In Progress" "" Medium 1 2)
-        jq -c . <<< "${payload}"
-    done
-    payload=$(build_discord_no_work_payload "No work" "Nothing queued")
-    jq -c . <<< "${payload}"
-}
-
 # The lines warn printed to stderr
 _warnings() {
     printf '%s\n' "${stderr}" | grep '^! ' || true
 }
 
-@test "a self-installed binary lacking a payload kind is never asked for it, and the run logs it in one line (#2095)" {
-    local expected
-    ORCHESTRATOR_DOTNET_DISCORD=1
+@test "a self-installed binary lacking a payload kind is still asked for it, and the notifier sends nothing (#2095)" {
+    local payload status=0
+    ORCHESTRATOR_DOTNET_GIT=1
     printf 'discord payload work-item\n' > "${TEST_TMP}/lacks"
     _install_stand_in
-    expected=$(ORCHESTRATOR_DOTNET_DISCORD=0 _run_cycle | head -n 3)
-    [ "$(printf '%s\n' "${expected}" | jq -r '.embeds[0].title' | paste -sd '|')" = "Title 1|Title 2|Title 3" ]
+    check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
 
-    run --separate-stderr _run_cycle
+    payload=$(build_discord_work_item_payload 3066993 Title https://example.invalid/1 owner/repo Issue "In Progress" "" \
+        Medium 1 2 2> "${TEST_TMP}/stderr") || status=$?
 
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${expected}"$'\n''{"from":"tool"}' ]
-    [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks discord payload work-item, so those run in bash this run" ]]
-    [[ "${stderr}" != *Usage* ]]
-    [[ "${stderr}" != *expected:* ]]
-    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities"$'\n'"discord payload no-work --title No work --description Nothing queued" ]
+    [ "${status}" -eq 1 ]
+    [ -z "${payload}" ]
+    [ ! -s "${TEST_TMP}/check-stderr" ]
+    grep -q 'discord payload work-item failed (exit 2)' "${TEST_TMP}/stderr"
+    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities"$'\n'"discord payload work-item --color 3066993 --title Title --url https://example.invalid/1 --repository owner/repo --type Issue --status In Progress --substatus  --priority Medium --progress 1 --overall 2" ]
 }
 
-@test "a self-installed binary that predates --capabilities is asked for nothing else, and its usage text is not shown (#2095)" {
-    ORCHESTRATOR_DOTNET_DISCORD=1
+@test "a self-installed binary that predates --capabilities is asked for nothing else, and the run names every area on (#2095)" {
     ORCHESTRATOR_DOTNET_GIT=1
+    ORCHESTRATOR_DOTNET_PODMAN=1
     _install_stand_in old
 
-    run --separate-stderr _run_cycle
+    run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "${status}" -eq 0 ]
-    [ "$(printf '%s\n' "${output}" | jq -r '.embeds[0].title' | paste -sd '|')" = "Title 1|Title 2|Title 3|No work" ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so discord, git run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so git, podman run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
-@test "a self-installed binary that lists every command is asked as before, and nothing is logged (#2095)" {
-    ORCHESTRATOR_DOTNET_DISCORD=1
-    _install_stand_in
-
-    run --separate-stderr _run_cycle
-
-    [ "${status}" -eq 0 ]
-    [ "$(printf '%s\n' "${output}" | paste -sd '|')" = '{"from":"tool"}|{"from":"tool"}|{"from":"tool"}|{"from":"tool"}' ]
-    [ -z "${stderr}" ]
-    [ "$(grep -c 'discord payload work-item' "${TEST_TMP}/calls")" -eq 3 ]
-}
-
-@test "the missing-commands line names only the commands of areas that are on (#2095)" {
-    ORCHESTRATOR_DOTNET_DISCORD=1
+@test "the missing-commands line names only the commands of areas that are on, never discord (#2095)" {
+    ORCHESTRATOR_DOTNET_GIT=1
     printf 'discord payload work-item\ngit head-sha\nstate marker\n' > "${TEST_TMP}/lacks"
     _install_stand_in
 
@@ -120,7 +92,7 @@ _warnings() {
 
     [ "${status}" -eq 0 ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks discord payload work-item, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"lacks git head-sha, so those run in bash this run" ]]
 }
 
 @test "a git query the self-installed binary lacks runs git in bash, with no warning per call (#2095)" {
@@ -156,35 +128,11 @@ _warnings() {
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
-@test "an ORCHESTRATOR_CMD the environment set is never probed and is asked as before (#2095)" {
-    ORCHESTRATOR_DOTNET_DISCORD=1
-    printf 'discord payload work-item\n' > "${TEST_TMP}/lacks"
-    _install_stand_in
-    ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
-
-    run --separate-stderr _run_cycle
-
-    [ "${status}" -eq 0 ]
-    [ "$(grep -c -- '--capabilities' "${TEST_TMP}/calls")" -eq 0 ]
-    [ "$(grep -c 'discord payload work-item' "${TEST_TMP}/calls")" -eq 3 ]
-}
-
-@test "with every ORCHESTRATOR_DOTNET area off the installed binary is never run (#2095)" {
-    _install_stand_in
-
-    run --separate-stderr _run_cycle
-
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    [ ! -e "${TEST_TMP}/calls" ]
-    [ "${ORCHESTRATOR_CMD_CHECKED}" = 0 ]
-}
-
 @test "orchestrator_cmd_supports lets every command through until a binary was checked (#2095)" {
     ORCHESTRATOR_CMD_CHECKED=0
     ORCHESTRATOR_CMD_CAPABILITIES=""
 
-    run orchestrator_cmd_supports discord payload no-such-kind
+    run orchestrator_cmd_supports podman no-such-query
 
     [ "${status}" -eq 0 ]
 }
@@ -290,4 +238,28 @@ _run_text_cycle() {
     for query in background-stall diagnostic-refusal tool-denied-quit clean-review review-result-marker; do
         [ "$(grep -c "^podman ${query} " "${TEST_TMP}/calls")" -eq "${#_TEXT_MESSAGES[@]}" ]
     done
+}
+
+@test "an ORCHESTRATOR_CMD the environment set is never probed and is asked as before (#2095)" {
+    ORCHESTRATOR_DOTNET_PODMAN=1
+    printf 'podman background-stall\n' > "${TEST_TMP}/lacks"
+    _install_stand_in
+    ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
+
+    run --separate-stderr _run_text_cycle
+
+    [ "${status}" -eq 0 ]
+    [ "$(grep -c -- '--capabilities' "${TEST_TMP}/calls")" -eq 0 ]
+    [ "$(grep -c '^podman background-stall ' "${TEST_TMP}/calls")" -eq "${#_TEXT_MESSAGES[@]}" ]
+}
+
+@test "with every ORCHESTRATOR_DOTNET area off the installed binary is never run (#2095)" {
+    _install_stand_in
+
+    run --separate-stderr _run_text_cycle
+
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    [ ! -e "${TEST_TMP}/calls" ]
+    [ "${ORCHESTRATOR_CMD_CHECKED}" = 0 ]
 }

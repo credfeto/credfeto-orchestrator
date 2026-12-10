@@ -3,17 +3,17 @@
 # priorities-unreachable, blocked-item, PR-needs-approval, Claude container error,
 # permission-denials, session-stalled, daily session digest, and rate-limited notices. Also the
 # shared item-URL builder they use, and the payload builders (build_discord_*_payload) most of
-# them post, which ORCHESTRATOR_DOTNET_DISCORD=1 hands to the .NET tool (#252), as it does the item-status log, the
-# no-work breakdown, truncate_for_display, discord_text_slice and the item JSON field reads (discord_item_field).
+# them post, which the .NET tool builds (#252), as it does the item-status log, the no-work breakdown,
+# truncate_for_display, discord_text_slice and the item JSON field reads (discord_item_field). They have no jq path
+# since slice 68 of ~70: where this file's comments say jq, the tool does what that jq program did, and it reads text
+# that is not UTF-8 as jq did, each bad sequence a U+FFFD.
 
-# Prints the webhook payload ORCHESTRATOR_CMD discord payload <kind> builds from the options that follow
-# (ORCHESTRATOR_DOTNET_DISCORD=1, #252) and returns 0. Returns 1, printing nothing, when the switch is off, and also,
-# with a warning, when the tool refuses (a value that is not UTF-8, or a number jq might print differently), fails or
-# is missing: the build_discord_*_payload caller then builds it with jq itself. Only the payload text moves; the
-# webhook URL never reaches the tool, and posting it and every dedup marker stay in this file.
+# Prints the webhook payload ORCHESTRATOR_CMD discord payload <kind> builds from the options that follow (#252) and
+# returns 0. Returns 1, printing nothing, with a warning, when the tool refuses (a number jq might print differently,
+# or a summary that is not the compact JSON lib/state writes), fails or is missing: the caller then sends nothing, as
+# it did when jq failed. Only the payload text moves; the webhook URL never reaches the tool, and posting it and every
+# dedup marker stay in this file.
 _discord_payload_from_tool() {
-    [ "${ORCHESTRATOR_DOTNET_DISCORD}" = 1 ] || return 1
-    orchestrator_cmd_supports discord payload "$1" || return 1
     local kind="$1" text status
     shift
     # The tool's exit status after a dot, so a failing tool never trips errexit in a caller that has it on
@@ -26,18 +26,16 @@ _discord_payload_from_tool() {
         printf '%s' "${text%.*}"
         return 0
     fi
-    warn "${ORCHESTRATOR_CMD} discord payload ${kind} failed (exit ${status}); building it in bash instead"
+    warn "${ORCHESTRATOR_CMD} discord payload ${kind} failed (exit ${status})"
     return 1
 }
 
-# Prints what ORCHESTRATOR_CMD discord <command> prints for the options that follow, given the caller's stdin
-# (ORCHESTRATOR_DOTNET_DISCORD=1, #252), and returns 0. Returns 1, printing nothing, when the switch is off, and also,
-# with a warning, when the tool refuses (input that is not UTF-8 or that jq might read or print differently), fails or
-# is missing: the caller then runs its own jq and bash. A caller with long input hands it over as a here-string, never
-# as an argument, so no argument size limit applies; the tool drops the one newline the here-string adds.
+# Prints what ORCHESTRATOR_CMD discord <command> prints for the options that follow, given the caller's stdin (#252),
+# and returns 0. Returns the tool's status, printing nothing, with a warning, when the tool refuses (JSON input that
+# is not UTF-8, or that jq might read or print differently), fails or is missing. A caller with long input hands it
+# over as a here-string, never as an argument, so no argument size limit applies; the tool drops the one newline the
+# here-string adds.
 _discord_text_from_tool() {
-    [ "${ORCHESTRATOR_DOTNET_DISCORD}" = 1 ] || return 1
-    orchestrator_cmd_supports discord "$1" || return 1
     local command="$1" text status
     shift
     # The tool's exit status after a dot, so a failing tool never trips errexit in a caller that has it on
@@ -50,8 +48,8 @@ _discord_text_from_tool() {
         printf '%s' "${text%.*}"
         return 0
     fi
-    warn "${ORCHESTRATOR_CMD} discord ${command} failed (exit ${status}); running it in bash instead"
-    return 1
+    warn "${ORCHESTRATOR_CMD} discord ${command} failed (exit ${status})"
+    return "${status}"
 }
 
 # How bash's ${#var} counts in the current locale, for the tool's --length-unit: "characters" when a fixed probe of
@@ -88,45 +86,29 @@ build_item_url() {
 # half and corrupt the result), appending a truncation notice when it was actually cut. Shared by
 # every caller that summarises command output, file content, or a session diagnostic into a
 # downstream size-limited field (a Discord embed field, a GitHub comment body).
-# With ORCHESTRATOR_DOTNET_DISCORD=1 the tool cuts it (_discord_text_from_tool).
+# The tool cuts it (_discord_text_from_tool).
 truncate_for_display() {
     local text="$1" max_len="${2:-900}"
-    _discord_text_from_tool truncate --max-length "${max_len}" <<< "${text}" && return 0
-    printf '%s' "${text}" | jq -Rsr --argjson max_len "${max_len}" '
-        if (length > $max_len) then .[0:$max_len] + "\n... (truncated; see the run log for the full list)"
-        else . end
-        '
+    _discord_text_from_tool truncate --max-length "${max_len}" <<< "${text}"
 }
 
 # Cuts text to max_len characters exactly as jq -Rsr '.[0:max_len]' does (code points, so a multi-byte UTF-8
 # character is never split, unlike bash's byte-offset ${var:0:N} under a non-UTF-8 locale), with no notice, unlike
-# truncate_for_display, then prints jq's newline. Keeps an embed title or field under Discord's limits. With
-# ORCHESTRATOR_DOTNET_DISCORD=1 the tool cuts it (_discord_text_from_tool).
+# truncate_for_display, then prints jq's newline. Keeps an embed title or field under Discord's limits. The
+# tool cuts it (_discord_text_from_tool).
 discord_text_slice() {
     local max_len="$1" text="$2"
-    _discord_text_from_tool slice --max-length "${max_len}" <<< "${text}" && return 0
-    printf '%s' "${text}" | jq -Rsr --argjson max_len "${max_len}" '.[0:$max_len]'
+    _discord_text_from_tool slice --max-length "${max_len}" <<< "${text}"
 }
 
 # Prints one field of the issue or pull request JSON gh printed, exactly as the jq program for that field prints it:
 # title (`.title // empty`, raw), labels (`.labels // []`, compact), comments (`.comments // []`, compact),
 # last-comment-body (`(.comments // []) | last | .body // empty`, raw) or waiting-fields
-# (`[.title // "", .headRefName // ""] | @tsv`, raw). Returns jq's status, as the notifiers that call it expect. With
-# ORCHESTRATOR_DOTNET_DISCORD=1 the tool reads it (_discord_text_from_tool).
+# (`[.title // "", .headRefName // ""] | @tsv`, raw). Returns non-zero, printing nothing, when the tool fails. The
+# tool reads it (_discord_text_from_tool).
 discord_item_field() {
     local field="$1" item_json="$2"
-    _discord_text_from_tool item-field --field "${field}" <<< "${item_json}" && return 0
-    case "${field}" in
-        title) printf '%s' "${item_json}" | jq -r '.title // empty' ;;
-        labels) printf '%s' "${item_json}" | jq -c '.labels // []' ;;
-        comments) printf '%s' "${item_json}" | jq -c '.comments // []' ;;
-        last-comment-body) printf '%s' "${item_json}" | jq -r '(.comments // []) | last | .body // empty' ;;
-        waiting-fields) printf '%s' "${item_json}" | jq -r '[.title // "", .headRefName // ""] | @tsv' ;;
-        *)
-            warn "discord_item_field: unknown field ${field}"
-            return 2
-            ;;
-    esac
+    _discord_text_from_tool item-field --field "${field}" <<< "${item_json}"
 }
 
 # Builds one work-item's terminal-status JSON object for this tick, for notify_discord_no_work's
@@ -137,14 +119,11 @@ discord_item_field() {
 # appends it to its own item_status_log array — kept a pure function, not a caller-array
 # mutator, so the data flow is an explicit argument/return at every call site rather than bash's
 # dynamic scoping (a rename of item_status_log in oneshot would otherwise silently break this
-# with no error, per #1291 review). With ORCHESTRATOR_DOTNET_DISCORD=1 the tool prints it (_discord_text_from_tool).
+# with no error, per #1291 review). The tool prints it (_discord_text_from_tool).
 record_item_status() {
     local item_type="$1" item_id="$2" item_repo="$3" reason="$4"
     _discord_text_from_tool item-status --type "${item_type}" --id "${item_id}" --repo "${item_repo}" \
-        --reason "${reason}" < /dev/null && return 0
-    jq -cn \
-        --arg type "${item_type}" --arg id "${item_id}" --arg repo "${item_repo}" --arg reason "${reason}" \
-        '{type:$type,id:$id,repo:$repo,reason:$reason}'
+        --reason "${reason}" < /dev/null
 }
 
 # Serializes the caller's item_status_log entries (each produced by record_item_status) into a
@@ -154,7 +133,7 @@ record_item_status() {
 # review). Guards the no-arguments case explicitly rather than piping a possibly-empty expansion
 # into jq -s — an empty `printf` still succeeds and jq -s on empty stdin already yields "[]", but
 # the explicit check avoids depending on that behaviour and keeps this readable as "nothing to do".
-# With ORCHESTRATOR_DOTNET_DISCORD=1 the tool serializes the entries (_discord_text_from_tool).
+# The tool serializes the entries (_discord_text_from_tool).
 serialize_item_status_log() {
     if [ "$#" -eq 0 ]; then
         printf '[]'
@@ -163,13 +142,12 @@ serialize_item_status_log() {
     local entries
     printf -v entries '%s\n' "$@"
     # The here-string adds one newline, which the tool drops: it reads exactly what jq reads below
-    _discord_text_from_tool item-status-log <<< "${entries}" && return 0
-    printf '%s' "${entries}" | jq -s -c '.'
+    _discord_text_from_tool item-status-log <<< "${entries}"
 }
 
 # Prints the work-item payload notify_discord_work_item posts, built from the values it hands to jq, in this
-# order: color, title, url, repo, type, status, substatus, priority, progress, overall. With
-# ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it (_discord_payload_from_tool).
+# order: color, title, url, repo, type, status, substatus, priority, progress, overall. The
+# tool builds it (_discord_payload_from_tool).
 build_discord_work_item_payload() {
     local color="$1" title="$2" url="$3" repo="$4" type="$5" status="$6" substatus="$7" priority="$8"
     local progress="$9" overall="${10}"
@@ -183,28 +161,7 @@ build_discord_work_item_payload() {
         --substatus "${substatus}" \
         --priority "${priority}" \
         --progress "${progress}" \
-        --overall "${overall}" && return 0
-    jq --null-input \
-        --argjson color "${color}" \
-        --arg title "${title}" \
-        --arg url "${url}" \
-        --arg repo "${repo}" \
-        --arg type "${type}" \
-        --arg status "${status}" \
-        --arg substatus "${substatus}" \
-        --arg priority "${priority}" \
-        --arg progress "${progress}" \
-        --arg overall "${overall}" \
-        '{embeds:[{title:$title,url:$url,color:$color,fields:(
-            [
-                {name:"Repository",value:$repo,inline:true},
-                {name:"Type",value:$type,inline:true},
-                {name:"Priority",value:$priority,inline:true},
-                {name:"Status",value:$status,inline:true},
-                {name:"Sub-status",value:$substatus,inline:true},
-                {name:"Progress",value:$progress,inline:true}
-            ] + (if ($overall | length) > 0 then [{name:"Overall",value:$overall,inline:true}] else [] end)
-        )}]}'
+        --overall "${overall}"
 }
 
 # Sends a Discord embed notification for an item's state this tick: starting/resuming real work,
@@ -342,59 +299,23 @@ notify_discord_pr_waiting() {
 # skipping the build_item_url call) as soon as the budget is exhausted, rather than building
 # every line up front and discarding the tail, so a large items_json does not pay for work whose
 # result is guaranteed to be thrown away (#1291 review).
-# Outputs nothing (not even a trailing newline) when items_json is empty or "[]". With ORCHESTRATOR_DOTNET_DISCORD=1
-# the tool builds it (_discord_text_from_tool).
+# Outputs nothing (not even a trailing newline) when items_json is empty or "[]". The
+# tool builds it (_discord_text_from_tool).
 _build_no_work_item_breakdown() {
     local items_json="$1"
-    # The tool counts each line's length as ${#line} below does in this shell's locale, and takes REPO_FULL as
+    # The tool counts each line's length as ${#line} would in this shell's locale, and takes REPO_FULL as
     # build_item_url's default repository
-    if [ "${ORCHESTRATOR_DOTNET_DISCORD}" = 1 ] \
-        && _discord_text_from_tool no-work-breakdown --default-repo "${REPO_FULL:-}" \
-            --length-unit "$(_discord_length_unit)" <<< "${items_json}"; then
-        return 0
-    fi
-    # Single jq pass over items_json: the total item count is derived from counting these rows
-    # rather than a separate `jq length` call (#1291 review).
-    local tsv_rows
-    tsv_rows=$(printf '%s' "${items_json}" | jq -r '.[] | [.type, .id, .repo, .reason] | @tsv' 2>/dev/null)
-    [ -n "${tsv_rows}" ] || return 0
-    local total
-    total=$(printf '%s\n' "${tsv_rows}" | wc -l)
-
-    # Budget leaves headroom under Discord's 4096-char cap for the trailer line below.
-    local budget=3900
-    local -a kept_lines=()
-    local type id repo reason url line used=0 line_len
-    while IFS=$'\t' read -r type id repo reason; do
-        url="$(build_item_url "${type}" "${id}" "${repo}")"
-        line="- [${type} #${id} in ${repo}](${url}): ${reason}"
-        line_len=$(( ${#line} + 1 ))   # +1 for the joining newline
-        [ "$(( used + line_len ))" -le "${budget}" ] || break
-        kept_lines+=("${line}")
-        used=$(( used + line_len ))
-    done <<< "${tsv_rows}"
-
-    local description
-    description=$(printf '%s\n' "${kept_lines[@]+"${kept_lines[@]}"}")
-    if [ "${#kept_lines[@]}" -lt "${total}" ]; then
-        description="${description}
-... and $(( total - ${#kept_lines[@]} )) more (see the journal for full detail)"
-    fi
-    printf '%s' "${description}"
+    _discord_text_from_tool no-work-breakdown --default-repo "${REPO_FULL:-}" \
+        --length-unit "$(_discord_length_unit)" <<< "${items_json}"
 }
 
 # Prints the no-work payload notify_discord_no_work posts, built from the values it hands to jq, in this order:
-# title, description. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it (_discord_payload_from_tool).
+# title, description. The tool builds it (_discord_payload_from_tool).
 build_discord_no_work_payload() {
     local title="$1" description="$2"
     _discord_payload_from_tool no-work \
         --title "${title}" \
-        --description "${description}" && return 0
-    jq --null-input \
-        --argjson color 3447003 \
-        --arg title "${title}" \
-        --arg description "${description}" \
-        '{embeds:[{title:$title,description:$description,color:$color}]}'
+        --description "${description}"
 }
 
 # Sends a Discord notification when no actionable work items are found.
@@ -574,23 +495,14 @@ _discord_send_and_record() {
 }
 
 # Prints the low-disk-space payload notify_discord_low_disk_space posts, built from the values it hands to jq,
-# in this order: title, available_gb, threshold_gb. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it
+# in this order: title, available_gb, threshold_gb. The tool builds it
 # (_discord_payload_from_tool).
 build_discord_low_disk_space_payload() {
     local title="$1" available_gb="$2" threshold_gb="$3"
     _discord_payload_from_tool low-disk-space \
         --title "${title}" \
         --available "${available_gb}" \
-        --minimum "${threshold_gb}" && return 0
-    jq --null-input \
-        --argjson color 15158332 \
-        --arg title "${title}" \
-        --argjson available_gb "${available_gb}" \
-        --argjson threshold_gb "${threshold_gb}" \
-        '{embeds:[{title:$title,color:$color,fields:[
-            {name:"Available",value:("\($available_gb) GB"),inline:true},
-            {name:"Minimum Required",value:("\($threshold_gb) GB"),inline:true}
-        ]}]}'
+        --minimum "${threshold_gb}"
 }
 
 # Sends a Discord embed notification when disk space is below MIN_DISK_SPACE_KB.
@@ -621,17 +533,12 @@ notify_discord_low_disk_space() {
 }
 
 # Prints the host-health payload notify_discord_host_health posts, built from the values it hands to jq, in this
-# order: title, message. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it (_discord_payload_from_tool).
+# order: title, message. The tool builds it (_discord_payload_from_tool).
 build_discord_host_health_payload() {
     local title="$1" message="$2"
     _discord_payload_from_tool host-health \
         --title "${title}" \
-        --message "${message}" && return 0
-    jq --null-input \
-        --argjson color 15158332 \
-        --arg title "${title}" \
-        --arg message "${message}" \
-        '{embeds:[{title:$title,color:$color,description:$message}]}'
+        --message "${message}"
 }
 
 # Sends a Discord embed notification for a host-infrastructure failure (gpg-agent down, signing
@@ -661,23 +568,14 @@ notify_discord_host_health() {
 }
 
 # Prints the slow-pull payload notify_discord_slow_pull posts, built from the values it hands to jq, in this
-# order: title, duration, baseline. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it
+# order: title, duration, baseline. The tool builds it
 # (_discord_payload_from_tool).
 build_discord_slow_pull_payload() {
     local title="$1" duration="$2" baseline="$3"
     _discord_payload_from_tool slow-pull \
         --title "${title}" \
         --duration "${duration}" \
-        --baseline "${baseline}" && return 0
-    jq --null-input \
-        --argjson color 15158332 \
-        --arg title "${title}" \
-        --argjson duration "${duration}" \
-        --argjson baseline "${baseline}" \
-        '{embeds:[{title:$title,color:$color,fields:[
-            {name:"Duration",value:("\($duration)s"),inline:true},
-            {name:"Baseline",value:("\($baseline)s"),inline:true}
-        ]}]}'
+        --baseline "${baseline}"
 }
 
 # Sends a Discord embed notification when a podman pull of ORCHESTRATOR_IMAGE takes longer than
@@ -711,21 +609,13 @@ notify_discord_slow_pull() {
 }
 
 # Prints the item-error payload _discord_send_item_error posts, built from the values it hands to jq, in this
-# order: title, url, error. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it (_discord_payload_from_tool).
+# order: title, url, error. The tool builds it (_discord_payload_from_tool).
 build_discord_item_error_payload() {
     local title="$1" url="$2" error="$3"
     _discord_payload_from_tool item-error \
         --title "${title}" \
         --url "${url}" \
-        --error "${error}" && return 0
-    jq --null-input \
-        --argjson color 15158332 \
-        --arg title "${title}" \
-        --arg url "${url}" \
-        --arg error "${error}" \
-        '{embeds:[{title:$title,url:$url,color:$color,fields:[
-            {name:"Error",value:$error,inline:false}
-        ]}]}'
+        --error "${error}"
 }
 
 # Internal: shared body for the no-suppression "post an error embed for this item" alerts -
@@ -759,20 +649,13 @@ notify_discord_pull_failed() {
 }
 
 # Prints the board-conversion-failed payload notify_discord_board_conversion_failed posts, built from the values
-# it hands to jq, in this order: title, step. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it
+# it hands to jq, in this order: title, step. The tool builds it
 # (_discord_payload_from_tool).
 build_discord_board_conversion_failed_payload() {
     local title="$1" step="$2"
     _discord_payload_from_tool board-conversion-failed \
         --title "${title}" \
-        --step "${step}" && return 0
-    jq --null-input \
-        --argjson color 15158332 \
-        --arg title "${title}" \
-        --arg step "${step}" \
-        '{embeds:[{title:$title,color:$color,
-            description:"The repository is skipped until its Workflow board has been converted to the built-in Status field. Its Workflow Status field is kept, so no value is lost.",
-            fields:[{name:"Failed step",value:$step,inline:false}]}]}'
+        --step "${step}"
 }
 
 # Sends a Discord embed notification when converting a repository's Workflow board to the built-in
@@ -800,23 +683,14 @@ notify_discord_board_conversion_failed() {
 }
 
 # Prints the self-update-stale payload notify_discord_self_update_stale posts, built from the values it hands to
-# jq, in this order: title, head_sha, behind. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it
+# jq, in this order: title, head_sha, behind. The tool builds it
 # (_discord_payload_from_tool).
 build_discord_self_update_stale_payload() {
     local title="$1" head_sha="$2" behind="$3"
     _discord_payload_from_tool self-update-stale \
         --title "${title}" \
         --head-sha "${head_sha}" \
-        --behind "${behind}" && return 0
-    jq --null-input \
-        --argjson color 15158332 \
-        --arg title "${title}" \
-        --arg head_sha "${head_sha}" \
-        --argjson behind "${behind}" \
-        '{embeds:[{title:$title,color:$color,fields:[
-            {name:"Running commit",value:$head_sha,inline:true},
-            {name:"Commits behind origin/main",value:($behind|tostring),inline:true}
-        ]}]}'
+        --behind "${behind}"
 }
 
 # Sends a Discord embed notification when oneshot detects its OWN checkout is behind
@@ -845,23 +719,14 @@ notify_discord_self_update_stale() {
 }
 
 # Prints the priorities-unreachable payload notify_discord_priorities_unreachable posts, built from the values
-# it hands to jq, in this order: title, url, attempts. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it
+# it hands to jq, in this order: title, url, attempts. The tool builds it
 # (_discord_payload_from_tool).
 build_discord_priorities_unreachable_payload() {
     local title="$1" url="$2" attempts="$3"
     _discord_payload_from_tool priorities-unreachable \
         --title "${title}" \
         --url "${url}" \
-        --attempts "${attempts}" && return 0
-    jq --null-input \
-        --argjson color 15158332 \
-        --arg title "${title}" \
-        --arg url "${url}" \
-        --argjson attempts "${attempts}" \
-        '{embeds:[{title:$title,color:$color,fields:[
-            {name:"URL",value:$url,inline:false},
-            {name:"Attempts",value:($attempts|tostring),inline:true}
-        ]}]}'
+        --attempts "${attempts}"
 }
 
 # Sends a Discord embed notification when fetch_all_priorities exhausts all retry attempts,
@@ -898,7 +763,7 @@ notify_discord_priorities_unreachable() {
 # blocked_marker_file_path and clear_blocked_marker are declared in lib/state.
 
 # Prints the blocked-item payload notify_discord_blocked_item posts, built from the values it hands to jq, in
-# this order: title, url, repo, type, priority, substatus, reason. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool
+# this order: title, url, repo, type, priority, substatus, reason. The tool
 # builds it (_discord_payload_from_tool).
 build_discord_blocked_item_payload() {
     local title="$1" url="$2" repo="$3" type="$4" priority="$5" substatus="$6" reason="$7"
@@ -909,24 +774,7 @@ build_discord_blocked_item_payload() {
         --type "${type}" \
         --priority "${priority}" \
         --substatus "${substatus}" \
-        --reason "${reason}" && return 0
-    jq --null-input \
-        --argjson color 15158332 \
-        --arg title "${title}" \
-        --arg url "${url}" \
-        --arg repo "${repo}" \
-        --arg type "${type}" \
-        --arg priority "${priority}" \
-        --arg substatus "${substatus}" \
-        --arg reason "${reason}" \
-        '{embeds:[{title:$title,url:$url,color:$color,fields:[
-            {name:"Repository",value:$repo,inline:true},
-            {name:"Type",value:$type,inline:true},
-            {name:"Priority",value:$priority,inline:true},
-            {name:"Status",value:"Blocked",inline:true},
-            {name:"Sub-status",value:$substatus,inline:true},
-            {name:"Reason",value:$reason,inline:false}
-        ]}]}'
+        --reason "${reason}"
 }
 
 # Sends a Discord embed notification when an item is found to be blocked.
@@ -1015,19 +863,13 @@ notify_discord_blocked_item() {
 }
 
 # Prints the blocked-issue-replanning payload notify_discord_blocked_issue_replanning posts, built from the
-# values it hands to jq, in this order: title, url. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it
+# values it hands to jq, in this order: title, url. The tool builds it
 # (_discord_payload_from_tool).
 build_discord_blocked_issue_replanning_payload() {
     local title="$1" url="$2"
     _discord_payload_from_tool blocked-issue-replanning \
         --title "${title}" \
-        --url "${url}" && return 0
-    jq --null-input \
-        --argjson color 3447003 \
-        --arg title "${title}" \
-        --arg url "${url}" \
-        '{embeds:[{title:$title,url:$url,color:$color,
-            description:"The Issue is Blocked but has no Implementation Plan comment, so nothing is waiting for approval. It is being re-invoked to plan once in this Blocked spell."}]}'
+        --url "${url}"
 }
 
 # Sends a Discord embed notification when a Blocked Issue with no plan is re-invoked to plan
@@ -1050,23 +892,14 @@ notify_discord_blocked_issue_replanning() {
 }
 
 # Prints the pr-needs-approval payload notify_discord_pr_needs_approval posts, built from the values it hands to
-# jq, in this order: title, url, repo. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it
+# jq, in this order: title, url, repo. The tool builds it
 # (_discord_payload_from_tool).
 build_discord_pr_needs_approval_payload() {
     local title="$1" url="$2" repo="$3"
     _discord_payload_from_tool pr-needs-approval \
         --title "${title}" \
         --url "${url}" \
-        --repository "${repo}" && return 0
-    jq --null-input \
-        --argjson color 15844367 \
-        --arg title "${title}" \
-        --arg url "${url}" \
-        --arg repo "${repo}" \
-        '{embeds:[{title:$title,url:$url,color:$color,fields:[
-            {name:"Repository",value:$repo,inline:true},
-            {name:"Reason",value:"Auto-merge is armed and all required checks pass, but this PR has no approving review — it cannot merge until a human approves it.",inline:false}
-        ]}]}'
+        --repository "${repo}"
 }
 
 # Sends a Discord embed notification when a PR is settled (auto-merge armed, nothing
@@ -1127,22 +960,14 @@ notify_discord_claude_error() {
 }
 
 # Prints the permission-denials payload notify_discord_permission_denials posts, built from the values it hands
-# to jq, in this order: title, url, summary. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it
+# to jq, in this order: title, url, summary. The tool builds it
 # (_discord_payload_from_tool).
 build_discord_permission_denials_payload() {
     local title="$1" url="$2" summary="$3"
     _discord_payload_from_tool permission-denials \
         --title "${title}" \
         --url "${url}" \
-        --summary "${summary}" && return 0
-    jq --null-input \
-        --argjson color 16776960 \
-        --arg title "${title}" \
-        --arg url "${url}" \
-        --arg summary "${summary}" \
-        '{embeds:[{title:$title,url:$url,color:$color,fields:[
-            {name:"Denied tool calls",value:$summary,inline:false}
-        ]}]}'
+        --summary "${summary}"
 }
 
 # Sends a Discord embed notification listing tool calls Claude Code denied during a run
@@ -1202,7 +1027,7 @@ notify_discord_permission_denials() {
 
 # Prints the session-stalled payload notify_discord_session_stalled posts, built from the values it hands to jq, in
 # this order: repository, item, url, count, commands, message (already redacted). The jq program masks tokens and
-# anything path-like in the message before cutting it. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it
+# anything path-like in the message before cutting it. The tool builds it
 # (_discord_payload_from_tool).
 build_discord_session_stalled_payload() {
     local repo="$1" item="$2" url="$3" count="$4" commands="$5" message="$6"
@@ -1212,31 +1037,7 @@ build_discord_session_stalled_payload() {
         --url "${url}" \
         --count "${count}" \
         --commands "${commands}" \
-        --message "${message}" && return 0
-    jq --null-input \
-        --argjson color 15105570 \
-        --arg repo "${repo}" \
-        --arg item "${item}" \
-        --arg url "${url}" \
-        --arg count "${count}" \
-        --arg commands "${commands}" \
-        --arg message "${message}" \
-        '
-        # GitHub tokens and long hex runs first, then any whitespace-delimited run with a "/" in
-        # it (paths and URLs, and a base64 value that happens to hold one), then any other long
-        # token-like run; only then cut to 240 characters, so the cut can never leave an unmasked
-        # fragment of a value behind.
-        def masked:
-            gsub("(gh[pousr]_|github_pat_)[A-Za-z0-9_]+"; "[token]")
-            | gsub("[0-9a-fA-F]{32,}"; "[token]")
-            | gsub("[^\\s]*/[^\\s]*"; "[path]")
-            | gsub("[A-Za-z0-9+=_-]{40,}"; "[token]");
-        {embeds:[{title:("Session stalled: " + $repo)[0:240],url:$url,color:$color,fields:[
-            {name:"Item",value:$item,inline:true},
-            {name:"Denials",value:$count,inline:true},
-            {name:"Denied commands",value:(if $commands == "" then "none" else ($commands | split(",") | join(", ") | .[0:1000]) end),inline:false},
-            {name:"Final message",value:(if $message == "" then "(empty)" else ($message | masked | .[0:240]) end),inline:false}
-        ]}]}'
+        --message "${message}"
 }
 
 # Sends a Discord embed notification for a session that stalled (see session_outcome_is_stalled
@@ -1283,42 +1084,15 @@ notify_discord_session_stalled() {
 
 # Prints the daily digest payload notify_discord_daily_digest posts, built from the values it hands to jq, in this
 # order: owner, day, summary and previous (the --argjson JSON: summarise_session_denials_day's summary of the day and
-# of the day before, or null). Fails, as jq does, on JSON it cannot read or summaries it cannot add up. With
-# ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it (_discord_payload_from_tool).
+# of the day before, or null). Fails, as jq does, on JSON it cannot read or summaries it cannot add up. The
+# tool builds it (_discord_payload_from_tool).
 build_discord_daily_digest_payload() {
     local owner="$1" day="$2" summary="$3" previous="$4"
     _discord_payload_from_tool daily-digest \
         --owner "${owner}" \
         --day "${day}" \
         --summary "${summary}" \
-        --previous "${previous}" && return 0
-    jq --null-input \
-        --arg owner "${owner}" \
-        --arg day "${day}" \
-        --argjson s "${summary}" \
-        --argjson p "${previous}" \
-        '
-        def delta($cur; $prev):
-            if $prev == null then "no record for the day before"
-            else ($cur - $prev) as $d
-                | (if $d > 0 then "+\($d)" elif $d < 0 then "\($d)" else "no change" end) + " vs the day before"
-            end;
-        ($s // {sessions: 0, denials: 0, stalled: 0, quits: 0, repos: [], top_commands: []}) as $c
-        | {embeds:[{
-            title: ("Daily session digest: \($owner), \($day)")[0:240],
-            color: 3447003,
-            description: (if $s == null then "No sessions were recorded for this day." else "Agent sessions, permission denials and stalled sessions for this day." end),
-            fields: [
-                {name: "Sessions", value: "\($c.sessions) (\(delta($c.sessions; $p.sessions)))", inline: true},
-                {name: "Denials", value: "\($c.denials) (\(delta($c.denials; $p.denials)))", inline: true},
-                {name: "Stalled sessions", value: "\($c.stalled) (\(delta($c.stalled; $p.stalled)))", inline: true},
-                {name: "Quit after a tool denial", value: "\($c.quits)", inline: true},
-                {name: "Per repository", value: ([$c.repos[] | "\(.repo): \(.denials) denial(s), \(.stalled) stalled, \(.sessions) session(s)"]
-                    | if length == 0 then "none" else (.[0:15] | join("\n") | .[0:1000]) end), inline: false},
-                {name: "Top denied commands", value: ([$c.top_commands[] | "\(.name) (\(.count))"]
-                    | if length == 0 then "none" else (join(", ") | .[0:1000]) end), inline: false}
-            ]}]}
-        '
+        --previous "${previous}"
 }
 
 # Sends the daily session digest for one owner (send_daily_digest_if_due in lib/state).
@@ -1345,7 +1119,7 @@ notify_discord_daily_digest() {
 }
 
 # Prints the rate-limited payload notify_discord_rate_limited posts, built from the values it hands to jq, in
-# this order: title, url, error, reset. With ORCHESTRATOR_DOTNET_DISCORD=1 the tool builds it
+# this order: title, url, error, reset. The tool builds it
 # (_discord_payload_from_tool).
 build_discord_rate_limited_payload() {
     local title="$1" url="$2" error="$3" reset="$4"
@@ -1353,17 +1127,7 @@ build_discord_rate_limited_payload() {
         --title "${title}" \
         --url "${url}" \
         --error "${error}" \
-        --reset "${reset}" && return 0
-    jq --null-input \
-        --argjson color 16776960 \
-        --arg title "${title}" \
-        --arg url "${url}" \
-        --arg error "${error}" \
-        --arg reset "${reset}" \
-        '{embeds:[{title:$title,url:$url,color:$color,fields:(
-            [{name:"Error",value:$error,inline:false}] +
-            (if $reset != "" then [{name:"Resets",value:$reset,inline:true}] else [] end)
-        )}]}'
+        --reset "${reset}"
 }
 
 # Sends a Discord embed notification when Claude returns a rate-limit error (HTTP 429).

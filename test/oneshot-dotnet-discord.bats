@@ -3,14 +3,15 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# ORCHESTRATOR_DOTNET_DISCORD (#252): off by default; when on, the lib/discord payload builders ask
-# ORCHESTRATOR_CMD discord payload <kind> for the payload, print it when the tool gives one (exit 0) and build it in
-# bash, with a warning, when it does not. Posting the payload stays in bash, and the webhook URL never reaches the
-# tool. test/oneshot-discord-parity.bats checks what both sides print. The text functions record_item_status,
+# The lib/discord payload builders always ask ORCHESTRATOR_CMD discord payload <kind> for the payload (#252; the
+# ORCHESTRATOR_DOTNET_DISCORD switch and the jq path are gone since slice 68 of ~70): they print it when the tool
+# gives one (exit 0) and warn and fail, printing nothing, when it does not, so the notifier sends nothing. Posting the
+# payload stays in bash, and the webhook URL never reaches the tool. The text functions record_item_status,
 # serialize_item_status_log, _build_no_work_item_breakdown, truncate_for_display, discord_text_slice and
 # discord_item_field likewise ask ORCHESTRATOR_CMD discord
-# item-status|item-status-log|no-work-breakdown|truncate|slice|item-field, handing long input over on stdin;
-# test/oneshot-discord-text-parity.bats checks what both sides print.
+# item-status|item-status-log|no-work-breakdown|truncate|slice|item-field, handing long input over on stdin. What the
+# tool prints is tested in src/ (Credfeto.Orchestrator.Discord.Tests) against test/fixtures/discord-*.json; this file
+# tests only the bash around each call.
 
 bats_require_minimum_version 1.5.0
 
@@ -63,30 +64,20 @@ _call_builder() {
     "$1" "${args[@]}"
 }
 
-@test "ORCHESTRATOR_DOTNET_DISCORD is off where no tool is found (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_DISCORD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_DISCORD}"'
+@test "oneshot has no ORCHESTRATOR_DOTNET_DISCORD switch and lib/discord no jq (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_DISCORD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_DISCORD-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0" ]
-}
-
-@test "the lib/discord payload builders never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_DISCORD is off (#252)" {
-    local function
-    _make_discord_cmd_stub
-    ORCHESTRATOR_DOTNET_DISCORD=0
-    for function in $(_discord_builders); do
-        run --separate-stderr _call_builder "${function}"
-        [ "${status}" -eq 0 ]
-        [ "$(printf '%s' "${output}" | jq -r '.embeds | length')" = 1 ]
-        [ -z "${stderr}" ]
-    done
-    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "${output}" = "unset" ]
+    run grep -n 'ORCHESTRATOR_DOTNET_DISCORD' "${REPO_ROOT}/oneshot" "${REPO_ROOT}"/lib/*
+    [ "${status}" -eq 1 ]
+    run grep -nE '^[^#]*\bjq\b' "${REPO_ROOT}/lib/discord"
+    [ "${status}" -eq 1 ]
 }
 
 @test "each lib/discord payload builder hands its kind and options to ORCHESTRATOR_CMD and prints its answer as it is (#252)" {
     local function expected count arg
     _make_discord_cmd_stub
     _tool_answers $'{"tool": "payload"}\n\n' 0
-    ORCHESTRATOR_DOTNET_DISCORD=1
     for function in $(_discord_builders); do
         rm -f "${TEST_TMP}/cmd_args"
         run --separate-stderr _call_builder "${function}"
@@ -105,35 +96,45 @@ _call_builder() {
     done
 }
 
-@test "a lib/discord payload builder warns and builds the payload in bash when the tool refuses, fails or is missing (#252)" {
-    local function result bash_payload exit_status
+@test "a lib/discord payload builder warns and fails, printing nothing, when the tool refuses, fails or is missing (#252)" {
+    local function exit_status
     _make_discord_cmd_stub
     for exit_status in 1 2 3 125; do
         _tool_answers 'partial output' "${exit_status}"
         for function in $(_discord_builders); do
-            ORCHESTRATOR_DOTNET_DISCORD=0
-            bash_payload=$(_call_builder "${function}")
-            ORCHESTRATOR_DOTNET_DISCORD=1
             run --separate-stderr _call_builder "${function}"
-            [ "${status}" -eq 0 ]
-            [ "${output}" = "${bash_payload}" ]
-            [[ "${stderr}" == *"fake-orchestrator discord payload "*" failed (exit ${exit_status}); building it in bash instead"* ]]
+            [ "${status}" -eq 1 ]
+            [ -z "${output}" ]
+            [[ "${stderr}" == *"fake-orchestrator discord payload "*" failed (exit ${exit_status})"* ]]
+            [[ "${stderr}" != *"in bash instead"* ]]
         done
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr build_discord_host_health_payload "Host Health: x" "message"
-    [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -r '.embeds[0].description')" = message ]
-    [[ "${stderr}" == *"discord payload host-health failed (exit 127); building it in bash instead"* ]]
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"discord payload host-health failed (exit 127)"* ]]
 }
 
-@test "with ORCHESTRATOR_DOTNET_DISCORD on, the notifiers post the tool's payload and never hand it a webhook URL (#252)" {
+@test "a notifier whose payload the tool will not build warns and posts nothing (#252)" {
+    local args_log="${TEST_TMP}/curl_args"
+    _make_discord_cmd_stub
+    _tool_answers 'partial output' 3
+    make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
+    set_repo_context "org/repo"
+    DISCORD_WEBHOOK_URL="https://discord.example.com/api/webhooks/1/secret-token"
+    run --separate-stderr notify_discord_host_health "gpg_agent_down" "gpg-agent is not running"
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"Discord: failed to build host health payload"* ]]
+    [ ! -f "${args_log}" ]
+}
+
+@test "the notifiers post the tool's payload and never hand it a webhook URL (#252)" {
     local args_log="${TEST_TMP}/curl_args"
     _make_discord_cmd_stub
     _tool_answers '{"from": "the tool"}' 0
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
     set_repo_context "org/repo"
-    ORCHESTRATOR_DOTNET_DISCORD=1
     DISCORD_WEBHOOK_URL="https://discord.example.com/api/webhooks/1/secret-token"
     DISCORD_WEBHOOK_URL_PERMISSIONS="https://discord.example.com/api/webhooks/2/other-token"
     run notify_discord_host_health "gpg_agent_down" "gpg-agent is not running"
@@ -157,13 +158,12 @@ _call_builder() {
     grep -qx '<t:1764100800:t> (<t:1764100800:R>)' "${TEST_TMP}/cmd_args"
 }
 
-@test "with ORCHESTRATOR_DOTNET_DISCORD on, the session-stalled and daily digest notifiers post the tool's payload (#252)" {
+@test "the session-stalled and daily digest notifiers post the tool's payload (#252)" {
     local args_log="${TEST_TMP}/curl_args"
     _make_discord_cmd_stub
     _tool_answers '{"from": "the tool"}' 0
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
     set_repo_context "org/repo"
-    ORCHESTRATOR_DOTNET_DISCORD=1
     DISCORD_WEBHOOK_URL="https://discord.example.com/api/webhooks/1/secret-token"
     DISCORD_WEBHOOK_URL_PERMISSIONS="https://discord.example.com/api/webhooks/2/other-token"
     run notify_discord_session_stalled "PullRequest" "7" "3" "gh,git" "stopped at /home/someone/notes.txt"
@@ -180,17 +180,17 @@ _call_builder() {
         --owner org --day 2026-10-04 --summary '{"sessions":1}' --previous null ---)" ]
 }
 
-@test "with ORCHESTRATOR_DOTNET_DISCORD on, a daily digest the tool refuses is built and posted from bash (#252)" {
+@test "a daily digest the tool refuses is not posted, and the notifier fails so the digest is tried again (#252)" {
     local payload_file="${TEST_TMP}/payload.json"
     _make_discord_cmd_stub
     _tool_answers '' 3
     make_stub curl "while [ \"\$#\" -gt 0 ]; do if [ \"\$1\" = -d ]; then printf '%s' \"\$2\" > '${payload_file}'; fi; shift; done"
-    ORCHESTRATOR_DOTNET_DISCORD=1
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     run --separate-stderr notify_discord_daily_digest "org" "2026-10-04" '{"sessions": 1.5, "repos": [], "top_commands": []}' "null"
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"discord payload daily-digest failed (exit 3); building it in bash instead"* ]]
-    [ "$(jq -r '.embeds[0].fields[0].value' "${payload_file}")" = "1.5 (no record for the day before)" ]
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discord payload daily-digest failed (exit 3)"* ]]
+    [[ "${stderr}" == *"Discord: failed to build daily digest payload"* ]]
+    [ ! -f "${payload_file}" ]
 }
 
 # A stand-in for the tool for the text commands: appends its arguments to ${TEST_TMP}/cmd_args (one a line, then ---),
@@ -219,19 +219,6 @@ _discord_text_calls() {
         'discord_item_field last-comment-body "{\"title\":\"T\",\"comments\":[{\"body\":\"why\"}]}"'
 }
 
-@test "the lib/discord text functions never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_DISCORD is off (#252)" {
-    local call
-    _make_discord_text_cmd_stub
-    ORCHESTRATOR_DOTNET_DISCORD=0
-    while IFS= read -r call; do
-        run --separate-stderr eval "${call}"
-        [ "${status}" -eq 0 ]
-        [ -n "${output}" ]
-        [ -z "${stderr}" ]
-    done < <(_discord_text_calls)
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
 @test "each lib/discord text function hands its command, options and stdin to ORCHESTRATOR_CMD and prints its answer as it is (#252)" {
     local command
     _make_discord_text_cmd_stub
@@ -239,7 +226,6 @@ _discord_text_calls() {
         printf 'tool %s\n\n' "${command}" > "${TEST_TMP}/answer-${command}"
     done
     set_repo_context "fallback/repo"
-    ORCHESTRATOR_DOTNET_DISCORD=1
 
     [ "$(record_item_status Issue 42 org/repo "blocked - skipping" 2> /dev/null | od -An -tx1 | tr -d ' \n')" = \
         "$(printf 'tool item-status\n\n' | od -An -tx1 | tr -d ' \n')" ]
@@ -282,7 +268,6 @@ _discord_text_calls() {
     _make_discord_text_cmd_stub
     printf 'tool slice\n' > "${TEST_TMP}/answer-slice"
     printf 'tool field\n' > "${TEST_TMP}/answer-item-field"
-    ORCHESTRATOR_DOTNET_DISCORD=1
 
     run --separate-stderr discord_text_slice 240 $'a title\n'
     [ "${status}" -eq 0 ]
@@ -298,26 +283,26 @@ _discord_text_calls() {
     cmp "${TEST_TMP}/stdin-item-field" <(printf '{"title":"T","headRefName":"b"}\n')
 }
 
-@test "with ORCHESTRATOR_DOTNET_DISCORD on, notify_discord_pr_needs_approval posts the title the tool reads and cuts (#252)" {
+@test "notify_discord_pr_needs_approval hands the tool the title it read and cut, and posts its payload (#252)" {
     local payload_file="${TEST_TMP}/payload.json"
     _make_discord_text_cmd_stub
     printf 'Tool title\n' > "${TEST_TMP}/answer-item-field"
     printf 'Tool cut\n' > "${TEST_TMP}/answer-slice"
-    printf '3' > "${TEST_TMP}/status-payload"
+    printf 'the tool payload' > "${TEST_TMP}/answer-payload"
     make_stub curl "while [ \"\$#\" -gt 0 ]; do if [ \"\$1\" = -d ]; then printf '%s' \"\$2\" > '${payload_file}'; fi; shift; done"
     set_repo_context "org/repo"
-    ORCHESTRATOR_DOTNET_DISCORD=1
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     run --separate-stderr notify_discord_pr_needs_approval 7 '{"title":"Bash title"}'
     [ "${status}" -eq 0 ]
-    [ "$(jq -r '.embeds[0].title' "${payload_file}")" = "Needs Approval: Tool cut" ]
+    [ "$(cat "${payload_file}")" = "the tool payload" ]
+    [ "$(sed -n '/^payload$/,/^---$/p' "${TEST_TMP}/cmd_args")" = "$(printf '%s\n' payload pr-needs-approval \
+        --title 'Needs Approval: Tool cut' --url https://github.com/org/repo/pull/7 --repository org/repo ---)" ]
     cmp "${TEST_TMP}/stdin-item-field" <(printf '{"title":"Bash title"}\n')
     cmp "${TEST_TMP}/stdin-slice" <(printf 'Tool title\n')
 }
 
 @test "serialize_item_status_log with no entries prints [] without asking ORCHESTRATOR_CMD (#252)" {
     _make_discord_text_cmd_stub
-    ORCHESTRATOR_DOTNET_DISCORD=1
     run --separate-stderr serialize_item_status_log
     [ "${status}" -eq 0 ]
     [ "${output}" = "[]" ]
@@ -325,8 +310,8 @@ _discord_text_calls() {
     [ ! -f "${TEST_TMP}/cmd_args" ]
 }
 
-@test "a lib/discord text function warns and runs its bash when the tool refuses, fails or is missing (#252)" {
-    local call command exit_status expected
+@test "a lib/discord text function warns and returns the tool's status, printing nothing, when the tool refuses, fails or is missing (#252)" {
+    local call command exit_status
     _make_discord_text_cmd_stub
     set_repo_context "fallback/repo"
     for exit_status in 1 2 3 125; do
@@ -335,34 +320,32 @@ _discord_text_calls() {
             printf '%s' "${exit_status}" > "${TEST_TMP}/status-${command}"
         done
         while IFS= read -r call; do
-            ORCHESTRATOR_DOTNET_DISCORD=0
-            expected=$(eval "${call}")
-            ORCHESTRATOR_DOTNET_DISCORD=1
             run --separate-stderr eval "${call}"
-            [ "${status}" -eq 0 ]
-            [ "${output}" = "${expected}" ]
-            [[ "${stderr}" == *"fake-orchestrator discord "*" failed (exit ${exit_status}); running it in bash instead"* ]]
+            [ "${status}" -eq "${exit_status}" ]
+            [ -z "${output}" ]
+            [[ "${stderr}" == *"fake-orchestrator discord "*" failed (exit ${exit_status})"* ]]
+            [[ "${stderr}" != *"in bash instead"* ]]
         done < <(_discord_text_calls)
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr truncate_for_display "abcdef" 3
-    [ "${status}" -eq 0 ]
-    [ "${output}" = $'abc\n... (truncated; see the run log for the full list)' ]
-    [[ "${stderr}" == *"discord truncate failed (exit 127); running it in bash instead"* ]]
+    [ "${status}" -eq 127 ]
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"discord truncate failed (exit 127)"* ]]
 }
 
-@test "with ORCHESTRATOR_DOTNET_DISCORD on, notify_discord_no_work posts the breakdown the tool builds (#252)" {
+@test "notify_discord_no_work hands the tool the breakdown the tool builds, and posts its payload (#252)" {
     local payload_file="${TEST_TMP}/payload.json"
     _make_discord_text_cmd_stub
     printf -- '- the tool breakdown' > "${TEST_TMP}/answer-no-work-breakdown"
-    printf '3' > "${TEST_TMP}/status-payload"
+    printf 'the tool payload' > "${TEST_TMP}/answer-payload"
     make_stub curl "while [ \"\$#\" -gt 0 ]; do if [ \"\$1\" = -d ]; then printf '%s' \"\$2\" > '${payload_file}'; fi; shift; done"
-    ORCHESTRATOR_DOTNET_DISCORD=1
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     run --separate-stderr notify_discord_no_work "org" 1 0 0 0 0 0 '[{"type":"Issue","id":"1","repo":"o/r","reason":"x"}]'
     [ "${status}" -eq 0 ]
-    [ "$(jq -r '.embeds[0].description' "${payload_file}")" = "- the tool breakdown" ]
-    [ "$(jq -r '.embeds[0].title' "${payload_file}")" = "[org] No actionable work items found. (blocked: 1)" ]
+    [ "$(cat "${payload_file}")" = "the tool payload" ]
+    [ "$(sed -n '/^payload$/,/^---$/p' "${TEST_TMP}/cmd_args")" = "$(printf '%s\n' payload no-work \
+        --title '[org] No actionable work items found. (blocked: 1)' --description '- the tool breakdown' ---)" ]
     cmp "${TEST_TMP}/stdin-no-work-breakdown" <(printf '[{"type":"Issue","id":"1","repo":"o/r","reason":"x"}]\n')
     grep -qx 'https://discord.example.com/hook' "${TEST_TMP}/cmd_args" && return 1
     return 0

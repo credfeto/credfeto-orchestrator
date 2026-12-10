@@ -40,23 +40,22 @@ make_orchestrator_cmd_stub() {
     [ "${output}" = "unset|unset|credfeto-orchestrator" ]
 }
 
-@test "DISCORD and PREDICATES default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
+@test "PREDICATES defaults to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
     mkdir -p "${TEST_TMP}/toolbin"
     printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
     chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s" "${ORCHESTRATOR_DOTNET_DISCORD}" "${ORCHESTRATOR_DOTNET_PREDICATES}"'
-    run env -u ORCHESTRATOR_DOTNET_DISCORD -u ORCHESTRATOR_DOTNET_PREDICATES \
-        -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PREDICATES}"'
+    run env -u ORCHESTRATOR_DOTNET_PREDICATES -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" \
+        bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "11" ]
-    run env -u ORCHESTRATOR_DOTNET_PREDICATES -u ORCHESTRATOR_CMD \
-        ORCHESTRATOR_DOTNET_DISCORD=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${output}" = "1" ]
+    run env -u ORCHESTRATOR_DOTNET_PREDICATES -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PREDICATES=0 \
+        PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "01" ]
-    run env -u ORCHESTRATOR_DOTNET_DISCORD -u ORCHESTRATOR_CMD \
-        ORCHESTRATOR_DOTNET_PREDICATES=1 bash -c "${read_switches}"
+    [ "${output}" = "0" ]
+    run env -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PREDICATES=1 bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "01" ]
+    [ "${output}" = "1" ]
 }
 
 @test "GITHUB, PROMPTS, DISCOVERY and CHECKS default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {

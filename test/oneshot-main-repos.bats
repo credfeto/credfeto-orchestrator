@@ -2503,10 +2503,16 @@ STUBEOF
     local args_log="${TEST_TMP}/curl_args"
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log}'"
 
+    # The stand-in breakdown is the items the tool was given, so the posted payload shows what reached it
+    tool_stub_answer_run 'cat' discord no-work-breakdown
+
     run main
     [ "${status}" -eq 0 ]
-    grep -q "Issue #10 in org/repo" "${args_log}"
-    grep -q "https://github.com/org/repo/issues/10" "${args_log}"
+    local call items
+    call=$(tool_stub_calls | grep -n '^discord no-work-breakdown ' | head -n 1 | cut -d: -f1)
+    [ -n "${call}" ]
+    items=$(tool_stub_stdin "${call}")
+    [ "$(jq -c '.[] | select(.id == "10")' <<< "${items}")" = '{"type":"Issue","id":"10","repo":"org/repo","reason":"blocked - skipping"}' ]
     grep -q "blocked - skipping" "${args_log}"
 }
 

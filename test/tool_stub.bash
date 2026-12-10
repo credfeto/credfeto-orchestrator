@@ -21,6 +21,14 @@
 #   predicate <any other>                  prints nothing, exit 3 (false)
 #   fingerprint <kind> ...                 prints 2:stub-<sha256 of its arguments, stdin and files>, exit 0,
 #                                          so a fingerprint changes exactly when what it was given changes
+#   discord payload <kind> --<o> <v> ...   prints {"stub": "discord payload <kind>", "<o>": "<v>", ...} as jq
+#                                          prints it, exit 0: a stand-in payload holding exactly the values given
+#   discord truncate|slice                 prints its stdin unchanged (nothing to cut), exit 0
+#   discord item-field --field <f>         prints field f of the JSON on stdin, read with jq as the tool reads
+#                                          a well-formed item, exit 0
+#   discord item-status --type ... --reason ...  prints the compact {type,id,repo,reason} object, exit 0
+#   discord item-status-log                prints the JSON entries on stdin as one compact array, exit 0
+#   discord no-work-breakdown              prints nothing (no item lines), exit 0
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -96,6 +104,39 @@ case "$1 ${2:-}" in
         printf '2:stub-%s' "${hash%% *}"
         exit 0
         ;;
+    "discord payload")
+        # The option words go in on stdin, each ended by NUL, since jq would read --title and the like as its own
+        { [ "$#" -lt 4 ] || printf '%s\0' "${@:4}"; } \
+            | jq -R -s --arg kind "${3:-}" '(split("\u0000") | .[:-1]) as $a
+                | {stub: ("discord payload " + $kind)}
+                    + ([range(0; $a | length; 2) | {($a[.] | ltrimstr("--")): $a[. + 1]}] | add // {})'
+        exit 0
+        ;;
+    "discord truncate" | "discord slice")
+        cat "${stdin_file}"
+        exit 0
+        ;;
+    "discord item-field")
+        case "${4:-}" in
+            title) jq -r '.title // empty' "${stdin_file}" ;;
+            labels) jq -c '.labels // []' "${stdin_file}" ;;
+            comments) jq -c '.comments // []' "${stdin_file}" ;;
+            last-comment-body) jq -r '(.comments // []) | last | .body // empty' "${stdin_file}" ;;
+            waiting-fields) jq -r '[.title // "", .headRefName // ""] | @tsv' "${stdin_file}" ;;
+            *) exit 2 ;;
+        esac
+        exit $?
+        ;;
+    "discord item-status")
+        jq -cn --arg type "${4:-}" --arg id "${6:-}" --arg repo "${8:-}" --arg reason "${10:-}" \
+            '{type: $type, id: $id, repo: $repo, reason: $reason}'
+        exit 0
+        ;;
+    "discord item-status-log")
+        jq -s -c . "${stdin_file}"
+        exit $?
+        ;;
+    "discord no-work-breakdown") exit 0 ;;
 esac
 printf 'tool stub: no answer for %s\n' "$*" >&2
 exit 125
