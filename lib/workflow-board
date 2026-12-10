@@ -1216,7 +1216,11 @@ sync_pr_workflow_status_from_linked_issues() {
     [ -n "${_WF_PROJECT_ID}" ] || return 0
 
     local linked_issues
-    linked_issues=$(fetch_pr_closing_issue_numbers "${REPO_FULL}" "${pr_number}") || linked_issues=""
+    # A failed read is not "no linked issues": with nothing known, the board is left alone until the next tick
+    if ! linked_issues=$(fetch_pr_closing_issue_numbers "${REPO_FULL}" "${pr_number}"); then
+        warn "Could not read the issues PR #${pr_number} in ${REPO_FULL} closes — leaving its board status until the next tick"
+        return 0
+    fi
 
     if [ -z "${linked_issues}" ]; then
         [ "${is_first_touch}" = "true" ] && update_workflow_status "PullRequest" "${pr_number}" "Not Started"

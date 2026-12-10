@@ -497,7 +497,7 @@ make_dirty_branch_checkout() {
 
 @test "dirty_branch_owned_by_queued_item finds a queued Issue that owns main or its own branch, leaving out the current item (#1917)" {
     local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":42,"itemType":"Issue","repository":"org/repo"},{"id":43,"itemType":"Issue","repository":"org/other"}]'
-    make_stub gh 'exit 0'
+    tool_stub_answer 0 "" github open-prs
 
     run dirty_branch_owned_by_queued_item "${queue}" org/repo fix/42-sdk PullRequest 5
     [ "${status}" -eq 0 ]
@@ -515,21 +515,22 @@ make_dirty_branch_checkout() {
 
 @test "dirty_branch_owned_by_queued_item finds a queued PR by its head branch (#1917)" {
     local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":6,"itemType":"PullRequest","repository":"org/repo"}]'
-    make_stub gh 'case "$*" in *"--head feature/other"*) printf "6\n" ;; esac'
+    tool_stub_answer 0 6 github open-prs --repo org/repo --head feature/other
 
     run dirty_branch_owned_by_queued_item "${queue}" org/repo feature/other PullRequest 5
     [ "${status}" -eq 0 ]
     [ "${output}" = "PullRequest #6" ]
+    [ "$(tool_stub_calls)" = "github open-prs --repo org/repo --head feature/other" ]
 
     # An open PR on the branch that is not in the queue owns nothing.
-    make_stub gh 'printf "9\n"'
+    tool_stub_answer 0 9 github open-prs
     run dirty_branch_owned_by_queued_item "${queue}" org/repo feature/other PullRequest 5
     [ "${status}" -eq 1 ]
 }
 
 @test "dirty_branch_owned_by_queued_item finds no owner for a detached HEAD, and returns 2 when the PR lookup fails (#1917)" {
     local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":6,"itemType":"PullRequest","repository":"org/repo"}]'
-    make_stub gh 'exit 1'
+    tool_stub_answer 1 "" github open-prs
 
     run dirty_branch_owned_by_queued_item "${queue}" org/repo "" PullRequest 5
     [ "${status}" -eq 1 ]
@@ -544,7 +545,8 @@ make_dirty_branch_checkout() {
 @test "dirty_branch_owned_by_queued_item does not count a queued Issue whose open PR on the branch is Blocked (#2053)" {
     tool_stub_answer 0 "" predicate labels-include-blocked
     local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":42,"itemType":"Issue","repository":"org/repo"}]'
-    make_stub gh 'case "$*" in *"pr list"*"--head fix/42-sdk"*) printf "77\n" ;; *"pr view 77"*) printf "{\"labels\":[{\"name\":\"Blocked\"}]}" ;; esac'
+    tool_stub_answer 0 77 github open-prs --repo org/repo --head fix/42-sdk
+    make_stub gh 'case "$*" in *"pr view 77"*) printf "{\"labels\":[{\"name\":\"Blocked\"}]}" ;; esac'
 
     run dirty_branch_owned_by_queued_item "${queue}" org/repo fix/42-sdk PullRequest 5
     [ "${status}" -eq 1 ]
@@ -553,7 +555,8 @@ make_dirty_branch_checkout() {
 
 @test "dirty_branch_owned_by_queued_item still counts a queued Issue whose open PR on the branch is not Blocked (#2053)" {
     local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":42,"itemType":"Issue","repository":"org/repo"}]'
-    make_stub gh 'case "$*" in *"pr list"*"--head fix/42-sdk"*) printf "77\n" ;; *"pr view 77"*) printf "{\"labels\":[{\"name\":\"AI-Work\"}]}" ;; esac'
+    tool_stub_answer 0 77 github open-prs --repo org/repo --head fix/42-sdk
+    make_stub gh 'case "$*" in *"pr view 77"*) printf "{\"labels\":[{\"name\":\"AI-Work\"}]}" ;; esac'
 
     run dirty_branch_owned_by_queued_item "${queue}" org/repo fix/42-sdk PullRequest 5
     [ "${status}" -eq 0 ]
@@ -561,7 +564,7 @@ make_dirty_branch_checkout() {
 }
 
 @test "dirty_branch_owned_by_queued_item does not count a queued PR that is on hold in the feed (#2053)" {
-    make_stub gh 'case "$*" in *"pr list"*"--head feature/other"*) printf "6\n" ;; *) exit 1 ;; esac'
+    tool_stub_answer 0 6 github open-prs --repo org/repo --head feature/other
 
     run dirty_branch_owned_by_queued_item '[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":6,"itemType":"PullRequest","repository":"org/repo","isOnHold":true}]' org/repo feature/other PullRequest 5
     [ "${status}" -eq 1 ]
@@ -573,7 +576,8 @@ make_dirty_branch_checkout() {
 
 @test "dirty_branch_owned_by_queued_item returns 2 when a candidate owner's labels cannot be read (#2053)" {
     local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":42,"itemType":"Issue","repository":"org/repo"}]'
-    make_stub gh 'case "$*" in *"pr list"*"--head fix/42-sdk"*) printf "77\n" ;; *"pr view 77"*) exit 1 ;; esac'
+    tool_stub_answer 0 77 github open-prs --repo org/repo --head fix/42-sdk
+    make_stub gh 'case "$*" in *"pr view 77"*) exit 1 ;; esac'
     GH_ITEM_FETCH_RETRY_ATTEMPTS=1
 
     run dirty_branch_owned_by_queued_item "${queue}" org/repo fix/42-sdk PullRequest 5

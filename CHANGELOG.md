@@ -73,12 +73,14 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): GITHUB, PROMPTS, DISCOVERY and CHECKS are on by default
 - .NET rewrite (#252): STATE, AGENTS, GIT and PODMAN are on by default
 - .NET rewrite (#252): GIT_WRITES and PODMAN_WRITES are on by default; per-action dry runs stay on
+- .NET rewrite (#252): cfwf MCP reads race the server addresses and retry a lost connection
 - Target linux-x64 only in the orchestrator tool, so restore stops fetching arm64 runtime packs
 - Hook denials say whether to retry in the named form or stop and report, never route around (#1538)
 - SDK - Updated DotNet SDK to 11.0.101
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): Discord loses its bash fallback; the tool reads non-UTF-8 args as jq does
+- .NET rewrite (#252): GitHub reads lose their gh fallback; a failed read skips its board sync
 - install-claude-hooks no longer installs the cfwf CLI and removes an existing copy (#2173)
 - Drop the unused dotnet-ef and reportgenerator tools from the agent images (#1669)
 - Cut the cfwf CLI to workflow-status and issue plan-status; task wait is now cfwf-task-wait (#2176)

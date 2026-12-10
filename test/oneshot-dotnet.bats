@@ -58,23 +58,23 @@ make_orchestrator_cmd_stub() {
     [ "${output}" = "1" ]
 }
 
-@test "GITHUB, PROMPTS, DISCOVERY and CHECKS default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
+@test "PROMPTS, DISCOVERY and CHECKS default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
     mkdir -p "${TEST_TMP}/toolbin"
     printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
     chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s%s%s" "${ORCHESTRATOR_DOTNET_GITHUB}" "${ORCHESTRATOR_DOTNET_PROMPTS}" "${ORCHESTRATOR_DOTNET_DISCOVERY}" "${ORCHESTRATOR_DOTNET_CHECKS}"'
-    run env -u ORCHESTRATOR_DOTNET_GITHUB -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_DISCOVERY \
+    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s%s" "${ORCHESTRATOR_DOTNET_PROMPTS}" "${ORCHESTRATOR_DOTNET_DISCOVERY}" "${ORCHESTRATOR_DOTNET_CHECKS}"'
+    run env -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_DISCOVERY \
         -u ORCHESTRATOR_DOTNET_CHECKS -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "1111" ]
-    run env -u ORCHESTRATOR_DOTNET_GITHUB -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_DISCOVERY \
+    [ "${output}" = "111" ]
+    run env -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_DISCOVERY \
         -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_CHECKS=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "1110" ]
-    run env -u ORCHESTRATOR_DOTNET_GITHUB -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_CHECKS \
+    [ "${output}" = "110" ]
+    run env -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_CHECKS \
         -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_DISCOVERY=1 bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0010" ]
+    [ "${output}" = "010" ]
 }
 
 @test "STATE, AGENTS, GIT and PODMAN default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
@@ -188,38 +188,33 @@ make_orchestrator_github_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-@test "ORCHESTRATOR_DOTNET_GITHUB is off where no tool is found, and ORCHESTRATOR_CFWF_MCP_URL defaults to the cfwf MCP server (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_GITHUB -u ORCHESTRATOR_CFWF_MCP_URL -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|%s" "${ORCHESTRATOR_DOTNET_GITHUB}" "${ORCHESTRATOR_CFWF_MCP_URL}"'
+@test "oneshot has no ORCHESTRATOR_DOTNET_GITHUB switch, and ORCHESTRATOR_CFWF_MCP_URL defaults to the cfwf MCP server (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_GITHUB -u ORCHESTRATOR_CFWF_MCP_URL -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s|%s" "${ORCHESTRATOR_DOTNET_GITHUB-unset}" "${ORCHESTRATOR_CFWF_MCP_URL}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0|https://workflow-mcp.markridgwell.com/mcp" ]
+    [ "${output}" = "unset|https://workflow-mcp.markridgwell.com/mcp" ]
+    run grep -rn 'ORCHESTRATOR_DOTNET_GITHUB' "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
+    [ "${status}" -eq 1 ]
 }
 
-@test "the lib/github reads never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_GITHUB is off (#252)" {
-    make_orchestrator_github_stub
+@test "the GitHub reads ask the tool with no ORCHESTRATOR_DOTNET_GITHUB, and a leftover =0 in the environment changes nothing (#252)" {
+    make_stub gh 'printf "called\n" >> "${TEST_TMP}/gh_called"; exit 1'
+    unset ORCHESTRATOR_DOTNET_GITHUB
+    tool_stub_answer 0 bot-user github whoami
+    run fetch_current_login
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "bot-user" ]
     ORCHESTRATOR_DOTNET_GITHUB=0
-    make_stub gh 'case "$*" in
-        "pr list --repo org/repo --head fix/7-typo --state open --json number --jq .[].number") printf "12\n" ;;
-        "pr list --repo org/repo --head fix/7-typo --state open --json number --jq length") printf "1\n" ;;
-        *"/rules/branches/"*) printf "[]" ;;
-        *"/branches/"*) printf "%s" "{\"name\":\"main\"}" ;;
-        *) exit 1 ;;
-    esac'
-    run fetch_open_pr_numbers_on_head org/repo fix/7-typo
+    tool_stub_answer 0 4 github branch-behind-by
+    run fetch_branch_behind_by org/repo main fix/3-a
     [ "${status}" -eq 0 ]
-    [ "${output}" = "12" ]
-    run fetch_open_pr_count_on_head org/repo fix/7-typo
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "1" ]
-    run fetch_branch_requires_status_checks main org/repo
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "false" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "${output}" = "4" ]
+    [ "$(tool_stub_calls)" = "$(printf '%s\n' 'github whoami' 'github branch-behind-by --repo org/repo --base main --head fix/3-a')" ]
+    [ ! -f "${TEST_TMP}/gh_called" ]
 }
 
-@test "the lib/github reads hand the repository and branch to ORCHESTRATOR_CMD github when switched on (#252)" {
+@test "the lib/github reads hand the repository and branch to ORCHESTRATOR_CMD github (#252)" {
     make_orchestrator_github_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_GITHUB=1
     ORCHESTRATOR_CFWF_MCP_URL=https://mcp.example.test/mcp
 
     printf '31\n12\n' > "${TEST_TMP}/github_output"
@@ -246,10 +241,9 @@ make_orchestrator_github_stub() {
     [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "github branch-requires-status-checks --repo org/other --branch main " ]
 }
 
-@test "list_bot_created_open_prs hands the repository, logins and Blocked choice to ORCHESTRATOR_CMD github when switched on (#252)" {
+@test "list_bot_created_open_prs hands the repository, logins and Blocked choice to ORCHESTRATOR_CMD github (#252)" {
     make_orchestrator_github_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_GITHUB=1
     _GH_ME=bot-user
     PR_CREATOR_LOGIN=app/prpixie
 
@@ -268,24 +262,8 @@ make_orchestrator_github_stub() {
     [ -z "${output}" ]
 }
 
-@test "list_bot_created_open_prs never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_GITHUB is off (#252)" {
-    make_orchestrator_github_stub
-    ORCHESTRATOR_DOTNET_GITHUB=0
-    _GH_ME=bot-user
-    PR_CREATOR_LOGIN=app/prpixie
-    make_stub gh 'case "$*" in
-        "pr list --repo org/repo --state open --limit 200 --json number,labels,author") printf "%s" "[{\"number\":4,\"author\":{\"login\":\"bot-user\"},\"labels\":[]}]" ;;
-        *) exit 1 ;;
-    esac'
-    run list_bot_created_open_prs org/repo
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "4" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
 @test "fetch_branch_requires_status_checks still fails on an empty base without running ORCHESTRATOR_CMD (#252)" {
     make_orchestrator_github_stub
-    ORCHESTRATOR_DOTNET_GITHUB=1
     run fetch_branch_requires_status_checks "" org/repo
     [ "${status}" -ne 0 ]
     [ ! -f "${TEST_TMP}/cmd_args" ]
@@ -294,7 +272,6 @@ make_orchestrator_github_stub() {
 @test "the lib/github reads and their callers fail safe when ORCHESTRATOR_CMD fails or is missing (#252)" {
     make_orchestrator_github_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_GITHUB=1
     touch "${TEST_TMP}/fail"
     run fetch_open_pr_numbers_on_head org/repo fix/7-typo
     [ "${status}" -ne 0 ]
@@ -319,10 +296,9 @@ make_orchestrator_github_stub() {
     [ -z "${output}" ]
 }
 
-@test "resolve_resumable_issue_branch and dirty_branch_owned_by_queued_item use the tool's reads when switched on (#252)" {
+@test "resolve_resumable_issue_branch and dirty_branch_owned_by_queued_item use the tool's reads (#252)" {
     make_orchestrator_github_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_GITHUB=1
     REPO_FULL=org/repo
     find_stale_issue_branch() { printf 'chore/42-fix\n'; }
     printf '0\n' > "${TEST_TMP}/github_output"
@@ -348,35 +324,9 @@ make_orchestrator_github_reads_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-@test "the stand-off reads use gh, never ORCHESTRATOR_CMD, while ORCHESTRATOR_DOTNET_GITHUB is off (#252)" {
-    make_orchestrator_github_reads_stub
-    ORCHESTRATOR_DOTNET_GITHUB=0
-    make_stub gh 'case "$*" in
-        "api user --jq .login") printf "bot-user\n" ;;
-        "pr list --repo org/repo --state open --limit 200 --json number,author,closingIssuesReferences,headRefName") printf "%s" "[{\"number\":7,\"author\":{\"login\":\"x\",\"is_bot\":false},\"closingIssuesReferences\":[{\"id\":\"I\",\"number\":3}],\"headRefName\":\"fix/3-a\"}]" ;;
-        "pr view 7 --repo org/repo --json commits") printf "%s" "{\"commits\":[{\"oid\":\"a\",\"authors\":[{\"id\":\"U\",\"login\":\"x\",\"email\":\"x@example.test\",\"name\":\"X\"}]}]}" ;;
-        "api repos/org/repo/compare/main...fix%2F3-a --jq .behind_by") printf "4\n" ;;
-        *) exit 1 ;;
-    esac'
-    run fetch_current_login
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "bot-user" ]
-    run fetch_open_prs_with_closing_issues org/repo
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '[{"number":7,"author":{"login":"x"},"closingIssuesReferences":[{"number":3}],"headRefName":"fix/3-a"}]' ]
-    run fetch_pr_commit_authors_json org/repo 7
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '{"commits":[{"authors":[{"login":"x","email":"x@example.test"}]}]}' ]
-    run fetch_branch_behind_by org/repo main fix/3-a
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "4" ]
-    [ ! -f "${TEST_TMP}/cmd_calls" ]
-}
-
-@test "the stand-off reads hand their arguments to ORCHESTRATOR_CMD github when switched on (#252)" {
+@test "the stand-off reads hand their arguments to ORCHESTRATOR_CMD github (#252)" {
     make_orchestrator_github_reads_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_GITHUB=1
     printf 'bot-user\n' > "${TEST_TMP}/github_whoami"
     printf '[]\n' > "${TEST_TMP}/github_open-prs-closing-issues"
     printf '{"commits":[]}\n' > "${TEST_TMP}/github_pr-commit-authors"
@@ -404,7 +354,6 @@ make_orchestrator_github_reads_stub() {
 @test "fetch_pr_commit_authors_json retries the tool as fetch_pr_fields_json retries gh (#252)" {
     make_orchestrator_github_reads_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_GITHUB=1
     GH_ITEM_FETCH_RETRY_ATTEMPTS=3
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
     run fetch_pr_commit_authors_json org/repo 7
@@ -413,14 +362,13 @@ make_orchestrator_github_reads_stub() {
     [ "$(wc -l < "${TEST_TMP}/cmd_calls")" -eq 3 ]
 }
 
-@test "the takeover stand-off, the pivot, the identity and the behind check use the tool's reads when switched on (#252)" {
+@test "the takeover stand-off, the pivot, the identity and the behind check use the tool's reads (#252)" {
     tool_stub_answer_once 3 "" predicate commits-have-author-identity
     tool_stub_answer_once 0 "" predicate commits-have-author-identity
     tool_stub_answer_once 0 "" predicate commits-have-author-identity
     tool_stub_answer_once 0 "" predicate commits-have-author-identity
     make_orchestrator_github_reads_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_GITHUB=1
     REPO_FULL=org/repo
     PR_CREATOR_LOGIN=app/prpixie
     GIT_USER_EMAIL=bot@example.test
@@ -461,7 +409,6 @@ make_orchestrator_github_reads_stub() {
 @test "the takeover stand-off, the pivot, the identity and the behind check fail safe when ORCHESTRATOR_CMD fails (#252)" {
     make_orchestrator_github_reads_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_GITHUB=1
     GH_USER_RETRY_ATTEMPTS=2
     GH_USER_RETRY_DELAY_SECS=0
     GH_ITEM_FETCH_RETRY_ATTEMPTS=2
@@ -489,37 +436,9 @@ make_orchestrator_github_reads_stub() {
     [ "${status}" -eq 2 ]
 }
 
-@test "the comment and closing issue reads use gh, never ORCHESTRATOR_CMD, while ORCHESTRATOR_DOTNET_GITHUB is off (#252)" {
-    make_orchestrator_github_reads_stub
-    ORCHESTRATOR_DOTNET_GITHUB=0
-    REPO_FULL=org/repo
-    make_stub gh 'case "$*" in
-        "api repos/org/repo/pulls/7/comments --paginate --slurp") printf "%s" "[[{\"id\":5,\"user\":{\"login\":\"x\"},\"path\":\"a\",\"body\":\"b\",\"updated_at\":\"t\"}]]" ;;
-        "api repos/org/repo/issues/7/comments --paginate --slurp") printf "%s" "[[{\"id\":6,\"user\":{\"login\":\"x\"},\"body\":\"b\",\"created_at\":\"c\",\"updated_at\":\"t\"}]]" ;;
-        "pr view 7 --repo org/repo --json closingIssuesReferences --jq .closingIssuesReferences[].number") printf "3\n" ;;
-        "pr view 7 --repo org/repo --json closingIssuesReferences --jq "*) printf "org/repo 3\n" ;;
-        "issue view 3 --repo org/repo --json labels --jq .labels[].name") printf "Bug\n" ;;
-        *) exit 1 ;;
-    esac'
-    run fetch_pr_review_comments 7
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '[{"user":{"login":"x"},"path":"a","body":"b","updated_at":"t"}]' ]
-    run fetch_pr_issue_comments 7
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '[{"user":{"login":"x"},"body":"b","created_at":"c","updated_at":"t"}]' ]
-    run fetch_pr_closing_issue_numbers org/repo 7
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "3" ]
-    run fetch_closing_issue_labels org/repo 7
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "Bug" ]
-    [ ! -f "${TEST_TMP}/cmd_calls" ]
-}
-
-@test "the comment and closing issue reads hand their arguments to ORCHESTRATOR_CMD github when switched on (#252)" {
+@test "the comment and closing issue reads hand their arguments to ORCHESTRATOR_CMD github (#252)" {
     make_orchestrator_github_reads_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_GITHUB=1
     REPO_FULL=org/repo
     printf '[]\n' > "${TEST_TMP}/github_pr-review-comments"
     printf '[{"user":null,"body":"b","created_at":"c","updated_at":"t"}]\n' > "${TEST_TMP}/github_pr-issue-comments"
@@ -545,10 +464,9 @@ make_orchestrator_github_reads_stub() {
         'github closing-issue-labels --repo org/other --pr 10')" ]
 }
 
-@test "the comment reads retry the tool as they retry gh (#252)" {
+@test "the comment reads retry the tool (#252)" {
     make_orchestrator_github_reads_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_GITHUB=1
     REPO_FULL=org/repo
     GH_ITEM_FETCH_RETRY_ATTEMPTS=3
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
@@ -560,9 +478,8 @@ make_orchestrator_github_reads_stub() {
     [ "$(wc -l < "${TEST_TMP}/cmd_calls")" -eq 6 ]
 }
 
-@test "the label and board-status sync use the tool's closing issue reads when switched on (#252)" {
+@test "the label and board-status sync use the tool's closing issue reads (#252)" {
     make_orchestrator_github_reads_stub
-    ORCHESTRATOR_DOTNET_GITHUB=1
     set_repo_context "org/repo"
     local call_log="${TEST_TMP}/gh_calls"
     # shellcheck disable=SC2016
@@ -588,7 +505,6 @@ make_orchestrator_github_reads_stub() {
 
 @test "the label and board-status sync change nothing when the tool's closing issue reads fail (#252)" {
     make_orchestrator_github_reads_stub
-    ORCHESTRATOR_DOTNET_GITHUB=1
     set_repo_context "org/repo"
     local call_log="${TEST_TMP}/gh_calls"
     # shellcheck disable=SC2016
@@ -1763,7 +1679,8 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     unset _GH_ME
     GH_USER_RETRY_ATTEMPTS=1
     GH_USER_RETRY_DELAY_SECS=0
-    make_stub gh 'exit 1'
+    # The login read goes to the tool too; this stand-off only answers discovery, so the login is made to fail
+    fetch_current_login() { return 1; }
     run --separate-stderr fetch_all_priorities
     [ "${status}" -eq 0 ]
     [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|priorities|--url|${PRIORITIES_URL}|--attempts|4|--delay-secs|0|" ]

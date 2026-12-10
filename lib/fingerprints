@@ -30,11 +30,9 @@ fetch_pr_json() {
 # is detected via its own exit code rather than being masked by jq's (no `pipefail` in this file).
 # Prints one line of JSON holding, in id order, only the REST fields the callers read:
 # [{"user":{"login":L},"path":P,"body":B,"updated_at":T}], with "user" null for a deleted account.
-# With ORCHESTRATOR_DOTNET_GITHUB=1 the tool reads them through the cfwf MCP server's pr_comments and
-# prints the same JSON (#252).
+# The tool reads them through the cfwf MCP server's pr_comments (#252).
 fetch_pr_review_comments() {
-    _fetch_pr_comment_list "$1" pulls pr-review-comments \
-        'map({user: (if .user == null then null else {login: .user.login} end), path, body, updated_at})'
+    _fetch_pr_comment_list "$1" pr-review-comments
 }
 
 # Fetches top-level PR comments via the REST issues-comments endpoint (PRs are issues under
@@ -47,25 +45,17 @@ fetch_pr_review_comments() {
 # (REST shape: author under `.user.login`, timestamp under `.updated_at`), printing
 # [{"user":{"login":L},"body":B,"created_at":C,"updated_at":T}] in id order.
 fetch_pr_issue_comments() {
-    _fetch_pr_comment_list "$1" issues pr-issue-comments \
-        'map({user: (if .user == null then null else {login: .user.login} end), body, created_at, updated_at})'
+    _fetch_pr_comment_list "$1" pr-issue-comments
 }
 
 # Shared by fetch_pr_review_comments and fetch_pr_issue_comments: reads every page of REST endpoint
-# repos/<REPO_FULL>/<kind>/<item_id>/comments, retried as fetch_pr_json is (#1090), and prints the
-# comments in id order through the jq projection given, as one line. With ORCHESTRATOR_DOTNET_GITHUB=1
-# it asks the tool's read <read> instead, with the same retries. Returns 1 once retries are exhausted.
+# the comments of PR <item_id> in REPO_FULL through the tool's read <read>, retried as fetch_pr_json is
+# (#1090), and prints them in id order as one line. Returns 1 once retries are exhausted.
 _fetch_pr_comment_list() {
-    local item_id="$1" kind="$2" read="$3" projection="$4" attempt=1 result flattened
+    local item_id="$1" read="$2" attempt=1 result
     while [ "${attempt}" -le "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" ]; do
-        if [ "${ORCHESTRATOR_DOTNET_GITHUB}" = 1 ] && orchestrator_cmd_supports github "${read}"; then
-            if result=$(_github_read_with_orchestrator_cmd "${read}" --repo "${REPO_FULL}" --pr "${item_id}"); then
-                printf '%s' "${result}"
-                return 0
-            fi
-        elif result=$(gh api "repos/${REPO_FULL}/${kind}/${item_id}/comments" --paginate --slurp 2>/dev/null); then
-            flattened=$(printf '%s' "${result}" | jq -c "flatten(1) | sort_by(.id) | ${projection}") || return 1
-            printf '%s' "${flattened}"
+        if result=$(_github_read_with_orchestrator_cmd "${read}" --repo "${REPO_FULL}" --pr "${item_id}"); then
+            printf '%s' "${result}"
             return 0
         fi
         [ "${attempt}" -lt "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" ] && [ "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" -gt 0 ] \

@@ -232,33 +232,30 @@ _stub_gh_check_runs() {
     [ "${status}" -eq 0 ]
 }
 
-@test "pr_branch_behind_base reads behind_by from the compare API for the encoded branches (#1701)" {
-    # shellcheck disable=SC2016  # expanded by the stub, not here
-    make_stub gh 'printf "%s\n" "$*" >> "'"${TEST_TMP}"'/gh_args"
-cat "'"${TEST_TMP}"'/behind"'
+@test "pr_branch_behind_base asks the tool how far the head is behind its base (#1701)" {
     local pr='{"baseRefName":"main","headRefName":"depends/update/1.2","isCrossRepository":false}'
-    printf '267\n' > "${TEST_TMP}/behind"
+    tool_stub_answer 0 267 github branch-behind-by
     run pr_branch_behind_base "org/repo" "${pr}"
     [ "${status}" -eq 0 ]
-    grep -qF 'api repos/org/repo/compare/main...depends%2Fupdate%2F1.2 --jq .behind_by' "${TEST_TMP}/gh_args"
-    printf '0\n' > "${TEST_TMP}/behind"
+    [ "$(tool_stub_calls)" = "github branch-behind-by --repo org/repo --base main --head depends/update/1.2" ]
+    tool_stub_answer 0 0 github branch-behind-by
     run pr_branch_behind_base "org/repo" "${pr}"
     [ "${status}" -eq 1 ]
-    printf 'oops\n' > "${TEST_TMP}/behind"
+    tool_stub_answer 0 oops github branch-behind-by
     run pr_branch_behind_base "org/repo" "${pr}"
     [ "${status}" -eq 2 ]
 }
 
-@test "pr_branch_behind_base returns 2 when gh fails and 1 for a fork PR without calling gh (#1701)" {
-    make_stub gh 'printf "called\n" >> "'"${TEST_TMP}"'/gh_called"; exit 1'
+@test "pr_branch_behind_base returns 2 when the read fails and 1 for a fork PR without asking (#1701)" {
+    tool_stub_answer 1 "" github branch-behind-by
     run pr_branch_behind_base "org/repo" '{"baseRefName":"main","headRefName":"feat/x","isCrossRepository":false}'
     [ "${status}" -eq 2 ]
-    rm -f "${TEST_TMP}/gh_called"
+    [ "$(tool_stub_call_count github branch-behind-by)" -eq 1 ]
     run pr_branch_behind_base "org/repo" '{"baseRefName":"main","headRefName":"feat/x","isCrossRepository":true}'
     [ "${status}" -eq 1 ]
-    [ ! -f "${TEST_TMP}/gh_called" ]
     run pr_branch_behind_base "org/repo" '{"headRefName":"feat/x"}'
     [ "${status}" -eq 1 ]
+    [ "$(tool_stub_call_count github branch-behind-by)" -eq 1 ]
 }
 
 @test "pr_merge_state_stuck_behind compares an UNKNOWN PR with its base on the first tick (#2055)" {
