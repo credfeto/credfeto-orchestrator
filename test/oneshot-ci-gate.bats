@@ -10,57 +10,6 @@ load oneshot_helper
 
 # --- CI pending gate ---------------------------------------------------------
 
-# A gh stand-in for the REST check-runs endpoint: records its arguments and applies the --jq
-# filter it was given to ${TEST_TMP}/check_runs.json with the real jq, so the filter
-# head_commit_has_running_check_runs hands to gh is exercised against real-shaped JSON.
-_stub_gh_check_runs() {
-    make_stub_multiline gh \
-        "printf '%s\\n' \"\$*\" >> '${TEST_TMP}/gh_args'" \
-        "[ -f '${TEST_TMP}/gh_fail' ] && exit 1" \
-        "filter=''" \
-        "while [ \$# -gt 0 ]; do [ \"\$1\" = '--jq' ] && filter=\"\$2\"; shift; done" \
-        "jq -r \"\${filter}\" '${TEST_TMP}/check_runs.json'"
-}
-
-@test "head_commit_has_running_check_runs reads every page of the head commit's check runs and finds one still running (#1860)" {
-    _stub_gh_check_runs
-    local status_name
-    for status_name in queued in_progress waiting pending requested; do
-        printf '{"total_count":2,"check_runs":[{"name":"build","status":"completed","conclusion":"success"},{"name":"build-pre-release","status":"%s","conclusion":null}]}\n' "${status_name}" > "${TEST_TMP}/check_runs.json"
-        run head_commit_has_running_check_runs "org/repo" "abc123"
-        [ "${status}" -eq 0 ]
-    done
-    grep -qF 'api --paginate repos/org/repo/commits/abc123/check-runs?per_page=100 --jq' "${TEST_TMP}/gh_args"
-}
-
-@test "head_commit_has_running_check_runs returns 1 when every head-commit check run has completed, or there is none (#1860)" {
-    _stub_gh_check_runs
-    printf '{"total_count":2,"check_runs":[{"name":"build","status":"completed","conclusion":"success"},{"name":"lint","status":"completed","conclusion":"failure"}]}\n' > "${TEST_TMP}/check_runs.json"
-    run head_commit_has_running_check_runs "org/repo" "abc123"
-    [ "${status}" -eq 1 ]
-    # A run whose conclusion is already set is done, even if its status has not caught up.
-    printf '{"total_count":1,"check_runs":[{"name":"build","status":"in_progress","conclusion":"success"}]}\n' > "${TEST_TMP}/check_runs.json"
-    run head_commit_has_running_check_runs "org/repo" "abc123"
-    [ "${status}" -eq 1 ]
-    printf '{"total_count":0,"check_runs":[]}\n' > "${TEST_TMP}/check_runs.json"
-    run head_commit_has_running_check_runs "org/repo" "abc123"
-    [ "${status}" -eq 1 ]
-}
-
-@test "head_commit_has_running_check_runs returns 2 when the lookup fails or the response is not a check-runs listing (#1860)" {
-    _stub_gh_check_runs
-    printf '{"total_count":1,"check_runs":[{"name":"build","status":"queued","conclusion":null}]}\n' > "${TEST_TMP}/check_runs.json"
-    : > "${TEST_TMP}/gh_fail"
-    run head_commit_has_running_check_runs "org/repo" "abc123"
-    [ "${status}" -eq 2 ]
-    rm -f "${TEST_TMP}/gh_fail"
-    printf '{"message":"Not Found"}\n' > "${TEST_TMP}/check_runs.json"
-    run head_commit_has_running_check_runs "org/repo" "abc123"
-    [ "${status}" -eq 2 ]
-    run head_commit_has_running_check_runs "org/repo" ""
-    [ "${status}" -eq 2 ]
-}
-
 @test "annotate_pr_json_head_check_runs marks a PR whose head commit has a running check run as CI-pending, even with an empty or terminal rollup (#1860)" {
     tool_stub_answer_once 3 "" predicate pr-has-pending-ci-checks
     tool_stub_answer_once 0 "" predicate pr-has-pending-ci-checks
@@ -1411,28 +1360,6 @@ _stub_gh_check_runs() {
     [[ "${output}" == *"rebased non-agentically"* ]]
     [[ "${output}" != *"settled"* ]]
     [ ! -f "${TEST_TMP}/claude_log" ]
-}
-
-@test "pr_merge_state_allows_settled never allows a DIRTY PR, allows a BEHIND PR only when review is required, and allows any other state (#1654)" {
-    tool_stub_answer_once 0 "" predicate pr-needs-review-approval
-    tool_stub_answer_once 3 "" predicate pr-needs-review-approval
-    tool_stub_answer_once 3 "" predicate pr-needs-review-approval
-    tool_stub_answer_once 3 "" predicate pr-needs-review-approval
-    run pr_merge_state_allows_settled '{"reviewDecision":"REVIEW_REQUIRED"}' "DIRTY"
-    [ "${status}" -ne 0 ]
-    run pr_merge_state_allows_settled '{"reviewDecision":"REVIEW_REQUIRED"}' "BEHIND"
-    [ "${status}" -eq 0 ]
-    run pr_merge_state_allows_settled '{"reviewDecision":"APPROVED"}' "BEHIND"
-    [ "${status}" -ne 0 ]
-    run pr_merge_state_allows_settled '{"reviewDecision":"CHANGES_REQUESTED"}' "BEHIND"
-    [ "${status}" -ne 0 ]
-    run pr_merge_state_allows_settled '{}' "BEHIND"
-    [ "${status}" -ne 0 ]
-    local state
-    for state in CLEAN BLOCKED UNSTABLE HAS_HOOKS UNKNOWN; do
-        run pr_merge_state_allows_settled '{"reviewDecision":"APPROVED"}' "${state}"
-        [ "${status}" -eq 0 ]
-    done
 }
 
 @test "pr_within_idle_budget is true below MAX_PR_IDLE_INVOCATIONS and false at it, and loads the counters (#1654)" {

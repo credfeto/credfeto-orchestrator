@@ -607,17 +607,6 @@ stub_pr_open_blocked() {
     [ "${status}" -eq 1 ]
 }
 
-@test "pr_clean_review_status_comment gives the phase's status comment and notes the orchestrator moved the board" {
-    run pr_clean_review_status_comment "AI Coverage"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == "Security review clean, advancing to coverage check"* ]]
-    [[ "${output}" == *"board moved by the orchestrator"* ]]
-    run pr_clean_review_status_comment "AI Security Review"
-    [[ "${output}" == "Code review clean - advancing to security review"* ]]
-    run pr_clean_review_status_comment "Development"
-    [ "${status}" -eq 1 ]
-}
-
 # Shared fixture for the main-loop tests below: an unchanged PR reached via issue pivot whose board
 # reads final_board before and after the session, and whose session ends on the given final message.
 _setup_clean_review_main() {

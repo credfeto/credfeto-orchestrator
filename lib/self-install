@@ -355,13 +355,13 @@ _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 # Returns 0 when the ORCHESTRATOR_DOTNET_<AREA> switch for the tool verb in $1 is on, or for git and podman their
 # writes' switch (ORCHESTRATOR_DOTNET_GIT_WRITES, ORCHESTRATOR_DOTNET_PODMAN_WRITES), which ask the same verb; 1 when
 # they are off. predicate is ORCHESTRATOR_DOTNET_PREDICATES, which now covers only the plan-approval predicates.
-# fingerprint (since slice 67 of ~70), discord (since slice 68 of ~70) and github (since slice 69 of ~95) have no
-# switch and every installed binary has them, so they are never checked: always 1
+# fingerprint (since slice 67 of ~70), discord (since slice 68 of ~70), github (since slice 69 of ~95) and checks
+# (since slice 70 of ~95) have no switch and every installed binary has them, so they are never checked: always 1
 _orchestrator_cmd_area_on() {
     local switch writes=""
     case "$1" in
         agent) switch=ORCHESTRATOR_DOTNET_AGENTS ;;
-        checks) switch=ORCHESTRATOR_DOTNET_CHECKS ;;
+        checks) return 1 ;;
         discord) return 1 ;;
         discovery) switch=ORCHESTRATOR_DOTNET_DISCOVERY ;;
         fingerprint) return 1 ;;

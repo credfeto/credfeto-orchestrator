@@ -1067,38 +1067,6 @@ STUBEOF
 
 # --- required checks come from GitHub's own isRequired, not an assumed field -----------------------
 
-@test "fetch_pr_required_check_names returns the unique names GitHub marks required" {
-    cat > "${TEST_TMP}/graphql.json" <<'JSON'
-{"data":{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"pageInfo":{"hasNextPage":false},"nodes":[{"__typename":"CheckRun","name":"build","isRequired":true},{"__typename":"CheckRun","name":"build","isRequired":true},{"__typename":"CheckRun","name":"badge","isRequired":false},{"__typename":"StatusContext","context":"legacy/ci","isRequired":true}]}}}}]}}}}}
-JSON
-    make_stub gh "cat '${TEST_TMP}/graphql.json'"
-    run fetch_pr_required_check_names 42 "org/repo"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '["build","legacy/ci"]' ]
-}
-
-@test "fetch_pr_required_check_names returns an empty list when the head commit has no checks" {
-    make_stub gh "printf '%s' '{\"data\":{\"repository\":{\"pullRequest\":{\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":null}}]}}}}}'"
-    run fetch_pr_required_check_names 42 "org/repo"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '[]' ]
-}
-
-@test "fetch_pr_required_check_names fails when the contexts do not fit in one page" {
-    make_stub gh "printf '%s' '{\"data\":{\"repository\":{\"pullRequest\":{\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":true},\"nodes\":[]}}}}]}}}}}'"
-    run fetch_pr_required_check_names 42 "org/repo"
-    [ "${status}" -ne 0 ]
-}
-
-@test "fetch_pr_required_check_names fails on a gh failure or a response with no pull request" {
-    make_stub gh 'exit 1'
-    run fetch_pr_required_check_names 42 "org/repo"
-    [ "${status}" -ne 0 ]
-    make_stub gh "printf '{}'"
-    run fetch_pr_required_check_names 42 "org/repo"
-    [ "${status}" -ne 0 ]
-}
-
 @test "fetch_branch_requires_status_checks asks the tool for the base branch and prints its answer (#1557, #252)" {
     tool_stub_answer 0 true github branch-requires-status-checks --repo org/repo --branch release/1.0
     tool_stub_answer 0 false github branch-requires-status-checks --repo org/repo --branch main

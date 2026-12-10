@@ -757,46 +757,6 @@ STUBEOF
 
 # --- priority_for_labels (#1136) -------------------------------------------------
 
-@test "priority_for_labels matches Security with highest precedence" {
-    run priority_for_labels '[{"name":"Low"},{"name":"Urgent"},{"name":"Security"}]'
-    [ "${output}" = "Security" ]
-}
-
-@test "priority_for_labels matches Urgent over High" {
-    run priority_for_labels '[{"name":"High"},{"name":"Urgent"}]'
-    [ "${output}" = "Urgent" ]
-}
-
-@test "priority_for_labels matches each single priority label correctly" {
-    run priority_for_labels '[{"name":"High"}]'
-    [ "${output}" = "High" ]
-    run priority_for_labels '[{"name":"Medium"}]'
-    [ "${output}" = "Medium" ]
-    run priority_for_labels '[{"name":"Low"}]'
-    [ "${output}" = "Low" ]
-}
-
-@test "priority_for_labels is case-insensitive" {
-    run priority_for_labels '[{"name":"URGENT"}]'
-    [ "${output}" = "Urgent" ]
-}
-
-@test "priority_for_labels returns Undefined when no priority label is present" {
-    run priority_for_labels '[{"name":"AI-Work"},{"name":"bug"}]'
-    [ "${output}" = "Undefined" ]
-}
-
-@test "priority_for_labels returns Undefined for an empty labels array" {
-    run priority_for_labels '[]'
-    [ "${output}" = "Undefined" ]
-}
-
-@test "priority_for_labels returns Undefined without dying on malformed JSON" {
-    run priority_for_labels 'not json'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "Undefined" ]
-}
-
 # --- priority_name_for_rank (#1375) ----------------------------------------------
 
 @test "priority_name_for_rank maps every defined rank to its name" {

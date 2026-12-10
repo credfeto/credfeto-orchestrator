@@ -375,11 +375,11 @@ make_parity_collaborators_stub() {
     [ "${failures}" -eq 0 ]
 }
 
-@test "pr_json_has_blocked_label and issue_json_has_blocked_label give the golden answer for every Blocked parity case (#252)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY ORCHESTRATOR_DOTNET_CHECKS
-    # The golden answers are grep's in C.UTF-8; the cases the tool leaves to the shell depend on the locale
-    export LC_ALL=C.UTF-8
-    local count i name item expected pr_blocked issue_blocked failures=0
+@test "with no Blocked answer from the field read, pr_json_has_blocked_label and issue_json_has_blocked_label ask the tool for every Blocked parity case (#252)" {
+    unset ORCHESTRATOR_DOTNET_DISCOVERY
+    # What the tool answers is tested in C# over the same cases; here only that the item reaches it and its answer
+    # comes back
+    local count i name item expected pr_blocked issue_blocked calls failures=0
     count=$(jq '.blockedLabel | length' "${PARITY_FIXTURE}")
     [ "${count}" -gt 0 ]
     for ((i = 0; i < count; i++)); do
@@ -387,19 +387,29 @@ make_parity_collaborators_stub() {
         item=$(_parity ".blockedLabel[${i}].item"; printf x)
         item="${item%x}"
         expected=$(jq -c ".blockedLabel[${i}].blocked" "${PARITY_FIXTURE}")
-        # With no answer from the tool, "fields" still leaves it to the labels
+        if [ "${expected}" = true ]; then
+            tool_stub_answer 0 "" checks has-blocked-label
+        else
+            tool_stub_answer 1 "" checks has-blocked-label
+        fi
         _PR_FIELDS_BLOCKED=""
         _ISSUE_FIELDS_BLOCKED=""
         pr_blocked=false
         pr_json_has_blocked_label "${item}" fields && pr_blocked=true
         issue_blocked=false
         issue_json_has_blocked_label "${item}" fields && issue_blocked=true
-        if [ "${pr_blocked}" != "${expected}" ] || [ "${issue_blocked}" != "${expected}" ]; then
+        calls=$(tool_stub_calls | wc -l)
+        printf '%s\n' "${item}" > "${TEST_TMP}/item"
+        tool_stub_stdin $((calls - 1)) > "${TEST_TMP}/pr_stdin"
+        tool_stub_stdin "${calls}" > "${TEST_TMP}/issue_stdin"
+        if [ "${pr_blocked}" != "${expected}" ] || [ "${issue_blocked}" != "${expected}" ] \
+            || ! cmp -s "${TEST_TMP}/item" "${TEST_TMP}/pr_stdin" || ! cmp -s "${TEST_TMP}/item" "${TEST_TMP}/issue_stdin"; then
             printf 'Blocked case %d (%s): expected %s, got %s (pull request) and %s (Issue)\n' "${i}" "${name}" "${expected}" "${pr_blocked}" "${issue_blocked}"
             failures=$((failures + 1))
         fi
     done
     [ "${failures}" -eq 0 ]
+    [ "$(tool_stub_call_count checks has-blocked-label)" -eq $((count * 2)) ]
 }
 
 # Runs the shell's auto-merge, review and base branch checks on pull request $1 (with "fields" as $2 to take

@@ -152,7 +152,7 @@ _warnings() {
         count=$((count + 1))
     done < <(grep -ohE 'orchestrator_cmd_supports [a-z]+ [a-z-]+( [a-z-]+)?(;| \|\|)' "${REPO_ROOT}"/lib/* \
         | sed -E 's/^orchestrator_cmd_supports //; s/(;| \|\|)$//' | sort -u)
-    [ "${count}" -ge 15 ]
+    [ "${count}" -ge 12 ]
 }
 
 # Messages for the session-outcome text heuristics: a background stall, a refusal, a clean review and one with findings

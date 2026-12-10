@@ -810,21 +810,11 @@ _github_read_with_orchestrator_cmd() {
     ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" github "$@" < /dev/null
 }
 
-# Makes one of the CHECKS reads that ask GitHub (ORCHESTRATOR_DOTNET_CHECKS=1, #252) through
-# `ORCHESTRATOR_CMD checks <query>`, which asks the cfwf MCP server as _github_read_with_orchestrator_cmd
-# does. Arguments: the query and its options. Sets the caller's locals checks_tool_output, to what the
-# tool printed (trailing newlines kept), and checks_tool_status, to its exit status; the caller decides
-# which statuses are an answer. The tool's stderr is dropped: a caller that answers in bash warns instead.
-# test/fixtures/checks-reads-parity.json holds the cases both sides are tested against.
+# Makes one of the CI-check reads through `ORCHESTRATOR_CMD checks <query>` (#252), which asks the cfwf MCP server
+# as _github_read_with_orchestrator_cmd does, with the same connection race and retries. Arguments: the query and its
+# options. Prints what the tool printed and returns its exit status; the tool's stderr goes to the journal.
 _checks_read_with_orchestrator_cmd() {
-    local text
-    # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
-    text=$(
-        ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" checks "$@" < /dev/null 2> /dev/null
-        printf '.%s' "$?"
-    )
-    checks_tool_output=${text%.*}
-    checks_tool_status=${text##*.}
+    ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" checks "$@" < /dev/null
 }
 
 # Prints, as one line of JSON, every open PR in repo_full with the fields
@@ -893,38 +883,14 @@ fetch_open_pr_count_on_head() {
 }
 
 # Prints a JSON array of the names of the checks on the PR's head commit that GitHub reports as
-# required for merging this PR, read from the same GraphQL field `gh pr checks --required` filters
-# on (isRequired(pullRequestNumber:)). `gh pr view --json statusCheckRollup` never carries
-# isRequired, so this is the only way to tell a failing required check from a failing optional
-# one. Reading the GraphQL field directly, rather than parsing `gh pr checks` output, also avoids
-# the stale "pending" state that command has shown through the API proxy. Returns 1 when the call
-# fails, the response has no pull request, or the rollup has more contexts than one page holds,
-# so the caller treats required-ness as unknown instead of trusting a partial list. With
-# ORCHESTRATOR_DOTNET_CHECKS=1 the tool reads the same names through the cfwf MCP server's pr_view
-# (checks, exact names) and prints the same line; when it fails or refuses (a server that gives no
-# required flag), this answers with gh, with a warning (#252).
+# required for merging this PR (GitHub's isRequired(pullRequestNumber:) flag, which `gh pr view --json
+# statusCheckRollup` never carries, so this is the only way to tell a failing required check from a failing
+# optional one), unique and sorted, on one line. The tool reads them through the cfwf MCP server's pr_view (checks,
+# exact names; #252). Returns non-zero when the read fails, the server gives no required flag, or the PR has more
+# checks than one page of 100 holds, so the caller treats required-ness as unknown instead of trusting a partial
+# list.
 fetch_pr_required_check_names() {
-    local item_id="$1" repo_full="${2:-${REPO_FULL}}" response checks_tool_output checks_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_CHECKS}" = 1 ] && orchestrator_cmd_supports checks required-check-names; then
-        _checks_read_with_orchestrator_cmd required-check-names --repo "${repo_full}" --pr "${item_id}"
-        if [ "${checks_tool_status}" = 0 ]; then
-            printf '%s' "${checks_tool_output}"
-            return 0
-        fi
-        warn "${ORCHESTRATOR_CMD} checks required-check-names failed (exit ${checks_tool_status}); answering it in bash instead"
-    fi
-    # shellcheck disable=SC2016  # $owner/$name/$number are GraphQL variables, not shell expansions
-    local query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name isRequired(pullRequestNumber:$number)} ... on StatusContext{context isRequired(pullRequestNumber:$number)}}}}}}}}}}'
-    response=$(gh api graphql -f query="${query}" -f owner="${repo_full%%/*}" -f name="${repo_full#*/}" -F number="${item_id}" 2>/dev/null) || return 1
-    printf '%s' "${response}" | jq -ce '
-        .data.repository.pullRequest.commits.nodes as $commits
-        | if ($commits | type) != "array" then error("no pull request")
-          else ($commits[0].commit.statusCheckRollup.contexts // {nodes: [], pageInfo: {hasNextPage: false}})
-          end
-        | if .pageInfo.hasNextPage then error("more contexts than one page")
-          else [.nodes[] | select(.isRequired == true) | (.name // .context)] | unique
-          end
-    ' 2>/dev/null
+    _checks_read_with_orchestrator_cmd required-check-names --repo "${2:-${REPO_FULL}}" --pr "$1"
 }
 
 # Prints "true" when the base branch has any required status check configured, through classic
@@ -945,25 +911,18 @@ fetch_branch_requires_status_checks() {
 # is queued, in_progress, waiting, pending or requested and it has no conclusion yet (a run whose
 # conclusion is set is done, whatever its status says, as pr_json_has_pending_ci_checks also
 # assumes). Returns 1 when every check run on the commit has finished, or there is none, and 2 when
-# the lookup fails. The REST check-runs endpoint lists every run on the commit, including
-# push-triggered ones that are not in the PR's statusCheckRollup (#1860). It is paginated at 100
-# per page, so a commit with many runs is read in full. With ORCHESTRATOR_DOTNET_CHECKS=1 the tool
-# asks the cfwf MCP server's commit_check_runs, which counts the same runs, and its 0, 1 or 2 is
-# returned as it is; when it refuses (a server that does not list commit_check_runs) or fails
-# otherwise, this asks gh, with a warning (#252).
+# the lookup fails. Every run on the commit counts, including push-triggered ones that are not in
+# the PR's statusCheckRollup (#1860). The tool counts them through the cfwf MCP server's
+# commit_check_runs, which reads every page (#252); any exit status but 0 or 1 is a failed lookup.
 head_commit_has_running_check_runs() {
-    local repo_full="$1" head_sha="$2" statuses checks_tool_output checks_tool_status
+    local repo_full="$1" head_sha="$2" status=0
     [ -n "${repo_full}" ] && [ -n "${head_sha}" ] || return 2
-    if [ "${ORCHESTRATOR_DOTNET_CHECKS}" = 1 ] && orchestrator_cmd_supports checks has-running-check-runs; then
-        _checks_read_with_orchestrator_cmd has-running-check-runs --repo "${repo_full}" --sha "${head_sha}"
-        case "${checks_tool_status}" in
-            0 | 1 | 2) return "${checks_tool_status}" ;;
-        esac
-        warn "${ORCHESTRATOR_CMD} checks has-running-check-runs failed (exit ${checks_tool_status}); answering it in bash instead"
-    fi
-    statuses=$(gh api --paginate "repos/${repo_full}/commits/${head_sha}/check-runs?per_page=100" \
-        --jq '.check_runs[] | select(.conclusion == null) | .status' 2> /dev/null) || return 2
-    printf '%s\n' "${statuses}" | grep -qxE 'queued|in_progress|waiting|pending|requested'
+    _checks_read_with_orchestrator_cmd has-running-check-runs --repo "${repo_full}" --sha "${head_sha}" > /dev/null \
+        || status=$?
+    case "${status}" in
+        0 | 1) return "${status}" ;;
+    esac
+    return 2
 }
 
 # Returns 0 when the PR's head branch is behind its base branch (the compare API's behind_by is
