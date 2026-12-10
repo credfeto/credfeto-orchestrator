@@ -81,6 +81,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - install-claude-hooks no longer installs the cfwf CLI and removes an existing copy (#2173)
 - Drop the unused dotnet-ef and reportgenerator tools from the agent images (#1669)
 - Cut the cfwf CLI to workflow-status and issue plan-status; task wait is now cfwf-task-wait (#2176)
+- .NET rewrite (#252): self-install, fingerprints and predicates lose their bash fallbacks
 ### Deployment Changes
 
 <!--
