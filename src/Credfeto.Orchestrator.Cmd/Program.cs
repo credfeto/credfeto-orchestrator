@@ -212,7 +212,7 @@ public static class Program
     private static async Task<int> RunCommandAsync(string[] args, CancellationToken cancellationToken)
     {
         await using Stream input = Console.OpenStandardInput();
-        using HttpClient httpClient = new();
+        using HttpClient httpClient = CfwfMcpHttpClient.Create();
         CommandRunner runner = CreateRunner(httpClient);
 
         return await runner.RunAsync(

@@ -12,7 +12,8 @@ namespace Credfeto.Orchestrator.GitHub.Tests;
 
 // A minimal Streamable HTTP MCP server: it answers initialize (or refuses it with a status), accepts notifications and
 // the session delete, answers tools/call with the JSON-RPC response built from the request id and, when given tools,
-// tools/list with them, refuses every other method, and records every request
+// tools/list with them, refuses every other method, and records every request. Interrupt, when set, sees each POST's
+// JSON-RPC method first (empty for a notification) and may throw, wait, or answer instead (null carries on)
 internal sealed class FakeMcpServerHandler : HttpMessageHandler
 {
     private const string SESSION_ID = "fake-session";
@@ -34,6 +35,17 @@ internal sealed class FakeMcpServerHandler : HttpMessageHandler
     }
 
     public IReadOnlyList<RecordedRequest> Requests => this._requests;
+
+    public Func<string, CancellationToken, Task<HttpResponseMessage?>>? Interrupt { get; init; }
+
+    public int Count(string method)
+    {
+        string quoted = "\"" + method + "\"";
+
+        return this._requests.Count(request =>
+            request.Body.Contains(value: "\"method\":" + quoted, comparisonType: StringComparison.Ordinal)
+        );
+    }
 
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
@@ -57,7 +69,26 @@ internal sealed class FakeMcpServerHandler : HttpMessageHandler
             return new(HttpStatusCode.MethodNotAllowed);
         }
 
+        if (this.Interrupt is not null)
+        {
+            HttpResponseMessage? interrupted = await this.Interrupt(arg1: Method(body), arg2: cancellationToken);
+
+            if (interrupted is not null)
+            {
+                return interrupted;
+            }
+        }
+
         return this.Answer(body);
+    }
+
+    private static string Method(string body)
+    {
+        using JsonDocument message = JsonDocument.Parse(body);
+
+        return message.RootElement.TryGetProperty(propertyName: "id", value: out _)
+            ? message.RootElement.GetProperty("method").GetString() ?? string.Empty
+            : string.Empty;
     }
 
     private HttpResponseMessage Answer(string body)
