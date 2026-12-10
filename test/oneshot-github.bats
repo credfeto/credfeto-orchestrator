@@ -487,6 +487,7 @@ declare -g pr_has_unaddressed_comment
 # --- find_open_nonblocked_pr_for_repo -----------------------------------------
 
 @test "find_open_nonblocked_pr_for_repo returns first non-blocked PR with a bot-authored commit (#1131)" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     printf '%s' '[{"number":42,"labels":[],"author":{"login":"testuser"}},{"number":99,"labels":[{"name":"enhancement"}],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
     printf '%s' '{"commits":[{"authors":[{"login":"testuser"}]}]}' > "${TEST_TMP}/pr42.json"
@@ -497,6 +498,7 @@ declare -g pr_has_unaddressed_comment
 }
 
 @test "find_open_nonblocked_pr_for_repo skips PRs with the Blocked label" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     printf '%s' '[{"number":7,"labels":[{"name":"Blocked"}],"author":{"login":"testuser"}},{"number":8,"labels":[],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
     printf '%s' '{"commits":[{"authors":[{"login":"testuser"}]}]}' > "${TEST_TMP}/pr8.json"
@@ -507,6 +509,7 @@ declare -g pr_has_unaddressed_comment
 }
 
 @test "find_open_nonblocked_pr_for_repo returns a Blocked PR when include_blocked is true (#1463)" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     printf '%s' '[{"number":7,"labels":[{"name":"Blocked"}],"author":{"login":"testuser"}},{"number":8,"labels":[],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
     printf '%s' '{"commits":[{"authors":[{"login":"testuser"}]}]}' > "${TEST_TMP}/pr7.json"
@@ -517,6 +520,8 @@ declare -g pr_has_unaddressed_comment
 }
 
 @test "find_open_nonblocked_pr_for_repo skips a candidate with no bot-authored commits and returns the next (#1131)" {
+    tool_stub_answer_once 3 "" predicate commits-have-author-identity
+    tool_stub_answer_once 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     printf '%s' '[{"number":42,"labels":[],"author":{"login":"testuser"}},{"number":50,"labels":[],"author":{"login":"testuser"}}]' > "${TEST_TMP}/prlist.json"
     printf '%s' '{"commits":[{"authors":[{"login":"humanuser"}]}]}' > "${TEST_TMP}/pr42.json"
@@ -552,6 +557,7 @@ declare -g pr_has_unaddressed_comment
 }
 
 @test "find_open_nonblocked_pr_for_repo scans past a broken candidate to a healthy bot PR (#1134)" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     GH_ITEM_FETCH_RETRY_ATTEMPTS=1
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
@@ -597,80 +603,10 @@ declare -g pr_has_unaddressed_comment
     [ "${status}" -ne 0 ]
 }
 
-# --- json_has_commit_author_identity (#1294) --------------------------------------
-
-@test "json_has_commit_author_identity matches on resolved login" {
-    run json_has_commit_author_identity "testuser" <<< '{"commits":[{"authors":[{"login":"testuser"}]}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "json_has_commit_author_identity fails when neither login nor email is given/matches" {
-    run json_has_commit_author_identity "testuser" <<< '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "json_has_commit_author_identity matches on email when login is null (#1294)" {
-    run json_has_commit_author_identity "testuser" "bot@example.com" \
-        <<< '{"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "json_has_commit_author_identity ignores email match when the email argument is empty (#1294)" {
-    run json_has_commit_author_identity "testuser" "" \
-        <<< '{"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "json_has_commit_author_identity ignores email match when the email argument is omitted (#1294)" {
-    run json_has_commit_author_identity "testuser" <<< '{"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "json_has_commit_author_identity ignores an email match when login is resolved to someone else (spoofing guard, #1294 review)" {
-    # Security regression guard: a resolved (verified) login that is NOT the bot must win over a
-    # spoofable raw email that happens to equal GIT_USER_EMAIL — otherwise anyone with push access
-    # could claim bot authorship just by setting their commit-author email to a value copied from
-    # the bot's own commit history, defeating the human-takeover check (#1131/#1134).
-    run json_has_commit_author_identity "testuser" "bot@example.com" \
-        <<< '{"commits":[{"authors":[{"login":"humanuser","email":"bot@example.com"}]}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "json_has_commit_author_identity email match is case-insensitive (#1294 review)" {
-    run json_has_commit_author_identity "testuser" "Bot@Example.com" \
-        <<< '{"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "json_has_commit_author_identity ignores a co-author email spoof when the same commit's primary author already resolved to a human (spoofing guard round 2, #1294 review)" {
-    # A resolved GitHub identity anywhere on a commit (author or co-author) must gate the email
-    # fallback for that WHOLE commit, not just the individual author entry it appears on —
-    # otherwise a human could take over with their own resolved commit and add a free-text
-    # "Co-authored-by: <name> <bot's email>" trailer to flip the commit back to "bot-authored"
-    # even though GitHub has already unambiguously attributed the commit to them.
-    run json_has_commit_author_identity "testuser" "bot@example.com" \
-        <<< '{"commits":[{"authors":[{"login":"humanuser","email":"human@example.com"},{"login":null,"email":"bot@example.com"}]}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "json_has_commit_author_identity still matches email when every author entry on the commit is unresolved (#1294 review)" {
-    # Companion to the above: a commit where NEITHER author nor co-author has a resolved login
-    # yet must still get the lag-fix benefit of the doubt via email — the per-commit gate must
-    # not become so strict it stops matching the original #1294 scenario.
-    run json_has_commit_author_identity "testuser" "bot@example.com" \
-        <<< '{"commits":[{"authors":[{"login":null,"email":"someone-else@example.com"},{"login":null,"email":"bot@example.com"}]}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "json_has_commit_author_identity does not match a different email (#1294)" {
-    run json_has_commit_author_identity "testuser" "bot@example.com" \
-        <<< '{"commits":[{"authors":[{"login":null,"email":"someone-else@example.com"}]}]}'
-    [ "${status}" -ne 0 ]
-}
-
 # --- pr_has_bot_authored_commit (#1131) ----------------------------------------
 
 @test "pr_has_bot_authored_commit returns 0 when the bot authored a commit" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     make_stub gh 'printf '"'"'{"commits":[{"authors":[{"login":"humanuser"}]},{"authors":[{"login":"testuser"}]}]}\n'"'"
     run pr_has_bot_authored_commit "org/repo" 5
@@ -678,6 +614,7 @@ declare -g pr_has_unaddressed_comment
 }
 
 @test "pr_has_bot_authored_commit returns 0 when the bot co-authored a commit" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     make_stub gh 'printf '"'"'{"commits":[{"authors":[{"login":"humanuser"},{"login":"testuser"}]}]}\n'"'"
     run pr_has_bot_authored_commit "org/repo" 5
@@ -699,6 +636,7 @@ declare -g pr_has_unaddressed_comment
 }
 
 @test "pr_has_bot_authored_commit falls back to matching GIT_USER_EMAIL when login is unresolved (#1294)" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     # Simulates GitHub's commit-author login resolution lagging right after a push: the login is
     # still null, but the raw commit-author email (present immediately, not GitHub-derived) is
     # the bot's own — this must still classify as bot-authored.
@@ -839,6 +777,7 @@ stub_open_prs_and_commits() {
 }
 
 @test "find_human_taken_over_pr_for_issue returns 1 for a PR that has the AI agent's commits" {
+    tool_stub_answer 0 "" predicate commits-have-author-identity
     stub_open_prs_and_commits '[{"number":42,"author":{"login":"prpixie"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' '{"commits":[{"authors":[{"login":"testuser"}]}]}'
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 1 ]
@@ -1180,32 +1119,9 @@ STUBEOF
 
 # --- the orchestrator's own comments are not trusted activity -----------------------------------
 
-@test "pr_json_latest_trusted_comment_timestamp ignores the excluded login on every comment surface" {
-    local pr='{"comments":[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T10:00:00Z"},{"author":{"login":"bot"},"createdAt":"2026-10-01T11:00:00Z"}],"reviews":[{"author":{"login":"bot"},"submittedAt":"2026-10-01T12:00:00Z"}]}'
-    local rc='[{"user":{"login":"bot"},"updated_at":"2026-10-01T13:00:00Z"}]'
-    local ic='[{"user":{"login":"bot"},"updated_at":"2026-10-01T14:00:00Z"}]'
-    run pr_json_latest_trusted_comment_timestamp "${pr}" '["credfeto","bot"]' "${rc}" "${ic}" "bot"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "2026-10-01T10:00:00Z" ]
-}
-
-@test "pr_json_latest_trusted_comment_timestamp counts every trusted login when no login is excluded" {
-    local pr='{"comments":[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T10:00:00Z"},{"author":{"login":"bot"},"createdAt":"2026-10-01T11:00:00Z"}],"reviews":[]}'
-    run pr_json_latest_trusted_comment_timestamp "${pr}" '["credfeto","bot"]' '[]' '[]' ""
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "2026-10-01T11:00:00Z" ]
-}
-
-@test "pr_json_has_unaddressed_trusted_comment ignores the orchestrator's own comment newer than the marker" {
-    local pr='{"comments":[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T10:00:00Z"}],"reviews":[]}'
-    local ic='[{"user":{"login":"bot"},"updated_at":"2026-10-01T12:00:00Z"}]'
-    run pr_json_has_unaddressed_trusted_comment "${pr}" '["credfeto","bot"]' "2026-10-01T10:00:00Z" '[]' "${ic}" "bot"
-    [ "${status}" -eq 1 ]
-    run pr_json_has_unaddressed_trusted_comment "${pr}" '["credfeto","bot"]' "2026-10-01T10:00:00Z" '[]' "${ic}" ""
-    [ "${status}" -eq 0 ]
-}
-
 @test "set_pr_has_unaddressed_comment excludes _GH_ME" {
+    tool_stub_answer_once 0 "" predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-10-01T12:00:00Z predicate pr-latest-trusted-comment-timestamp
     pr_json='{"comments":[{"author":{"login":"bot"},"createdAt":"2026-10-01T12:00:00Z"}],"reviews":[]}'
     trusted_logins='["credfeto","bot"]'
     pr_review_comments='[]'
@@ -1220,6 +1136,7 @@ STUBEOF
 }
 
 @test "fetch_pr_latest_trusted_comment_timestamp ignores the orchestrator's own newer comment" {
+    tool_stub_answer 0 2026-10-01T10:00:00Z predicate pr-latest-trusted-comment-timestamp
     fetch_pr_json() { printf '{"comments":[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T10:00:00Z"},{"author":{"login":"bot"},"createdAt":"2026-10-01T12:00:00Z"}],"reviews":[]}\n'; }
     get_trusted_logins() { printf '["credfeto","bot"]\n'; }
     fetch_pr_review_comments() { printf '[]\n'; }
@@ -1230,6 +1147,7 @@ STUBEOF
 }
 
 @test "fetch_pr_latest_trusted_comment_timestamp uses the PR state it is given instead of fetching it" {
+    tool_stub_answer 0 2026-10-01T10:00:00Z predicate pr-latest-trusted-comment-timestamp
     fetch_pr_json() { return 1; }
     get_trusted_logins() { printf '["credfeto"]\n'; }
     fetch_pr_review_comments() { printf '[]\n'; }
@@ -1237,16 +1155,6 @@ STUBEOF
     run fetch_pr_latest_trusted_comment_timestamp 42 "" '{"comments":[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T10:00:00Z"}],"reviews":[]}'
     [ "${status}" -eq 0 ]
     [ "${output}" = "2026-10-01T10:00:00Z" ]
-}
-
-@test "_jq_pr_json_with_comment_arrays binds both comment arrays and passes the jq options through" {
-    # shellcheck disable=SC2016  # jq variables, not shell expansions
-    run _jq_pr_json_with_comment_arrays '{"n":1}' '[{"id":2}]' '[{"id":3},{"id":4}]' \
-        '"\($tag):\(.n),\($reviewComments | length),\($issueComments | length)"' -r --arg tag "t"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "t:1,1,2" ]
-    run _jq_pr_json_with_comment_arrays '{}' '[]' '[]' 'error("x")'
-    [ "${status}" -eq 1 ]
 }
 
 # --- required checks come from GitHub's own isRequired, not an assumed field -----------------------
@@ -1350,6 +1258,7 @@ ARM_SHA="1111111111111111111111111111111111111111"
 }
 
 @test "pr_should_arm_missing_auto_merge arms a finished PR on a repo that allows auto-merge when a review or a required check gates the merge (#1798)" {
+    tool_stub_answer 0 "" predicate pr-is-terminal
     repo_allows_auto_merge() { return 0; }
     fetch_branch_requires_status_checks() { printf 'false'; }
     run pr_should_arm_missing_auto_merge '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"REVIEW_REQUIRED"}' "org/repo"
@@ -1421,138 +1330,10 @@ esac'
     [ "$(grep -c "pr view" "${TEST_TMP}/gh_args")" -eq 0 ]
 }
 
-@test "annotate_pr_json_required_checks marks each check required or not by name or context" {
-    local pr='{"statusCheckRollup":[{"name":"build","conclusion":"FAILURE","status":"COMPLETED"},{"name":"badge","conclusion":"FAILURE","status":"COMPLETED"},{"context":"legacy/ci","state":"SUCCESS"}]}'
-    run annotate_pr_json_required_checks "${pr}" '["build","legacy/ci"]'
-    [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -c '[.statusCheckRollup[].isRequired]')" = '[true,false,true]' ]
-}
-
-@test "annotate_pr_json_required_checks leaves pr_json untouched when required-ness is unknown" {
-    local pr='{"statusCheckRollup":[{"name":"build","conclusion":"FAILURE","status":"COMPLETED"}]}'
-    run annotate_pr_json_required_checks "${pr}" ""
-    [ "${output}" = "${pr}" ]
-}
-
-@test "annotate_pr_json_required_checks marks every check required when the base branch requires none (#1557)" {
-    local pr='{"statusCheckRollup":[{"name":"build","conclusion":"FAILURE","status":"COMPLETED"},{"context":"legacy/ci","state":"PENDING"}]}'
-    run annotate_pr_json_required_checks "${pr}" "[]" false
-    [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -c '[.statusCheckRollup[].isRequired]')" = '[true,true]' ]
-    [ "$(printf '%s' "${output}" | jq -r '.requiredChecksNotYetReported // "unset"')" = "unset" ]
-}
-
-@test "annotate_pr_json_required_checks marks every present check optional when the base branch requires checks none of which has reported (#1557)" {
-    local pr='{"statusCheckRollup":[{"name":"badge","conclusion":"FAILURE","status":"COMPLETED"},{"context":"bot/status","state":"FAILURE"}]}'
-    run annotate_pr_json_required_checks "${pr}" "[]" true
-    [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -c '[.statusCheckRollup[].isRequired]')" = '[false,false]' ]
-    [ "$(printf '%s' "${output}" | jq -r '.requiredChecksNotYetReported')" = "true" ]
-}
-
-@test "annotate_pr_json_required_checks leaves pr_json untouched for an empty list when whether the base branch requires checks is unknown (#1557)" {
-    local pr='{"statusCheckRollup":[{"name":"build","conclusion":"FAILURE","status":"COMPLETED"}]}'
-    run annotate_pr_json_required_checks "${pr}" "[]" ""
-    [ "${output}" = "${pr}" ]
-    run annotate_pr_json_required_checks "${pr}" "[]"
-    [ "${output}" = "${pr}" ]
-}
-
-@test "annotate_pr_json_required_checks flags a known required check with no rollup entry as not yet reported, so CI is pending (#1847)" {
-    local pr='{"statusCheckRollup":[{"name":"a","status":"COMPLETED","conclusion":"SUCCESS"}]}'
-    run annotate_pr_json_required_checks "${pr}" '["a","b"]'
-    [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -c '[.statusCheckRollup[].isRequired]')" = '[true]' ]
-    [ "$(printf '%s' "${output}" | jq -r '.requiredChecksNotYetReported')" = "true" ]
-    run pr_json_has_pending_ci_checks "${output}"
-    [ "${status}" -eq 0 ]
-    # A legacy StatusContext is matched on its context.
-    pr='{"statusCheckRollup":[{"context":"legacy/ci","state":"SUCCESS"}]}'
-    run annotate_pr_json_required_checks "${pr}" '["legacy/ci","b"]'
-    [ "$(printf '%s' "${output}" | jq -r '.requiredChecksNotYetReported')" = "true" ]
-}
-
-@test "annotate_pr_json_required_checks leaves CI not pending when every known required check has reported and finished (#1847)" {
-    local pr='{"statusCheckRollup":[{"name":"a","status":"COMPLETED","conclusion":"SUCCESS"},{"context":"b","state":"SUCCESS"},{"name":"badge","status":"IN_PROGRESS","conclusion":""}]}'
-    run annotate_pr_json_required_checks "${pr}" '["a","b"]'
-    [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -r '.requiredChecksNotYetReported // "unset"')" = "unset" ]
-    run pr_json_has_pending_ci_checks "${output}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "annotate_pr_json_required_checks keeps the unknown-names branches as they were (#1847)" {
-    local pr='{"statusCheckRollup":[{"name":"a","status":"COMPLETED","conclusion":"SUCCESS"}]}'
-    run annotate_pr_json_required_checks "${pr}" ""
-    [ "${output}" = "${pr}" ]
-    run annotate_pr_json_required_checks "${pr}" "[]" ""
-    [ "${output}" = "${pr}" ]
-    run annotate_pr_json_required_checks "${pr}" "[]" false
-    [ "$(printf '%s' "${output}" | jq -r '.requiredChecksNotYetReported // "unset"')" = "unset" ]
-    run pr_json_has_pending_ci_checks "${output}"
-    [ "${status}" -ne 0 ]
-    run annotate_pr_json_required_checks "${pr}" "[]" true
-    [ "$(printf '%s' "${output}" | jq -r '.requiredChecksNotYetReported')" = "true" ]
-}
-
-@test "a failing optional check on a branch whose required checks have not reported is not failed-required and still waits for CI (#1557)" {
-    local pr
-    pr=$(annotate_pr_json_required_checks '{"isDraft":false,"autoMergeRequest":null,"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":[{"name":"badge","status":"COMPLETED","conclusion":"FAILURE"}]}' "[]" true)
-    run pr_json_has_failed_required_check "${pr}"
-    [ "${status}" -eq 1 ]
-    run pr_json_has_failed_check_of_unknown_requiredness "${pr}"
-    [ "${status}" -eq 1 ]
-    run pr_json_has_pending_ci_checks "${pr}"
-    [ "${status}" -eq 0 ]
-    run pr_next_phase_for_board_status "Human Review" "${pr}"
-    [ "${output}" = "PHASE H (finalize)" ]
-}
-
-@test "pr_json_has_pending_ci_checks is false for finished optional checks without the not-yet-reported marker" {
-    run pr_json_has_pending_ci_checks '{"statusCheckRollup":[{"name":"badge","status":"COMPLETED","conclusion":"FAILURE","isRequired":false}]}'
-    [ "${status}" -eq 1 ]
-}
-
-@test "a failing check on a repo with no required checks is failed-required, non-terminal and routed to PHASE C (#1557)" {
-    local pr
-    pr=$(annotate_pr_json_required_checks '{"isDraft":false,"autoMergeRequest":null,"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]}' "[]" false)
-    run pr_json_has_failed_required_check "${pr}"
-    [ "${status}" -eq 0 ]
-    run pr_json_is_terminal "${pr}" true
-    [ "${status}" -eq 1 ]
-    run pr_next_phase_for_board_status "Human Review" "${pr}"
-    [ "${output}" = "PHASE C (fix the failed required check)" ]
-    run pr_next_phase_for_board_status "Complete" "${pr}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "PHASE C (fix the failed required check)" ]
-}
-
-@test "a failing check GitHub says is optional is not failed-required and does not block terminal (#1557)" {
-    local pr
-    pr=$(annotate_pr_json_required_checks '{"isDraft":false,"autoMergeRequest":null,"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"badge","status":"COMPLETED","conclusion":"FAILURE"}]}' '["build"]')
-    run pr_json_has_failed_required_check "${pr}"
-    [ "${status}" -eq 1 ]
-    run pr_json_has_failed_check_of_unknown_requiredness "${pr}"
-    [ "${status}" -eq 1 ]
-    run pr_json_is_terminal "${pr}" true
-    [ "${status}" -eq 0 ]
-    run pr_next_phase_for_board_status "Human Review" "${pr}" true
-    [ "${output}" = "PHASE H (finalize)" ]
-}
-
-@test "pr_json_has_only_passed_checks is true only when every check has finished and passed" {
-    pr_json_has_only_passed_checks '{"statusCheckRollup":[]}'
-    pr_json_has_only_passed_checks '{}'
-    pr_json_has_only_passed_checks '{"statusCheckRollup":[{"name":"a","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"b","status":"COMPLETED","conclusion":"SKIPPED"},{"name":"c","status":"COMPLETED","conclusion":"NEUTRAL"},{"context":"d","state":"SUCCESS"}]}'
-    run pr_json_has_only_passed_checks '{"statusCheckRollup":[{"name":"a","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"b","status":"COMPLETED","conclusion":"FAILURE"}]}'
-    [ "${status}" -eq 1 ]
-    run pr_json_has_only_passed_checks '{"statusCheckRollup":[{"name":"a","status":"IN_PROGRESS","conclusion":""}]}'
-    [ "${status}" -eq 1 ]
-    run pr_json_has_only_passed_checks '{"statusCheckRollup":[{"context":"d","state":"PENDING"}]}'
-    [ "${status}" -eq 1 ]
-}
-
 @test "set_pr_required_checks skips the lookup when every check passed, and annotates otherwise" {
+    tool_stub_answer_once 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer_once 3 "" predicate pr-has-only-passed-checks
+    tool_stub_answer_once 3 "" predicate pr-has-only-passed-checks
     fetch_pr_required_check_names() { printf 'called\n' >> "${TEST_TMP}/lookups"; printf '["build"]'; }
     local pr_required_checks="stale"
     local pr_json='{"statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"SUCCESS"}]}'
@@ -1562,7 +1343,9 @@ esac'
     pr_json='{"statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]}'
     set_pr_required_checks 42
     [ "${pr_required_checks}" = '["build"]' ]
-    [ "$(printf '%s' "${pr_json}" | jq -r '.statusCheckRollup[0].isRequired')" = "true" ]
+    # The annotation is the tool's (#252), asked with the required names
+    [[ "$(tool_stub_calls | tail -n 1)" == "predicate pr-annotate-required-checks --required-file "*" --base-requires-checks " ]]
+    [ "$(tool_stub_file "$(tool_stub_calls | wc -l)" required-file)" = '["build"]' ]
     fetch_pr_required_check_names() { printf '[]'; }
     fetch_branch_requires_status_checks() { printf '%s\n' "$1" >> "${TEST_TMP}/base_lookups"; printf 'false'; }
     pr_json='{"baseRefName":"main","statusCheckRollup":[{"name":"lint","status":"COMPLETED","conclusion":"FAILURE"}]}'
@@ -1570,7 +1353,7 @@ esac'
     [ "${pr_required_checks}" = '[]' ]
     [ "${pr_base_requires_checks}" = "false" ]
     [ "${pr_required_checks_lookup_failed}" = "false" ]
-    [ "$(printf '%s' "${pr_json}" | jq -r '.statusCheckRollup[0].isRequired')" = "true" ]
+    [[ "$(tool_stub_calls | tail -n 1)" == "predicate pr-annotate-required-checks --required-file "*" --base-requires-checks false" ]]
     [ "$(cat "${TEST_TMP}/base_lookups")" = "main" ]
 }
 
@@ -1584,11 +1367,14 @@ esac'
     [ ! -f "${TEST_TMP}/base_lookups" ]
     fetch_pr_required_check_names() { printf '[]'; }
     pr_json='{"baseRefName":"main","statusCheckRollup":[{"name":"badge","status":"COMPLETED","conclusion":"FAILURE"}]}'
+    tool_stub_answer 0 '{"annotated":true}' predicate pr-annotate-required-checks
     set_pr_required_checks 42
     [ "${pr_base_requires_checks}" = "true" ]
     [ "${pr_required_checks_lookup_failed}" = "false" ]
-    [ "$(printf '%s' "${pr_json}" | jq -r '.statusCheckRollup[0].isRequired')" = "false" ]
-    [ "$(printf '%s' "${pr_json}" | jq -r '.requiredChecksNotYetReported')" = "true" ]
+    # The annotation is the tool's (#252): it is asked with the required names and the base branch's answer
+    [ "${pr_json}" = '{"annotated":true}' ]
+    [[ "$(tool_stub_calls | tail -n 1)" == "predicate pr-annotate-required-checks --required-file "*" --base-requires-checks true" ]]
+    [ "$(tool_stub_file "$(tool_stub_calls | wc -l)" required-file)" = "[]" ]
 }
 
 @test "set_pr_required_checks warns and flags a failed base-branch lookup, leaving pr_json unannotated (#1557)" {
@@ -1618,41 +1404,4 @@ esac'
     set_pr_required_checks 42 2> "${TEST_TMP}/stderr"
     [ "${pr_required_checks_lookup_failed}" = "false" ]
     [ ! -s "${TEST_TMP}/stderr" ]
-}
-
-@test "pr_json_has_failed_required_check is false for a failing check whose required-ness is unknown" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE"}]}'
-    [ "${status}" -eq 1 ]
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"legacy","state":"ERROR"}]}'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_json_has_failed_required_check agrees with the annotated required set" {
-    local pr='{"statusCheckRollup":[{"name":"lint","status":"COMPLETED","conclusion":"FAILURE"},{"name":"build","status":"COMPLETED","conclusion":"SUCCESS"}]}'
-    run pr_json_has_failed_required_check "$(annotate_pr_json_required_checks "${pr}" '["build"]')"
-    [ "${status}" -eq 1 ]
-    run pr_json_has_failed_required_check "$(annotate_pr_json_required_checks "${pr}" '["lint"]')"
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_failed_required_check ignores a failed run a later run of the same check superseded" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"FAILURE","isRequired":true,"startedAt":"2026-10-01T10:00:00Z"},{"name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true,"startedAt":"2026-10-01T11:00:00Z"}]}'
-    [ "${status}" -eq 1 ]
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true,"startedAt":"2026-10-01T10:00:00Z"},{"name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"FAILURE","isRequired":true,"startedAt":"2026-10-01T11:00:00Z"}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_has_failed_required_check keeps same-named checks from different workflows apart" {
-    run pr_json_has_failed_required_check '{"statusCheckRollup":[{"name":"build","workflowName":"A","status":"COMPLETED","conclusion":"FAILURE","isRequired":true,"startedAt":"2026-10-01T10:00:00Z"},{"name":"build","workflowName":"B","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true,"startedAt":"2026-10-01T11:00:00Z"}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal ignores a failed run a later run of the same check superseded" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-10-01T10:00:00Z"},{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-10-01T11:00:00Z"}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_json_is_terminal still treats a failing check of unknown required-ness as blocking" {
-    run pr_json_is_terminal '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE"}]}'
-    [ "${status}" -eq 1 ]
 }

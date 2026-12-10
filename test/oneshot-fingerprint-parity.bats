@@ -3,10 +3,11 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 
 # Golden parity cases for the .NET rewrite (#252). test/fixtures/fingerprint-parity.json holds the
-# fingerprint every case must produce. This file checks the shell functions in lib/fingerprints
-# against it, and Credfeto.Orchestrator.Fingerprints.Tests (src/) checks the .NET port against the
-# same file, so a change to what either side hashes fails that side's own suite until the fixture
-# and the other side are updated to match. An "expected" of null means the function must fail.
+# fingerprint every case must produce, and Credfeto.Orchestrator.Fingerprints.Tests (src/) checks the
+# tool against it. lib/fingerprints has no jq path since slice 67 of ~70, so this file runs the cases
+# through the shell functions only with a real tool, given as ORCHESTRATOR_PARITY_CMD (for example a
+# wrapper running the Release build of src/Credfeto.Orchestrator.Cmd); CI has none and skips them. An
+# "expected" of null means the function must fail.
 
 bats_require_minimum_version 1.5.0
 
@@ -47,8 +48,9 @@ _parity_optional_json() {
     fi
 }
 
-@test "fingerprint_pr_json produces the golden fingerprint for every pull request parity case (#252)" {
-    unset ORCHESTRATOR_DOTNET_FINGERPRINTS
+@test "fingerprint_pr_json produces the golden fingerprint for every pull request parity case through ORCHESTRATOR_CMD (#252)" {
+    [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
+    ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
     local count i name pr trusted review_comments expected actual failures=0
     count=$(jq '.pullRequests | length' "${PARITY_FIXTURE}")
     [ "${count}" -gt 0 ]
@@ -67,8 +69,9 @@ _parity_optional_json() {
     [ "${failures}" -eq 0 ]
 }
 
-@test "fingerprint_issue_json produces the golden fingerprint for every issue parity case (#252)" {
-    unset ORCHESTRATOR_DOTNET_FINGERPRINTS
+@test "fingerprint_issue_json produces the golden fingerprint for every issue parity case through ORCHESTRATOR_CMD (#252)" {
+    [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
+    ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
     local count i name issue trusted plan_approved expected actual failures=0
     count=$(jq '.issues | length' "${PARITY_FIXTURE}")
     [ "${count}" -gt 0 ]

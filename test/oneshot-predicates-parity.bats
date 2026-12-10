@@ -4,10 +4,10 @@
 
 # Golden parity cases for the lib/github-status predicates in the .NET rewrite (#252).
 # test/fixtures/predicates-parity.json holds, for each case, the shell function, its arguments and what
-# it must print and return (0, or 1 for any failure). This file checks the shell functions against it,
-# and Credfeto.Orchestrator.Predicates.Tests (src/) checks the .NET port against the same file, so a
-# change to what either side answers fails that side's own suite until the fixture and the other side
-# agree. An argument that is a JSON string is passed as its text, any other JSON value as jq -c prints
+# it must print and return (0, or 1 for any failure). Credfeto.Orchestrator.Predicates.Tests (src/)
+# checks the tool against it. Only the plan-approval predicates still have a jq path (slice 67 of ~70
+# deleted the others'), so this file checks those against it, and every case through a real tool when
+# ORCHESTRATOR_PARITY_CMD names one. An argument that is a JSON string is passed as its text, any other JSON value as jq -c prints
 # it. The plan-approval cases are the human gate on implementation plans: never loosen one to make the
 # other side pass.
 
@@ -18,11 +18,11 @@ load oneshot_helper
 
 PARITY_FIXTURE="${BATS_TEST_DIRNAME}/fixtures/predicates-parity.json"
 
-# Runs every case through its shell function, as the caller has set ORCHESTRATOR_DOTNET_PREDICATES, and
-# prints one line for each case whose status or output differs from the golden one. Returns 1 when any
-# case differs.
+# Runs every case of a function matching the regex $1 (every case when it is empty) through its shell function, as
+# the caller has set ORCHESTRATOR_DOTNET_PREDICATES and ORCHESTRATOR_CMD, and prints one line for each case whose
+# status or output differs from the golden one. Returns 1 when any case differs.
 _check_predicate_parity_cases() {
-    local index fn per encoded expected_status expected_output result status output arg failures=0 count=0
+    local functions="${1:-}" index fn per encoded expected_status expected_output result status output arg failures=0 count=0
     local default_per="${PR_UNADDRESSED_COMMENT_MAX_CHARS}"
     local -a args
     while IFS=$'\t' read -r index fn per encoded expected_status expected_output; do
@@ -61,7 +61,9 @@ _check_predicate_parity_cases() {
             failures=$((failures + 1))
         fi
         count=$((count + 1))
-    done < <(jq -r '.cases | to_entries[] | [
+    done < <(jq -r --arg functions "${functions}" '.cases | to_entries[]
+        | select($functions == "" or (.value.function | test($functions)))
+        | [
             (.key | tostring),
             .value.function,
             (.value.perCommentMax // "-" | tostring),
@@ -73,13 +75,10 @@ _check_predicate_parity_cases() {
     [ "${count}" -gt 0 ] && [ "${failures}" -eq 0 ]
 }
 
-@test "the predicate parity fixture's patterns, jq definitions and settings are lib/globals' (#252)" {
+@test "the predicate parity fixture's patterns and settings are lib/globals' (#252)" {
     local name
     for name in LOOSE_PLAN_HEADING_PATTERN APPROVAL_LINE_KEYWORD_PATTERN APPROVAL_NEGATION_PATTERN APPROVER_ASSOCIATIONS; do
         [ "$(jq -j --arg n "${name}" '.patterns[$n]' "${PARITY_FIXTURE}")" = "${!name}" ]
-    done
-    for name in _JQ_DEF_LATEST_CHECK_RUNS _JQ_DEF_CHECK_FAILED _JQ_DEF_COUNTED_LOGIN _JQ_DEF_AUTOMATED_SUMMARY; do
-        [ "$(jq -j --arg n "${name}" '.definitions[$n]' "${PARITY_FIXTURE}")" = "${!name}" ]
     done
     [ "$(jq -j '.settings.PR_UNADDRESSED_COMMENT_MAX_CHARS' "${PARITY_FIXTURE}")" = "${PR_UNADDRESSED_COMMENT_MAX_CHARS}" ]
 }
@@ -90,9 +89,9 @@ _check_predicate_parity_cases() {
     [ "${output}" = "annotate_pr_json_required_checks commits_json_has_author_identity issue_json_has_human_plan_approval issue_json_has_plan_comment json_labels_include_blocked pr_json_env_block_image_sha pr_json_has_failed_check_of_unknown_requiredness pr_json_has_failed_required_check pr_json_has_only_passed_checks pr_json_has_pending_ci_checks pr_json_has_placeholder_file pr_json_has_unaddressed_review_request pr_json_has_unaddressed_trusted_comment pr_json_is_terminal pr_json_latest_trusted_comment_timestamp pr_json_lowest_closing_issue pr_json_needs_review_approval pr_json_unaddressed_trusted_comments_text" ]
 }
 
-@test "every lib/github-status predicate parity case gives the golden status and output (#252)" {
-    unset ORCHESTRATOR_DOTNET_PREDICATES
-    run _check_predicate_parity_cases
+@test "every plan-approval predicate parity case gives the golden status and output with jq (#252)" {
+    ORCHESTRATOR_DOTNET_PREDICATES=0
+    run _check_predicate_parity_cases '^issue_json_has_(plan_comment|human_plan_approval)$'
     if [ "${status}" -ne 0 ]; then
         printf '%s\n' "${output}"
     fi

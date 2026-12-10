@@ -57,6 +57,7 @@ load oneshot_helper
 # --- naming the next phase for an unchanged PR ------------------------------------------------------
 
 @test "pr_next_phase_for_board_status routes a CANCELLED required check to PHASE C ahead of the board (#1432)" {
+    tool_stub_answer 0 "" predicate pr-has-failed-required-check
     local pr='{"isDraft":false,"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"CANCELLED","isRequired":true}]}'
     run pr_next_phase_for_board_status "Human Review" "${pr}"
     [ "${status}" -eq 0 ]
@@ -81,6 +82,8 @@ load oneshot_helper
 }
 
 @test "pr_next_phase_for_board_status puts a failed required check or requested changes ahead of the board" {
+    tool_stub_answer_once 0 "" predicate pr-has-failed-required-check
+    tool_stub_answer_once 3 "" predicate pr-has-failed-required-check
     run pr_next_phase_for_board_status "AI Review" '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}]}'
     [ "${output}" = "PHASE C (fix the failed required check)" ]
     run pr_next_phase_for_board_status "AI Review" '{"reviewDecision":"CHANGES_REQUESTED","statusCheckRollup":[]}'
@@ -88,6 +91,10 @@ load oneshot_helper
 }
 
 @test "pr_next_phase_for_board_status sends a failing check to PHASE C when the required-check lookup failed (#1557)" {
+    tool_stub_answer_once 0 "" predicate pr-has-failed-check-of-unknown-requiredness
+    tool_stub_answer_once 0 "" predicate pr-has-failed-check-of-unknown-requiredness
+    tool_stub_answer_once 0 "" predicate pr-has-failed-check-of-unknown-requiredness
+    tool_stub_answer_once 3 "" predicate pr-has-failed-check-of-unknown-requiredness
     local pr='{"autoMergeRequest":null,"statusCheckRollup":[{"name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"FAILURE"}]}'
     run pr_next_phase_for_board_status "Human Review" "${pr}" true
     [ "${status}" -eq 0 ]
@@ -210,6 +217,8 @@ setup_unchanged_direct_draft_pr() {
 }
 
 @test "main charges idle and keeps the marker at the trusted comment when the session only posted its own comment" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 2026-10-01T10:00:00Z predicate pr-latest-trusted-comment-timestamp
     setup_unchanged_direct_draft_pr
     stub_pr_json_pre_post \
         "$(draft_pr5_json '[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T10:00:00Z","body":"fix it"}]')" \
@@ -230,6 +239,10 @@ setup_unchanged_direct_draft_pr() {
 }
 
 @test "main resets idle when a trusted commenter commented while the session ran" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer_once 0 "" predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 "" predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-10-01T12:00:00Z predicate pr-latest-trusted-comment-timestamp
     setup_unchanged_direct_draft_pr
     stub_pr_json_pre_post "$(draft_pr5_json)" \
         "$(draft_pr5_json '[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T12:00:00Z","body":"one more thing"}]')"
@@ -259,6 +272,10 @@ setup_unchanged_direct_draft_pr() {
 }
 
 @test "main records but does not alert on a PR session with denials that made progress" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer_once 0 "" predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 "" predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-10-01T12:00:00Z predicate pr-latest-trusted-comment-timestamp
     setup_unchanged_direct_draft_pr
     stub_pr_json_pre_post "$(draft_pr5_json)" \
         "$(draft_pr5_json '[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T12:00:00Z","body":"one more thing"}]')"
@@ -351,6 +368,18 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main does not mark a trusted comment posted during the session as seen, and the next tick is given it" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer_once 0 2026-10-01T10:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-10-01T10:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-10-01T12:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-10-01T12:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-10-01T12:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-10-01T12:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 2026-10-01T12:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer_once 0 '- credfeto (comment, 2026-10-01T10:00:00Z):
+fix it' predicate pr-unaddressed-trusted-comments
+    tool_stub_answer_once 0 '- credfeto (comment, 2026-10-01T12:00:00Z):
+one more thing' predicate pr-unaddressed-trusted-comments
     setup_unchanged_direct_draft_pr
     use_file_backed_marker_and_pr_states \
         "$(draft_pr5_json '[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T10:00:00Z","body":"fix it"}]')" \
@@ -378,6 +407,12 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main marks the trusted comments the agent was given as seen" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 2026-10-01T11:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer 0 '- credfeto (comment, 2026-10-01T10:00:00Z):
+first
+- credfeto (comment, 2026-10-01T11:00:00Z):
+second' predicate pr-unaddressed-trusted-comments
     setup_unchanged_direct_draft_pr
     local _state
     _state=$(draft_pr5_json '[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T10:00:00Z","body":"first"},{"author":{"login":"credfeto"},"createdAt":"2026-10-01T11:00:00Z","body":"second"}]')
@@ -394,6 +429,10 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main never moves the marker for the orchestrator's own comments, before or during the session" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 2026-10-01T10:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer 0 '- credfeto (comment, 2026-10-01T10:00:00Z):
+fix it' predicate pr-unaddressed-trusted-comments
     setup_unchanged_direct_draft_pr
     use_file_backed_marker_and_pr_states \
         "$(draft_pr5_json '[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T10:00:00Z","body":"fix it"},{"author":{"login":"testuser"},"createdAt":"2026-10-01T11:00:00Z","body":"Status: working"}]')" \
@@ -480,6 +519,8 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main does not treat the orchestrator's own newer comment as unaddressed on a settled PR" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -522,6 +563,8 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main blocks an idle-exhausted PR with an unaddressed trusted comment as such, not for no known reason (#1977)" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 2026-11-18T10:00:00Z predicate pr-latest-trusted-comment-timestamp
     setup_unchanged_direct_draft_pr
     fetch_pr_json() { draft_pr5_json '[{"author":{"login":"credfeto"},"createdAt":"2026-11-18T10:00:00Z","body":"please change x"}]'; }
     save_pr_invocation_counts 5 4 "${MAX_PR_IDLE_INVOCATIONS}"
@@ -567,6 +610,7 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main reports a failed required check on a repo with no required checks (#1557)" {
+    tool_stub_answer 0 "" predicate pr-has-failed-required-check
     setup_unchanged_direct_draft_pr
     fetch_pr_json() { draft_pr5_json '[]' '[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]'; }
     fetch_pr_required_check_names() { printf '[]'; }
@@ -582,6 +626,7 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main invokes an unchanged PR at Complete with a failing check on a repo with no required checks (#1557)" {
+    tool_stub_answer 0 "" predicate pr-has-failed-required-check
     setup_unchanged_direct_draft_pr
     fetch_pr_json() { draft_pr5_json '[]' '[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]'; }
     fetch_pr_required_check_names() { printf '[]'; }
@@ -596,6 +641,7 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main invokes an unchanged PR at Complete with a failing check when the required-check lookup failed (#1557)" {
+    tool_stub_answer 0 "" predicate pr-has-failed-check-of-unknown-requiredness
     setup_unchanged_direct_draft_pr
     fetch_pr_json() { draft_pr5_json '[]' '[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]'; }
     fetch_board_item_statuses() { return 0; }
@@ -608,6 +654,7 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main still reports a failed required check GitHub says is required" {
+    tool_stub_answer 0 "" predicate pr-has-failed-required-check
     setup_unchanged_direct_draft_pr
     fetch_pr_json() { draft_pr5_json '[]' '[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]'; }
     fetch_pr_required_check_names() { printf '["build"]'; }
@@ -637,6 +684,7 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main waits for CI, rather than reporting a failed required check, when the base branch requires checks none of which has reported (#1557)" {
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_unchanged_direct_draft_pr
     fetch_pr_json() { draft_pr5_json '[]' '[{"name":"badge","status":"COMPLETED","conclusion":"FAILURE"}]'; }
     fetch_pr_required_check_names() { printf '[]'; }
@@ -669,6 +717,7 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main hands an unchanged draft with passing required checks the next review-loop phase, without looking up required checks" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     setup_unchanged_direct_draft_pr
     fetch_pr_json() { draft_pr5_json '[]' '[{"name":"build","status":"COMPLETED","conclusion":"SKIPPED"}]'; }
     fetch_pr_required_check_names() { printf 'called\n' >> "${TEST_TMP}/required_lookups"; printf '["build"]'; }
@@ -685,6 +734,10 @@ use_file_backed_marker_and_pr_states() {
 }
 
 @test "main passes the unaddressed trusted comment text into the PR CLAUDE.md" {
+    tool_stub_answer 0 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 2026-10-01T12:00:00Z predicate pr-latest-trusted-comment-timestamp
+    tool_stub_answer 0 '- credfeto (comment, 2026-10-01T12:00:00Z):
+Did you fix the reference errors?' predicate pr-unaddressed-trusted-comments
     setup_main_mocks
     fetch_all_priorities() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'

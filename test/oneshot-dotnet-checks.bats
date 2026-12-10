@@ -17,9 +17,11 @@ PR_JSON='{"reviewDecision":"REVIEW_REQUIRED","autoMergeRequest":null,"labels":[{
 
 # A stand-in for the tool: appends its arguments to ${TEST_TMP}/cmd_args (one a line, then ---) and its stdin to
 # ${TEST_TMP}/cmd_stdin, writes "tool stderr" to stderr, prints ${TEST_TMP}/answer and exits with ${TEST_TMP}/status
-# (0 when absent)
+# (0 when absent). A predicate call, which the bash answers make since slice 67 of ~70, goes to the tool stub
+# (test/tool_stub.bash) instead and is not logged here.
 make_checks_cmd_stub() {
     make_stub_multiline fake-orchestrator \
+        "[ \"\$1\" = predicate ] && exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\"" \
         '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
         'cat >> "${TEST_TMP}/cmd_stdin"' \
         'printf "tool stderr\n" >&2' \
@@ -65,6 +67,7 @@ _ask_each() {
 }
 
 @test "the checks reads never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_CHECKS is off (#252)" {
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     make_checks_cmd_stub
     ORCHESTRATOR_DOTNET_CHECKS=0
 
@@ -166,6 +169,7 @@ _ask_each() {
 }
 
 @test "a tool that refuses, fails or is missing is warned about and the function answers in bash (#252)" {
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     local code expected
     make_checks_cmd_stub
     expected=$(ORCHESTRATOR_DOTNET_CHECKS=0 _ask_each)
@@ -181,12 +185,15 @@ _ask_each() {
         [[ "${stderr}" != *"tool stderr"* ]]
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    # With no tool at all the predicates the bash answers ask are false as well (#252)
+    expected=$(ORCHESTRATOR_DOTNET_CHECKS=0 _ask_each 2> /dev/null)
     run --separate-stderr _ask_each
     [ "${output}" = "${expected}" ]
     [ "$(printf '%s\n' "${stderr}" | grep -c 'failed (exit 127); answering it in bash instead$')" -eq 7 ]
 }
 
 @test "a checks query the self-installed binary lacks is answered in bash, with no warning per call (#252)" {
+    tool_stub_answer 0 "" predicate pr-needs-review-approval
     local expected
     make_checks_cmd_stub
     expected=$(ORCHESTRATOR_DOTNET_CHECKS=0 _ask_each)

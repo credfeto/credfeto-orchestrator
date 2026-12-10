@@ -487,7 +487,7 @@ _routing_answers() {
     printf '%s %s %s %s %s' "${changes}" "${required}" "${dirty}" "${placeholder}" "${dependency}"
 }
 
-@test "the review-decision, merge-state and placeholder checks give the golden answers for every parity case, from jq or from the tool's answers (#252)" {
+@test "the review-decision, merge-state and placeholder checks give the golden answers for every parity case, from the predicates or from the tool's answers (#252)" {
     unset ORCHESTRATOR_DOTNET_DISCOVERY ORCHESTRATOR_DOTNET_PREDICATES
     local count i name pr changes required dirty placeholder dependency expected got failures=0
     local decoy='{"reviewDecision":"CHANGES_REQUESTED","mergeStateStatus":"DIRTY","files":[{"path":".deleteme.now"}]}'
@@ -507,18 +507,23 @@ _routing_answers() {
         [ "${changes}" = false ] && [ "${dirty}" = false ] && [ "${placeholder}" = false ] && dependency=true
         expected="${changes} ${required} ${dirty} ${placeholder} ${dependency}"
 
-        # The shell's own jq, as with the switch off or a refused read
-        _PR_FIELDS_ROUTING=()
-        got=$(_routing_answers "${pr}" fields 2> /dev/null)
-        if [ "${got}" != "${expected}" ]; then
-            printf 'routing case %d (%s) from jq: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
-            failures=$((failures + 1))
-        fi
-        # Without "fields" the same jq answers
-        got=$(_routing_answers "${pr}" 2> /dev/null)
-        if [ "${got}" != "${expected}" ]; then
-            printf 'routing case %d (%s) without fields: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
-            failures=$((failures + 1))
+        # The shell's own answers, as with the switch off or a refused read: they ask the tool-only predicates
+        # (#252), so they run only with a real tool as ORCHESTRATOR_PARITY_CMD
+        if [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ]; then
+            _PR_FIELDS_ROUTING=()
+            got=$(ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" _routing_answers "${pr}" fields 2> /dev/null)
+            if [ "${got}" != "${expected}" ]; then
+                printf 'routing case %d (%s) from the predicates: expected [%s], got [%s]\n' "${i}" "${name}" \
+                    "${expected}" "${got}"
+                failures=$((failures + 1))
+            fi
+            # Without "fields" the same answers
+            got=$(ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" _routing_answers "${pr}" 2> /dev/null)
+            if [ "${got}" != "${expected}" ]; then
+                printf 'routing case %d (%s) without fields: expected [%s], got [%s]\n' "${i}" "${name}" \
+                    "${expected}" "${got}"
+                failures=$((failures + 1))
+            fi
         fi
         # The golden answers as the tool prints them, on a pull request whose own JSON says otherwise
         _PR_FIELDS_ROUTING=("${changes}" "${required}" "${dirty}" "${placeholder}")
