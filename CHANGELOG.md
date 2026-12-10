@@ -69,6 +69,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Images install every dotnet tool with --allow-roll-forward so net8.0 tools like tsqllint start
 - Hooks: skip git's single-token and --key=value global options when finding the subcommand (#1544)
 ### Changed
+- Dependencies - Updated FunFair.CodeAnalysis to 7.2.32.2718 so a clean restore builds
 - .NET rewrite (#252): SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES are on by default
 - .NET rewrite (#252): GITHUB, PROMPTS, DISCOVERY and CHECKS are on by default
 - .NET rewrite (#252): STATE, AGENTS, GIT and PODMAN are on by default
