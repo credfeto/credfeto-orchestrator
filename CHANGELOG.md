@@ -78,6 +78,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - SDK - Updated DotNet SDK to 11.0.101
 ### Deprecated
 ### Removed
+- .NET rewrite (#252): Discord loses its bash fallback; the tool reads non-UTF-8 args as jq does
 - install-claude-hooks no longer installs the cfwf CLI and removes an existing copy (#2173)
 - Drop the unused dotnet-ef and reportgenerator tools from the agent images (#1669)
 - Cut the cfwf CLI to workflow-status and issue plan-status; task wait is now cfwf-task-wait (#2176)
