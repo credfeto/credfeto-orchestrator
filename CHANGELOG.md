@@ -78,6 +78,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Hook denials say whether to retry in the named form or stop and report, never route around (#1538)
 - SDK - Updated DotNet SDK to 11.0.101
 - .NET rewrite (#252): the DISCOVERY switch goes; project-status reads use only the tool
+- .NET rewrite (#252): ssh-agent stop loses its pkill fallback; the key check judges every plain key
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
