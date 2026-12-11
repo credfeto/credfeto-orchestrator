@@ -11,9 +11,10 @@ SOURCE_HOOK_DIR="${REPO_ROOT}/containers/base/development-full/claude-hooks"
 # own file, so each test gets a private copy of the hook in a directory whose
 # data files it controls, plus a directory tree to point that allowlist at:
 # ROOT (allowed), ROOT/sub, ROOT/escape -> OUTSIDE (a symlink leading out of
-# the root), and OUTSIDE (never allowed). pushd is not on the shipped
-# command-allowlist (reject-obfuscated-commands rejects it), so the private
-# copy classifies it to keep the hook's own cd-family handling under test.
+# the root), and OUTSIDE (never allowed). pushd and git are not on the shipped
+# command-allowlist (reject-obfuscated-commands rejects them; git since raw git
+# was denied to agents, #2111), so the private copy classifies them to keep the
+# hook's own cd-family and git handling, its second layer, under test.
 setup() {
     setup_isolated_env
     HOOK_DIR="${TEST_TMP}/hooks"
@@ -23,7 +24,7 @@ setup() {
     mkdir -p "${HOOK_DIR}" "${ROOT}/sub" "${OUTSIDE}"
     cp "${SOURCE_HOOK}" "${HOOK}"
     cp "${SOURCE_HOOK_DIR}/command-allowlist" "${HOOK_DIR}/command-allowlist"
-    printf '%s\n' 'pushd read-only' >> "${HOOK_DIR}/command-allowlist"
+    printf '%s\n' 'pushd read-only' 'git writer' >> "${HOOK_DIR}/command-allowlist"
     ln -s "${OUTSIDE}" "${ROOT}/escape"
     printf '%s\n' "${ROOT}" > "${HOOK_DIR}/allowed-dirs"
 }
@@ -564,11 +565,13 @@ assert_blocked() {
     # realpath -m does not need the /workspace paths to exist on this host.
     HOOK="${SOURCE_HOOK}"
     [ ! -e "${SOURCE_HOOK_DIR}/allowed-dirs.local" ]
+    # A mkdir write target, not git -C: git is off the shipped command-allowlist since raw git
+    # was denied (#2111), and a cd target must exist, which these mounts do not on this host.
     for d in /workspace/repo /workspace/rules /workspace/tmp; do
-        assert_allowed "git -C ${d} status"
+        assert_allowed "mkdir -p ${d}/x"
     done
-    assert_blocked "git -C /workspace status"
-    assert_blocked "git -C ${ROOT} status"
+    assert_blocked "mkdir -p /workspace/x" 'outside the allowed directories'
+    assert_blocked "mkdir -p ${ROOT}/x" 'outside the allowed directories'
 }
 
 # --- code-review round 1 (#1386) ------------------------------------------------------

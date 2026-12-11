@@ -3,7 +3,11 @@
 # git MCP tool (mcp__git__*) that does the same job. Agents reach git only
 # through the git MCP server; claude-managed-settings.json denies Bash(git)
 # and Bash(git *), and this hook holds the same rule for the shapes those
-# text patterns cannot see.
+# text patterns cannot see. command-blocklist refuses git too, with one
+# message for every subcommand; this hook is listed first in the Bash chain,
+# before reject-obfuscated-commands and enforce-allowed-dirs, so the refusal
+# names the mcp__git__* tool for the subcommand (#2111). It assumes no earlier
+# hook has run.
 # Exit 2 = blocked, 0 = allowed.
 #
 # A call runs git when its command word is `git` or a path ending in /git
@@ -15,7 +19,7 @@
 # values first (`timeout 30 git`, `env A=b git`, `sudo -u x git`,
 # `xargs -0 git add`); this over-blocks a git word that is only data behind a
 # wrapper (`xargs grep git`), which costs nothing, since command-blocklist
-# refuses every one of those names upstream. `find ... -exec git` (and
+# refuses every one of those names in reject-obfuscated-commands. `find ... -exec git` (and
 # -execdir, -ok, -okdir) runs git too. A git word anywhere else is an ordinary
 # argument (`echo git`, `grep git file`), and a quoted heredoc body is data.
 #
@@ -24,7 +28,7 @@
 # backslash escapes decoded, as bash decodes them) or one layer of static
 # quoting is its text, so `"git"` and `g\it` are git. Anything else is opaque.
 # An opaque command word is left to reject-obfuscated-commands, which refuses
-# every non-literal command name before this hook runs.
+# every non-literal command name.
 #
 # Once a call is git, it is always refused: a subcommand in GIT_MCP_TOOLS gets
 # a fix-and-retry message naming its MCP tool; a missing, option-only,
@@ -197,8 +201,10 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # One tab-joined line per CallExpr, the extraction block-dotnet-tool-install uses: a word that
 # resolves (see the header) is its text; anything else, and an empty word or one holding a raw
 # tab, newline or CR (which would split on the tab join and shift every later index), is the
-# \x01 marker. Layer 0 of reject-obfuscated-commands guarantees a real \x01 byte never reaches
-# this hook, so the marker is unambiguous.
+# \x01 marker. This hook runs before reject-obfuscated-commands, whose Layer 0 refuses a real
+# \x01 byte, so one can reach this hook; it can only be taken for the marker, which never makes a
+# word git and, as a subcommand, refuses outright, so it can only refuse a call, never let one
+# through.
 calls=$(printf '%s' "$ast" | jq -r '
   def literal_value:
     if (.Parts | length) != 1 then null

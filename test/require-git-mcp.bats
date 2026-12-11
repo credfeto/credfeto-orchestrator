@@ -455,15 +455,56 @@ run_hook_with_path() {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
     grep -qxF 'COPY --chown=root:root --chmod=0755 claude-hooks/require-git-mcp /etc/claude-code/hooks/require-git-mcp' "${dockerfile}"
     sed -n '/for h in reject-obfuscated-commands/,/; do/p' "${dockerfile}" | grep -qw 'require-git-mcp'
-    grep -qF "jq -e '[.hooks.PreToolUse[] | select(.matcher == \"Bash\") | .hooks[].command] | index(\"/etc/claude-code/hooks/require-git-mcp\")' /etc/claude-code/managed-settings.json" "${dockerfile}"
+    grep -qF "jq -e '[.hooks.PreToolUse[] | select(.matcher == \"Bash\") | .hooks[].command] as \$c | (\$c | index(\"/etc/claude-code/hooks/require-git-mcp\")) as \$g | \$g != null and \$g < (\$c | index(\"/etc/claude-code/hooks/reject-obfuscated-commands\")) and \$g < (\$c | index(\"/etc/claude-code/hooks/enforce-allowed-dirs\"))' /etc/claude-code/managed-settings.json" "${dockerfile}"
 }
 
-@test "the Dockerfile's require-git-mcp registration check passes the shipped settings and fails without the hook" {
-    local filter settings="${SOURCE_DIR}/claude-managed-settings.json"
+@test "the Dockerfile's require-git-mcp registration check passes the shipped settings and fails without the hook or with it after a hook that reads command-allowlist" {
+    local filter settings="${SOURCE_DIR}/claude-managed-settings.json" hook
     filter=$(grep -oP "jq -e '\K[^']+(?=' /etc/claude-code/managed-settings\.json)" "${SOURCE_DIR}/Dockerfile" | grep -F 'require-git-mcp')
     [ -n "${filter}" ]
     jq -e "${filter}" "${settings}" > /dev/null
     jq '(.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks) |= map(select(.command != "/etc/claude-code/hooks/require-git-mcp"))' "${settings}" > "${TEST_TMP}/settings.json"
     run jq -e "${filter}" "${TEST_TMP}/settings.json"
     [ "${status}" -ne 0 ]
+    # Moved to just after either hook that reads command-allowlist, it would no longer refuse first.
+    for hook in reject-obfuscated-commands enforce-allowed-dirs; do
+        jq --arg after "/etc/claude-code/hooks/${hook}" '(.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks) |= (map(select(.command != "/etc/claude-code/hooks/require-git-mcp")) | (map(.command) | index($after)) as $i | .[:$i + 1] + [{"type": "command", "command": "/etc/claude-code/hooks/require-git-mcp"}] + .[$i + 1:])' "${settings}" > "${TEST_TMP}/settings.json"
+        run jq -e "${filter}" "${TEST_TMP}/settings.json"
+        [ "${status}" -ne 0 ]
+    done
+}
+
+# git is on command-blocklist and off command-allowlist (#2111), so reject-obfuscated-commands and
+# enforce-allowed-dirs refuse it too, with one message for every subcommand. require-git-mcp is
+# listed first so the first refusal in the chain is its own, naming the tool for the subcommand.
+@test "run in the shipped Bash chain order, the first hook to refuse raw git is require-git-mcp, naming the subcommand's tool" {
+    local command name first=""
+    while IFS= read -r command; do
+        name="${command##*/}"
+        HOOK="${SOURCE_DIR}/claude-hooks/${name}"
+        run_hook "git status"
+        if [ "${status}" -eq 2 ]; then
+            first="${name}"
+            break
+        fi
+    done < <(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command' "${SOURCE_DIR}/claude-managed-settings.json")
+    [ "${first}" = "require-git-mcp" ]
+    assert_names_tool status
+}
+
+@test "without require-git-mcp, reject-obfuscated-commands still refuses raw git with the blocklist message naming mcp__git__*" {
+    local command
+    HOOK="${SOURCE_DIR}/claude-hooks/reject-obfuscated-commands"
+    for command in "git status" "/usr/bin/git push" "cd /workspace/repo && git log"; do
+        run_hook "${command}"
+        assert_retry_block
+        [[ "${output}" == *'git is not permitted - raw git is not available to agents; use the git MCP tools (mcp__git__*)' ]]
+    done
+}
+
+@test "without require-git-mcp, enforce-allowed-dirs refuses raw git as an unclassified command" {
+    HOOK="${SOURCE_DIR}/claude-hooks/enforce-allowed-dirs"
+    run_hook "git status"
+    assert_outright_block
+    [[ "${output}" == *'git has no writer/read-only classification in command-allowlist - failing closed'* ]]
 }
