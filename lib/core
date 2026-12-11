@@ -233,7 +233,7 @@ load_env_config() {
                         ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB="${val}"
                         ;;
                     ORCHESTRATOR_SKIP_REPOS=*)
-                        # Checked entry by entry by repo_skipped_by_setting (lib/github), as the environment value is.
+                        # Checked entry by entry by the tool's item gates (read_item_gates, lib/github), as the environment value is.
                         # shellcheck disable=SC2034  # read by lib/github after sourcing
                         ORCHESTRATOR_SKIP_REPOS="${val}"
                         ;;

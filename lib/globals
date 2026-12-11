@@ -47,18 +47,11 @@ GITHUB_PACKAGES_INCIDENT_STATE=""
 GITHUB_PACKAGES_INCIDENT_NAME=""
 # Repositories the main loop leaves alone (#2137): every issue and pull request in an owner/name listed
 # here is skipped before any per-item work. Spaces or commas separate entries, matched
-# case-insensitively; an entry that is not owner/name is ignored with a warning. Set in the
+# case-insensitively; an entry that is not owner/name is ignored with a warning (the tool's item gates,
+# read_item_gates in lib/github). Set in the
 # environment or in orchestrator/.env (load_env_config); empty, the default, skips nothing.
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_SKIP_REPOS="${ORCHESTRATOR_SKIP_REPOS:-}"
-# repo_skipped_by_setting's parse of ORCHESTRATOR_SKIP_REPOS (lib/github): the lower-cased valid
-# entries, and the value they were parsed from, so a change is parsed (and warned about) once.
-# shellcheck disable=SC2034  # read by lib/github after sourcing
-_SKIP_REPOS_LIST=()
-# shellcheck disable=SC2034  # read by lib/github after sourcing
-_SKIP_REPOS_PARSED=0
-# shellcheck disable=SC2034  # read by lib/github after sourcing
-_SKIP_REPOS_PARSED_FROM=""
 # The start of the agent entrypoint's pre-flight message when GitHub refuses the SSH key
 # (containers/agent/entrypoint.sh, verify_ssh_signing). run_claude_fresh (lib/podman) looks for it
 # in a failed container's stderr; during an outage GitHub refuses keys that are fine, so oneshot
@@ -116,14 +109,14 @@ FINGERPRINT_SCHEMA_VERSION=2
 # board-write responses and collaborator reads, lib/github-status's auto-merge reads, lib/state's rate-limit tracker
 # reads and lib/github's label names always ask the tool (`discovery board-*`, `github-response-*`,
 # `issue-number-by-title`); a response it cannot read is a failed read, and gh keeps every call.
-# ORCHESTRATOR_DOTNET_DISCOVERY: work discovery, that is the priorities feed (fetch_all_priorities), the
-# trusted logins (get_trusted_logins, whose collaborators read goes through the same cfwf MCP server),
-# the GitHub health gate (github_incident_open), and the work list's owner filter and count
-# (read_work_list), per-item fields (read_work_item_fields) and per-item gates (read_item_gates) for the
-# main loop's item scan, the Issue stand-off's candidate PRs (standoff_candidates), and the fields the
-# loop reads from each pull request (read_pr_fields) and Issue (read_issue_fields) it fetches, the queue read of
-# dirty_branch_owned_by_queued_item (queued_items_in_repo), the self-install's feed reads and lib/project-status's
-# board reads: each of these still falls back to jq (or curl) when the switch is off or the tool cannot answer.
+# The main loop's discovery reads (slice 73 of ~98): the priorities feed (fetch_all_priorities), the trusted logins
+# (get_trusted_logins), the GitHub health gate (github_incident_open), the work list's owner filter and count
+# (read_work_list), per-item fields (read_work_item_fields) and gates (read_item_gates), the Issue stand-off's
+# candidate PRs (standoff_candidates) and dirty_branch_owned_by_queued_item's queue read (queued_items_in_repo) always
+# ask the tool (`discovery <read>`); a failed read is a failure each caller handles without guessing.
+# ORCHESTRATOR_DOTNET_DISCOVERY: the fields the loop reads from each pull request (read_pr_fields) and Issue
+# (read_issue_fields) it fetches, the self-install's feed reads and lib/project-status's board reads: each of these
+# still falls back to jq when the switch is off or the tool cannot answer.
 # ORCHESTRATOR_DOTNET_PREDICATES: the plan-approval predicates of lib/github-status (issue_json_has_plan_comment,
 # issue_json_has_human_plan_approval); the other predicates always ask the tool.
 # oneshot installs the tool itself (lib/self-install): the native linux-x64 binary, from the tool package on the
@@ -932,7 +925,7 @@ WHITELISTED_USERS=""
 TRUSTED_APPS=""
 # Cached JSON array of trusted logins for the current repo context; reset by set_repo_context.
 _TRUSTED_LOGINS_JSON=""
-# The work list's fields for the item scan (read_work_item_fields, lib/github): each item's id,
+# The work list's fields for the item scan (read_work_item_fields, lib/github, from the tool): each item's id,
 # itemType, repository and priority, four entries an item, in priorities order.
 _WORK_ITEM_FIELDS=()
 # The fields the main loop reads from the pull request it has just fetched (read_pr_fields, lib/github):
@@ -971,7 +964,7 @@ _ISSUE_FIELDS_ME=""
 # the tool, which prints it after the assignee answer; empty when the tool did not answer it (#252).
 _ISSUE_FIELDS_BLOCKED=""
 # The item scan's per-item gates from the tool (read_item_gates, lib/github): one of ok, bad-id, bad-type,
-# bad-repo or skip-setting an item, in priorities order (empty when the shell checks each item itself), the
+# bad-repo or skip-setting an item, in priorities order, the
 # ORCHESTRATOR_SKIP_REPOS entries that are not owner/name, whether item_gate has warned about those yet, and
 # the gate item_gate sets for the current item.
 _ITEM_GATES=()
