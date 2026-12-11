@@ -11,8 +11,8 @@ SOURCE_HOOK_DIR="${REPO_ROOT}/containers/base/development-full/claude-hooks"
 
 # Each test gets a private copy of the hook next to its own command-allowlist (the shipped one,
 # plus pushd, which reject-obfuscated-commands rejects but the hook's cd-family handling still
-# covers, and gh, which is off the shipped list since raw gh was denied to agents (#1805) but
-# whose write handling the hook keeps as a second layer) and an allowed-dirs listing the sandbox repo, HOME, a source directory SRC and a private
+# covers, and gh and git, which are off the shipped list since raw gh and raw git were denied to
+# agents (#1805, #2111) but whose write handling the hook keeps as a second layer) and an allowed-dirs listing the sandbox repo, HOME, a source directory SRC and a private
 # TMPDIR, all inside the sandbox, so a protected path is reported as a configuration write rather
 # than as outside the roots, and TEST_TMP/outside is outside every root wherever the sandbox lives.
 setup() {
@@ -25,7 +25,7 @@ setup() {
     mkdir -p "${HOOK_DIR}"
     cp "${SOURCE_HOOK_DIR}/enforce-allowed-dirs" "${HOOK}"
     cp "${SOURCE_HOOK_DIR}/command-allowlist" "${HOOK_DIR}/command-allowlist"
-    printf '%s\n' 'pushd read-only' 'gh writer' >> "${HOOK_DIR}/command-allowlist"
+    printf '%s\n' 'pushd read-only' 'gh writer' 'git writer' >> "${HOOK_DIR}/command-allowlist"
     printf '%s\n' "${TEST_TMP}/repo" "${HOME}" "${SRC}" "${TMPDIR}" > "${HOOK_DIR}/allowed-dirs"
 }
 
@@ -2236,18 +2236,6 @@ DASH_STREAM_COMMANDS=(
     mkdir -p "${TEST_TMP}/repo/bsub"
     assert_each_config_write "ln -s -t x -t .claude/skills ${SRC}/payload"
     assert_each 0 '' "cp a sub/" "mv a b" "ln -s a sub/link" "cp -t sub a" "cp -tbsub a" "ln -s -tbsub a"
-}
-
-# Builds a PATH directory holding only the named tools (plus cat, which reads the payload), so
-# a hook run with that PATH finds every tool except the ones left out.
-path_with_only() {
-    local dir tool
-    dir="${STUB_BIN}/only-$(IFS=-; printf '%s' "$*")"
-    mkdir -p "${dir}"
-    for tool in cat "$@"; do
-        ln -sf "$(command -v "${tool}")" "${dir}/${tool}"
-    done
-    printf '%s' "${dir}"
 }
 
 run_payload_with_path() {

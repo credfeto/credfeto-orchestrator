@@ -16,12 +16,7 @@ teardown() {
 # run_hook (command, [run_in_background]) comes from the shared test_helper.bash.
 
 @test "a plain bare command is allowed" {
-    run_hook "git push"
-    [ "${status}" -eq 0 ]
-}
-
-@test "a hardened git -C invocation is allowed" {
-    run_hook "git -C . push"
+    run_hook "dotnet build"
     [ "${status}" -eq 0 ]
 }
 
@@ -53,12 +48,12 @@ teardown() {
 
 @test "set -e alone at the top of a script is allowed (issue #1349)" {
     run_hook 'set -e
-git status'
+ls'
     [ "${status}" -eq 0 ]
 }
 
 @test "set -e followed by more statements on one line is allowed (issue #1349)" {
-    run_hook 'set -e; git status'
+    run_hook 'set -e; ls'
     [ "${status}" -eq 0 ]
 }
 
@@ -123,8 +118,9 @@ git status'
 }
 
 @test "a whole-token single-quoted command name is blocked" {
-    run_hook "'git' push"
+    run_hook "'ls' -la"
     [ "${status}" -eq 2 ]
+    [[ "${output}" == *'not a simple, obvious command'* ]]
 }
 
 @test "a leading single-quote-spliced command name is blocked" {
@@ -255,45 +251,44 @@ git status'
 }
 
 @test "a negated bare command is allowed" {
-    run_hook "! git push"
-    # bare "git" after "!" is not obfuscated — only downstream hooks care about -C
+    run_hook "! grep -q x README.md"
     [ "${status}" -eq 0 ]
 }
 
 @test "a variable assignment prefix before a bare command is allowed" {
-    run_hook 'FOO=bar git push'
+    run_hook 'FOO=bar dotnet build'
     [ "${status}" -eq 0 ]
 }
 
 @test "output-capturing command substitution assigned to a variable is allowed" {
     # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
-    run_hook 'push_output=$(git -C /path push --force-with-lease 2>&1) || true'
+    run_hook 'build_output=$(dotnet build /path 2>&1) || true'
     [ "${status}" -eq 0 ]
 }
 
-@test "a hardened invocation chained after a variable-assigned substitution is allowed" {
+@test "a command inside a variable-assigned substitution is allowed" {
     # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
-    run_hook 'x=$(git -C . rev-parse HEAD)'
+    run_hook 'x=$(ls -d .)'
     [ "${status}" -eq 0 ]
 }
 
 @test "a bare command piped from another bare command is allowed" {
-    run_hook "true | git push"
+    run_hook "true | grep x"
     [ "${status}" -eq 0 ]
 }
 
 @test "a bare command inside a for-loop do body is allowed" {
-    run_hook "for i in 1; do git push; done"
+    run_hook "for i in 1; do dotnet build; done"
     [ "${status}" -eq 0 ]
 }
 
 @test "a path-qualified binary is matched by basename against the allowlist" {
-    run_hook "/usr/bin/git push"
+    run_hook "/usr/bin/grep x README.md"
     [ "${status}" -eq 0 ]
 }
 
 @test "a relative-path binary is matched by basename against the allowlist" {
-    run_hook "./git push"
+    run_hook "./ls -la"
     [ "${status}" -eq 0 ]
 }
 
@@ -304,17 +299,17 @@ git status'
 }
 
 @test "a quoted argument containing metacharacters is not falsely blocked" {
-    run_hook 'git -C . log --grep="(WIP) git stuff"'
+    run_hook 'grep "(WIP) git stuff" README.md'
     [ "${status}" -eq 0 ]
 }
 
-@test "a quoted commit message containing braces is not falsely blocked" {
-    run_hook 'git -C . commit -m "wip {git}"'
+@test "a quoted message containing braces is not falsely blocked" {
+    run_hook 'echo "wip {git}"'
     [ "${status}" -eq 0 ]
 }
 
 @test "a single-quoted argument containing an ampersand is not falsely blocked" {
-    run_hook "git -C . commit -m 'stuff & things'"
+    run_hook "echo 'stuff & things'"
     [ "${status}" -eq 0 ]
 }
 
@@ -323,9 +318,9 @@ git status'
     [ "${status}" -eq 0 ]
 }
 
-@test "the standard heredoc commit-message idiom is not falsely blocked" {
+@test "the standard heredoc message idiom is not falsely blocked" {
     # shellcheck disable=SC2016  # literal $(...) in the printf format — must reach the hook unexpanded
-    run_hook "$(printf 'git commit -m "$(cat <<%s\nCommit message here.\n%s\n)"' "'EOF'" "EOF")"
+    run_hook "$(printf 'echo "$(cat <<%s\nCommit message here.\n%s\n)"' "'EOF'" "EOF")"
     [ "${status}" -eq 0 ]
 }
 
@@ -366,8 +361,8 @@ git status'
     [[ "${output}" == *'not a simple, obvious command'* ]]
 }
 
-@test "a hardened compound group with no brace expansion is not falsely blocked" {
-    run_hook '{ git -C . push; }'
+@test "a compound group with no brace expansion is not falsely blocked" {
+    run_hook '{ dotnet build; }'
     [ "${status}" -eq 0 ]
 }
 
@@ -376,8 +371,8 @@ git status'
     [ "${status}" -eq 0 ]
 }
 
-@test "brace expansion in argument position after a hardened git invocation is not falsely blocked" {
-    run_hook 'git -C . log --grep="{WIP,TODO}"'
+@test "a brace-expansion pattern inside a quoted argument is not falsely blocked" {
+    run_hook 'grep "{WIP,TODO}" README.md'
     [ "${status}" -eq 0 ]
 }
 
@@ -623,7 +618,7 @@ git status'
 }
 
 @test "a plain ASCII command is not falsely blocked by the printable check" {
-    run_hook 'git -C . commit -m "plain ascii message"'
+    run_hook 'echo "plain ascii message"'
     [ "${status}" -eq 0 ]
 }
 
@@ -634,35 +629,35 @@ git status'
 }
 
 @test "a plain ASCII command with no substitutable punctuation emits no rewrite" {
-    run_hook 'git -C . commit -m "plain ascii message"'
+    run_hook 'echo "plain ascii message"'
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
 }
 
 @test "an em dash is normalized to a hyphen and allowed with a rewritten command" {
-    run_hook $'git -C . commit -m "wip \xe2\x80\x94 more work"'
+    run_hook $'echo "wip \xe2\x80\x94 more work"'
     [ "${status}" -eq 0 ]
     [ "$(printf '%s' "${output}" | jq -r '.hookSpecificOutput.permissionDecision')" = "allow" ]
-    [ "$(printf '%s' "${output}" | jq -r '.hookSpecificOutput.updatedInput.command')" = 'git -C . commit -m "wip - more work"' ]
+    [ "$(printf '%s' "${output}" | jq -r '.hookSpecificOutput.updatedInput.command')" = 'echo "wip - more work"' ]
 }
 
 @test "a rewrite preserves run_in_background from the original tool_input (#1367)" {
-    run_hook $'git -C . commit -m "wip \xe2\x80\x94 more work"' "true"
+    run_hook $'echo "wip \xe2\x80\x94 more work"' "true"
     [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -r '.hookSpecificOutput.updatedInput.command')" = 'git -C . commit -m "wip - more work"' ]
+    [ "$(printf '%s' "${output}" | jq -r '.hookSpecificOutput.updatedInput.command')" = 'echo "wip - more work"' ]
     [ "$(printf '%s' "${output}" | jq -r '.hookSpecificOutput.updatedInput.run_in_background')" = "true" ]
 }
 
 @test "an en dash is normalized to a hyphen and allowed" {
-    run_hook $'git -C . commit -m "pages 1\xe2\x80\x9310"'
+    run_hook $'echo "pages 1\xe2\x80\x9310"'
     [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -r '.hookSpecificOutput.updatedInput.command')" = 'git -C . commit -m "pages 1-10"' ]
+    [ "$(printf '%s' "${output}" | jq -r '.hookSpecificOutput.updatedInput.command')" = 'echo "pages 1-10"' ]
 }
 
 @test "curly single quotes are normalized to straight quotes and allowed" {
-    run_hook $'git -C . commit -m "\xe2\x80\x98quoted\xe2\x80\x99"'
+    run_hook $'echo "\xe2\x80\x98quoted\xe2\x80\x99"'
     [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -r '.hookSpecificOutput.updatedInput.command')" = "git -C . commit -m \"'quoted'\"" ]
+    [ "$(printf '%s' "${output}" | jq -r '.hookSpecificOutput.updatedInput.command')" = "echo \"'quoted'\"" ]
 }
 
 @test "curly double quotes are normalized to straight quotes and allowed" {
@@ -785,7 +780,38 @@ git status'
         "cfwf help" \
         "cfwf pr view --repo o/r --pr 1" \
         "cfwf issue comment --repo o/r --issue 1 --body 'use cfwf, not gh pr view'" \
-        "git log --grep gh"; do
+        "grep gh README.md"; do
+        run_hook "${cmd}"
+        [ "${status}" -eq 0 ] || { echo "blocked: ${cmd}: ${output}" >&2; return 1; }
+    done
+}
+
+# ---- raw git (denied to agents, #2111) --------------------------------------
+# require-git-mcp runs before this hook and names the tool for each git subcommand; this is the
+# blocklist's own refusal, for when that hook is not in the chain.
+
+@test "raw git is refused, alone, path-qualified, with -C or later in the command, and the message points at the git MCP tools (#2111)" {
+    local cmd
+    for cmd in \
+        "git" \
+        "git status" \
+        "git -C . push" \
+        "/usr/bin/git log" \
+        "ls && git commit -m x" \
+        "echo x | git apply"; do
+        run_hook "${cmd}"
+        assert_retry_block || { echo "not a fix-and-retry block: ${cmd}: ${output}" >&2; return 1; }
+        [[ "${output}" == *'git is not permitted - raw git is not available to agents; use the git MCP tools (mcp__git__*)'* ]] \
+            || { echo "wrong message for ${cmd}: ${output}" >&2; return 1; }
+    done
+}
+
+@test "text that only mentions git is still allowed (#2111)" {
+    local cmd
+    for cmd in \
+        "echo git" \
+        "grep git README.md" \
+        "cat .gitignore"; do
         run_hook "${cmd}"
         [ "${status}" -eq 0 ] || { echo "blocked: ${cmd}: ${output}" >&2; return 1; }
     done
@@ -968,8 +994,9 @@ git status'
 }
 
 @test "assigning GIT_CONFIG_GLOBAL is blocked" {
-    run_hook 'GIT_CONFIG_GLOBAL=/tmp/cfg git -C . push'
+    run_hook 'GIT_CONFIG_GLOBAL=/tmp/cfg ls'
     [ "${status}" -eq 2 ]
+    [[ "${output}" == *'assignment to GIT_CONFIG_GLOBAL is not permitted'* ]]
 }
 
 @test "a per-command https_proxy prefix on curl is blocked (#1460 review)" {
@@ -1187,7 +1214,7 @@ stub_shfmt_rewriting() {
 }
 
 @test "empty quoted arguments in the middle and at the end are allowed" {
-    run_hook 'git status "" x'
+    run_hook 'grep "" x'
     [ "${status}" -eq 0 ]
     run_hook 'ls ""'
     [ "${status}" -eq 0 ]
@@ -1270,18 +1297,18 @@ use_private_hook_copy() {
     HOOK="${PRIVATE_HOOK_DIR}/reject-obfuscated-commands"
 }
 
-# assert_data_file_denied <file name> - git push, which the intact copy
+# assert_data_file_denied <file name> - dotnet build, which the intact copy
 # allows, is denied with a message that names the file but not its host path.
 assert_data_file_denied() {
-    run_hook_in_dir "git push"
+    run_hook_in_dir "dotnet build"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *"hook data file $1 is missing or unreadable"* ]]
     [[ "${output}" != *"${PRIVATE_HOOK_DIR}"* ]]
 }
 
-@test "the private copy of the hook with all its data files allows git push (#1613)" {
+@test "the private copy of the hook with all its data files allows dotnet build (#1613)" {
     use_private_hook_copy
-    run_hook_in_dir "git push"
+    run_hook_in_dir "dotnet build"
     [ "${status}" -eq 0 ]
 }
 
@@ -1337,16 +1364,16 @@ assert_data_file_denied() {
     use_private_hook_copy
     : > "${PRIVATE_HOOK_DIR}/env-var-blocklist"
     printf '%s\n' '# nothing blocked' '' '   ' > "${PRIVATE_HOOK_DIR}/command-blocklist"
-    run_hook_in_dir "git push"
+    run_hook_in_dir "dotnet build"
     [ "${status}" -eq 0 ]
-    run_hook_in_dir "GIT_AUTHOR_NAME=x git push"
+    run_hook_in_dir "GIT_AUTHOR_NAME=x dotnet build"
     [ "${status}" -eq 0 ]
 }
 
 @test "an empty command-allowlist is not an error, it allows no command (#1613)" {
     use_private_hook_copy
     : > "${PRIVATE_HOOK_DIR}/command-allowlist"
-    run_hook_in_dir "git push"
+    run_hook_in_dir "dotnet build"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *"not on the known-good command allowlist"* ]]
     [[ "${output}" != *"is missing or unreadable"* ]]

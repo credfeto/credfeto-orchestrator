@@ -295,6 +295,18 @@ run_hook_in_dir() {
     run bash -c 'cd "$3" && printf "%s" "$1" | bash "$2"' _ "$payload" "$HOOK" "${dir}"
 }
 
+# Builds a PATH directory under STUB_BIN holding only the named tools (plus cat, which reads the
+# payload) and prints it, so a hook run with that PATH finds every tool except the ones left out.
+path_with_only() {
+    local dir tool
+    dir="${STUB_BIN}/only-$(IFS=-; printf '%s' "$*")"
+    mkdir -p "${dir}"
+    for tool in cat "$@"; do
+        ln -sf "$(command -v "${tool}")" "${dir}/${tool}"
+    done
+    printf '%s' "${dir}"
+}
+
 # bats' run assigns these; declared here so shellcheck, which does not see run, knows them.
 declare -g status output
 

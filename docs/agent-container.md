@@ -100,8 +100,9 @@ image requires six:
   repository at `/workspace/repo`. It is registered for every session, whatever the repository's
   language.
 - `git`, the git server (`credfeto-git-mcp`, a local stdio process), working on the repository at
-  `/workspace/repo` (#2067). So far it has the read-only `status`, `diff`, `log` and `fetch` tools;
-  raw `git` stays allowed beside it.
+  `/workspace/repo` (#2067). It is the only way agents reach git: raw `git` is denied and on
+  `command-blocklist`, and the `require-git-mcp` hook, first in the `Bash` hook chain, names the
+  `mcp__git__*` tool to use instead.
 - `codegraph`, the code knowledge graph server (`codegraph serve --mcp`, a local stdio process).
   In a repository with no `.codegraph/` index its tools answer that the project is not indexed, so
   it does no harm there. [codegraph.md](codegraph.md) covers how it is set up here and everywhere

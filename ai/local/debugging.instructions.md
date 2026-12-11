@@ -41,30 +41,11 @@ it) rather than a symptom of anything broken.
   and `setup-owner` passes the owner account as both, hence the doubled name) - **not**
   `orchestrator-loop.service`. These are system-level units (`sudo systemctl status <name>`, no
   `--user`), not user units.
-- **Inspecting another owner's checkout as `markr`**: their home directory is typically only
-  readable via `sudo`, and `git` will refuse with "detected dubious ownership" if you `sudo git -C`
-  a directory owned by a different user. Use a scoped override rather than a persistent global
-  config change: `sudo env GIT_OPTIONAL_LOCKS=0 git -c safe.directory=/home/<owner>/credfeto-orchestrator -C /home/<owner>/credfeto-orchestrator status`.
-  Prefer this over `sudo -u <owner> git ...` - some sessions have a permission rule that denies
-  `sudo -u` specifically (routing a sudo invocation through a different effective user is treated
-  as more sensitive than running a read-only command as root).
-  `GIT_OPTIONAL_LOCKS=0` is **mandatory** here, not optional hygiene: `git status` is not actually
-  read-only - it opportunistically rewrites `.git/index` with a refreshed stat cache as a side
-  effect. Run as root without it, that rewrite reowns `.git/index` to `root:root`, which the real
-  owner then cannot read or write - the next `sudo -u <owner> git ... pull` (e.g. from
-  `setup-owner`'s `clone_or_pull_repo`) fails with `index file open failed: Permission denied`.
-  Put `GIT_OPTIONAL_LOCKS=0` **before** `sudo`, not between `sudo` and `git`:
-  `sudo` resets the environment (`env_reset`), so `GIT_OPTIONAL_LOCKS=0 sudo git ...` silently
-  drops the variable and rewrites the index exactly as if it were absent - `sudo env
-  GIT_OPTIONAL_LOCKS=0 git ...` is the only form that actually survives the privilege switch.
-  If a checkout's `.git/index` is ever found owned by someone other than that checkout's owner,
-  that is this exact corruption; `chown` it back to the owner (verify with `git -C <dir> pull`
-  as that owner) - do not delete/regenerate it, which would discard any staged state.
-  The service unit `lib/systemd-units` generates also carries its own `+`-prefixed,
-  failure-tolerant `ExecStartPre` that detects and reasserts ownership under `REPO_DIR`
-  immediately before its self-update fetch/merge, so the automatic self-update path self-heals
-  the same drift on its own and a stuck `failed` timer does not need a human to re-run
-  `setup-owner`.
+- **Checkout ownership**: the service unit `lib/systemd-units` generates carries its own
+  `+`-prefixed, failure-tolerant `ExecStartPre` that detects and reasserts ownership under
+  `REPO_DIR` immediately before its self-update fetch/merge, so the automatic self-update path
+  self-heals ownership drift in the checkout (such as a root-owned `.git/index`) on its own and a
+  stuck `failed` timer does not need a human to re-run `setup-owner`.
 - **`${owner_home}/.local` root-owned across a reboot (root cause unconfirmed).** A host reboot
   can leave `/home/<owner>/.local` (including `.local/share/containers`, rootless Podman's
   storage/layer directory) owned by `root:root`, which breaks every orchestrator instance on its
@@ -101,19 +82,9 @@ Current state alone is a snapshot and hides *when* things happened and *what did
 
 ### 1 - Orchestrator version
 
-Run per owner (see Real Deployment Layout above for why the path/sudo form is needed):
+Each owner's checkout self-updates via the systemd unit's own `ExecStartPre` (`git fetch` + `merge --ff-only origin/main`) immediately before every run, not via `loop`'s self-update path - a dirty tree or a commit behind `origin/main` right after a service run means that `ExecStartPre` step itself failed; check the service's own log (Section 2) for the exact fetch/merge error.
 
-```bash
-sudo git -c safe.directory=/home/<owner>/credfeto-orchestrator -C /home/<owner>/credfeto-orchestrator rev-parse --short HEAD
-sudo env GIT_OPTIONAL_LOCKS=0 git -c safe.directory=/home/<owner>/credfeto-orchestrator -C /home/<owner>/credfeto-orchestrator status
-```
-
-(`rev-parse` is plumbing and never touches `.git/index`, so it needs no guard; `status` does - see
-the `GIT_OPTIONAL_LOCKS=0` explanation under "Inspecting another owner's checkout" above.)
-
-Confirms which version of `oneshot`/`lib/*` is deployed for that owner. This checkout self-updates via the systemd unit's own `ExecStartPre` (`git fetch` + `merge --ff-only origin/main`) immediately before every run, not via `loop`'s self-update path - a dirty tree or a commit behind `origin/main` right after a service run means that `ExecStartPre` step itself failed; check the service's own log (Section 2) for the exact fetch/merge error.
-
-Staleness is largely self-reported rather than something you need to go hunting for: if the first attempt fails, the merge step retries once, first clearing any stale `*.lock` file anywhere under `.git`, such as a lock left by a previous merge killed mid-write by the step's own `timeout`. A `find`, not a top-level glob, is required here: a merge killed while updating the branch ref leaves its lock nested at `.git/refs/heads/<branch>.lock`, not directly under `.git/`. The deletion is age-gated (locks younger than a minute are left alone) - `REPO_DIR` is the same checkout for every `--owner` variant installed for a given user, so an unconditional delete could remove a lock a *different*, concurrently-running unit's merge is still legitimately holding, not just one abandoned by a killed process. If the checkout is still behind `origin/main` after that, `oneshot` itself detects it (`git_commits_behind` in `lib/git`) and, **only when systemd-invoked** (gated on `ORCHESTRATOR_SELF_UPDATE_MANAGED` - a variable the service unit `lib/systemd-units` generates declares explicitly, deliberately not systemd's generic `INVOCATION_ID`, which is set for any unit's main process and would also wrongly catch a manual shell descended from an unrelated systemd session; this deliberately does not apply to `loop`, which has its own looser "warn and keep going" recovery policy for the same underlying condition, or to a manual/interactive invocation), posts a Discord alert (`docs/discord-notifications.md`) and exits non-zero - so `systemctl status`/`journalctl` also show the unit as `failed`, not a normal successful run. The commands above remain the fallback for diagnosing *why* a merge keeps failing (a genuinely diverged branch, an auth/network failure, or some other stale-lock shape not yet handled) once the alert or a failed unit points you here.
+Staleness is largely self-reported rather than something you need to go hunting for: if the first attempt fails, the merge step retries once, first clearing any stale `*.lock` file anywhere under `.git`, such as a lock left by a previous merge killed mid-write by the step's own `timeout`. A `find`, not a top-level glob, is required here: a merge killed while updating the branch ref leaves its lock nested at `.git/refs/heads/<branch>.lock`, not directly under `.git/`. The deletion is age-gated (locks younger than a minute are left alone) - `REPO_DIR` is the same checkout for every `--owner` variant installed for a given user, so an unconditional delete could remove a lock a *different*, concurrently-running unit's merge is still legitimately holding, not just one abandoned by a killed process. If the checkout is still behind `origin/main` after that, `oneshot` itself detects it (`git_commits_behind` in `lib/git`) and, **only when systemd-invoked** (gated on `ORCHESTRATOR_SELF_UPDATE_MANAGED` - a variable the service unit `lib/systemd-units` generates declares explicitly, deliberately not systemd's generic `INVOCATION_ID`, which is set for any unit's main process and would also wrongly catch a manual shell descended from an unrelated systemd session; this deliberately does not apply to `loop`, which has its own looser "warn and keep going" recovery policy for the same underlying condition, or to a manual/interactive invocation), posts a Discord alert (`docs/discord-notifications.md`) and exits non-zero - so `systemctl status`/`journalctl` also show the unit as `failed`, not a normal successful run.
 
 ### 2 - Orchestrator service
 
@@ -278,19 +249,7 @@ call to die with "Container already exists"; if the service log confirms this, b
 to remove it (`sudo -iu <owner>` if your session allows `sudo -u`-style commands, otherwise ask a
 human with owner access) with `podman rm -f orchestrator-<owner>`.
 
-### 8 - Working directories
-
-```bash
-for d in ~/work/*/*/repo; do
-    echo "=== $d ==="
-    git -C "$d" status --short
-    git -C "$d" branch --show-current
-done
-```
-
-A dirty working tree or a non-main branch left from a previous session is detected by `ensure_repo_current` and handed to the agent as `DIRTY_BRANCH`. Confirm whether uncommitted changes are expected or residue from a crash.
-
-### 9 - Config and tokens
+### 8 - Config and tokens
 
 ```bash
 ls -la ~/.config/orchestrator/
@@ -300,7 +259,7 @@ ls -la ~/.config/orchestrator/tokens/
 
 Missing or malformed config causes Discord notifications to silently fail and GH Enterprise calls to fall through to the wrong host.
 
-### 10 - Priorities API
+### 9 - Priorities API
 
 ```bash
 curl --silent --fail https://git-workflow.markridgwell.com/priorities | jq '.'
@@ -319,8 +278,8 @@ Confirms whether the priorities API is reachable and returning valid JSON. An em
 | `invoke_claude` dies "container exists" | Previous container not removed | Section 7 |
 | Agent starts from scratch every run | Expected - every run is a fresh single-phase session (no resume) | Section 5 |
 | PR worked repeatedly then Blocked, or parked mid-workflow | `total`/`idle` invocation-guard caps reached | Section 5 |
-| No Discord notifications | `DISCORD_WEBHOOK` not set in `.env` | Section 9 |
-| Priorities fetch fails | API unreachable or auth issue | Section 10 |
+| No Discord notifications | `DISCORD_WEBHOOK` not set in `.env` | Section 8 |
+| Priorities fetch fails | API unreachable or auth issue | Section 9 |
 | `oneshot` running old logic | Repo behind `origin/main` | Section 1 |
 | `Workflow project: ... status updates disabled` + a `Workflow project setup required` issue in the repo | No `Workflow` project for the repo; the bot cannot create one under a personal account | Run `create-project --repo <owner>/<repo>` as the repo owner |
 | `Workflow` project exists (visible by node ID) but `oneshot` always treats the repo as having no project | Repo has `hasProjectsEnabled: false`; `repository.projectsV2` returns empty even when the project is linked | `gh repo edit <owner>/<repo> --enable-projects`, then re-run `create-project` |
@@ -337,6 +296,6 @@ Summarise what you found, then act:
 - Which state files are present, and what they contain
 - Whether any containers are running or stale
 - Whether the lock is held
-- The current git state of the orchestrator repo itself
+- Whether the orchestrator checkout's self-update succeeded (Section 1)
 
 If the problem required any manual action to resolve (deleting a file, resetting a branch, removing a container), **that manual action is a bug**.  Fix it in the orchestrator's code so it cannot recur - raise a GitHub issue if a code fix is non-trivial.

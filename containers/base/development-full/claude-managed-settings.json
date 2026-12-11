@@ -90,20 +90,6 @@
       "Bash(file *)",
       "Bash(find *)",
       "Bash(flake8 *)",
-      "Bash(git -C *)",
-      "Bash(git config --get user.email)",
-      "Bash(git config --get user.name)",
-      "Bash(git config --get user.signingkey)",
-      "Bash(git config --get core.hooks-path)",
-      "Bash(git config --global --get core.hooks-path)",
-      "Bash(git config --global --get user.email)",
-      "Bash(git config --global --get user.name)",
-      "Bash(git config --global --get user.signingkey)",
-      "Bash(git config --local --get core.hooks-path)",
-      "Bash(git config --local --get user.email)",
-      "Bash(git config --local --get user.name)",
-      "Bash(git config --local --get user.signingkey)",
-      "Bash(git config --system --get core.hooks-path)",
       "Bash(grep *)",
       "Bash(hadolint *)",
       "Bash(head *)",
@@ -297,6 +283,8 @@
       "Bash(find * -okdir *)",
       "Bash(gh)",
       "Bash(gh *)",
+      "Bash(git)",
+      "Bash(git *)",
       "Bash(git -C * config --add *)",
       "Bash(git -C * config --global commit.gpgsign *)",
       "Bash(git -C * config --global user.email *)",
@@ -439,6 +427,10 @@
       {
         "matcher": "Bash",
         "hooks": [
+          {
+            "type": "command",
+            "command": "/etc/claude-code/hooks/require-git-mcp"
+          },
           {
             "type": "command",
             "command": "/etc/claude-code/hooks/reject-obfuscated-commands"
