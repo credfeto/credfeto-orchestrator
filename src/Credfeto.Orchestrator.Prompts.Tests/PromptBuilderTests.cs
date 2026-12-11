@@ -7,6 +7,8 @@ namespace Credfeto.Orchestrator.Prompts.Tests;
 // The exact texts are pinned by the parity fixture (Credfeto.Orchestrator.Commands.Tests); these cover the rules
 public sealed class PromptBuilderTests : TestBase
 {
+    private const string PR_BRANCH = "feat/2-change";
+
     private static readonly BoardSettings Board = new(Repository: "o/r", HasBoard: true, Statuses: ["A", "B"]);
 
     [Fact]
@@ -129,6 +131,287 @@ public sealed class PromptBuilderTests : TestBase
             actualString: text,
             comparisonType: System.StringComparison.Ordinal
         );
+    }
+
+    [Theory]
+    [InlineData("CLEAN", "false", "")]
+    [InlineData("CLEAN", "false", "other")]
+    [InlineData("CLEAN", "false", PR_BRANCH)]
+    [InlineData("BEHIND", "true", "")]
+    [InlineData("DIRTY", "true", PR_BRANCH)]
+    public async Task APullRequestNeedingNoRebaseNeverRebasesOrForcePushesAsync(
+        string mergeState,
+        string isDependency,
+        string dirtyBranch
+    )
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.PullRequestClaudeMd(
+            PullRequest(mergeState: mergeState, dirtyBranch: dirtyBranch, isDependency: isDependency)
+        );
+
+        AssertDoesNotContain(unexpected: "force_with_lease", text: text);
+        AssertDoesNotContain(unexpected: "mcp__git__rebase_on_main", text: text);
+        AssertDoesNotContain(unexpected: "mcp__git__rebase_continue", text: text);
+    }
+
+    [Fact]
+    public async Task ACleanPullRequestIsCheckedOutWithTheGitMcpSwitchAsync()
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.PullRequestClaudeMd(
+            PullRequest(mergeState: "CLEAN", dirtyBranch: string.Empty, isDependency: "false")
+        );
+
+        AssertContains(
+            expected: "Check out the PR branch BEFORE making any changes: mcp__git__switch to " + PR_BRANCH + "\n",
+            text: text
+        );
+    }
+
+    [Theory]
+    [InlineData("BEHIND", "")]
+    [InlineData("DIRTY", "")]
+    [InlineData("BEHIND", "other")]
+    [InlineData("DIRTY", "other")]
+    [InlineData("BEHIND", PR_BRANCH)]
+    [InlineData("DIRTY", PR_BRANCH)]
+    public async Task ARebaseUsesTheGitMcpToolsAndNeverRawGitAsync(string mergeState, string dirtyBranch)
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.PullRequestClaudeMd(
+            PullRequest(mergeState: mergeState, dirtyBranch: dirtyBranch, isDependency: "false")
+        );
+
+        AssertContains(
+            expected: "To continue the rebase after fixing conflicts: mcp__git__add the resolved files, then mcp__git__rebase_continue.",
+            text: text
+        );
+        AssertContains(
+            expected: "COVERAGE.md conflicts: take origin/main's copy (mcp__git__restore with paths [COVERAGE.md], source origin/main, and staged and worktree both true)",
+            text: text
+        );
+        AssertContains(expected: "mcp__git__push with force_with_lease set", text: text);
+        AssertDoesNotContain(unexpected: "rebase --continue", text: text);
+        AssertDoesNotContain(unexpected: "checkout --ours", text: text);
+    }
+
+    [Theory]
+    [InlineData("CLEAN", "mcp__git__stash_push")]
+    [InlineData("BEHIND", "mcp__git__stash_push")]
+    [InlineData("BEHIND", "mcp__git__stash_pop")]
+    [InlineData("DIRTY", "mcp__git__stash_pop")]
+    public async Task ADirtyTreeOnThePullRequestsOwnBranchIsStashedNeverDiscardedAsync(
+        string mergeState,
+        string expected
+    )
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.PullRequestClaudeMd(
+            PullRequest(mergeState: mergeState, dirtyBranch: PR_BRANCH, isDependency: "false")
+        );
+
+        AssertContains(expected: expected, text: text);
+        AssertContains(expected: "do NOT discard them (never mcp__git__restore here)", text: text);
+        AssertDoesNotContain(unexpected: "staged and worktree both set", text: text);
+    }
+
+    [Theory]
+    [InlineData("CLEAN")]
+    [InlineData("BEHIND")]
+    public async Task ADirtyTreeOnAnUnrelatedBranchIsDiscardedBeforeSwitchingAsync(string mergeState)
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.PullRequestClaudeMd(
+            PullRequest(mergeState: mergeState, dirtyBranch: "other", isDependency: "false")
+        );
+
+        AssertContains(
+            expected: "Otherwise: mcp__git__restore with every changed path mcp__git__status listed, staged and worktree both set, then mcp__git__switch to "
+                + PR_BRANCH
+                + "\n",
+            text: text
+        );
+    }
+
+    [Theory]
+    [InlineData("BEHIND", "other")]
+    [InlineData("DIRTY", "other")]
+    [InlineData("BEHIND", PR_BRANCH)]
+    [InlineData("DIRTY", PR_BRANCH)]
+    public async Task ADirtyTreeNeedingARebaseFastForwardsFirstAndStopsIfItCannotAsync(
+        string mergeState,
+        string dirtyBranch
+    )
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.PullRequestClaudeMd(
+            PullRequest(mergeState: mergeState, dirtyBranch: dirtyBranch, isDependency: "false")
+        );
+
+        AssertContains(expected: "mcp__git__fast_forward, then mcp__git__rebase_on_main\n", text: text);
+        AssertContains(expected: "If it cannot fast-forward, post the details as a PR comment and stop.", text: text);
+        AssertDoesNotContain(unexpected: "mcp__git__fetch, then", text: text);
+    }
+
+    [Fact]
+    public async Task AnIssueDirtyOnItsOwnResumableBranchStaysOnItAsync()
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.IssueClaudeMd(IssueWithTree(new(DirtyBranch: "feat/1-x", StaleBranch: "feat/1-x")));
+
+        AssertContains(expected: "Do NOT discard them.", text: text);
+        AssertContains(expected: "c. If they are clearly unrelated to this issue (rare): stash them first", text: text);
+        AssertContains(expected: "mcp__git__stash_push", text: text);
+        AssertDoesNotContain(unexpected: "mcp__git__switch to main", text: text);
+    }
+
+    [Fact]
+    public async Task AnIssueDirtyOnAnUnrelatedBranchIsRestoredAndReturnedToMainAsync()
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.IssueClaudeMd(IssueWithTree(new(DirtyBranch: "other", StaleBranch: string.Empty)));
+
+        AssertContains(
+            expected: "mcp__git__restore with every changed path mcp__git__status listed, staged and worktree both set\n",
+            text: text
+        );
+        AssertContains(expected: "c. mcp__git__switch to main, then mcp__git__fast_forward\n", text: text);
+    }
+
+    [Theory]
+    [InlineData("issue")]
+    [InlineData("pull request")]
+    [InlineData("dependency")]
+    public async Task EveryPermissionDenialRuleRetriesRawGitAsTheGitMcpToolAsync(string kind)
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = ClaudeMd(builder: builder, kind: kind);
+
+        AssertContains(expected: "the matching mcp__git__* tool instead of raw git", text: text);
+    }
+
+    [Theory]
+    [InlineData("issue")]
+    [InlineData("pull request")]
+    public async Task TheBackgroundCommandsRuleRoutesGitThroughTheGitMcpToolsAsync(string kind)
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = ClaudeMd(builder: builder, kind: kind);
+
+        AssertContains(
+            expected: "A denied raw git command is retried as the mcp__git__* tool the denial names.",
+            text: text
+        );
+        AssertContains(
+            expected: "Commits, pushes and every other git operation go through the git MCP tools (mcp__git__*), never raw git",
+            text: text
+        );
+    }
+
+    [Theory]
+    [InlineData("false", true)]
+    [InlineData("true", false)]
+    public async Task OnlyTheFullPullRequestFlowRemovesALeftoverPlaceholderAsync(string isDependency, bool removes)
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.PullRequestClaudeMd(
+            PullRequest(mergeState: "CLEAN", dirtyBranch: string.Empty, isDependency: isDependency)
+        );
+
+        Assert.Equal(
+            expected: removes,
+            actual: text.Contains(
+                value: "(mcp__git__rm .deleteme.now)",
+                comparisonType: System.StringComparison.Ordinal
+            )
+        );
+    }
+
+    private static string ClaudeMd(IPromptBuilder builder, string kind)
+    {
+        return kind switch
+        {
+            "issue" => builder.IssueClaudeMd(Issue("[]")),
+            "pull request" => builder.PullRequestClaudeMd(
+                PullRequest(mergeState: "CLEAN", dirtyBranch: string.Empty, isDependency: "false")
+            ),
+            _ => builder.PullRequestClaudeMd(
+                PullRequest(mergeState: "CLEAN", dirtyBranch: string.Empty, isDependency: "true")
+            ),
+        };
+    }
+
+    private static void AssertContains(string expected, string text)
+    {
+        Assert.Contains(
+            expectedSubstring: expected,
+            actualString: text,
+            comparisonType: System.StringComparison.Ordinal
+        );
+    }
+
+    private static void AssertDoesNotContain(string unexpected, string text)
+    {
+        Assert.DoesNotContain(
+            expectedSubstring: unexpected,
+            actualString: text,
+            comparisonType: System.StringComparison.Ordinal
+        );
+    }
+
+    private static PullRequestClaudeMdRequest PullRequest(string mergeState, string dirtyBranch, string isDependency)
+    {
+        return new(
+            Board: Board,
+            Review: new(
+                Markers: new(
+                    Simplify: "[s]",
+                    CodeReview: "[c]",
+                    SecurityReview: "[x]",
+                    Coverage: "[v]",
+                    ReviewResultClean: "[clean]",
+                    ReviewResultFindings: "[findings]"
+                ),
+                MaxSimplifyIterations: "10",
+                SimplifyThrashLimit: "3",
+                MaxCodeReviewIterations: "15",
+                MaxSecurityReviewIterations: "15",
+                MaxCoverageIterations: "6",
+                MinReviewConvergenceRounds: "3"
+            ),
+            ItemId: "2",
+            AiInstructions: "/ai",
+            MergeState: mergeState,
+            BranchName: PR_BRANCH,
+            RepositoryPath: "/w",
+            DirtyBranch: dirtyBranch,
+            Session: new(
+                IsDependencyPullRequest: isDependency,
+                DependencyBranch: "false",
+                TrustedLogins: "[]",
+                BackgroundStall: "false",
+                UnaddressedComments: string.Empty,
+                NextPhase: string.Empty,
+                PrecheckSection: string.Empty
+            )
+        );
+    }
+
+    private static IssueClaudeMdRequest IssueWithTree(WorkingTree tree)
+    {
+        return Issue("[]") with { Tree = tree };
     }
 
     private static IssueClaudeMdRequest Issue(string trustedLogins)
