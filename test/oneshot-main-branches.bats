@@ -520,7 +520,7 @@ make_dirty_branch_checkout() {
     run dirty_branch_owned_by_queued_item "${queue}" org/repo feature/other PullRequest 5
     [ "${status}" -eq 0 ]
     [ "${output}" = "PullRequest #6" ]
-    [ "$(tool_stub_calls)" = "github open-prs --repo org/repo --head feature/other" ]
+    [ "$(tool_stub_calls | grep '^github ')" = "github open-prs --repo org/repo --head feature/other" ]
 
     # An open PR on the branch that is not in the queue owns nothing.
     tool_stub_answer 0 9 github open-prs

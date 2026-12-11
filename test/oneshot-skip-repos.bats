@@ -87,48 +87,9 @@ setup_skip_main() {
     grep -qx 'invoke_claude PullRequest 5' "${CALLS}"
 }
 
-@test "repo_skipped_by_setting matches case-insensitively and splits on spaces, commas and newlines" {
-    ORCHESTRATOR_SKIP_REPOS=$'Org/Repo,other/one\nthird/two  fourth/three'
-    repo_skipped_by_setting org/repo
-    repo_skipped_by_setting ORG/REPO
-    repo_skipped_by_setting other/one
-    repo_skipped_by_setting third/two
-    repo_skipped_by_setting fourth/three
-    run repo_skipped_by_setting org/repo2
-    [ "${status}" -eq 1 ]
-    run repo_skipped_by_setting org
-    [ "${status}" -eq 1 ]
-}
-
-@test "repo_skipped_by_setting ignores an invalid entry with one warning and keeps the valid ones" {
-    ORCHESTRATOR_SKIP_REPOS="not-a-repo org/repo /bad"
-    repo_skipped_by_setting org/repo 2> "${TEST_TMP}/warn"
-    repo_skipped_by_setting org/repo 2>> "${TEST_TMP}/warn"
-    run repo_skipped_by_setting not-a-repo
-    [ "${status}" -eq 1 ]
-    [ "$(grep -c "entry 'not-a-repo' is not owner/name" "${TEST_TMP}/warn")" -eq 1 ]
-    [ "$(grep -c "entry '/bad' is not owner/name" "${TEST_TMP}/warn")" -eq 1 ]
-}
-
-@test "repo_skipped_by_setting parses the setting again when it changes" {
-    ORCHESTRATOR_SKIP_REPOS="org/repo"
-    repo_skipped_by_setting org/repo
-    ORCHESTRATOR_SKIP_REPOS="org/other"
-    run repo_skipped_by_setting org/repo
-    [ "${status}" -eq 1 ]
-    repo_skipped_by_setting org/other
-}
-
-@test "repo_skipped_by_setting is false for every repository when the setting is empty" {
-    ORCHESTRATOR_SKIP_REPOS=""
-    run repo_skipped_by_setting org/repo
-    [ "${status}" -eq 1 ]
-}
-
 @test "load_env_config reads ORCHESTRATOR_SKIP_REPOS from .env" {
     mkdir -p "${XDG_CONFIG_HOME}/orchestrator"
     printf 'ORCHESTRATOR_SKIP_REPOS="org/repo, org/other"\n' > "${XDG_CONFIG_HOME}/orchestrator/.env"
     load_env_config
     [ "${ORCHESTRATOR_SKIP_REPOS}" = "org/repo, org/other" ]
-    repo_skipped_by_setting org/other
 }

@@ -79,7 +79,7 @@ source "${ONESHOT_DIR}/lib/self-install" \
 # read_token_if_safe and load_token_for_owner are declared in lib/core.
 # host_to_container_path and set_repo_context are declared in lib/git.
 
-# _fetch_repo_collaborators, get_trusted_logins, require_trusted_logins, fetch_all_priorities,
+# get_trusted_logins, require_trusted_logins, fetch_all_priorities,
 # resolve_gh_me, list_bot_created_open_prs, fetch_pr_fields_json, json_has_commit_author_identity,
 # find_open_nonblocked_pr_for_repo, pr_has_bot_authored_commit, find_human_taken_over_pr_for_issue,
 # resolve_resumable_issue_branch, pr_has_dependency_label,
@@ -327,12 +327,9 @@ main() {
         die "Failed to fetch priorities from ${PRIORITIES_URL}"
     fi
 
-    # The owner's items and how many there are: from the tool when it is switched on, otherwise with
-    # the original jq filter and count (#252).
-    local work_list_rc=0
-    read_work_list "${items_json}" "${owner_filter}" || work_list_rc=$?
-    [ "${work_list_rc}" -ne 1 ] || die "Failed to filter priorities by owner"
-    [ "${work_list_rc}" -eq 0 ] || die "Failed to determine item count from priorities JSON"
+    # The owner's items and how many there are, from the tool; a list it cannot filter and count ends the
+    # tick, as a failed jq filter or count did (#252).
+    read_work_list "${items_json}" "${owner_filter}" || die "Failed to filter and count the priorities by owner"
     items_json="${_WORK_LIST_JSON}"
     item_count="${_WORK_LIST_COUNT}"
     if [ "${item_count}" -eq 0 ]; then
@@ -346,12 +343,11 @@ main() {
 
     info "Found ${item_count} open work item(s) — scanning for actionable work..."
 
-    # Every item's id, itemType, repository and priority, four array entries an item: read once here
-    # by the tool when it is switched on, otherwise item by item in the loop with jq (#252).
-    read_work_item_fields "${items_json}" "${item_count}" || true
-    # Every item's gate (ok, or why the loop skips it before touching anything): read once here by the
-    # tool when it is switched on, otherwise item by item in the loop by the shell's own checks (#252).
-    read_item_gates "${items_json}" "${item_count}" || true
+    # Every item's id, itemType, repository and priority, four array entries an item, and every item's gate (ok,
+    # or why the loop skips it before touching anything), read once here by the tool. A list it cannot read ends
+    # the tick: no item is worked on a guess (#252).
+    read_work_item_fields "${items_json}" "${item_count}" || die "Failed to read the work items from priorities JSON"
+    read_item_gates "${items_json}" "${item_count}" || die "Failed to check the work items from priorities JSON"
 
     local -a skip_repos=()
     declare -gA reported_rate_limited=()
@@ -396,9 +392,6 @@ main() {
     local -a _filtered_repos
 
     while [ "${item_index}" -lt "${item_count}" ]; do
-        if [ "${#_WORK_ITEM_FIELDS[@]}" -le $((item_index * 4)) ]; then
-            read_work_item_fields_with_jq "${items_json}" "${item_index}"
-        fi
         item_id="${_WORK_ITEM_FIELDS[item_index * 4]}"
         item_type="${_WORK_ITEM_FIELDS[item_index * 4 + 1]}"
         item_repo="${_WORK_ITEM_FIELDS[item_index * 4 + 2]}"
@@ -420,7 +413,7 @@ main() {
         # its items, not even a skip_repos mark, so the rest of the queue runs as if it were absent.
         # Reset first, so a gate that cannot be decided never inherits the previous item's (#252)
         _ITEM_GATE=""
-        item_gate "$((item_index - 1))" "${item_id}" "${item_type}" "${item_repo}"
+        item_gate "$((item_index - 1))"
         case "${_ITEM_GATE}" in
             ok) ;;
             bad-id)
