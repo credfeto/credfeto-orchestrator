@@ -448,6 +448,51 @@
         "body": "not json",
         "status": 2,
         "output": ""
+      },
+      {
+        "name": "from bats: github_packages_incident_open reports a serious Packages incident and its name",
+        "components": [
+          "Packages"
+        ],
+        "body": "{\"components\":[{\"name\":\"Packages\",\"status\":\"major_outage\"},{\"name\":\"Git Operations\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Packages unavailable\",\"status\":\"investigating\",\"impact\":\"major\",\"created_at\":\"2026-12-01T10:00:00Z\",\"components\":[{\"name\":\"Packages\"}]}]}",
+        "status": 0,
+        "output": "Packages unavailable\t2026-12-01T10:00:00Z"
+      },
+      {
+        "name": "from bats: github_packages_incident_open applies the pause rule: a minor incident with Packages in partial outage counts",
+        "components": [
+          "Packages"
+        ],
+        "body": "{\"components\":[{\"name\":\"Packages\",\"status\":\"partial_outage\"},{\"name\":\"Git Operations\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Registry errors\",\"status\":\"investigating\",\"impact\":\"minor\",\"created_at\":\"2026-12-01T10:00:00Z\",\"components\":[{\"name\":\"Packages\"}]}]}",
+        "status": 0,
+        "output": "Registry errors\t2026-12-01T10:00:00Z"
+      },
+      {
+        "name": "from bats: github_packages_incident_open ignores a minor degraded Packages incident, other components and an unreadable status",
+        "components": [
+          "Packages"
+        ],
+        "body": "{\"components\":[{\"name\":\"Packages\",\"status\":\"degraded_performance\"},{\"name\":\"Git Operations\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Registry slow\",\"status\":\"investigating\",\"impact\":\"minor\",\"created_at\":\"2026-12-01T10:00:00Z\",\"components\":[{\"name\":\"Packages\"}]}]}",
+        "status": 3,
+        "output": "Registry slow\t2026-12-01T10:00:00Z\tPackages: degraded_performance"
+      },
+      {
+        "name": "from bats: github_packages_incident_open ignores a minor degraded Packages incident, other components and an unreadable status (2)",
+        "components": [
+          "Packages"
+        ],
+        "body": "{\"components\":[{\"name\":\"Git Operations\",\"status\":\"major_outage\"},{\"name\":\"Git Operations\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Git down\",\"status\":\"investigating\",\"impact\":\"major\",\"created_at\":\"2026-12-01T10:00:00Z\",\"components\":[{\"name\":\"Git Operations\"}]}]}",
+        "status": 1,
+        "output": ""
+      },
+      {
+        "name": "from bats: github_packages_incident_open ignores a minor degraded Packages incident, other components and an unreadable status (3)",
+        "components": [
+          "Packages"
+        ],
+        "body": null,
+        "status": 2,
+        "output": ""
       }
     ]
   },
