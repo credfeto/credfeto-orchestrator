@@ -864,6 +864,13 @@ kb_token_privacy_predicates() {
     jq -r '.permissions.allow[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__cfwf__*'
 }
 
+@test "the managed settings deny the cfwf MCP human-gate tools but not workflow_status_set, which refuses Approved (#2235)" {
+    jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__cfwf__issue_approve'
+    jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__cfwf__issue_unblock'
+    jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__cfwf__pr_unblock'
+    [ "$(jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -cxF 'mcp__cfwf__workflow_status_set')" -eq 0 ]
+}
+
 @test "the managed settings allow every kb MCP tool and deny none of them" {
     jq -r '.permissions.allow[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__kb__*'
     [ "$(jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -c '^mcp__kb__')" -eq 0 ]

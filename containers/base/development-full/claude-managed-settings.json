@@ -212,7 +212,6 @@
       "mcp__cfwf__issue_approve",
       "mcp__cfwf__issue_unblock",
       "mcp__cfwf__pr_unblock",
-      "mcp__cfwf__workflow_status_set",
       "Bash(GH_HOST=*)",
       "Bash(cfwf issue approve*)",
       "Bash(cfwf issue unblock*)",
