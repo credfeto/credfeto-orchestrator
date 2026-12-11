@@ -185,15 +185,18 @@ public static class Program
             .RunAsync(args: args, output: output, error: Console.Error, cancellationToken: cancellationToken);
     }
 
-    // prompt has its own runner: it reads none of the files or GitHub data the other commands read
+    // prompt has its own runner: it reads none of the files or GitHub data the other commands read, and it writes
+    // the prompt's bytes to stdout untouched, not through Console.Out, so text that is not UTF-8 is printed as bash
+    // prints it
     private static async Task<int> RunPromptAsync(string[] args, CancellationToken cancellationToken)
     {
         await using Stream input = Console.OpenStandardInput();
+        await using Stream output = Console.OpenStandardOutput();
 
         return await new PromptCommandRunner(Environment.GetEnvironmentVariable).RunAsync(
             args: args,
             input: input,
-            output: Console.Out,
+            output: output,
             error: Console.Error,
             cancellationToken: cancellationToken
         );
