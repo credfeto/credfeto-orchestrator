@@ -78,6 +78,8 @@
 #   prompt <kind>                          prints "tool stub: prompt <kind>", then each name=value record on stdin
 #                                          on a line of its own, exit 0: a stand-in prompt holding exactly the
 #                                          values given (the text itself is tested in C#, test/fixtures/prompts-*)
+#   agent stop-ssh-agent                   prints nothing, exit 0 (stopped whatever matched; which processes those
+#                                          are is tested in C#, test/fixtures/agents-stop-parity.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -638,6 +640,7 @@ case "$1 ${2:-}" in
         tr '\0' '\n' < "${stdin_file}"
         exit 0
         ;;
+    "agent stop-ssh-agent") exit 0 ;;
 esac
 printf 'tool stub: no answer for %s\n' "$*" >&2
 exit 125
