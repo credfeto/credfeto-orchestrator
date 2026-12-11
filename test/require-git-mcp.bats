@@ -413,17 +413,6 @@ EOF"
     [[ "${output}" == *'could not be parsed as shell'* ]]
 }
 
-# Prints a directory holding links to only cat and the named tools, for use as PATH.
-path_with_only() {
-    local dir tool
-    dir="${STUB_BIN}/only-$(IFS=-; printf '%s' "$*")"
-    mkdir -p "${dir}"
-    for tool in cat "$@"; do
-        ln -sf "$(command -v "${tool}")" "${dir}/${tool}"
-    done
-    printf '%s' "${dir}"
-}
-
 run_hook_with_path() {
     run bash -c 'printf "%s" "$1" | PATH="$2" "$(command -v bash)" "$3"' _ "$(hook_payload "$1")" "$2" "${HOOK}"
 }

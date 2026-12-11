@@ -2238,18 +2238,6 @@ DASH_STREAM_COMMANDS=(
     assert_each 0 '' "cp a sub/" "mv a b" "ln -s a sub/link" "cp -t sub a" "cp -tbsub a" "ln -s -tbsub a"
 }
 
-# Builds a PATH directory holding only the named tools (plus cat, which reads the payload), so
-# a hook run with that PATH finds every tool except the ones left out.
-path_with_only() {
-    local dir tool
-    dir="${STUB_BIN}/only-$(IFS=-; printf '%s' "$*")"
-    mkdir -p "${dir}"
-    for tool in cat "$@"; do
-        ln -sf "$(command -v "${tool}")" "${dir}/${tool}"
-    done
-    printf '%s' "${dir}"
-}
-
 run_payload_with_path() {
     run bash -c 'cd "$4" && printf "%s" "$1" | PATH="$2" "$(command -v bash)" "$3"' _ "$1" "$2" "${HOOK}" "${3:-${PWD}}"
 }
