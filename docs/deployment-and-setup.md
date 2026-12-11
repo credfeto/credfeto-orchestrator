@@ -49,7 +49,11 @@ after the agent image includes it. The steps and their rollback are in
    the human repository owner (not the bot), so the Workflow board (and its plan-approval gate)
    exists before the orchestrator starts picking up real work there. A repository without a
    board still works — see [workflow-board.md](workflow-board.md) for the comment-based
-   fallback — but loses the visible one-column approval gate.
+   fallback — but loses the visible one-column approval gate. `create-project` needs `gh`, `jq`
+   and the .NET tool, which reads the board: it uses `ORCHESTRATOR_CMD` when set, else the binary
+   `oneshot`'s self-install keeps under `${XDG_STATE_HOME:-~/.local/state}/orchestrator/bin/current/`,
+   else `credfeto-orchestrator` on the `PATH` (the `Credfeto.Orchestrator.Cmd` dotnet tool),
+   and it stops before touching GitHub when the tool is missing or too old to list its board reads.
 
 ## Assumptions
 

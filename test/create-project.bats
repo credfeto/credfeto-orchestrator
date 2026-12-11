@@ -70,9 +70,21 @@ esac
 '
 }
 
+# The capability list of a tool that has both reads lib/project-status asks for
+TOOL_CAPABILITIES=$'credfeto-orchestrator capabilities 1\ndiscovery project-status-field\ndiscovery project-status-conversion\n'
+
 setup() {
     setup_isolated_env
     source_create_project
+    # The board's reads are the .NET tool's (#252): the tool stub stands in for it, listing both reads
+    setup_tool_stub
+    tool_stub_answer 0 "${TOOL_CAPABILITIES}" --capabilities
+}
+
+# A gh stub that only logs each call, so a test can show that none was made
+install_logging_gh_stub() {
+    # shellcheck disable=SC2016  # stub body: expands at stub runtime
+    make_stub gh 'printf "%s\n" "$*" >> "${TEST_TMP}/gh-calls"'
 }
 
 teardown() {
@@ -128,6 +140,51 @@ teardown() {
     run check_required_tools
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"gh"* ]]
+}
+
+@test "check_required_tools asks the tool for its capabilities and accepts one that lists both reads (#252)" {
+    install_logging_gh_stub
+    run check_required_tools
+    [ "${status}" -eq 0 ]
+    [ "$(tool_stub_calls)" = "--capabilities" ]
+    [ ! -f "${TEST_TMP}/gh-calls" ]
+}
+
+@test "main dies before any gh call when the tool is missing (#252)" {
+    install_logging_gh_stub
+    # shellcheck disable=SC2034  # read by check_required_tools
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run main --repo credfeto/scripts
+    [ "${status}" -ne 0 ]
+    [[ "${output}" == *"--capabilities failed"* ]]
+    [[ "${output}" == *"set ORCHESTRATOR_CMD to a Credfeto.Orchestrator.Cmd binary, or install the credfeto-orchestrator dotnet tool"* ]]
+    [ ! -f "${TEST_TMP}/gh-calls" ]
+}
+
+@test "main dies before any gh call when the tool lacks a read lib/project-status asks for (#252)" {
+    install_logging_gh_stub
+    # A line that only starts with the read's name does not count
+    tool_stub_answer 0 $'credfeto-orchestrator capabilities 1\ndiscovery project-status-field\ndiscovery project-status-conversion-old\n' --capabilities
+    run main --repo credfeto/scripts
+    [ "${status}" -ne 0 ]
+    [[ "${output}" == *"lacks 'discovery project-status-conversion'"* ]]
+    [ ! -f "${TEST_TMP}/gh-calls" ]
+}
+
+@test "create-project takes ORCHESTRATOR_CMD from the environment, else the self-installed binary, else credfeto-orchestrator (#252)" {
+    # shellcheck disable=SC2016  # the script expands in the child bash
+    local state="${TEST_TMP}/state" script='source "$1"; printf "%s" "${ORCHESTRATOR_CMD}"'
+    run env ORCHESTRATOR_CMD="${TEST_TMP}/env/Credfeto.Orchestrator.Cmd" XDG_STATE_HOME="${state}" bash -c "${script}" _ \
+        "${REPO_ROOT}/create-project"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "${TEST_TMP}/env/Credfeto.Orchestrator.Cmd" ]
+    run env -u ORCHESTRATOR_CMD XDG_STATE_HOME="${state}" bash -c "${script}" _ "${REPO_ROOT}/create-project"
+    [ "${output}" = credfeto-orchestrator ]
+    mkdir -p "${state}/orchestrator/bin/current"
+    printf '#!/bin/sh\n' > "${state}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd"
+    chmod +x "${state}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd"
+    run env -u ORCHESTRATOR_CMD XDG_STATE_HOME="${state}" bash -c "${script}" _ "${REPO_ROOT}/create-project"
+    [ "${output}" = "${state}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd" ]
 }
 
 @test "provision_project skips create when a linked project already exists and updates description" {

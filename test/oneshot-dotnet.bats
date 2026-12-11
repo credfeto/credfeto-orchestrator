@@ -58,22 +58,18 @@ make_orchestrator_cmd_stub() {
     [ "${output}" = "1" ]
 }
 
-@test "DISCOVERY defaults to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
-    mkdir -p "${TEST_TMP}/toolbin"
-    printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_DISCOVERY}"'
-    run env -u ORCHESTRATOR_DOTNET_DISCOVERY -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "1" ]
-    run env -u ORCHESTRATOR_DOTNET_DISCOVERY \
-        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_DISCOVERY=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+@test "oneshot has no ORCHESTRATOR_DOTNET_DISCOVERY switch, and nothing in lib/ or create-project reads one (#252)" {
+    run env -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_DISCOVERY=0 bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_DISCOVERY}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]
-    run env -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_DISCOVERY=1 bash -c "${read_switches}"
+    run env -u ORCHESTRATOR_DOTNET_DISCOVERY -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_DISCOVERY-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "1" ]
+    [ "${output}" = "unset" ]
+    run grep -rn -e 'ORCHESTRATOR_DOTNET_DISCOVERY' -e '_discovery_read_with_orchestrator_cmd' "${REPO_ROOT}/oneshot" \
+        "${REPO_ROOT}/lib" "${REPO_ROOT}/create-project"
+    [ "${status}" -eq 1 ]
 }
+
 @test "STATE, AGENTS, GIT and PODMAN default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
     mkdir -p "${TEST_TMP}/toolbin"
     printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
@@ -536,12 +532,6 @@ make_orchestrator_discovery_stub() {
         '[ -f "${TEST_TMP}/discovery_output" ] && cat "${TEST_TMP}/discovery_output"' \
         'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
     export ORCHESTRATOR_CMD=fake-orchestrator
-}
-
-@test "ORCHESTRATOR_DOTNET_DISCOVERY is off where no tool is found (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_DISCOVERY -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_DISCOVERY}"'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "0" ]
 }
 
 # A stand-in for `discovery work-items`: records its arguments and stdin, prints

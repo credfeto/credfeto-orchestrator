@@ -214,6 +214,51 @@ _assert_kept_with_warning() {
     [ "$("${INSTALL_DIR}/current/Credfeto.Orchestrator.Cmd" --version)" = "0.0.10.1-main" ]
 }
 
+@test "a first install with no tool at all reads the feed with the bootstrap jq and installs (#252)" {
+    _self_install_setup
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    _feed_versions 1.0.0.1-main 1.0.0.2-main
+    _feed_package 1.0.0.2-main
+    run --separate-stderr _install
+    [ "${status}" -eq 0 ]
+    [ "${lines[-1]}" = "CMD=${INSTALL_DIR}/current/Credfeto.Orchestrator.Cmd" ]
+    [ -z "${stderr}" ]
+    _assert_current 1.0.0.2-main
+}
+
+@test "the self-install reads the feed with the installed tool's answers when it lists the read (#252)" {
+    local stub="${ORCHESTRATOR_CMD}"
+    _self_install_setup
+    ORCHESTRATOR_CMD="${stub}"
+    tool_stub_answer 0 $'credfeto-orchestrator capabilities 1\ndiscovery feed-response-field\n' --capabilities
+    # The tool's answer, not the newest the jq filter would pick, is the version installed
+    tool_stub_answer 0 $'1.0.0.1-main\n' discovery feed-response-field --field newest-prerelease-version
+    _feed_versions 1.0.0.1-main 1.0.0.2-main
+    _feed_package 1.0.0.1-main
+    run --separate-stderr _install
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    _assert_current 1.0.0.1-main
+    [ "$(tool_stub_call_count discovery feed-response-field --field newest-prerelease-version)" -eq 1 ]
+    [ "$(tool_stub_call_count discovery feed-response-field --field catalog-entry-url)" -eq 1 ]
+    [ "$(tool_stub_call_count discovery feed-response-field --field package-sha512)" -eq 1 ]
+}
+
+@test "the self-install falls back to the bootstrap jq, with a warning, when the installed tool's feed read fails (#252)" {
+    local stub="${ORCHESTRATOR_CMD}"
+    _self_install_setup
+    ORCHESTRATOR_CMD="${stub}"
+    tool_stub_answer 0 $'credfeto-orchestrator capabilities 1\ndiscovery feed-response-field\n' --capabilities
+    tool_stub_answer 70 '' discovery feed-response-field
+    _feed_versions 1.0.0.1-main 1.0.0.2-main
+    _feed_package 1.0.0.2-main
+    run --separate-stderr _install
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"discovery feed-response-field failed (exit 70) — reading the feed with jq instead"* ]]
+    [ "$(grep -c 'reading the feed with jq instead' <<< "${stderr}")" -eq 3 ]
+    _assert_current 1.0.0.2-main
+}
+
 @test "a feed listing no -main version, only branch builds, installs nothing (#252)" {
     _self_install_setup
     _feed_versions 0.0.9.3640-dotnet-orchestr 0.0.9.3641-pull-2085-merge 0.0.9.3643-run-log-grep 1.0.0
