@@ -71,6 +71,11 @@ repository before touching any of its items, and does not try the conversion aga
 not yet converted, `cfwf` reads and writes its Workflow Status field instead of Status, so agents keep
 working on it.
 
+The board's fields are read by the orchestrator's .NET tool. When it cannot read them, `oneshot` warns
+and leaves that repository's board alone for the tick, with no alert and nothing remembered, so the next
+tick reads it again; a conversion that cannot read an answer it needs stops before it writes anything,
+and is treated as a refused step.
+
 Only one of these transitions is ever made by a human: **Approved**. Every other column is moved
 through entirely by the agent itself as it works. This is deliberately the single, simple, highly
 visible decision a human has to make — everything downstream of it is automatic.

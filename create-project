@@ -16,6 +16,9 @@
 # to re-run seeding on an already-provisioned project without affecting human-curated items
 # that may have been added since.
 #
+# Needs gh, jq and the .NET tool (credfeto-orchestrator, or ORCHESTRATOR_CMD; see below), which
+# reads the board for lib/project-status.
+#
 # Usage: create-project --repo <owner>/<repo> [--force-bootstrap]
 
 # The orchestrator bot account that needs write access to drive the board.
@@ -32,10 +35,40 @@ source "${CREATE_PROJECT_DIR}/lib/core" \
 source "${CREATE_PROJECT_DIR}/lib/project-status" \
     || { printf 'create-project: FATAL: failed to source %s/lib/project-status\n' "${CREATE_PROJECT_DIR}" >&2; exit 1; }
 
+# The .NET tool that reads the board for lib/project-status (#252), resolved as lib/globals resolves
+# it: the environment's ORCHESTRATOR_CMD, else the binary oneshot's self-install keeps under the state
+# directory, else credfeto-orchestrator on the PATH.
+if [ -z "${ORCHESTRATOR_CMD:-}" ]; then
+    _CREATE_PROJECT_INSTALLED_CMD="${XDG_STATE_HOME:-${HOME}/.local/state}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd"
+    if [ -f "${_CREATE_PROJECT_INSTALLED_CMD}" ] && [ -x "${_CREATE_PROJECT_INSTALLED_CMD}" ]; then
+        ORCHESTRATOR_CMD="${_CREATE_PROJECT_INSTALLED_CMD}"
+    else
+        ORCHESTRATOR_CMD="credfeto-orchestrator"
+    fi
+    unset _CREATE_PROJECT_INSTALLED_CMD
+fi
+
+# The tool reads that lib/project-status asks for; --capabilities must list each one as a line of its own.
+CREATE_PROJECT_TOOL_READS=(
+    "discovery project-status-field"
+    "discovery project-status-conversion"
+)
+
+# Dies before any GitHub call when a tool is missing. jq is still run here, by the board seeding
+# and the collaborator grant; the board's own reads are the .NET tool's, so it must be there and
+# must list every read lib/project-status asks it for.
 check_required_tools() {
-    local tool
+    local tool capabilities read
     for tool in gh jq; do
-        command -v "${tool}" >/dev/null 2>&1 || die "Required tool not found: ${tool}"
+        command -v "${tool}" > /dev/null 2>&1 || die "Required tool not found: ${tool}"
+    done
+    if ! capabilities=$("${ORCHESTRATOR_CMD}" --capabilities < /dev/null 2> /dev/null); then
+        die "The credfeto-orchestrator tool is needed to read the board, and ${ORCHESTRATOR_CMD} --capabilities failed: set ORCHESTRATOR_CMD to a Credfeto.Orchestrator.Cmd binary, or install the credfeto-orchestrator dotnet tool"
+    fi
+    for read in "${CREATE_PROJECT_TOOL_READS[@]}"; do
+        if [[ $'\n'"${capabilities}"$'\n' != *$'\n'"${read}"$'\n'* ]]; then
+            die "The credfeto-orchestrator tool is needed to read the board, and ${ORCHESTRATOR_CMD} lacks '${read}': set ORCHESTRATOR_CMD to a newer Credfeto.Orchestrator.Cmd binary, or install the credfeto-orchestrator dotnet tool"
+        fi
     done
 }
 

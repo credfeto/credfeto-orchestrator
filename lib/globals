@@ -117,8 +117,10 @@ FINGERPRINT_SCHEMA_VERSION=2
 # The fields the loop reads from each pull request (read_pr_fields) and Issue (read_issue_fields) it fetches (slice 74
 # of ~98) always come from the tool (`discovery pr-fields`, `pr-fields-for`, `issue-fields`); an item whose fields it
 # cannot read is skipped for the tick.
-# ORCHESTRATOR_DOTNET_DISCOVERY: the self-install's feed reads and lib/project-status's board reads: each of these
-# still falls back to jq when the switch is off or the tool cannot answer.
+# The self-install's feed reads and lib/project-status's reads have no switch either (slice 75 of ~98):
+# lib/project-status always asks the tool (`discovery project-status-field`, `project-status-conversion`) and a read
+# it cannot answer fails the step; the self-install asks the installed binary when it lists `discovery
+# feed-response-field`, with three jq filters as its bootstrap reader for a host with no working tool.
 # ORCHESTRATOR_DOTNET_PREDICATES: the plan-approval predicates of lib/github-status (issue_json_has_plan_comment,
 # issue_json_has_human_plan_approval); the other predicates always ask the tool.
 # oneshot installs the tool itself (lib/self-install): the native linux-x64 binary, from the tool package on the
@@ -158,17 +160,15 @@ ORCHESTRATOR_CMD_CAPABILITIES=""
 # PROMPTS, DISCOVERY and CHECKS in batch 2, STATE, AGENTS, GIT and PODMAN in batch 3, and GIT_WRITES and
 # PODMAN_WRITES, with their area dry runs off, in slice 66 of ~70; SELF_INSTALL and FINGERPRINTS are gone since
 # slice 67 of ~70, DISCORD since slice 68 of ~70, GITHUB since slice 69 of ~95, CHECKS since slice 70 of ~95, PROMPTS
-# since slice 71 of ~95). The list is empty until a new switch joins it; the
-# per-action dry runs that default to 1 (push, clean, container and secret removal, prune, container run) stay at 1
-# for every owner. See docs/development/dotnet-test-bed.md.
+# since slice 71 of ~95, DISCOVERY since slice 75 of ~98). The list is empty until a new switch joins it; the
+# per-action dry runs that default to 1 (push, clean, container and secret removal, prune, container run) stay at
+# 1 for every owner. See docs/development/dotnet-test-bed.md.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_SET_IN_ENV=" $(compgen -v ORCHESTRATOR_DOTNET_ | tr '\n' ' ')"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_TESTBED_OWNERS="${ORCHESTRATOR_DOTNET_TESTBED_OWNERS-funfair-tech}"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=()
-# shellcheck disable=SC2034  # read by lib/github and lib/github-health after sourcing
-ORCHESTRATOR_DOTNET_DISCOVERY="${ORCHESTRATOR_DOTNET_DISCOVERY:-1}"
 # shellcheck disable=SC2034  # read by lib/github-status after sourcing
 ORCHESTRATOR_DOTNET_PREDICATES="${ORCHESTRATOR_DOTNET_PREDICATES:-1}"
 # ORCHESTRATOR_DOTNET_STATE: the read-only lib/state queries over the state files (counters, markers,
@@ -288,13 +288,13 @@ ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN
 # pre-release tag is exactly -main, never a branch or pull request build) or stable (the newest with no
 # pre-release tag); ORCHESTRATOR_CMD_VERSION pins a version instead. The resolved version is cached for
 # ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES, and a version that failed its checks is retried after the same time.
-# Switch-on (#252): PREDICATES, DISCOVERY, STATE, AGENTS, GIT,
+# Switch-on (#252): PREDICATES, STATE, AGENTS, GIT,
 # PODMAN, GIT_WRITES and PODMAN_WRITES default to 1, but only where there is a tool to call. With no
 # ORCHESTRATOR_CMD on the PATH or installed (a host before its first self-install, or a test), each of them that took
 # its default goes back to 0, so bash answers as before; one the environment set is left alone. The run after the
 # self-install finds the installed binary and keeps them on.
 if ! command -v "${ORCHESTRATOR_CMD}" > /dev/null 2>&1; then
-    for _dotnet_switch in PREDICATES DISCOVERY STATE AGENTS GIT PODMAN \
+    for _dotnet_switch in PREDICATES STATE AGENTS GIT PODMAN \
         GIT_WRITES PODMAN_WRITES; do
         case "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" in
             *" ORCHESTRATOR_DOTNET_${_dotnet_switch} "*) ;;

@@ -5,9 +5,12 @@
 
 # Tests lib/project-status: converting a board's built-in Status field to the ten workflow states
 # (#1519). A gh stub answers each GraphQL request (sent as a JSON body on stdin) from fixture
-# files, and logs every request, so each test can check which steps ran and in what order.
+# files, and logs every request, so each test can check which steps ran and in what order. The
+# board reads and request bodies are the .NET tool's (#252): the tool stub (test/tool_stub.bash)
+# answers them as a minimal tool would, and the reads themselves are tested in C#.
 
 load test_helper
+bats_require_minimum_version 1.5.0
 
 setup() {
     setup_isolated_env
@@ -16,6 +19,7 @@ setup() {
     export PROJECT_STATUS_READBACK_DELAY_SECS=0
     # shellcheck source=../lib/project-status disable=SC1091
     source "${REPO_ROOT}/lib/project-status"
+    setup_tool_stub
     FIX="${TEST_TMP}/fixtures"
     mkdir -p "${FIX}"
     export FIX
@@ -316,4 +320,140 @@ PR_LINKED='[{"id":"W_ADD","name":"Item added to project","enabled":true},{"id":"
     [ "${status}" -eq 0 ]
     [ "$(printf '%s\n' "${output}" | jq -rs 'map(.id) | join(",")')" = "I1,I2" ]
     grep -q '"c":"C1"' "${FIX}/gh.log"
+}
+
+@test "a read the tool cannot answer warns once, naming the read, the field and the exit status, and prints nothing (#252)" {
+    tool_stub_answer 5 'PVTSSF_x' discovery project-status-field --field id
+    run --separate-stderr project_status_field_id '{"id":"PVTSSF_1"}'
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [ "$(grep -c 'discovery project-status-field --field id could not read its input (exit 5)' <<< "${stderr}")" -eq 1 ]
+}
+
+@test "a read whose answer the shell cannot read fails, with a warning (#252)" {
+    tool_stub_answer 0 $'two\nlines\n' discovery project-status-field --field id
+    run --separate-stderr project_status_field_id '{"id":"PVTSSF_1"}'
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"discovery project-status-field --field id printed an answer the shell cannot read"* ]]
+}
+
+@test "project_status_is_converted and the has-all-states check return 2 when the tool cannot tell (#252)" {
+    tool_stub_answer 3 '' discovery project-status-field --field converted
+    tool_stub_answer 0 $'maybe\n' discovery project-status-field --field has-all-states
+    run project_status_is_converted '{}'
+    [ "${status}" -eq 2 ]
+    run _ps_has_all_states '{}'
+    [ "${status}" -eq 2 ]
+}
+
+@test "project_status_convert writes nothing and names the step when it cannot tell whether the board is converted (#252)" {
+    write_project "${NEW_BOARD_STATUS}" "${LEGACY_FIELD}" "${PR_LINKED}"
+    tool_stub_answer 1 '' discovery project-status-field --field converted
+    project_status_convert "P1" 2> /dev/null || true
+    [ "${PROJECT_STATUS_FAILED_STEP}" = "reading whether the board is converted" ]
+    [ -z "${PROJECT_STATUS_FIELD}" ]
+    # The one project read, and no write
+    [ "$(wc -l < "${FIX}/gh.log")" -eq 1 ]
+}
+
+@test "project_status_convert writes nothing and names the step when it cannot read the Status options (#252)" {
+    write_project "${NEW_BOARD_STATUS}" null '[]'
+    tool_stub_answer 1 '' discovery project-status-field --field has-all-states
+    project_status_convert "P1" 2> /dev/null || true
+    [ "${PROJECT_STATUS_FAILED_STEP}" = "reading the Status options" ]
+    [ "$(wc -l < "${FIX}/gh.log")" -eq 1 ]
+}
+
+@test "project_status_convert stops before copying when it cannot read the Workflow Status field (#252)" {
+    write_project "${NEW_BOARD_STATUS}" "${LEGACY_FIELD}" '[]'
+    write_update_result
+    tool_stub_answer 1 '' discovery project-status-field --field legacy-id
+    project_status_convert "P1" 2> /dev/null || true
+    [ "${PROJECT_STATUS_FAILED_STEP}" = "reading the Workflow Status field" ]
+    [ "$(grep -c 'items(first:100' "${FIX}/gh.log")" -eq 0 ]
+    [ "$(grep -c 'deleteProjectV2' "${FIX}/gh.log")" -eq 0 ]
+}
+
+@test "a response whose errors the tool cannot read is treated as failed (#252)" {
+    tool_stub_answer 3 '' discovery project-status-conversion --field has-errors
+    run _ps_response_has_errors '{"data":{}}'
+    [ "${status}" -eq 0 ]
+    write_project "$(all_states_json)" null '[]'
+    run --separate-stderr project_status_convert "P1"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"reading the project"* ]]
+}
+
+@test "_ps_graphql refuses an empty request body without asking gh (#252)" {
+    run --separate-stderr _ps_graphql < /dev/null
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"could not be built"* ]]
+    [ ! -s "${FIX}/gh.log" ]
+}
+
+@test "a request the tool cannot build is never sent (#252)" {
+    tool_stub_answer 1 '' discovery project-status-conversion --field read-project-request
+    run --separate-stderr project_status_convert "P1"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"reading the project"* ]]
+    [ ! -s "${FIX}/gh.log" ]
+}
+
+@test "a request value holding the unit separator fails the request without asking the tool (#252)" {
+    run --separate-stderr _ps_request_delete_field $'F\x1fX'
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"holds the unit separator"* ]]
+    [ "$(tool_stub_call_count discovery)" -eq 0 ]
+}
+
+@test "the item read fails, rather than reading the first page again, when another page follows without a cursor (#252)" {
+    local cursor
+    for cursor in null '""'; do
+        : > "${FIX}/gh.log"
+        rm -f "${FIX}/items.count"
+        printf '{"data":{"node":{"items":{"pageInfo":{"hasNextPage":true,"endCursor":%s},"nodes":[{"id":"I1","legacy":null,"status":null}]}}}}' \
+            "${cursor}" > "${FIX}/items-1.json"
+        run --separate-stderr _ps_read_items "P1"
+        [ "${status}" -eq 1 ]
+        [[ "${stderr}" == *"gives no cursor"* ]]
+        [ "$(grep -c 'items(first:100' "${FIX}/gh.log")" -eq 1 ]
+    done
+}
+
+@test "the item read fails when a page's rows or whether another page follows cannot be read (#252)" {
+    write_items 1 '[["I1",null,null]]'
+    tool_stub_answer_once 3 '' discovery project-status-conversion --field item-rows
+    run _ps_read_items "P1"
+    [ "${status}" -eq 1 ]
+    tool_stub_answer_once 3 '' discovery project-status-conversion --field has-next-page
+    run _ps_read_items "P1"
+    [ "${status}" -eq 1 ]
+    tool_stub_answer_once 0 $'null\n' discovery project-status-conversion --field has-next-page
+    run _ps_read_items "P1"
+    [ "${status}" -eq 1 ]
+}
+
+@test "project_status_convert stops before any write when the Status field's id or the mismatches cannot be read (#252)" {
+    write_project "$(all_states_json)" "${LEGACY_FIELD}" '[]'
+    write_items 1 '[["I1","Approved","Not Started"]]'
+    tool_stub_answer_once 3 '' discovery project-status-conversion --field raw-id
+    project_status_convert "P1" 2> /dev/null || true
+    [ "${PROJECT_STATUS_FAILED_STEP}" = "reading the Status field" ]
+    [ "$(grep -c 'updateProjectV2ItemFieldValue' "${FIX}/gh.log")" -eq 0 ]
+
+    : > "${FIX}/gh.log"
+    write_items 1 '[["I1","Approved","Approved"]]'
+    tool_stub_answer_once 3 '' discovery project-status-conversion --field mismatches
+    project_status_convert "P1" 2> /dev/null || true
+    [ "${PROJECT_STATUS_FAILED_STEP}" = "checking the copied values" ]
+    [ "$(grep -c 'deleteProjectV2Field' "${FIX}/gh.log")" -eq 0 ]
+}
+
+@test "the item writes fail when the Status field is not on one line, since the tool reads it with the items (#252)" {
+    run --separate-stderr _ps_item_writes $'{"options":\n[{"id":"o9","name":"Complete"}]}' '{"id":"I1","closed":true,"legacy":null,"status":null}'
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [ "$(tool_stub_call_count discovery)" -eq 0 ]
 }

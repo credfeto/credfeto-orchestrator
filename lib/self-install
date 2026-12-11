@@ -36,20 +36,38 @@ _self_install_fetch() {
 # What the tool's feed-response-field answer may be (#252): nothing, or one line ended by a newline
 _SELF_INSTALL_FEED_ANSWER_PATTERN=$'^([^[:cntrl:]]*\n)?$'
 
-# Prints field $1 of the feed response in $2 as the jq filter its caller runs would print it with -r (#252, main-loop
-# slice 25): with ORCHESTRATOR_DOTNET_DISCOVERY on, the tool reads it (discovery feed-response-field). Returns 1,
-# printing nothing, when the tool is not asked or does not answer, and the caller runs its jq filter. The tool asked is
-# the installed one this run may replace, and the self-install runs before check_orchestrator_cmd_capabilities, so it
-# is asked only when its own --capabilities lists the read: an older binary, or none at all, is never asked and logs
-# nothing.
+# Prints field $1 of the feed response in $2 as the jq filter its caller runs would print it with -r (#252): the
+# installed tool reads it (discovery feed-response-field) when it can. Returns 1, printing nothing, otherwise, and the
+# caller runs its own jq filter.
+#
+# Those three jq filters are the self-install's deliberate bootstrap reader, and stay (slice 75 of ~98): the
+# self-install is how a missing or broken tool is replaced, so it must not depend on that tool. The tool asked is the
+# installed one this run may replace, and the self-install runs before check_orchestrator_cmd_capabilities, so it is
+# asked only when its own --capabilities lists the read: no binary, one that cannot run and one older than the read
+# are never asked and log nothing, and a refusal (exit 3) is quiet too. A failure, or an answer the shell cannot read,
+# warns. Whichever reader picks the version, the package still has to match the feed's SHA-512 and the binary has to
+# pass --version and --self-test before current moves: those checks are the trust boundary, not the parser.
 _self_install_feed_read() {
-    local field="$1" response="$2" capabilities text
-    [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] || return 1
+    local field="$1" response="$2" capabilities text status
     capabilities=$("${ORCHESTRATOR_CMD}" --capabilities < /dev/null 2> /dev/null) || return 1
     [[ $'\n'"${capabilities}"$'\n' == *$'\n'"discovery feed-response-field"$'\n'* ]] || return 1
-    text=$(_discovery_read_with_orchestrator_cmd "reading the feed with jq instead" feed-response-field \
-        "${_SELF_INSTALL_FEED_ANSWER_PATTERN}" "${response}" --field "${field}" && printf '.') || return 1
-    printf '%s' "${text%.}"
+    # The tool's exit status after a dot keeps the answer's own trailing newline, which $(...) would drop
+    text=$(
+        printf '%s' "${response}" | "${ORCHESTRATOR_CMD}" discovery feed-response-field --field "${field}" 2> /dev/null
+        printf '.%s' "$?"
+    )
+    status=${text##*.}
+    text=${text%.*}
+    if [ "${status}" != 0 ]; then
+        [ "${status}" = 3 ] \
+            || warn "${ORCHESTRATOR_CMD} discovery feed-response-field failed (exit ${status}) — reading the feed with jq instead"
+        return 1
+    fi
+    if ! [[ "${text}" =~ ${_SELF_INSTALL_FEED_ANSWER_PATTERN} ]]; then
+        warn "${ORCHESTRATOR_CMD} discovery feed-response-field printed an answer the shell cannot read — reading the feed with jq instead"
+        return 1
+    fi
+    printf '%s' "${text}"
 }
 
 # Prints the version the channel wants: the newest exactly "-main" pre-release for prerelease, the newest version
@@ -70,7 +88,8 @@ _self_install_newest_version() {
         return 1
     fi
 
-    # Numeric parts compared as numbers, so 0.0.10 is newer than 0.0.9; the tool reads it first when it can (#252)
+    # Numeric parts compared as numbers, so 0.0.10 is newer than 0.0.9; the tool reads it first when it can (#252), and
+    # this jq filter is the bootstrap reader (see _self_install_feed_read)
     if ! version=$(_self_install_feed_read "newest-${channel}-version" "${index}"); then
         version=$(jq -r --arg pattern "${pattern}" '
             [.versions[]? | strings | ascii_downcase | select(test($pattern))]
@@ -133,7 +152,7 @@ _self_install_current_version() {
 
 # Prints the hex SHA-512 the feed publishes for the package version: the registration leaf names the catalog entry,
 # whose packageHash is base64 (the flat container serves no .sha512 file). The tool reads the leaf and the entry
-# first when it can (#252), and jq when it does not answer.
+# first when it can (#252), and the bootstrap jq filters (see _self_install_feed_read) when it does not answer.
 _self_install_published_sha512() {
     local version="$1" leaf catalog_url entry hash hex
     if ! leaf=$(_self_install_fetch "${ORCHESTRATOR_CMD_REGISTRATION_URL%/}/${ORCHESTRATOR_CMD_PACKAGE_ID}/${version}.json") \
@@ -356,16 +375,16 @@ _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 # writes' switch (ORCHESTRATOR_DOTNET_GIT_WRITES, ORCHESTRATOR_DOTNET_PODMAN_WRITES), which ask the same verb; 1 when
 # they are off. predicate is ORCHESTRATOR_DOTNET_PREDICATES, which now covers only the plan-approval predicates.
 # fingerprint (since slice 67 of ~70), discord (since slice 68 of ~70), github (since slice 69 of ~95), checks
-# (since slice 70 of ~95) and prompt (since slice 71 of ~95) have no switch and every installed binary has them, so
-# they are never checked: always 1. discovery keeps its switch for the reads that still fall back to jq; its board and
-# GitHub response reads (since slice 72 of ~95) are asked whatever the switch says and never checked
+# (since slice 70 of ~95), prompt (since slice 71 of ~95) and discovery (since slice 75 of ~98) have no switch and
+# every installed binary has them, so they are never checked: always 1. The self-install's feed reads check the
+# binary's --capabilities themselves (_self_install_feed_read), since they run before this check
 _orchestrator_cmd_area_on() {
     local switch writes=""
     case "$1" in
         agent) switch=ORCHESTRATOR_DOTNET_AGENTS ;;
         checks) return 1 ;;
         discord) return 1 ;;
-        discovery) switch=ORCHESTRATOR_DOTNET_DISCOVERY ;;
+        discovery) return 1 ;;
         fingerprint) return 1 ;;
         git) switch=ORCHESTRATOR_DOTNET_GIT writes=ORCHESTRATOR_DOTNET_GIT_WRITES ;;
         github) return 1 ;;

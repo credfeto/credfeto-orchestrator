@@ -216,8 +216,7 @@ setup_registry_main() {
     [ "${GITHUB_REGISTRY_COMPONENTS[*]}" = "Packages" ]
 }
 
-@test "github_packages_incident_open asks the .NET tool about the registry components alone when discovery is switched on" {
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
+@test "github_packages_incident_open asks the .NET tool about the registry components alone" {
     orchestrator_cmd_supports() { return 0; }
     _discovery_with_orchestrator_cmd() {
         printf '%s\n' "$@" > "${TEST_TMP}/tool-args"

@@ -32,7 +32,6 @@ _parity() {
 }
 
 @test "with no Blocked answer from the field read, pr_json_has_blocked_label and issue_json_has_blocked_label ask the tool for every Blocked parity case (#252)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY
     # What the tool answers is tested in C# over the same cases; here only that the item reaches it and its answer
     # comes back
     local count i name item expected pr_blocked issue_blocked calls failures=0

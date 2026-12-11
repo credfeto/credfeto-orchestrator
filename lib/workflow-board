@@ -393,9 +393,22 @@ discover_or_create_workflow_project() {
 
     # The shape project_status_is_converted reads. A project just created by _wf_create_project
     # carries no fields here, so it is never taken for converted and goes through the conversion.
-    local board status_field_node known_board=""
-    board=$(printf '%s' "${project_json}" | project_status_board_shape 2>/dev/null)
-    if project_status_is_converted "${board}"; then
+    # A shape or converted answer the tool cannot give (lib/project-status has warned) skips the board
+    # for this call only, as a missing Status field does below: nothing is cached and no conversion
+    # failure is recorded or alerted, so the next discovery asks again.
+    local board status_field_node known_board="" converted=0
+    if ! board=$(printf '%s' "${project_json}" | project_status_board_shape); then
+        warn "Workflow project: could not read the board of ${REPO_FULL} — status updates disabled this tick"
+        _WF_PROJECT_ID=""
+        return 0
+    fi
+    project_status_is_converted "${board}" || converted=$?
+    if [ "${converted}" = 2 ]; then
+        warn "Workflow project: could not tell whether the board of ${REPO_FULL} is converted — status updates disabled this tick"
+        _WF_PROJECT_ID=""
+        return 0
+    fi
+    if [ "${converted}" = 0 ]; then
         status_field_node=$(project_status_board_status_node "${board}")
     else
         info "Workflow project: converting the Status field of ${REPO_FULL} to the workflow states"
@@ -778,38 +791,6 @@ _discovery_tool_read() {
     fi
     if ! [[ "${text}" =~ ${pattern} ]]; then
         warn "${ORCHESTRATOR_CMD} discovery ${read} printed an answer the shell cannot read"
-        return 1
-    fi
-    printf '%s' "${text}"
-}
-
-# Asks `ORCHESTRATOR_CMD discovery <read> [options]` (ORCHESTRATOR_DOTNET_DISCOVERY=1, #252) to read a response the
-# shell can still read with jq (the self-install's feed reads and lib/project-status's, which run where the tool may
-# not be installed yet). Arguments: the end of its warnings (what the caller does instead), the read, the pattern its
-# whole answer must match, the response, then the read's options. Prints the answer (its trailing newline kept) and
-# returns 0. Returns 1, printing nothing, when the switch is off, the tool lacks the read or refuses the response
-# (exit 3), and also, with a warning, when it fails or prints an answer the shell cannot read: the caller then reads
-# the response with jq.
-_discovery_read_with_orchestrator_cmd() {
-    local fallback="$1" read="$2" pattern="$3" response="$4" text status
-    shift 4
-    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" != 1 ] || ! orchestrator_cmd_supports discovery "${read}"; then
-        return 1
-    fi
-    # The tool's exit status after a dot keeps the answer's own trailing newlines, which $(...) would drop
-    text=$(
-        printf '%s' "${response}" | "${ORCHESTRATOR_CMD}" discovery "${read}" "$@" 2> /dev/null
-        printf '.%s' "$?"
-    )
-    status=${text##*.}
-    text=${text%.*}
-    if [ "${status}" != 0 ]; then
-        [ "${status}" = 3 ] \
-            || warn "${ORCHESTRATOR_CMD} discovery ${read} failed (exit ${status}) — ${fallback}"
-        return 1
-    fi
-    if ! [[ "${text}" =~ ${pattern} ]]; then
-        warn "${ORCHESTRATOR_CMD} discovery ${read} printed an answer the shell cannot read — ${fallback}"
         return 1
     fi
     printf '%s' "${text}"
