@@ -17,6 +17,16 @@ public sealed class SshIdentitiesAnswerTests : TestBase
     [InlineData("an RSA key with exponent 3")]
     [InlineData("an RSA key with a four-byte exponent")]
     [InlineData("an RSA key and an ed25519 key")]
+    [InlineData("an RSA key typed rsa-sha2-512")]
+    [InlineData("an RSA key with an even exponent")]
+    [InlineData("an RSA key with exponent 1")]
+    [InlineData("an RSA key with a five-byte exponent")]
+    [InlineData("an RSA key with an empty exponent")]
+    [InlineData("an RSA key with a needless leading zero")]
+    [InlineData("an RSA key with a lone zero byte")]
+    [InlineData("an RSA key with an even modulus")]
+    [InlineData("an RSA key with an exponent of 2049 bytes, the first zero")]
+    [InlineData("an RSA modulus of 1024 bits after 1025 zero bytes")]
     public static void AnAnswerWithAKeySshAddReadsHasKeys(string reply)
     {
         Assert.Equal(expected: SshKeyState.KEYS, actual: SshIdentitiesAnswer.Judge(Reply(reply)));
@@ -49,26 +59,26 @@ public sealed class SshIdentitiesAnswerTests : TestBase
     [InlineData("an RSA key with no modulus")]
     [InlineData("an RSA key with no numbers")]
     [InlineData("a bad key, then an ECDSA key")]
+    [InlineData("an ECDSA key, then a bad key")]
+    [InlineData("an RSA key of 1023 bits")]
+    [InlineData("an RSA key of 16385 bits")]
+    [InlineData("an RSA key with a negative modulus")]
+    [InlineData("an RSA key with a negative exponent")]
+    [InlineData("an RSA key with an exponent of 2049 bytes")]
+    [InlineData("an RSA key with a modulus of 0")]
+    [InlineData("an RSA modulus of 1023 bits after zero bytes")]
+    [InlineData("a certificate, then a bad key")]
+    [InlineData("a bad key, then a certificate")]
     public static void AnyOtherReplyHasNoKeys(string reply)
     {
         Assert.Equal(expected: SshKeyState.NO_KEYS, actual: SshIdentitiesAnswer.Judge(Reply(reply)));
     }
 
     [Theory]
-    [InlineData("an ECDSA key")]
-    [InlineData("an unknown type")]
-    [InlineData("a type ending in a NUL byte")]
-    [InlineData("an RSA key of 1023 bits")]
-    [InlineData("an RSA key of 16385 bits")]
-    [InlineData("an RSA key with an even exponent")]
-    [InlineData("an RSA key with exponent 1")]
-    [InlineData("an RSA key with a five-byte exponent")]
-    [InlineData("an RSA key with an empty exponent")]
-    [InlineData("an RSA key with a needless leading zero")]
-    [InlineData("an RSA key with a lone zero byte")]
-    [InlineData("an RSA key with a negative modulus")]
-    [InlineData("an RSA key with an even modulus")]
-    [InlineData("an ECDSA key, then a bad key")]
+    [InlineData("an ed25519 certificate")]
+    [InlineData("a certificate type ending in a NUL byte")]
+    [InlineData("a certificate, then a good key")]
+    [InlineData("a certificate, then an unknown key")]
     public static void AKeyItCannotJudgeIsRefused(string reply)
     {
         byte[] bytes = Reply(reply);
@@ -81,8 +91,9 @@ public sealed class SshIdentitiesAnswerTests : TestBase
         return Accepted(name)
             ?? FramingFailures(name)
             ?? KeyFailures(name)
-            ?? Refused(name)
-            ?? RefusedRsa(name)
+            ?? Certificates(name)
+            ?? Rsa(name)
+            ?? MoreRsa(name)
             ?? throw new ArgumentOutOfRangeException(
                 paramName: nameof(name),
                 actualValue: name,
@@ -180,19 +191,6 @@ public sealed class SshIdentitiesAnswerTests : TestBase
                 SshWire.Entry(SshWire.Ed25519(keyBytes: 0)),
                 SshWire.Entry(ecdsa)
             ),
-            _ => null,
-        };
-    }
-
-    private static byte[]? Refused(string name)
-    {
-        byte[] ecdsa = Ecdsa();
-
-        return name switch
-        {
-            "an ECDSA key" => SshWire.Answer(1, SshWire.Entry(ecdsa)),
-            "an unknown type" => SshWire.Answer(1, SshWire.Entry(SshWire.Ed25519(type: "unknown@example.com"))),
-            "a type ending in a NUL byte" => SshWire.Answer(1, SshWire.Entry(SshWire.Ed25519(type: "ssh-ed25519\0"))),
             "an ECDSA key, then a bad key" => SshWire.Answer(
                 2,
                 SshWire.Entry(ecdsa),
@@ -202,7 +200,35 @@ public sealed class SshIdentitiesAnswerTests : TestBase
         };
     }
 
-    private static byte[]? RefusedRsa(string name)
+    private static byte[]? Certificates(string name)
+    {
+        byte[] certificate = [.. SshWire.Str("ssh-ed25519-cert-v01@openssh.com"), .. SshWire.Str("nonce")];
+        byte[] bad = SshWire.Ed25519(keyBytes: 0);
+
+        return name switch
+        {
+            "an ed25519 certificate" => SshWire.Answer(1, SshWire.Entry(certificate)),
+            "a certificate type ending in a NUL byte" => SshWire.Answer(
+                1,
+                SshWire.Entry(SshWire.Ed25519(type: "ssh-ed25519-cert-v01@openssh.com\0"))
+            ),
+            "a certificate, then a good key" => SshWire.Answer(
+                2,
+                SshWire.Entry(certificate),
+                SshWire.Entry(SshWire.Ed25519())
+            ),
+            "a certificate, then an unknown key" => SshWire.Answer(
+                2,
+                SshWire.Entry(certificate),
+                SshWire.Entry(SshWire.Ed25519(type: "unknown@example.com"))
+            ),
+            "a certificate, then a bad key" => SshWire.Answer(2, SshWire.Entry(certificate), SshWire.Entry(bad)),
+            "a bad key, then a certificate" => SshWire.Answer(2, SshWire.Entry(bad), SshWire.Entry(certificate)),
+            _ => null,
+        };
+    }
+
+    private static byte[]? Rsa(string name)
     {
         byte[] modulus = SshWire.Mpint(SshWire.Modulus(2048));
 
@@ -256,9 +282,58 @@ public sealed class SshIdentitiesAnswerTests : TestBase
         };
     }
 
+    private static byte[]? MoreRsa(string name)
+    {
+        byte[] modulus = SshWire.Mpint(SshWire.Modulus(2048));
+        byte[] e = SshWire.Mpint([1, 0, 1]);
+
+        return name switch
+        {
+            "an RSA key typed rsa-sha2-512" => SshWire.Answer(
+                1,
+                SshWire.Entry([.. SshWire.Str("rsa-sha2-512"), .. e, .. modulus])
+            ),
+            "an RSA key with a negative exponent" => SshWire.Answer(
+                1,
+                RsaEntry(exponent: SshWire.Str([0x81, 0, 1]), modulus: modulus)
+            ),
+            "an RSA key with an exponent of 2049 bytes" => SshWire.Answer(
+                1,
+                RsaEntry(SshWire.Str(Filled(length: 2049, value: 1)), modulus)
+            ),
+            "an RSA key with an exponent of 2049 bytes, the first zero" => SshWire.Answer(
+                1,
+                RsaEntry(SshWire.Str([0, .. Filled(length: 2048, value: 0xff)]), modulus)
+            ),
+            "an RSA key with a modulus of 0" => SshWire.Answer(1, RsaEntry(e, SshWire.Str([0]))),
+            "an RSA modulus of 1024 bits after 1025 zero bytes" => SshWire.Answer(
+                1,
+                RsaEntry(e, SshWire.Str([.. new byte[1025], .. SshWire.Modulus(1024)]))
+            ),
+            "an RSA modulus of 1023 bits after zero bytes" => SshWire.Answer(
+                1,
+                RsaEntry(e, SshWire.Str([.. new byte[100], .. SshWire.Modulus(1023)]))
+            ),
+            _ => null,
+        };
+    }
+
+    private static byte[] RsaEntry(byte[] exponent, byte[] modulus)
+    {
+        return SshWire.Entry([.. SshWire.Str("ssh-rsa"), .. exponent, .. modulus]);
+    }
+
+    private static byte[] Filled(int length, byte value)
+    {
+        byte[] bytes = new byte[length];
+        Array.Fill(array: bytes, value: value);
+
+        return bytes;
+    }
+
     private static byte[] Ecdsa()
     {
-        return [.. SshWire.Str("ecdsa-sha2-nistp256"), .. SshWire.Str("nistp256"), .. SshWire.Str([4, 1, 2])];
+        return SshWire.Ecdsa();
     }
 
     private static byte[] EvenModulus()
