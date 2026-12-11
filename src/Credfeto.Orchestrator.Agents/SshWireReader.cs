@@ -5,7 +5,8 @@ namespace Credfeto.Orchestrator.Agents;
 
 // Reads the ssh wire format as OpenSSH's sshbuf does: a uint32 is four big-endian bytes, and a string is a uint32
 // length then that many bytes. Each read takes what it read off the front of data; a read past the end fails and
-// leaves data as it was.
+// leaves data as it was. A C string, as OpenSSH reads it with sshbuf_get_cstring, is a string that may hold a NUL
+// byte only as its last byte, and its value is the bytes before that NUL.
 internal static class SshWireReader
 {
     public static bool TryReadUInt32(ref ReadOnlySpan<byte> data, out uint value)
@@ -34,6 +35,35 @@ internal static class SshWireReader
 
         value = data.Slice(start: sizeof(uint), length: (int)length);
         data = data[(sizeof(uint) + (int)length)..];
+
+        return true;
+    }
+
+    public static bool TryReadCString(ref ReadOnlySpan<byte> data, out ReadOnlySpan<byte> value)
+    {
+        ReadOnlySpan<byte> start = data;
+
+        if (!TryReadString(data: ref data, value: out value))
+        {
+            return false;
+        }
+
+        int nul = value.IndexOf((byte)0);
+
+        if (nul < 0)
+        {
+            return true;
+        }
+
+        if (nul != value.Length - 1)
+        {
+            data = start;
+            value = default;
+
+            return false;
+        }
+
+        value = value[..nul];
 
         return true;
     }

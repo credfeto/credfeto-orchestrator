@@ -8,7 +8,7 @@
 # socket nobody listens on; or a "long-path" longer than a socket address holds) and the status ssh_agent_key_state
 # returned in bash, which is ssh-add -l's. This file checks the shell function against the fixture, and
 # Credfeto.Orchestrator.Agents.Tests (src/) serves the same replies to the tool and checks it against the same file. A
-# case marked "refuses" is one the tool must refuse (a key it does not judge, or a path it leaves to ssh-add), so bash
+# case marked "refuses" is one the tool must refuse (a certificate, or a path it leaves to ssh-add), so bash
 # answers it. The replies only ever answer a key listing: no case signs anything or holds a private key.
 #
 # The fake agent is a few lines of python3, which the preload_ssh_keys tests already use for their sockets.
@@ -206,7 +206,8 @@ _agents_real_agent() {
 }
 
 # A real ssh-agent, empty, then holding keys ssh-keygen made in the test directory, then killed: switched on, the tool
-# answers as ssh-add does, and leaves an agent holding only an ECDSA key to ssh-add
+# answers as ssh-add does, and leaves an agent holding a certificate (the ECDSA key signed by the ed25519 one) to
+# ssh-add
 @test "a real ssh-agent gets the same answer through ORCHESTRATOR_CMD as from ssh-add (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
     command -v ssh-agent > /dev/null || skip "ssh-agent is not installed"
@@ -219,7 +220,7 @@ _agents_real_agent() {
     ssh-keygen -q -N '' -C parity -t rsa -b 2048 -f "${dir}/rsa"
     ssh-keygen -q -N '' -C parity -t ecdsa -f "${dir}/ecdsa"
     ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
-    for step in empty ecdsa ed25519 rsa killed; do
+    for step in empty ecdsa ed25519 rsa certificate killed; do
         case "${step}" in
             ecdsa) ssh-add -q "${dir}/ecdsa" 2> /dev/null ;;
             ed25519)
@@ -227,6 +228,10 @@ _agents_real_agent() {
                 ssh-add -q "${dir}/ed25519" 2> /dev/null
                 ;;
             rsa) ssh-add -q "${dir}/rsa" 2> /dev/null ;;
+            certificate)
+                ssh-keygen -q -s "${dir}/ed25519" -I parity -n parity "${dir}/ecdsa.pub" 2> /dev/null
+                ssh-add -q "${dir}/ecdsa" 2> /dev/null
+                ;;
             killed) kill -9 "${pid}" ;;
         esac
         off=0
@@ -235,7 +240,7 @@ _agents_real_agent() {
         ORCHESTRATOR_DOTNET_AGENTS=1 ssh_agent_key_state 2> "${dir}/on.err" || on=$?
         printf '%s: off %s, on %s, stderr [%s]\n' "${step}" "${off}" "${on}" "$(cat "${dir}/on.err")"
         [ "${on}" -eq "${off}" ]
-        if [ "${step}" = ecdsa ]; then
+        if [ "${step}" = certificate ]; then
             grep -q 'asking ssh-add in bash instead' "${dir}/on.err"
         else
             [ ! -s "${dir}/on.err" ]

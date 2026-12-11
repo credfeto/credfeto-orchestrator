@@ -27,6 +27,51 @@ public sealed class SshAgentKeyStateTests : TestBase
     }
 
     [Theory]
+    [InlineData(256)]
+    [InlineData(384)]
+    [InlineData(521)]
+    public async Task AnAgentHoldingAnEcdsaKeyHasKeysAsync(int bits)
+    {
+        using TestDirectory directory = new();
+        using FakeSshAgent agent = FakeSshAgent.Start(
+            directory: directory.Path,
+            reply: Framed(SshWire.Answer(1, SshWire.Entry(SshWire.Ecdsa(bits))))
+        );
+
+        SshKeyState state = await AskAsync(agent: agent, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: SshKeyState.KEYS, actual: state);
+    }
+
+    [Fact]
+    public async Task AnAgentHoldingOnlyKeysOfUnknownTypesHasKeysAsync()
+    {
+        using TestDirectory directory = new();
+        using FakeSshAgent agent = FakeSshAgent.Start(
+            directory: directory.Path,
+            reply: Framed(SshWire.Answer(1, SshWire.Entry(SshWire.Ed25519(type: "ssh-dss"))))
+        );
+
+        SshKeyState state = await AskAsync(agent: agent, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: SshKeyState.KEYS, actual: state);
+    }
+
+    [Fact]
+    public async Task AnAgentHoldingACertificateIsRefusedAsync()
+    {
+        using TestDirectory directory = new();
+        using FakeSshAgent agent = FakeSshAgent.Start(
+            directory: directory.Path,
+            reply: Framed(SshWire.Answer(1, SshWire.Entry(SshWire.Ed25519(type: "ssh-ed25519-cert-v01@openssh.com"))))
+        );
+
+        await Assert.ThrowsAsync<AgentRefusedException>(() =>
+            AskAsync(agent: agent, cancellationToken: this.CancellationToken())
+        );
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("0000")]
     [InlineData("00000000")]

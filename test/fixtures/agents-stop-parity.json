@@ -307,6 +307,27 @@
       "argv0": "unrelated @ROOT@/b",
       "tool": "refuses",
       "killed": true
+    },
+    {
+      "name": "from bats: a socket path with a space and a directory named --user",
+      "socket": "@ROOT@/a dir/--user",
+      "argv0": "ssh-agent -a @ROOT@/a dir/--user",
+      "tool": "answers",
+      "killed": true
+    },
+    {
+      "name": "from bats: a socket path that names nothing",
+      "socket": "@ROOT@/nonexistent-sock",
+      "argv0": "ssh-agent -a @ROOT@/nonexistent-sock",
+      "tool": "answers",
+      "killed": true
+    },
+    {
+      "name": "from bats: a socket named ssh-agent.sock",
+      "socket": "@ROOT@/ssh-agent.sock",
+      "argv0": "ssh-agent -a @ROOT@/ssh-agent.sock",
+      "tool": "answers",
+      "killed": true
     }
   ]
 }
