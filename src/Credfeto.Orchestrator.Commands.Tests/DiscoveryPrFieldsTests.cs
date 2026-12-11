@@ -5,25 +5,19 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Commands.Tests;
 
-// discovery pr-fields and pr-fields-for: the refusals the parity cases do not reach, and the problem text the shell's
-// stderr shows
+// discovery pr-fields and pr-fields-for: the inputs jq fails on, which fail the read (slice 74 of ~98: no jq fallback),
+// the text jq reads that the tool used to refuse, and the problem text the shell's stderr shows
 public sealed class DiscoveryPrFieldsTests : TestBase
 {
     [Theory]
-    [InlineData("", "the pull request is not JSON")]
+    [InlineData("", "the pull request holds 0 JSON texts, not one")]
+    [InlineData("{} {}", "the pull request holds 2 JSON texts, not one")]
     [InlineData("{", "the pull request is not JSON")]
     [InlineData("[]", "the pull request is array, which jq cannot index")]
     [InlineData("\"OPEN\"", "the pull request is string, which jq cannot index")]
     [InlineData("false", "the pull request is boolean, which jq cannot index")]
-    [InlineData("{\"state\":\"\ufffd\"}", "the pull request holds U+FFFD")]
-    [InlineData("{\"state\":\"\\ufffd\"}", "state holds U+FFFD")]
-    [InlineData("{\"state\":\"\\u0000\"}", "state holds a NUL")]
     [InlineData("{\"headRefName\":\"\\ud800\"}", "the pull request is not JSON")]
-    [InlineData("{\"title\":\"a\\u0000b\"}", "title holds a NUL")]
-    [InlineData("{\"headRefOid\":\"\\ufffd\"}", "headRefOid holds U+FFFD")]
-    [InlineData("{\"baseRefName\":\"ma\\u0000in\"}", "baseRefName holds a NUL")]
-    [InlineData("{\"baseRefName\":\"\\ufffd\"}", "baseRefName holds U+FFFD")]
-    public static void APullRequestTheShellMustReadIsRefused(string pr, string problem)
+    public static void APullRequestJqFailsOnFailsTheRead(string pr, string problem)
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(pr);
 
@@ -31,10 +25,30 @@ public sealed class DiscoveryPrFieldsTests : TestBase
         Assert.Equal(expected: string.Empty, actual: outcome.Printed);
         Assert.NotNull(outcome.Problem);
         Assert.StartsWith(
-            expectedStartString: "refusing the pull request, whose fields the shell reads itself: " + problem,
+            expectedStartString: "cannot read the pull request's fields: " + problem,
             actualString: outcome.Problem,
             comparisonType: StringComparison.Ordinal
         );
+    }
+
+    [Theory]
+    [InlineData("{\"state\":\"\ufffd\"}", 0, "\ufffd")]
+    [InlineData("{\"state\":\"\\ufffd\"}", 0, "\ufffd")]
+    [InlineData("{\"state\":\"\\u0000\"}", 0, "")]
+    [InlineData("{\"title\":\"a\\u0000b\\n\\n\"}", 4, "ab")]
+    [InlineData("{\"headRefOid\":\"\\ufffd\"}", 5, "\ufffd")]
+    [InlineData("{\"headRefName\":\"a\\udc00b\"}", 3, "a\ufffdb")]
+    [InlineData("{\"comments\":[{\"body\":\"\\ufffd\"}]}", 7, "[{\"body\":\"\ufffd\"}]")]
+    [InlineData("{\"baseRefName\":\"ma\\u0000in\"}", 13, "main")]
+    [InlineData("{\"baseRefName\":\"\\ufffd\"}", 13, "\ufffd")]
+    [InlineData("\ufeff{\"state\":\"OPEN\"}", 0, "OPEN")]
+    public static void TextJqReadsIsAnsweredAsTheShellGotIt(string pr, int index, string expected)
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(pr);
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Null(outcome.Problem);
+        Assert.Equal(expected: expected, actual: outcome.Printed.Split('\0')[index]);
     }
 
     [Fact]
@@ -204,17 +218,16 @@ public sealed class DiscoveryPrFieldsTests : TestBase
     }
 
     [Fact]
-    public static void ALoginHoldingTheReplacementCharacterIsRefused()
+    public static void ALoginHoldingTheReplacementCharacterIsAnswered()
     {
-        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(pr: "{}", me: "b\ufffd");
-
-        Assert.Equal(expected: ExitCodes.Unparseable, actual: outcome.ExitCode);
-        Assert.Equal(expected: string.Empty, actual: outcome.Printed);
-        Assert.Equal(
-            expected: "refusing the pull request, whose fields the shell reads itself: "
-                + "the login holds U+FFFD, which may stand for bytes that are not UTF-8",
-            actual: outcome.Problem
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.PrFields(
+            pr: "{\"assignees\":[{\"login\":\"b\ufffd\"}]}",
+            me: "B\ufffd"
         );
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Null(outcome.Problem);
+        Assert.Equal(expected: "false", actual: outcome.Printed.Split('\0')[20]);
     }
 
     [Theory]

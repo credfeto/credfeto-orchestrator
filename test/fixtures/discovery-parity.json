@@ -3834,7 +3834,7 @@
       "tool": "answers"
     },
     {
-      "name": "an array is left to the shell (jq cannot index it)",
+      "name": "an array fails the read (jq cannot index it)",
       "pr": "[{\"state\":\"OPEN\"}]",
       "fields": [
         "",
@@ -3848,10 +3848,10 @@
         "false",
         "false"
       ],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "a string is left to the shell (jq cannot index it)",
+      "name": "a string fails the read (jq cannot index it)",
       "pr": "\"OPEN\"",
       "fields": [
         "",
@@ -3865,10 +3865,10 @@
         "false",
         "false"
       ],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "a number is left to the shell (jq cannot index it)",
+      "name": "a number fails the read (jq cannot index it)",
       "pr": "5",
       "fields": [
         "",
@@ -3882,10 +3882,10 @@
         "false",
         "false"
       ],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "JSON that does not parse is left to the shell",
+      "name": "JSON that does not parse fails the read",
       "pr": "{\"state\":",
       "fields": [
         "",
@@ -3899,10 +3899,10 @@
         "false",
         "false"
       ],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "empty input is left to the shell",
+      "name": "empty input fails the read",
       "pr": "",
       "fields": [
         "",
@@ -3916,10 +3916,10 @@
         "false",
         "false"
       ],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "U+FFFD in a field is left to the shell",
+      "name": "U+FFFD in a field is answered",
       "pr": "{\"state\":\"\\ufffd\"}",
       "fields": [
         "\ufffd",
@@ -3933,10 +3933,10 @@
         "false",
         "false"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
-      "name": "a NUL in a field is left to the shell",
+      "name": "a NUL in a field is answered",
       "pr": "{\"headRefName\":\"a\\u0000b\"}",
       "fields": [
         "null",
@@ -3950,7 +3950,7 @@
         "false",
         "false"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a pull request with a title and head commit",
@@ -4123,7 +4123,7 @@
       "tool": "answers"
     },
     {
-      "name": "a title holding a NUL is left to jq",
+      "name": "a title holding a NUL is answered",
       "pr": "{\"title\":\"a\\u0000b\"}",
       "fields": [
         "null",
@@ -4137,10 +4137,10 @@
         "false",
         "false"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
-      "name": "a head commit holding U+FFFD is left to jq",
+      "name": "a head commit holding U+FFFD is answered",
       "pr": "{\"headRefOid\":\"\\ufffd\"}",
       "fields": [
         "null",
@@ -4154,7 +4154,7 @@
         "false",
         "false"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "comments are printed as compact JSON",
@@ -4310,7 +4310,7 @@
       "tool": "answers"
     },
     {
-      "name": "a comment holding U+FFFD is left to jq",
+      "name": "a comment holding U+FFFD is answered",
       "pr": "{\"comments\":[{\"body\":\"\\ufffd\"}]}",
       "fields": [
         "null",
@@ -4324,7 +4324,7 @@
         "false",
         "false"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a depends/ branch from the same repository is a dependency branch",
@@ -4852,6 +4852,1808 @@
         "true"
       ],
       "tool": "answers"
+    },
+    {
+      "name": "from bats: a trusted App never adopts a dependency PR, a TRUSTED_APPS App without [bot] included (#2181)",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"Review-App\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: a trusted App's commit never makes a PR human-driven (#2181)",
+      "pr": "{\"headRefName\":\"feat/x\",\"author\":{\"login\":\"someone\"},\"labels\":[],\"commits\":[{\"authors\":[{\"login\":\"credfeto\",\"email\":\"c@example.com\"}]}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: annotate_pr_json_head_check_runs and ci_checks_timed_out take the head commit from pr_field when asked to (#252)",
+      "pr": "{\"headRefOid\":\"fromjson\",\"statusCheckRollup\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "fromjson",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main arms a missing auto-merge on a direct PR at Human Review when the repo allows auto-merge, instead of calling it settled (#1798)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"1111111111111111111111111111111111111111\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"APPROVED\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "",
+        "T",
+        "1111111111111111111111111111111111111111",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main arms a missing auto-merge on a pivot PR at Human Review when the repo allows auto-merge (#1798)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"PR title\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"1111111111111111111111111111111111111111\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"REVIEW_REQUIRED\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "",
+        "PR title",
+        "1111111111111111111111111111111111111111",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main auto-clears Blocked on an environment-diagnosed PR once a newer agent image has been built (#1118)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"Blocked\"}],\"headRefOid\":\"abc\",\"comments\":[{\"body\":\"Missing pgrep in the container. <!-- orchestrator:env-block image-sha=abc1234 -->\"}],\"reviews\":[],\"statusCheckRollup\":[]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "",
+        "T",
+        "abc",
+        "false",
+        "[{\"body\":\"Missing pgrep in the container. <!-- orchestrator:env-block image-sha=abc1234 -->\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks an idle-exhausted PR with an unaddressed trusted comment as such, not for no known reason (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-11-18T10:00:00Z\",\"body\":\"please change x\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-11-18T10:00:00Z\",\"body\":\"please change x\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks an unchanged DIRTY PR with the merge-conflict reason once its idle budget is exhausted, without invoking the agent (#1654)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"CONFLICTING\",\"mergeStateStatus\":\"DIRTY\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "DIRTY",
+        "feat/test",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks unchanged PR with idle budget exhausted and a failed required check in direct-PR path",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[{\"name\":\"ci\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\",\"isRequired\":true}],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "CLEAN",
+        "feat/test",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks unchanged draft PR reached via issue pivot once idle budget exhausted with a failed required check (#1447)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[{\"name\":\"ci\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\",\"isRequired\":true}]}",
+      "fields": [
+        "OPEN",
+        "true",
+        "UNKNOWN",
+        "",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks unchanged draft PR with idle budget exhausted and a failed required check in direct-PR path (#1447)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[{\"name\":\"ci\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\",\"isRequired\":true}],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main charges idle and keeps the marker at the trusted comment when the session only posted its own comment",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"fix it\"},{\"author\":{\"login\":\"testuser\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"Status: nothing to do\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"fix it\"},{\"author\":{\"login\":\"testuser\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"Status: nothing to do\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main charges idle and keeps the marker at the trusted comment when the session only posted its own comment (2)",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"fix it\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"fix it\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main charges the idle budget for an unchanged BEHIND PR that is not handed off when its re-run makes no progress (#1654)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"REVIEW_REQUIRED\",\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"BEHIND\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "BEHIND",
+        "feat/test",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main checks out a PR item's head branch before launching it (#1914)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feature/sdk-bump\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[],\"isCrossRepository\":false}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "feature/sdk-bump",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not add repo to skip_repos when switched-to PR is no longer open",
+      "pr": "{\"state\":\"MERGED\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[]}",
+      "fields": [
+        "MERGED",
+        "false",
+        "UNKNOWN",
+        "",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not charge the idle budget for a session that found the PR assigned to another user (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\",\"assignees\":[{\"login\":\"alice\"}]}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not link a pivoted PR's transcripts when the PR closes no Issue",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"Blocked\"}],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"closingIssuesReferences\":[]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not mark a trusted comment posted during the session as seen, and the next tick is given it",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"fix it\"},{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"one more thing\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"fix it\"},{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"one more thing\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not notify Discord when a settled direct PR is already approved (#1278)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"autoMergeRequest\":{\"enabledAt\":\"now\"},\"reviewDecision\":\"APPROVED\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not treat a BEHIND PR as settled once it is approved, without auto-merge, or with an unaddressed trusted comment (#1654)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"updatedAt\":\"2026-08-12T10:05:07Z\"}],\"reviews\":[],\"reviewDecision\":\"REVIEW_REQUIRED\",\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"BEHIND\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "fields": [
+        "OPEN",
+        "false",
+        "BEHIND",
+        "feat/test",
+        "T",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"updatedAt\":\"2026-08-12T10:05:07Z\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not treat the orchestrator's own newer comment as unaddressed on a settled PR",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"testuser\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"ready\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "fields": [
+        "OPEN",
+        "false",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"testuser\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"ready\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main evaluates second PR in same repo when first PR is unchanged",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"branch-17\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "CLEAN",
+        "branch-17",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main evaluates second PR in same repo when first PR is unchanged (2)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"branch-5\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "fields": [
+        "OPEN",
+        "false",
+        "CLEAN",
+        "branch-5",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a PR that only carries the dependencies label, on a feature branch, the full flow",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"dependencies\"}],\"headRefOid\":\"abc\",\"headRefName\":\"chore/982-update-github-actions-version-pins\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"a.cs\"}],\"isCrossRepository\":false}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "chore/982-update-github-actions-version-pins",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a depends/ PR from a fork the full flow",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"dependencies\"}],\"headRefOid\":\"abc\",\"headRefName\":\"depends/dotnet/10.0.1\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"global.json\"}],\"isCrossRepository\":true}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "depends/dotnet/10.0.1",
+        "T",
+        "abc",
+        "true",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a depends/ PR that still has the placeholder the full flow",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"dependencies\"}],\"headRefOid\":\"abc\",\"headRefName\":\"depends/dotnet/10.0.1\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\".deleteme.now\"}],\"isCrossRepository\":false}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "depends/dotnet/10.0.1",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "true",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a maintainer-adopted dependency PR with an unaddressed trusted comment the full flow, told it is a dependency PR (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"dependabot/nuget/x-1.0.1\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-11-18T10:00:00Z\",\"body\":\"Please also bump y\"}],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"a.csproj\"}],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "dependabot/nuget/x-1.0.1",
+        "T",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-11-18T10:00:00Z\",\"body\":\"Please also bump y\"}]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main hands a dirty checkout on an UNKNOWN PR's own branch that is behind its base to the agent as BEHIND, so it rebases first (#2055)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"fix/7-thing\",\"baseRefName\":\"main\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"UNKNOWN\",\"mergeStateStatus\":\"UNKNOWN\",\"files\":[],\"isCrossRepository\":false}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "fix/7-thing",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main invokes the agent for a terminal, fingerprint-unchanged PR with an unaddressed trusted comment (#1307)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"updatedAt\":\"2026-08-12T10:05:07Z\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "fields": [
+        "OPEN",
+        "false",
+        "CLEAN",
+        "feat/test",
+        "T",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"updatedAt\":\"2026-08-12T10:05:07Z\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main keeps an Issue, and a PR from a fork, on main (#1914)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feature/from-fork\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[],\"isCrossRepository\":true}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "feature/from-fork",
+        "T",
+        "abc",
+        "true",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main keeps the verify-only prompt for a maintainer-adopted dependency PR with nothing unaddressed (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"depends/update-x/1.2.3\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"a.csproj\"}],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "depends/update-x/1.2.3",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main marks the trusted comments the agent was given as seen",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"first\"},{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T11:00:00Z\",\"body\":\"second\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"first\"},{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T11:00:00Z\",\"body\":\"second\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main never moves the marker for the orchestrator's own comments, before or during the session",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"fix it\"},{\"author\":{\"login\":\"testuser\"},\"createdAt\":\"2026-10-01T11:00:00Z\",\"body\":\"Status: working\"},{\"author\":{\"login\":\"testuser\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"Status: done\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"fix it\"},{\"author\":{\"login\":\"testuser\"},\"createdAt\":\"2026-10-01T11:00:00Z\",\"body\":\"Status: working\"},{\"author\":{\"login\":\"testuser\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"Status: done\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main never moves the marker for the orchestrator's own comments, before or during the session (2)",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"fix it\"},{\"author\":{\"login\":\"testuser\"},\"createdAt\":\"2026-10-01T11:00:00Z\",\"body\":\"Status: working\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"body\":\"fix it\"},{\"author\":{\"login\":\"testuser\"},\"createdAt\":\"2026-10-01T11:00:00Z\",\"body\":\"Status: working\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main notifies Discord waiting on CI for a direct PR with pending required checks (#1375)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feature/x\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[{\"isRequired\":true,\"status\":\"IN_PROGRESS\"}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "feature/x",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main notifies Discord waiting on CI for a pivot PR with pending required checks (#1375)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"PR title\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feature/y\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[{\"isRequired\":true,\"status\":\"IN_PROGRESS\"}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "feature/y",
+        "PR title",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main notifies Discord when a settled pivot PR needs review approval (#1278)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"PR title\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"autoMergeRequest\":{\"enabledAt\":\"now\"},\"reviewDecision\":\"REVIEW_REQUIRED\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "",
+        "PR title",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main passes the unaddressed trusted comment text into the PR CLAUDE.md",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"Did you fix the reference errors?\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"Did you fix the reference errors?\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes a dependency PR whose assignees are all trusted maintainers, in any case, as its own (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"auto-pr\"}],\"headRefName\":\"dependabot/nuget/foo-1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"CREDFETO\"}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "dependabot/nuget/foo-1.2.3",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes a dependency PR whose assignees are all trusted maintainers, in any case, as its own (#1977) (2)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"auto-pr\"}],\"headRefName\":\"depends/update-foo/1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"CREDFETO\"}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "depends/update-foo/1.2.3",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main re-runs an unchanged pivot PR that needs a rebase even when the board is Complete (#1557)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"fix/x\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"DIRTY\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "DIRTY",
+        "fix/x",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main rebases a handed-off BEHIND pivot PR that only waits on human review non-agentically, with no agent session (#1889)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"fix/x\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"REVIEW_REQUIRED\",\"statusCheckRollup\":[],\"mergeStateStatus\":\"BEHIND\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "fields": [
+        "OPEN",
+        "false",
+        "BEHIND",
+        "fix/x",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main rebases an auto-merge-armed PR on the first tick its merge state is UNKNOWN and it is behind its base (#1701, #2055)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"depends/update\",\"baseRefName\":\"main\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"APPROVED\",\"statusCheckRollup\":[],\"mergeable\":\"UNKNOWN\",\"mergeStateStatus\":\"UNKNOWN\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "depends/update",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main resets idle when a trusted commenter commented while the session ran",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"one more thing\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "feat/test",
+        "",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-10-01T12:00:00Z\",\"body\":\"one more thing\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main resets the idle budget when the session on an unchanged BEHIND PR pushes a rebase (#1654)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"def\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"BEHIND\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "BEHIND",
+        "feat/test",
+        "T",
+        "def",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main runs the pre-check on a full-flow PR's head and passes the section to build_pr_claude_md (#1785)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc123\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "CLEAN",
+        "feat/test",
+        "T",
+        "abc123",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main sends blocked notification for Issue when the Issue has a linked PR that is blocked",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"PR title\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"Blocked\"}],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "",
+        "PR title",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips a PR in a container repository of a registry owner while a Packages incident is open",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/5-thing\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"a.cs\"}],\"isCrossRepository\":false,\"assignees\":[]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "feat/5-thing",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips a PR item while the checkout holds uncommitted changes on another queued item's branch (#1914, #1917)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feature/other-item\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[],\"isCrossRepository\":false}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "feature/other-item",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips the pre-check for a BEHIND PR, whose session rebases first (#1785)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc123\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"BEHIND\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "BEHIND",
+        "feat/test",
+        "T",
+        "abc123",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off a dependencies-labelled PR or a fork's depends/ PR assigned to anyone else, a trusted maintainer included (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefName\":\"depends/update-foo/1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":true,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "depends/update-foo/1.2.3",
+        "T",
+        "abc",
+        "true",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off a dependencies-labelled PR or a fork's depends/ PR assigned to anyone else, a trusted maintainer included (#1977) (2)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"npm dependencies\"}],\"headRefName\":\"chore/update-pins\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "chore/update-pins",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off a dependency PR assigned to a trusted maintainer and an untrusted user, or to the PR create bot (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefName\":\"dependabot/npm_and_yarn/foo-1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"mallory\"}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "dependabot/npm_and_yarn/foo-1.2.3",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still charges the idle budget for a no-progress session on a dependency PR adopted by a trusted maintainer (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"depends/update-x/1.2.3\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "fields": [
+        "OPEN",
+        "true",
+        "CLEAN",
+        "depends/update-x/1.2.3",
+        "",
+        "abc",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still leaves a handed-off CLEAN pivot PR that only waits on human review alone, with no rebase and no agent (#1889)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"fix/x\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"REVIEW_REQUIRED\",\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "fields": [
+        "OPEN",
+        "false",
+        "CLEAN",
+        "fix/x",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still performs a non-agentic rebase for a BEHIND PR whose trusted comment was already seen by a prior agent invocation (#1307)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"updatedAt\":\"2026-08-12T07:26:12Z\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"BEHIND\"}",
+      "fields": [
+        "OPEN",
+        "false",
+        "BEHIND",
+        "feat/test",
+        "T",
+        "abc",
+        "false",
+        "[{\"author\":{\"login\":\"credfeto\"},\"updatedAt\":\"2026-08-12T07:26:12Z\"}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still stands off a feature PR assigned only to a trusted maintainer (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefName\":\"feat/1977-x\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "fields": [
+        "OPEN",
+        "false",
+        "UNKNOWN",
+        "feat/1977-x",
+        "T",
+        "abc",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_branch_behind_base asks the tool how far the head is behind its base (#1701)",
+      "pr": "{\"baseRefName\":\"main\",\"headRefName\":\"depends/update/1.2\",\"isCrossRepository\":false}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/update/1.2",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_branch_behind_base reads the fork answer and both branches from the field read only with fields (#252)",
+      "pr": "{\"baseRefName\":\"base\",\"headRefName\":\"head\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "head",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_branch_behind_base reads the fork answer and both branches from the field read only with fields (#252) (2)",
+      "pr": "{\"isCrossRepository\":true,\"baseRefName\":\"other\",\"headRefName\":\"decoy\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "decoy",
+        "",
+        "",
+        "true",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_branch_behind_base returns 2 when the read fails and 1 for a fork PR without asking (#1701)",
+      "pr": "{\"baseRefName\":\"main\",\"headRefName\":\"feat/x\",\"isCrossRepository\":false}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_branch_behind_base returns 2 when the read fails and 1 for a fork PR without asking (#1701) (2)",
+      "pr": "{\"baseRefName\":\"main\",\"headRefName\":\"feat/x\",\"isCrossRepository\":true}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/x",
+        "",
+        "",
+        "true",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_branch_behind_base returns 2 when the read fails and 1 for a fork PR without asking (#1701) (3)",
+      "pr": "{\"headRefName\":\"feat/x\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_has_dependency_update_branch does not match other branches or a mid-name depends",
+      "pr": "{\"headRefName\":\"chore/982-update-github-actions-version-pins\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "chore/982-update-github-actions-version-pins",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_has_dependency_update_branch does not match other branches or a mid-name depends (2)",
+      "pr": "{\"headRefName\":\"fix/depends/thing\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "fix/depends/thing",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_has_dependency_update_branch matches depends/ and dependabot/ prefixes",
+      "pr": "{\"headRefName\":\"dependabot/github_actions/foo-1.2.3\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "dependabot/github_actions/foo-1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_has_dependency_update_branch matches depends/ and dependabot/ prefixes (2)",
+      "pr": "{\"headRefName\":\"depends/dotnet/10.0.1\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/dotnet/10.0.1",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_has_dependency_update_branch never matches a PR from a fork, so a fork PR is not exempted from the human-driven check",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":false,\"author\":{\"login\":\"alice\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"}]}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_is_human_driven and pr_should_use_dependency_prompt take the dependency answers from pr_field when asked to (#252)",
+      "pr": "{\"headRefName\":\"feat/1-x\",\"labels\":[],\"author\":{\"login\":\"someone\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/1-x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_is_human_driven exempts a dependencies-labelled dependency PR even after a trusted human pushed to it",
+      "pr": "{\"labels\":[{\"name\":\"Dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_is_human_driven exempts a not-yet-claimed dependency-bump PR opened under the bot's own login (credfeto-enum-source-generation#118)",
+      "pr": "{\"labels\":[],\"headRefName\":\"depends/update-funfair.codeanalysis/7.2.6.2145\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/update-funfair.codeanalysis/7.2.6.2145",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_is_human_driven exempts customised dependency label variants like 'npm dependencies' (#1134)",
+      "pr": "{\"labels\":[{\"name\":\"npm dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_is_human_driven still stands off a taken-over bot PR on a non-depends branch (#1134 guard)",
+      "pr": "{\"labels\":[{\"name\":\"dependencies\"}],\"headRefName\":\"fix/123-something\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "fix/123-something",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977)",
+      "pr": "{\"headRefName\":\"dependabot/npm_and_yarn/x-1.0.0\",\"assignees\":[{\"login\":\"mallory\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "dependabot/npm_and_yarn/x-1.0.0",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977) (2)",
+      "pr": "{\"headRefName\":\"feat/x\",\"labels\":[{\"name\":\"dependencies\"}],\"assignees\":[{\"login\":\"mallory\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_is_owner_adopted_dependency_pr is true only for a same-repository dependency branch whose assignees are all trusted, in any case (#1977)",
+      "pr": "{\"headRefName\":\"dependabot/nuget/x-1.0.1\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "dependabot/nuget/x-1.0.1",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_is_owner_adopted_dependency_pr is true only for a same-repository dependency branch whose assignees are all trusted, in any case (#1977) (2)",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"isCrossRepository\":false,\"assignees\":[{\"login\":\"ALICE\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/update-x/1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_arm_missing_auto_merge arms a finished PR on a repo that allows auto-merge when a review or a required check gates the merge (#1798)",
+      "pr": "{\"isDraft\":false,\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"APPROVED\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_arm_missing_auto_merge does not arm a PR already armed, not finished, on a repo without auto-merge, or whose base requires nothing (#1798)",
+      "pr": "{\"isDraft\":true,\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"REVIEW_REQUIRED\"}",
+      "fields": [
+        "null",
+        "true",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt accepts a depends/ branch",
+      "pr": "{\"headRefName\":\"depends/dotnet/10.0.1\",\"labels\":[],\"files\":[{\"path\":\"global.json\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/dotnet/10.0.1",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt falls back to the full flow for a BEHIND branch the non-agentic rebase did not update",
+      "pr": "{\"headRefName\":\"dependabot/npm_and_yarn/x-1.2.3\",\"mergeStateStatus\":\"BEHIND\",\"statusCheckRollup\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "BEHIND",
+        "dependabot/npm_and_yarn/x-1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt falls back to the full flow for a BEHIND branch the non-agentic rebase did not update (2)",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"mergeStateStatus\":\"BEHIND\",\"autoMergeRequest\":{\"enabledAt\":\"now\"},\"statusCheckRollup\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "BEHIND",
+        "depends/update-x/1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt falls back to the full flow for a DIRTY branch so the conflict gets resolved",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"mergeStateStatus\":\"DIRTY\",\"autoMergeRequest\":{\"enabledAt\":\"now\"},\"statusCheckRollup\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "DIRTY",
+        "depends/update-x/1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt falls back to the full flow when a required check has failed",
+      "pr": "{\"headRefName\":\"depends/update-xunit/3.0.1\",\"reviewDecision\":\"APPROVED\",\"statusCheckRollup\":[{\"name\":\"build-pre-release\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\",\"isRequired\":true}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/update-xunit/3.0.1",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt falls back to the full flow while a trusted comment is unaddressed (#1977)",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"statusCheckRollup\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/update-x/1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt ignores a dependencies label on a non-dependency branch",
+      "pr": "{\"headRefName\":\"chore/982-update-github-actions-version-pins\",\"labels\":[{\"name\":\"dependencies\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "chore/982-update-github-actions-version-pins",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt keeps the verify-only prompt for an up-to-date dependency branch with green checks",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"mergeStateStatus\":\"BLOCKED\",\"statusCheckRollup\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "BLOCKED",
+        "depends/update-x/1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt keeps the verify-only prompt for an up-to-date dependency branch with green checks (2)",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"mergeStateStatus\":\"CLEAN\",\"statusCheckRollup\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "CLEAN",
+        "depends/update-x/1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt keeps the verify-only prompt for an up-to-date dependency branch with green checks (3)",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"mergeStateStatus\":\"HAS_HOOKS\",\"statusCheckRollup\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "HAS_HOOKS",
+        "depends/update-x/1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt keeps the verify-only prompt for an up-to-date dependency branch with green checks (4)",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"mergeStateStatus\":\"UNSTABLE\",\"statusCheckRollup\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "UNSTABLE",
+        "depends/update-x/1.2.3",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt never applies to a PR from a fork, whatever its branch is called",
+      "pr": "{\"headRefName\":\"dependabot/npm_and_yarn/x-1.0.0\",\"isCrossRepository\":true}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "dependabot/npm_and_yarn/x-1.0.0",
+        "",
+        "",
+        "true",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt never applies to a PR from a fork, whatever its branch is called (2)",
+      "pr": "{\"headRefName\":\"depends/dotnet/10.0.1\",\"isCrossRepository\":true,\"files\":[{\"path\":\"global.json\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/dotnet/10.0.1",
+        "",
+        "",
+        "true",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt takes the routing answers only with fields (#252)",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":false,\"reviewDecision\":\"CHANGES_REQUESTED\",\"mergeStateStatus\":\"DIRTY\",\"files\":[{\"path\":\".deleteme.now\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "DIRTY",
+        "depends/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt takes the routing answers only with fields (#252) (2)",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":false,\"reviewDecision\":null,\"mergeStateStatus\":\"CLEAN\",\"files\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "CLEAN",
+        "depends/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields asks discovery pr-fields-for about _GH_ME, and pr_json_assigned_to_another takes that answer when asked to (#252)",
+      "pr": "{\"headRefName\":\"feat/1-x\",\"assignees\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/1-x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields leaves the pull request to pr_field's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)",
+      "pr": "not json",
+      "fields": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "false",
+        "",
+        "false",
+        "false"
+      ],
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: read_pr_fields leaves the pull request to pr_field's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252) (2)",
+      "pr": "{\"labels\":[{\"name\":\"NPM Dependencies\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields leaves the pull request to pr_field's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252) (3)",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"mergeStateStatus\":\"BEHIND\",\"headRefName\":\"feat/12-a\",\"title\":\"A title\",\"headRefOid\":\"abc123\",\"isCrossRepository\":true,\"comments\":[{\"body\":\"hi\",\"n\":1.50}]}",
+      "fields": [
+        "OPEN",
+        "true",
+        "BEHIND",
+        "feat/12-a",
+        "A title",
+        "abc123",
+        "true",
+        "[{\"body\":\"hi\",\"n\":1.50}]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields takes the Blocked answer after the ten fields, and pr_json_has_blocked_label takes it when asked to (#252)",
+      "pr": "{\"headRefName\":\"feat/1-x\",\"labels\":[{\"name\":\"Blocked\"}],\"assignees\":[{\"login\":\"mallory\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/1-x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields takes the first eight fields from a tool that prints only those, and pr_field reads the dependency answers with jq (#252)",
+      "pr": "{\"headRefName\":\"depends/x\",\"labels\":[{\"name\":\"Dependencies\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "depends/x",
+        "",
+        "",
+        "false",
+        "[]",
+        "true",
+        "true"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields takes the label answers after the routing answers (#252)",
+      "pr": "{\"headRefName\":\"feat/1-x\",\"labels\":[{\"name\":\"bug\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/1-x",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: the review-decision, merge-state and placeholder checks give the golden answers for every parity case, from the predicates or from the tool's answers (#252)",
+      "pr": "{\"reviewDecision\":\"CHANGES_REQUESTED\",\"mergeStateStatus\":\"DIRTY\",\"files\":[{\"path\":\".deleteme.now\"}]}",
+      "fields": [
+        "null",
+        "false",
+        "DIRTY",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: the review-decision, merge-state and placeholder checks take the tool's answers only when asked to, and only true or false (#252)",
+      "pr": "{\"reviewDecision\":\"REVIEW_REQUIRED\",\"mergeStateStatus\":\"CLEAN\",\"files\":[]}",
+      "fields": [
+        "null",
+        "false",
+        "CLEAN",
+        "",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: the takeover stand-off, the pivot, the identity and the behind check use the tool's reads (#252)",
+      "pr": "{\"baseRefName\":\"main\",\"headRefName\":\"feat/12-thing\",\"isCrossRepository\":true}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/12-thing",
+        "",
+        "",
+        "true",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: the takeover stand-off, the pivot, the identity and the behind check use the tool's reads (#252) (2)",
+      "pr": "{\"baseRefName\":\"main\",\"headRefName\":\"feat/12-thing\"}",
+      "fields": [
+        "null",
+        "false",
+        "UNKNOWN",
+        "feat/12-thing",
+        "",
+        "",
+        "false",
+        "[]",
+        "false",
+        "false"
+      ],
+      "tool": "answers"
     }
   ],
   "issueFields": [
@@ -5252,7 +7054,7 @@
       "tool": "answers"
     },
     {
-      "name": "an array is left to the shell (jq cannot index it)",
+      "name": "an array fails the read (jq cannot index it)",
       "issue": "[{\"state\":\"OPEN\"}]",
       "me": "bot",
       "fields": [
@@ -5260,10 +7062,10 @@
         ""
       ],
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "a string is left to the shell (jq cannot index it)",
+      "name": "a string fails the read (jq cannot index it)",
       "issue": "\"OPEN\"",
       "me": "bot",
       "fields": [
@@ -5271,10 +7073,10 @@
         ""
       ],
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "a number is left to the shell (jq cannot index it)",
+      "name": "a number fails the read (jq cannot index it)",
       "issue": "5",
       "me": "bot",
       "fields": [
@@ -5282,10 +7084,10 @@
         ""
       ],
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "JSON that does not parse is left to the shell",
+      "name": "JSON that does not parse fails the read",
       "issue": "{\"state\":",
       "me": "bot",
       "fields": [
@@ -5293,10 +7095,10 @@
         ""
       ],
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "empty input is left to the shell",
+      "name": "empty input fails the read",
       "issue": "",
       "me": "bot",
       "fields": [
@@ -5304,10 +7106,10 @@
         ""
       ],
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "U+FFFD in a field is left to the shell",
+      "name": "U+FFFD in a field is answered",
       "issue": "{\"state\":\"\\ufffd\"}",
       "me": "bot",
       "fields": [
@@ -5315,10 +7117,10 @@
         ""
       ],
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
-      "name": "a NUL in a field is left to the shell",
+      "name": "a NUL in a field is answered",
       "issue": "{\"title\":\"a\\u0000b\"}",
       "me": "bot",
       "fields": [
@@ -5326,10 +7128,10 @@
         "ab"
       ],
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
-      "name": "U+FFFD in the login asked about is left to the shell",
+      "name": "U+FFFD in the login asked about is answered",
       "issue": "{\"assignees\":[{\"login\":\"x\"}]}",
       "me": "b\ufffd",
       "fields": [
@@ -5337,7 +7139,733 @@
         ""
       ],
       "assignedToAnother": true,
-      "tool": "refuses"
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_assigned_to_another and pr_json_assigned_to_another return 2 when jq cannot read the item (#252)",
+      "issue": "not json",
+      "me": "testuser",
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: issue_assigned_to_another and pr_json_assigned_to_another return 2 when jq cannot read the item (#252) (2)",
+      "issue": "{\"assignees\":[]}",
+      "me": "testuser",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_assigned_to_another and pr_json_assigned_to_another return 2 when jq cannot read the item (#252) (3)",
+      "issue": "{\"assignees\":[{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252)",
+      "issue": "",
+      "me": null,
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (2)",
+      "issue": "\n  {\n    \"state\": \"OPEN\",\n    \"title\": \"t\"\n  }\n",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (3)",
+      "issue": "\"OPEN\"",
+      "me": null,
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (4)",
+      "issue": "5",
+      "me": null,
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (5)",
+      "issue": "[{\"state\":\"OPEN\"}]",
+      "me": null,
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (6)",
+      "issue": "null",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (7)",
+      "issue": "{\"assignees\":\"\"}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (8)",
+      "issue": "{\"assignees\":\"human\"}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (9)",
+      "issue": "{\"assignees\":0}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (10)",
+      "issue": "{\"assignees\":3}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (11)",
+      "issue": "{\"assignees\":[\"human\"]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (12)",
+      "issue": "{\"assignees\":[[\"bot\"]]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (13)",
+      "issue": "{\"assignees\":[null]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (14)",
+      "issue": "{\"assignees\":[{\"login\":\"\"}]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (15)",
+      "issue": "{\"assignees\":[{\"login\":\"b\\u00f6t\"}]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (16)",
+      "issue": "{\"assignees\":[{\"login\":\"x\"}]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (17)",
+      "issue": "{\"assignees\":[{\"login\":5}]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (18)",
+      "issue": "{\"assignees\":[{\"login\":[\"bot\"]}]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (19)",
+      "issue": "{\"assignees\":[{\"login\":null}]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (20)",
+      "issue": "{\"assignees\":[{\"name\":\"x\"}]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (21)",
+      "issue": "{\"assignees\":[{}]}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (22)",
+      "issue": "{\"assignees\":true}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (23)",
+      "issue": "{\"assignees\":{\"a\":{\"login\":\"bot\"}}}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (24)",
+      "issue": "{\"assignees\":{\"a\":{\"login\":\"human\"}}}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (25)",
+      "issue": "{\"assignees\":{}}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (26)",
+      "issue": "{\"number\":12,\"state\":\"OPEN\",\"title\":\"feat: a thing\",\"labels\":[{\"name\":\"AI-Work\"}],\"assignees\":[],\"comments\":[]}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "feat: a thing"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (27)",
+      "issue": "{\"state\":",
+      "me": null,
+      "fields": [
+        "",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (28)",
+      "issue": "{\"state\":\"CLOSED\",\"title\":\"done\",\"assignees\":[{\"login\":\"human\"}]}",
+      "me": null,
+      "fields": [
+        "CLOSED",
+        "done"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (29)",
+      "issue": "{\"state\":\"OPEN\",\"state\":\"CLOSED\",\"assignees\":[{\"login\":\"human\"}],\"assignees\":[{\"login\":\"bot\"}]}",
+      "me": null,
+      "fields": [
+        "CLOSED",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (30)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"\"}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (31)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"assignees\":[{\"login\":\"Bot\"}]}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (32)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"assignees\":[{\"login\":\"bot\"}]}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (33)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"assignees\":[{\"login\":\"human\"},{\"login\":\"bot\"}]}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (34)",
+      "issue": "{\"state\":\"OPEN\\n\\n\",\"title\":\"a\\nb\\n\"}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "a\nb"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (35)",
+      "issue": "{\"state\":\"\\ufffd\"}",
+      "me": null,
+      "fields": [
+        "\ufffd",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (36)",
+      "issue": "{\"state\":7,\"title\":3}",
+      "me": null,
+      "fields": [
+        "7",
+        "3"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (37)",
+      "issue": "{\"state\":false,\"title\":false,\"assignees\":false}",
+      "me": null,
+      "fields": [
+        "false",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (38)",
+      "issue": "{\"state\":null,\"title\":null,\"assignees\":null}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (39)",
+      "issue": "{\"state\":{\"a\":1,\"b\":[true,null]},\"title\":[\"x\"]}",
+      "me": null,
+      "fields": [
+        "{\n  \"a\": 1,\n  \"b\": [\n    true,\n    null\n  ]\n}",
+        "[\n  \"x\"\n]"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (40)",
+      "issue": "{\"title\":\"a\\u0000b\"}",
+      "me": null,
+      "fields": [
+        "null",
+        "ab"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (41)",
+      "issue": "{\"title\":\"t\\u00fcn \\u2603 tab\\there \\\"q\\\" back\\\\slash\"}",
+      "me": null,
+      "fields": [
+        "null",
+        "t\u00fcn \u2603 tab\there \"q\" back\\slash"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252) (42)",
+      "issue": "{}",
+      "me": null,
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main carries on with one warning while a minor incident leaves a used component only degraded",
+      "issue": "{\"title\":\"T\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[{\"name\":\"Blocked\"}],\"comments\":[],\"assignees\":[],\"milestone\":null}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "T"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not die and does not save when the post-run Issue fingerprint compute fails (#1091)",
+      "issue": "{\"title\":\"T\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[],\"comments\":[],\"assignees\":[],\"milestone\":null}",
+      "me": "testuser",
+      "fields": [
+        "OPEN",
+        "T"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not skip a board-approved Issue whose own fields are otherwise unchanged (#1204)",
+      "issue": "{\"title\":\"T\",\"body\":\"B\",\"state\":\"OPEN\",\"labels\":[],\"comments\":[],\"assignees\":[],\"milestone\":null}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "T"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes an issue assigned to both the bot and a human (#1142)",
+      "issue": "{\"title\":\"T\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[],\"comments\":[],\"assignees\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}],\"milestone\":null}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "T"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes an issue assigned to both the bot and a human (#1142) (2)",
+      "issue": "{\"title\":\"T\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[],\"comments\":[],\"assignees\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}],\"milestone\":null}",
+      "me": "testuser",
+      "fields": [
+        "OPEN",
+        "T"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes an issue assigned to the bot (#1142)",
+      "issue": "{\"title\":\"T\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[],\"comments\":[],\"assignees\":[{\"login\":\"testuser\"}],\"milestone\":null}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "T"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes an issue assigned to the bot (#1142) (2)",
+      "issue": "{\"title\":\"T\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[],\"comments\":[],\"assignees\":[{\"login\":\"testuser\"}],\"milestone\":null}",
+      "me": "testuser",
+      "fields": [
+        "OPEN",
+        "T"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main re-invokes a Blocked Issue in Not Started with no plan posted",
+      "issue": "{\"title\":\"T\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[{\"name\":\"Blocked\"}],\"comments\":[{\"body\":\"Waiting on a decision.\",\"updatedAt\":\"2024-01-01\"}],\"assignees\":[],\"milestone\":null}",
+      "me": "testuser",
+      "fields": [
+        "OPEN",
+        "T"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main sends start notification when starting new work on an issue",
+      "issue": "{\"title\":\"Do the thing\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[],\"comments\":[],\"assignees\":[],\"milestone\":null}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "Do the thing"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main sends start notification when starting new work on an issue (2)",
+      "issue": "{\"title\":\"Do the thing\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[],\"comments\":[],\"assignees\":[],\"milestone\":null}",
+      "me": "testuser",
+      "fields": [
+        "OPEN",
+        "Do the thing"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off an issue assigned only to a human (#1142)",
+      "issue": "{\"title\":\"T\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[],\"comments\":[],\"assignees\":[{\"login\":\"alice\"}],\"milestone\":null}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "T"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off an issue assigned only to a human (#1142) (2)",
+      "issue": "{\"title\":\"T\",\"body\":\"\",\"state\":\"OPEN\",\"labels\":[],\"comments\":[],\"assignees\":[{\"login\":\"alice\"}],\"milestone\":null}",
+      "me": "testuser",
+      "fields": [
+        "OPEN",
+        "T"
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main tags a human-driven PR for investigation when its issue is no longer open (#1134)",
+      "issue": "{\"title\":\"T\",\"body\":\"\",\"state\":\"CLOSED\",\"labels\":[],\"comments\":[],\"assignees\":[],\"milestone\":null}",
+      "me": null,
+      "fields": [
+        "CLOSED",
+        "T"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_issue_fields hands the Issue and the resolved login to ORCHESTRATOR_CMD discovery issue-fields on stdin when switched on (#252)",
+      "issue": "{\"assignees\":[{\"login\":\"x\"}]}",
+      "me": "other",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_issue_fields leaves the Issue to issue_field's and issue_assigned_to_another's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)",
+      "issue": "{\"assignees\":[]}",
+      "me": "bot",
+      "fields": [
+        "null",
+        ""
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_issue_fields leaves the Issue to issue_field's and issue_assigned_to_another's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252) (2)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"feat: x\",\"assignees\":[{\"login\":\"human\"}]}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "feat: x"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_issue_fields leaves the Issue to issue_field's and issue_assigned_to_another's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252) (3)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"feat: x\",\"assignees\":[{\"login\":\"human\"}]}",
+      "me": "bot",
+      "fields": [
+        "OPEN",
+        "feat: x"
+      ],
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_issue_fields leaves the Issue to issue_field's and issue_assigned_to_another's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252) (4)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"feat: x\",\"assignees\":[{\"login\":\"human\"}]}",
+      "me": "human",
+      "fields": [
+        "OPEN",
+        "feat: x"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_issue_fields takes the Blocked answer after the three fields, and issue_json_has_blocked_label takes it when asked to (#252)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"labels\":[{\"name\":\"AI-Work\"}]}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_issue_fields takes the Blocked answer after the three fields, and issue_json_has_blocked_label takes it when asked to (#252) (2)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"labels\":[{\"name\":\"AI-Work\"}]}",
+      "me": "bot",
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_issue_fields takes the Blocked answer after the three fields, and issue_json_has_blocked_label takes it when asked to (#252) (3)",
+      "issue": "{\"state\":\"OPEN\",\"title\":\"t\",\"labels\":[{\"name\":\"blocked\"}]}",
+      "me": null,
+      "fields": [
+        "OPEN",
+        "t"
+      ],
+      "assignedToAnother": null,
+      "tool": "answers"
     }
   ],
   "prAssignment": [
@@ -5538,46 +8066,424 @@
       "tool": "answers"
     },
     {
-      "name": "an array is left to the shell (jq cannot index it)",
+      "name": "an array fails the read (jq cannot index it)",
       "pr": "[]",
       "me": "bot",
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "a string is left to the shell (jq cannot index it)",
+      "name": "a string fails the read (jq cannot index it)",
       "pr": "\"OPEN\"",
       "me": "bot",
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "JSON that does not parse is left to the shell",
+      "name": "JSON that does not parse fails the read",
       "pr": "{\"assignees\":",
       "me": "bot",
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "empty input is left to the shell",
+      "name": "empty input fails the read",
       "pr": "",
       "me": "bot",
       "assignedToAnother": false,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "U+FFFD in a login is left to the shell",
+      "name": "U+FFFD in a login is answered",
       "pr": "{\"assignees\":[{\"login\":\"\ufffd\"}]}",
       "me": "bot",
       "assignedToAnother": true,
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
-      "name": "U+FFFD in the login asked about is left to the shell",
+      "name": "U+FFFD in the login asked about is answered",
       "pr": "{\"assignees\":[{\"login\":\"alice\"}]}",
       "me": "b\ufffd",
       "assignedToAnother": true,
-      "tool": "refuses"
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: issue_assigned_to_another and pr_json_assigned_to_another return 2 when jq cannot read the item (#252)",
+      "pr": "not json",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: issue_assigned_to_another and pr_json_assigned_to_another return 2 when jq cannot read the item (#252) (2)",
+      "pr": "{\"assignees\":[]}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main arms a missing auto-merge on a direct PR at Human Review when the repo allows auto-merge, instead of calling it settled (#1798)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"1111111111111111111111111111111111111111\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"APPROVED\"}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks an idle-exhausted PR with an unaddressed trusted comment as such, not for no known reason (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-11-18T10:00:00Z\",\"body\":\"please change x\"}],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\"}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main checks out a PR item's head branch before launching it (#1914)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feature/sdk-bump\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[],\"isCrossRepository\":false}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not charge the idle budget for a session that found the PR assigned to another user (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\",\"assignees\":[{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main evaluates second PR in same repo when first PR is unchanged",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"branch-17\"}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main evaluates second PR in same repo when first PR is unchanged (2)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"branch-5\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a PR that only carries the dependencies label, on a feature branch, the full flow",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"dependencies\"}],\"headRefOid\":\"abc\",\"headRefName\":\"chore/982-update-github-actions-version-pins\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"a.cs\"}],\"isCrossRepository\":false}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a depends/ PR from a fork the full flow",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"dependencies\"}],\"headRefOid\":\"abc\",\"headRefName\":\"depends/dotnet/10.0.1\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"global.json\"}],\"isCrossRepository\":true}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a depends/ PR that still has the placeholder the full flow",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"dependencies\"}],\"headRefOid\":\"abc\",\"headRefName\":\"depends/dotnet/10.0.1\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\".deleteme.now\"}],\"isCrossRepository\":false}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a maintainer-adopted dependency PR with an unaddressed trusted comment the full flow, told it is a dependency PR (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"dependabot/nuget/x-1.0.1\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-11-18T10:00:00Z\",\"body\":\"Please also bump y\"}],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"a.csproj\"}],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main hands a dirty checkout on an UNKNOWN PR's own branch that is behind its base to the agent as BEHIND, so it rebases first (#2055)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"fix/7-thing\",\"baseRefName\":\"main\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"UNKNOWN\",\"mergeStateStatus\":\"UNKNOWN\",\"files\":[],\"isCrossRepository\":false}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main hands a handed-off BEHIND pivot PR to the agent when its non-agentic rebase conflicts (#1889)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"fix/x\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"REVIEW_REQUIRED\",\"statusCheckRollup\":[],\"mergeStateStatus\":\"BEHIND\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main keeps an Issue, and a PR from a fork, on main (#1914)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feature/from-fork\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[],\"isCrossRepository\":true}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main keeps the verify-only prompt for a maintainer-adopted dependency PR with nothing unaddressed (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"depends/update-x/1.2.3\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"a.csproj\"}],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main notifies Discord waiting on CI for a direct PR with pending required checks (#1375)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feature/x\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[{\"isRequired\":true,\"status\":\"IN_PROGRESS\"}]}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes a PR assigned to both the bot and a human (#1142)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"assignees\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes a PR assigned to the bot (#1142)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"assignees\":[{\"login\":\"testuser\"}]}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes a dependency PR whose assignees are all trusted maintainers, in any case, as its own (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"auto-pr\"}],\"headRefName\":\"dependabot/nuget/foo-1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"CREDFETO\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes a dependency PR whose assignees are all trusted maintainers, in any case, as its own (#1977) (2)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"auto-pr\"}],\"headRefName\":\"dependabot/nuget/foo-1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes a dependency PR whose assignees are all trusted maintainers, in any case, as its own (#1977) (3)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"auto-pr\"}],\"headRefName\":\"dependabot/nuget/foo-1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes a dependency PR whose assignees are all trusted maintainers, in any case, as its own (#1977) (4)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"auto-pr\"}],\"headRefName\":\"depends/update-foo/1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"CREDFETO\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes a dependency PR whose assignees are all trusted maintainers, in any case, as its own (#1977) (5)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"auto-pr\"}],\"headRefName\":\"depends/update-foo/1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main processes a dependency PR whose assignees are all trusted maintainers, in any case, as its own (#1977) (6)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"auto-pr\"}],\"headRefName\":\"depends/update-foo/1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main rebases an auto-merge-armed PR on the first tick its merge state is UNKNOWN and it is behind its base (#1701, #2055)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"depends/update\",\"baseRefName\":\"main\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"APPROVED\",\"statusCheckRollup\":[],\"mergeable\":\"UNKNOWN\",\"mergeStateStatus\":\"UNKNOWN\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips a PR in a container repository of a registry owner while a Packages incident is open",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/5-thing\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"a.cs\"}],\"isCrossRepository\":false,\"assignees\":[]}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips a PR item while the checkout holds uncommitted changes on another queued item's branch (#1914, #1917)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feature/other-item\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[],\"isCrossRepository\":false}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off a PR assigned only to a human (#1142)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"assignees\":[{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off a dependencies-labelled PR or a fork's depends/ PR assigned to anyone else, a trusted maintainer included (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefName\":\"depends/update-foo/1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":true,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off a dependencies-labelled PR or a fork's depends/ PR assigned to anyone else, a trusted maintainer included (#1977) (2)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"npm dependencies\"}],\"headRefName\":\"chore/update-pins\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off a dependencies-labelled PR or a fork's depends/ PR assigned to anyone else, a trusted maintainer included (#1977) (3)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"npm dependencies\"}],\"headRefName\":\"chore/update-pins\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off a dependency PR assigned to a trusted maintainer and an untrusted user, or to the PR create bot (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefName\":\"dependabot/npm_and_yarn/foo-1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off a dependency PR assigned to a trusted maintainer and an untrusted user, or to the PR create bot (#1977) (2)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefName\":\"dependabot/npm_and_yarn/foo-1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"prpixie\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off a dependency PR assigned to a user who is not trusted (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"auto-pr\"}],\"headRefName\":\"depends/update-foo/1.2.3\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still charges the idle budget for a no-progress session on a dependency PR adopted by a trusted maintainer (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"depends/update-x/1.2.3\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeStateStatus\":\"CLEAN\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still stands off a feature PR assigned only to a trusted maintainer (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefName\":\"feat/1977-x\",\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another does not stand off a dependency PR a trusted maintainer holds beside the PR create bot (#1981)",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"prpixie\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another does not stand off a dependency PR a trusted maintainer holds beside the PR create bot (#1981) (2)",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"prpixie\"},{\"login\":\"mallory\"},{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another does not stand off a dependency PR a trusted maintainer holds beside the PR create bot (#1981) (3)",
+      "pr": "{\"headRefName\":\"feat/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"prpixie\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977)",
+      "pr": "{\"headRefName\":\"dependabot/npm_and_yarn/x-1.0.0\",\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977) (2)",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"CREDFETO\"},{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977) (3)",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977) (4)",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977) (5)",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"prpixie\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977) (6)",
+      "pr": "{\"headRefName\":\"feat/x\",\"assignees\":[]}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977) (7)",
+      "pr": "{\"headRefName\":\"feat/x\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977) (8)",
+      "pr": "{\"headRefName\":\"feat/x\",\"assignees\":[{\"login\":\"mallory\"},{\"login\":\"TestUser\"}]}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977) (9)",
+      "pr": "{\"headRefName\":\"feat/x\",\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977) (10)",
+      "pr": "{\"headRefName\":\"feat/x\"}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields asks discovery pr-fields-for about _GH_ME, and pr_json_assigned_to_another takes that answer when asked to (#252)",
+      "pr": "{\"headRefName\":\"feat/1-x\",\"assignees\":[]}",
+      "me": "someone",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields asks discovery pr-fields-for about _GH_ME, and pr_json_assigned_to_another takes that answer when asked to (#252) (2)",
+      "pr": "{\"headRefName\":\"feat/1-x\",\"assignees\":[]}",
+      "me": "testuser",
+      "assignedToAnother": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields asks discovery pr-fields-for about _GH_ME, and pr_json_assigned_to_another takes that answer when asked to (#252) (3)",
+      "pr": "{\"headRefName\":\"feat/1-x\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields asks discovery pr-fields-for about _GH_ME, and pr_json_assigned_to_another takes that answer when asked to (#252) (4)",
+      "pr": "{\"headRefName\":\"feat/1-x\",\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "assignedToAnother": true,
+      "tool": "answers"
     }
   ],
   "blockedLabel": [
@@ -6097,7 +9003,7 @@
       "autoMergeUnset": true,
       "reviewGated": false,
       "baseBranch": "main",
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "baseRefName with a replacement character",
@@ -6105,7 +9011,7 @@
       "autoMergeUnset": true,
       "reviewGated": false,
       "baseBranch": "ma\ufffdin",
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "baseRefName with a lone surrogate",
@@ -6113,7 +9019,7 @@
       "autoMergeUnset": false,
       "reviewGated": false,
       "baseBranch": "",
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "a null pull request",
@@ -6137,6 +9043,126 @@
       "autoMergeUnset": false,
       "reviewGated": false,
       "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main arms a missing auto-merge on a direct PR at Human Review when the repo allows auto-merge, instead of calling it settled (#1798)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"1111111111111111111111111111111111111111\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"APPROVED\"}",
+      "autoMergeUnset": true,
+      "reviewGated": true,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main arms a missing auto-merge on a pivot PR at Human Review when the repo allows auto-merge (#1798)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"PR title\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"1111111111111111111111111111111111111111\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"REVIEW_REQUIRED\"}",
+      "autoMergeUnset": true,
+      "reviewGated": true,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks unchanged PR with idle budget exhausted and an unaddressed review request in direct-PR path (#1083)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"CHANGES_REQUESTED\",\"statusCheckRollup\":[{\"name\":\"ci\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"isRequired\":true}],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main charges the idle budget for an unchanged BEHIND PR that is not handed off when its re-run makes no progress (#1654)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"REVIEW_REQUIRED\",\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"BEHIND\"}",
+      "autoMergeUnset": true,
+      "reviewGated": true,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not notify Discord when a settled direct PR is already approved (#1278)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"autoMergeRequest\":{\"enabledAt\":\"now\"},\"reviewDecision\":\"APPROVED\"}",
+      "autoMergeUnset": false,
+      "reviewGated": true,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not treat a BEHIND PR as settled once it is approved, without auto-merge, or with an unaddressed trusted comment (#1654)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"updatedAt\":\"2026-08-12T10:05:07Z\"}],\"reviews\":[],\"reviewDecision\":\"REVIEW_REQUIRED\",\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"BEHIND\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "autoMergeUnset": false,
+      "reviewGated": true,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main rebases an auto-merge-armed PR on the first tick its merge state is UNKNOWN and it is behind its base (#1701, #2055)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"depends/update\",\"baseRefName\":\"main\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"APPROVED\",\"statusCheckRollup\":[],\"mergeable\":\"UNKNOWN\",\"mergeStateStatus\":\"UNKNOWN\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "autoMergeUnset": false,
+      "reviewGated": true,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_branch_behind_base reads the fork answer and both branches from the field read only with fields (#252)",
+      "pr": "{\"baseRefName\":\"base\",\"headRefName\":\"head\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "base",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_branch_behind_base reads the fork answer and both branches from the field read only with fields (#252) (2)",
+      "pr": "{\"isCrossRepository\":true,\"baseRefName\":\"other\",\"headRefName\":\"decoy\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "other",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_arm_missing_auto_merge does not arm a PR already armed, not finished, on a repo without auto-merge, or whose base requires nothing (#1798)",
+      "pr": "{\"isDraft\":false,\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"\",\"baseRefName\":\"main\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "main",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_arm_missing_auto_merge does not arm a PR already armed, not finished, on a repo without auto-merge, or whose base requires nothing (#1798) (2)",
+      "pr": "{\"isDraft\":false,\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"CHANGES_REQUESTED\"}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt falls back to the full flow when a required check has failed",
+      "pr": "{\"headRefName\":\"depends/update-xunit/3.0.1\",\"reviewDecision\":\"APPROVED\",\"statusCheckRollup\":[{\"name\":\"build-pre-release\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\",\"isRequired\":true}]}",
+      "autoMergeUnset": true,
+      "reviewGated": true,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt takes the routing answers only with fields (#252)",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":false,\"reviewDecision\":null,\"mergeStateStatus\":\"CLEAN\",\"files\":[]}",
+      "autoMergeUnset": true,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields leaves the pull request to pr_field's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)",
+      "pr": "not json",
+      "autoMergeUnset": false,
+      "reviewGated": false,
+      "baseBranch": "",
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: the auto-merge, review and base branch checks give the golden answers for every parity case, from jq or from the tool's answers (#252)",
+      "pr": "{\"autoMergeRequest\":{\"mergeMethod\":\"MERGE\"},\"reviewDecision\":\"CHANGES_REQUESTED\",\"baseRefName\":\"decoy\"}",
+      "autoMergeUnset": false,
+      "reviewGated": false,
+      "baseBranch": "decoy",
       "tool": "answers"
     }
   ],
@@ -6571,7 +9597,7 @@
       "reviewRequired": false,
       "dirtyOrBehind": false,
       "placeholderFile": false,
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a null pull request",
@@ -6587,6 +9613,204 @@
       "pr": "{}",
       "changesRequested": false,
       "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main arms a missing auto-merge on a direct PR at Human Review when the repo allows auto-merge, instead of calling it settled (#1798)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"1111111111111111111111111111111111111111\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"APPROVED\"}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main arms a missing auto-merge on a pivot PR at Human Review when the repo allows auto-merge (#1798)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"PR title\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"1111111111111111111111111111111111111111\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"REVIEW_REQUIRED\"}",
+      "changesRequested": false,
+      "reviewRequired": true,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks unchanged PR with idle budget exhausted and an unaddressed review request in direct-PR path (#1083)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"CHANGES_REQUESTED\",\"statusCheckRollup\":[{\"name\":\"ci\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"isRequired\":true}],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\"}",
+      "changesRequested": true,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks unchanged draft PR reached via issue pivot once idle budget exhausted with an unaddressed review request (#1447)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":true,\"labels\":[],\"headRefOid\":\"abc\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"CHANGES_REQUESTED\",\"statusCheckRollup\":[{\"name\":\"ci\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"isRequired\":true}]}",
+      "changesRequested": true,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main charges the idle budget for an unchanged BEHIND PR that is not handed off when its re-run makes no progress (#1654)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"REVIEW_REQUIRED\",\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"BEHIND\"}",
+      "changesRequested": false,
+      "reviewRequired": true,
+      "dirtyOrBehind": true,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main checks out a PR item's head branch before launching it (#1914)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feature/sdk-bump\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[],\"isCrossRepository\":false}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not treat a BEHIND PR as settled once it is approved, without auto-merge, or with an unaddressed trusted comment (#1654)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"APPROVED\",\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"BEHIND\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": true,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a PR that only carries the dependencies label, on a feature branch, the full flow",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"dependencies\"}],\"headRefOid\":\"abc\",\"headRefName\":\"chore/982-update-github-actions-version-pins\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"a.cs\"}],\"isCrossRepository\":false}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a depends/ PR from a fork the full flow",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"dependencies\"}],\"headRefOid\":\"abc\",\"headRefName\":\"depends/dotnet/10.0.1\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"global.json\"}],\"isCrossRepository\":true}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a depends/ PR that still has the placeholder the full flow",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[{\"name\":\"dependencies\"}],\"headRefOid\":\"abc\",\"headRefName\":\"depends/dotnet/10.0.1\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\".deleteme.now\"}],\"isCrossRepository\":false}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": true,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main gives a maintainer-adopted dependency PR with an unaddressed trusted comment the full flow, told it is a dependency PR (#1977)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"dependabot/nuget/x-1.0.1\",\"comments\":[{\"author\":{\"login\":\"credfeto\"},\"createdAt\":\"2026-11-18T10:00:00Z\",\"body\":\"Please also bump y\"}],\"reviews\":[],\"statusCheckRollup\":[],\"files\":[{\"path\":\"a.csproj\"}],\"isCrossRepository\":false,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main hands a dirty checkout on an UNKNOWN PR's own branch that is behind its base to the agent as BEHIND, so it rebases first (#2055)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"fix/7-thing\",\"baseRefName\":\"main\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"UNKNOWN\",\"mergeStateStatus\":\"UNKNOWN\",\"files\":[],\"isCrossRepository\":false}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main rebases an auto-merge-armed PR on the first tick its merge state is UNKNOWN and it is behind its base (#1701, #2055)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"depends/update\",\"baseRefName\":\"main\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"APPROVED\",\"statusCheckRollup\":[],\"mergeable\":\"UNKNOWN\",\"mergeStateStatus\":\"UNKNOWN\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still leaves a handed-off CLEAN PR that only waits on human review alone, with no rebase and no agent (#1889)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"REVIEW_REQUIRED\",\"statusCheckRollup\":[{\"name\":\"ci\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"isRequired\":true}],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "changesRequested": false,
+      "reviewRequired": true,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still re-runs an unchanged DIRTY PR, even a handed-off one, and charges a session that resolves nothing (#1654)",
+      "pr": "{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"reviewDecision\":\"REVIEW_REQUIRED\",\"statusCheckRollup\":[],\"mergeable\":\"CONFLICTING\",\"mergeStateStatus\":\"DIRTY\",\"autoMergeRequest\":{\"enabledAt\":\"now\"}}",
+      "changesRequested": false,
+      "reviewRequired": true,
+      "dirtyOrBehind": true,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_arm_missing_auto_merge arms a finished PR on a repo that allows auto-merge when a review or a required check gates the merge (#1798)",
+      "pr": "{\"isDraft\":false,\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":null,\"baseRefName\":\"main\"}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_arm_missing_auto_merge does not arm a PR already armed, not finished, on a repo without auto-merge, or whose base requires nothing (#1798)",
+      "pr": "{\"isDraft\":false,\"statusCheckRollup\":[],\"autoMergeRequest\":null,\"reviewDecision\":\"\",\"baseRefName\":\"main\"}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt keeps the verify-only prompt for an up-to-date dependency branch with green checks",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"mergeStateStatus\":\"HAS_HOOKS\",\"statusCheckRollup\":[]}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt keeps the verify-only prompt for an up-to-date dependency branch with green checks (2)",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"mergeStateStatus\":\"UNSTABLE\",\"statusCheckRollup\":[]}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: pr_should_use_dependency_prompt takes the routing answers only with fields (#252)",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":false,\"reviewDecision\":null,\"mergeStateStatus\":\"CLEAN\",\"files\":[]}",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_pr_fields leaves the pull request to pr_field's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)",
+      "pr": "not json",
+      "changesRequested": false,
+      "reviewRequired": false,
+      "dirtyOrBehind": false,
+      "placeholderFile": false,
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: the review-decision, merge-state and placeholder checks take the tool's answers only when asked to, and only true or false (#252)",
+      "pr": "{\"reviewDecision\":\"REVIEW_REQUIRED\",\"mergeStateStatus\":\"CLEAN\",\"files\":[]}",
+      "changesRequested": false,
+      "reviewRequired": true,
       "dirtyOrBehind": false,
       "placeholderFile": false,
       "tool": "answers"
@@ -7630,7 +10854,7 @@
       "added": [],
       "labelsKnown": false,
       "labelNames": "",
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "a label name written with escapes",
@@ -7697,7 +10921,7 @@
       ],
       "labelsKnown": true,
       "labelNames": "bug",
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a null pull request",
