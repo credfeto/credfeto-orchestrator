@@ -8,7 +8,7 @@
 #               write targets
 # When in doubt, classify as writer: a read-only command's arguments are not
 # checked at all. Blank lines and #-comments are ignored.
-# Path-qualified invocations (/usr/bin/git, ./scripts/x, <hooks-path>/pre-commit)
+# Path-qualified invocations (/usr/bin/ls, ./scripts/x, <hooks-path>/pre-commit)
 # are matched by basename. A command that is not on this list (and not on
 # command-blocklist, which wins) is rejected outright, and one without a valid
 # classification is blocked by enforce-allowed-dirs - extend this file when a
@@ -27,7 +27,10 @@ ssh                                   read-only
 # and-key's header)
 
 # Version control / forge
-git                                   writer
+# (git deliberately excluded and blocklisted in command-blocklist - raw git is
+# not available to agents, every git operation goes through the git MCP tools
+# (mcp__git__*), see #2111; require-git-mcp, which runs first in the Bash hook
+# chain, names the mcp__git__* tool for each git subcommand)
 # (gh deliberately excluded and blocklisted in command-blocklist - raw gh is
 # not available to agents, every GitHub operation goes through the cfwf MCP
 # tools, see #1805; the cfwf script listed below keeps only workflow-status and

@@ -518,8 +518,8 @@ RUN set -e; \
         [ "$(stat -c '%U:%G %a' /etc/claude-code/hooks/$h)" = "root:root 755" ] \
             || { echo "FATAL sanity: $h hook missing or wrong owner/perms (want root:root 755)" >&2; exit 1; }; \
     done; \
-    jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command] | index("/etc/claude-code/hooks/require-git-mcp")' /etc/claude-code/managed-settings.json >/dev/null \
-        || { echo "FATAL sanity: managed-settings.json must run require-git-mcp in the Bash hook chain, which refuses raw git and names the git MCP tool to use" >&2; exit 1; }; \
+    jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command] as $c | ($c | index("/etc/claude-code/hooks/require-git-mcp")) as $g | $g != null and $g < ($c | index("/etc/claude-code/hooks/reject-obfuscated-commands")) and $g < ($c | index("/etc/claude-code/hooks/enforce-allowed-dirs"))' /etc/claude-code/managed-settings.json >/dev/null \
+        || { echo "FATAL sanity: managed-settings.json must run require-git-mcp in the Bash hook chain before reject-obfuscated-commands and enforce-allowed-dirs, so a refused git command names the git MCP tool to use (#2111)" >&2; exit 1; }; \
     jq -e '.mcpServers.cfwf == {"type": "http", "url": "https://workflow-mcp.markridgwell.com/mcp", "headersHelper": "/etc/claude-code/mcp/cfwf-mcp-headers"}' /etc/claude-code/managed-mcp.json >/dev/null \
         || { echo "FATAL sanity: managed-mcp.json must hold the required cfwf server, and as the file is world-readable it must be exactly the http server at its https URL with its headers from /etc/claude-code/mcp/cfwf-mcp-headers, carrying no literal headers or env" >&2; exit 1; }; \
     jq -e '.mcpServers.kb == {"type": "http", "url": "https://memory.markridgwell.com/dev/mcp", "headersHelper": "/etc/claude-code/mcp/kb-mcp-headers"}' /etc/claude-code/managed-mcp.json >/dev/null \
@@ -592,6 +592,10 @@ RUN set -e; \
         || { echo "FATAL sanity: the hooks must block raw gh: it belongs on command-blocklist (#1805)" >&2; exit 1; }; \
     ! grep -qE '^[[:space:]]*gh[[:space:]]' /etc/claude-code/hooks/command-allowlist \
         || { echo "FATAL sanity: the hooks must block raw gh: it must not be on command-allowlist (#1805)" >&2; exit 1; }; \
+    cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF git \
+        || { echo "FATAL sanity: the hooks must block raw git: it belongs on command-blocklist (#2111)" >&2; exit 1; }; \
+    ! grep -qE '^[[:space:]]*git[[:space:]]' /etc/claude-code/hooks/command-allowlist \
+        || { echo "FATAL sanity: the hooks must block raw git: it must not be on command-allowlist (#2111)" >&2; exit 1; }; \
     echo "== token broker wiring =="; \
     for f in /usr/local/sbin/token-broker /usr/bin/gh /usr/libexec/token-broker /usr/libexec/token-broker/empty /etc/token-broker /etc/token-broker/gh; do \
         [ "$(stat -c '%U:%G %a' "$f")" = "root:root 755" ] \
