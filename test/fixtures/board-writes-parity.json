@@ -164,7 +164,7 @@
       "name": "a node id with a newline",
       "field": "node-id",
       "response": "{\"node_id\": \"I_a\\nb\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "I_a\nb\n",
       "status": 0
     },
@@ -172,7 +172,7 @@
       "name": "a node id with a tab",
       "field": "node-id",
       "response": "{\"node_id\": \"I_a\\tb\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "I_a\tb\n",
       "status": 0
     },
@@ -180,7 +180,7 @@
       "name": "a node id with a NUL",
       "field": "node-id",
       "response": "{\"node_id\": \"I_a\\u0000b\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "I_a^@b\n",
       "status": 0
     },
@@ -188,7 +188,7 @@
       "name": "a node id with a lone surrogate",
       "field": "node-id",
       "response": "{\"node_id\": \"I_\\ud800\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "I_\ufffd\n",
       "status": 0
     },
@@ -196,7 +196,7 @@
       "name": "a node id with U+FFFD",
       "field": "node-id",
       "response": "{\"node_id\": \"I_\ufffd\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "I_\ufffd\n",
       "status": 0
     },
@@ -332,7 +332,7 @@
       "name": "an item id with a newline",
       "field": "added-item-id",
       "response": "{\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":\"PVTI_a\\nPVTI_b\"}}}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "PVTI_a\nPVTI_b\n",
       "status": 0
     },
@@ -436,7 +436,7 @@
       "name": "an option id with a lone surrogate",
       "field": "status-option-id",
       "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":\"\\udc00\"}}}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "\ufffd\n",
       "status": 0
     },
@@ -444,8 +444,64 @@
       "name": "an option id with a carriage return",
       "field": "status-option-id",
       "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":\"f7\\r\"}}}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "f7\r\n",
+      "status": 0
+    },
+    {
+      "name": "a node id beside a body holding U+FFFD",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_kwDOAB\", \"title\": \"t\", \"body\": \"broken \ufffd log\"}",
+      "tool": "answers",
+      "output": "I_kwDOAB\n",
+      "status": 0
+    },
+    {
+      "name": "a node id beside a body holding escapes",
+      "field": "node-id",
+      "response": "{\"node_id\":\"PR_kwDOAB\",\"body\":\"\\u001b[0m \\ud800 \\ufffd\"}",
+      "tool": "answers",
+      "output": "PR_kwDOAB\n",
+      "status": 0
+    },
+    {
+      "name": "a node id holding an escape character",
+      "field": "node-id",
+      "response": "{\"node_id\":\"I_a\\u001bb\"}",
+      "tool": "answers",
+      "output": "I_a^[b\n",
+      "status": 0
+    },
+    {
+      "name": "a node id holding a C1 control",
+      "field": "node-id",
+      "response": "{\"node_id\":\"I_a\u0085b\"}",
+      "tool": "answers",
+      "output": "I_a^Eb\n",
+      "status": 0
+    },
+    {
+      "name": "a node id holding U+FFFD",
+      "field": "node-id",
+      "response": "{\"node_id\": \"I_\ufffd\"}",
+      "tool": "answers",
+      "output": "I_\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "an item id beside U+FFFD",
+      "field": "added-item-id",
+      "response": "{\"data\": {\"addProjectV2ItemById\": {\"item\": {\"id\": \"PVTI_x\"}}}, \"extensions\": {\"note\": \"\ufffd\"}}",
+      "tool": "answers",
+      "output": "PVTI_x\n",
+      "status": 0
+    },
+    {
+      "name": "an option id holding a backspace escape",
+      "field": "status-option-id",
+      "response": "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":\"f7\\b\"}}}}",
+      "tool": "answers",
+      "output": "f7\b\n",
       "status": 0
     }
   ],
@@ -638,7 +694,7 @@
       "name": "a title with a lone surrogate",
       "title": "Workflow project setup required",
       "issues": "[{\"number\":3,\"title\":\"x\\ud800\"},{\"number\":4,\"title\":\"Workflow project setup required\"}]",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "4\n",
       "status": 0
     },
@@ -657,6 +713,30 @@
       "tool": "refuses",
       "output": "",
       "status": 1
+    },
+    {
+      "name": "a list with a title holding U+FFFD before the match",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\": 3, \"title\": \"Workflow \ufffd\"}, {\"number\": 4, \"title\": \"Workflow project setup required\"}]",
+      "tool": "answers",
+      "output": "4\n",
+      "status": 0
+    },
+    {
+      "name": "a title that sanitises to the one asked for",
+      "title": "Workflow ^[x",
+      "issues": "[{\"number\":5,\"title\":\"Workflow \\u001bx\"}]",
+      "tool": "answers",
+      "output": "5\n",
+      "status": 0
+    },
+    {
+      "name": "a list whose only title holds an escape",
+      "title": "Workflow project setup required",
+      "issues": "[{\"number\":6,\"title\":\"Workflow project setup required\\u001b\"}]",
+      "tool": "answers",
+      "output": "",
+      "status": 0
     }
   ],
   "collaboratorLookups": [
@@ -979,7 +1059,7 @@
       "lookup": "{\"data\":{\"u0\":{\"id\":\"\\udfff\"}}}",
       "projectId": "PVT_kwDOABCDEF4Aa1Bc",
       "count": 1,
-      "tool": "refuses",
+      "tool": "answers",
       "output": "{\"query\":\"mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}\",\"variables\":{\"p\":\"PVT_kwDOABCDEF4Aa1Bc\",\"c\":[{\"userId\":\"\ufffd\",\"role\":\"WRITER\"}]}}\n"
     },
     {
