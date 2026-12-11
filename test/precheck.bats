@@ -116,9 +116,9 @@ write_failing_run_body() {
 
     [ "$(podman_run_count)" = "1" ]
     [ "${PRECHECK_STATUS}" = "pass" ]
-    [[ "${PRECHECK_SECTION}" == *"PRE-COMMIT RESULTS for ${HEAD_SHA}"* ]]
-    [[ "${PRECHECK_SECTION}" == *"- Passed: every hook passed on ${HEAD_SHA}."* ]]
-    [[ "${PRECHECK_SECTION}" == *"These are the results for the head as it was when this session started; after you change code, re-run only the checks that cover your change."* ]]
+    # The text is the tool's (src/Credfeto.Orchestrator.Prompts/Templates); here the stub prints what it was given.
+    [[ "${PRECHECK_SECTION}" == "tool stub: prompt precheck-section"$'\n'* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\nkind=pr\nsha='"${HEAD_SHA}"$'\nstatus=pass\n'* ]]
     # The agent's own image, mounts and environment, plus the pre-check switch, and no model.
     local args="${TEST_TMP}/podman_run_args"
     grep -qx -- "--env" "${args}"
@@ -328,7 +328,7 @@ setup_full_agent_environment() {
     prepare_precheck_section pr "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> /dev/null
 
     [ "${PRECHECK_STATUS}" = "fail" ]
-    [[ "${PRECHECK_SECTION}" == *"- FAILED on ${HEAD_SHA}. Failing hooks, with up to 10 error lines each:"* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\nsha='"${HEAD_SHA}"$'\nstatus=fail\nsummary=  - shellcheck\n'* ]]
     [[ "${PRECHECK_SECTION}" == *"  - shellcheck"* ]]
     [[ "${PRECHECK_SECTION}" == *"      lib/x:1: SC2086 error-line-1"* ]]
     [[ "${PRECHECK_SECTION}" == *"      lib/x:10: SC2086 error-line-10"* ]]
@@ -342,7 +342,7 @@ setup_full_agent_environment() {
     [[ "${PRECHECK_SECTION}" != *"hook id"* ]]
     [[ "${PRECHECK_SECTION}" != *"pre-commit (global linters)"* ]]
     [[ "${PRECHECK_SECTION}" != *"pre-commit hook failed"* ]]
-    [[ "${PRECHECK_SECTION}" == *"- Full log: /workspace/tmp/pre-commit-check.log (read it with the Read tool)."* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\ncontainer-log=/workspace/tmp/pre-commit-check.log'* ]]
 }
 
 @test "the failing-hook summary reaches the generated PR CLAUDE.md (#1785)" {
@@ -354,22 +354,10 @@ setup_full_agent_environment() {
     run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "feat/x" "/workspace/repo" "" "false" "" "false" "" "" "${PRECHECK_SECTION}"
 
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PRE-COMMIT RESULTS for ${HEAD_SHA}"* ]]
+    # Where it sits in the CLAUDE.md is the tool's (PullRequestClaudeMd.md); here the stub prints its records.
+    [[ "${output}" == *$'\nprecheck-section=tool stub: prompt precheck-section\n'* ]]
+    [[ "${output}" == *"sha=${HEAD_SHA}"* ]]
     [[ "${output}" == *"  - shellcheck"* ]]
-    # It sits between the FIRST COMMAND block and PHASE DISCIPLINE.
-    local first_line results_line phase_line
-    first_line=$(printf '%s\n' "${output}" | grep -n '^FIRST COMMAND' | cut -d: -f1)
-    results_line=$(printf '%s\n' "${output}" | grep -n '^PRE-COMMIT RESULTS' | cut -d: -f1)
-    phase_line=$(printf '%s\n' "${output}" | grep -n '^PHASE DISCIPLINE' | cut -d: -f1)
-    [ "${first_line}" -lt "${results_line}" ]
-    [ "${results_line}" -lt "${phase_line}" ]
-}
-
-@test "build_pr_claude_md without a pre-check section is unchanged (#1785)" {
-    run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "feat/x" "/workspace/repo"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" != *"PRE-COMMIT"* ]]
-    [[ "${output}" == *$'mcp__cfwf__pr_status does not return.\n\nPHASE DISCIPLINE'* ]]
 }
 
 @test "summarise_precheck_log quotes the last lines before a hook script's die line (#1785)" {
@@ -432,9 +420,9 @@ setup_full_agent_environment() {
     prepare_precheck_section pr "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> /dev/null
 
     [ "${PRECHECK_STATUS}" = "timeout" ]
-    [[ "${PRECHECK_SECTION}" == *"- No result: pre-commit-check did not finish on ${HEAD_SHA} within 20 minutes and was stopped."* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\nprecheck-timeout-minutes=20\n'* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\nsha='"${HEAD_SHA}"$'\nstatus=timeout\n'* ]]
     [[ "${PRECHECK_SECTION}" == *"      → Detected .NET changes — running buildtest..."* ]]
-    [[ "${PRECHECK_SECTION}" == *"These are the results for the head as it was when this session started"* ]]
     grep -q "rm -f orchestrator-" "${TEST_TMP}/podman_rm"
     [ "$(sed -n 2p "${SESSION_BASE_DIR}/PullRequest_7.precheck")" = "timeout" ]
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
@@ -624,7 +612,8 @@ podman remove-container --name orchestrator-${OWNER} --hide-output" ]
     prepare_precheck_section pr "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> /dev/null
 
     [ "${PRECHECK_STATUS}" = "error" ]
-    [[ "${PRECHECK_SECTION}" == *"- No result: the pre-check could not run on ${HEAD_SHA} (pre-commit-check did not start in the agent image (exit 0)). Check the head as the AI instructions say."* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\nsha='"${HEAD_SHA}"$'\nstatus=error\n'* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\nerror=pre-commit-check did not start in the agent image (exit 0)\n'* ]]
     [ ! -f "${SESSION_BASE_DIR}/PullRequest_7.precheck" ]
     [ -z "${PRECHECK_SESSION_LOG}" ]
     prepare_precheck_section pr "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> /dev/null
@@ -651,18 +640,17 @@ podman remove-container --name orchestrator-${OWNER} --hide-output" ]
 
     prepare_precheck_section main main "${MAIN_SHA}" Issue 10 2> /dev/null
 
-    [[ "${PRECHECK_SECTION}" == *"PRE-COMMIT BASELINE for main at ${MAIN_SHA}"* ]]
-    [[ "${PRECHECK_SECTION}" == *"- \`pre-commit-check\` passed on \`main\` at \`${MAIN_SHA}\` before this session. The baseline is clean, so don't run a baseline check; any failure after your change comes from your change."* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\nkind=main\nsha='"${MAIN_SHA}"$'\nstatus=pass\n'* ]]
     [ "$(sed -n 1p "${SESSION_BASE_DIR}/main.precheck")" = "${MAIN_SHA}" ]
 
     prepare_precheck_section main main "${MAIN_SHA}" Issue 11 2> /dev/null
     [ "$(podman_run_count)" = "1" ]
-    [[ "${PRECHECK_SECTION}" == *"The baseline is clean"* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\nstatus=pass\n'* ]]
 
     run build_issue_claude_md 11 "/resolved/.ai-instructions" "/workspace/repo" "true" "" "" "" "false" "${PRECHECK_SECTION}"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *$'PRE-COMMIT BASELINE for main at '"${MAIN_SHA}"* ]]
-    [[ "${output}" == *"don't run a baseline check"* ]]
+    [[ "${output}" == *$'\nprecheck-section=tool stub: prompt precheck-section\n'* ]]
+    [[ "${output}" == *$'\nkind=main\nsha='"${MAIN_SHA}"$'\nstatus=pass\n'* ]]
 }
 
 @test "an issue session on a main with failures lists them as already failing (#1785)" {
@@ -673,18 +661,10 @@ podman remove-container --name orchestrator-${OWNER} --hide-output" ]
     prepare_precheck_section main main "${MAIN_SHA}" Issue 10 2> /dev/null
 
     [ "${PRECHECK_STATUS}" = "fail" ]
-    [[ "${PRECHECK_SECTION}" == *"- \`pre-commit-check\` FAILED on \`main\` at \`${MAIN_SHA}\` before this session. The hooks below were already failing before your change: they are pre-existing failures, not yours"* ]]
-    [[ "${PRECHECK_SECTION}" == *"Don't run a baseline check. Already failing on main (up to 10 error lines per hook):"* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\nkind=main\nsha='"${MAIN_SHA}"$'\nstatus=fail\n'* ]]
     [[ "${PRECHECK_SECTION}" == *"  - shellcheck"* ]]
     [[ "${PRECHECK_SECTION}" == *"  - yamllint"* ]]
-    [[ "${PRECHECK_SECTION}" == *"- After your change, a failure in any hook not listed above comes from your change."* ]]
-    [[ "${PRECHECK_SECTION}" == *"- Full log: /workspace/tmp/pre-commit-check.log"* ]]
-}
-
-@test "build_issue_claude_md without a pre-check section is unchanged (#1785)" {
-    run build_issue_claude_md 11 "/resolved/.ai-instructions" "/workspace/repo" "true"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" != *"PRE-COMMIT"* ]]
+    [[ "${PRECHECK_SECTION}" == *$'\ncontainer-log=/workspace/tmp/pre-commit-check.log'* ]]
 }
 
 # --- the session's container gets the log ------------------------------------------------------
