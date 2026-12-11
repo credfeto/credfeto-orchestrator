@@ -1,82 +1,63 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
+using System.Linq;
 using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.Discovery;
 
 // The work list for oneshot's item scan (#252): the priorities list after the --owner filter and how many items it
-// holds, as the shell's jq -c '[.[] | select(.repository | startswith($owner + "/"))]' and jq 'length' give them. It
+// holds, as the shell's jq -c '[.[] | select(.repository | startswith($owner + "/"))]' and jq 'length' gave them. It
 // prints the count on one line and, when there is an owner, the filtered list as compact JSON on the next
 public static class WorkList
 {
     private const char NEW_LINE = '\n';
-    private const char REPLACEMENT_CHARACTER = '�';
 
-    // Returns what to print, or null with the reason when the shell must filter and count the list itself: the list is
-    // not one JSON array (jq iterates an object's values and counts a string's characters), an item to filter is not
-    // an object or its repository is not a string (jq stops with an error there), the list holds U+FFFD,
-    // which may stand for bytes that are not UTF-8, or reads as U+FFFD from an escape or a lone low surrogate, which
-    // jq versions read differently
+    // Returns what to print, or null with the reason where the shell's filter or count failed, so the main loop ends
+    // the tick: the list is not one JSON text, jq cannot iterate it or test an item's repository (an item that is not
+    // an object, or a repository that is not a string), or its length is not a whole number. jq reads the list
+    // (JqTextInput), so it may hold U+FFFD; an object list is iterated by its values and counted by its keys, a string
+    // counted by its characters and null counts as none
     public static string? Render(string items, string? owner, out string problem)
     {
-        if (items.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
-        {
-            problem = "the list holds U+FFFD, which may stand for bytes that are not UTF-8";
-
-            return null;
-        }
-
-        JqValue? list = Parse(items: items, problem: out problem);
+        JqValue? list = JqTextInput.Single(text: items, problem: out problem);
 
         if (list is null)
         {
             return null;
         }
 
-        if (JqFormatter.ToJson(list).Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
+        try
         {
-            problem =
-                "the list holds U+FFFD from an escape or a lone low surrogate, which jq versions read differently";
+            if (string.IsNullOrEmpty(owner))
+            {
+                return Count(list: list, problem: out problem);
+            }
+
+            JqValue filtered = Filter(list: list, prefix: owner + "/");
+            string? count = Count(list: filtered, problem: out problem);
+
+            return count is null ? null : count + JqFormatter.ToJson(filtered) + NEW_LINE;
+        }
+        catch (JqException exception)
+        {
+            problem = "jq fails on the list: " + exception.Message;
 
             return null;
         }
-
-        if (string.IsNullOrEmpty(owner))
-        {
-            return Count(list.Items.Count) + NEW_LINE;
-        }
-
-        JqValue? filtered = Filter(list: list, prefix: owner + "/", problem: out problem);
-
-        if (filtered is null)
-        {
-            return null;
-        }
-
-        return Count(filtered.Items.Count) + NEW_LINE + JqFormatter.ToJson(filtered) + NEW_LINE;
     }
 
-    private static JqValue? Filter(JqValue list, string prefix, out string problem)
+    // [.[] | select(.repository | startswith($prefix))]
+    private static JqValue Filter(JqValue list, string prefix)
     {
         List<JqValue> kept = [];
 
-        foreach (JqValue item in list.Items)
+        foreach (JqValue item in JqOps.Iterate(list))
         {
-            if (item.Kind != JqKind.DICTIONARY)
-            {
-                problem = "an item is " + item.TypeName() + ", whose repository jq cannot test";
-
-                return null;
-            }
-
             JqValue repository = JqOps.Field(value: item, name: "repository");
 
             if (repository.Kind != JqKind.TEXT)
             {
-                problem = "an item's repository is " + repository.TypeName() + ", which startswith refuses";
-
-                return null;
+                throw new JqException("startswith() requires string inputs, not " + repository.TypeName());
             }
 
             if (repository.Text.StartsWith(value: prefix, comparisonType: StringComparison.Ordinal))
@@ -85,38 +66,23 @@ public static class WorkList
             }
         }
 
-        problem = string.Empty;
-
         return JqValue.FromArray([.. kept]);
     }
 
-    private static JqValue? Parse(string items, out string problem)
+    // jq 'length' and its line, when the count is a whole number as the shell's [[ =~ ^[0-9]+$ ]] wants it
+    private static string? Count(JqValue list, out string problem)
     {
-        try
+        string count = JqFormatter.ToJson(JqOps.Length(list));
+
+        if (count.Length == 0 || !count.All(char.IsAsciiDigit))
         {
-            JqValue list = JqParser.Parse(items);
-
-            if (list.Kind != JqKind.ARRAY)
-            {
-                problem = "the list is " + list.TypeName() + ", not an array";
-
-                return null;
-            }
-
-            problem = string.Empty;
-
-            return list;
-        }
-        catch (JqException exception)
-        {
-            problem = "the list is not JSON: " + exception.Message;
+            problem = "the list's length is " + count + ", not a whole number";
 
             return null;
         }
-    }
 
-    private static string Count(int count)
-    {
-        return count.ToString(provider: CultureInfo.InvariantCulture);
+        problem = string.Empty;
+
+        return count + NEW_LINE;
     }
 }

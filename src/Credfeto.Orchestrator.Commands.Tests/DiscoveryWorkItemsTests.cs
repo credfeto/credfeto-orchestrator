@@ -1,20 +1,21 @@
+using System;
 using FunFair.Test.Common;
 using Xunit;
 
 namespace Credfeto.Orchestrator.Commands.Tests;
 
-// discovery work-items: the refusals the parity cases cannot reach, and the problem text the shell's stderr shows
+// discovery work-items: what jq fails on and what it answers that the parity cases do not reach, and the problem text
+// the shell's stderr shows
 public sealed class DiscoveryWorkItemsTests : TestBase
 {
     [Theory]
-    [InlineData("", "the list is not JSON")]
-    [InlineData("{\"id\":1}", "the list is object, not an array")]
-    [InlineData("[1] [2]", "the list is not JSON")]
-    [InlineData("[[1]]", "an item is array, which jq cannot index")]
-    [InlineData("[{\"priority\":\"a\\u0000\"}]", "priority holds a NUL, which the shell's command substitution drops")]
-    [InlineData("[{\"repository\":\"\\ud800\"}]", "")]
-    [InlineData("[{\"id\":\"\uFFFD\"}]", "the list holds U+FFFD")]
-    public static void AListTheShellMustReadIsRefused(string items, string problem)
+    [InlineData("", "the list holds 0 JSON texts, not one")]
+    [InlineData("[1] [2]", "the list holds 2 JSON texts, not one")]
+    [InlineData("[1", "the list is not JSON")]
+    [InlineData("[{\"repository\":\"\\ud800\"}]", "the list is not JSON")]
+    [InlineData("5", "the list is number")]
+    [InlineData("true", "the list is boolean")]
+    public static void AListTheLoopNeverReadsFails(string items, string problem)
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.WorkItems(items);
 
@@ -22,10 +23,30 @@ public sealed class DiscoveryWorkItemsTests : TestBase
         Assert.Equal(expected: string.Empty, actual: outcome.Printed);
         Assert.NotNull(outcome.Problem);
         Assert.StartsWith(
-            expectedStartString: "refusing the work list, which the shell reads itself: " + problem,
+            expectedStartString: "cannot read the work list: " + problem,
             actualString: outcome.Problem,
-            comparisonType: System.StringComparison.Ordinal
+            comparisonType: StringComparison.Ordinal
         );
+    }
+
+    [Theory]
+    [InlineData("[[1]]", "\0\0\0\0")]
+    [InlineData("[\"text\",4]", "\0\0\0\0\0\0\0\0")]
+    [InlineData("[{\"priority\":\"a\\u0000b\"}]", "null\0null\0null\0ab\0")]
+    [InlineData("[{\"id\":\"\uFFFD\"}]", "\uFFFD\0null\0null\0null\0")]
+    [InlineData("[{\"id\":\"\\udc00\"}]", "\uFFFD\0null\0null\0null\0")]
+    [InlineData("[{\"id\":\"1\\n\\n\",\"itemType\":[1]}]", "1\0[\n  1\n]\0null\0null\0")]
+    [InlineData("\uFEFF[{\"id\":1}]", "1\0null\0null\0null\0")]
+    [InlineData("{\"a\":1,\"b\":2}", "\0\0\0\0\0\0\0\0")]
+    [InlineData("\"ab\"", "\0\0\0\0\0\0\0\0")]
+    [InlineData("null", "")]
+    public static void ItemsAreReadAsTheLoopsJqCallsReadThem(string items, string expected)
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.WorkItems(items);
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(expected: expected, actual: outcome.Printed);
+        Assert.Null(outcome.Problem);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Credfeto.Orchestrator.Jq;
 
@@ -22,10 +23,7 @@ public static class WorkItemFields
         throwOnInvalidBytes: true
     );
 
-    // Returns the fields, or null with the reason when the shell must read them itself: the list is not one JSON array,
-    // an item is neither an object nor null (jq fails to index it), a field holds a NUL (the command substitution drops
-    // it with a warning), U+FFFD or a lone surrogate, or the list holds U+FFFD, which may stand for bytes that are not
-    // UTF-8
+    // Returns the fields, or null with the reason as Read gives it
     public static string? Render(string items, out string problem)
     {
         IReadOnlyList<string>? fields = Read(items: items, problem: out problem);
@@ -45,17 +43,15 @@ public static class WorkItemFields
         return builder.ToString();
     }
 
-    // The same fields as a list, four an item (discovery item-gates reads them too), or null with the reason as Render
+    // The fields as a list, four an item (discovery item-gates reads them too), or null with the reason when the list is
+    // not one JSON text (the shell's count of it failed, so the loop never read its items) or is a number (whose length
+    // the loop would have counted up to). jq reads the list (JqTextInput), so it may hold U+FFFD. An item jq cannot
+    // index (neither an object nor null) gives four empty fields, as jq -r fails on it and prints nothing; so does
+    // every item of a list that is not an array (jq cannot index an object or a string with a number), as many as its
+    // length, the shell's count of it
     public static IReadOnlyList<string>? Read(string items, out string problem)
     {
-        if (items.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
-        {
-            problem = "the list holds U+FFFD, which may stand for bytes that are not UTF-8";
-
-            return null;
-        }
-
-        JqValue? list = Parse(items: items, problem: out problem);
+        JqValue? list = JqTextInput.Single(text: items, problem: out problem);
 
         if (list is null)
         {
@@ -64,61 +60,47 @@ public static class WorkItemFields
 
         List<string> fields = [];
 
+        if (list.Kind != JqKind.ARRAY)
+        {
+            if (list.Kind is not (JqKind.NULL or JqKind.DICTIONARY or JqKind.TEXT))
+            {
+                problem = "the list is " + list.TypeName() + ", whose items the loop never reads";
+
+                return null;
+            }
+
+            int count = (int)JqOps.Length(list).Number;
+            fields.AddRange(Enumerable.Repeat(element: string.Empty, count: count * Names.Length));
+
+            return fields;
+        }
+
         foreach (JqValue item in list.Items)
         {
             if (item.Kind is not (JqKind.NULL or JqKind.DICTIONARY))
             {
-                problem = "an item is " + item.TypeName() + ", which jq cannot index";
+                fields.AddRange(Enumerable.Repeat(element: string.Empty, count: Names.Length));
 
-                return null;
+                continue;
             }
 
             foreach (string name in Names)
             {
-                string? field = Field(item: item, name: name, problem: out problem);
-
-                if (field is null)
-                {
-                    return null;
-                }
-
-                fields.Add(field);
+                fields.Add(ShellText(JqOps.Field(value: item, name: name)));
             }
         }
-
-        problem = string.Empty;
 
         return fields;
     }
 
-    private static JqValue? Parse(string items, out string problem)
+    // What $(jq -r <filter>) gives for <value>: a string as itself, anything else as indented JSON, with every NUL
+    // dropped (the command substitution drops them) and then the trailing newlines
+    private static string ShellText(JqValue value)
     {
-        try
-        {
-            JqValue list = JqParser.Parse(items);
+        string text = value.Kind == JqKind.TEXT ? value.Text : JqFormatter.ToIndentedJson(value);
 
-            if (list.Kind != JqKind.ARRAY)
-            {
-                problem = "the list is " + list.TypeName() + ", not an array";
-
-                return null;
-            }
-
-            problem = string.Empty;
-
-            return list;
-        }
-        catch (JqException exception)
-        {
-            problem = "the list is not JSON: " + exception.Message;
-
-            return null;
-        }
-    }
-
-    private static string? Field(JqValue item, string name, out string problem)
-    {
-        return Text(value: JqOps.Field(value: item, name: name), name: name, problem: out problem);
+        return text.Replace(oldValue: "\0", newValue: string.Empty, comparisonType: StringComparison.Ordinal)
+            .TrimEnd(NEW_LINE);
     }
 
     // What $(jq -r <filter>) gives for <value>, the value of field <name>: a string as itself, anything else as

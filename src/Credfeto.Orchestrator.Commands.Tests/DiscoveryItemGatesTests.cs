@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Credfeto.Orchestrator.Discovery;
 using FunFair.Test.Common;
@@ -5,42 +6,48 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Commands.Tests;
 
-// discovery item-gates: the refusals and splits the parity cases do not reach, and the problem text the shell's stderr shows
+// discovery item-gates: what it fails on, the gates and splits the parity cases do not reach, and the problem text the
+// shell's stderr shows
 public sealed class DiscoveryItemGatesTests : TestBase
 {
     [Theory]
-    [InlineData("", "", "the list is not JSON")]
-    [InlineData("{\"id\":1}", "", "the list is object, not an array")]
-    [InlineData("[1]", "", "an item is number, which jq cannot index")]
-    [InlineData("[{\"id\":\"\uFFFD\"}]", "", "the list holds U+FFFD")]
-    [InlineData("[{\"id\":\"\\udc00\"}]", "", "id holds U+FFFD")]
-    [InlineData(
-        "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/r\\u00e9\"}]",
-        "",
-        "an item's id, itemType or repository holds a character that is not ASCII"
-    )]
-    [InlineData(
-        "[{\"id\":\"\\u0661\",\"itemType\":\"Issue\",\"repository\":\"o/r\"}]",
-        "",
-        "an item's id, itemType or repository holds a character that is not ASCII"
-    )]
-    [InlineData(
-        "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/r\"}]",
-        "o/r\u00e9",
-        "ORCHESTRATOR_SKIP_REPOS holds a character that is not ASCII"
-    )]
-    public static void AListTheShellMustCheckIsRefused(string items, string skipRepos, string problem)
+    [InlineData("", "the list holds 0 JSON texts, not one")]
+    [InlineData("5", "the list is number")]
+    [InlineData("[{\"id\":\"\\ud800\"}]", "the list is not JSON")]
+    public static void AListWorkItemsFailsOnFails(string items, string problem)
     {
-        DiscoveryOutcome outcome = DiscoveryCommandRunner.ItemGates(items: items, skipRepos: skipRepos);
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.ItemGates(items: items, skipRepos: string.Empty);
 
         Assert.Equal(expected: ExitCodes.Unparseable, actual: outcome.ExitCode);
         Assert.Equal(expected: string.Empty, actual: outcome.Printed);
         Assert.NotNull(outcome.Problem);
         Assert.StartsWith(
-            expectedStartString: "refusing the item gates, which the shell checks itself: " + problem,
+            expectedStartString: "cannot check the work items: " + problem,
             actualString: outcome.Problem,
-            comparisonType: System.StringComparison.Ordinal
+            comparisonType: StringComparison.Ordinal
         );
+    }
+
+    [Theory]
+    [InlineData("{\"id\":1}", "", "0\0bad-id\0")]
+    [InlineData("[1]", "", "0\0bad-id\0")]
+    [InlineData("[{\"id\":\"\uFFFD\"}]", "", "0\0bad-id\0")]
+    [InlineData("[{\"id\":\"\\udc00\"}]", "", "0\0bad-id\0")]
+    [InlineData("[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/r\\u00e9\"}]", "", "0\0bad-repo\0")]
+    [InlineData("[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"\\u00e9/r\"}]", "", "0\0bad-repo\0")]
+    [InlineData("[{\"id\":\"\\u0661\",\"itemType\":\"Issue\",\"repository\":\"o/r\"}]", "", "0\0bad-id\0")]
+    [InlineData("[{\"id\":\"\\u00b2\",\"itemType\":\"Issue\",\"repository\":\"o/r\"}]", "", "0\0bad-id\0")]
+    [InlineData("[{\"id\":1,\"itemType\":\"Issu\\u00e9\",\"repository\":\"o/r\"}]", "", "0\0bad-type\0")]
+    [InlineData("[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/r\"}]", "o/r\u00e9", "1\0o/r\u00e9\0ok\0")]
+    [InlineData("[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/r\"}]", "o/r\u00a0", "1\0o/r\u00a0\0ok\0")]
+    [InlineData("[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/k\"}]", "o/\u212a", "1\0o/\u212a\0ok\0")]
+    public static void TextThatIsNotAsciiFailsTheChecks(string items, string skipRepos, string expected)
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.ItemGates(items: items, skipRepos: skipRepos);
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(expected: expected, actual: outcome.Printed);
+        Assert.Null(outcome.Problem);
     }
 
     [Fact]

@@ -89,7 +89,8 @@ public sealed class DiscoveryCommandRunner
         };
     }
 
-    // read_work_item_fields' four fields an item, each ended by a NUL, or exit 3 so the shell reads them itself
+    // read_work_item_fields' four fields an item, each ended by a NUL, or exit 3 where the shell's count of the list
+    // failed (slice 73 of ~98: the main loop then ends the tick)
     public static DiscoveryOutcome WorkItems(string items)
     {
         string? fields = WorkItemFields.Render(items: items, problem: out string problem);
@@ -98,12 +99,12 @@ public sealed class DiscoveryCommandRunner
             ? new(
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
-                Problem: "refusing the work list, which the shell reads itself: " + problem
+                Problem: "cannot read the work list: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: fields);
     }
 
-    // read_work_list's count and, with an owner, the filtered list, or exit 3 so the shell filters and counts it itself
+    // read_work_list's count and, with an owner, the filtered list, or exit 3 where jq failed to filter or count it
     public static DiscoveryOutcome WorkList(string items, string? owner)
     {
         string? printed = Discovery.WorkList.Render(items: items, owner: owner, problem: out string problem);
@@ -112,12 +113,12 @@ public sealed class DiscoveryCommandRunner
             ? new(
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
-                Problem: "refusing the work list, which the shell filters and counts itself: " + problem
+                Problem: "cannot filter and count the work list: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
 
-    // read_item_gates' ignored setting entries and one gate an item, or exit 3 so the shell checks each item itself
+    // read_item_gates' ignored setting entries and one gate an item, or exit 3 where work-items fails
     public static DiscoveryOutcome ItemGates(string items, string skipRepos)
     {
         string? printed = Discovery.ItemGates.Render(items: items, skipRepos: skipRepos, problem: out string problem);
@@ -126,13 +127,13 @@ public sealed class DiscoveryCommandRunner
             ? new(
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
-                Problem: "refusing the item gates, which the shell checks itself: " + problem
+                Problem: "cannot check the work items: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
 
-    // dirty_branch_owned_by_queued_item's queued items of one repository, one tab-separated line an item, or exit 3 so
-    // the shell reads them with jq
+    // dirty_branch_owned_by_queued_item's queued items of one repository, one tab-separated line an item, or exit 3
+    // where jq failed on the list
     public static DiscoveryOutcome QueuedItems(string items, string repository)
     {
         string? printed = Discovery.QueuedItems.Render(
@@ -145,7 +146,7 @@ public sealed class DiscoveryCommandRunner
             ? new(
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
-                Problem: "refusing the queued items, which the shell reads itself: " + problem
+                Problem: "cannot read the queued items: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
@@ -257,7 +258,7 @@ public sealed class DiscoveryCommandRunner
             : ProjectStatusFields.Field(json: input, field: command.BoardId, problem: out problem);
     }
 
-    // find_human_taken_over_pr_for_issue's candidates, one number a line, or exit 3 so the shell picks them with jq
+    // find_human_taken_over_pr_for_issue's candidates, one number a line, or exit 3 when they cannot be told
     public static DiscoveryOutcome StandOffCandidates(string prs, StandOffRequest request)
     {
         string? printed = Discovery.StandOffCandidates.Render(
@@ -273,7 +274,7 @@ public sealed class DiscoveryCommandRunner
             ? new(
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
-                Problem: "refusing the stand-off candidates, which the shell picks itself: " + problem
+                Problem: "cannot pick the stand-off candidates: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }

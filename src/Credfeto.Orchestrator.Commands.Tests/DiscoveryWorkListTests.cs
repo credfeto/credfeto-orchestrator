@@ -1,22 +1,24 @@
+using System;
 using FunFair.Test.Common;
 using Xunit;
 
 namespace Credfeto.Orchestrator.Commands.Tests;
 
-// discovery work-list: the refusals the parity cases cannot reach, and the problem text the shell's stderr shows
+// discovery work-list: what jq fails on and what it answers that the parity cases do not reach, and the problem text
+// the shell's stderr shows
 public sealed class DiscoveryWorkListTests : TestBase
 {
     [Theory]
-    [InlineData("", null, "the list is not JSON")]
-    [InlineData("{\"repository\":\"o/r\"}", null, "the list is object, not an array")]
-    [InlineData("[1] [2]", "o", "the list is not JSON")]
-    [InlineData("[null]", "o", "an item is null, whose repository jq cannot test")]
-    [InlineData("[[1]]", "o", "an item is array, whose repository jq cannot test")]
-    [InlineData("[{\"repository\":7}]", "o", "an item's repository is number, which startswith refuses")]
+    [InlineData("", null, "the list holds 0 JSON texts, not one")]
+    [InlineData("[1] [2]", "o", "the list holds 2 JSON texts, not one")]
+    [InlineData("[null]", "o", "jq fails on the list: startswith() requires string inputs, not null")]
+    [InlineData("[[1]]", "o", "jq fails on the list: Cannot index array")]
+    [InlineData("[{\"repository\":7}]", "o", "jq fails on the list: startswith() requires string inputs, not number")]
+    [InlineData("\"abc\"", "o", "jq fails on the list: Cannot iterate over string")]
     [InlineData("[{\"repository\":\"x/r\",\"title\":\"\\ud800\"}]", "o", "the list is not JSON")]
-    [InlineData("[\"\\udc00\"]", null, "the list holds U+FFFD from an escape")]
-    [InlineData("[{\"repository\":\"o/\uFFFD\"}]", "o", "the list holds U+FFFD")]
-    public static void AListTheShellMustFilterIsRefused(string items, string? owner, string problem)
+    [InlineData("true", null, "jq fails on the list: boolean has no length")]
+    [InlineData("12.5", null, "the list's length is 12.5, not a whole number")]
+    public static void AListJqCannotFilterOrCountFails(string items, string? owner, string problem)
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.WorkList(items: items, owner: owner);
 
@@ -24,10 +26,31 @@ public sealed class DiscoveryWorkListTests : TestBase
         Assert.Equal(expected: string.Empty, actual: outcome.Printed);
         Assert.NotNull(outcome.Problem);
         Assert.StartsWith(
-            expectedStartString: "refusing the work list, which the shell filters and counts itself: " + problem,
+            expectedStartString: "cannot filter and count the work list: " + problem,
             actualString: outcome.Problem,
-            comparisonType: System.StringComparison.Ordinal
+            comparisonType: StringComparison.Ordinal
         );
+    }
+
+    [Theory]
+    [InlineData("{\"a\":1,\"b\":2}", null, "2\n")]
+    [InlineData("\"abc\"", null, "3\n")]
+    [InlineData("null", null, "0\n")]
+    [InlineData("[\"\\udc00\"]", null, "1\n")]
+    [InlineData("[{\"repository\":\"o/\uFFFD\"}]", "o", "1\n[{\"repository\":\"o/\uFFFD\"}]\n")]
+    [InlineData(
+        "{\"a\":{\"repository\":\"o/r\"},\"b\":{\"repository\":\"x/r\"}}",
+        "o",
+        "1\n[{\"repository\":\"o/r\"}]\n"
+    )]
+    [InlineData("\uFEFF[]", "o", "0\n[]\n")]
+    public static void AListIsFilteredAndCountedAsJqDoes(string items, string? owner, string expected)
+    {
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.WorkList(items: items, owner: owner);
+
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(expected: expected, actual: outcome.Printed);
+        Assert.Null(outcome.Problem);
     }
 
     [Fact]
