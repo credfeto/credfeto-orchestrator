@@ -800,9 +800,7 @@ ls'
         "ls && git commit -m x" \
         "echo x | git apply"; do
         run_hook "${cmd}"
-        [ "${status}" -eq 2 ] || { echo "not blocked: ${cmd}" >&2; return 1; }
-        [[ "${output}" == 'Blocked (command did not run - fix and retry only in the exact form this message names'* ]] \
-            || { echo "not a fix-and-retry block: ${cmd}: ${output}" >&2; return 1; }
+        assert_retry_block || { echo "not a fix-and-retry block: ${cmd}: ${output}" >&2; return 1; }
         [[ "${output}" == *'git is not permitted - raw git is not available to agents; use the git MCP tools (mcp__git__*)'* ]] \
             || { echo "wrong message for ${cmd}: ${output}" >&2; return 1; }
     done
