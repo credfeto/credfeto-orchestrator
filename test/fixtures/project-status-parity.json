@@ -100,7 +100,7 @@
       "name": "board-shape: a number in an option",
       "field": "board-shape",
       "input": "{\"id\": \"PVT_1\", \"title\": \"Workflow\", \"fields\": {\"nodes\": [{\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"x\", \"name\": \"Not Started\", \"n\": 1}]}]}, \"workflows\": {\"nodes\": []}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "{\"status\":{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"x\",\"name\":\"Not Started\",\"n\":1}]},\"legacy\":null,\"workflows\":[]}\n",
       "status": 0
     },
@@ -108,7 +108,7 @@
       "name": "board-shape: a number in a workflow",
       "field": "board-shape",
       "input": "{\"id\": \"PVT_1\", \"title\": \"Workflow\", \"fields\": {\"nodes\": [{\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}]}, \"workflows\": {\"nodes\": [{\"id\": \"PWF_2\", \"name\": \"Item closed\", \"enabled\": true, \"number\": 3}]}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "{\"status\":{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"PWF_2\",\"name\":\"Item closed\",\"enabled\":true,\"number\":3}]}\n",
       "status": 0
     },
@@ -124,7 +124,7 @@
       "name": "board-shape: fields.nodes an object",
       "field": "board-shape",
       "input": "{\"fields\": {\"nodes\": {\"a\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}}}, \"workflows\": {\"nodes\": []}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "{\"status\":{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}\n",
       "status": 0
     },
@@ -132,7 +132,7 @@
       "name": "board-shape: fields a string",
       "field": "board-shape",
       "input": "{\"fields\": \"x\"}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -148,7 +148,7 @@
       "name": "board-shape: an array",
       "field": "board-shape",
       "input": "[]",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -156,7 +156,7 @@
       "name": "board-shape: a string",
       "field": "board-shape",
       "input": "\"x\"",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -164,7 +164,7 @@
       "name": "board-shape: not JSON",
       "field": "board-shape",
       "input": "{",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -172,7 +172,7 @@
       "name": "board-shape: two JSON texts",
       "field": "board-shape",
       "input": "{} {}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "{\"status\":null,\"legacy\":null,\"workflows\":[]}\n{\"status\":null,\"legacy\":null,\"workflows\":[]}\n",
       "status": 0
     },
@@ -180,7 +180,7 @@
       "name": "board-shape: empty input",
       "field": "board-shape",
       "input": "",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "",
       "status": 0
     },
@@ -308,7 +308,7 @@
       "name": "converted: Status options an object",
       "field": "converted",
       "input": "{\"status\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": {\"a\": {\"name\": \"x\"}}}, \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "false\n",
       "status": 0
     },
@@ -316,7 +316,7 @@
       "name": "converted: Status a string",
       "field": "converted",
       "input": "{\"status\": \"Status\", \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -324,7 +324,7 @@
       "name": "converted: workflows an object",
       "field": "converted",
       "input": "{\"status\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, \"legacy\": null, \"workflows\": {\"a\": {\"id\": \"PWF_1\", \"name\": \"Pull request linked to issue\", \"enabled\": true}}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "false\n",
       "status": 0
     },
@@ -332,7 +332,7 @@
       "name": "converted: a workflow that is a string",
       "field": "converted",
       "input": "{\"status\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, \"legacy\": null, \"workflows\": [\"x\"]}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -340,7 +340,7 @@
       "name": "converted: an option that is a string",
       "field": "converted",
       "input": "{\"status\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [\"x\"]}, \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -356,7 +356,7 @@
       "name": "converted: an array",
       "field": "converted",
       "input": "[]",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -364,7 +364,7 @@
       "name": "converted: not JSON",
       "field": "converted",
       "input": "nope",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -372,7 +372,7 @@
       "name": "converted: empty input",
       "field": "converted",
       "input": "",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "",
       "status": 0
     },
@@ -444,7 +444,7 @@
       "name": "has-all-states: options an object",
       "field": "has-all-states",
       "input": "{\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": {\"a\": {\"name\": \"Planning\"}}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "false\n",
       "status": 0
     },
@@ -452,7 +452,7 @@
       "name": "has-all-states: an option that is a string",
       "field": "has-all-states",
       "input": "{\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [\"Planning\"]}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -460,7 +460,7 @@
       "name": "has-all-states: a string",
       "field": "has-all-states",
       "input": "\"Status\"",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -468,7 +468,7 @@
       "name": "has-all-states: empty input",
       "field": "has-all-states",
       "input": "",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "",
       "status": 0
     },
@@ -476,7 +476,7 @@
       "name": "has-all-states: not JSON",
       "field": "has-all-states",
       "input": "{x",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -524,7 +524,7 @@
       "name": "status: a string",
       "field": "status",
       "input": "{\"status\": \"x\", \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "\"x\"\n",
       "status": 0
     },
@@ -532,7 +532,7 @@
       "name": "status: a number inside",
       "field": "status",
       "input": "{\"status\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}], \"n\": 1}, \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}],\"n\":1}\n",
       "status": 0
     },
@@ -540,7 +540,7 @@
       "name": "status: an array",
       "field": "status",
       "input": "[]",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -588,7 +588,7 @@
       "name": "status-node: a string",
       "field": "status-node",
       "input": "{\"status\": \"x\", \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "\"x\"\n",
       "status": 0
     },
@@ -596,7 +596,7 @@
       "name": "status-node: an array",
       "field": "status-node",
       "input": "{\"status\": [], \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "[]\n",
       "status": 0
     },
@@ -604,7 +604,7 @@
       "name": "status-node: a number inside",
       "field": "status-node",
       "input": "{\"status\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}], \"n\": 1.5}, \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}],\"n\":1.5}\n",
       "status": 0
     },
@@ -612,7 +612,7 @@
       "name": "status-node: not an object",
       "field": "status-node",
       "input": "true",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -652,7 +652,7 @@
       "name": "status-id: status a string",
       "field": "status-id",
       "input": "{\"status\": \"x\", \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -660,7 +660,7 @@
       "name": "status-id: id a number",
       "field": "status-id",
       "input": "{\"status\": {\"id\": 7, \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "7\n",
       "status": 0
     },
@@ -668,7 +668,7 @@
       "name": "status-id: id an object",
       "field": "status-id",
       "input": "{\"status\": {\"id\": {\"a\": \"b\"}, \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "{\n  \"a\": \"b\"\n}\n",
       "status": 0
     },
@@ -676,7 +676,7 @@
       "name": "status-id: id with a newline",
       "field": "status-id",
       "input": "{\"status\": {\"id\": \"a\\nb\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, \"legacy\": null, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "a\nb\n",
       "status": 0
     },
@@ -692,7 +692,7 @@
       "name": "status-id: input a string",
       "field": "status-id",
       "input": "\"x\"",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -700,7 +700,7 @@
       "name": "status-id: empty input",
       "field": "status-id",
       "input": "",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "",
       "status": 0
     },
@@ -732,7 +732,7 @@
       "name": "legacy-id: legacy a string",
       "field": "legacy-id",
       "input": "{\"status\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, \"legacy\": \"x\", \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -748,7 +748,7 @@
       "name": "legacy-id: id a number",
       "field": "legacy-id",
       "input": "{\"status\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, \"legacy\": {\"id\": 2, \"name\": \"Workflow Status\", \"options\": [{\"id\": \"l0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "2\n",
       "status": 0
     },
@@ -756,7 +756,7 @@
       "name": "legacy-id: id with a control character",
       "field": "legacy-id",
       "input": "{\"status\": {\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, \"legacy\": {\"id\": \"a\\u0007\", \"name\": \"Workflow Status\", \"options\": [{\"id\": \"l0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"l9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}, \"workflows\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "a\u0007\n",
       "status": 0
     },
@@ -780,7 +780,7 @@
       "name": "legacy-id: an array",
       "field": "legacy-id",
       "input": "[1]",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -852,7 +852,7 @@
       "name": "removed-workflow-id: id a number",
       "field": "removed-workflow-id",
       "input": "{\"status\": null, \"legacy\": null, \"workflows\": [{\"id\": 5, \"name\": \"Pull request linked to issue\", \"enabled\": true}]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "5\n",
       "status": 0
     },
@@ -860,7 +860,7 @@
       "name": "removed-workflow-id: a workflow that is a string",
       "field": "removed-workflow-id",
       "input": "{\"status\": null, \"legacy\": null, \"workflows\": [\"x\"]}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -868,7 +868,7 @@
       "name": "removed-workflow-id: workflows an object",
       "field": "removed-workflow-id",
       "input": "{\"status\": null, \"legacy\": null, \"workflows\": {\"a\": {\"id\": \"PWF_1\", \"name\": \"Pull request linked to issue\", \"enabled\": true}}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "PWF_1\n",
       "status": 0
     },
@@ -924,7 +924,7 @@
       "name": "id: id a number",
       "field": "id",
       "input": "{\"id\": 1}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1\n",
       "status": 0
     },
@@ -932,7 +932,7 @@
       "name": "id: id an array",
       "field": "id",
       "input": "{\"id\": [\"a\"]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "[\n  \"a\"\n]\n",
       "status": 0
     },
@@ -948,7 +948,7 @@
       "name": "id: a string",
       "field": "id",
       "input": "\"PVTSSF\"",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -956,7 +956,7 @@
       "name": "id: empty input",
       "field": "id",
       "input": "",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "",
       "status": 0
     },
@@ -964,7 +964,7 @@
       "name": "id: not JSON",
       "field": "id",
       "input": "{]",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -972,7 +972,7 @@
       "name": "id: a lone surrogate",
       "field": "id",
       "input": "{\"id\":\"\\ud800\"}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -982,6 +982,622 @@
       "input": "{\"id\": \"PVTSSF_status\", \"name\": \"Status\", \"options\": [{\"id\": \"o0\", \"name\": \"Not Started\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o1\", \"name\": \"Planning\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o2\", \"name\": \"Approved\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o3\", \"name\": \"Development\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o4\", \"name\": \"AI Simplify\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o5\", \"name\": \"AI Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o6\", \"name\": \"AI Security Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o7\", \"name\": \"AI Coverage\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o8\", \"name\": \"Human Review\", \"color\": \"GRAY\", \"description\": \"\"}, {\"id\": \"o9\", \"name\": \"Complete\", \"color\": \"GRAY\", \"description\": \"\"}]}\n",
       "tool": "answers",
       "output": "PVTSSF_status\n",
+      "status": 0
+    },
+    {
+      "name": "converted: workflows jq cannot iterate, never read once a state is missing",
+      "field": "converted",
+      "input": "{\"status\": {\"options\": []}, \"workflows\": \"x\"}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "status: nan, a number",
+      "field": "status",
+      "input": "{\"status\": nan}",
+      "tool": "answers",
+      "output": "null\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project asks for the Default Workflows in the discovery query, so a converted board costs no extra call (#1519)",
+      "field": "board-shape",
+      "input": "{\"id\":\"PVT_found\",\"title\":\"Workflow\",\"fields\":{\"nodes\":[{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}]},\"workflows\":{\"nodes\":[]}}",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project asks for the Default Workflows in the discovery query, so a converted board costs no extra call (#1519) (2)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project asks for the Default Workflows in the discovery query, so a converted board costs no extra call (#1519) (3)",
+      "field": "status-node",
+      "input": "{\"status\":{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project asks for the Default Workflows in the discovery query, so a converted board costs no extra call (#1519) (4)",
+      "field": "id",
+      "input": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}",
+      "tool": "answers",
+      "output": "PVTSSF_status\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project clears a leftover failure flag on the fast path for the repository it last discovered (#1519)",
+      "field": "board-shape",
+      "input": "{\"id\":\"PVT_repo_a\",\"title\":\"Workflow\",\"fields\":{\"nodes\":[{\"id\":\"PVTSSF_a1\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}]},\"workflows\":{\"nodes\":[]}}",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"PVTSSF_a1\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project clears a leftover failure flag on the fast path for the repository it last discovered (#1519) (2)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"PVTSSF_a1\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project clears a leftover failure flag on the fast path for the repository it last discovered (#1519) (3)",
+      "field": "status-node",
+      "input": "{\"status\":{\"id\":\"PVTSSF_a1\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "{\"id\":\"PVTSSF_a1\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project clears a leftover failure flag on the fast path for the repository it last discovered (#1519) (4)",
+      "field": "id",
+      "input": "{\"id\":\"PVTSSF_a1\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}",
+      "tool": "answers",
+      "output": "PVTSSF_a1\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project converts a board that still uses Workflow Status and uses the converted field (#1519)",
+      "field": "board-shape",
+      "input": "{\"id\":\"PVT_old\",\"title\":\"Workflow\",\"fields\":{\"nodes\":[{\"id\":\"PVTSSF_b\",\"name\":\"Status\",\"options\":[{\"id\":\"bt\",\"name\":\"Todo\"}]},{\"id\":\"PVTSSF_w\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"w1\",\"name\":\"Planning\"}]}]},\"workflows\":{\"nodes\":[]}}",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"PVTSSF_b\",\"name\":\"Status\",\"options\":[{\"id\":\"bt\",\"name\":\"Todo\"}]},\"legacy\":{\"id\":\"PVTSSF_w\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"w1\",\"name\":\"Planning\"}]},\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project converts a board that still uses Workflow Status and uses the converted field (#1519) (2)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"PVTSSF_b\",\"name\":\"Status\",\"options\":[{\"id\":\"bt\",\"name\":\"Todo\"}]},\"legacy\":{\"id\":\"PVTSSF_w\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"w1\",\"name\":\"Planning\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project converts a board that still uses Workflow Status and uses the converted field (#1519) (3)",
+      "field": "status-id",
+      "input": "{\"status\":{\"id\":\"PVTSSF_b\",\"name\":\"Status\",\"options\":[{\"id\":\"bt\",\"name\":\"Todo\"}]},\"legacy\":{\"id\":\"PVTSSF_w\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"w1\",\"name\":\"Planning\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "PVTSSF_b\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project converts a board that still uses Workflow Status and uses the converted field (#1519) (4)",
+      "field": "id",
+      "input": "{\"id\":\"PVTSSF_b\",\"name\":\"Status\",\"options\":[{\"id\":\"bt\",\"name\":\"Not Started\"},{\"id\":\"n1\",\"name\":\"Planning\"}]}",
+      "tool": "answers",
+      "output": "PVTSSF_b\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project converts a project it has just created (#1519)",
+      "field": "board-shape",
+      "input": "{\"id\":\"PVT_new\",\"title\":\"Workflow\",\"fields\":{\"nodes\":[]},\"workflows\":{\"nodes\":[]}}",
+      "tool": "answers",
+      "output": "{\"status\":null,\"legacy\":null,\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project converts a project it has just created (#1519) (2)",
+      "field": "converted",
+      "input": "{\"status\":null,\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project converts a project it has just created (#1519) (3)",
+      "field": "status-id",
+      "input": "{\"status\":null,\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project converts a project it has just created (#1519) (4)",
+      "field": "id",
+      "input": "{\"id\":\"PVTSSF_new\",\"name\":\"Status\",\"options\":[{\"id\":\"ns\",\"name\":\"Not Started\"}]}",
+      "tool": "answers",
+      "output": "PVTSSF_new\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project does not retry a failed conversion, with no API call, until PROJECT_CACHE_TTL has passed (#1519)",
+      "field": "board-shape",
+      "input": "{\"id\":\"PVT_old\",\"title\":\"Workflow\",\"fields\":{\"nodes\":[{\"id\":\"PVTSSF_w\",\"name\":\"Workflow Status\",\"options\":[]}]},\"workflows\":{\"nodes\":[]}}",
+      "tool": "answers",
+      "output": "{\"status\":null,\"legacy\":{\"id\":\"PVTSSF_w\",\"name\":\"Workflow Status\",\"options\":[]},\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project does not retry a failed conversion, with no API call, until PROJECT_CACHE_TTL has passed (#1519) (2)",
+      "field": "converted",
+      "input": "{\"status\":null,\"legacy\":{\"id\":\"PVTSSF_w\",\"name\":\"Workflow Status\",\"options\":[]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project does not retry a failed conversion, with no API call, until PROJECT_CACHE_TTL has passed (#1519) (3)",
+      "field": "status-id",
+      "input": "{\"status\":null,\"legacy\":{\"id\":\"PVTSSF_w\",\"name\":\"Workflow Status\",\"options\":[]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project does not retry a failed conversion, with no API call, until PROJECT_CACHE_TTL has passed (#1519) (4)",
+      "field": "id",
+      "input": "{\"id\":\"PVTSSF_b\",\"name\":\"Status\",\"options\":[{\"id\":\"n1\",\"name\":\"Not Started\"}]}",
+      "tool": "answers",
+      "output": "PVTSSF_b\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project finds project on the second page",
+      "field": "board-shape",
+      "input": "{\"id\":\"PVT_page2\",\"title\":\"Workflow\",\"fields\":{\"nodes\":[{\"id\":\"PVTSSF_p2\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}]},\"workflows\":{\"nodes\":[]}}",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"PVTSSF_p2\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project finds project on the second page (2)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"PVTSSF_p2\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project finds project on the second page (3)",
+      "field": "status-node",
+      "input": "{\"status\":{\"id\":\"PVTSSF_p2\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "{\"id\":\"PVTSSF_p2\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project finds project on the second page (4)",
+      "field": "id",
+      "input": "{\"id\":\"PVTSSF_p2\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}",
+      "tool": "answers",
+      "output": "PVTSSF_p2\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project keeps an option name containing a pipe whole and does not let it overwrite another option (#1493)",
+      "field": "board-shape",
+      "input": "{\"id\":\"PVT_found\",\"title\":\"Workflow\",\"fields\":{\"nodes\":[{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"oid_pipe\",\"name\":\"Plan|ning\",\"color\":\"GRAY\",\"description\":\"\"}]}]},\"workflows\":{\"nodes\":[]}}",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"oid_pipe\",\"name\":\"Plan|ning\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project keeps an option name containing a pipe whole and does not let it overwrite another option (#1493) (2)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"oid_pipe\",\"name\":\"Plan|ning\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project keeps an option name containing a pipe whole and does not let it overwrite another option (#1493) (3)",
+      "field": "status-node",
+      "input": "{\"status\":{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"oid_pipe\",\"name\":\"Plan|ning\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"oid_pipe\",\"name\":\"Plan|ning\",\"color\":\"GRAY\",\"description\":\"\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project keeps an option name containing a pipe whole and does not let it overwrite another option (#1493) (4)",
+      "field": "id",
+      "input": "{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"oid_pipe\",\"name\":\"Plan|ning\",\"color\":\"GRAY\",\"description\":\"\"}]}",
+      "tool": "answers",
+      "output": "PVTSSF_status\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: discover_or_create_workflow_project returns immediately on second call for same repo when first succeeded",
+      "field": "board-shape",
+      "input": "{\"id\":\"PVT_cache\",\"title\":\"Workflow\",\"fields\":{\"nodes\":[{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}]},\"workflows\":{\"nodes\":[]}}",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"PVTSSF_status\",\"name\":\"Status\",\"options\":[{\"id\":\"o0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"o9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: lib/project-status's board reads do not ask a tool whose capabilities lack the read, and log nothing (#252)",
+      "field": "id",
+      "input": "{\"id\":\"PVTSSF_jq\"}",
+      "tool": "answers",
+      "output": "PVTSSF_jq\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert converts a new project: renames and adds the options, deletes the PR-linked workflow, sets the field (#1519)",
+      "field": "board-shape",
+      "input": "{\"fields\":{\"nodes\":[{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]}]},\"workflows\":{\"nodes\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}}\n",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert converts a new project: renames and adds the options, deletes the PR-linked workflow, sets the field (#1519) (2)",
+      "field": "status",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert converts a new project: renames and adds the options, deletes the PR-linked workflow, sets the field (#1519) (3)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert converts a new project: renames and adds the options, deletes the PR-linked workflow, sets the field (#1519) (4)",
+      "field": "has-all-states",
+      "input": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert converts a new project: renames and adds the options, deletes the PR-linked workflow, sets the field (#1519) (5)",
+      "field": "id",
+      "input": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]}",
+      "tool": "answers",
+      "output": "F_STATUS\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert converts a new project: renames and adds the options, deletes the PR-linked workflow, sets the field (#1519) (6)",
+      "field": "legacy-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert converts a new project: renames and adds the options, deletes the PR-linked workflow, sets the field (#1519) (7)",
+      "field": "removed-workflow-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "W_LINK\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert copies Workflow Status values onto Status and only then deletes the old field (#1519)",
+      "field": "board-shape",
+      "input": "{\"fields\":{\"nodes\":[{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]}]},\"workflows\":{\"nodes\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}}\n",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert copies Workflow Status values onto Status and only then deletes the old field (#1519) (2)",
+      "field": "status",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert copies Workflow Status values onto Status and only then deletes the old field (#1519) (3)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert copies Workflow Status values onto Status and only then deletes the old field (#1519) (4)",
+      "field": "legacy-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "F_LEGACY\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert copies Workflow Status values onto Status and only then deletes the old field (#1519) (5)",
+      "field": "removed-workflow-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "W_LINK\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert fails when the project has no built-in Status field (#1519)",
+      "field": "board-shape",
+      "input": "{\"fields\":{\"nodes\":[]},\"workflows\":{\"nodes\":[]}}\n",
+      "tool": "answers",
+      "output": "{\"status\":null,\"legacy\":null,\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert fails when the project has no built-in Status field (#1519) (2)",
+      "field": "status",
+      "input": "{\"status\":null,\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert gives up after PROJECT_STATUS_READBACK_ATTEMPTS reads that still differ (#1519)",
+      "field": "board-shape",
+      "input": "{\"fields\":{\"nodes\":[{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]}]},\"workflows\":{\"nodes\":[]}}\n",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert gives up after PROJECT_STATUS_READBACK_ATTEMPTS reads that still differ (#1519) (2)",
+      "field": "status",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert gives up after PROJECT_STATUS_READBACK_ATTEMPTS reads that still differ (#1519) (3)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert gives up after PROJECT_STATUS_READBACK_ATTEMPTS reads that still differ (#1519) (4)",
+      "field": "has-all-states",
+      "input": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert gives up after PROJECT_STATUS_READBACK_ATTEMPTS reads that still differ (#1519) (5)",
+      "field": "legacy-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "F_LEGACY\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert keeps the failed step when the option update, run in a subshell, is refused (#1519)",
+      "field": "board-shape",
+      "input": "{\"fields\":{\"nodes\":[{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]}]},\"workflows\":{\"nodes\":[]}}\n",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":null,\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert keeps the failed step when the option update, run in a subshell, is refused (#1519) (2)",
+      "field": "status",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert keeps the failed step when the option update, run in a subshell, is refused (#1519) (3)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert moves a closed item off a stale in-progress value onto Complete (#1519)",
+      "field": "removed-workflow-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert on a converted board makes one read and no change (#1519)",
+      "field": "board-shape",
+      "input": "{\"fields\":{\"nodes\":[{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}]},\"workflows\":{\"nodes\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true}]}}\n",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert on a converted board makes one read and no change (#1519) (2)",
+      "field": "status",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert on a converted board makes one read and no change (#1519) (3)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert sets PROJECT_STATUS_FAILED_STEP for the caller's message (#1519)",
+      "field": "board-shape",
+      "input": "{\"fields\":{\"nodes\":[{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}]},\"workflows\":{\"nodes\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}}\n",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert sets PROJECT_STATUS_FAILED_STEP for the caller's message (#1519) (2)",
+      "field": "status",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert sets PROJECT_STATUS_FAILED_STEP for the caller's message (#1519) (3)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert sets PROJECT_STATUS_FAILED_STEP for the caller's message (#1519) (4)",
+      "field": "legacy-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert sets PROJECT_STATUS_FAILED_STEP for the caller's message (#1519) (5)",
+      "field": "removed-workflow-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "W_LINK\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert sets every closed or merged item to Complete, whatever its Workflow Status said (#1519)",
+      "field": "board-shape",
+      "input": "{\"fields\":{\"nodes\":[{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]}]},\"workflows\":{\"nodes\":[]}}\n",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert sets every closed or merged item to Complete, whatever its Workflow Status said (#1519) (2)",
+      "field": "status",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert sets every closed or merged item to Complete, whatever its Workflow Status said (#1519) (3)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert sets every closed or merged item to Complete, whatever its Workflow Status said (#1519) (4)",
+      "field": "legacy-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "F_LEGACY\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert sets every closed or merged item to Complete, whatever its Workflow Status said (#1519) (5)",
+      "field": "removed-workflow-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert treats a field or workflow GitHub no longer finds as already deleted (#1519)",
+      "field": "board-shape",
+      "input": "{\"fields\":{\"nodes\":[{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]}]},\"workflows\":{\"nodes\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}}\n",
+      "tool": "answers",
+      "output": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert treats a field or workflow GitHub no longer finds as already deleted (#1519) (2)",
+      "field": "status",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]}\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert treats a field or workflow GitHub no longer finds as already deleted (#1519) (3)",
+      "field": "converted",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert treats a field or workflow GitHub no longer finds as already deleted (#1519) (4)",
+      "field": "legacy-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "F_LEGACY\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_convert treats a field or workflow GitHub no longer finds as already deleted (#1519) (5)",
+      "field": "removed-workflow-id",
+      "input": "{\"status\":{\"id\":\"F_STATUS\",\"name\":\"Status\",\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "W_LINK\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_is_converted is true only with all ten states, no Workflow Status field and no enabled PR-linked workflow",
+      "field": "converted",
+      "input": "{\"status\":{\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_is_converted is true only with all ten states, no Workflow Status field and no enabled PR-linked workflow (2)",
+      "field": "converted",
+      "input": "{\"status\":{\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":{\"id\":\"F_LEGACY\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"L1\",\"name\":\"Approved\"}]},\"workflows\":[]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_is_converted is true only with all ten states, no Workflow Status field and no enabled PR-linked workflow (3)",
+      "field": "converted",
+      "input": "{\"status\":{\"options\":[{\"id\":\"S0\",\"name\":\"Not Started\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S1\",\"name\":\"Planning\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S2\",\"name\":\"Approved\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S3\",\"name\":\"Development\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S4\",\"name\":\"AI Simplify\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S5\",\"name\":\"AI Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S6\",\"name\":\"AI Security Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S7\",\"name\":\"AI Coverage\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S8\",\"name\":\"Human Review\",\"color\":\"GRAY\",\"description\":\"\"},{\"id\":\"S9\",\"name\":\"Complete\",\"color\":\"GRAY\",\"description\":\"\"}]},\"legacy\":null,\"workflows\":[{\"id\":\"W_ADD\",\"name\":\"Item added to project\",\"enabled\":true},{\"id\":\"W_LINK\",\"name\":\"Pull request linked to issue\",\"enabled\":true}]}",
+      "tool": "answers",
+      "output": "false\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: project_status_is_converted is true only with all ten states, no Workflow Status field and no enabled PR-linked workflow (4)",
+      "field": "converted",
+      "input": "{\"status\":{\"options\":[{\"id\":\"B_TODO\",\"name\":\"Todo\",\"color\":\"GREEN\",\"description\":\"x\"},{\"id\":\"B_PROG\",\"name\":\"In Progress\",\"color\":\"YELLOW\",\"description\":\"x\"},{\"id\":\"B_DONE\",\"name\":\"Done\",\"color\":\"PURPLE\",\"description\":\"x\"}]},\"legacy\":null,\"workflows\":[]}",
+      "tool": "answers",
+      "output": "false\n",
       "status": 0
     }
   ]

@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.Discovery;
 
 // The {query, variables} body of each GraphQL request the Workflow board conversion sends (#252, main-loop slice 27;
 // see ProjectStatusConversion), as jq -cn prints it. The values arrive on stdin joined by the ASCII unit separator,
-// in the order of the request's variables; a value holding a control character, U+FFFD or a lone surrogate is
-// refused, as is a count other than the request's, so a value can never carry a separator of its own
+// in the order of the request's variables. A count other than the request's is refused: the shell joins the values
+// with the separator, so a value holding one cannot arrive intact. Every other value is answered as jq takes it, the
+// options of update-field as --argjson reads them (exactly one JSON text, or jq fails)
 internal static class ProjectStatusRequests
 {
     private const char SEPARATOR = '\u001f';
@@ -75,14 +75,6 @@ internal static class ProjectStatusRequests
             );
         }
 
-        if (!parts.All(IsPlainValue))
-        {
-            return ProjectStatusFields.Refuse(
-                problem: out problem,
-                reason: "a value is not UTF-8 or holds a control character or a lone surrogate"
-            );
-        }
-
         JqValue? variables = Variables(field: field, names: names, parts: parts, problem: out problem);
 
         if (variables is null)
@@ -95,13 +87,7 @@ internal static class ProjectStatusRequests
             new(Name: "variables", Value: variables),
         ]);
 
-        return ProjectStatusFields.Json(value: body, name: "the request", problem: out problem);
-    }
-
-    private static bool IsPlainValue(string value)
-    {
-        return !value.Contains('\uFFFD', StringComparison.Ordinal)
-            && ProjectStatusConversion.PlainText(text: value, name: "a value", problem: out _) is not null;
+        return JqProgramRun.Compact(body);
     }
 
     // The variables object: update-field's options are JSON (--argjson o); read-items is
@@ -127,25 +113,22 @@ internal static class ProjectStatusRequests
         }
 
         List<JqProperty> values = [];
+        problem = string.Empty;
 
         for (int index = 0; index < names.Length; index++)
         {
             JqValue? value =
                 StringComparer.Ordinal.Equals(x: field, y: "update-field-request") && index == 1
-                    ? BoardWrites.Parse(json: parts[index], problem: out problem)
+                    ? JqTextInput.Single(text: parts[index], subject: "the options", problem: out problem)
                     : JqValue.FromString(parts[index]);
 
             if (value is null)
             {
-                problem = "the options are not one JSON text";
-
                 return null;
             }
 
             values.Add(new(Name: names[index], Value: value));
         }
-
-        problem = string.Empty;
 
         return JqValue.FromObject(values);
     }

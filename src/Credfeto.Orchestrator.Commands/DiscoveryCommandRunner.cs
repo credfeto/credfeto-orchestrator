@@ -188,7 +188,8 @@ public sealed class DiscoveryCommandRunner
     // (feed-response-field), the Workflow board's status field as lib/project-status reads it (project-status-field),
     // the conversion's responses, option lists, item rows and request bodies (project-status-conversion),
     // or exit 3 so the shell reads it its own way (for the board and GitHub response reads, which the shell no longer
-    // reads itself since slice 72 of ~95, exit 3 is a failed read)
+    // reads itself since slice 72 of ~95, exit 3 is a failed read; the feed and project status reads exit 3 exactly
+    // where jq fails, since slice 75 of ~98, and for request values that cannot have arrived intact)
     public static DiscoveryOutcome BoardWriteRead(DiscoveryCommand command, string response)
     {
         string problem;
@@ -242,12 +243,19 @@ public sealed class DiscoveryCommandRunner
         };
 
         return printed is null
-            ? new(
-                ExitCode: ExitCodes.Unparseable,
-                Printed: string.Empty,
-                Problem: "refusing the GitHub response, which the shell reads itself: " + problem
-            )
+            ? new(ExitCode: ExitCodes.Unparseable, Printed: string.Empty, Problem: FailedRead(command.Read) + problem)
             : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
+    private static string FailedRead(DiscoveryRead read)
+    {
+        return
+            read
+                is DiscoveryRead.FEED_RESPONSE_FIELD
+                    or DiscoveryRead.PROJECT_STATUS_FIELD
+                    or DiscoveryRead.PROJECT_STATUS_CONVERSION
+            ? "cannot read the input: "
+            : "refusing the GitHub response, which the shell reads itself: ";
     }
 
     // lib/project-status's reads: the Workflow board's status field, or the conversion's

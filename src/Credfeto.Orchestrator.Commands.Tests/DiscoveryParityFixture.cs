@@ -15,13 +15,12 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 // reads around the board writes (BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups and
 // BoardCollaboratorInvites) are test/fixtures/board-writes-parity.json; the reads of the GitHub responses outside the
 // board (GitHubResponseFields and GitHubResponseNames) are test/fixtures/github-responses-parity.json. Since slice 72 of
-// ~95 the shell has no jq for those three, so only this suite checks them (the goldens are real jq's and gh's); the
-// self-install's
-// reads of the NuGet feed's responses (FeedResponseFields) are test/fixtures/feed-responses-parity.json, which
-// test/oneshot-feed-responses-parity.bats checks; lib/project-status's reads of the Workflow board (ProjectStatusFields)
-// are test/fixtures/project-status-parity.json, which test/oneshot-project-status-parity.bats checks; the Workflow
-// board conversion's jq (ProjectStatusConversion) is test/fixtures/project-status-conversion-parity.json, which
-// test/oneshot-project-status-conversion-parity.bats checks
+// ~95 the shell has no jq for those three, so only this suite checks them (the goldens are real jq's and gh's). The
+// self-install's reads of the NuGet feed's responses (FeedResponseFields) are test/fixtures/feed-responses-parity.json,
+// lib/project-status's reads of the Workflow board (ProjectStatusFields) are test/fixtures/project-status-parity.json
+// and the board conversion's reads (ProjectStatusConversion) are test/fixtures/project-status-conversion-parity.json;
+// since slice 75 of ~98 lib/project-status has no jq and the self-install keeps its jq only as the bootstrap reader,
+// so this suite is what checks them too
 internal static class DiscoveryParityFixture
 {
     public const string GitHubHealth = "githubHealth";

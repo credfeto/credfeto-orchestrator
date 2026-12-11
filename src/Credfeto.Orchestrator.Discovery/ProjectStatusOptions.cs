@@ -41,49 +41,31 @@ internal static class ProjectStatusOptions
     //   '(.options // []) as $opts | [$states[] as $s | ... ] as $wanted | ([$wanted[] | .id // empty]) as $used
     //    | $wanted + [$opts[] | select((.id as $i | $used | index($i)) == null) | {id, name, color: (.color // "GRAY"),
     //      description: (.description // "")}]'
-    // Every option must be an object whose id, name, colour and description are each a string or null
-    public static string? Input(JqValue field, out string problem)
+    // An options object gives its values; .name fails on an option that is not an object or null
+    public static void Input(JqValue field, ICollection<string> output)
     {
-        JqValue options = JqOps.Alternative(
-            value: JqOps.Field(value: field, name: "options"),
-            fallback: JqValue.EmptyArray
-        );
+        IReadOnlyList<JqValue> options = JqOps.Iterate(JqProgramRun.FieldOrEmptyArray(value: field, name: "options"));
 
-        if (options.Kind != JqKind.ARRAY || !options.Items.All(IsPlainOption))
-        {
-            return ProjectStatusFields.Refuse(
-                problem: out problem,
-                reason: "the options are not an array of objects of strings"
-            );
-        }
-
-        IReadOnlyList<JqValue> wanted = [.. States.Select(state => Wanted(options: options.Items, state: state))];
-        IReadOnlyList<JqValue> used =
-        [
+        IReadOnlyList<JqValue> wanted = [.. States.Select(state => Wanted(options: options, state: state))];
+        JqValue used = JqValue.FromArray([
             .. wanted.Select(static option => JqOps.Field(value: option, name: "id")).Where(static id => id.IsTruthy),
-        ];
+        ]);
         IEnumerable<JqValue> kept = options
-            .Items.Where(option => !used.Any(id => JqBuiltins.Equal(left: id, right: IdOf(option))))
+            .Where(option => !JqBuiltins.HasIndex(value: used, item: JqOps.Field(value: option, name: "id")))
             .Select(Kept);
 
-        return ProjectStatusFields.Json(
-            value: JqValue.FromArray([.. wanted, .. kept]),
-            name: "the option list",
-            problem: out problem
-        );
+        output.Add(JqProgramRun.Compact(JqValue.FromArray([.. wanted, .. kept])));
     }
 
-    private static JqValue IdOf(JqValue option)
-    {
-        return JqOps.Field(value: option, name: "id");
-    }
-
-    // The option a state becomes: the option already named for it, else the option it renames, else a new one
+    // The option a state becomes: the option already named for it, else the option it renames (a state with no
+    // rename takes an option named ""), else a new one
     private static JqValue Wanted(IReadOnlyList<JqValue> options, (string Name, string Colour) state)
     {
-        JqValue? same = Named(options: options, name: state.Name);
+        JqValue same = Named(options: options, name: state.Name);
+        string renamed = Renames.GetValueOrDefault(key: state.Name, defaultValue: string.Empty);
+        JqValue old = Named(options: options, name: renamed);
 
-        if (same is not null)
+        if (same.Kind != JqKind.NULL)
         {
             return Option(
                 id: JqOps.Field(value: same, name: "id"),
@@ -96,10 +78,7 @@ internal static class ProjectStatusOptions
             );
         }
 
-        string renamed = Renames.GetValueOrDefault(key: state.Name, defaultValue: string.Empty);
-        JqValue? old = Named(options: options, name: renamed);
-
-        if (old is not null)
+        if (old.Kind != JqKind.NULL)
         {
             return Option(
                 id: JqOps.Field(value: old, name: "id"),
@@ -143,50 +122,33 @@ internal static class ProjectStatusOptions
         ]);
     }
 
-    // [$opts[] | select(.name == $name)] | first
-    private static JqValue? Named(IReadOnlyList<JqValue> options, string name)
+    // [$opts[] | select(.name == $name)] | first: every option's name is read, so one jq cannot index fails
+    private static JqValue Named(IReadOnlyList<JqValue> options, string name)
     {
-        return options.FirstOrDefault(option =>
-            JqBuiltins.Equal(left: JqOps.Field(value: option, name: "name"), right: name)
+        return JqProgramRun.First(
+            JqValue.FromArray([
+                .. options.Where(option =>
+                    JqBuiltins.Equal(left: JqOps.Field(value: option, name: "name"), right: name)
+                ),
+            ])
         );
-    }
-
-    private static bool IsPlainOption(JqValue option)
-    {
-        return option.Kind == JqKind.DICTIONARY
-            && option.Properties.All(static property => property.Value.Kind is JqKind.TEXT or JqKind.NULL);
     }
 
     // _ps_convert_options: jq -r --argjson n <the state names>
     //   '[.[] | select((.name as $x | $n | index($x)) == null) | .name] | join(", ")'
-    // over the option list; every option must be an object whose name is a string or null
-    public static string? ExtraNames(JqValue options, out string problem)
+    // over the option list: an object gives its values, a name that is an array is looked for as a run of state
+    // names, and join fails on a name that is an array or object
+    public static void ExtraNames(JqValue options, ICollection<string> output)
     {
-        if (
-            options.Kind != JqKind.ARRAY
-            || options.Items.Any(static option =>
-                option.Kind != JqKind.DICTIONARY
-                || JqOps.Field(value: option, name: "name").Kind is not (JqKind.TEXT or JqKind.NULL)
-            )
-        )
-        {
-            return ProjectStatusFields.Refuse(
-                problem: out problem,
-                reason: "the option list is not an array of named objects"
-            );
-        }
+        JqValue states = JqValue.FromArray([.. States.Select(static state => JqValue.FromString(state.Name))]);
+        IReadOnlyList<JqValue> names =
+        [
+            .. JqOps
+                .Iterate(options)
+                .Select(static option => JqOps.Field(value: option, name: "name"))
+                .Where(name => !JqBuiltins.HasIndex(value: states, item: name)),
+        ];
 
-        IEnumerable<string> names = options
-            .Items.Select(static option => JqOps.Field(value: option, name: "name"))
-            .Where(static name => !States.Any(state => JqBuiltins.Equal(left: name, right: state.Name)))
-            .Select(static name => name.Kind == JqKind.TEXT ? name.Text : string.Empty);
-
-        string? joined = ProjectStatusConversion.PlainText(
-            text: string.Join(separator: ", ", values: names),
-            name: "the names",
-            problem: out problem
-        );
-
-        return joined is null ? null : joined + "\n";
+        output.Add(JqProgramRun.Raw(JqValue.FromString(JqOps.Join(values: names, separator: ", "))));
     }
 }

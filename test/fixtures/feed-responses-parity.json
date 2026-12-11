@@ -116,7 +116,7 @@
       "name": "prerelease: a response that is an array",
       "field": "newest-prerelease-version",
       "response": "[\"1.0-main\", \"1.0\"]",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -124,7 +124,7 @@
       "name": "prerelease: a response that is a string",
       "field": "newest-prerelease-version",
       "response": "\"1.0\"",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -132,7 +132,7 @@
       "name": "prerelease: a response that is null",
       "field": "newest-prerelease-version",
       "response": "null",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "",
       "status": 0
     },
@@ -140,7 +140,7 @@
       "name": "prerelease: versions an object",
       "field": "newest-prerelease-version",
       "response": "{\"versions\": {\"a\": \"1.0-main\", \"b\": \"1.0\"}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1.0-main\n",
       "status": 0
     },
@@ -148,7 +148,7 @@
       "name": "prerelease: versions a string",
       "field": "newest-prerelease-version",
       "response": "{\"versions\": \"1.0-main\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "",
       "status": 0
     },
@@ -156,7 +156,7 @@
       "name": "prerelease: a version ending in a newline",
       "field": "newest-prerelease-version",
       "response": "{\"versions\": [\"1.0-main\\n\", \"1.0\\n\", \"0.1-main\", \"0.1\"]}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -164,7 +164,7 @@
       "name": "prerelease: two versions with the same numbers",
       "field": "newest-prerelease-version",
       "response": "{\"versions\": [\"1.0-main\", \"1.00-main\", \"1.0\", \"1.00\"]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1.00-main\n",
       "status": 0
     },
@@ -172,7 +172,7 @@
       "name": "prerelease: a sixteen-digit part",
       "field": "newest-prerelease-version",
       "response": "{\"versions\": [\"1234567890123456-main\", \"1234567890123456\"]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1234567890123456-main\n",
       "status": 0
     },
@@ -180,7 +180,7 @@
       "name": "prerelease: not JSON",
       "field": "newest-prerelease-version",
       "response": "{\"versions\": [",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -188,7 +188,7 @@
       "name": "prerelease: two JSON texts",
       "field": "newest-prerelease-version",
       "response": "{\"versions\":[\"1.0-main\",\"1.0\"]} {\"versions\":[\"2.0-main\",\"2.0\"]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1.0-main\n2.0-main\n",
       "status": 0
     },
@@ -316,7 +316,7 @@
       "name": "stable: a response that is an array",
       "field": "newest-stable-version",
       "response": "[\"1.0-main\", \"1.0\"]",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -324,7 +324,7 @@
       "name": "stable: a response that is a string",
       "field": "newest-stable-version",
       "response": "\"1.0\"",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -332,7 +332,7 @@
       "name": "stable: a response that is null",
       "field": "newest-stable-version",
       "response": "null",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "",
       "status": 0
     },
@@ -340,7 +340,7 @@
       "name": "stable: versions an object",
       "field": "newest-stable-version",
       "response": "{\"versions\": {\"a\": \"1.0-main\", \"b\": \"1.0\"}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1.0\n",
       "status": 0
     },
@@ -348,7 +348,7 @@
       "name": "stable: versions a string",
       "field": "newest-stable-version",
       "response": "{\"versions\": \"1.0-main\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "",
       "status": 0
     },
@@ -356,7 +356,7 @@
       "name": "stable: a version ending in a newline",
       "field": "newest-stable-version",
       "response": "{\"versions\": [\"1.0-main\\n\", \"1.0\\n\", \"0.1-main\", \"0.1\"]}",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -364,7 +364,7 @@
       "name": "stable: two versions with the same numbers",
       "field": "newest-stable-version",
       "response": "{\"versions\": [\"1.0-main\", \"1.00-main\", \"1.0\", \"1.00\"]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1.00\n",
       "status": 0
     },
@@ -372,7 +372,7 @@
       "name": "stable: a sixteen-digit part",
       "field": "newest-stable-version",
       "response": "{\"versions\": [\"1234567890123456-main\", \"1234567890123456\"]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1234567890123456\n",
       "status": 0
     },
@@ -380,7 +380,7 @@
       "name": "stable: not JSON",
       "field": "newest-stable-version",
       "response": "{\"versions\": [",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -388,7 +388,7 @@
       "name": "stable: two JSON texts",
       "field": "newest-stable-version",
       "response": "{\"versions\":[\"1.0-main\",\"1.0\"]} {\"versions\":[\"2.0-main\",\"2.0\"]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1.0\n2.0\n",
       "status": 0
     },
@@ -484,7 +484,7 @@
       "name": "a response that is an array",
       "field": "catalog-entry-url",
       "response": "[{\"catalogEntry\": \"https://feed.example/a.json\"}]",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -492,7 +492,7 @@
       "name": "a response that is null",
       "field": "catalog-entry-url",
       "response": "null",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "",
       "status": 0
     },
@@ -500,7 +500,7 @@
       "name": "a URL with a newline",
       "field": "catalog-entry-url",
       "response": "{\"catalogEntry\": {\"@id\": \"https://feed.example/a.json\\nhttps://evil.example/b.json\"}}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "https://feed.example/a.json\nhttps://evil.example/b.json\n",
       "status": 0
     },
@@ -508,7 +508,7 @@
       "name": "a URL with a tab",
       "field": "catalog-entry-url",
       "response": "{\"catalogEntry\": \"https://feed.example/a.json\\t\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "https://feed.example/a.json\t\n",
       "status": 0
     },
@@ -516,7 +516,7 @@
       "name": "not JSON",
       "field": "catalog-entry-url",
       "response": "{\"catalogEntry\":",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -596,7 +596,7 @@
       "name": "a response that is an array",
       "field": "package-sha512",
       "response": "[{\"packageHash\": \"ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\", \"packageHashAlgorithm\": \"SHA512\"}]",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -604,7 +604,7 @@
       "name": "a response that is a string",
       "field": "package-sha512",
       "response": "\"SHA512\"",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
     },
@@ -612,7 +612,7 @@
       "name": "a hash with a tab",
       "field": "package-sha512",
       "response": "{\"packageHash\": \"ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\\t\", \"packageHashAlgorithm\": \"SHA512\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "ZmFrZWhhc2gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\t\n",
       "status": 0
     },
@@ -620,7 +620,7 @@
       "name": "a hash with a NUL",
       "field": "package-sha512",
       "response": "{\"packageHash\": \"a\\u0000b\", \"packageHashAlgorithm\": \"SHA512\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "ab\n",
       "status": 0
     },
@@ -628,9 +628,561 @@
       "name": "not JSON",
       "field": "package-sha512",
       "response": "{]",
-      "tool": "refuses",
+      "tool": "fails",
       "output": "",
       "status": 5
+    },
+    {
+      "name": "prerelease: a response jq cannot index, then a version index",
+      "field": "newest-prerelease-version",
+      "response": "\"x\" {\"versions\": [\"1-main\"]}",
+      "tool": "answers",
+      "output": "1-main\n",
+      "status": 0
+    },
+    {
+      "name": "prerelease: a version index, then a response jq cannot index",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\": [\"1-main\"]} \"x\"",
+      "tool": "fails",
+      "output": "1-main\n",
+      "status": 5
+    },
+    {
+      "name": "from bats: the self-install's feed reads do not ask a tool whose capabilities lack the read, and log nothing (#252)",
+      "field": "newest-prerelease-version",
+      "response": "{\"versions\":[\"0.0.9-main\",\"0.0.10-main\"]}",
+      "tool": "answers",
+      "output": "0.0.10-main\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: main dies at startup when GIT_SIGNING_KEY is set but absent from the keyring",
+      "field": "newest-prerelease-version",
+      "response": "{\r\n  \"versions\": [\r\n    \"0.0.9.3406-main\",\r\n    \"0.0.9.3407-changelog-mcp\",\r\n    \"0.0.9.3408-main\",\r\n    \"0.0.9.3409-main\",\r\n    \"0.0.9.3410-dotnet-orchestr\",\r\n    \"0.0.9.3411-main\",\r\n    \"0.0.9.3412-standard-labels\",\r\n    \"0.0.9.3413-pull-1952-merge\",\r\n    \"0.0.9.3414-main\",\r\n    \"0.0.9.3415-deny-schedulewa\",\r\n    \"0.0.9.3416-deny-schedulewa\",\r\n    \"0.0.9.3417-rebase-settled\",\r\n    \"0.0.9.3418-pull-1953-merge\",\r\n    \"0.0.9.3419-main\",\r\n    \"0.0.9.3420-rebase-settled\",\r\n    \"0.0.9.3421-main\",\r\n    \"0.0.9.3422-main\",\r\n    \"0.0.9.3423-pull-1954-merge\",\r\n    \"0.0.9.3424-rebase-settled\",\r\n    \"0.0.9.3425-main\",\r\n    \"0.0.9.3426-dotnet-orchestr\",\r\n    \"0.0.9.3427-pull-1950-merge\",\r\n    \"0.0.9.3428-main\",\r\n    \"0.0.9.3429-main\",\r\n    \"0.0.9.3430-main\",\r\n    \"0.0.9.3431-main\",\r\n    \"0.0.9.3432-main\",\r\n    \"0.0.9.3433-main\",\r\n    \"0.0.9.3434-main\",\r\n    \"0.0.9.3435-main\",\r\n    \"0.0.9.3436-main\",\r\n    \"0.0.9.3437-main\",\r\n    \"0.0.9.3438-main\",\r\n    \"0.0.9.3439-main\",\r\n    \"0.0.9.3440-build-mcp-log-l\",\r\n    \"0.0.9.3441-pull-1957-merge\",\r\n    \"0.0.9.3442-main\",\r\n    \"0.0.9.3443-deny-raw-dotnet\",\r\n    \"0.0.9.3444-deny-raw-dotnet\",\r\n    \"0.0.9.3445-pull-1959-merge\",\r\n    \"0.0.9.3447-main\",\r\n    \"0.0.9.3448-deny-raw-dotnet\",\r\n    \"0.0.9.3449-main\",\r\n    \"0.0.9.3450-assign-self-ref\",\r\n    \"0.0.9.3451-assign-self-ref\",\r\n    \"0.0.9.3452-pull-1963-merge\",\r\n    \"0.0.9.3453-main\",\r\n    \"0.0.9.3454-main\",\r\n    \"0.0.9.3455-main\",\r\n    \"0.0.9.3456-github-health-i\",\r\n    \"0.0.9.3457-pull-1966-merge\",\r\n    \"0.0.9.3458-github-health-i\",\r\n    \"0.0.9.3459-main\",\r\n    \"0.0.9.3460-refuse-unsafe-t\",\r\n    \"0.0.9.3461-changelog-mcp\",\r\n    \"0.0.9.3462-pull-1906-merge\",\r\n    \"0.0.9.3463-main\",\r\n    \"0.0.9.3464-changelog-mcp\",\r\n    \"0.0.9.3465-changelog-mcp\",\r\n    \"0.0.9.3466-changelog-mcp\",\r\n    \"0.0.9.3467-main\",\r\n    \"0.0.9.3468-main\",\r\n    \"0.0.9.3469-changelog-mcp\",\r\n    \"0.0.9.3470-block-mcp-hosts\",\r\n    \"0.0.9.3471-changelog-mcp\",\r\n    \"0.0.9.3472-pull-1937-merge\",\r\n    \"0.0.9.3473-main\",\r\n    \"0.0.9.3474-build-node-mcp\",\r\n    \"0.0.9.3475-pull-1971-merge\",\r\n    \"0.0.9.3476-main\",\r\n    \"0.0.9.3477-block-mcp-hosts\",\r\n    \"0.0.9.3478-build-node-full\",\r\n    \"0.0.9.3479-pull-1973-merge\",\r\n    \"0.0.9.3480-main\",\r\n    \"0.0.9.3481-main\",\r\n    \"0.0.9.3482-main\",\r\n    \"0.0.9.3483-main\",\r\n    \"0.0.9.3484-main\",\r\n    \"0.0.9.3485-main\",\r\n    \"0.0.9.3486-skip-prs-failin\",\r\n    \"0.0.9.3487-pull-1976-merge\",\r\n    \"0.0.9.3488-owner-adopted-d\",\r\n    \"0.0.9.3489-pull-1978-merge\",\r\n    \"0.0.9.3490-owner-adopted-d\",\r\n    \"0.0.9.3491-owner-adopted-d\",\r\n    \"0.0.9.3492-main\",\r\n    \"0.0.9.3493-main\",\r\n    \"0.0.9.3494-main\",\r\n    \"0.0.9.3495-shared-mcp-laun\",\r\n    \"0.0.9.3496-pull-1980-merge\",\r\n    \"0.0.9.3497-main\",\r\n    \"0.0.9.3498-precheck-minima\",\r\n    \"0.0.9.3499-adoption-neutra\",\r\n    \"0.0.9.3500-pull-1989-merge\",\r\n    \"0.0.9.3501-remove-rerun-at\",\r\n    \"0.0.9.3502-pull-1992-merge\",\r\n    \"0.0.9.3503-split-cfwf-bats\",\r\n    \"0.0.9.3504-pull-2047-merge\",\r\n    \"0.0.9.3505-main\",\r\n    \"0.0.9.3506-remove-rerun-at\",\r\n    \"0.0.9.3507-adoption-neutra\",\r\n    \"0.0.9.3508-main\",\r\n    \"0.0.9.3509-main\",\r\n    \"0.0.9.3510-adoption-neutra\",\r\n    \"0.0.9.3511-remove-rerun-at\",\r\n    \"0.0.9.3512-main\",\r\n    \"0.0.9.3513-remove-rerun-at\",\r\n    \"0.0.9.3514-main\",\r\n    \"0.0.9.3515-dirty-checkout\",\r\n    \"0.0.9.3516-pull-2052-merge\",\r\n    \"0.0.9.3517-main\",\r\n    \"0.0.9.3518-blocked-owner-a\",\r\n    \"0.0.9.3519-pull-2054-merge\",\r\n    \"0.0.9.3520-main\",\r\n    \"0.0.9.3521-trufflehog-3-10\",\r\n    \"0.0.9.3522-codegraph-1-6-4\",\r\n    \"0.0.9.3523-sqlcmd-v1-11-0\",\r\n    \"0.0.9.3524-main\",\r\n    \"0.0.9.3525-unknown-merge-s\",\r\n    \"0.0.9.3526-codegraph-1-6-4\",\r\n    \"0.0.9.3527-sqlcmd-v1-11-0\",\r\n    \"0.0.9.3528-main\",\r\n    \"0.0.9.3529-unknown-merge-s\",\r\n    \"0.0.9.3530-codegraph-1-6-4\",\r\n    \"0.0.9.3531-pull-2056-merge\",\r\n    \"0.0.9.3532-main\",\r\n    \"0.0.9.3533-unknown-merge-s\",\r\n    \"0.0.9.3534-main\",\r\n    \"0.0.9.3535-dotnet-orchestr\",\r\n    \"0.0.9.3536-pull-2057-merge\",\r\n    \"0.0.9.3539-main\",\r\n    \"0.0.9.3541-main\",\r\n    \"0.0.9.3543-main\",\r\n    \"0.0.9.3544-trufflehog-3-10\",\r\n    \"0.0.9.3545-github-actions\",\r\n    \"0.0.9.3546-main\",\r\n    \"0.0.9.3547-dotnet-orchestr\",\r\n    \"0.0.9.3548-git-mcp-registr\",\r\n    \"0.0.9.3549-git-mcp-registr\",\r\n    \"0.0.9.3550-git-mcp-registr\",\r\n    \"0.0.9.3551-main\",\r\n    \"0.0.9.3552-git-mcp-registr\",\r\n    \"0.0.9.3553-main\",\r\n    \"0.0.9.3554-git-mcp-registr\",\r\n    \"0.0.9.3555-nuget-latest-st\",\r\n    \"0.0.9.3556-precheck-minima\",\r\n    \"0.0.9.3557-pull-1988-merge\",\r\n    \"0.0.9.3558-precheck-minima\",\r\n    \"0.0.9.3559-main\",\r\n    \"0.0.9.3560-nuget-latest-st\",\r\n    \"0.0.9.3561-main\",\r\n    \"0.0.9.3562-precheck-minima\",\r\n    \"0.0.9.3563-main\",\r\n    \"0.0.9.3564-main\",\r\n    \"0.0.9.3565-main\",\r\n    \"0.0.9.3566-main\",\r\n    \"0.0.9.3567-main\",\r\n    \"0.0.9.3568-run-log-grep\",\r\n    \"0.0.9.3569-dotnet-orchestr\",\r\n    \"0.0.9.3570-pull-2073-merge\",\r\n    \"0.0.9.3571-dotnet-orchestr\",\r\n    \"0.0.9.3572-dotnet-orchestr\",\r\n    \"0.0.9.3573-pull-2076-merge\",\r\n    \"0.0.9.3574-dotnet-orchestr\",\r\n    \"0.0.9.3575-pull-2077-merge\",\r\n    \"0.0.9.3576-dotnet-orchestr\",\r\n    \"0.0.9.3577-pull-2078-merge\",\r\n    \"0.0.9.3578-dotnet-orchestr\",\r\n    \"0.0.9.3579-pull-2079-merge\",\r\n    \"0.0.9.3580-main\",\r\n    \"0.0.9.3581-dotnet-orchestr\",\r\n    \"0.0.9.3582-run-log-grep\",\r\n    \"0.0.9.3583-dotnet-orchestr\",\r\n    \"0.0.9.3584-dotnet-orchestr\",\r\n    \"0.0.9.3585-dotnet-orchestr\",\r\n    \"0.0.9.3586-dotnet-orchestr\",\r\n    \"0.0.9.3587-pull-2074-merge\",\r\n    \"0.0.9.3588-dotnet-orchestr\",\r\n    \"0.0.9.3589-dotnet-orchestr\",\r\n    \"0.0.9.3590-main\",\r\n    \"0.0.9.3591-main\",\r\n    \"0.0.9.3592-dotnet-orchestr\",\r\n    \"0.0.9.3593-dotnet-orchestr\",\r\n    \"0.0.9.3594-dotnet-orchestr\",\r\n    \"0.0.9.3595-dotnet-orchestr\",\r\n    \"0.0.9.3596-pull-2080-merge\",\r\n    \"0.0.9.3597-run-log-grep\",\r\n    \"0.0.9.3598-dotnet-orchestr\",\r\n    \"0.0.9.3599-dotnet-orchestr\",\r\n    \"0.0.9.3600-dotnet-orchestr\",\r\n    \"0.0.9.3601-dotnet-orchestr\",\r\n    \"0.0.9.3602-dotnet-orchestr\",\r\n    \"0.0.9.3603-pull-2081-merge\",\r\n    \"0.0.9.3604-main\",\r\n    \"0.0.9.3605-main\",\r\n    \"0.0.9.3606-dotnet-orchestr\",\r\n    \"0.0.9.3607-dotnet-orchestr\",\r\n    \"0.0.9.3608-main\",\r\n    \"0.0.9.3609-dotnet-orchestr\",\r\n    \"0.0.9.3610-dotnet-orchestr\",\r\n    \"0.0.9.3611-main\",\r\n    \"0.0.9.3612-main\",\r\n    \"0.0.9.3613-dotnet-orchestr\",\r\n    \"0.0.9.3614-main\",\r\n    \"0.0.9.3615-dotnet-orchestr\",\r\n    \"0.0.9.3616-pull-2082-merge\",\r\n    \"0.0.9.3617-dotnet-orchestr\",\r\n    \"0.0.9.3618-main\",\r\n    \"0.0.9.3619-run-log-grep\",\r\n    \"0.0.9.3620-dotnet-orchestr\",\r\n    \"0.0.9.3621-main\",\r\n    \"0.0.9.3622-main\",\r\n    \"0.0.9.3623-dotnet-orchestr\",\r\n    \"0.0.9.3624-dotnet-orchestr\",\r\n    \"0.0.9.3625-run-log-grep\",\r\n    \"0.0.9.3626-pull-2083-merge\",\r\n    \"0.0.9.3627-main\",\r\n    \"0.0.9.3628-main\",\r\n    \"0.0.9.3629-run-log-grep\",\r\n    \"0.0.9.3630-dotnet-orchestr\",\r\n    \"0.0.9.3631-dotnet-orchestr\",\r\n    \"0.0.9.3632-main\",\r\n    \"0.0.9.3633-main\",\r\n    \"0.0.9.3634-dotnet-orchestr\",\r\n    \"0.0.9.3635-main\",\r\n    \"0.0.9.3636-main\",\r\n    \"0.0.9.3637-main\",\r\n    \"0.0.9.3638-dotnet-orchestr\",\r\n    \"0.0.9.3639-run-log-grep\",\r\n    \"0.0.9.3640-dotnet-orchestr\",\r\n    \"0.0.9.3641-pull-2085-merge\",\r\n    \"0.0.9.3642-main\",\r\n    \"0.0.9.3643-dotnet-orchestr\",\r\n    \"0.0.9.3644-main\",\r\n    \"0.0.9.3645-main\",\r\n    \"0.0.9.3646-dotnet-orchestr\",\r\n    \"0.0.9.3647-dotnet-orchestr\",\r\n    \"0.0.9.3648-pull-2086-merge\",\r\n    \"0.0.9.3649-main\",\r\n    \"0.0.9.3650-main\",\r\n    \"0.0.9.3651-main\",\r\n    \"0.0.9.3652-dotnet-orchestr\",\r\n    \"0.0.9.3653-run-log-grep\",\r\n    \"0.0.9.3654-dotnet-orchestr\",\r\n    \"0.0.9.3655-pull-2087-merge\",\r\n    \"0.0.9.3656-main\",\r\n    \"0.0.9.3657-main\",\r\n    \"0.0.9.3658-main\",\r\n    \"0.0.9.3659-run-log-grep\",\r\n    \"0.0.9.3660-dotnet-orchestr\",\r\n    \"0.0.9.3661-main\",\r\n    \"0.0.9.3662-run-log-grep\",\r\n    \"0.0.9.3663-main\",\r\n    \"0.0.9.3664-dotnet-orchestr\",\r\n    \"0.0.9.3665-main\",\r\n    \"0.0.9.3666-dotnet-orchestr\",\r\n    \"0.0.9.3667-run-log-grep\",\r\n    \"0.0.9.3668-pull-2088-merge\",\r\n    \"0.0.9.3669-main\",\r\n    \"0.0.9.3670-main\",\r\n    \"0.0.9.3671-main\",\r\n    \"0.0.9.3672-run-log-grep\",\r\n    \"0.0.9.3674-container-memor\",\r\n    \"0.0.9.3676-pull-2091-merge\",\r\n    \"0.0.9.3677-main\",\r\n    \"0.0.9.3678-run-log-grep\",\r\n    \"0.0.9.3679-main\",\r\n    \"0.0.9.3680-run-log-grep\",\r\n    \"0.0.9.3684-pull-2072-merge\",\r\n    \"0.0.9.3716-main\",\r\n    \"0.0.10.3718-hook-block-mess\",\r\n    \"0.0.10.3719-dotnet-orchestr\",\r\n    \"0.0.10.3720-dotnet-orchestr\",\r\n    \"0.0.10.3721-pull-2100-merge\",\r\n    \"0.0.10.3722-changelog-one-l\",\r\n    \"0.0.10.3723-pull-2102-merge\",\r\n    \"0.0.10.3724-dotnet-orchestr\",\r\n    \"0.0.10.3725-main\",\r\n    \"0.0.10.3726-dotnet-orchestr\",\r\n    \"0.0.10.3727-pull-2103-merge\",\r\n    \"0.0.10.3728-dotnet-orchestr\",\r\n    \"0.0.10.3729-main\",\r\n    \"0.0.10.3730-main\",\r\n    \"0.0.10.3731-main\",\r\n    \"0.0.10.3732-build-python-co\",\r\n    \"0.0.10.3733-pull-2104-merge\",\r\n    \"0.0.10.3734-main\",\r\n    \"0.0.10.3735-dotnet-orchestr\",\r\n    \"0.0.10.3736-pull-2105-merge\",\r\n    \"0.0.10.3737-main\",\r\n    \"0.0.10.3738-dotnet-orchestr\",\r\n    \"0.0.10.3739-dotnet-orchestr\",\r\n    \"0.0.10.3740-pull-2106-merge\",\r\n    \"0.0.10.3741-main\",\r\n    \"0.0.10.3742-dotnet-orchestr\",\r\n    \"0.0.10.3743-main\",\r\n    \"0.0.10.3744-codegraph-1-6-5\",\r\n    \"0.0.10.3745-main\",\r\n    \"0.0.10.3746-main\",\r\n    \"0.0.10.3747-dotnet-orchestr\",\r\n    \"0.0.10.3748-dotnet-orchestr\",\r\n    \"0.0.10.3749-pull-2109-merge\",\r\n    \"0.0.10.3750-main\",\r\n    \"0.0.10.3751-dotnet-orchestr\",\r\n    \"0.0.10.3752-pull-2110-merge\",\r\n    \"0.0.10.3753-main\",\r\n    \"0.0.10.3754-dotnet-orchestr\",\r\n    \"0.0.10.3755-pull-2112-merge\",\r\n    \"0.0.10.3756-dotnet-orchestr\",\r\n    \"0.0.10.3757-pull-2112-merge\",\r\n    \"0.0.10.3759-main\",\r\n    \"0.0.10.3760-dotnet-orchestr\",\r\n    \"0.0.10.3761-main\",\r\n    \"0.0.10.3762-dotnet-orchestr\",\r\n    \"0.0.10.3763-main\",\r\n    \"0.0.10.3764-dotnet-orchestr\",\r\n    \"0.0.10.3765-main\",\r\n    \"0.0.10.3766-dotnet-orchestr\",\r\n    \"0.0.10.3767-dotnet-orchestr\",\r\n    \"0.0.10.3768-pull-2114-merge\",\r\n    \"0.0.10.3769-main\",\r\n    \"0.0.10.3770-dotnet-orchestr\",\r\n    \"0.0.10.3771-pull-2115-merge\",\r\n    \"0.0.10.3772-main\",\r\n    \"0.0.10.3773-main\",\r\n    \"0.0.10.3774-main\",\r\n    \"0.0.10.3775-hooks-fail-clos\",\r\n    \"0.0.10.3776-dotnet-orchestr\",\r\n    \"0.0.10.3777-dotnet-orchestr\",\r\n    \"0.0.10.3778-pull-2117-merge\",\r\n    \"0.0.10.3779-main\",\r\n    \"0.0.10.3780-shellcheck-memo\",\r\n    \"0.0.10.3781-shellcheck-memo\",\r\n    \"0.0.10.3782-hooks-fail-clos\",\r\n    \"0.0.10.3783-pull-2119-merge\",\r\n    \"0.0.10.3784-dotnet-orchestr\",\r\n    \"0.0.10.3785-pull-2120-merge\",\r\n    \"0.0.10.3786-main\",\r\n    \"0.0.10.3787-dotnet-orchestr\",\r\n    \"0.0.10.3788-main\",\r\n    \"0.0.10.3789-hooks-fail-clos\",\r\n    \"0.0.10.3790-hooks-fail-clos\",\r\n    \"0.0.10.3791-hook-block-mess\",\r\n    \"0.0.10.3792-pull-2116-merge\",\r\n    \"0.0.10.3793-pull-2121-merge\",\r\n    \"0.0.10.3794-main\",\r\n    \"0.0.10.3795-hooks-fail-clos\",\r\n    \"0.0.10.3796-main\",\r\n    \"0.0.10.3797-main\",\r\n    \"0.0.10.3798-main\",\r\n    \"0.0.10.3799-hooks-fail-clos\",\r\n    \"0.0.10.3800-pull-2116-merge\",\r\n    \"0.0.10.3801-main\",\r\n    \"0.0.10.3802-dotnet-orchestr\",\r\n    \"0.0.10.3803-pull-2124-merge\",\r\n    \"0.0.10.3804-main\",\r\n    \"0.0.10.3805-codegraph-1-6-7\",\r\n    \"0.0.10.3806-tool-install-al\",\r\n    \"0.0.10.3807-main\",\r\n    \"0.0.10.3808-git-global-opti\",\r\n    \"0.0.10.3809-tool-install-al\",\r\n    \"0.0.10.3810-git-global-opti\",\r\n    \"0.0.10.3811-pull-2126-merge\",\r\n    \"0.0.10.3812-git-global-opti\",\r\n    \"0.0.10.3813-main\",\r\n    \"0.0.10.3814-git-global-opti\",\r\n    \"0.0.10.3815-pull-2127-merge\",\r\n    \"0.0.10.3816-main\",\r\n    \"0.0.10.3817-packages-outage\",\r\n    \"0.0.10.3818-cfwf-mcp-client\",\r\n    \"0.0.10.3819-pull-2130-merge\",\r\n    \"0.0.10.3820-main\",\r\n    \"0.0.10.3821-cfwf-mcp-client\",\r\n    \"0.0.10.3823-dotnet-orchestr\",\r\n    \"0.0.10.3824-dotnet-orchestr\",\r\n    \"0.0.10.3825-pull-2132-merge\",\r\n    \"0.0.10.3826-main\",\r\n    \"0.0.10.3827-trivy-0-77-0\",\r\n    \"0.0.10.3828-main\",\r\n    \"0.0.10.3829-cfwf-mcp-client\",\r\n    \"0.0.10.3830-dotnet-orchestr\",\r\n    \"0.0.10.3831-pull-2134-merge\",\r\n    \"0.0.10.3832-oneshot-board-s\",\r\n    \"0.0.10.3833-main\",\r\n    \"0.0.10.3834-cfwf-mcp-client\",\r\n    \"0.0.10.3835-oneshot-board-s\",\r\n    \"0.0.10.3836-skip-repos\",\r\n    \"0.0.10.3837-main\",\r\n    \"0.0.10.3838-main\",\r\n    \"0.0.10.3839-pull-2138-merge\",\r\n    \"0.0.10.3840-dotnet-orchestr\",\r\n    \"0.0.10.3841-dotnet-orchestr\",\r\n    \"0.0.10.3842-skip-repos\",\r\n    \"0.0.10.3843-cfwf-mcp-client\",\r\n    \"0.0.10.3844-dotnet-orchestr\",\r\n    \"0.0.10.3845-pull-2131-merge\",\r\n    \"0.0.10.3846-skip-repos\",\r\n    \"0.0.10.3847-dotnet-orchestr\",\r\n    \"0.0.10.3848-main\",\r\n    \"0.0.10.3849-pull-2140-merge\",\r\n    \"0.0.10.3850-cfwf-mcp-client\",\r\n    \"0.0.10.3851-dotnet-orchestr\",\r\n    \"0.0.10.3852-cfwf-mcp-client\",\r\n    \"0.0.10.3853-main\",\r\n    \"0.0.10.3854-cfwf-mcp-client\",\r\n    \"0.0.10.3855-main\",\r\n    \"0.0.10.3856-dotnet-orchestr\",\r\n    \"0.0.10.3857-pull-2143-merge\",\r\n    \"0.0.10.3858-main\",\r\n    \"0.0.10.3859-main\",\r\n    \"0.0.10.3860-dotnet-orchestr\",\r\n    \"0.0.10.3861-main\",\r\n    \"0.0.10.3862-dotnet-orchestr\",\r\n    \"0.0.10.3863-main\",\r\n    \"0.0.10.3864-main\",\r\n    \"0.0.10.3865-pull-2145-merge\",\r\n    \"0.0.10.3866-dotnet-orchestr\",\r\n    \"0.0.10.3867-main\",\r\n    \"0.0.10.3868-main\",\r\n    \"0.0.10.3869-dotnet-orchestr\",\r\n    \"0.0.10.3870-main\",\r\n    \"0.0.10.3871-pull-2147-merge\",\r\n    \"0.0.10.3872-dotnet-orchestr\",\r\n    \"0.0.10.3873-main\",\r\n    \"0.0.10.3874-main\",\r\n    \"0.0.10.3875-main\",\r\n    \"0.0.10.3876-dotnet-orchestr\",\r\n    \"0.0.10.3877-pull-2148-merge\",\r\n    \"0.0.10.3879-main\",\r\n    \"0.0.10.3880-main\",\r\n    \"0.0.10.3881-dotnet-orchestr\",\r\n    \"0.0.10.3882-main\",\r\n    \"0.0.10.3883-linux-x64-only\",\r\n    \"0.0.10.3884-main\",\r\n    \"0.0.10.3885-linux-x64-only\",\r\n    \"0.0.10.3886-pull-2151-merge\",\r\n    \"0.0.10.3887-dotnet-orchestr\",\r\n    \"0.0.10.3888-main\",\r\n    \"0.0.10.3889-pull-2152-merge\",\r\n    \"0.0.10.3890-dotnet-orchestr\",\r\n    \"0.0.10.3891-main\",\r\n    \"0.0.10.3892-dotnet-orchestr\",\r\n    \"0.0.10.3893-main\",\r\n    \"0.0.10.3894-main\",\r\n    \"0.0.10.3895-pull-2153-merge\",\r\n    \"0.0.10.3896-dotnet-orchestr\",\r\n    \"0.0.10.3897-main\",\r\n    \"0.0.10.3898-dotnet-orchestr\",\r\n    \"0.0.10.3899-pull-2155-merge\",\r\n    \"0.0.10.3900-main\",\r\n    \"0.0.10.3901-dotnet-orchestr\",\r\n    \"0.0.10.3902-pull-2156-merge\",\r\n    \"0.0.10.3903-main\",\r\n    \"0.0.10.3904-dotnet-orchestr\",\r\n    \"0.0.10.3905-pull-2157-merge\",\r\n    \"0.0.10.3906-main\",\r\n    \"0.0.10.3907-dotnet-orchestr\",\r\n    \"0.0.10.3908-pull-2158-merge\",\r\n    \"0.0.10.3909-main\",\r\n    \"0.0.10.3910-dotnet-orchestr\",\r\n    \"0.0.10.3911-pull-2159-merge\",\r\n    \"0.0.10.3912-main\",\r\n    \"0.0.10.3913-main\",\r\n    \"0.0.10.3914-dotnet-orchestr\",\r\n    \"0.0.10.3915-agent-container\",\r\n    \"0.0.10.3916-main\",\r\n    \"0.0.10.3917-agent-container\",\r\n    \"0.0.10.3918-pull-2162-merge\",\r\n    \"0.0.10.3919-dotnet-orchestr\",\r\n    \"0.0.10.3920-main\",\r\n    \"0.0.10.3921-pull-2163-merge\",\r\n    \"0.0.10.3922-dotnet-orchestr\",\r\n    \"0.0.10.3923-main\",\r\n    \"0.0.10.3924-main\",\r\n    \"0.0.10.3925-main\",\r\n    \"0.0.10.3926-dotnet-orchestr\",\r\n    \"0.0.10.3927-dotnet-orchestr\",\r\n    \"0.0.10.3928-dotnet-test-bed\",\r\n    \"0.0.10.3929-pull-2165-merge\",\r\n    \"0.0.10.3930-dotnet-test-bed\",\r\n    \"0.0.10.3931-main\",\r\n    \"0.0.10.3932-dotnet-test-bed\",\r\n    \"0.0.10.3933-dotnet-orchestr\",\r\n    \"0.0.10.3934-pull-2168-merge\",\r\n    \"0.0.10.3935-main\",\r\n    \"0.0.10.3936-dotnet-test-bed\",\r\n    \"0.0.10.3937-main\",\r\n    \"0.0.10.3938-dotnet-orchestr\",\r\n    \"0.0.10.3939-dotnet-orchestr\",\r\n    \"0.0.10.3940-pull-2169-merge\",\r\n    \"0.0.10.3941-main\",\r\n    \"0.0.10.3942-dotnet-orchestr\",\r\n    \"0.0.10.3943-main\",\r\n    \"0.0.10.3944-main\",\r\n    \"0.0.10.3945-discord-webhook\",\r\n    \"0.0.10.3946-pull-2170-merge\",\r\n    \"0.0.10.3947-main\",\r\n    \"0.0.10.3948-main\",\r\n    \"0.0.10.3949-discord-webhook\",\r\n    \"0.0.10.3950-main\",\r\n    \"0.0.10.3951-main\",\r\n    \"0.0.10.3952-dotnet-orchestr\",\r\n    \"0.0.10.3953-main\",\r\n    \"0.0.10.3954-install-claude\",\r\n    \"0.0.10.3955-pull-2172-merge\",\r\n    \"0.0.10.3956-pull-2175-merge\",\r\n    \"0.0.10.3957-deny-cfwf-cli\",\r\n    \"0.0.10.3958-dotnet-orchestr\",\r\n    \"0.0.10.3959-pull-2177-merge\",\r\n    \"0.0.10.3960-main\",\r\n    \"0.0.10.3961-deny-cfwf-cli\",\r\n    \"0.0.10.3962-dotnet-orchestr\",\r\n    \"0.0.10.3963-main\",\r\n    \"0.0.10.3964-dotnet-orchestr\",\r\n    \"0.0.10.3965-main\",\r\n    \"0.0.10.3966-dotnet-orchestr\",\r\n    \"0.0.10.3967-main\",\r\n    \"0.0.10.3968-main\",\r\n    \"0.0.10.3969-main\",\r\n    \"0.0.10.3970-remove-cfwf-cli\",\r\n    \"0.0.10.3971-remove-cfwf-cli\",\r\n    \"0.0.10.3972-pull-2179-merge\",\r\n    \"0.0.10.3973-main\",\r\n    \"0.0.10.3974-remove-cfwf-cli\",\r\n    \"0.0.10.3975-dotnet-orchestr\",\r\n    \"0.0.10.3976-main\",\r\n    \"0.0.10.3977-main\",\r\n    \"0.0.10.3978-main\",\r\n    \"0.0.10.3979-dotnet-orchestr\",\r\n    \"0.0.10.3980-pull-2180-merge\",\r\n    \"0.0.10.3981-dotnet-orchestr\",\r\n    \"0.0.10.3982-main\",\r\n    \"0.0.10.3983-dotnet-orchestr\",\r\n    \"0.0.10.3984-pull-2182-merge\",\r\n    \"0.0.10.3985-main\",\r\n    \"0.0.10.3986-main\",\r\n    \"0.0.10.3987-main\",\r\n    \"0.0.10.3988-main\",\r\n    \"0.0.10.3989-main\",\r\n    \"0.0.10.3990-main\",\r\n    \"0.0.10.3991-main\",\r\n    \"0.0.10.3992-trusted-users-a\",\r\n    \"0.0.10.3993-main\",\r\n    \"0.0.10.3994-pull-2183-merge\",\r\n    \"0.0.10.3995-trusted-users-a\",\r\n    \"0.0.10.3996-dotnet-orchestr\",\r\n    \"0.0.10.3997-pull-2184-merge\",\r\n    \"0.0.10.3998-main\",\r\n    \"0.0.10.3999-dotnet-orchestr\",\r\n    \"0.0.10.4000-main\",\r\n    \"0.0.10.4001-main\",\r\n    \"0.0.10.4002-dotnet-orchestr\",\r\n    \"0.0.10.4003-main\",\r\n    \"0.0.10.4004-dotnet-orchestr\",\r\n    \"0.0.10.4005-pull-2186-merge\",\r\n    \"0.0.10.4006-accept-repo-inv\",\r\n    \"0.0.10.4007-main\",\r\n    \"0.0.10.4008-accept-repo-inv\",\r\n    \"0.0.10.4009-dotnet-orchestr\",\r\n    \"0.0.10.4010-pull-2188-merge\",\r\n    \"0.0.10.4011-main\",\r\n    \"0.0.10.4012-accept-repo-inv\",\r\n    \"0.0.10.4013-dotnet-orchestr\",\r\n    \"0.0.10.4014-main\",\r\n    \"0.0.10.4015-dotnet-orchestr\",\r\n    \"0.0.10.4016-main\",\r\n    \"0.0.10.4017-main\",\r\n    \"0.0.10.4018-pull-2189-merge\",\r\n    \"0.0.10.4019-dotnet-orchestr\",\r\n    \"0.0.10.4020-main\",\r\n    \"0.0.10.4021-main\",\r\n    \"0.0.10.4022-main\",\r\n    \"0.0.10.4023-dotnet-orchestr\",\r\n    \"0.0.10.4024-main\",\r\n    \"0.0.10.4025-project-status\",\r\n    \"0.0.10.4026-pull-2190-merge\",\r\n    \"0.0.10.4027-force-push-guar\",\r\n    \"0.0.10.4028-pull-2191-merge\",\r\n    \"0.0.10.4029-main\",\r\n    \"0.0.10.4030-force-push-guar\",\r\n    \"0.0.10.4031-project-status\",\r\n    \"0.0.10.4032-claim-label-sta\",\r\n    \"0.0.10.4033-main\",\r\n    \"0.0.10.4034-force-push-guar\",\r\n    \"0.0.10.4035-project-status\",\r\n    \"0.0.10.4036-main\",\r\n    \"0.0.10.4037-pull-2194-merge\",\r\n    \"0.0.10.4038-hooks-git-rm-mv\",\r\n    \"0.0.10.4039-main\",\r\n    \"0.0.10.4040-main\",\r\n    \"0.0.10.4041-force-push-guar\",\r\n    \"0.0.10.4042-project-status\",\r\n    \"0.0.10.4043-main\",\r\n    \"0.0.10.4044-hooks-git-rm-mv\",\r\n    \"0.0.10.4045-main\",\r\n    \"0.0.10.4047-force-push-guar\",\r\n    \"0.0.10.4048-hooks-git-rm-mv\",\r\n    \"0.0.10.4049-hooks-git-rm-mv\",\r\n    \"0.0.10.4050-project-status\",\r\n    \"0.0.10.4051-hooks-git-rm-mv\",\r\n    \"0.0.10.4052-hooks-git-rm-mv\",\r\n    \"0.0.10.4053-hooks-git-rm-mv\",\r\n    \"0.0.10.4054-hooks-git-rm-mv\",\r\n    \"0.0.10.4055-hooks-git-rm-mv\",\r\n    \"0.0.10.4056-hooks-git-rm-mv\",\r\n    \"0.0.10.4057-main\",\r\n    \"0.0.10.4058-hadolint-v2-16\",\r\n    \"0.0.10.4059-force-push-guar\",\r\n    \"0.0.10.4060-hooks-git-rm-mv\",\r\n    \"0.0.10.4061-hooks-git-rm-mv\",\r\n    \"0.0.10.4062-main\",\r\n    \"0.0.10.4063-force-push-guar\",\r\n    \"0.0.10.4064-main\",\r\n    \"0.0.10.4065-main\",\r\n    \"0.0.10.4066-project-status\",\r\n    \"0.0.10.4067-hooks-git-rm-mv\",\r\n    \"0.0.10.4068-hooks-git-rm-mv\",\r\n    \"0.0.10.4069-force-push-guar\",\r\n    \"0.0.10.4070-main\",\r\n    \"0.0.10.4071-main\",\r\n    \"0.0.10.4072-hooks-git-rm-mv\",\r\n    \"0.0.10.4073-force-push-guar\",\r\n    \"0.0.10.4074-hooks-git-rm-mv\",\r\n    \"0.0.10.4075-pull-2207-merge\",\r\n    \"0.0.10.4076-project-status\",\r\n    \"0.0.10.4077-main\",\r\n    \"0.0.10.4078-project-status\",\r\n    \"0.0.10.4079-main\",\r\n    \"0.0.10.4080-deny-raw-git-re\",\r\n    \"0.0.10.4081-main\",\r\n    \"0.0.10.4082-deny-raw-git-re\",\r\n    \"0.0.10.4083-switch-on-1\",\r\n    \"0.0.10.4084-pull-2210-merge\",\r\n    \"0.0.10.4086-deny-raw-git-re\",\r\n    \"0.0.10.4087-main\",\r\n    \"0.0.10.4088-main\",\r\n    \"0.0.10.4089-switch-on-1\",\r\n    \"0.0.10.4090-main\",\r\n    \"0.0.10.4091-switch-on-2\",\r\n    \"0.0.10.4092-dotnet-sdk-11-0\",\r\n    \"0.0.10.4093-pull-2212-merge\",\r\n    \"0.0.10.4094-main\",\r\n    \"0.0.10.4095-switch-on-3\",\r\n    \"0.0.10.4096-pull-2214-merge\",\r\n    \"0.0.10.4097-deny-raw-git-re\",\r\n    \"0.0.10.4098-main\",\r\n    \"0.0.10.4099-write-switches\",\r\n    \"0.0.10.4100-pull-2217-merge\",\r\n    \"0.0.10.4101-main\",\r\n    \"0.0.10.4102-pivot-links\",\r\n    \"0.0.10.4103-pull-2219-merge\",\r\n    \"0.0.10.4104-main\",\r\n    \"0.0.10.4105-deny-raw-git-re\",\r\n    \"0.0.10.4106-deny-raw-git-re\",\r\n    \"0.0.10.4107-deny-raw-git-re\",\r\n    \"0.0.10.4108-main\",\r\n    \"0.0.10.4109-main\",\r\n    \"0.0.10.4110-dotnet-orchestr\",\r\n    \"0.0.10.4111-main\",\r\n    \"0.0.10.4112-dotnet-orchestr\",\r\n    \"0.0.10.4113-pull-2222-merge\",\r\n    \"0.0.10.4114-dotnet-orchestr\",\r\n    \"0.0.10.4115-main\",\r\n    \"0.0.10.4116-main\",\r\n    \"0.0.10.4117-dotnet-orchestr\",\r\n    \"0.0.10.4118-main\",\r\n    \"0.0.10.4119-main\",\r\n    \"0.0.10.4120-dotnet-orchestr\",\r\n    \"0.0.10.4121-pull-2213-merge\",\r\n    \"0.0.10.4122-dotnet-sdk-11-0\",\r\n    \"0.0.10.4123-deny-raw-git-re\",\r\n    \"0.0.10.4124-main\",\r\n    \"0.0.10.4125-dotnet-sdk-11-0\",\r\n    \"0.0.10.4126-dotnet-orchestr\",\r\n    \"0.0.10.4127-main\",\r\n    \"0.0.10.4128-main\",\r\n    \"0.0.10.4129-main\",\r\n    \"0.0.10.4130-dotnet-orchestr\",\r\n    \"0.0.10.4131-pull-2225-merge\",\r\n    \"0.0.10.4132-deny-raw-git-re\",\r\n    \"0.0.10.4133-deny-raw-git-re\",\r\n    \"0.0.10.4134-dotnet-orchestr\",\r\n    \"0.0.10.4135-main\",\r\n    \"0.0.10.4136-funfair-codeana\",\r\n    \"0.0.10.4137-deny-raw-git-re\",\r\n    \"0.0.10.4138-main\",\r\n    \"0.0.10.4139-deny-raw-git-re\",\r\n    \"0.0.10.4140-funfair-codeana\",\r\n    \"0.0.10.4141-deny-raw-git-re\",\r\n    \"0.0.10.4142-main\",\r\n    \"0.0.10.4143-main\",\r\n    \"0.0.10.4144-deny-raw-git-re\",\r\n    \"0.0.10.4145-deny-raw-git-re\",\r\n    \"0.0.10.4146-dotnet-orchestr\",\r\n    \"0.0.10.4147-pull-2227-merge\",\r\n    \"0.0.10.4148-main\",\r\n    \"0.0.10.4149-main\",\r\n    \"0.0.10.4150-dotnet-orchestr\",\r\n    \"0.0.10.4151-pull-2228-merge\",\r\n    \"0.0.10.4152-main\",\r\n    \"0.0.10.4153-dotnet-orchestr\",\r\n    \"0.0.10.4154-pull-2231-merge\",\r\n    \"0.0.10.4155-dotnet-orchestr\",\r\n    \"0.0.10.4156-pull-2232-merge\",\r\n    \"0.0.10.4157-dotnet-orchestr\",\r\n    \"0.0.10.4158-dotnet-orchestr\",\r\n    \"0.0.10.4159-pull-2233-merge\",\r\n    \"0.0.10.4160-main\",\r\n    \"0.0.10.4161-dotnet-orchestr\",\r\n    \"0.0.10.4162-dotnet-orchestr\",\r\n    \"0.0.10.4163-main\",\r\n    \"0.0.10.4164-dotnet-orchestr\",\r\n    \"0.0.10.4165-pull-2234-merge\",\r\n    \"0.0.10.4166-allow-workflow\"\r\n  ]\r\n}",
+      "tool": "answers",
+      "output": "0.0.10.4163-main\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: main dies at startup when GIT_SIGNING_KEY is set but absent from the keyring (2)",
+      "field": "catalog-entry-url",
+      "response": "{\"@id\":\"https://api.nuget.org/v3/registration5-semver1/credfeto.orchestrator.cmd.linux-x64/0.0.10.4163-main.json\",\"@type\":[\"Package\",\"http://schema.nuget.org/catalog#Permalink\"],\"catalogEntry\":\"https://api.nuget.org/v3/catalog0/data/2026.12.11.11.19.04/credfeto.orchestrator.cmd.linux-x64.0.0.10.4163-main.json\",\"listed\":true,\"packageContent\":\"https://api.nuget.org/v3-flatcontainer/credfeto.orchestrator.cmd.linux-x64/0.0.10.4163-main/credfeto.orchestrator.cmd.linux-x64.0.0.10.4163-main.nupkg\",\"published\":\"2026-12-11T11:07:14.84+00:00\",\"registration\":\"https://api.nuget.org/v3/registration5-semver1/credfeto.orchestrator.cmd.linux-x64/index.json\",\"@context\":{\"@vocab\":\"http://schema.nuget.org/schema#\",\"xsd\":\"http://www.w3.org/2001/XMLSchema#\",\"catalogEntry\":{\"@type\":\"@id\"},\"registration\":{\"@type\":\"@id\"},\"packageContent\":{\"@type\":\"@id\"},\"published\":{\"@type\":\"xsd:dateTime\"}}}",
+      "tool": "answers",
+      "output": "https://api.nuget.org/v3/catalog0/data/2026.12.11.11.19.04/credfeto.orchestrator.cmd.linux-x64.0.0.10.4163-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: main dies at startup when GIT_SIGNING_KEY is set but absent from the keyring (3)",
+      "field": "package-sha512",
+      "response": "{\r\n  \"@id\": \"https://api.nuget.org/v3/catalog0/data/2026.12.11.11.19.04/credfeto.orchestrator.cmd.linux-x64.0.0.10.4163-main.json\",\r\n  \"@type\": [\r\n    \"PackageDetails\",\r\n    \"catalog:Permalink\"\r\n  ],\r\n  \"authors\": \"Mark Ridgwell\",\r\n  \"catalog:commitId\": \"f677a03b-e3cb-4e9b-bc57-aa7a7ce5dc7d\",\r\n  \"catalog:commitTimeStamp\": \"2026-12-11T11:19:04.2026342Z\",\r\n  \"copyright\": \"Mark Ridgwell\",\r\n  \"created\": \"2026-12-11T11:07:14.84Z\",\r\n  \"description\": \"Credfeto Orchestrator: the .NET replacement for the oneshot orchestrator, introduced one area at a time\",\r\n  \"id\": \"Credfeto.Orchestrator.Cmd.linux-x64\",\r\n  \"isPrerelease\": true,\r\n  \"lastEdited\": \"2026-12-11T11:18:57.953Z\",\r\n  \"licenseExpression\": \"MIT\",\r\n  \"licenseUrl\": \"https://licenses.nuget.org/MIT\",\r\n  \"listed\": true,\r\n  \"packageHash\": \"hezLghL50comYT4ppDltDUATJ4ZsqUZDoAxiYNq2gwncpmifOLH1tvJWpbidfsIiM7UyK+xtjImFu2QGhhqkOQ==\",\r\n  \"packageHashAlgorithm\": \"SHA512\",\r\n  \"packageSize\": 8062179,\r\n  \"published\": \"2026-12-11T11:07:14.84Z\",\r\n  \"releaseNotes\": \"\ufeff### Security\\n- Agents use the cfwf MCP tools; the cfwf CLI is refused bar task wait and 3 interim gaps (#2174)\\n### Added\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY runs the Workflow board conversion's jq\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the Workflow board's status field\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the self-install's NuGet feed responses\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_PODMAN reads a session result's fields and type checks\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's label names for the label sync\\n- Each tick accepts the owner's pending repository invitations before discovering work (#2185)\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads auto-merge and tracker gh responses\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE reads and writes the Workflow project cache\\n- Discord: each webhook may be a URL list; blocked issues and PRs get own webhooks (#2167)\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCORD reads notifier item fields and cuts titles\\n- .NET rewrite (#252): the dirty-branch owner check reads its queue and Blocked label via the tool\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_PREDICATES checks commit author identity too\\n- A test-bed owner gets every safe .NET switch on by default, env overrides win (#2164)\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads label names and behind-base branches\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads review, merge state and placeholder too\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads auto-merge, review and base branch too\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the Blocked label with the item fields\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's assignee stand-off answer\\n- ORCHESTRATOR_SKIP_REPOS: skip every issue and pull request in the listed repositories (#2137)\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the work list's fields in one call\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's comments and post-session head\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY filters and counts the owner's work list\\n- cfwf: a shared workflow MCP client (mcp_call); pr view now reads through it, not gh (#1995)\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY picks the Issue stand-off's candidate PRs\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY decides each work item's gate in one call\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_CHECKS for the github-status routing and label reads\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_CHECKS for the required-check and running-check-run reads\\n- Register the build-python MCP server (Credfeto.Build.Python.Server) in the agent image (#1812)\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE for the lib/state markers, removals and records\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE for the daily digest marker, first day due and prune\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_STATE for the per-item state directories and pivot links\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_GIT_WRITES and its dry run for the checkout writes\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_GIT_WRITES also runs the push and the stash writes\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN, on by default, for the push alone\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_GIT_WRITES runs the clones and rules pull, own dry run\\n- .NET rewrite (#252): GIT_WRITES runs the clean and pre-check checkout, own dry run on by default\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_PODMAN_WRITES for container removal, dry run on by default\\n- .NET rewrite (#252): PODMAN_WRITES runs the image pull and dangling-image prune, prune dry run on\\n- .NET rewrite (#252): podman secrets and the pre-check container check, secret rm dry run on\\n- Skip container-repository PRs while GitHub Packages has a serious incident (#1965)\\n- .NET rewrite (#252): PODMAN_WRITES runs the session and pre-check containers, run dry run on\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a pull request's loop fields in one call\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads an Issue's loop fields in one call\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY also reads a PR's title, head SHA, fork flag\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's dependency branch and label\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads Workflow board pages and item cards\\n- .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the Workflow board writes' responses\\n### Fixed\\n- state ensure-item-dir answers for the PR-to-Issue pivot link instead of refusing it (#2215)\\n- A push that would drop commits a stale branch never held is refused, in oneshot and agents (#2142)\\n- Trusted users and Apps split: board invites no longer fail on the code scanning bot (#2181)\\n- Agent containers run with --init so orphaned processes are reaped, not zombies (#2160)\\n- Raise the hook shellcheck memory cap to 6 GiB in the agent and pre-check containers (#2118)\\n- Claude hooks now fail closed when required data files are missing or unreadable (#1613)\\n- Images install every dotnet tool with --allow-roll-forward so net8.0 tools like tsqllint start\\n- Hooks: skip git's single-token and --key=value global options when finding the subcommand (#1544)\\n### Changed\\n- .NET rewrite (#252): SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES are on by default\\n- .NET rewrite (#252): GITHUB, PROMPTS, DISCOVERY and CHECKS are on by default\\n- .NET rewrite (#252): STATE, AGENTS, GIT and PODMAN are on by default\\n- .NET rewrite (#252): GIT_WRITES and PODMAN_WRITES are on by default; per-action dry runs stay on\\n- .NET rewrite (#252): cfwf MCP reads race the server addresses and retry a lost connection\\n- Target linux-x64 only in the orchestrator tool, so restore stops fetching arm64 runtime packs\\n- Hook denials say whether to retry in the named form or stop and report, never route around (#1538)\\n- SDK - Updated DotNet SDK to 11.0.101\\n### Removed\\n- .NET rewrite (#252): Discord loses its bash fallback; the tool reads non-UTF-8 args as jq does\\n- .NET rewrite (#252): GitHub reads lose their gh fallback; a failed read skips its board sync\\n- .NET rewrite (#252): CHECKS reads lose their bash and gh fallback; a failed read is unknown\\n- install-claude-hooks no longer installs the cfwf CLI and removes an existing copy (#2173)\\n- Drop the unused dotnet-ef and reportgenerator tools from the agent images (#1669)\\n- Cut the cfwf CLI to workflow-status and issue plan-status; task wait is now cfwf-task-wait (#2176)\\n- .NET rewrite (#252): self-install, fingerprints and predicates lose their bash fallbacks\",\r\n  \"repository\": {\r\n    \"@id\": \"https://api.nuget.org/v3/catalog0/data/2026.12.11.11.19.04/credfeto.orchestrator.cmd.linux-x64.0.0.10.4163-main.json#repository\",\r\n    \"commit\": \"956aca6b27f6a5c33ba31f133f3def48253f5e00\",\r\n    \"type\": \"git\",\r\n    \"url\": \"https://github.com/credfeto/credfeto-orchestrator\"\r\n  },\r\n  \"verbatimVersion\": \"0.0.10.4163-main\",\r\n  \"version\": \"0.0.10.4163-main\",\r\n  \"packageEntries\": [\r\n    {\r\n      \"@id\": \"https://api.nuget.org/v3/catalog0/data/2026.12.11.11.19.04/credfeto.orchestrator.cmd.linux-x64.0.0.10.4163-main.json#Credfeto.Orchestrator.Cmd.linux-x64.nuspec\",\r\n      \"@type\": \"PackageEntry\",\r\n      \"compressedLength\": 2694,\r\n      \"fullName\": \"Credfeto.Orchestrator.Cmd.linux-x64.nuspec\",\r\n      \"length\": 7623,\r\n      \"name\": \"Credfeto.Orchestrator.Cmd.linux-x64.nuspec\"\r\n    },\r\n    {\r\n      \"@id\": \"https://api.nuget.org/v3/catalog0/data/2026.12.11.11.19.04/credfeto.orchestrator.cmd.linux-x64.0.0.10.4163-main.json#tools/any/linux-x64/Credfeto.Orchestrator.Cmd\",\r\n      \"@type\": \"PackageEntry\",\r\n      \"compressedLength\": 8044390,\r\n      \"fullName\": \"tools/any/linux-x64/Credfeto.Orchestrator.Cmd\",\r\n      \"length\": 18402848,\r\n      \"name\": \"Credfeto.Orchestrator.Cmd\"\r\n    },\r\n    {\r\n      \"@id\": \"https://api.nuget.org/v3/catalog0/data/2026.12.11.11.19.04/credfeto.orchestrator.cmd.linux-x64.0.0.10.4163-main.json#tools/any/linux-x64/DotnetToolSettings.xml\",\r\n      \"@type\": \"PackageEntry\",\r\n      \"compressedLength\": 155,\r\n      \"fullName\": \"tools/any/linux-x64/DotnetToolSettings.xml\",\r\n      \"length\": 217,\r\n      \"name\": \"DotnetToolSettings.xml\"\r\n    },\r\n    {\r\n      \"@id\": \"https://api.nuget.org/v3/catalog0/data/2026.12.11.11.19.04/credfeto.orchestrator.cmd.linux-x64.0.0.10.4163-main.json#.signature.p7s\",\r\n      \"@type\": \"PackageEntry\",\r\n      \"compressedLength\": 12983,\r\n      \"fullName\": \".signature.p7s\",\r\n      \"length\": 12983,\r\n      \"name\": \".signature.p7s\"\r\n    }\r\n  ],\r\n  \"packageTypes\": [\r\n    {\r\n      \"@id\": \"https://api.nuget.org/v3/catalog0/data/2026.12.11.11.19.04/credfeto.orchestrator.cmd.linux-x64.0.0.10.4163-main.json#packagetypes/DotnetToolRidPackage\",\r\n      \"@type\": \"PackageType\",\r\n      \"name\": \"DotnetToolRidPackage\"\r\n    }\r\n  ],\r\n  \"tags\": [\r\n    \"orchestrator\",\r\n    \"claude\",\r\n    \"github\",\r\n    \"tool\",\r\n    \"command\",\r\n    \"line\"\r\n  ],\r\n  \"@context\": {\r\n    \"@vocab\": \"http://schema.nuget.org/schema#\",\r\n    \"catalog\": \"http://schema.nuget.org/catalog#\",\r\n    \"xsd\": \"http://www.w3.org/2001/XMLSchema#\",\r\n    \"dependencies\": {\r\n      \"@id\": \"dependency\",\r\n      \"@container\": \"@set\"\r\n    },\r\n    \"dependencyGroups\": {\r\n      \"@id\": \"dependencyGroup\",\r\n      \"@container\": \"@set\"\r\n    },\r\n    \"packageEntries\": {\r\n      \"@id\": \"packageEntry\",\r\n      \"@container\": \"@set\"\r\n    },\r\n    \"packageTypes\": {\r\n      \"@id\": \"packageType\",\r\n      \"@container\": \"@set\"\r\n    },\r\n    \"supportedFrameworks\": {\r\n      \"@id\": \"supportedFramework\",\r\n      \"@container\": \"@set\"\r\n    },\r\n    \"tags\": {\r\n      \"@id\": \"tag\",\r\n      \"@container\": \"@set\"\r\n    },\r\n    \"vulnerabilities\": {\r\n      \"@id\": \"vulnerability\",\r\n      \"@container\": \"@set\"\r\n    },\r\n    \"published\": {\r\n      \"@type\": \"xsd:dateTime\"\r\n    },\r\n    \"created\": {\r\n      \"@type\": \"xsd:dateTime\"\r\n    },\r\n    \"lastEdited\": {\r\n      \"@type\": \"xsd:dateTime\"\r\n    },\r\n    \"catalog:commitTimeStamp\": {\r\n      \"@type\": \"xsd:dateTime\"\r\n    },\r\n    \"reasons\": {\r\n      \"@container\": \"@set\"\r\n    }\r\n  }\r\n}",
+      "tool": "answers",
+      "output": "hezLghL50comYT4ppDltDUATJ4ZsqUZDoAxiYNq2gwncpmifOLH1tvJWpbidfsIiM7UyK+xtjImFu2QGhhqkOQ==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: --version may add +build metadata and differ in case (#252)",
+      "field": "newest-prerelease-version",
+      "response": "{\n  \"versions\": [\n    \"1.0.0.1-main\"\n  ]\n}",
+      "tool": "answers",
+      "output": "1.0.0.1-main\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: --version may add +build metadata and differ in case (#252) (2)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3178/oneshot.NaF6bH/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3178/oneshot.NaF6bH/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: --version may add +build metadata and differ in case (#252) (3)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"SSAHWZZGSt8EImngMYJDAvbEUqyWNXpoB08hARRENtXh+s5YeOlvlfNkvSOIAA62Mz3dcckqkH6vCXNV4no14g==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "SSAHWZZGSt8EImngMYJDAvbEUqyWNXpoB08hARRENtXh+s5YeOlvlfNkvSOIAA62Mz3dcckqkH6vCXNV4no14g==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: ORCHESTRATOR_CMD_VERSION pins the version without reading the version index (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3171/oneshot.315siW/feed/catalog/0.0.9.3640-dotnet-orchestr.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3171/oneshot.315siW/feed/catalog/0.0.9.3640-dotnet-orchestr.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: ORCHESTRATOR_CMD_VERSION pins the version without reading the version index (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"Xk8cAofjGivNk4yUeS+ERh/TACSRhj49kYuFl1Nrus+4uWQUU8f+QnHeg86xce30ff25lFoOxigdsdr9/BA5dA==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "Xk8cAofjGivNk4yUeS+ERh/TACSRhj49kYuFl1Nrus+4uWQUU8f+QnHeg86xce30ff25lFoOxigdsdr9/BA5dA==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a binary whose --self-test fails is not installed (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3179/oneshot.mFh2nJ/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3179/oneshot.mFh2nJ/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a binary whose --self-test fails is not installed (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"245QJ2rEtV5hiVQCpx5CDcn8TYm/lqMgWmlO/0igwA9ukm7aGjoafZ1vZUvJubzJmsgqdHkrCRFX5VgE3ITTVg==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "245QJ2rEtV5hiVQCpx5CDcn8TYm/lqMgWmlO/0igwA9ukm7aGjoafZ1vZUvJubzJmsgqdHkrCRFX5VgE3ITTVg==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a binary whose --self-test fails is not installed (#252) (3)",
+      "field": "newest-prerelease-version",
+      "response": "{\n  \"versions\": [\n    \"1.0.0.1-main\",\n    \"1.0.0.2-main\"\n  ]\n}",
+      "tool": "answers",
+      "output": "1.0.0.2-main\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a binary whose --self-test fails is not installed (#252) (4)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3179/oneshot.mFh2nJ/feed/catalog/1.0.0.2-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3179/oneshot.mFh2nJ/feed/catalog/1.0.0.2-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a binary whose --self-test fails is not installed (#252) (5)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"Den2PDWumKKqC7FFQRHqO5x9djCRCLHGGWTZLt7kHDodxZ8/D/kbsiYsUIvptm+qZEOUQPx01kBQgsqxTl8YgQ==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "Den2PDWumKKqC7FFQRHqO5x9djCRCLHGGWTZLt7kHDodxZ8/D/kbsiYsUIvptm+qZEOUQPx01kBQgsqxTl8YgQ==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a binary whose --version is wrong or fails is not installed (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3177/oneshot.2XLN4s/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3177/oneshot.2XLN4s/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a binary whose --version is wrong or fails is not installed (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"yGDpNu9faQU3zjbbwejNtOSTFFSP2VOoAJFIwL3TudCez9puAnoaVhPsSuW7G4uVmQMJbz0ywszowyBB3ADsaA==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "yGDpNu9faQU3zjbbwejNtOSTFFSP2VOoAJFIwL3TudCez9puAnoaVhPsSuW7G4uVmQMJbz0ywszowyBB3ADsaA==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a binary whose --version is wrong or fails is not installed (#252) (3)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3177/oneshot.2XLN4s/feed/catalog/1.0.0.2-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3177/oneshot.2XLN4s/feed/catalog/1.0.0.2-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a binary whose --version is wrong or fails is not installed (#252) (4)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"33MXy3rbKuc+I8Z2ylirErohLrddImGz8qCisUn/AUhJ7yMX7lrB5FGgmQHNrKfOCAPP8Gk/VOmtoUO6r1GOxw==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "33MXy3rbKuc+I8Z2ylirErohLrddImGz8qCisUn/AUhJ7yMX7lrB5FGgmQHNrKfOCAPP8Gk/VOmtoUO6r1GOxw==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a binary whose --version is wrong or fails is not installed (#252) (5)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"2G9VU4NwZXu0hHQ9Xkyw6bBJ8XhH7ESKPuQbT7D6ouP6IhLYiD/Xm8EXjDlryADKHtDaDwgvdjIXpzj5LHYJBg==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "2G9VU4NwZXu0hHQ9Xkyw6bBJ8XhH7ESKPuQbT7D6ouP6IhLYiD/Xm8EXjDlryADKHtDaDwgvdjIXpzj5LHYJBg==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a feed listing no -main version, only branch builds, installs nothing (#252)",
+      "field": "newest-prerelease-version",
+      "response": "{\n  \"versions\": [\n    \"0.0.9.3640-dotnet-orchestr\",\n    \"0.0.9.3641-pull-2085-merge\",\n    \"0.0.9.3643-run-log-grep\",\n    \"1.0.0\"\n  ]\n}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: a feed listing no -main version, only branch builds, installs nothing (#252) (2)",
+      "field": "newest-prerelease-version",
+      "response": "{\n  \"versions\": []\n}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: a feed listing no -main version, only branch builds, installs nothing (#252) (3)",
+      "field": "newest-prerelease-version",
+      "response": "not json",
+      "tool": "fails",
+      "output": "",
+      "status": 5
+    },
+    {
+      "name": "from bats: a feed that is down keeps the installed tool (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3180/oneshot.9kN8m7/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3180/oneshot.9kN8m7/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a feed that is down keeps the installed tool (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"lC1LLiMrJqyKeImkav+8XG2HDzBbQyzZd0TAqKVnH55teQubpAQPTJVVSMRNVN/Oyq4urx0hV7JPfsYuH4MRNg==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "lC1LLiMrJqyKeImkav+8XG2HDzBbQyzZd0TAqKVnH55teQubpAQPTJVVSMRNVN/Oyq4urx0hV7JPfsYuH4MRNg==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a feed that is down keeps the installed tool (#252) (3)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3180/oneshot.9kN8m7/feed/catalog/1.0.0.2-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3180/oneshot.9kN8m7/feed/catalog/1.0.0.2-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a feed that is down keeps the installed tool (#252) (4)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"U9cwLaBI6P7/+fwsBukmMRTbM91JCyxNU8XG0gOlOYav+QGGggt2/9vBdjZg2Qnia7t9OJXc+m3Kw2vmm1ykzw==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "U9cwLaBI6P7/+fwsBukmMRTbM91JCyxNU8XG0gOlOYav+QGGggt2/9vBdjZg2Qnia7t9OJXc+m3Kw2vmm1ykzw==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a feed that is down with nothing installed leaves ORCHESTRATOR_CMD as it was (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3181/oneshot.iblFj2/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3181/oneshot.iblFj2/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a feed that is down with nothing installed leaves ORCHESTRATOR_CMD as it was (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"K3sWqxLOWMZdMvh+Bqu7gBlH8gs8M0KZ0RSe+a8vaWDlZpdFZpZ7SMslYbaIxyOYyVGQ652c6tUqSlNY6Nk99Q==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "K3sWqxLOWMZdMvh+Bqu7gBlH8gs8M0KZ0RSe+a8vaWDlZpdFZpZ7SMslYbaIxyOYyVGQ652c6tUqSlNY6Nk99Q==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a missing, malformed or non-SHA512 published hash fails the install (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3175/oneshot.r09B5o/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3175/oneshot.r09B5o/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a missing, malformed or non-SHA512 published hash fails the install (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"EhEXKGM7QPAiTpW9++jFxzOnt5niDG/pxP79pxfT/oQ9uZASEyQ7YENgx3zLZGF2MRxyofRTnYLNZlJgU/q75A==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "EhEXKGM7QPAiTpW9++jFxzOnt5niDG/pxP79pxfT/oQ9uZASEyQ7YENgx3zLZGF2MRxyofRTnYLNZlJgU/q75A==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a missing, malformed or non-SHA512 published hash fails the install (#252) (3)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3175/oneshot.r09B5o/feed/catalog/1.0.0.2-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3175/oneshot.r09B5o/feed/catalog/1.0.0.2-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a missing, malformed or non-SHA512 published hash fails the install (#252) (4)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"short==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "short==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a missing, malformed or non-SHA512 published hash fails the install (#252) (5)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a missing, malformed or non-SHA512 published hash fails the install (#252) (6)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"pypSH5/F7xYZPv38aHDu93D9mCkVpFOu/PGhuK1oaLyvfySKm93s56f/JSwDX0z0iYiQPlASIYHTBPrREvEmCg==\",\n  \"packageHashAlgorithm\": \"SHA256\"\n}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: a missing, malformed or non-SHA512 published hash fails the install (#252) (7)",
+      "field": "package-sha512",
+      "response": "{}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: a missing, malformed or non-SHA512 published hash fails the install (#252) (8)",
+      "field": "catalog-entry-url",
+      "response": "{\"listed\":true}",
+      "tool": "answers",
+      "output": "",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package that does not match the published SHA-512 is not installed (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3174/oneshot.hbuisC/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3174/oneshot.hbuisC/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package that does not match the published SHA-512 is not installed (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"JvkXx7+vlxGVpbbRZ/nOZ3xZ/JSV/0TofE4/3R2u6lr+tGQKKyYiwy+w2kirZtu3PehmFJFdOcCSVMp3XbSh0A==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "JvkXx7+vlxGVpbbRZ/nOZ3xZ/JSV/0TofE4/3R2u6lr+tGQKKyYiwy+w2kirZtu3PehmFJFdOcCSVMp3XbSh0A==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package that does not match the published SHA-512 is not installed (#252) (3)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3174/oneshot.hbuisC/feed/catalog/1.0.0.2-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3174/oneshot.hbuisC/feed/catalog/1.0.0.2-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package that does not match the published SHA-512 is not installed (#252) (4)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package that does not match the published SHA-512 is not installed (#252) (5)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"Kut6kaTMOQwYwowNUidX27O7+SxOn5hmmWYkkuOgSBAMp2IpaCMEkqAmooDsTBwfVWMUB1e2bhhJWwXCy8rw4Q==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "Kut6kaTMOQwYwowNUidX27O7+SxOn5hmmWYkkuOgSBAMp2IpaCMEkqAmooDsTBwfVWMUB1e2bhhJWwXCy8rw4Q==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package without exactly one linux-x64 binary is not installed (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3176/oneshot.Rllm1r/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3176/oneshot.Rllm1r/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package without exactly one linux-x64 binary is not installed (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"FcX6t/GNQFP3vVRVfwWwItS949o49OVaqJoAzrIT8A+SuJ3oY17NpwqJgBUHwmjnnZAvKWDDgSsXUV+4vyCvIQ==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "FcX6t/GNQFP3vVRVfwWwItS949o49OVaqJoAzrIT8A+SuJ3oY17NpwqJgBUHwmjnnZAvKWDDgSsXUV+4vyCvIQ==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package without exactly one linux-x64 binary is not installed (#252) (3)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3176/oneshot.Rllm1r/feed/catalog/1.0.0.2-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3176/oneshot.Rllm1r/feed/catalog/1.0.0.2-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package without exactly one linux-x64 binary is not installed (#252) (4)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"/FpU+gdfYl+dCrUhoGtJstp46m+9QyF710ttKZhvxIGB2K+edUz/7cINvzPPBLYzKvDzJlgJ0kya/HByz98tbg==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "/FpU+gdfYl+dCrUhoGtJstp46m+9QyF710ttKZhvxIGB2K+edUz/7cINvzPPBLYzKvDzJlgJ0kya/HByz98tbg==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package without exactly one linux-x64 binary is not installed (#252) (5)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"jtKu6/X6yruCzCKPv8w4FGKlESrHYEsLNJRyJEdPJGa90fSt/tAbovvsQ2vNdcpaHUumMZddiIXvZ9UybmnEnw==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "jtKu6/X6yruCzCKPv8w4FGKlESrHYEsLNJRyJEdPJGa90fSt/tAbovvsQ2vNdcpaHUumMZddiIXvZ9UybmnEnw==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: a package without exactly one linux-x64 binary is not installed (#252) (6)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"oLXgh7WtWAzq1W4ucbo9e9jeycBfNe/xZEfi/U2lppVb0sFISNWEjP4Bjb2LLUQKb10/IlEXhWLPPbhesvcA9A==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "oLXgh7WtWAzq1W4ucbo9e9jeycBfNe/xZEfi/U2lppVb0sFISNWEjP4Bjb2LLUQKb10/IlEXhWLPPbhesvcA9A==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: an installed current version is not downloaded again, and the resolved version is cached (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3172/oneshot.nyQR9L/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3172/oneshot.nyQR9L/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: an installed current version is not downloaded again, and the resolved version is cached (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"/zbeT3eeGRmOgEUmaw2dSGVj2qOZv02eDnCvHUCT64r3LiaZ5trE88nT+HBHmR4HxFj9M24nNtZRDuX9PlEzxQ==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "/zbeT3eeGRmOgEUmaw2dSGVj2qOZv02eDnCvHUCT64r3LiaZ5trE88nT+HBHmR4HxFj9M24nNtZRDuX9PlEzxQ==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: an installed current version is not downloaded again, and the resolved version is cached (#252) (3)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3172/oneshot.nyQR9L/feed/catalog/1.0.0.2-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3172/oneshot.nyQR9L/feed/catalog/1.0.0.2-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: an installed current version is not downloaded again, and the resolved version is cached (#252) (4)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"f5EcMvTeHY5C2qYm661d+7a0Rj8TixivHQEJQYEZmIGECBRMRa6tIVekhiMCczlAio0bX0OljKbf+TpG49kx7A==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "f5EcMvTeHY5C2qYm661d+7a0Rj8TixivHQEJQYEZmIGECBRMRa6tIVekhiMCczlAio0bX0OljKbf+TpG49kx7A==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: each new version keeps the one it replaced and prunes the older ones (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3173/oneshot.z76LoW/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3173/oneshot.z76LoW/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: each new version keeps the one it replaced and prunes the older ones (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"bG0qHtCdSS2BRgU71021GWFEhQUpP0a9ezcfRwF/7CCCe3sm49lbhLjmEG7V6NpvwSkiAKbKtGvNjPErygZb6g==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "bG0qHtCdSS2BRgU71021GWFEhQUpP0a9ezcfRwF/7CCCe3sm49lbhLjmEG7V6NpvwSkiAKbKtGvNjPErygZb6g==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: each new version keeps the one it replaced and prunes the older ones (#252) (3)",
+      "field": "newest-prerelease-version",
+      "response": "{\n  \"versions\": [\n    \"1.0.0.2-main\"\n  ]\n}",
+      "tool": "answers",
+      "output": "1.0.0.2-main\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: each new version keeps the one it replaced and prunes the older ones (#252) (4)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3173/oneshot.z76LoW/feed/catalog/1.0.0.2-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3173/oneshot.z76LoW/feed/catalog/1.0.0.2-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: each new version keeps the one it replaced and prunes the older ones (#252) (5)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"FRJmj1oD+KCEwYRxydePgxeO0GP4jGmKxojpCN+HezCrTHZ2AVDw99wDYE3CwlG7uJvDSph0yI+cVZzvfiTTCg==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "FRJmj1oD+KCEwYRxydePgxeO0GP4jGmKxojpCN+HezCrTHZ2AVDw99wDYE3CwlG7uJvDSph0yI+cVZzvfiTTCg==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: each new version keeps the one it replaced and prunes the older ones (#252) (6)",
+      "field": "newest-prerelease-version",
+      "response": "{\n  \"versions\": [\n    \"1.0.0.3-main\"\n  ]\n}",
+      "tool": "answers",
+      "output": "1.0.0.3-main\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: each new version keeps the one it replaced and prunes the older ones (#252) (7)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3173/oneshot.z76LoW/feed/catalog/1.0.0.3-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3173/oneshot.z76LoW/feed/catalog/1.0.0.3-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: each new version keeps the one it replaced and prunes the older ones (#252) (8)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"aXhT8PAOYYbRyjXtSr73W6YHavDn7ZUB76jvWWQ5plZZcXSwSwGbpDuoJjvzA+vgFzhlKQ3ojGn3ZFwCwGMw8A==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "aXhT8PAOYYbRyjXtSr73W6YHavDn7ZUB76jvWWQ5plZZcXSwSwGbpDuoJjvzA+vgFzhlKQ3ojGn3ZFwCwGMw8A==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: the package unpacks with unzip and with bsdtar, and neither installed warns (#252)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3182/oneshot.azqEWL/feed/catalog/1.0.0.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3182/oneshot.azqEWL/feed/catalog/1.0.0.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: the package unpacks with unzip and with bsdtar, and neither installed warns (#252) (2)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"yKG5Ahahgij6I9zYebnZPH3A1tQ3wBiG0nKZIF6zXzBj1vmDQrpWyFDBieTPtprQ9JaMQVBG3fA0vsc4aLW8Bw==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "yKG5Ahahgij6I9zYebnZPH3A1tQ3wBiG0nKZIF6zXzBj1vmDQrpWyFDBieTPtprQ9JaMQVBG3fA0vsc4aLW8Bw==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: the prerelease channel installs the newest -main version, never a branch or pull request build (#252)",
+      "field": "newest-prerelease-version",
+      "response": "{\n  \"versions\": [\n    \"0.0.9.3641-pull-2085-merge\",\n    \"0.0.9.99-main\",\n    \"0.0.10.1-main\",\n    \"0.0.10.2-dotnet-orchestr\",\n    \"0.0.10.3-pull-12-merge\",\n    \"0.0.10.4\",\n    \"0.0.10.5-mainline\",\n    \"0.0.10.6-main-x\",\n    \"0.0.9.3642-main\"\n  ]\n}",
+      "tool": "answers",
+      "output": "0.0.10.1-main\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: the prerelease channel installs the newest -main version, never a branch or pull request build (#252) (2)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3167/oneshot.KrO2cs/feed/catalog/0.0.10.1-main.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3167/oneshot.KrO2cs/feed/catalog/0.0.10.1-main.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: the prerelease channel installs the newest -main version, never a branch or pull request build (#252) (3)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"iFnY2OSgS69Q2uhBD/wFD8n013YNa30E1wWuImbeMIytS0D1WmcX7mMDoczMyxk+Mc/B/hqJc9zLuE8CUx4Y5w==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "iFnY2OSgS69Q2uhBD/wFD8n013YNa30E1wWuImbeMIytS0D1WmcX7mMDoczMyxk+Mc/B/hqJc9zLuE8CUx4Y5w==\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: the stable channel installs the newest version with no pre-release tag (#252)",
+      "field": "newest-stable-version",
+      "response": "{\n  \"versions\": [\n    \"1.0.9\",\n    \"1.0.10\",\n    \"1.0.11-main\",\n    \"2.0.0-beta\",\n    \"1.0.10.1\"\n  ]\n}",
+      "tool": "answers",
+      "output": "1.0.10.1\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: the stable channel installs the newest version with no pre-release tag (#252) (2)",
+      "field": "catalog-entry-url",
+      "response": "{\n  \"catalogEntry\": \"file:///tmp/bats-run-GKVWDy/test/3169/oneshot.kBcv37/feed/catalog/1.0.10.1.json\",\n  \"listed\": true\n}",
+      "tool": "answers",
+      "output": "file:///tmp/bats-run-GKVWDy/test/3169/oneshot.kBcv37/feed/catalog/1.0.10.1.json\n",
+      "status": 0
+    },
+    {
+      "name": "from bats: the stable channel installs the newest version with no pre-release tag (#252) (3)",
+      "field": "package-sha512",
+      "response": "{\n  \"packageHash\": \"HqXHv6IpZCoAp3NzdAYPoECcsGCS8GMGB4ZwBpfu7CWTamzkR5qMwO1ogI7uMwa+2cKqo3m8SLJFFDOr9LlVrA==\",\n  \"packageHashAlgorithm\": \"SHA512\"\n}",
+      "tool": "answers",
+      "output": "HqXHv6IpZCoAp3NzdAYPoECcsGCS8GMGB4ZwBpfu7CWTamzkR5qMwO1ogI7uMwa+2cKqo3m8SLJFFDOr9LlVrA==\n",
+      "status": 0
     }
   ]
 }

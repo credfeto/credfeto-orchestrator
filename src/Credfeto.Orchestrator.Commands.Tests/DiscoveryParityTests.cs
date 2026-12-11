@@ -575,16 +575,22 @@ public sealed class DiscoveryParityTests : TestBase
     )
     {
         Result result = await this.RunRawAsync(urls: new(), mcp: Unused(), args: args, stdin: stdin);
-        bool refuses = StringComparer.Ordinal.Equals(
-            x: DiscoveryParityFixture.Text(element: parity, name: "tool"),
-            y: "refuses"
-        );
+        string tool = DiscoveryParityFixture.Text(element: parity, name: "tool");
+        bool answers = StringComparer.Ordinal.Equals(x: tool, y: "answers");
 
+        // answers: jq's output, exit 0; fails (jq exits non-zero) and refuses (the input cannot arrive intact): exit 3
+        // with nothing printed
+        Assert.True(
+            answers
+                || StringComparer.Ordinal.Equals(x: tool, y: "fails")
+                || StringComparer.Ordinal.Equals(x: tool, y: "refuses"),
+            userMessage: name + ": the label is answers, fails or refuses, not " + tool
+        );
         Assert.Equal(
-            expected: name + ": " + (refuses ? "3" : "0"),
+            expected: name + ": " + (answers ? "0" : "3"),
             actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
         );
-        Assert.Equal(expected: name + ": " + (refuses ? string.Empty : expected), actual: name + ": " + result.Output);
+        Assert.Equal(expected: name + ": " + (answers ? expected : string.Empty), actual: name + ": " + result.Output);
     }
 
     public static Task<TheoryData<int, string>> WorkListCasesAsync()
