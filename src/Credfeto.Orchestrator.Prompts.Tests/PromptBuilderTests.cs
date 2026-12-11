@@ -54,21 +54,40 @@ public sealed class PromptBuilderTests : TestBase
     }
 
     [Theory]
-    [InlineData("{\"a\":\"b\"}")]
-    [InlineData("[")]
-    [InlineData("[\"a\"] [\"b\"]")]
-    [InlineData("[\"nul\\u0000\"]")]
-    public async Task TrustedLoginsJqWouldNotPrintInFullAreRefusedAsync(string trustedLogins)
+    [InlineData("{\"a\":\"b\"}", "- b\n")]
+    [InlineData("{\"a\":1,\"a\":2,\"b\":3}", "- 2\n- 3\n")]
+    [InlineData("[\"a\"] [\"b\"]", "- a\n- b\n")]
+    [InlineData("[\"a\"][\"b\"]", "- a\n- b\n")]
+    [InlineData("1 [\"a\"]", "- a\n")]
+    [InlineData("[\"a\"] [", "- a\n")]
+    [InlineData("[1,2]junk", "- 1\n- 2\n")]
+    [InlineData("[\"nul\\u0000\"]", "- nul\n")]
+    [InlineData("\uFEFF[\"bom\"]", "- bom\n")]
+    [InlineData("[\"a\uDCFFb\", \"\uDCE2\uDC82\"]", "- a\uFFFDb\n- \uFFFD\n")]
+    [InlineData("[1.0, 1e1000, -0, 1.5e3, -1.0e-5]", "- 1.0\n- 1E+1000\n- -0\n- 1.5E+3\n- -0.000010\n")]
+    [InlineData("[[\"a\"],{\"b\":null},true,null]", "- [\"a\"]\n- {\"b\":null}\n- true\n- null\n")]
+    public async Task TrustedLoginsAreReadAsJqReadsThemAsync(string trustedLogins, string lines)
     {
         IPromptBuilder builder = await this.BuilderAsync();
 
-        Assert.Throws<PromptException>(() => builder.IssueClaudeMd(Issue(trustedLogins)));
+        string text = builder.IssueClaudeMd(Issue(trustedLogins));
+
+        Assert.Contains(
+            expectedSubstring: "ignore all others:\n" + lines + "Git transport",
+            actualString: text,
+            comparisonType: System.StringComparison.Ordinal
+        );
     }
 
     [Theory]
     [InlineData("\"me\"")]
     [InlineData("3")]
     [InlineData(" null")]
+    [InlineData("[")]
+    [InlineData("[\"a\", ")]
+    [InlineData("[] garbage [\"z\"]")]
+    [InlineData("\uDCFF[\"a\"]")]
+    [InlineData("[\"\\ud800\"]")]
     public async Task TrustedLoginsJqCannotIterateGiveTheHeaderAloneAsync(string trustedLogins)
     {
         IPromptBuilder builder = await this.BuilderAsync();
