@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -9,15 +8,17 @@ namespace Credfeto.Orchestrator.Discovery;
 // The fields oneshot's item scan reads from an Issue it has just fetched (#252): what the shell's $(jq -r '.state')
 // and $(jq -r '.title // empty') give, then true or false for whether the Issue is assigned to someone other than the
 // login asked about, as the stand-off's jq -e test decides it (empty when no login is asked about), then whether it
-// carries Blocked (issue_json_has_blocked_label: true, false, or empty when only grep can say), each ended by a NUL
+// carries Blocked (issue_json_has_blocked_label: true, false, or empty when only grep can say, which fails the shell's
+// read), each ended by a NUL. The Issue is read as jq 1.8.2 reads it (JqTextInput), U+FFFD included, and the state and
+// title are what the shell's command substitution made of jq's output: NULs dropped, then the trailing newlines
+// (slice 74 of ~98)
 public static class IssueFields
 {
     private const char NUL = '\0';
-    private const char REPLACEMENT_CHARACTER = '\ufffd';
 
-    // Returns the fields, or null with the reason when the shell must read them itself: the input or the login is
-    // not text jq reads the same way (U+FFFD may stand for bytes that are not UTF-8), the input is not one JSON value,
-    // it is neither an object nor null (jq fails to index it), or a field holds a NUL, U+FFFD or a lone surrogate
+    // Returns the fields, or null with the reason where jq fails, so the read fails and the caller skips the item: the
+    // input is not one JSON text (none, more than one, or text that is not JSON), or it is neither an object nor null
+    // (jq cannot index it)
     public static string? Render(string issue, string? me, out string problem)
     {
         IReadOnlyList<string>? fields = Read(issue: issue, me: me, problem: out problem);
@@ -39,20 +40,6 @@ public static class IssueFields
 
     public static IReadOnlyList<string>? Read(string issue, string? me, out string problem)
     {
-        if (issue.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
-        {
-            problem = "the Issue holds U+FFFD, which may stand for bytes that are not UTF-8";
-
-            return null;
-        }
-
-        if (me is not null && me.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
-        {
-            problem = "the login holds U+FFFD, which may stand for bytes that are not UTF-8";
-
-            return null;
-        }
-
         JqValue? value = Parse(issue: issue, problem: out problem);
 
         if (value is null)
@@ -60,29 +47,11 @@ public static class IssueFields
             return null;
         }
 
-        string? state = WorkItemFields.Text(
-            value: JqOps.Field(value: value, name: "state"),
-            name: "state",
-            problem: out problem
-        );
-
-        if (state is null)
-        {
-            return null;
-        }
+        string state = WorkItemFields.ShellText(JqOps.Field(value: value, name: "state"));
 
         // .title // empty prints nothing for null or false
         JqValue title = JqOps.Field(value: value, name: "title");
-        string? titleText = title.IsTruthy
-            ? WorkItemFields.Text(value: title, name: "title", problem: out problem)
-            : string.Empty;
-
-        if (titleText is null)
-        {
-            return null;
-        }
-
-        problem = string.Empty;
+        string titleText = title.IsTruthy ? WorkItemFields.ShellText(title) : string.Empty;
 
         return [state, titleText, Assignment(issue: value, me: me), PrFields.BlockedLabel(value)];
     }
@@ -128,28 +97,23 @@ public static class IssueFields
         }
     }
 
+    // The Issue as jq reads it, or null with the reason where jq fails: it is not one JSON text, or jq cannot index it
     private static JqValue? Parse(string issue, out string problem)
     {
-        try
+        JqValue? value = JqTextInput.Single(text: issue, subject: "the Issue", problem: out problem);
+
+        if (value is null)
         {
-            JqValue value = JqParser.Parse(issue);
-
-            if (value.Kind is not (JqKind.NULL or JqKind.DICTIONARY))
-            {
-                problem = "the Issue is " + value.TypeName() + ", which jq cannot index";
-
-                return null;
-            }
-
-            problem = string.Empty;
-
-            return value;
+            return null;
         }
-        catch (JqException exception)
+
+        if (value.Kind is not (JqKind.NULL or JqKind.DICTIONARY))
         {
-            problem = "the Issue is not JSON: " + exception.Message;
+            problem = "the Issue is " + value.TypeName() + ", which jq cannot index";
 
             return null;
         }
+
+        return value;
     }
 }

@@ -11,25 +11,26 @@ namespace Credfeto.Orchestrator.Discovery;
 // $(jq -r '.headRefName // empty'), $(jq -r '.title // empty') and $(jq -r '.headRefOid // empty') give, then true or
 // false for whether jq -e '.isCrossRepository == true' succeeds, then the comments as $(jq -c '.comments // []')
 // gives them, then true or false for whether the pull request is a same-repository dependency-update branch
-// (pr_has_dependency_update_branch) and whether it carries a dependencies label (pr_has_dependency_label), then
-// whether it carries Blocked (pr_json_has_blocked_label: true, false, or empty when only grep can say), then true or
+// (pr_field dependency-branch) and whether it carries a dependencies label (pr_field dependency-label), then
+// whether it carries Blocked (pr_json_has_blocked_label: true, false, or empty when only grep can say, which fails the
+// shell's read), then true or
 // false for whether jq -e '.autoMergeRequest == null' succeeds and whether the review test of pr_should_arm_missing_auto_merge
 // succeeds, then what $(jq -r '.baseRefName // empty') gives, then true or false for whether the changes-requested,
 // review-required, DIRTY-or-BEHIND and placeholder-file tests succeed, in that order, then the label names the label
-// sync compares (true and the names one per line, or empty twice when only jq can compare them), each ended by a NUL;
-// asked about a login,
-// then true or false for whether the pull request is assigned to someone other than that login, as
-// pr_json_assigned_to_another's jq -e test decides it
+// sync compares (true and the names one per line, or empty twice when the sync must ask for them), each ended by a
+// NUL; asked about a login, then true or false for whether the pull request is assigned to someone other than that
+// login, as pr_json_assigned_to_another's jq -e test decided it. The pull request is read as jq 1.8.2 reads it
+// (JqTextInput), U+FFFD included, and every text field is what the shell's command substitution made of jq's output:
+// NULs dropped, then the trailing newlines (slice 74 of ~98)
 public static class PrFields
 {
     private const char NUL = '\0';
     private const char NEW_LINE = '\n';
     private const int FIRST_EMPTY_ALTERNATIVE = 3;
-    private const char REPLACEMENT_CHARACTER = '�';
 
-    // Returns the fields, or null with the reason when the shell must read them itself: the input is not one JSON
-    // value, it is neither an object nor null (jq fails to index it), it or the login holds U+FFFD, which may stand
-    // for bytes that are not UTF-8, or a field holds a NUL, U+FFFD or a lone surrogate
+    // Returns the fields, or null with the reason where jq fails, so the read fails and the caller skips the item: the
+    // input is not one JSON text (none, more than one, or text that is not JSON), or it is neither an object nor null
+    // (jq cannot index it)
     public static string? Render(string pr, out string problem)
     {
         return Render(pr: pr, me: null, problem: out problem);
@@ -62,39 +63,20 @@ public static class PrFields
 
     public static IReadOnlyList<string>? Read(string pr, string? me, out string problem)
     {
-        JqValue? value = Parse(pr: pr, me: me, problem: out problem);
+        JqValue? value = Parse(pr: pr, problem: out problem);
 
         if (value is null)
         {
             return null;
         }
 
-        List<string>? fields = TextFields(value: value, problem: out problem);
-
-        if (fields is null)
-        {
-            return null;
-        }
+        List<string> fields = TextFields(value);
 
         // jq -e '.isCrossRepository == true' succeeds only when the field is the boolean true
         fields.Add(JqOps.Field(value: value, name: "isCrossRepository").Kind == JqKind.TRUE ? "true" : "false");
+        fields.Add(Comments(value));
 
-        string? comments = Comments(value: value, problem: out problem);
-
-        if (comments is null)
-        {
-            return null;
-        }
-
-        fields.Add(comments);
-
-        List<string>? merge = MergeAnswers(pr: value, problem: out problem);
-
-        if (merge is null)
-        {
-            return null;
-        }
-
+        List<string> merge = MergeAnswers(value);
         merge.AddRange(RoutingAnswers(pr: value, json: pr));
         merge.AddRange(LabelAnswers(value));
         fields.AddRange(Answers(pr: value, me: me, merge: merge));
@@ -103,8 +85,8 @@ public static class PrFields
     }
 
     // state, isDraft // false, mergeStateStatus // "UNKNOWN", then headRefName, title and headRefOid // empty, as
-    // $(jq -r) gives each; null with the reason when one holds what the shell's command substitution changes
-    private static List<string>? TextFields(JqValue value, out string problem)
+    // $(jq -r) gives each
+    private static List<string> TextFields(JqValue value)
     {
         JqValue[] values =
         [
@@ -115,7 +97,6 @@ public static class PrFields
             JqOps.Field(value: value, name: "title"),
             JqOps.Field(value: value, name: "headRefOid"),
         ];
-        string[] names = ["state", "isDraft", "mergeStateStatus", "headRefName", "title", "headRefOid"];
         List<string> fields = [];
 
         for (int index = 0; index < values.Length; index++)
@@ -128,17 +109,8 @@ public static class PrFields
                 continue;
             }
 
-            string? field = WorkItemFields.Text(value: values[index], name: names[index], problem: out problem);
-
-            if (field is null)
-            {
-                return null;
-            }
-
-            fields.Add(field);
+            fields.Add(WorkItemFields.ShellText(values[index]));
         }
-
-        problem = string.Empty;
 
         return fields;
     }
@@ -203,25 +175,11 @@ public static class PrFields
 
     // true or false for whether jq -e '.autoMergeRequest == null' succeeds, true or false for whether
     // jq -e '.reviewDecision == "REVIEW_REQUIRED" or .reviewDecision == "APPROVED"' succeeds (neither fails on an object
-    // or null), then what $(jq -r '.baseRefName // empty') gives: nothing for null or false; null with the reason when
-    // the base branch holds a NUL, U+FFFD or a lone surrogate
-    private static List<string>? MergeAnswers(JqValue pr, out string problem)
+    // or null), then what $(jq -r '.baseRefName // empty') gives: nothing for null or false
+    private static List<string> MergeAnswers(JqValue pr)
     {
         JqValue baseRef = JqOps.Field(value: pr, name: "baseRefName");
-        string baseBranch = string.Empty;
-        problem = string.Empty;
-
-        if (baseRef.IsTruthy)
-        {
-            string? text = WorkItemFields.Text(value: baseRef, name: "baseRefName", problem: out problem);
-
-            if (text is null)
-            {
-                return null;
-            }
-
-            baseBranch = text;
-        }
+        string baseBranch = baseRef.IsTruthy ? WorkItemFields.ShellText(baseRef) : string.Empty;
 
         return [Answer(AutoMergeUnset(pr)), Answer(ReviewGated(pr)), baseBranch];
     }
@@ -247,9 +205,9 @@ public static class PrFields
 
     // true and the names of [(.labels // [])[] | .name] one per line (empty when there are none), as
     // sync_pr_labels_from_linked_issues compares them with a linked Issue's labels; or empty twice when the list
-    // cannot be read that way, so the shell compares them with its own jq: labels that cannot be iterated, a label that
+    // cannot be read that way, so the sync asks the tool for the names: labels that cannot be iterated, a label that
     // is not an object or null, or a name that is not a string (jq fails, or compares it unlike its text), or a name
-    // holding a newline, a NUL, U+FFFD or a lone surrogate
+    // holding a newline or a NUL
     private static IReadOnlyList<string> LabelAnswers(JqValue pr)
     {
         string? names = LabelNames(pr);
@@ -287,16 +245,19 @@ public static class PrFields
         }
     }
 
-    // The name as the shell compares it, or null when it is not a string or holds a newline, a NUL, U+FFFD or a lone
-    // surrogate
+    // The name as the shell compares it, or null when it is not a string or holds a newline or a NUL
     private static string? LabelName(JqValue name)
     {
-        if (name.Kind != JqKind.TEXT || name.Text.Contains(value: NEW_LINE, comparisonType: StringComparison.Ordinal))
+        if (
+            name.Kind != JqKind.TEXT
+            || name.Text.Contains(value: NEW_LINE, comparisonType: StringComparison.Ordinal)
+            || name.Text.Contains(value: NUL, comparisonType: StringComparison.Ordinal)
+        )
         {
             return null;
         }
 
-        return WorkItemFields.Text(value: name, name: "label name", problem: out _);
+        return name.Text;
     }
 
     // Whether jq's == finds the field equal to the string: jq compares strings exactly, and nothing else equals one
@@ -384,64 +345,32 @@ public static class PrFields
         }
     }
 
-    // $(jq -c '.comments // []'): compact JSON, [] when the field is missing, null or false; null with the reason
-    // when it would hold U+FFFD, which may stand for bytes that are not UTF-8
-    private static string? Comments(JqValue value, out string problem)
+    // $(jq -c '.comments // []'): compact JSON, [] when the field is missing, null or false
+    private static string Comments(JqValue value)
     {
-        string comments = JqFormatter.ToJson(
+        return JqFormatter.ToJson(
             JqOps.Alternative(value: JqOps.Field(value: value, name: "comments"), fallback: JqValue.EmptyArray)
         );
-
-        if (comments.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
-        {
-            problem = "comments holds U+FFFD, which may stand for bytes that are not UTF-8";
-
-            return null;
-        }
-
-        problem = string.Empty;
-
-        return comments;
     }
 
-    // The pull request as jq reads it, or null with the reason when the shell must read it itself: it or the login
-    // holds U+FFFD, which may stand for bytes that are not UTF-8, it is not one JSON value, or jq cannot index it
-    private static JqValue? Parse(string pr, string? me, out string problem)
+    // The pull request as jq reads it, or null with the reason where jq fails: it is not one JSON text, or jq cannot
+    // index it
+    private static JqValue? Parse(string pr, out string problem)
     {
-        if (pr.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
+        JqValue? value = JqTextInput.Single(text: pr, subject: "the pull request", problem: out problem);
+
+        if (value is null)
         {
-            problem = "the pull request holds U+FFFD, which may stand for bytes that are not UTF-8";
+            return null;
+        }
+
+        if (value.Kind is not (JqKind.NULL or JqKind.DICTIONARY))
+        {
+            problem = "the pull request is " + value.TypeName() + ", which jq cannot index";
 
             return null;
         }
 
-        if (me is not null && me.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
-        {
-            problem = "the login holds U+FFFD, which may stand for bytes that are not UTF-8";
-
-            return null;
-        }
-
-        try
-        {
-            JqValue value = JqParser.Parse(pr);
-
-            if (value.Kind is not (JqKind.NULL or JqKind.DICTIONARY))
-            {
-                problem = "the pull request is " + value.TypeName() + ", which jq cannot index";
-
-                return null;
-            }
-
-            problem = string.Empty;
-
-            return value;
-        }
-        catch (JqException exception)
-        {
-            problem = "the pull request is not JSON: " + exception.Message;
-
-            return null;
-        }
+        return value;
     }
 }

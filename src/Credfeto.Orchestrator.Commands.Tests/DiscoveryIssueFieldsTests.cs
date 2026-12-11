@@ -5,20 +5,19 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Commands.Tests;
 
-// discovery issue-fields: the refusals the parity cases do not reach, and the problem text the shell's stderr shows
+// discovery issue-fields: the inputs jq fails on, which fail the read (slice 74 of ~98: no jq fallback), the text jq
+// reads that the tool used to refuse, and the problem text the shell's stderr shows
 public sealed class DiscoveryIssueFieldsTests : TestBase
 {
     [Theory]
-    [InlineData("", "the Issue is not JSON")]
+    [InlineData("", "the Issue holds 0 JSON texts, not one")]
+    [InlineData("{} {}", "the Issue holds 2 JSON texts, not one")]
     [InlineData("{", "the Issue is not JSON")]
     [InlineData("[]", "the Issue is array, which jq cannot index")]
     [InlineData("\"OPEN\"", "the Issue is string, which jq cannot index")]
     [InlineData("true", "the Issue is boolean, which jq cannot index")]
-    [InlineData("{\"state\":\"\ufffd\"}", "the Issue holds U+FFFD")]
-    [InlineData("{\"title\":\"\\ufffd\"}", "title holds U+FFFD")]
-    [InlineData("{\"state\":\"\\u0000\"}", "state holds a NUL")]
     [InlineData("{\"title\":\"\\ud800\"}", "the Issue is not JSON")]
-    public static void AnIssueTheShellMustReadIsRefused(string issue, string problem)
+    public static void AnIssueJqFailsOnFailsTheRead(string issue, string problem)
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.IssueFields(issue: issue, me: "bot");
 
@@ -26,22 +25,25 @@ public sealed class DiscoveryIssueFieldsTests : TestBase
         Assert.Equal(expected: string.Empty, actual: outcome.Printed);
         Assert.NotNull(outcome.Problem);
         Assert.StartsWith(
-            expectedStartString: "refusing the Issue, whose fields the shell reads itself: " + problem,
+            expectedStartString: "cannot read the Issue's fields: " + problem,
             actualString: outcome.Problem,
             comparisonType: StringComparison.Ordinal
         );
     }
 
-    [Fact]
-    public static void ALoginTheShellMustReadIsRefused()
+    [Theory]
+    [InlineData("{\"state\":\"\ufffd\"}", "\ufffd\0\0false\0false\0")]
+    [InlineData("{\"title\":\"\\ufffd\"}", "null\0\ufffd\0false\0false\0")]
+    [InlineData("{\"state\":\"\\u0000\"}", "\0\0false\0false\0")]
+    [InlineData("{\"state\":\"OPEN\\n\",\"title\":\"a\\u0000b\"}", "OPEN\0ab\0false\0false\0")]
+    [InlineData("{\"assignees\":[{\"login\":\"x\"}]}", "null\0\0true\0false\0")]
+    public static void TextJqReadsIsAnsweredAsTheShellGotIt(string issue, string expected)
     {
-        DiscoveryOutcome outcome = DiscoveryCommandRunner.IssueFields(issue: "{}", me: "b\ufffd");
+        DiscoveryOutcome outcome = DiscoveryCommandRunner.IssueFields(issue: issue, me: "b\ufffd");
 
-        Assert.Equal(expected: ExitCodes.Unparseable, actual: outcome.ExitCode);
-        Assert.Equal(
-            expected: "refusing the Issue, whose fields the shell reads itself: the login holds U+FFFD, which may stand for bytes that are not UTF-8",
-            actual: outcome.Problem
-        );
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Null(outcome.Problem);
+        Assert.Equal(expected: expected, actual: outcome.Printed);
     }
 
     [Fact]
