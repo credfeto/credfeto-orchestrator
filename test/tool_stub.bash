@@ -57,6 +57,12 @@
 #                                          curl, trusted-logins asks gh for the collaborators), exit 3 where jq fails
 #                                          on the input (1 for an unreachable feed or collaborators read, 4 for no
 #                                          incident). The reads themselves are tested in C# (test/fixtures/discovery-parity.json)
+#   discovery pr-fields, pr-fields-for --me <login> and issue-fields [--me <login>]
+#                                          print read_pr_fields' 20 (21 with --me) and read_issue_fields' 4 fields,
+#                                          each ended by a NUL, worked out with jq stand-ins of the jq calls the shell
+#                                          ran before the tool did (Blocked: a label named blocked in any case), exit 0;
+#                                          exit 3 when jq fails on the input. The reads themselves are tested in C#
+#                                          (test/fixtures/discovery-parity.json)
 #   prompt check-length --max <n>          prints the length of its stdin as ${#} counts it in the stub's locale,
 #                                          exit 3 when that is over n, else 0
 #   prompt <kind>                          prints "tool stub: prompt <kind>", then each name=value record on stdin
@@ -301,6 +307,50 @@ case "$1 ${2:-}" in
             "github-response-names label-names") jq -r '(.labels // [])[] | .name' "${stdin_file}" 2> /dev/null ;;
             *) false ;;
         esac || exit 3
+        exit 0
+        ;;
+    "discovery pr-fields" | "discovery pr-fields-for" | "discovery issue-fields")
+        # Stand-ins of the jq calls read_pr_fields' and read_issue_fields' callers ran before the tool did, so the main
+        # loop's tests can run; the reads themselves are tested in C# (DiscoveryParityTests)
+        me=""
+        hasme=0
+        if [ "${3:-}" = --me ]; then
+            me="${4:-}"
+            hasme=1
+        fi
+        # shellcheck disable=SC2016
+        common='def s: if type == "string" then . else tojson end;
+            def e: if . == null or . == false then "" else s end;
+            def b: if . then "true" else "false" end;
+            def blocked: [(.labels // [])[] | .name | strings | ascii_downcase] | any(. == "blocked");'
+        if [ "$2" = issue-fields ]; then
+            # shellcheck disable=SC2016
+            jq -j --arg me "${me}" --arg hasme "${hasme}" "${common}"'
+                [(.state | s), (.title | e),
+                    (if $hasme == "1" then (try (((.assignees // []) | length > 0)
+                        and ([(.assignees // [])[].login] | index($me) == null)) catch false) | b else "" end),
+                    (try blocked catch false | b)]
+                | .[] | . + "\u0000"' "${stdin_file}" 2> /dev/null || exit 3
+            exit 0
+        fi
+        # shellcheck disable=SC2016
+        jq -j --arg me "${me}" --arg hasme "${hasme}" "${common}"'
+            [(.state | s), ((.isDraft // false) | s), ((.mergeStateStatus // "UNKNOWN") | s), (.headRefName | e),
+                (.title | e), (.headRefOid | e), ((.isCrossRepository == true) | b), ((.comments // []) | tojson),
+                (try (((.headRefName // "") | test("^(depends|dependabot)/")) and ((.isCrossRepository // false) | not))
+                    catch false | b),
+                (try ([(.labels // [])[] | .name | ascii_downcase] | any(contains("dependencies"))) catch false | b),
+                (try blocked catch false | b),
+                ((.autoMergeRequest == null) | b),
+                ((.reviewDecision == "REVIEW_REQUIRED" or .reviewDecision == "APPROVED") | b),
+                (.baseRefName | e),
+                ((.reviewDecision == "CHANGES_REQUESTED") | b), ((.reviewDecision == "REVIEW_REQUIRED") | b),
+                ((.mergeStateStatus == "DIRTY" or .mergeStateStatus == "BEHIND") | b),
+                (try ((.files // []) | any(.[]; .path == ".deleteme.now")) catch false | b),
+                "true", (try ([(.labels // [])[] | .name] | join("\n")) catch "")]
+            + (if $hasme == "1" then [try ([(.assignees // [])[] | .login // "" | ascii_downcase] as $l
+                | ($l | length > 0) and ($l | index($me | ascii_downcase) == null)) catch false | b] else [] end)
+            | .[] | . + "\u0000"' "${stdin_file}" 2> /dev/null || exit 3
         exit 0
         ;;
     "discovery work-list" | "discovery work-items" | "discovery item-gates" | "discovery queued-items" \

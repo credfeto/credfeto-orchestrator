@@ -295,38 +295,44 @@ STUBEOF
     # Short-circuits on the pr_json check alone - board_substatus_for_item must never be called
     # when auto-merge IS supported and armed, so a stub that would die/fail if called proves this.
     board_substatus_for_item() { die "must not be called when autoMergeRequest is set"; }
-    run pr_review_pipeline_finished_without_auto_merge '{"autoMergeRequest":{"enabledAt":"now"}}' 42
+    read_pr_fields '{"autoMergeRequest":{"enabledAt":"now"}}'
+    run pr_review_pipeline_finished_without_auto_merge 42
     [ "${status}" -ne 0 ]
 }
 
 @test "pr_review_pipeline_finished_without_auto_merge is true when autoMergeRequest is null and the board says Human Review" {
     board_substatus_for_item() { printf 'Human Review\n'; }
-    run pr_review_pipeline_finished_without_auto_merge '{"autoMergeRequest":null}' 42
+    read_pr_fields '{"autoMergeRequest":null}'
+    run pr_review_pipeline_finished_without_auto_merge 42
     [ "${status}" -eq 0 ]
 }
 
 @test "pr_review_pipeline_finished_without_auto_merge is false when autoMergeRequest is null but the board says something else" {
     board_substatus_for_item() { printf 'Development\n'; }
-    run pr_review_pipeline_finished_without_auto_merge '{"autoMergeRequest":null}' 42
+    read_pr_fields '{"autoMergeRequest":null}'
+    run pr_review_pipeline_finished_without_auto_merge 42
     [ "${status}" -ne 0 ]
 }
 
 @test "pr_review_pipeline_finished_without_auto_merge is false when autoMergeRequest is null and the board is not configured" {
     board_substatus_for_item() { printf 'Unknown\n'; }
-    run pr_review_pipeline_finished_without_auto_merge '{"autoMergeRequest":null}' 42
+    read_pr_fields '{"autoMergeRequest":null}'
+    run pr_review_pipeline_finished_without_auto_merge 42
     [ "${status}" -ne 0 ]
 }
 
 @test "pr_review_pipeline_finished_without_auto_merge is false when autoMergeRequest is absent entirely" {
     board_substatus_for_item() { printf 'Human Review\n'; }
-    run pr_review_pipeline_finished_without_auto_merge '{}' 42
+    read_pr_fields '{}'
+    run pr_review_pipeline_finished_without_auto_merge 42
     [ "${status}" -eq 0 ]
 }
 
 @test "pr_review_pipeline_finished_without_auto_merge passes the item id through to board_substatus_for_item" {
     local call_log="${TEST_TMP}/board_substatus_calls"
     board_substatus_for_item() { printf '%s\n' "$1" >> "${call_log}"; printf 'Human Review\n'; }
-    run pr_review_pipeline_finished_without_auto_merge '{"autoMergeRequest":null}' 1479
+    read_pr_fields '{"autoMergeRequest":null}'
+    run pr_review_pipeline_finished_without_auto_merge 1479
     [ "${status}" -eq 0 ]
     grep -qx '1479' "${call_log}"
 }

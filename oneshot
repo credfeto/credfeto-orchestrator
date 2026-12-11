@@ -544,10 +544,14 @@ main() {
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to fetch issue state - skipping this item for now")")
                     continue
                 fi
-                # Read once by the tool when it is switched on, otherwise each field with jq as the loop needs it (#252).
-                read_issue_fields "${issue_json}" || true
-                # A state that cannot be read must never pass for a closed Issue (#252)
-                if ! issue_state=$(issue_field state "${issue_json}") || [ -z "${issue_state}" ]; then
+                # Read once by the tool. An Issue it cannot read is skipped, so it never passes for a closed one (#252).
+                if ! read_issue_fields "${issue_json}"; then
+                    warn "Failed to read the fields of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    count_error=$((count_error + 1))
+                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue fields - skipping this item for now")")
+                    continue
+                fi
+                if ! issue_state=$(issue_field state) || [ -z "${issue_state}" ]; then
                     warn "Failed to read the state of Issue #${item_id} in ${item_repo} — skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue state - skipping this item for now")")
@@ -605,10 +609,16 @@ main() {
                     skip_repos+=("${item_repo}")
                     continue
                 fi
-                # Read once by the tool when it is switched on, otherwise each field with jq as the loop needs it (#252).
-                read_pr_fields "${pr_json}" || true
+                # Read once by the tool. A PR it cannot read is skipped, and serialises the repo like a failed fetch (#252).
+                if ! read_pr_fields "${pr_json}"; then
+                    warn "Failed to read the fields of PR #${open_pr} in ${item_repo} — skipping this item for now"
+                    count_error=$((count_error + 1))
+                    item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "failed to read PR fields - skipping this item for now")")
+                    skip_repos+=("${item_repo}")
+                    continue
+                fi
 
-                pr_state=$(pr_field state "${pr_json}")
+                pr_state=$(pr_field state)
                 if [ "${pr_state}" != "OPEN" ]; then
                     info "PR #${open_pr} in ${item_repo} is no longer open — skipping"
                     count_not_open=$((count_not_open + 1))
@@ -672,15 +682,15 @@ main() {
                     item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "failed to determine current GitHub user - skipping this item for now")")
                     continue
                 fi
-                set_pr_required_checks "${open_pr}" fields
+                set_pr_required_checks "${open_pr}"
                 pr_fp=$(fingerprint_pr_json "${pr_json}" "${trusted_logins}" "${pr_review_comments}") \
                     || die "Failed to compute fingerprint for PR #${open_pr} in ${item_repo}"
                 saved_fp=$(load_pr_fingerprint "${open_pr}")
-                pr_is_draft=$(pr_field draft "${pr_json}")
-                pr_merge_state=$(pr_field merge-state "${pr_json}")
+                pr_is_draft=$(pr_field draft)
+                pr_merge_state=$(pr_field merge-state)
                 # An UNKNOWN merge state on a branch that is behind its base is handled as BEHIND on
                 # the tick it is seen (#1701, #2055); see pr_merge_state_stuck_behind (lib/github-status).
-                if pr_merge_state_stuck_behind "${open_pr}" "${item_repo}" "${pr_json}" "${pr_merge_state}" fields; then
+                if pr_merge_state_stuck_behind "${open_pr}" "${item_repo}" "${pr_merge_state}"; then
                     info "PR #${open_pr} in ${item_repo}: merge state UNKNOWN and the branch is behind its base — treating as BEHIND"
                     pr_merge_state="BEHIND"
                 fi
@@ -707,9 +717,9 @@ main() {
                 # pivoted PR with pending CI never actually got notified).
                 # A check run still running on the head commit, even one the rollup does not show,
                 # also counts as pending CI (#1860); see annotate_pr_json_head_check_runs.
-                pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${open_pr}" "${item_repo}" fields)
+                pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${open_pr}" "${item_repo}")
                 if pr_json_has_pending_ci_checks "${pr_json}"; then
-                    if ci_checks_timed_out "${open_pr}" "${pr_json}" fields; then
+                    if ci_checks_timed_out "${open_pr}"; then
                         block_pr_for_ci_timeout "${open_pr}" "${item_repo}"
                     else
                         info "PR #${open_pr} in ${item_repo}: CI checks pending — deferring"
@@ -733,7 +743,7 @@ main() {
                     # (lib/workflow-board) for why that is still a reliable "pipeline finished"
                     # signal (#1479).
                     review_pipeline_finished=false
-                    pr_review_pipeline_finished_without_auto_merge "${pr_json}" "${open_pr}" fields \
+                    pr_review_pipeline_finished_without_auto_merge "${open_pr}" \
                         && review_pipeline_finished=true
                     # The board fallback stands only where auto-merge cannot be armed (#1798): on a repo that
                     # allows it, a finished PR with no auto-merge request is not settled, since it would never
@@ -741,8 +751,8 @@ main() {
                     # confirm (see pr_should_arm_missing_auto_merge and arm_missing_auto_merge, lib/github-status).
                     # An unaddressed trusted comment goes to the agent first, as it does for a settled PR.
                     if [ "${review_pipeline_finished}" = "true" ] && [ "${pr_has_unaddressed_comment}" != "true" ] \
-                        && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}" fields; then
-                        if arm_missing_auto_merge "${open_pr}" "${item_repo}" "${pr_json}" fields; then
+                        && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}"; then
+                        if arm_missing_auto_merge "${open_pr}" "${item_repo}"; then
                             info "PR #${open_pr} in ${item_repo}: auto-merge armed after missing auto-merge"
                             count_unchanged=$((count_unchanged + 1))
                             item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "auto-merge armed after missing auto-merge")")
@@ -877,11 +887,15 @@ main() {
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to fetch issue state - skipping this item for now")")
                     continue
                 fi
-                # Read once by the tool when it is switched on, otherwise each field with jq as the loop needs it (#252).
-                read_issue_fields "${issue_json}" || true
+                # Read once by the tool. An Issue it cannot read is skipped, so it never passes for a closed one (#252).
+                if ! read_issue_fields "${issue_json}"; then
+                    warn "Failed to read the fields of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    count_error=$((count_error + 1))
+                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue fields - skipping this item for now")")
+                    continue
+                fi
 
-                # A state that cannot be read must never pass for a closed Issue (#252)
-                if ! issue_state=$(issue_field state "${issue_json}") || [ -z "${issue_state}" ]; then
+                if ! issue_state=$(issue_field state) || [ -z "${issue_state}" ]; then
                     warn "Failed to read the state of Issue #${item_id} in ${item_repo} — skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue state - skipping this item for now")")
@@ -1131,10 +1145,16 @@ main() {
                 skip_repos+=("${item_repo}")
                 continue
             fi
-            # Read once by the tool when it is switched on, otherwise each field with jq as the loop needs it (#252).
-            read_pr_fields "${pr_json}" || true
+            # Read once by the tool. A PR it cannot read is skipped, and serialises the repo like a failed fetch (#252).
+            if ! read_pr_fields "${pr_json}"; then
+                warn "Failed to read the fields of PR #${item_id} in ${item_repo} — skipping this item for now"
+                count_error=$((count_error + 1))
+                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to read PR fields - skipping this item for now")")
+                skip_repos+=("${item_repo}")
+                continue
+            fi
 
-            pr_state=$(pr_field state "${pr_json}")
+            pr_state=$(pr_field state)
             if [ "${pr_state}" != "OPEN" ]; then
                 info "PR #${item_id} in ${item_repo} is no longer open — skipping"
                 count_not_open=$((count_not_open + 1))
@@ -1175,7 +1195,7 @@ main() {
             # are exempt inside pr_is_human_driven and keep flowing to the takeover prompt.  The
             # repo is deliberately NOT marked active, so its other issues stay workable (#1131).
             human_driven_rc=0
-            pr_is_human_driven "${pr_json}" "${trusted_logins}" fields || human_driven_rc=$?
+            pr_is_human_driven "${pr_json}" "${trusted_logins}" || human_driven_rc=$?
             if [ "${human_driven_rc}" -eq 0 ]; then
                 info "PR #${item_id} in ${item_repo} is being developed by a human — standing off"
                 count_human_driven=$((count_human_driven + 1))
@@ -1208,7 +1228,7 @@ main() {
                 continue
             fi
             assigned_rc=0
-            pr_json_assigned_to_another "${pr_json}" "${_GH_ME}" "${trusted_logins}" fields || assigned_rc=$?
+            pr_json_assigned_to_another "${pr_json}" "${_GH_ME}" "${trusted_logins}" || assigned_rc=$?
             if [ "${assigned_rc}" -eq 0 ]; then
                 info "PR #${item_id} in ${item_repo} is assigned to another user — standing off"
                 count_human_driven=$((count_human_driven + 1))
@@ -1240,14 +1260,14 @@ main() {
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to fetch issue comments - skipping this item for now")")
                 continue
             fi
-            set_pr_required_checks "${item_id}" fields
+            set_pr_required_checks "${item_id}"
             pr_fp=$(fingerprint_pr_json "${pr_json}" "${trusted_logins}" "${pr_review_comments}") \
                 || die "Failed to compute fingerprint for PR #${item_id} in ${item_repo}"
             saved_fp=$(load_pr_fingerprint "${item_id}")
-            pr_is_draft=$(pr_field draft "${pr_json}")
-            pr_merge_state=$(pr_field merge-state "${pr_json}")
+            pr_is_draft=$(pr_field draft)
+            pr_merge_state=$(pr_field merge-state)
             # See the matching comment on the issue-pivot path above (#1701, #2055).
-            if pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_json}" "${pr_merge_state}" fields; then
+            if pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_merge_state}"; then
                 info "PR #${item_id} in ${item_repo}: merge state UNKNOWN and the branch is behind its base — treating as BEHIND"
                 pr_merge_state="BEHIND"
             fi
@@ -1267,9 +1287,9 @@ main() {
             # below ever got a chance to fire (confirmed live on credfeto-changlog-manager#359,
             # #1256).
             # See the matching comment on the issue-pivot path above (#1860).
-            pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${item_id}" "${item_repo}" fields)
+            pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${item_id}" "${item_repo}")
             if pr_json_has_pending_ci_checks "${pr_json}"; then
-                if ci_checks_timed_out "${item_id}" "${pr_json}" fields; then
+                if ci_checks_timed_out "${item_id}"; then
                     block_pr_for_ci_timeout "${item_id}" "${item_repo}"
                 else
                     info "PR #${item_id} in ${item_repo}: CI checks pending — deferring"
@@ -1298,7 +1318,7 @@ main() {
                 # (lib/workflow-board) for why that is still a reliable "pipeline finished"
                 # signal (#1479).
                 review_pipeline_finished=false
-                pr_review_pipeline_finished_without_auto_merge "${pr_json}" "${item_id}" fields \
+                pr_review_pipeline_finished_without_auto_merge "${item_id}" \
                     && review_pipeline_finished=true
                 # The board fallback stands only where auto-merge cannot be armed (#1798): on a repo that
                 # allows it, a finished PR with no auto-merge request is not settled, since it would never
@@ -1306,8 +1326,8 @@ main() {
                 # confirm (see pr_should_arm_missing_auto_merge and arm_missing_auto_merge, lib/github-status).
                 # An unaddressed trusted comment goes to the agent first, as it does for a settled PR.
                 if [ "${review_pipeline_finished}" = "true" ] && [ "${pr_has_unaddressed_comment}" != "true" ] \
-                    && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}" fields; then
-                    if arm_missing_auto_merge "${item_id}" "${item_repo}" "${pr_json}" fields; then
+                    && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}"; then
+                    if arm_missing_auto_merge "${item_id}" "${item_repo}"; then
                         info "PR #${item_id} in ${item_repo}: auto-merge armed after missing auto-merge"
                         count_unchanged=$((count_unchanged + 1))
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "auto-merge armed after missing auto-merge")")
@@ -1430,7 +1450,7 @@ main() {
             # Both PR paths above set pr_merge_state this iteration before reaching here, including
             # any UNKNOWN treated as BEHIND (#1701), which re-reading pr_json would undo.
             merge_state="${pr_merge_state:-UNKNOWN}"
-            branch_name=$(pr_field head-branch "${pr_json}")
+            branch_name=$(pr_field head-branch)
 
             # No CI-pending check here (deliberately, #1375 review): item_type only ever becomes
             # "PullRequest" via the direct-PR path or the pivot path above, and both already check
@@ -1550,7 +1570,7 @@ main() {
         # cannot get there is skipped for this tick, never Blocked and never charged.
         item_branch="main"
         if [ "${item_type}" = "PullRequest" ] && [ -n "${branch_name}" ] \
-            && [ "$(pr_field cross-repository "${pr_json}")" != true ]; then
+            && [ "$(pr_field cross-repository)" != true ]; then
             item_branch="${branch_name}"
         fi
         if [ "${ensure_repo_current_status}" -eq 0 ] && ! checkout_item_branch "${item_branch}"; then
@@ -1597,9 +1617,9 @@ main() {
         [ -n "${_WF_CREATION_FAILED}" ] && report_missing_workflow_project
 
         if [ "${item_type}" = "Issue" ]; then
-            item_title=$(issue_field title "${issue_json}")
+            item_title=$(issue_field title)
         else
-            item_title=$(pr_field title "${pr_json}")
+            item_title=$(pr_field title)
         fi
 
         # Loaded here — moved ahead of notify_discord_work_item, same reason as
@@ -1632,7 +1652,7 @@ main() {
         # before this argument existed, so an Issue's notification is unaffected either way
         # (#1375 review).
         local start_comments_json=""
-        [ "${item_type}" = "PullRequest" ] && start_comments_json=$(pr_field comments "${pr_json}")
+        [ "${item_type}" = "PullRequest" ] && start_comments_json=$(pr_field comments)
         notify_discord_work_item "start" "${item_type}" "${item_id}" "${item_title}" "${item_priority}" "${branch_name}" "Running" "${overall_text}" "${start_comments_json}"
 
         # Runaway backstop (PRs): cap the total number of agent invocations spent on one PR so a
@@ -1703,9 +1723,9 @@ main() {
                 prepare_precheck_section main main \
                     "$(git -C "${REPO_WORK_DIR}" rev-parse --verify -q origin/main 2> /dev/null)" "${item_type}" "${item_id}"
             elif [ "${item_type}" = "PullRequest" ] && [ "${merge_state}" != "BEHIND" ] && [ "${merge_state}" != "DIRTY" ] \
-                && ! pr_should_use_dependency_prompt "${pr_json}" "${pr_has_unaddressed_comment}" fields; then
+                && ! pr_should_use_dependency_prompt "${pr_json}" "${pr_has_unaddressed_comment}"; then
                 prepare_precheck_section pr "PullRequest_${item_id}" \
-                    "$(pr_field head-sha "${pr_json}")" "${item_type}" "${item_id}"
+                    "$(pr_field head-sha)" "${item_type}" "${item_id}"
             fi
         fi
 
@@ -1724,12 +1744,12 @@ main() {
             # even on a dependency PR (#1977); dependency_branch tells the full flow it is one, so
             # the agent works it as the trusted maintainers' agent and leaves its assignees alone.
             local is_dependency_pr dependency_branch=false
-            if pr_should_use_dependency_prompt "${pr_json}" "${pr_has_unaddressed_comment}" fields; then
+            if pr_should_use_dependency_prompt "${pr_json}" "${pr_has_unaddressed_comment}"; then
                 is_dependency_pr=true
             else
                 is_dependency_pr=false
             fi
-            [ "$(pr_field dependency-branch "${pr_json}")" = true ] && dependency_branch=true
+            [ "$(pr_field dependency-branch)" = true ] && dependency_branch=true
             # Quoted into the generated CLAUDE.md so the agent sees exactly what a trusted commenter asked
             # since the last session read this PR. Best-effort: a failure only loses the quote,
             # the prompt still tells the agent to read both comment surfaces itself.
@@ -1795,7 +1815,7 @@ main() {
                 && pre_session_comment_ts_ok=0
             if [ "${pr_idle_advance}" = "1" ]; then
                 pre_session_board_status=$(fetch_single_item_workflow_status "PullRequest" "${item_id}")
-                pre_session_head=$(pr_field head-sha "${pr_json}")
+                pre_session_head=$(pr_field head-sha)
             fi
         fi
 
@@ -1912,7 +1932,9 @@ main() {
                 # as the pre-invocation check did, and is checked for check runs still running on its
                 # head commit, as that check was (#1860).
                 local post_run_pr_json="" post_run_ok=1
-                if post_run_pr_json=$(fetch_pr_json "${item_id}"); then
+                # The re-read replaces the pre-session fields: nothing after this point reads those. A re-read whose
+                # fields the tool cannot read counts as a failed re-read (#252).
+                if post_run_pr_json=$(fetch_pr_json "${item_id}") && read_pr_fields "${post_run_pr_json}"; then
                     post_run_ok=0
                     post_run_pr_json=$(annotate_pr_json_required_checks "${post_run_pr_json}" "${pr_required_checks}" "${pr_base_requires_checks}")
                     post_run_pr_json=$(annotate_pr_json_head_check_runs "${post_run_pr_json}" "${item_id}" "${item_repo}")
@@ -1948,10 +1970,8 @@ main() {
                     # not fetched when that failed; a failed fetch also leaves it empty.
                     local post_session_board_status post_session_head="" post_session_comment_ts="" progress_reason
                     post_session_board_status=$(fetch_single_item_workflow_status "PullRequest" "${item_id}")
-                    # The re-read replaces the pre-session fields: nothing after this point reads those (#252).
                     if [ "${post_run_ok}" -eq 0 ]; then
-                        read_pr_fields "${post_run_pr_json}" || true
-                        post_session_head=$(pr_field head-sha "${post_run_pr_json}")
+                        post_session_head=$(pr_field head-sha)
                     fi
                     if ! progress_reason=$(pr_session_progress_reason "${pre_session_board_status}" "${post_session_board_status}" \
                         "${pre_session_comment_ts}" "" "${pre_session_head}" "${post_session_head}") \

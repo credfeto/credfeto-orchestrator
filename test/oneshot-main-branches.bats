@@ -1958,3 +1958,58 @@ _setup_stale_pr_branch() {
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
+
+@test "main skips an Issue whose fields the tool cannot read, never taking it for a closed one (#252)" {
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
+    }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    tool_stub_answer 3 "" discovery issue-fields
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Failed to read the fields of Issue #10 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" != *"Found actionable"* ]]
+    [[ "${output}" != *"no longer open"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+}
+
+@test "main skips an Issue's open PR whose fields the tool cannot read, and the rest of its repository, without tagging anything (#252)" {
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":11,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
+    }
+    find_open_nonblocked_pr_for_repo() { printf '5'; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }
+    tag_pr_closed_issue() { printf 'TAGGED %s\n' "$*"; }
+    tool_stub_answer 3 "" discovery pr-fields
+    tool_stub_answer 3 "" discovery pr-fields-for
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Failed to read the fields of PR #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" != *"TAGGED"* ]]
+    [[ "${output}" != *"Found actionable"* ]]
+    [[ "${output}" != *"Issue #11"*"switching to PR workflow"* ]]
+}
+
+@test "main skips a PR whose fields the tool cannot read, and the rest of its repository (#252)" {
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
+    }
+    fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    tool_stub_answer 3 "" discovery pr-fields
+    tool_stub_answer 3 "" discovery pr-fields-for
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Failed to read the fields of PR #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" != *"Found actionable"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+}

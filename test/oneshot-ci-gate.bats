@@ -18,6 +18,7 @@ load oneshot_helper
     head_commit_has_running_check_runs() { printf '%s %s\n' "$1" "$2" >> "${TEST_TMP}/lookups"; return 0; }
     local pr
     for pr in '{"headRefOid":"abc","statusCheckRollup":[]}' '{"headRefOid":"abc","statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}]}'; do
+        read_pr_fields "${pr}"
         run annotate_pr_json_head_check_runs "${pr}" 5 "org/repo"
         [ "${status}" -eq 0 ]
         [ "$(printf '%s' "${output}" | jq -r '.headCheckRunsRunning')" = "true" ]
@@ -30,6 +31,7 @@ load oneshot_helper
 @test "annotate_pr_json_head_check_runs leaves a PR whose head-commit check runs have all completed not pending (#1860)" {
     head_commit_has_running_check_runs() { return 1; }
     local pr='{"headRefOid":"abc","statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}]}'
+    read_pr_fields "${pr}"
     run --separate-stderr annotate_pr_json_head_check_runs "${pr}" 5 "org/repo"
     [ "${status}" -eq 0 ]
     [ "${output}" = "${pr}" ]
@@ -41,6 +43,7 @@ load oneshot_helper
 @test "annotate_pr_json_head_check_runs warns and falls back to the rollup alone when the lookup fails (#1860)" {
     head_commit_has_running_check_runs() { return 2; }
     local pr='{"headRefOid":"abc","statusCheckRollup":[]}'
+    read_pr_fields "${pr}"
     run --separate-stderr annotate_pr_json_head_check_runs "${pr}" 5 "org/repo"
     [ "${status}" -eq 0 ]
     [ "${output}" = "${pr}" ]
@@ -183,36 +186,40 @@ load oneshot_helper
 
 @test "pr_branch_behind_base asks the tool how far the head is behind its base (#1701)" {
     local pr='{"baseRefName":"main","headRefName":"depends/update/1.2","isCrossRepository":false}'
+    read_pr_fields "${pr}"
     tool_stub_answer 0 267 github branch-behind-by
-    run pr_branch_behind_base "org/repo" "${pr}"
+    run pr_branch_behind_base "org/repo"
     [ "${status}" -eq 0 ]
-    [ "$(tool_stub_calls)" = "github branch-behind-by --repo org/repo --base main --head depends/update/1.2" ]
+    [ "$(tool_stub_calls | grep '^github ')" = "github branch-behind-by --repo org/repo --base main --head depends/update/1.2" ]
     tool_stub_answer 0 0 github branch-behind-by
-    run pr_branch_behind_base "org/repo" "${pr}"
+    run pr_branch_behind_base "org/repo"
     [ "${status}" -eq 1 ]
     tool_stub_answer 0 oops github branch-behind-by
-    run pr_branch_behind_base "org/repo" "${pr}"
+    run pr_branch_behind_base "org/repo"
     [ "${status}" -eq 2 ]
 }
 
 @test "pr_branch_behind_base returns 2 when the read fails and 1 for a fork PR without asking (#1701)" {
     tool_stub_answer 1 "" github branch-behind-by
-    run pr_branch_behind_base "org/repo" '{"baseRefName":"main","headRefName":"feat/x","isCrossRepository":false}'
+    read_pr_fields '{"baseRefName":"main","headRefName":"feat/x","isCrossRepository":false}'
+    run pr_branch_behind_base "org/repo"
     [ "${status}" -eq 2 ]
     [ "$(tool_stub_call_count github branch-behind-by)" -eq 1 ]
-    run pr_branch_behind_base "org/repo" '{"baseRefName":"main","headRefName":"feat/x","isCrossRepository":true}'
+    read_pr_fields '{"baseRefName":"main","headRefName":"feat/x","isCrossRepository":true}'
+    run pr_branch_behind_base "org/repo"
     [ "${status}" -eq 1 ]
-    run pr_branch_behind_base "org/repo" '{"headRefName":"feat/x"}'
+    read_pr_fields '{"headRefName":"feat/x"}'
+    run pr_branch_behind_base "org/repo"
     [ "${status}" -eq 1 ]
     [ "$(tool_stub_call_count github branch-behind-by)" -eq 1 ]
 }
 
 @test "pr_merge_state_stuck_behind compares an UNKNOWN PR with its base on the first tick (#2055)" {
     pr_branch_behind_base() { return 0; }
-    run pr_merge_state_stuck_behind 42 "org/repo" '{}' "UNKNOWN"
+    run pr_merge_state_stuck_behind 42 "org/repo" "UNKNOWN"
     [ "${status}" -eq 0 ]
     [ ! -f "$(pr_unknown_merge_state_file_path 42)" ]
-    run pr_merge_state_stuck_behind 42 "org/repo" '{}' "CLEAN"
+    run pr_merge_state_stuck_behind 42 "org/repo" "CLEAN"
     [ "${status}" -ne 0 ]
 }
 
@@ -223,22 +230,23 @@ load oneshot_helper
         return 1
     }
     UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES=60
-    pr_merge_state_stuck_behind 42 "org/repo" '{}' "UNKNOWN" && false
+    pr_merge_state_stuck_behind 42 "org/repo" "UNKNOWN" && false
     [ -f "$(pr_unknown_merge_state_file_path 42)" ]
-    pr_merge_state_stuck_behind 42 "org/repo" '{}' "UNKNOWN" && false
+    pr_merge_state_stuck_behind 42 "org/repo" "UNKNOWN" && false
     [ "$(cat "${TEST_TMP}/compares")" -eq 1 ]
 }
 
 @test "pr_merge_state_stuck_behind leaves the state alone and records nothing when the compare lookup fails (#2055)" {
     pr_branch_behind_base() { return 2; }
-    run pr_merge_state_stuck_behind 42 "org/repo" '{}' "UNKNOWN"
+    run pr_merge_state_stuck_behind 42 "org/repo" "UNKNOWN"
     [ "${status}" -ne 0 ]
     [ ! -f "$(pr_unknown_merge_state_file_path 42)" ]
 }
 
 @test "ci_checks_timed_out returns false and writes state on first call for a new OID" {
     local pr_json='{"headRefOid":"abc123","statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null}]}'
-    run ci_checks_timed_out 42 "${pr_json}"
+    read_pr_fields "${pr_json}"
+    run ci_checks_timed_out 42
     [ "${status}" -ne 0 ]
     local state_file
     state_file=$(pr_head_oid_file_path 42)
@@ -252,7 +260,8 @@ load oneshot_helper
     now=$(date +%s)
     save_pr_head_oid 42 "abc123" "${now}"
     CI_CHECK_TIMEOUT_MINUTES=60
-    run ci_checks_timed_out 42 "${pr_json}"
+    read_pr_fields "${pr_json}"
+    run ci_checks_timed_out 42
     [ "${status}" -ne 0 ]
 }
 
@@ -262,7 +271,8 @@ load oneshot_helper
     old_time=$(( $(date +%s) - 7200 ))
     save_pr_head_oid 42 "abc123" "${old_time}"
     CI_CHECK_TIMEOUT_MINUTES=60
-    run ci_checks_timed_out 42 "${pr_json}"
+    read_pr_fields "${pr_json}"
+    run ci_checks_timed_out 42
     [ "${status}" -eq 0 ]
 }
 
@@ -272,7 +282,8 @@ load oneshot_helper
     old_time=$(( $(date +%s) - 7200 ))
     save_pr_head_oid 42 "old-oid" "${old_time}"
     CI_CHECK_TIMEOUT_MINUTES=60
-    run ci_checks_timed_out 42 "${pr_json}"
+    read_pr_fields "${pr_json}"
+    run ci_checks_timed_out 42
     [ "${status}" -ne 0 ]
     local state_file
     state_file=$(pr_head_oid_file_path 42)
@@ -281,7 +292,8 @@ load oneshot_helper
 
 @test "ci_checks_timed_out returns false and writes no state when headRefOid is absent" {
     local pr_json='{"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null}]}'
-    run ci_checks_timed_out 42 "${pr_json}"
+    read_pr_fields "${pr_json}"
+    run ci_checks_timed_out 42
     [ "${status}" -ne 0 ]
     local state_file
     state_file=$(pr_head_oid_file_path 42)
@@ -295,7 +307,8 @@ load oneshot_helper
     mkdir -p "${SESSION_BASE_DIR}"
     printf 'abc123' > "${state_file}"
     CI_CHECK_TIMEOUT_MINUTES=60
-    run ci_checks_timed_out 42 "${pr_json}"
+    read_pr_fields "${pr_json}"
+    run ci_checks_timed_out 42
     [ "${status}" -ne 0 ]
     [[ "$(cat "${state_file}")" == "abc123 "* ]]
 }

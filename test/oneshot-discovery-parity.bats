@@ -4,14 +4,14 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
 # Golden parity cases for work discovery in the .NET rewrite (#252). test/fixtures/discovery-parity.json
-# holds, for each case, what the shell function reads and what it must print and return. This file checks
-# pr_field (with pr_has_dependency_update_branch and pr_has_dependency_label), issue_field and
-# issue_assigned_to_another (lib/github), pr_json_has_blocked_label and issue_json_has_blocked_label
-# (lib/github-status) and sync_pr_labels_from_linked_issues (lib/github) against it, and
-# Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against the same file, so a change to what either
-# side prints fails that side's own suite until the fixture and the other side agree. The priorities feed, the
-# trusted logins, the GitHub health gate and the main loop's list reads have no shell side since slice 73 of ~98:
-# the C# tests alone check the tool against their cases.
+# holds, for each case, what the shell function read and what it printed and returned, and
+# Credfeto.Orchestrator.Commands.Tests (src/) checks the tool against it. The priorities feed, the trusted logins, the
+# GitHub health gate and the main loop's list reads have no shell side since slice 73 of ~98, and the pull request and
+# Issue field reads none since slice 74: the C# tests alone check the tool against their cases. This file checks only
+# the shell around the answers: that pr_json_has_blocked_label and issue_json_has_blocked_label (lib/github-status)
+# hand the item to the tool without a field read, that the auto-merge, review, base branch, review-decision,
+# merge-state and placeholder checks take the field read's golden answers, and that sync_pr_labels_from_linked_issues
+# (lib/github) adds the golden labels.
 
 bats_require_minimum_version 1.5.0
 
@@ -29,94 +29,6 @@ _parity() {
     [ "$(jq -c '.githubHealth.components' "${PARITY_FIXTURE}")" = "$(jq -cn '$ARGS.positional' --args "${GITHUB_HEALTH_COMPONENTS[@]}")" ]
     [ "$(jq -c '.githubHealth.seriousImpacts' "${PARITY_FIXTURE}")" = "$(jq -cn '$ARGS.positional' --args "${GITHUB_HEALTH_SERIOUS_IMPACTS[@]}")" ]
     [ "$(jq -c '.githubHealth.outageStatuses' "${PARITY_FIXTURE}")" = "$(jq -cn '$ARGS.positional' --args "${GITHUB_HEALTH_OUTAGE_STATUSES[@]}")" ]
-}
-
-@test "pr_field gives the golden fields for every pull request fields parity case (#252)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY
-    local count i name pr field expected actual failures=0
-    local -a fields
-    count=$(jq '.prFields | length' "${PARITY_FIXTURE}")
-    [ "${count}" -gt 0 ]
-    for ((i = 0; i < count; i++)); do
-        name=$(_parity ".prFields[${i}].name")
-        # Keep a trailing newline in the case's JSON: a command substitution would drop it
-        pr=$(_parity ".prFields[${i}].pr"; printf x)
-        pr="${pr%x}"
-        _PR_FIELDS=()
-        fields=()
-        for field in state draft merge-state head-branch title head-sha cross-repository comments dependency-branch \
-            dependency-label; do
-            fields+=("$(pr_field "${field}" "${pr}" 2> /dev/null)") || true
-        done
-        expected=$(jq -c ".prFields[${i}].fields" "${PARITY_FIXTURE}")
-        actual=$(jq -cn '$ARGS.positional' --args "${fields[@]}")
-        if [ "${actual}" != "${expected}" ]; then
-            printf 'pull request fields case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
-            failures=$((failures + 1))
-        fi
-    done
-    [ "${failures}" -eq 0 ]
-}
-
-@test "issue_field and issue_assigned_to_another give the golden answers for every Issue fields parity case (#252)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY
-    local count i name issue me field expected actual assigned failures=0
-    local -a fields
-    count=$(jq '.issueFields | length' "${PARITY_FIXTURE}")
-    [ "${count}" -gt 0 ]
-    for ((i = 0; i < count; i++)); do
-        name=$(_parity ".issueFields[${i}].name")
-        # Keep a trailing newline in the case's JSON: a command substitution would drop it
-        issue=$(_parity ".issueFields[${i}].issue"; printf x)
-        issue="${issue%x}"
-        _ISSUE_FIELDS=()
-        _ISSUE_FIELDS_ME=""
-        fields=()
-        for field in state title; do
-            fields+=("$(issue_field "${field}" "${issue}" 2> /dev/null)") || true
-        done
-        expected=$(jq -c ".issueFields[${i}].fields" "${PARITY_FIXTURE}")
-        actual=$(jq -cn '$ARGS.positional' --args "${fields[@]}")
-        if [ "${actual}" != "${expected}" ]; then
-            printf 'Issue fields case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${actual}"
-            failures=$((failures + 1))
-        fi
-        if ! jq -e ".issueFields[${i}].me == null" "${PARITY_FIXTURE}" > /dev/null; then
-            me=$(_parity ".issueFields[${i}].me")
-            assigned=false
-            issue_assigned_to_another "${issue}" "${me}" && assigned=true
-            expected=$(jq -c ".issueFields[${i}].assignedToAnother" "${PARITY_FIXTURE}")
-            if [ "${assigned}" != "${expected}" ]; then
-                printf 'Issue fields case %d (%s): assigned to another expected %s, got %s\n' "${i}" "${name}" "${expected}" "${assigned}"
-                failures=$((failures + 1))
-            fi
-        fi
-    done
-    [ "${failures}" -eq 0 ]
-}
-
-@test "pr_json_assigned_to_another gives the golden answer for every pull request assignee parity case (#252)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY
-    local count i name pr me expected assigned failures=0
-    count=$(jq '.prAssignment | length' "${PARITY_FIXTURE}")
-    [ "${count}" -gt 0 ]
-    for ((i = 0; i < count; i++)); do
-        name=$(_parity ".prAssignment[${i}].name")
-        # Keep a trailing newline in the case's JSON: a command substitution would drop it
-        pr=$(_parity ".prAssignment[${i}].pr"; printf x)
-        pr="${pr%x}"
-        me=$(_parity ".prAssignment[${i}].me")
-        _PR_FIELDS=()
-        _PR_FIELDS_ME=""
-        assigned=false
-        pr_json_assigned_to_another "${pr}" "${me}" "" fields && assigned=true
-        expected=$(jq -c ".prAssignment[${i}].assignedToAnother" "${PARITY_FIXTURE}")
-        if [ "${assigned}" != "${expected}" ]; then
-            printf 'pull request assignee case %d (%s): expected %s, got %s\n' "${i}" "${name}" "${expected}" "${assigned}"
-            failures=$((failures + 1))
-        fi
-    done
-    [ "${failures}" -eq 0 ]
 }
 
 @test "with no Blocked answer from the field read, pr_json_has_blocked_label and issue_json_has_blocked_label ask the tool for every Blocked parity case (#252)" {
@@ -156,13 +68,13 @@ _parity() {
     [ "$(tool_stub_call_count checks has-blocked-label)" -eq $((count * 2)) ]
 }
 
-# Runs the shell's auto-merge, review and base branch checks on pull request $1 (with "fields" as $2 to take
-# _PR_FIELDS_MERGE's answers) and prints "<auto-merge unset> <review gated> <base asked by pr_should_arm_missing_auto_merge>
-# <base asked by set_pr_required_checks> <pipeline finished>", the bases each ended by "|" so a leading or embedded
-# newline survives, with no GitHub or board call: the lookups those checks make are stubs that record what they were asked.
+# Runs the shell's auto-merge, review and base branch checks on pull request $1, taking _PR_FIELDS_MERGE's answers, and
+# prints "<auto-merge unset> <review gated> <base asked by pr_should_arm_missing_auto_merge> <base asked by
+# set_pr_required_checks> <pipeline finished>", the bases each ended by "|" so a leading or embedded newline survives,
+# with no GitHub or board call: the lookups those checks make are stubs that record what they were asked.
 # shellcheck disable=SC2329  # the stubs are called by the functions under test
 _merge_answers() {
-    local pr="$1" mode="${2:-}" unset=false gated=false armed_base="-" required_base="-" finished=false
+    local pr="$1" unset=false gated=false armed_base="-" required_base="-" finished=false
     pr_json_is_terminal() { return 0; }
     repo_allows_auto_merge() { return 0; }
     board_substatus_for_item() { printf 'Human Review'; }
@@ -173,30 +85,29 @@ _merge_answers() {
         printf '%s|' "$1" > "${TEST_TMP}/asked_base"
         printf 'false'
     }
-    pr_json_auto_merge_unset "${pr}" "${mode}" && unset=true
-    pr_json_review_gated "${pr}" "${mode}" && gated=true
+    pr_json_auto_merge_unset && unset=true
+    pr_json_review_gated && gated=true
     rm -f "${TEST_TMP}/asked_base"
-    pr_should_arm_missing_auto_merge "${pr}" "org/repo" "${mode}" || true
+    pr_should_arm_missing_auto_merge "${pr}" "org/repo" || true
     [ -f "${TEST_TMP}/asked_base" ] && armed_base=$(cat "${TEST_TMP}/asked_base")
     rm -f "${TEST_TMP}/asked_base"
     local pr_json="${pr}" pr_required_checks pr_base_requires_checks pr_required_checks_lookup_failed
-    set_pr_required_checks 5 "${mode}"
+    set_pr_required_checks 5 2> /dev/null
     [ -f "${TEST_TMP}/asked_base" ] && required_base=$(cat "${TEST_TMP}/asked_base")
-    pr_review_pipeline_finished_without_auto_merge "${pr}" 5 "${mode}" && finished=true
+    pr_review_pipeline_finished_without_auto_merge 5 && finished=true
     printf '%s %s %s %s %s' "${unset}" "${gated}" "${armed_base}" "${required_base}" "${finished}"
 }
 
-@test "the auto-merge, review and base branch checks give the golden answers for every parity case, from jq or from the tool's answers (#252)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY ORCHESTRATOR_DOTNET_PREDICATES
-    local count i name pr unset gated base expected armed_base got failures=0
+@test "the auto-merge, review and base branch checks give the golden answers for every parity case from the field read, and fail closed without one (#252)" {
+    unset ORCHESTRATOR_DOTNET_PREDICATES
+    local count i name unset gated base expected armed_base got failures=0
     local decoy='{"autoMergeRequest":{"mergeMethod":"MERGE"},"reviewDecision":"CHANGES_REQUESTED","baseRefName":"decoy"}'
     count=$(jq '.prMergeFields | length' "${PARITY_FIXTURE}")
     [ "${count}" -gt 0 ]
     for ((i = 0; i < count; i++)); do
+        # A case jq failed on fails the read: the loop skips the item before any check
+        [ "$(_parity ".prMergeFields[${i}].tool")" = answers ] || continue
         name=$(_parity ".prMergeFields[${i}].name")
-        # Keep a trailing newline in the case's JSON: a command substitution would drop it
-        pr=$(_parity ".prMergeFields[${i}].pr"; printf x)
-        pr="${pr%x}"
         unset=$(jq -c ".prMergeFields[${i}].autoMergeUnset" "${PARITY_FIXTURE}")
         gated=$(jq -c ".prMergeFields[${i}].reviewGated" "${PARITY_FIXTURE}")
         base=$(_parity ".prMergeFields[${i}].baseBranch"; printf x)
@@ -206,53 +117,46 @@ _merge_answers() {
         [ "${unset}" = true ] && [ "${gated}" = false ] && armed_base="${base}|"
         expected="${unset} ${gated} ${armed_base} ${base}| ${unset}"
 
-        # The shell's own jq, as with the switch off or a refused read
-        _PR_FIELDS_MERGE=()
-        got=$(_merge_answers "${pr}" fields 2> /dev/null)
-        if [ "${got}" != "${expected}" ]; then
-            printf 'merge case %d (%s) from jq: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
-            failures=$((failures + 1))
-        fi
         # The golden answers as the tool prints them, on a pull request whose own JSON says otherwise
         _PR_FIELDS_MERGE=("${unset}" "${gated}" "${base}")
-        got=$(_merge_answers "${decoy}" fields 2> /dev/null)
+        got=$(_merge_answers "${decoy}" 2> /dev/null)
         if [ "${got}" != "${expected}" ]; then
             printf 'merge case %d (%s) from the answers: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
             failures=$((failures + 1))
         fi
     done
     [ "${failures}" -eq 0 ]
+    # Without a field read nothing is armed, no base branch is asked about and the pipeline is not finished
+    _PR_FIELDS_MERGE=()
+    [ "$(_merge_answers "${decoy}" 2> /dev/null)" = "false false - - false" ]
 }
 
-# Runs the shell's review-decision, merge-state and placeholder checks on pull request $1 (with "fields" as $2 to take
-# _PR_FIELDS_ROUTING's answers) and prints "<changes requested> <review required> <dirty or behind> <placeholder>
-# <dependency prompt>", the last for a same-repository dependency branch with no failed check and no trusted comment.
+# Runs the shell's review-decision, merge-state and placeholder checks, taking _PR_FIELDS_ROUTING's answers, on pull
+# request $1 and prints "<changes requested> <review required> <dirty or behind> <placeholder> <dependency prompt>",
+# the last for a same-repository dependency branch with no failed check and no trusted comment.
 # shellcheck disable=SC2329  # the stubs are called by the functions under test
 _routing_answers() {
-    local pr="$1" mode="${2:-}" changes=false required=false dirty=false placeholder=false dependency=false
-    pr_has_dependency_update_branch() { return 0; }
+    local pr="$1" changes=false required=false dirty=false placeholder=false dependency=false
+    _PR_FIELDS=(OPEN false CLEAN depends/x T sha false '[]' true false)
     pr_json_has_failed_required_check() { return 1; }
     pr_json_has_failed_check_of_unknown_requiredness() { return 1; }
-    pr_json_has_unaddressed_review_request "${pr}" "${mode}" && changes=true
-    pr_json_needs_review_approval "${pr}" "${mode}" && required=true
-    pr_json_dirty_or_behind "${pr}" "${mode}" && dirty=true
-    pr_json_has_placeholder_file "${pr}" "${mode}" && placeholder=true
-    pr_should_use_dependency_prompt "${pr}" false "${mode}" && dependency=true
+    pr_json_has_unaddressed_review_request "${pr}" fields && changes=true
+    pr_json_needs_review_approval "${pr}" fields && required=true
+    pr_json_dirty_or_behind && dirty=true
+    pr_json_has_placeholder_file "${pr}" fields && placeholder=true
+    pr_should_use_dependency_prompt "${pr}" false && dependency=true
     printf '%s %s %s %s %s' "${changes}" "${required}" "${dirty}" "${placeholder}" "${dependency}"
 }
 
-@test "the review-decision, merge-state and placeholder checks give the golden answers for every parity case, from the predicates or from the tool's answers (#252)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY ORCHESTRATOR_DOTNET_PREDICATES
-    local count i name pr changes required dirty placeholder dependency expected got failures=0
+@test "the review-decision, merge-state and placeholder checks give the golden answers for every parity case from the field read (#252)" {
+    unset ORCHESTRATOR_DOTNET_PREDICATES
+    local count i name changes required dirty placeholder dependency expected got failures=0
     local decoy='{"reviewDecision":"CHANGES_REQUESTED","mergeStateStatus":"DIRTY","files":[{"path":".deleteme.now"}]}'
-    _PR_FIELDS=()
     count=$(jq '.prRoutingFields | length' "${PARITY_FIXTURE}")
     [ "${count}" -gt 0 ]
     for ((i = 0; i < count; i++)); do
+        [ "$(_parity ".prRoutingFields[${i}].tool")" = answers ] || continue
         name=$(_parity ".prRoutingFields[${i}].name")
-        # Keep a trailing newline in the case's JSON: a command substitution would drop it
-        pr=$(_parity ".prRoutingFields[${i}].pr"; printf x)
-        pr="${pr%x}"
         changes=$(jq -c ".prRoutingFields[${i}].changesRequested" "${PARITY_FIXTURE}")
         required=$(jq -c ".prRoutingFields[${i}].reviewRequired" "${PARITY_FIXTURE}")
         dirty=$(jq -c ".prRoutingFields[${i}].dirtyOrBehind" "${PARITY_FIXTURE}")
@@ -261,27 +165,9 @@ _routing_answers() {
         [ "${changes}" = false ] && [ "${dirty}" = false ] && [ "${placeholder}" = false ] && dependency=true
         expected="${changes} ${required} ${dirty} ${placeholder} ${dependency}"
 
-        # The shell's own answers, as with the switch off or a refused read: they ask the tool-only predicates
-        # (#252), so they run only with a real tool as ORCHESTRATOR_PARITY_CMD
-        if [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ]; then
-            _PR_FIELDS_ROUTING=()
-            got=$(ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" _routing_answers "${pr}" fields 2> /dev/null)
-            if [ "${got}" != "${expected}" ]; then
-                printf 'routing case %d (%s) from the predicates: expected [%s], got [%s]\n' "${i}" "${name}" \
-                    "${expected}" "${got}"
-                failures=$((failures + 1))
-            fi
-            # Without "fields" the same answers
-            got=$(ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" _routing_answers "${pr}" 2> /dev/null)
-            if [ "${got}" != "${expected}" ]; then
-                printf 'routing case %d (%s) without fields: expected [%s], got [%s]\n' "${i}" "${name}" \
-                    "${expected}" "${got}"
-                failures=$((failures + 1))
-            fi
-        fi
         # The golden answers as the tool prints them, on a pull request whose own JSON says otherwise
         _PR_FIELDS_ROUTING=("${changes}" "${required}" "${dirty}" "${placeholder}")
-        got=$(_routing_answers "${decoy}" fields 2> /dev/null)
+        got=$(_routing_answers "${decoy}" 2> /dev/null)
         if [ "${got}" != "${expected}" ]; then
             printf 'routing case %d (%s) from the answers: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
             failures=$((failures + 1))
@@ -306,7 +192,7 @@ _labels_added() {
 }
 
 @test "the label sync adds the golden labels for every parity case from the tool's label answers, and nothing when it refuses (#252)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY ORCHESTRATOR_DOTNET_PREDICATES
+    unset ORCHESTRATOR_DOTNET_PREDICATES
     set_repo_context "org/repo"
     local count i name pr linked expected want got known names mode failures=0
     local decoy='{"labels":[{"name":"AI-Work"},{"name":"bug"},{"name":"5"},{"name":"*"},{"name":"Bug"}]}'
