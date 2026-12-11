@@ -33,7 +33,6 @@ _collaborators_stub() {
 }
 
 @test "get_trusted_logins holds the trusted users and the trusted Apps, TRUSTED_APPS included (#2181)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY
     _collaborators_stub
     REPO_FULL=org/repo
     OWNER=org
@@ -48,7 +47,6 @@ _collaborators_stub() {
 }
 
 @test "get_trusted_users is get_trusted_logins less every trusted App (#2181)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY
     _collaborators_stub
     REPO_FULL=org/repo
     OWNER=org
@@ -97,7 +95,6 @@ _collaborators_stub() {
 }
 
 @test "_wf_invite_trusted_collaborators invites the trusted users when the trusted logins hold the code scanning bot (#2181)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY
     local gh_log="${TEST_TMP}/gh_calls"
     # GitHub fails the whole user lookup on a login that is not a User, as it does for an App's [bot] login.
     cat > "${STUB_BIN}/gh" << STUBEOF
@@ -128,7 +125,6 @@ STUBEOF
 }
 
 @test "_wf_invite_trusted_collaborators never invites a TRUSTED_APPS App (#2181)" {
-    unset ORCHESTRATOR_DOTNET_DISCOVERY
     local gh_log="${TEST_TMP}/gh_calls"
     cat > "${STUB_BIN}/gh" << STUBEOF
 #!/usr/bin/env bash

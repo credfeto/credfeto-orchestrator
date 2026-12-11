@@ -63,6 +63,16 @@
 #                                          ran before the tool did (Blocked: a label named blocked in any case), exit 0;
 #                                          exit 3 when jq fails on the input. The reads themselves are tested in C#
 #                                          (test/fixtures/discovery-parity.json)
+#   discovery feed-response-field --field <f>
+#                                          reads the feed response on stdin with the self-install's bootstrap jq
+#                                          filters (lib/self-install), exit 0; exit 3 when jq fails on it
+#   discovery project-status-field --field <f>, discovery project-status-conversion --field <f>
+#                                          read the board JSON on stdin, or build a request from the values on stdin
+#                                          (split on U+001F, trailing empties kept), with the jq programs
+#                                          lib/project-status ran before the tool did, exit 0; exit 3 when jq fails
+#                                          on the input. The reads themselves are tested in C#
+#                                          (test/fixtures/feed-responses-parity.json, project-status-parity.json,
+#                                          project-status-conversion-parity.json)
 #   prompt check-length --max <n>          prints the length of its stdin as ${#} counts it in the stub's locale,
 #                                          exit 3 when that is over n, else 0
 #   prompt <kind>                          prints "tool stub: prompt <kind>", then each name=value record on stdin
@@ -351,6 +361,113 @@ case "$1 ${2:-}" in
             + (if $hasme == "1" then [try ([(.assignees // [])[] | .login // "" | ascii_downcase] as $l
                 | ($l | length > 0) and ($l | index($me | ascii_downcase) == null)) catch false | b] else [] end)
             | .[] | . + "\u0000"' "${stdin_file}" 2> /dev/null || exit 3
+        exit 0
+        ;;
+    "discovery feed-response-field")
+        # Stand-ins of the self-install's bootstrap jq filters (lib/self-install), as a minimal tool would read the feed's
+        # responses; the reads themselves are tested in C# (DiscoveryParityTests, test/fixtures/feed-responses-parity.json)
+        # shellcheck disable=SC2016
+        newest='[.versions[]? | strings | ascii_downcase | select(test($pattern))]
+            | if length == 0 then empty else max_by(sub("-main$"; "") | split(".") | map(tonumber)) end'
+        case "${4:-}" in
+            newest-prerelease-version)
+                jq -r --arg pattern '^[0-9]+([.][0-9]+){0,3}-main$' "${newest}" "${stdin_file}" 2> /dev/null ;;
+            newest-stable-version) jq -r --arg pattern '^[0-9]+([.][0-9]+){0,3}$' "${newest}" "${stdin_file}" 2> /dev/null ;;
+            catalog-entry-url)
+                jq -r '.catalogEntry | if type == "object" then .["@id"] else . end | strings' "${stdin_file}" 2> /dev/null ;;
+            package-sha512)
+                jq -r 'select(.packageHashAlgorithm == "SHA512") | .packageHash | strings' "${stdin_file}" 2> /dev/null ;;
+            *) false ;;
+        esac || exit 3
+        exit 0
+        ;;
+    "discovery project-status-field" | "discovery project-status-conversion")
+        # Stand-ins of the jq programs lib/project-status ran before the tool did, as a minimal tool would read the board
+        # and build the conversion's requests, whose values come on stdin joined by U+001F; the reads themselves are
+        # tested in C# (DiscoveryParityTests, test/fixtures/project-status-parity.json and
+        # project-status-conversion-parity.json)
+        names='["Not Started","Planning","Approved","Development","AI Simplify","AI Review","AI Security Review","AI Coverage","Human Review","Complete"]'
+        states='[{"name":"Not Started","color":"GRAY"},{"name":"Planning","color":"YELLOW"},{"name":"Approved","color":"BLUE"},{"name":"Development","color":"PURPLE"},{"name":"AI Simplify","color":"PURPLE"},{"name":"AI Review","color":"ORANGE"},{"name":"AI Security Review","color":"RED"},{"name":"AI Coverage","color":"RED"},{"name":"Human Review","color":"GREEN"},{"name":"Complete","color":"PINK"}]'
+        renames='{"Not Started":"Todo","Development":"In Progress","Complete":"Done"}'
+        legacy="Workflow Status"
+        wf="Pull request linked to issue"
+        # shellcheck disable=SC2016
+        has_all='def has_all_states($names): ([(.options // [])[].name]) as $have | all($names[]; . as $n | $have | index($n) != null);'
+        target='def target: if .closed then "Complete" else .legacy end;'
+        values='split("\u001f") as $v'
+        # shellcheck disable=SC2016
+        case "${4:-}" in
+            board-shape)
+                jq -c --arg legacy "${legacy}" '{status: ([(.fields.nodes // [])[] | select(.name? == "Status")] | first),
+                    legacy: ([(.fields.nodes // [])[] | select(.name? == $legacy)] | first),
+                    workflows: (.workflows.nodes // [])}' "${stdin_file}" ;;
+            converted)
+                jq -c --argjson names "${names}" --arg wf "${wf}" "${has_all}"'(.status // {} | has_all_states($names))
+                    and (.legacy == null)
+                    and (([(.workflows // [])[] | select(.name == $wf and .enabled)] | length) == 0)' "${stdin_file}" ;;
+            has-all-states) jq -c --argjson names "${names}" "${has_all}"' has_all_states($names)' "${stdin_file}" ;;
+            status) jq -c '.status // empty' "${stdin_file}" ;;
+            status-node) jq -c '.status' "${stdin_file}" ;;
+            status-id) jq -r '.status // empty | .id // empty' "${stdin_file}" ;;
+            legacy-id) jq -r '.legacy.id // empty' "${stdin_file}" ;;
+            removed-workflow-id)
+                jq -r --arg wf "${wf}" '[(.workflows // [])[] | select(.name == $wf and .enabled) | .id] | first // empty' \
+                    "${stdin_file}" ;;
+            id) jq -r '.id // empty' "${stdin_file}" ;;
+            has-errors) jq -c '(.errors // []) | length > 0' "${stdin_file}" ;;
+            error-messages) jq -r '(.errors // [])[].message' "${stdin_file}" ;;
+            project-node) jq -c '.data.node' "${stdin_file}" ;;
+            updated-field) jq -c '.data.updateProjectV2Field.projectV2Field // empty' "${stdin_file}" ;;
+            items-page) jq -c '.data.node.items // empty' "${stdin_file}" ;;
+            item-rows)
+                jq -c '.nodes[] | {id, closed: ((.content.state // "") as $s | $s == "CLOSED" or $s == "MERGED"),
+                    legacy: (.legacy.name // null), status: (.status.name // null)}' "${stdin_file}" ;;
+            has-next-page) jq -r '.pageInfo.hasNextPage' "${stdin_file}" ;;
+            end-cursor) jq -r '.pageInfo.endCursor' "${stdin_file}" ;;
+            raw-id) jq -r '.id' "${stdin_file}" ;;
+            extra-option-names)
+                jq -r --argjson n "${names}" '[.[] | select((.name as $x | $n | index($x)) == null) | .name] | join(", ")' \
+                    "${stdin_file}" ;;
+            options-input)
+                jq -c --argjson states "${states}" --argjson renames "${renames}" '(.options // []) as $opts
+                    | [$states[] as $s
+                        | ([$opts[] | select(.name == $s.name)] | first) as $same
+                        | ([$opts[] | select(.name == ($renames[$s.name] // ""))] | first) as $old
+                        | if $same != null then {id: $same.id, name: $s.name, color: ($same.color // $s.color),
+                            description: ($same.description // "")}
+                          elif $old != null then {id: $old.id, name: $s.name, color: $s.color, description: ""}
+                          else {name: $s.name, color: $s.color, description: ""}
+                          end] as $wanted
+                    | ([$wanted[] | .id // empty]) as $used
+                    | $wanted + [$opts[] | select((.id as $i | $used | index($i)) == null)
+                        | {id, name, color: (.color // "GRAY"), description: (.description // "")}]' "${stdin_file}" ;;
+            item-writes)
+                opts=$(head -n 1 "${stdin_file}" | jq -c '.options // []') \
+                    && tail -n +2 "${stdin_file}" | jq -rs --argjson opts "${opts}" "${target}"'
+                        .[] | select(target != null and target != .status)
+                        | target as $t | [.id, ([$opts[] | select(.name == $t) | .id] | first // ""), $t]
+                        | join("\u001f")' ;;
+            mismatches) jq -sc "${target}"' [.[] | select(target != null and target != .status) | .id]' "${stdin_file}" ;;
+            read-project-request)
+                jq -Rsc "${values}"' | {query: "query($p:ID!){node(id:$p){... on ProjectV2{fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name color description}}}} workflows(first:30){nodes{id name enabled}}}}}", variables: {p: $v[0]}}' \
+                    "${stdin_file}" ;;
+            update-field-request)
+                jq -Rsc "${values}"' | {query: "mutation($f:ID!,$o:[ProjectV2SingleSelectFieldOptionInput!]!){updateProjectV2Field(input:{fieldId:$f,singleSelectOptions:$o}){projectV2Field{... on ProjectV2SingleSelectField{id name options{id name color description}}}}}", variables: {f: $v[0], o: ($v[1] | fromjson)}}' \
+                    "${stdin_file}" ;;
+            read-items-request)
+                jq -Rsc "${values}"' | {query: "query($p:ID!,$c:String,$legacy:String!){node(id:$p){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{state} ... on PullRequest{state}} legacy:fieldValueByName(name:$legacy){... on ProjectV2ItemFieldSingleSelectValue{name}} status:fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}", variables: ({p: $v[0], legacy: $v[2]} + (if $v[1] == "" then {} else {c: $v[1]} end))}' \
+                    "${stdin_file}" ;;
+            set-item-request)
+                jq -Rsc "${values}"' | {query: "mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}", variables: {p: $v[0], i: $v[1], f: $v[2], o: $v[3]}}' \
+                    "${stdin_file}" ;;
+            delete-field-request)
+                jq -Rsc "${values}"' | {query: "mutation($f:ID!){deleteProjectV2Field(input:{fieldId:$f}){projectV2Field{... on ProjectV2SingleSelectField{id}}}}", variables: {f: $v[0]}}' \
+                    "${stdin_file}" ;;
+            delete-workflow-request)
+                jq -Rsc "${values}"' | {query: "mutation($w:ID!){deleteProjectV2Workflow(input:{workflowId:$w}){deletedWorkflowId}}", variables: {w: $v[0]}}' \
+                    "${stdin_file}" ;;
+            *) false ;;
+        esac 2> /dev/null || exit 3
         exit 0
         ;;
     "discovery work-list" | "discovery work-items" | "discovery item-gates" | "discovery queued-items" \

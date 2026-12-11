@@ -1165,6 +1165,43 @@ stub_discovery() {
     [ ! -f "$(project_cache_file_path)" ]
 }
 
+@test "discover_or_create_workflow_project skips the board for this call only when the tool cannot read its shape (#252)" {
+    stub_discovery "$(converted_board_nodes PVT_found PVTSSF_status)"
+    project_status_convert() { printf 'x\n' >> "${TEST_TMP}/convert_calls"; return 1; }
+    notify_discord_board_conversion_failed() { printf '%s\n' "$1" >> "${TEST_TMP}/alerts"; }
+    tool_stub_answer_once 3 '' discovery project-status-field --field board-shape
+    run --separate-stderr discover_or_create_workflow_project
+    [[ "${stderr}" == *"could not read the board of ${REPO_FULL}"* ]]
+    tool_stub_answer_once 3 '' discovery project-status-field --field board-shape
+    discover_or_create_workflow_project 2> /dev/null
+    [ -z "${_WF_PROJECT_ID}" ]
+    [ -z "${_WF_CONVERSION_FAILED}" ]
+    [ ! -f "${TEST_TMP}/convert_calls" ]
+    [ ! -f "${TEST_TMP}/alerts" ]
+    [ ! -f "$(_wf_conversion_failure_file)" ]
+    [ ! -f "$(project_cache_file_path)" ]
+    # Nothing remembers the skip: the next discovery reads the board again and finds it
+    discover_or_create_workflow_project
+    [ "${_WF_PROJECT_ID}" = "PVT_found" ]
+    [ "$(grep -c 'projectsV2' "${TEST_TMP}/gh_calls")" -eq 3 ]
+}
+
+@test "discover_or_create_workflow_project skips the board for this call only when the tool cannot tell whether it is converted (#252)" {
+    stub_discovery "$(converted_board_nodes PVT_found PVTSSF_status)"
+    project_status_convert() { printf 'x\n' >> "${TEST_TMP}/convert_calls"; return 1; }
+    notify_discord_board_conversion_failed() { printf '%s\n' "$1" >> "${TEST_TMP}/alerts"; }
+    tool_stub_answer_once 0 $'maybe\n' discovery project-status-field --field converted
+    discover_or_create_workflow_project 2> "${TEST_TMP}/err"
+    grep -q "could not tell whether the board of ${REPO_FULL} is converted" "${TEST_TMP}/err"
+    [ -z "${_WF_PROJECT_ID}" ]
+    [ -z "${_WF_CONVERSION_FAILED}" ]
+    [ ! -f "${TEST_TMP}/convert_calls" ]
+    [ ! -f "${TEST_TMP}/alerts" ]
+    [ ! -f "$(_wf_conversion_failure_file)" ]
+    discover_or_create_workflow_project
+    [ "${_WF_PROJECT_ID}" = "PVT_found" ]
+}
+
 @test "discover_or_create_workflow_project does not retry a failed conversion, with no API call, until PROJECT_CACHE_TTL has passed (#1519)" {
     stub_discovery '[{"id":"PVT_old","title":"Workflow","fields":{"nodes":[{"id":"PVTSSF_w","name":"Workflow Status","options":[]}]},"workflows":{"nodes":[]}}]'
     project_status_convert() { printf 'x\n' >> "${TEST_TMP}/convert_calls"; PROJECT_STATUS_FAILED_STEP="a step"; return 1; }

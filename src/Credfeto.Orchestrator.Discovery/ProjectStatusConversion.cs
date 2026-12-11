@@ -9,9 +9,9 @@ namespace Credfeto.Orchestrator.Discovery;
 // part 2): the GraphQL responses (_ps_graphql's error check and messages, the project node, the updated field,
 // a page of items and its rows and paging), the option list _ps_options_input builds and the names it keeps that
 // are not states, the item writes and read-back mismatches of _ps_copy_values, and the {query, variables} body of
-// each request. Each answers only for input whose every value it reads has a shape the answer is certain for;
-// anything else is refused, null with the reason, and the shell runs its jq program instead. The GitHub calls
-// stay in the shell.
+// each request. Each runs its jq program's steps over the input as jq 1.8.2 runs them (JqProgramRun, slice 75 of
+// ~98), so it prints what jq prints, and fails (null with the reason) exactly where jq exits non-zero. The GitHub
+// calls stay in the shell.
 public static class ProjectStatusConversion
 {
     private const string DELETE_FIELD_REQUEST = "delete-field-request";
@@ -63,7 +63,8 @@ public static class ProjectStatusConversion
         return FieldNames.Contains(value: field, comparer: StringComparer.Ordinal);
     }
 
-    // The named field of the input as the shell's jq program prints it (see each read)
+    // The named field of the input as the shell's jq program prints it (see each read), or null with the reason where
+    // jq exits non-zero (or, for a request, where its values cannot have arrived intact)
     public static string? Field(string input, string field, out string problem)
     {
         if (!IsField(field))
@@ -76,173 +77,70 @@ public static class ProjectStatusConversion
             return ProjectStatusRequests.Body(values: input, field: field, problem: out problem);
         }
 
-        try
-        {
-            return field switch
-            {
-                ITEM_WRITES => ProjectStatusItems.Writes(input: input, problem: out problem),
-                MISMATCHES => ProjectStatusItems.Mismatches(items: input, problem: out problem),
-                _ => OneDocument(json: input, field: field, problem: out problem),
-            };
-        }
-        catch (JqException exception)
-        {
-            // jq fails on this input (a value along a path that is not an object, or one it cannot iterate)
-            return ProjectStatusFields.Refuse(
-                problem: out problem,
-                reason: "jq fails on the input: " + exception.Message
-            );
-        }
-    }
-
-    // The reads of one JSON text
-    private static string? OneDocument(string json, string field, out string problem)
-    {
-        JqValue? root = BoardWrites.Parse(json: json, problem: out problem);
-
-        if (root is null)
-        {
-            return null;
-        }
-
-        bool anyRoot = StringComparer.Ordinal.Equals(x: field, y: EXTRA_OPTION_NAMES);
-
-        if (!anyRoot && root.Kind is not (JqKind.DICTIONARY or JqKind.NULL))
-        {
-            return ProjectStatusFields.Refuse(
-                problem: out problem,
-                reason: "the input is " + root.TypeName() + ", not an object"
-            );
-        }
-
         return field switch
         {
-            HAS_ERRORS => HasErrors(root: root, problem: out problem),
-            ERROR_MESSAGES => ErrorMessages(root: root, problem: out problem),
-            PROJECT_NODE => NodeOrNull(value: Path(root, "data", "node"), problem: out problem),
-            UPDATED_FIELD => ObjectOrEmpty(
-                value: Path(root, "data", "updateProjectV2Field", "projectV2Field"),
+            ITEM_WRITES => ProjectStatusItems.Writes(input: input, problem: out problem),
+            MISMATCHES => JqProgramRun.Slurped(
+                input: input,
+                program: ProjectStatusItems.Mismatches,
                 problem: out problem
             ),
-            ITEMS_PAGE => ObjectOrEmpty(value: Path(root, "data", "node", "items"), problem: out problem),
-            ITEM_ROWS => ProjectStatusItems.Rows(page: root, problem: out problem),
-            HAS_NEXT_PAGE => RawValue(value: Path(root, "pageInfo", "hasNextPage"), problem: out problem),
-            END_CURSOR => RawValue(value: Path(root, "pageInfo", "endCursor"), problem: out problem),
-            RAW_ID => RawValue(value: JqOps.Field(value: root, name: "id"), problem: out problem),
-            OPTIONS_INPUT => ProjectStatusOptions.Input(field: root, problem: out problem),
-            _ => ProjectStatusOptions.ExtraNames(options: root, problem: out problem),
+            _ => JqProgramRun.EachText(input: input, program: Program(field), problem: out problem),
         };
     }
 
-    // _ps_graphql: jq -e '(.errors // []) | length > 0', printed as true or false
-    private static string? HasErrors(JqValue root, out string problem)
+    // The jq program of each read of one JSON text at a time
+    private static JqProgramRun.Program Program(string field)
     {
-        JqValue errors = JqOps.Field(value: root, name: "errors");
-
-        bool any = errors.Kind switch
+        return field switch
         {
-            JqKind.NULL or JqKind.FALSE => false,
-            JqKind.ARRAY => errors.Items.Count != 0,
-            JqKind.DICTIONARY => errors.Properties.Count != 0,
-            JqKind.TEXT => errors.Text.Length != 0,
-            _ => throw new JqException("the errors are " + errors.TypeName()),
+            HAS_ERRORS => HasErrors,
+            ERROR_MESSAGES => ErrorMessages,
+            PROJECT_NODE => static (root, output) =>
+                output.Add(JqProgramRun.Compact(JqProgramRun.Path(root, "data", "node"))),
+            UPDATED_FIELD => static (root, output) =>
+                PrintCompactUnlessFalsy(
+                    value: JqProgramRun.Path(root, "data", "updateProjectV2Field", "projectV2Field"),
+                    output: output
+                ),
+            ITEMS_PAGE => static (root, output) =>
+                PrintCompactUnlessFalsy(value: JqProgramRun.Path(root, "data", "node", "items"), output: output),
+            ITEM_ROWS => ProjectStatusItems.Rows,
+            HAS_NEXT_PAGE => static (root, output) =>
+                output.Add(JqProgramRun.Raw(JqProgramRun.Path(root, "pageInfo", "hasNextPage"))),
+            END_CURSOR => static (root, output) =>
+                output.Add(JqProgramRun.Raw(JqProgramRun.Path(root, "pageInfo", "endCursor"))),
+            RAW_ID => static (root, output) => output.Add(JqProgramRun.Raw(JqOps.Field(value: root, name: "id"))),
+            OPTIONS_INPUT => ProjectStatusOptions.Input,
+            _ => ProjectStatusOptions.ExtraNames,
         };
-
-        return ProjectStatusFields.Answer(problem: out problem, answer: ProjectStatusFields.Boolean(any));
     }
 
-    // _ps_graphql: jq -r '(.errors // [])[].message' (its error output dropped)
-    private static string? ErrorMessages(JqValue root, out string problem)
+    // _ps_graphql, without -e: jq -c '(.errors // []) | length > 0' (length fails on true, and is a number's size)
+    private static void HasErrors(JqValue root, ICollection<string> output)
     {
-        JqValue errors = JqOps.Alternative(
-            value: JqOps.Field(value: root, name: "errors"),
-            fallback: JqValue.EmptyArray
-        );
+        JqValue length = JqOps.Length(JqProgramRun.FieldOrEmptyArray(value: root, name: "errors"));
 
-        if (errors.Kind != JqKind.ARRAY)
+        output.Add(ProjectStatusFields.Boolean(JqBuiltins.Compare(left: length, right: JqValue.FromInteger(0)) > 0));
+    }
+
+    // _ps_graphql: jq -r '(.errors // [])[].message' (its error output dropped); an errors object gives its values
+    private static void ErrorMessages(JqValue root, ICollection<string> output)
+    {
+        IReadOnlyList<JqValue> errors = JqOps.Iterate(JqProgramRun.FieldOrEmptyArray(value: root, name: "errors"));
+
+        foreach (JqValue error in errors)
         {
-            return ProjectStatusFields.Refuse(problem: out problem, reason: "the errors are " + errors.TypeName());
+            output.Add(JqProgramRun.Raw(JqOps.Field(value: error, name: "message")));
         }
+    }
 
-        List<string> lines = [];
-
-        foreach (JqValue error in errors.Items)
+    // jq -c '<path> // empty': nothing for null or false, anything else as compact JSON
+    private static void PrintCompactUnlessFalsy(JqValue value, ICollection<string> output)
+    {
+        if (value.IsTruthy)
         {
-            if (error.Kind is not (JqKind.DICTIONARY or JqKind.NULL))
-            {
-                return ProjectStatusFields.Refuse(problem: out problem, reason: "an error is " + error.TypeName());
-            }
-
-            string? line = RawValue(value: JqOps.Field(value: error, name: "message"), problem: out problem);
-
-            if (line is null)
-            {
-                return null;
-            }
-
-            lines.Add(line);
+            output.Add(JqProgramRun.Compact(value));
         }
-
-        return ProjectStatusFields.Answer(problem: out problem, answer: string.Concat(lines));
-    }
-
-    // jq -c of a path that must be an object or null: the object, or null
-    private static string? NodeOrNull(JqValue value, out string problem)
-    {
-        return value.Kind switch
-        {
-            JqKind.NULL => ProjectStatusFields.Answer(problem: out problem, answer: "null\n"),
-            JqKind.DICTIONARY => ProjectStatusFields.Json(value: value, name: "the node", problem: out problem),
-            _ => ProjectStatusFields.Refuse(problem: out problem, reason: "the node is " + value.TypeName()),
-        };
-    }
-
-    // jq -c '<path> // empty' of a path that must be an object, null or false
-    private static string? ObjectOrEmpty(JqValue value, out string problem)
-    {
-        return value.Kind switch
-        {
-            JqKind.NULL or JqKind.FALSE => ProjectStatusFields.Answer(problem: out problem, answer: string.Empty),
-            JqKind.DICTIONARY => ProjectStatusFields.Json(value: value, name: "the value", problem: out problem),
-            _ => ProjectStatusFields.Refuse(problem: out problem, reason: "the value is " + value.TypeName()),
-        };
-    }
-
-    // .a.b.c: every step through an object or null, as jq reads it (JqOps.Field throws on anything else)
-    private static JqValue Path(JqValue root, params string[] names)
-    {
-        return names.Aggregate(seed: root, func: static (value, name) => JqOps.Field(value: value, name: name));
-    }
-
-    // jq -r of a value printed on its own line: null, true and false as themselves, a string as its text; anything
-    // else (a number, an array or object jq -r prints as indented JSON) is refused
-    internal static string? RawValue(JqValue value, out string problem)
-    {
-        return value.Kind switch
-        {
-            JqKind.NULL => ProjectStatusFields.Answer(problem: out problem, answer: "null\n"),
-            JqKind.TRUE => ProjectStatusFields.Answer(problem: out problem, answer: "true\n"),
-            JqKind.FALSE => ProjectStatusFields.Answer(problem: out problem, answer: "false\n"),
-            JqKind.TEXT => PlainText(text: value.Text, name: "the value", problem: out problem) is { } text
-                ? text + "\n"
-                : null,
-            _ => ProjectStatusFields.Refuse(problem: out problem, reason: "the value is " + value.TypeName()),
-        };
-    }
-
-    // Text printed as itself, refused when it holds a control character or a lone surrogate
-    internal static string? PlainText(string text, string name, out string problem)
-    {
-        if (text.Any(char.IsControl) || !WorkItemFields.IsWellFormed(text))
-        {
-            return ProjectStatusFields.Refuse(
-                problem: out problem,
-                reason: name + " holds a control character or a lone surrogate"
-            );
-        }
-
-        problem = string.Empty;
-
-        return text;
     }
 }

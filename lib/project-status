@@ -2,16 +2,22 @@
 # The Workflow board's status field: the project's built-in "Status" single-select field,
 # carrying the ten workflow states (#1519). Holds the one definition of those states and the
 # in-place conversion of a board that still uses the old custom "Workflow Status" field.
-# Sourced by create-project and by oneshot (through lib/workflow-board). Needs
-# only lib/core (warn/info), `gh` and `jq`. cfwf is copied into the container image on its own
-# and keeps its own copy of the state names; test/status-mapping-parity.bats keeps the two in
-# step.
+# Sourced by create-project and by oneshot (through lib/workflow-board). Needs only lib/core
+# (warn/info), `gh` and the .NET tool, ORCHESTRATOR_CMD (credfeto-orchestrator when unset), which
+# reads every JSON and builds every request body (`discovery project-status-field` and
+# `project-status-conversion`, #252); there is no jq here. cfwf is copied into the container image
+# on its own and keeps its own copy of the state names; test/status-mapping-parity.bats keeps the
+# two in step.
+#
+# Since slice 75 of ~98 a read the tool cannot answer fails closed: the step stops with
+# PROJECT_STATUS_FAILED_STEP set, and nothing is written on a guess.
 #
 # Nothing here exits: every function returns a status, and on failure it sets
 # PROJECT_STATUS_FAILED_STEP to the step that failed and writes the reason to stderr, so
 # create-project can die and the orchestrator can alert and skip the repository.
 
-# The ten workflow states, in board order, as name|colour.
+# The ten workflow states, in board order, as name|colour. The tool keeps its own copy for the
+# options it builds and checks (options-input, converted, has-all-states).
 PROJECT_STATUS_OPTIONS=(
     "Not Started|GRAY"
     "Planning|YELLOW"
@@ -28,14 +34,10 @@ PROJECT_STATUS_OPTIONS=(
 # The field every board used before #1519, converted away and then deleted.
 PROJECT_STATUS_LEGACY_FIELD="Workflow Status"
 
-# The options a new project's built-in Status starts with, and the workflow state each becomes.
-# Renaming by option id keeps GitHub's Default Workflows pointing at the right state, because
-# they target an option by id, not by name (verified live on #1519).
-PROJECT_STATUS_RENAMES=(
-    "Todo|Not Started"
-    "In Progress|Development"
-    "Done|Complete"
-)
+# The options a new project's built-in Status starts with, Todo, In Progress and Done, become Not
+# Started, Development and Complete, renamed by option id (the tool's options-input builds the
+# list): GitHub's Default Workflows target an option by id, not by name, so they keep pointing at
+# the right state (verified live on #1519).
 
 # The Default Workflow that is deleted: once Status carries the workflow, "Pull request linked to
 # issue" would move a card back to Development whenever it fires again after the orchestrator has
@@ -65,20 +67,6 @@ project_status_names() {
     done
 }
 
-# The ten state names as a JSON array, built once for the jq programs below. No state name holds a
-# quote or a backslash, so plain quoting makes valid JSON.
-PROJECT_STATUS_NAMES_JSON=""
-for _ps_entry in "${PROJECT_STATUS_OPTIONS[@]}"; do
-    PROJECT_STATUS_NAMES_JSON+="${PROJECT_STATUS_NAMES_JSON:+,}\"${_ps_entry%%|*}\""
-done
-PROJECT_STATUS_NAMES_JSON="[${PROJECT_STATUS_NAMES_JSON}]"
-unset _ps_entry
-
-# jq definition: true when the single-select field it is applied to has an option for every state in
-# $names (PROJECT_STATUS_NAMES_JSON). The one definition of "carries the workflow states".
-# shellcheck disable=SC2016  # $names, $have and $n are jq variables, not shell expansions
-_PS_JQ_DEF_HAS_ALL_STATES='def has_all_states($names): ([(.options // [])[].name]) as $have | all($names[]; . as $n | $have | index($n) != null);'
-
 # The patterns the tool's whole answer to each project-status-field read must match (#252): a compact JSON object on a
 # line; that or nothing; that or null; a raw text line or nothing; true or false.
 _PS_JSON_LINE=$'^\\{[^\n]*\\}\n$'
@@ -94,34 +82,47 @@ _PS_LINES=$'^([^\n]*\n)*$'
 _PS_JSON_LINES=$'^(\\{[^\n]*\\}\n)*$'
 _PS_JSON_ARRAY_LINE=$'^\\[[^\n]*\\]\n$'
 
-# Prints read <field> of the JSON <input> (the first and third arguments) as the jq program the remaining arguments
-# give prints it, and returns jq's exit status. With ORCHESTRATOR_DOTNET_DISCOVERY=1 and a tool that has it (lib/self-install
-# and lib/workflow-board loaded, as in the orchestrator; create-project has neither), `ORCHESTRATOR_CMD discovery
-# project-status-field --field <field>` reads the input (#252): an answer matching <pattern> (the second argument) is
-# printed and 0 returned; a refusal (exit 3), a failure or an answer the shell cannot read runs the jq program, so the
-# caller gets what jq gives either way. A first jq argument of --stderr-null drops jq's own error output, as a caller
-# that ran jq with 2> /dev/null did.
+# Asks `ORCHESTRATOR_CMD discovery <read> --field <field>` (the first two arguments) to read the input (the fourth),
+# given on stdin. Prints the answer, its trailing newline kept, and returns 0 when the tool exits 0 with an answer
+# matching the pattern (the third). Otherwise it warns once, naming the read, the field and the exit status, and
+# returns 1, printing nothing: there is no other reader, so the caller treats the read as failed. It needs nothing but
+# lib/core, since create-project sources this file without lib/workflow-board.
+_ps_tool_read() {
+    local read="$1" field="$2" pattern="$3" input="$4" cmd="${ORCHESTRATOR_CMD:-credfeto-orchestrator}" text status
+    # The tool's exit status after a dot keeps the answer's own trailing newlines, which $(...) would drop
+    text=$(
+        printf '%s' "${input}" | "${cmd}" discovery "${read}" --field "${field}" 2> /dev/null
+        printf '.%s' "$?"
+    )
+    status=${text##*.}
+    text=${text%.*}
+    if [ "${status}" != 0 ]; then
+        warn "${cmd} discovery ${read} --field ${field} could not read its input (exit ${status})"
+        return 1
+    fi
+    if ! [[ "${text}" =~ ${pattern} ]]; then
+        warn "${cmd} discovery ${read} --field ${field} printed an answer the shell cannot read (exit 0)"
+        return 1
+    fi
+    printf '%s' "${text}"
+}
+
+# Prints read <field> (the first argument) of the board JSON in the third, an answer matching the pattern in the
+# second, as `discovery project-status-field` gives it; returns 1, printing nothing, when the tool cannot answer.
 _ps_read() {
-    local field="$1" pattern="$2" input="$3" quiet=0
-    shift 3
-    if [ "${1:-}" = --stderr-null ]; then
-        quiet=1
-        shift
-    fi
-    if _ps_tool_answer "${field}" "${pattern}" "${input}"; then
-        return 0
-    fi
-    if [ "${quiet}" = 1 ]; then
-        printf '%s' "${input}" | jq "$@" 2> /dev/null
-        return
-    fi
-    printf '%s' "${input}" | jq "$@"
+    _ps_tool_read project-status-field "$1" "$2" "$3"
+}
+
+# As _ps_read, for the conversion's reads (`discovery project-status-conversion`): its GraphQL responses, option
+# lists, item rows and request values.
+_ps_conversion_read() {
+    _ps_tool_read project-status-conversion "$1" "$2" "$3"
 }
 
 # Prints the shape the conversion reads, {status, legacy, workflows}, from a project node with
 # .fields.nodes and .workflows.nodes on stdin (the node of the conversion's own read, or of the
 # orchestrator's discovery query): status and legacy are the Status and Workflow Status single-select
-# fields, null when absent. Read through _ps_read (board-shape).
+# fields, null when absent. Read by the tool (board-shape); returns 1 when it cannot.
 project_status_board_shape() {
     local project
     # The input as it came, its trailing newlines kept by the dot after it
@@ -129,11 +130,7 @@ project_status_board_shape() {
         cat
         printf '.'
     )
-    # shellcheck disable=SC2016  # $legacy is a jq variable, not a shell expansion
-    _ps_read board-shape "${_PS_JSON_LINE}" "${project%.}" -c --arg legacy "${PROJECT_STATUS_LEGACY_FIELD}" '
-        {status: ([(.fields.nodes // [])[] | select(.name? == "Status")] | first),
-         legacy: ([(.fields.nodes // [])[] | select(.name? == $legacy)] | first),
-         workflows: (.workflows.nodes // [])}'
+    _ps_read board-shape "${_PS_JSON_LINE}" "${project%.}"
 }
 
 # Records the failed step and prints why on stderr, then returns 1 so a caller can end with it.
@@ -145,14 +142,22 @@ _ps_fail() {
 
 # Runs one GraphQL request, given as a {query, variables} JSON body on stdin, and prints the
 # response. Returns 1, writing the API's message to stderr, when gh fails or the response carries
-# errors, so a partly failed mutation is never read as a success.
+# errors (or cannot be read: see _ps_response_has_errors), so a partly failed mutation is never read
+# as a success. An empty body, a request the tool could not build, is refused before gh is asked.
 _ps_graphql() {
-    local out err_file rc=0
+    local body out err_file rc=0
+    body=$(cat)
+    if [ -z "${body}" ]; then
+        printf 'the GraphQL request could not be built, so it was not sent\n' >&2
+        return 1
+    fi
     err_file=$(mktemp) || return 1
-    out=$(gh api graphql --input - 2>"${err_file}") || rc=$?
+    out=$(printf '%s\n' "${body}" | gh api graphql --input - 2> "${err_file}") || rc=$?
     if [ "${rc}" -ne 0 ] || _ps_response_has_errors "${out}"; then
-        local message
-        for message in "$(head -3 "${err_file}")" "$(_ps_response_error_messages "${out}")"; do
+        local message messages=""
+        # gh's own message, then the response's error messages when there is a response to read them from
+        [ -z "${out}" ] || messages=$(_ps_response_error_messages "${out}") || messages=""
+        for message in "$(head -3 "${err_file}")" "${messages}"; do
             [ -z "${message}" ] || printf '%s\n' "${message}" >&2
         done
         rm -f "${err_file}"
@@ -165,266 +170,187 @@ _ps_graphql() {
 # Prints the fields and Default Workflows of a project: {status, legacy, workflows}, where status
 # and legacy are the Status and Workflow Status single-select fields (null when absent).
 _ps_read_project() {
-    local project_id="$1" resp
+    local project_id="$1" resp node
     resp=$(_ps_request_read_project "${project_id}" | _ps_graphql) || return 1
-    _ps_response_project_node "${resp}" | project_status_board_shape
+    node=$(_ps_response_project_node "${resp}") || return 1
+    printf '%s' "${node}" | project_status_board_shape
 }
 
 # Returns 0 when the project JSON from _ps_read_project (or the same shape) describes a board that
 # is already converted: Status has all ten states, there is no Workflow Status field, and the
-# "Pull request linked to issue" Default Workflow is not enabled.
+# "Pull request linked to issue" Default Workflow is not enabled. Returns 1 when it is not, and 2
+# when the tool cannot tell, so no caller takes an unreadable board for either.
 project_status_is_converted() {
     local answer
-    if answer=$(_ps_tool_answer converted "${_PS_BOOLEAN}" "$1"); then
-        [ "${answer}" = true ]
-        return
-    fi
-    printf '%s' "$1" | jq -e --argjson names "${PROJECT_STATUS_NAMES_JSON}" --arg wf "${PROJECT_STATUS_REMOVED_WORKFLOW}" "${_PS_JQ_DEF_HAS_ALL_STATES}"'
-        (.status // {} | has_all_states($names))
-          and (.legacy == null)
-          and (([(.workflows // [])[] | select(.name == $wf and .enabled)] | length) == 0)
-    ' > /dev/null 2>&1
+    answer=$(_ps_read converted "${_PS_BOOLEAN}" "$1") || return 2
+    [ "${answer}" = true ]
 }
 
-# Returns 0 when the Status field JSON (the first argument) has an option for every one of the ten states, as jq -e
-# with _PS_JQ_DEF_HAS_ALL_STATES decides it; through the tool (has-all-states) when it answers, as _ps_read does.
+# Returns 0 when the Status field JSON (the first argument) has an option for every one of the ten states, 1 when it
+# has not, and 2 when the tool cannot tell (has-all-states).
 _ps_has_all_states() {
     local answer
-    if answer=$(_ps_tool_answer has-all-states "${_PS_BOOLEAN}" "$1"); then
-        [ "${answer}" = true ]
-        return
-    fi
-    printf '%s' "$1" | jq -e --argjson names "${PROJECT_STATUS_NAMES_JSON}" "${_PS_JQ_DEF_HAS_ALL_STATES}"' has_all_states($names)' > /dev/null 2>&1
+    answer=$(_ps_read has-all-states "${_PS_BOOLEAN}" "$1") || return 2
+    [ "${answer}" = true ]
 }
 
-# The tool's answer to project-status-field <field> (the first argument) for the JSON in the third, when the switch is
-# on and the tool has the read and answers in the form the pattern (the second) gives; returns 1, printing nothing,
-# otherwise, so the caller runs its jq program (see _ps_read).
-_ps_tool_answer() {
-    [ "${ORCHESTRATOR_DOTNET_DISCOVERY:-0}" = 1 ] || return 1
-    declare -F _discovery_read_with_orchestrator_cmd > /dev/null || return 1
-    _discovery_read_with_orchestrator_cmd "reading the board with jq instead" project-status-field "$2" "$3" --field "$1"
-}
-
-# The tool's answer to project-status-conversion <field> (the first argument) for the input in the third, as
-# _ps_tool_answer gives project-status-field's: the conversion's GraphQL responses, option lists, item rows and
-# request values (#252). Returns 1, printing nothing, when the switch is off, the tool lacks the read, or it refuses.
-_ps_conversion_answer() {
-    [ "${ORCHESTRATOR_DOTNET_DISCOVERY:-0}" = 1 ] || return 1
-    declare -F _discovery_read_with_orchestrator_cmd > /dev/null || return 1
-    _discovery_read_with_orchestrator_cmd "running the conversion's jq instead" project-status-conversion "$2" "$3" \
-        --field "$1"
-}
-
-# _ps_read for the conversion's reads: the tool's project-status-conversion answer, else the jq program the remaining
-# arguments give over the input (the third argument), with jq's exit status; --stderr-null as for _ps_read.
-_ps_conversion_read() {
-    local field="$1" pattern="$2" input="$3" quiet=0
-    shift 3
-    if [ "${1:-}" = --stderr-null ]; then
-        quiet=1
-        shift
-    fi
-    if _ps_conversion_answer "${field}" "${pattern}" "${input}"; then
-        return 0
-    fi
-    if [ "${quiet}" = 1 ]; then
-        printf '%s' "${input}" | jq "$@" 2> /dev/null
-        return
-    fi
-    printf '%s' "${input}" | jq "$@"
-}
-
-# The {query, variables} body of a conversion request (the first argument names it) on a line: the tool's answer for
-# the request's values (the second argument, joined by the unit separator in the order of the request's variables),
-# else jq -cn with the remaining arguments.
+# The {query, variables} body of a conversion request (the first argument names the read) on a line, built by the tool
+# from the request's values (the remaining arguments, in the order of the request's variables), which reach it joined
+# by the unit separator, trailing empty values kept. A value holding the separator could not reach the tool intact,
+# so the request fails without asking it; node ids never hold one. Returns 1, printing nothing, when the request
+# cannot be built, and _ps_graphql then refuses to send it.
 _ps_request() {
-    local field="$1" values="$2"
-    shift 2
-    if _ps_conversion_answer "${field}" "${_PS_JSON_LINE}" "${values}"; then
-        return 0
-    fi
-    jq -cn "$@"
+    local field="$1" value values
+    shift
+    for value in "$@"; do
+        if [[ "${value}" == *$'\x1f'* ]]; then
+            warn "a value of the ${field} holds the unit separator, so the request cannot be built"
+            return 1
+        fi
+    done
+    printf -v values '%s\x1f' "$@"
+    _ps_conversion_read "${field}" "${_PS_JSON_LINE}" "${values%$'\x1f'}"
 }
 
-# The request bodies the conversion sends, each through _ps_request.
+# The request bodies the conversion sends, each through _ps_request: read the project's fields and workflows; set the
+# Status options (the field id, then the options input JSON); read a page of items (the project id, the cursor, empty
+# for the first page, and the legacy field's name); set an item's Status (project, item, field and option ids); delete
+# a field; delete a Default Workflow.
 _ps_request_read_project() {
-    # shellcheck disable=SC2016  # $p is a GraphQL and jq variable, not a shell expansion
-    _ps_request read-project-request "$1" --arg p "$1" \
-        '{query: "query($p:ID!){node(id:$p){... on ProjectV2{fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name color description}}}} workflows(first:30){nodes{id name enabled}}}}}", variables: {p: $p}}'
+    _ps_request read-project-request "$1"
 }
 _ps_request_update_field() {
-    local values
-    printf -v values '%s\x1f%s' "$1" "$2"
-    # shellcheck disable=SC2016  # $f and $o are GraphQL and jq variables, not shell expansions
-    _ps_request update-field-request "${values}" --arg f "$1" --argjson o "$2" \
-        '{query: "mutation($f:ID!,$o:[ProjectV2SingleSelectFieldOptionInput!]!){updateProjectV2Field(input:{fieldId:$f,singleSelectOptions:$o}){projectV2Field{... on ProjectV2SingleSelectField{id name options{id name color description}}}}}", variables: {f: $f, o: $o}}'
+    _ps_request update-field-request "$1" "$2"
 }
 _ps_request_read_items() {
-    local values
-    printf -v values '%s\x1f%s\x1f%s' "$1" "$2" "${PROJECT_STATUS_LEGACY_FIELD}"
-    # shellcheck disable=SC2016  # $p, $c and $legacy are GraphQL and jq variables, not shell expansions
-    _ps_request read-items-request "${values}" --arg p "$1" --arg c "$2" --arg legacy "${PROJECT_STATUS_LEGACY_FIELD}" \
-        '{query: "query($p:ID!,$c:String,$legacy:String!){node(id:$p){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{state} ... on PullRequest{state}} legacy:fieldValueByName(name:$legacy){... on ProjectV2ItemFieldSingleSelectValue{name}} status:fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}", variables: ({p: $p, legacy: $legacy} + (if $c == "" then {} else {c: $c} end))}'
+    _ps_request read-items-request "$1" "$2" "${PROJECT_STATUS_LEGACY_FIELD}"
 }
 _ps_request_set_item() {
-    local values
-    printf -v values '%s\x1f%s\x1f%s\x1f%s' "$1" "$2" "$3" "$4"
-    # shellcheck disable=SC2016  # $p, $i, $f and $o are GraphQL and jq variables, not shell expansions
-    _ps_request set-item-request "${values}" --arg p "$1" --arg i "$2" --arg f "$3" --arg o "$4" \
-        '{query: "mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}", variables: {p: $p, i: $i, f: $f, o: $o}}'
+    _ps_request set-item-request "$1" "$2" "$3" "$4"
 }
 _ps_request_delete_field() {
-    # shellcheck disable=SC2016  # $f is a GraphQL and jq variable, not a shell expansion
-    _ps_request delete-field-request "$1" --arg f "$1" \
-        '{query: "mutation($f:ID!){deleteProjectV2Field(input:{fieldId:$f}){projectV2Field{... on ProjectV2SingleSelectField{id}}}}", variables: {f: $f}}'
+    _ps_request delete-field-request "$1"
 }
 _ps_request_delete_workflow() {
-    # shellcheck disable=SC2016  # $w is a GraphQL and jq variable, not a shell expansion
-    _ps_request delete-workflow-request "$1" --arg w "$1" \
-        '{query: "mutation($w:ID!){deleteProjectV2Workflow(input:{workflowId:$w}){deletedWorkflowId}}", variables: {w: $w}}'
+    _ps_request delete-workflow-request "$1"
 }
 
 # The reads of a GraphQL response (the first argument), each through _ps_conversion_read: whether it carries errors
-# (the status: 0 when it does), its error messages, the project node, the updated field and a page of items.
+# (the status: 0 when it does, and also when the tool cannot tell, so an unreadable response is never taken for a
+# success), its error messages, the project node, the updated field and a page of items.
 _ps_response_has_errors() {
     local answer
-    if answer=$(_ps_conversion_answer has-errors "${_PS_BOOLEAN}" "$1"); then
-        [ "${answer}" = true ]
-        return
-    fi
-    printf '%s' "$1" | jq -e '(.errors // []) | length > 0' > /dev/null 2>&1
+    answer=$(_ps_conversion_read has-errors "${_PS_BOOLEAN}" "$1") || return 0
+    [ "${answer}" = true ]
 }
 _ps_response_error_messages() {
-    _ps_conversion_read error-messages "${_PS_LINES}" "$1" --stderr-null -r '(.errors // [])[].message'
+    _ps_conversion_read error-messages "${_PS_LINES}" "$1"
 }
 _ps_response_project_node() {
-    _ps_conversion_read project-node "${_PS_JSON_LINE_OR_NULL}" "$1" -c '.data.node'
+    _ps_conversion_read project-node "${_PS_JSON_LINE_OR_NULL}" "$1"
 }
 _ps_response_updated_field() {
-    _ps_conversion_read updated-field "${_PS_JSON_LINE_OR_NOTHING}" "$1" -c '.data.updateProjectV2Field.projectV2Field // empty'
+    _ps_conversion_read updated-field "${_PS_JSON_LINE_OR_NOTHING}" "$1"
 }
 _ps_response_items_page() {
-    _ps_conversion_read items-page "${_PS_JSON_LINE_OR_NOTHING}" "$1" -c '.data.node.items // empty'
+    _ps_conversion_read items-page "${_PS_JSON_LINE_OR_NOTHING}" "$1"
 }
 
 # The reads of a page of items (the first argument): its rows ({id, closed, legacy, status}, one a line), whether
 # another page follows and the cursor that reads it.
 _ps_items_page_rows() {
-    # shellcheck disable=SC2016  # $s is a jq variable, not a shell expansion
-    _ps_conversion_read item-rows "${_PS_JSON_LINES}" "$1" \
-        -c '.nodes[] | {id, closed: ((.content.state // "") as $s | $s == "CLOSED" or $s == "MERGED"), legacy: (.legacy.name // null), status: (.status.name // null)}'
+    _ps_conversion_read item-rows "${_PS_JSON_LINES}" "$1"
 }
 _ps_items_page_has_next() {
-    _ps_conversion_read has-next-page "${_PS_TEXT_LINE}" "$1" -r '.pageInfo.hasNextPage'
+    _ps_conversion_read has-next-page "${_PS_TEXT_LINE}" "$1"
 }
 _ps_items_page_end_cursor() {
-    _ps_conversion_read end-cursor "${_PS_TEXT_LINE}" "$1" -r '.pageInfo.endCursor'
+    _ps_conversion_read end-cursor "${_PS_TEXT_LINE}" "$1"
 }
 
 # The id of a single-select field JSON (the first argument) as jq -r '.id' prints it (null when absent).
 _ps_field_raw_id() {
-    _ps_conversion_read raw-id "${_PS_TEXT_LINE}" "$1" -r '.id'
+    _ps_conversion_read raw-id "${_PS_TEXT_LINE}" "$1"
 }
 
 # The names in an option list (the first argument) that are not workflow states, joined by ", ".
 _ps_extra_option_names() {
-    # shellcheck disable=SC2016  # $n and $x are jq variables, not shell expansions
-    _ps_conversion_read extra-option-names "${_PS_TEXT_LINE}" "$1" -r --argjson n "${PROJECT_STATUS_NAMES_JSON}" \
-        '[.[] | select((.name as $x | $n | index($x)) == null) | .name] | join(", ")'
+    _ps_conversion_read extra-option-names "${_PS_TEXT_LINE}" "$1"
 }
 
 # The writes that copy the item rows (the second argument, one a line) onto the Status field JSON (the first): for
-# every item whose Status is not yet its target, its id, the target's option id (empty when the target is not a Status
-# option) and the target, joined by the unit separator, one a line. The tool reads the field and the rows together, so
-# a field that is not on one line goes to jq.
+# every item whose Status is not yet its target (see _ps_copy_values), its id, the target's option id (empty when the
+# target is not a Status option) and the target, joined by the unit separator, one a line. The tool reads the field
+# and the rows together, the field on the first line, so a field that is not on one line cannot be read: returns 1.
 _ps_item_writes() {
     local status_field="$1" items="$2" input
-    if [[ "${status_field}" != *$'\n'* ]]; then
-        printf -v input '%s\n%s\n' "${status_field}" "${items}"
-        if _ps_conversion_answer item-writes "${_PS_LINES}" "${input}"; then
-            return 0
-        fi
+    if [[ "${status_field}" == *$'\n'* ]]; then
+        warn "the Status field is not on one line, so the tool cannot read it with the items"
+        return 1
     fi
-    # shellcheck disable=SC2016  # $opts and $t are jq variables, not shell expansions
-    printf '%s\n' "${items}" | jq -rs --argjson opts "$(printf '%s' "${status_field}" | jq -c '.options // []')" "${_PS_JQ_DEF_TARGET}"'
-        .[] | select(target != null and target != .status)
-        | target as $t | [.id, ([$opts[] | select(.name == $t) | .id] | first // ""), $t] | join("\u001f")'
+    printf -v input '%s\n%s\n' "${status_field}" "${items}"
+    _ps_conversion_read item-writes "${_PS_LINES}" "${input}"
 }
 
 # The ids of the item rows (the first argument, one a line) whose Status is not yet their target, as a JSON array.
 _ps_item_mismatches() {
     local input
     printf -v input '%s\n' "$1"
-    _ps_conversion_read mismatches "${_PS_JSON_ARRAY_LINE}" "${input}" \
-        -sc "${_PS_JQ_DEF_TARGET}"' [.[] | select(target != null and target != .status) | .id]'
+    _ps_conversion_read mismatches "${_PS_JSON_ARRAY_LINE}" "${input}"
 }
 
 # The reads project_status_convert and the discovery (lib/workflow-board) take from a board shape (the first argument),
 # each through _ps_read: the Status field as compact JSON (nothing when absent; null when absent for the node read),
 # its id, the Workflow Status field's id, and the id of the enabled "Pull request linked to issue" Default Workflow.
 _ps_board_status() {
-    _ps_read status "${_PS_JSON_LINE_OR_NOTHING}" "$1" -c '.status // empty'
+    _ps_read status "${_PS_JSON_LINE_OR_NOTHING}" "$1"
 }
 project_status_board_status_node() {
-    _ps_read status-node "${_PS_JSON_LINE_OR_NULL}" "$1" -c '.status'
+    _ps_read status-node "${_PS_JSON_LINE_OR_NULL}" "$1"
 }
 project_status_board_status_id() {
-    _ps_read status-id "${_PS_TEXT_LINE_OR_NOTHING}" "$1" --stderr-null -r '.status // empty | .id // empty'
+    _ps_read status-id "${_PS_TEXT_LINE_OR_NOTHING}" "$1"
 }
 _ps_board_legacy_id() {
-    _ps_read legacy-id "${_PS_TEXT_LINE_OR_NOTHING}" "$1" -r '.legacy.id // empty'
+    _ps_read legacy-id "${_PS_TEXT_LINE_OR_NOTHING}" "$1"
 }
 _ps_board_removed_workflow_id() {
-    # shellcheck disable=SC2016  # $wf is a jq variable, not a shell expansion
-    _ps_read removed-workflow-id "${_PS_TEXT_LINE_OR_NOTHING}" "$1" -r --arg wf "${PROJECT_STATUS_REMOVED_WORKFLOW}" \
-        '[(.workflows // [])[] | select(.name == $wf and .enabled) | .id] | first // empty'
+    _ps_read removed-workflow-id "${_PS_TEXT_LINE_OR_NOTHING}" "$1"
 }
 
 # The id of a single-select field JSON (the first argument), .id // empty, through _ps_read (id).
 project_status_field_id() {
-    _ps_read id "${_PS_TEXT_LINE_OR_NOTHING}" "$1" -r '.id // empty'
+    _ps_read id "${_PS_TEXT_LINE_OR_NOTHING}" "$1"
 }
 
 # Prints the singleSelectOptions input that turns the given Status field into the ten workflow
 # states: an option already named for a state keeps its id, colour and description; a Todo, In
 # Progress or Done option is renamed to its state, keeping its id; any other state is added; and
-# any option that is none of these is kept after them, unchanged, with a warning.
+# any option that is none of these is kept after them, unchanged. Built by the tool (options-input).
 _ps_options_input() {
-    local status_field="$1" states renames
-    if _ps_conversion_answer options-input "${_PS_JSON_ARRAY_LINE}" "${status_field}"; then
-        return 0
-    fi
-    states=$(printf '%s\n' "${PROJECT_STATUS_OPTIONS[@]}" | jq -R 'split("|") | {name: .[0], color: .[1]}' | jq -sc .)
-    renames=$(printf '%s\n' "${PROJECT_STATUS_RENAMES[@]}" | jq -R 'split("|") | {(.[1]): .[0]}' | jq -sc 'add')
-    printf '%s' "${status_field}" | jq -c --argjson states "${states}" --argjson renames "${renames}" '
-        (.options // []) as $opts
-        | [$states[] as $s
-            | ([$opts[] | select(.name == $s.name)] | first) as $same
-            | ([$opts[] | select(.name == ($renames[$s.name] // ""))] | first) as $old
-            | if $same != null then {id: $same.id, name: $s.name, color: ($same.color // $s.color), description: ($same.description // "")}
-              elif $old != null then {id: $old.id, name: $s.name, color: $s.color, description: ""}
-              else {name: $s.name, color: $s.color, description: ""}
-              end] as $wanted
-        | ([$wanted[] | .id // empty]) as $used
-        | $wanted + [$opts[] | select((.id as $i | $used | index($i)) == null)
-                     | {id, name, color: (.color // "GRAY"), description: (.description // "")}]'
+    _ps_conversion_read options-input "${_PS_JSON_ARRAY_LINE}" "$1"
 }
 
 # Makes the Status field carry the ten workflow states. Prints the updated field JSON.
 _ps_convert_options() {
     local status_field="$1" field_id options resp updated extra
-    field_id=$(project_status_field_id "${status_field}")
+    if ! field_id=$(project_status_field_id "${status_field}"); then
+        warn "could not read the id of the Status field"
+        return 1
+    fi
     [ -n "${field_id}" ] || { warn "the project has no built-in Status field"; return 1; }
 
     options=$(_ps_options_input "${status_field}") \
         || { warn "could not build the Status option list"; return 1; }
-    extra=$(_ps_extra_option_names "${options}")
+    if ! extra=$(_ps_extra_option_names "${options}"); then
+        warn "could not read the Status option list just built"
+        return 1
+    fi
     [ -z "${extra}" ] || warn "Keeping Status options that are not workflow states: ${extra}"
 
     resp=$(_ps_request_update_field "${field_id}" "${options}" | _ps_graphql) \
         || { warn "updateProjectV2Field was refused"; return 1; }
-    updated=$(_ps_response_updated_field "${resp}")
+    updated=$(_ps_response_updated_field "${resp}") || updated=""
     [ -n "${updated}" ] || { warn "updateProjectV2Field returned no field"; return 1; }
     printf '%s' "${updated}"
 }
@@ -432,36 +358,51 @@ _ps_convert_options() {
 # Prints every item on the project as one compact JSON object per line: {id, closed: <whether its
 # issue or pull request is closed or merged; false for a draft>, legacy: <Workflow Status name or
 # null>, status: <Status name or null>}. Pages through all items, so a board of any size is read in
-# full.
+# full. Returns 1 when any page, its rows, whether another follows or its cursor cannot be read, and
+# when another page follows without a cursor to read it by, which would read the first page again
+# for ever: a short list would let the read-back pass before every item was seen.
 _ps_read_items() {
-    local project_id="$1" cursor="" resp page
+    local project_id="$1" cursor="" resp page rows has_next
     while :; do
         resp=$(_ps_request_read_items "${project_id}" "${cursor}" | _ps_graphql) || return 1
-        page=$(_ps_response_items_page "${resp}")
+        page=$(_ps_response_items_page "${resp}") || return 1
         [ -n "${page}" ] || return 1
-        _ps_items_page_rows "${page}"
-        [ "$(_ps_items_page_has_next "${page}")" = "true" ] || return 0
-        cursor=$(_ps_items_page_end_cursor "${page}")
+        rows=$(_ps_items_page_rows "${page}") || return 1
+        [ -z "${rows}" ] || printf '%s\n' "${rows}"
+        has_next=$(_ps_items_page_has_next "${page}") || return 1
+        case "${has_next}" in
+            false) return 0 ;;
+            true) ;;
+            *)
+                warn "the item listing says \"${has_next}\" for whether another page follows"
+                return 1
+                ;;
+        esac
+        cursor=$(_ps_items_page_end_cursor "${page}") || return 1
+        if [ -z "${cursor}" ] || [ "${cursor}" = null ]; then
+            warn "the item listing says another page follows but gives no cursor to read it by"
+            return 1
+        fi
     done
 }
 
-# The jq definition of the Status value an item must end up with: Complete when its issue or pull
-# request is already closed or merged (at the repository owner's request, so a closed item never
-# keeps a stale in-progress state such as Human Review), otherwise its Workflow Status value (null
-# when it has none, meaning nothing to copy).
-_PS_JQ_DEF_TARGET='def target: if .closed then "Complete" else .legacy end;'
-
-# Sets every item's Status to its target (see _PS_JQ_DEF_TARGET), then reads every item back and
-# returns 0 only when each item with a target now has it. An item whose Workflow Status value is not
-# one of the ten states is a mismatch, so the old field is never deleted with a value that could not
-# be carried across.
+# Sets every item's Status to its target, then reads every item back and returns 0 only when each
+# item with a target now has it. An item's target is Complete when its issue or pull request is
+# already closed or merged (at the repository owner's request, so a closed item never keeps a stale
+# in-progress state such as Human Review), otherwise its Workflow Status value (none when it has
+# none, meaning nothing to copy); the tool works it out (item-writes, mismatches). An item whose
+# Workflow Status value is not one of the ten states is a mismatch, so the old field is never
+# deleted with a value that could not be carried across.
 _ps_copy_values() {
     local project_id="$1" status_field="$2" field_id items item_id name option_id copied=0
-    field_id=$(_ps_field_raw_id "${status_field}")
+    if ! field_id=$(_ps_field_raw_id "${status_field}"); then
+        _ps_fail "reading the Status field" "its id could not be read"
+        return 1
+    fi
     items=$(_ps_read_items "${project_id}") || { _ps_fail "reading the board's items" "the items could not be listed"; return 1; }
 
-    # One jq pass lists every item whose Status is not yet its target, with the target's option id
-    # (empty when the target is not a Status option), so no item costs a jq process of its own. The
+    # One read lists every item whose Status is not yet its target, with the target's option id
+    # (empty when the target is not a Status option), so no item costs a tool call of its own. The
     # fields are joined by the ASCII unit separator, not a tab: read collapses adjacent whitespace
     # separators, which would shift the target name into an empty option id.
     local writes
@@ -485,7 +426,10 @@ _ps_copy_values() {
     local mismatches attempt=1
     while :; do
         items=$(_ps_read_items "${project_id}") || { _ps_fail "checking the copied values" "the items could not be listed again"; return 1; }
-        mismatches=$(_ps_item_mismatches "${items}")
+        if ! mismatches=$(_ps_item_mismatches "${items}"); then
+            _ps_fail "checking the copied values" "the items could not be compared"
+            return 1
+        fi
         [ "${mismatches}" != "[]" ] || return 0
         [ "${attempt}" -lt "${PROJECT_STATUS_READBACK_ATTEMPTS}" ] || break
         info "Waiting ${PROJECT_STATUS_READBACK_DELAY_SECS}s for GitHub to show the copied values (read ${attempt} of ${PROJECT_STATUS_READBACK_ATTEMPTS} still differs)..." >&2
@@ -543,22 +487,50 @@ project_status_convert() {
     if [ -z "${project}" ]; then
         project=$(_ps_read_project "${project_id}") || { _ps_fail "reading the project" "its fields and workflows could not be read"; return 1; }
     fi
-    status=$(_ps_board_status "${project}")
+    if ! status=$(_ps_board_status "${project}"); then
+        _ps_fail "reading the Status field" "the board could not be read"
+        return 1
+    fi
     [ -n "${status}" ] || { _ps_fail "reading the Status field" "the project has no built-in Status field"; return 1; }
 
-    if project_status_is_converted "${project}"; then
-        PROJECT_STATUS_FIELD="${status}"
-        return 0
-    fi
+    # Each decision is 0 (yes), 1 (no) or 2 (the tool could not tell); an unreadable answer stops the
+    # conversion before anything is written.
+    local decision=0
+    project_status_is_converted "${project}" || decision=$?
+    case "${decision}" in
+        0)
+            PROJECT_STATUS_FIELD="${status}"
+            return 0
+            ;;
+        1) ;;
+        *)
+            _ps_fail "reading whether the board is converted" "the board could not be read"
+            return 1
+            ;;
+    esac
 
-    if ! _ps_has_all_states "${status}"; then
-        info "Converting the built-in Status field to the workflow states..." >&2
-        # _ps_convert_options runs in a subshell, so the step is recorded here, where it survives.
-        status=$(_ps_convert_options "${status}") \
-            || { _ps_fail "renaming and adding the Status options" "see the message above"; return 1; }
-    fi
+    decision=0
+    _ps_has_all_states "${status}" || decision=$?
+    case "${decision}" in
+        0) ;;
+        1)
+            info "Converting the built-in Status field to the workflow states..." >&2
+            # _ps_convert_options runs in a subshell, so the step is recorded here, where it survives.
+            if ! status=$(_ps_convert_options "${status}"); then
+                _ps_fail "renaming and adding the Status options" "see the message above"
+                return 1
+            fi
+            ;;
+        *)
+            _ps_fail "reading the Status options" "the Status field could not be read"
+            return 1
+            ;;
+    esac
 
-    legacy=$(_ps_board_legacy_id "${project}")
+    if ! legacy=$(_ps_board_legacy_id "${project}"); then
+        _ps_fail "reading the Workflow Status field" "the board could not be read"
+        return 1
+    fi
     if [ -n "${legacy}" ]; then
         _ps_copy_values "${project_id}" "${status}" || return 1
         _ps_delete_field "${legacy}" \
@@ -566,7 +538,10 @@ project_status_convert() {
         info "Deleted the \"${PROJECT_STATUS_LEGACY_FIELD}\" field" >&2
     fi
 
-    workflow_id=$(_ps_board_removed_workflow_id "${project}")
+    if ! workflow_id=$(_ps_board_removed_workflow_id "${project}"); then
+        _ps_fail "reading the \"${PROJECT_STATUS_REMOVED_WORKFLOW}\" workflow" "the board could not be read"
+        return 1
+    fi
     if [ -n "${workflow_id}" ]; then
         _ps_delete_workflow "${workflow_id}" \
             || { _ps_fail "deleting the \"${PROJECT_STATUS_REMOVED_WORKFLOW}\" workflow" "deleteProjectV2Workflow was refused"; return 1; }

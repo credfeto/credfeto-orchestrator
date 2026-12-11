@@ -7,9 +7,9 @@ namespace Credfeto.Orchestrator.Discovery;
 
 // The reads of the NuGet feed responses the self-install takes apart (#252, main-loop slice 25): what the jq filters
 // of _self_install_newest_version and _self_install_published_sha512 (lib/self-install) print for the feed's version
-// index, the registration leaf and the catalog entry. Like GitHubResponses, each answers only for a response whose every
-// value it reads has a shape the answer is certain for; anything else is refused (null with the reason) and the shell
-// runs its jq filter instead. The feed requests stay in the shell.
+// index, the registration leaf and the catalog entry. Each runs its filter's steps over the response as jq 1.8.2 runs
+// them (JqProgramRun, slice 75 of ~98), so it prints what jq -r prints, and fails (null with the reason) exactly
+// where jq exits non-zero. The feed requests stay in the shell.
 public static class FeedResponses
 {
     private const char NEW_LINE = '\n';
@@ -20,9 +20,7 @@ public static class FeedResponses
     private const string PACKAGE_SHA512 = "package-sha512";
 
     private const string MAIN_SUFFIX = "-main";
-
-    // A version part jq's tonumber reads exactly: at most 15 digits once leading zeros are dropped
-    private const int MAX_PART_DIGITS = 15;
+    private const int MOST_PARTS = 4;
 
     // The fields ResponseField reads, sorted
     public static IReadOnlyList<string> FieldNames { get; } =
@@ -43,125 +41,99 @@ public static class FeedResponses
             return null;
         }
 
-        JqValue? root = BoardWrites.Parse(json: response, problem: out problem);
-
-        if (root is null)
+        JqProgramRun.Program program = field switch
         {
-            return null;
-        }
-
-        if (root.Kind != JqKind.DICTIONARY)
-        {
-            return Refuse(problem: out problem, reason: "the response is " + root.TypeName() + ", not an object");
-        }
-
-        return field switch
-        {
-            NEWEST_PRERELEASE_VERSION => NewestVersion(root: root, prerelease: true, problem: out problem),
-            NEWEST_STABLE_VERSION => NewestVersion(root: root, prerelease: false, problem: out problem),
-            CATALOG_ENTRY_URL => CatalogEntryUrl(root: root, problem: out problem),
-            _ => PackageSha512(root: root, problem: out problem),
+            NEWEST_PRERELEASE_VERSION => static (root, output) =>
+                NewestVersion(root: root, prerelease: true, output: output),
+            NEWEST_STABLE_VERSION => static (root, output) =>
+                NewestVersion(root: root, prerelease: false, output: output),
+            CATALOG_ENTRY_URL => CatalogEntryUrl,
+            _ => PackageSha512,
         };
+
+        return JqProgramRun.EachText(input: response, program: program, problem: out problem);
     }
 
     // _self_install_newest_version over the flat container's index.json:
     //   [.versions[]? | strings | ascii_downcase | select(test($pattern))]
     //   | if length == 0 then empty else max_by(sub("-main$"; "") | split(".") | map(tonumber)) end
-    // with $pattern ^[0-9]+([.][0-9]+){0,3}-main$ for prerelease and ^[0-9]+([.][0-9]+){0,3}$ for stable. Refused: a
-    // versions value that is not an array (or missing), a version string holding a control character or a lone
-    // surrogate (jq's $ also matches before a final newline), a part too long for tonumber to read exactly, and two
-    // different versions with the same numbers (max_by's pick between them is jq's own)
-    private static string? NewestVersion(JqValue root, bool prerelease, out string problem)
+    // with $pattern ^[0-9]+([.][0-9]+){0,3}-main$ for prerelease and ^[0-9]+([.][0-9]+){0,3}$ for stable. .versions
+    // fails on a response that is not an object or null ([]? only spares the iteration); oniguruma's $ also matches
+    // before a final newline, so such a version is picked, and then tonumber fails on its last part; tonumber reads
+    // digits of any length exactly, and max_by takes the last of the versions with the largest numbers
+    private static void NewestVersion(JqValue root, bool prerelease, ICollection<string> output)
     {
-        JqValue versions = JqOps.Field(value: root, name: "versions");
+        IReadOnlyList<string> versions =
+        [
+            .. JqBuiltins
+                .IterateOptional(JqOps.Field(value: root, name: "versions"))
+                .Where(static version => version.Kind == JqKind.TEXT)
+                .Select(static version => JqBuiltins.AsciiDowncase(version).Text)
+                .Where(version => IsChannelVersion(version: version, prerelease: prerelease)),
+        ];
 
-        if (versions.Kind == JqKind.NULL)
+        if (versions.Count == 0)
         {
-            problem = string.Empty;
-
-            return string.Empty;
+            return;
         }
 
-        if (versions.Kind != JqKind.ARRAY)
+        string newest = versions[0];
+        IReadOnlyList<string> newestKey = VersionKey(versions[0]);
+
+        foreach (string version in versions.Skip(1))
         {
-            return Refuse(problem: out problem, reason: "the versions are " + versions.TypeName() + ", not an array");
-        }
+            IReadOnlyList<string> key = VersionKey(version);
 
-        string? newest = null;
-        IReadOnlyList<string>? newestKey = null;
-
-        foreach (JqValue item in versions.Items)
-        {
-            if (item.Kind != JqKind.TEXT)
-            {
-                continue;
-            }
-
-            if (item.Text.Any(char.IsControl) || !WorkItemFields.IsWellFormed(item.Text))
-            {
-                return Refuse(problem: out problem, reason: "a version holds a control character or a lone surrogate");
-            }
-
-            string version = AsciiDowncase(item.Text);
-            IReadOnlyList<string>? key = VersionKey(version: version, prerelease: prerelease);
-
-            if (key is null)
-            {
-                continue;
-            }
-
-            if (key.Any(part => part.Length > MAX_PART_DIGITS))
-            {
-                return Refuse(problem: out problem, reason: "a version part is too long to compare as a number");
-            }
-
-            int order = newestKey is null ? 1 : CompareKeys(left: key, right: newestKey);
-
-            if (order == 0 && !StringComparer.Ordinal.Equals(x: version, y: newest))
-            {
-                return Refuse(problem: out problem, reason: "two versions have the same numbers");
-            }
-
-            if (order > 0)
+            if (CompareKeys(left: key, right: newestKey) >= 0)
             {
                 newest = version;
                 newestKey = key;
             }
         }
 
-        problem = string.Empty;
-
-        return newest is null ? string.Empty : newest + NEW_LINE;
+        output.Add(newest + NEW_LINE);
     }
 
-    // The version's numbers with leading zeros dropped, or null when it is not the channel's form: digits in one to
-    // four dot-separated parts, then -main for prerelease and nothing for stable
-    private static IReadOnlyList<string>? VersionKey(string version, bool prerelease)
+    // test($pattern): digits in one to four dot-separated parts, then -main for prerelease and nothing for stable,
+    // then the end of the text or a newline that ends it
+    private static bool IsChannelVersion(string version, bool prerelease)
     {
-        string numbers;
+        string text = EndsInNewLine(version) ? version[..^1] : version;
 
         if (prerelease)
         {
-            if (!version.EndsWith(value: MAIN_SUFFIX, comparisonType: StringComparison.Ordinal))
+            if (!text.EndsWith(value: MAIN_SUFFIX, comparisonType: StringComparison.Ordinal))
             {
-                return null;
+                return false;
             }
 
-            numbers = version[..^MAIN_SUFFIX.Length];
+            text = text[..^MAIN_SUFFIX.Length];
         }
-        else
+
+        string[] parts = text.Split('.');
+
+        return parts.Length <= MOST_PARTS && parts.All(static part => part.Length != 0 && part.All(char.IsAsciiDigit));
+    }
+
+    // sub("-main$"; "") | split(".") | map(tonumber) of a channel version, each number as its digits with the leading
+    // zeros dropped; a version ending in a newline keeps it on its last part, which tonumber cannot read
+    private static IReadOnlyList<string> VersionKey(string version)
+    {
+        if (EndsInNewLine(version))
         {
-            numbers = version;
+            throw new JqException("string (\"" + version + "\") cannot be parsed as a number");
         }
 
-        string[] parts = numbers.Split('.');
+        string numbers = version.EndsWith(value: MAIN_SUFFIX, comparisonType: StringComparison.Ordinal)
+            ? version[..^MAIN_SUFFIX.Length]
+            : version;
 
-        if (parts.Length > 4 || parts.Any(part => part.Length == 0 || !part.All(char.IsAsciiDigit)))
-        {
-            return null;
-        }
+        return [.. numbers.Split('.').Select(static part => part.TrimStart('0'))];
+    }
 
-        return [.. parts.Select(part => part.TrimStart('0'))];
+    private static bool EndsInNewLine(string version)
+    {
+        return version.Length != 0 && version[^1] == NEW_LINE;
     }
 
     // Compares two keys as jq compares arrays of numbers: part by part, then the shorter first. Parts have no leading
@@ -186,22 +158,9 @@ public static class FeedResponses
         return left.Count.CompareTo(right.Count);
     }
 
-    // jq's ascii_downcase: A-Z to a-z, every other character as it is
-    private static string AsciiDowncase(string text)
-    {
-        return string.Create(length: text.Length, state: text, action: static (span, source) =>
-        {
-            for (int index = 0; index < source.Length; index++)
-            {
-                char c = source[index];
-                span[index] = char.IsAsciiLetterUpper(c) ? (char)(c + ('a' - 'A')) : c;
-            }
-        });
-    }
-
     // _self_install_published_sha512's registration leaf read:
     //   .catalogEntry | if type == "object" then .["@id"] else . end | strings
-    private static string? CatalogEntryUrl(JqValue root, out string problem)
+    private static void CatalogEntryUrl(JqValue root, ICollection<string> output)
     {
         JqValue entry = JqOps.Field(value: root, name: "catalogEntry");
 
@@ -210,54 +169,25 @@ public static class FeedResponses
             entry = JqOps.Field(value: entry, name: "@id");
         }
 
-        return LineOrNothing(value: entry, name: "the catalog entry", problem: out problem);
+        PrintString(value: entry, output: output);
     }
 
     // _self_install_published_sha512's catalog entry read:
     //   select(.packageHashAlgorithm == "SHA512") | .packageHash | strings
-    private static string? PackageSha512(JqValue root, out string problem)
+    private static void PackageSha512(JqValue root, ICollection<string> output)
     {
-        JqValue algorithm = JqOps.Field(value: root, name: "packageHashAlgorithm");
-
-        if (algorithm.Kind != JqKind.TEXT || !StringComparer.Ordinal.Equals(x: algorithm.Text, y: "SHA512"))
+        if (JqBuiltins.Equal(left: JqOps.Field(value: root, name: "packageHashAlgorithm"), right: "SHA512"))
         {
-            problem = string.Empty;
-
-            return string.Empty;
+            PrintString(value: JqOps.Field(value: root, name: "packageHash"), output: output);
         }
-
-        return LineOrNothing(
-            value: JqOps.Field(value: root, name: "packageHash"),
-            name: "the package hash",
-            problem: out problem
-        );
     }
 
-    // A string as jq -r prints it, one line ended by a newline, or nothing for any other value (strings drops it);
-    // refused when the string holds a control character or a lone surrogate
-    private static string? LineOrNothing(JqValue value, string name, out string problem)
+    // `strings` printed by jq -r: a string as itself on a line, nothing for any other value
+    private static void PrintString(JqValue value, ICollection<string> output)
     {
-        if (value.Kind != JqKind.TEXT)
+        if (value.Kind == JqKind.TEXT)
         {
-            problem = string.Empty;
-
-            return string.Empty;
+            output.Add(JqProgramRun.Raw(value));
         }
-
-        if (value.Text.Any(char.IsControl) || !WorkItemFields.IsWellFormed(value.Text))
-        {
-            return Refuse(problem: out problem, reason: name + " holds a control character or a lone surrogate");
-        }
-
-        problem = string.Empty;
-
-        return value.Text + NEW_LINE;
-    }
-
-    private static string? Refuse(out string problem, string reason)
-    {
-        problem = reason;
-
-        return null;
     }
 }

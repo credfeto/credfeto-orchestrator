@@ -114,6 +114,41 @@ public sealed class JqComparerTests : TestBase
         Assert.Equal(expected: 0, actual: JqComparer.Instance.Compare(x: JqValue.True, y: JqValue.FromBoolean(true)));
     }
 
+    [Theory]
+    [InlineData("10000000000000001", "10000000000000000", 1)]
+    [InlineData("1.0", "1", 0)]
+    [InlineData("100e-2", "1", 0)]
+    [InlineData("-0", "0", 0)]
+    [InlineData("0E+999999999", "0", 0)]
+    [InlineData("1e1000", "1e1001", -1)]
+    [InlineData("-1e1000", "-1e1001", 1)]
+    [InlineData("0.30000000000000001", "0.3", 1)]
+    [InlineData("-10000000000000001", "-10000000000000000", -1)]
+    public static void LiteralsCompareExactlyAsJqComparesThem(string left, string right, int expected)
+    {
+        int compared = JqComparer.Instance.Compare(
+            x: JqStreamReader.Read(left).Values[0],
+            y: JqStreamReader.Read(right).Values[0]
+        );
+
+        Assert.Equal(expected: expected, actual: Math.Sign(compared));
+    }
+
+    [Fact]
+    public static void NanSortsBelowEveryNumberAndEqualsNothing()
+    {
+        JqValue nan = JqStreamReader.Read("nan").Values[0];
+        JqValue lowest = JqStreamReader.Read("-infinity").Values[0];
+
+        Assert.Equal(expected: JqKind.NUMBER, actual: nan.Kind);
+        Assert.True(nan.IsTruthy, userMessage: "nan is a number, so true");
+        Assert.Equal(expected: "null", actual: JqFormatter.ToJson(nan));
+        Assert.Equal(expected: -1, actual: JqComparer.Instance.Compare(x: nan, y: lowest));
+        Assert.Equal(expected: 1, actual: JqComparer.Instance.Compare(x: lowest, y: nan));
+        Assert.Equal(expected: -1, actual: JqComparer.Instance.Compare(x: nan, y: nan));
+        Assert.False(JqBuiltins.Equal(left: nan, right: JqValue.Null), userMessage: "nan is not null");
+    }
+
     private static JqValue Object(string key, string number)
     {
         return JqValue.FromObject([new(Name: key, Value: JqValue.FromNumberLiteral(number))]);

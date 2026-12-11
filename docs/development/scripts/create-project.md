@@ -18,7 +18,7 @@ create-project --repo <owner>/<repo> [--force-bootstrap]
 - `--force-bootstrap` re-runs board seeding on an already-provisioned project. Without it, seeding only happens when this run created the project.
 - Anything else dies with `Unknown argument`; a missing or empty `--repo` value dies with `--repo requires a value`.
 
-Environment variables: the script reads none of its own. The bot login and project title are hard-coded assignments (`BOT_LOGIN`, `PROJECT_TITLE`), and the workflow states and field names come from `lib/project-status`; none is overridable. `gh` itself uses whatever authentication and host settings (for example `GH_HOST`) are in the caller's environment; which token scopes are needed is not checked by the script.
+Environment variables: `ORCHESTRATOR_CMD`, the .NET tool that reads the board for `lib/project-status` (#252). When it is unset the script uses the binary `oneshot`'s self-install keeps, `${XDG_STATE_HOME:-~/.local/state}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd`, when that is an executable file, else `credfeto-orchestrator` on the `PATH`, as `lib/globals` resolves it. The script reads no other variable of its own. The bot login and project title are hard-coded assignments (`BOT_LOGIN`, `PROJECT_TITLE`), and the workflow states and field names come from `lib/project-status`; none is overridable. `gh` itself uses whatever authentication and host settings (for example `GH_HOST`) are in the caller's environment; which token scopes are needed is not checked by the script.
 
 Inputs and outputs: it reads and writes only through `gh` (GraphQL, `gh repo view`, `gh repo edit`, `gh issue list`, `gh pr list`); it touches no local files apart from a temporary stderr capture file inside `gh_graphql`. Progress goes to stdout through `info` and `success`, warnings to stderr through `warn`.
 
@@ -26,7 +26,7 @@ Exit codes: 0 on success, including when granting the bot access fails (that onl
 
 ## How it works
 
-The script sources `lib/core` (`die`, `success`, `info`, `warn`) and `lib/project-status` (`project_status_convert`), each with a `BASH_SOURCE`-based path and a fatal fallback. It then defines its own `check_required_tools`, which replaces the one in `lib/core` and requires only `gh` and `jq`. The main flow is `main` then `provision_project`:
+The script sources `lib/core` (`die`, `success`, `info`, `warn`) and `lib/project-status` (`project_status_convert`), each with a `BASH_SOURCE`-based path and a fatal fallback. It resolves `ORCHESTRATOR_CMD` (see above), then defines its own `check_required_tools`, which replaces the one in `lib/core`. It requires `gh` and `jq` (the script still runs jq itself for the Status field's ids and the collaborator grant), and a tool whose `--capabilities` succeeds and lists both `discovery project-status-field` and `discovery project-status-conversion` as whole lines; otherwise it dies, before any GitHub call, naming what to set or install (`ORCHESTRATOR_CMD`, or the `credfeto-orchestrator` dotnet tool). The main flow is `main` then `provision_project`:
 
 1. `main` parses arguments, validates `--repo`, calls `check_required_tools`.
 2. `resolve_repo_node_id` looks up the repository's GraphQL node ID.
@@ -38,11 +38,11 @@ The script sources `lib/core` (`die`, `success`, `info`, `warn`) and `lib/projec
 8. `ensure_bot_collaborator` resolves the bot's node ID and calls `updateProjectV2Collaborators` with role WRITER; both failure paths only warn.
 9. If the project was just created or `--force-bootstrap` was given, `bootstrap_board_items` adds every open issue and PR and sets each to "Not Started".
 
-External tools: `gh`, `jq`, plus `head`, `tr`, `sed`, `awk`, `wc`, `mktemp`, `rm`, `dirname` and `basename` (not checked). The header comment lists four steps and omits the description and Projects-enabled steps that the code also performs.
+External tools: `gh`, `jq`, the .NET tool (`ORCHESTRATOR_CMD`; `lib/project-status` has no jq and asks it for every board read and request body, and a read it cannot answer stops the conversion), plus `head`, `tr`, `sed`, `awk`, `wc`, `mktemp`, `rm`, `dirname` and `basename` (not checked). The header comment lists four steps and omits the description and Projects-enabled steps that the code also performs.
 
 ## Tests
 
-`test/create-project.bats` loads `test_helper`, calls `setup_isolated_env` and `source_create_project` in `setup()`, and calls `cleanup_stubs` in `teardown()`. Because the script has a source guard, sourcing it defines the functions without running `main`, and tests call `main`, `provision_project` and the helpers directly.
+`test/create-project.bats` loads `test_helper`, calls `setup_isolated_env` and `source_create_project` in `setup()`, then installs the tool stub (`setup_tool_stub`, `test/tool_stub.bash`) as `ORCHESTRATOR_CMD` with an answer to `--capabilities` that lists both reads, and calls `cleanup_stubs` in `teardown()`. Because the script has a source guard, sourcing it defines the functions without running `main`, and tests call `main`, `provision_project` and the helpers directly.
 
 `gh` is faked by `install_gh_stub`, which uses `make_stub` to write a PATH stub. The stub is one `case` on the joined argument string. It returns an already `--jq`-filtered value, so the jq filters passed to `gh` are not exercised by the suite. It appends each mutation name to `CREATE_PROJECT_GH_LOG` and each `--input` body to `CREATE_PROJECT_GH_INPUT_LOG`, and tests grep those logs. `install_gh_stub` also replaces `project_status_convert` with a shell function that logs its call and sets `PROJECT_STATUS_FIELD` to `CONVERT_RESULT`, or fails with `PROJECT_STATUS_FAILED_STEP` set to `CONVERT_FAIL_STEP`; the conversion itself is tested against its own `gh` stub in `test/project-status.bats`. Knobs are `DISCOVERY_RESULT`, `PROJECT_SHORT_DESC`, `PROJECTS_ENABLED`, `BOOT_ISSUE_IDS`, `BOOT_PR_IDS`, `CONVERT_RESULT` and `CONVERT_FAIL_STEP`. Smaller tests such as "bootstrap_board_items dies when gh issue list fails" define a one-off stub with `make_stub gh`. "check_required_tools dies when gh is missing" overrides the `command` builtin with a shell function.
 

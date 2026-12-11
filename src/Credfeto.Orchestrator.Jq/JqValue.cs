@@ -15,6 +15,15 @@ public sealed class JqValue
 
     public static readonly JqValue EmptyArray = FromArray([]);
 
+    // jq's nan: a number, so true, that prints as null and equals nothing (JqComparer)
+    internal static readonly JqValue NaN = new(
+        kind: JqKind.NUMBER,
+        text: "null",
+        number: double.NaN,
+        items: [],
+        properties: []
+    );
+
     private JqValue(
         JqKind kind,
         string text,
