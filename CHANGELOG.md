@@ -79,6 +79,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - SDK - Updated DotNet SDK to 11.0.101
 ### Deprecated
 ### Removed
+- .NET rewrite (#252): board and GitHub response reads lose their jq fallback; failed reads skip
 - .NET rewrite (#252): Discord loses its bash fallback; the tool reads non-UTF-8 args as jq does
 - .NET rewrite (#252): GitHub reads lose their gh fallback; a failed read skips its board sync
 - .NET rewrite (#252): CHECKS reads lose their bash and gh fallback; a failed read is unknown
