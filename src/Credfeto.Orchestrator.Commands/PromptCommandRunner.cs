@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Orchestrator.Prompts;
@@ -26,8 +25,11 @@ public sealed class PromptCommandRunner
         records on stdin, each ended by a NUL byte. check-length reads a prompt on stdin and prints its
         length as bash's ${#prompt} counts it in the caller's locale.
 
-        Exit codes: 0 printed (check-length: no longer than --max); 1 the input cannot be built exactly
-        (lib/prompts then builds it in bash); 2 a usage error; 3 check-length: longer than --max.
+        Text need not be UTF-8: it is printed back byte for byte, as bash prints it.
+
+        Exit codes: 0 printed (check-length: no longer than --max); 1 the prompt could not be built (a
+        template is missing or broken; lib/prompts then skips the item); 2 a usage error; 3 check-length:
+        longer than --max.
         """;
 
     private readonly Func<string, string?> _environment;
@@ -40,7 +42,7 @@ public sealed class PromptCommandRunner
     public async ValueTask<int> RunAsync(
         IReadOnlyList<string> args,
         Stream input,
-        TextWriter output,
+        Stream output,
         TextWriter error,
         CancellationToken cancellationToken
     )
@@ -71,14 +73,6 @@ public sealed class PromptCommandRunner
                     cancellationToken: cancellationToken
                 );
         }
-        catch (DecoderFallbackException exception)
-        {
-            return await FailAsync(
-                error: error,
-                message: "the input is not valid UTF-8: " + exception.Message,
-                cancellationToken: cancellationToken
-            );
-        }
         catch (PromptException exception)
         {
             return await FailAsync(error: error, message: exception.Message, cancellationToken: cancellationToken);
@@ -92,7 +86,7 @@ public sealed class PromptCommandRunner
     private async ValueTask<int> CheckLengthAsync(
         byte[] prompt,
         int maxLength,
-        TextWriter output,
+        Stream output,
         CancellationToken cancellationToken
     )
     {
@@ -109,7 +103,7 @@ public sealed class PromptCommandRunner
     private static async ValueTask<int> BuildAsync(
         PromptKind kind,
         byte[] stdin,
-        TextWriter output,
+        Stream output,
         TextWriter error,
         CancellationToken cancellationToken
     )
@@ -154,9 +148,10 @@ public sealed class PromptCommandRunner
         };
     }
 
-    private static async ValueTask WriteAsync(TextWriter output, string text, CancellationToken cancellationToken)
+    // The text as bytes: RawText gives back each byte of the input that was not UTF-8
+    private static async ValueTask WriteAsync(Stream output, string text, CancellationToken cancellationToken)
     {
-        await output.WriteAsync(text.AsMemory(), cancellationToken);
+        await output.WriteAsync(RawText.Encode(text), cancellationToken);
         await output.FlushAsync(cancellationToken);
     }
 

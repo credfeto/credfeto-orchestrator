@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -23,7 +24,7 @@ public sealed class PromptCommandRunnerTests : TestBase
     {
         string[] args = rest.Length == 0 ? ["prompt"] : ["prompt", .. rest.Split('|')];
 
-        Result result = await this.RunAsync(stdin: string.Empty, args: args);
+        PromptRun result = await this.RunAsync(stdin: string.Empty, args: args);
 
         Assert.Equal(expected: ExitCodes.Usage, actual: result.ExitCode);
         Assert.Equal(expected: string.Empty, actual: result.Output);
@@ -48,7 +49,7 @@ public sealed class PromptCommandRunnerTests : TestBase
     [InlineData("", "record 'repo-full' is missing")]
     public async Task RecordsThatAreNotExactlyTheKindsNamesAreAUsageErrorAsync(string stdin, string problem)
     {
-        Result result = await this.RunAsync(stdin: stdin, args: ["prompt", "issue-launch"]);
+        PromptRun result = await this.RunAsync(stdin: stdin, args: ["prompt", "issue-launch"]);
 
         Assert.Equal(expected: ExitCodes.Usage, actual: result.ExitCode);
         Assert.Equal(expected: string.Empty, actual: result.Output);
@@ -62,7 +63,7 @@ public sealed class PromptCommandRunnerTests : TestBase
     [Fact]
     public async Task ARecordValueKeepsEveryEqualsSignAfterTheFirstAsync()
     {
-        Result result = await this.RunAsync(
+        PromptRun result = await this.RunAsync(
             stdin: "repo-full=o/r\0item=a=b\0repo-path=/w\0",
             args: ["prompt", "issue-launch"]
         );
@@ -75,23 +76,30 @@ public sealed class PromptCommandRunnerTests : TestBase
     }
 
     [Fact]
-    public async Task InputThatIsNotUtf8IsRefusedSoTheShellBuildsItAsync()
+    public async Task InputThatIsNotUtf8IsPrintedBackByteForByteAsync()
     {
         byte[] stdin =
         [
             .. Encoding.UTF8.GetBytes("repo-full=o/r\0item="),
             0xff,
-            .. Encoding.UTF8.GetBytes("\0repo-path=/w\0"),
+            0xe2,
+            0x82,
+            .. Encoding.UTF8.GetBytes("\u00e9\0repo-path=/w\0"),
         ];
 
-        Result result = await this.RunAsync(stdin: stdin, args: ["prompt", "issue-launch"]);
+        PromptRun result = await this.RunAsync(stdin: stdin, args: ["prompt", "issue-launch"]);
 
-        Assert.Equal(expected: ExitCodes.Failure, actual: result.ExitCode);
-        Assert.Equal(expected: string.Empty, actual: result.Output);
-        Assert.Contains(
-            expectedSubstring: "the input is not valid UTF-8",
-            actualString: result.Error,
-            comparisonType: StringComparison.Ordinal
+        Assert.Equal(expected: ExitCodes.Success, actual: result.ExitCode);
+        Assert.Equal(
+            expected:
+            [
+                .. Encoding.UTF8.GetBytes("Work on issue #"),
+                0xff,
+                0xe2,
+                0x82,
+                .. Encoding.UTF8.GetBytes("\u00e9 in o/r.\nThe repository is checked out at /w.\n"),
+            ],
+            actual: result.OutputBytes
         );
     }
 
@@ -102,7 +110,7 @@ public sealed class PromptCommandRunnerTests : TestBase
             "repo-full=o/r\0board=yes\0item=1\0ai-instructions=/ai\0repo-path=/w\0plan-approved=false\0trusted-logins=\0"
             + "dirty-branch=\0stale-branch=\0background-stall=false\0precheck-section=\0";
 
-        Result result = await this.RunAsync(stdin: stdin, args: ["prompt", "issue-claude-md"]);
+        PromptRun result = await this.RunAsync(stdin: stdin, args: ["prompt", "issue-claude-md"]);
 
         Assert.Equal(expected: ExitCodes.Failure, actual: result.ExitCode);
         Assert.Contains(
@@ -115,7 +123,7 @@ public sealed class PromptCommandRunnerTests : TestBase
     [Fact]
     public async Task CheckLengthCountsBytesWithoutAUtf8LocaleAsync()
     {
-        Result result = await this.RunAsync(stdin: "é", args: ["prompt", "check-length", "--max", "1"]);
+        PromptRun result = await this.RunAsync(stdin: "é", args: ["prompt", "check-length", "--max", "1"]);
 
         Assert.Equal(expected: PromptCommandRunner.TooLong, actual: result.ExitCode);
         Assert.Equal(expected: "2\n", actual: result.Output);
@@ -128,7 +136,7 @@ public sealed class PromptCommandRunnerTests : TestBase
         await cancelled.CancelAsync();
         PromptCommandRunner runner = new(_ => null);
         using MemoryStream input = new(Encoding.UTF8.GetBytes(LAUNCH));
-        await using StringWriter output = new();
+        using MemoryStream output = new();
         await using StringWriter error = new();
 
         int exitCode = await runner.RunAsync(
@@ -150,16 +158,16 @@ public sealed class PromptCommandRunnerTests : TestBase
         Assert.False(condition: PromptCommandParser.IsVerb([]), userMessage: "no arguments");
     }
 
-    private Task<Result> RunAsync(string stdin, string[] args)
+    private Task<PromptRun> RunAsync(string stdin, string[] args)
     {
         return this.RunAsync(stdin: Encoding.UTF8.GetBytes(stdin), args: args);
     }
 
-    private async Task<Result> RunAsync(byte[] stdin, string[] args)
+    private async Task<PromptRun> RunAsync(byte[] stdin, string[] args)
     {
         PromptCommandRunner runner = new(_ => null);
         using MemoryStream input = new(stdin);
-        await using StringWriter output = new();
+        using MemoryStream output = new();
         await using StringWriter error = new();
 
         int exitCode = await runner.RunAsync(
@@ -170,6 +178,12 @@ public sealed class PromptCommandRunnerTests : TestBase
             cancellationToken: this.CancellationToken()
         );
 
-        return new(ExitCode: exitCode, Output: output.ToString(), Error: error.ToString());
+        return new(ExitCode: exitCode, OutputBytes: output.ToArray(), Error: error.ToString());
+    }
+
+    [DebuggerDisplay("ExitCode={ExitCode}")]
+    private sealed record PromptRun(int ExitCode, byte[] OutputBytes, string Error)
+    {
+        public string Output => Encoding.UTF8.GetString(this.OutputBytes);
     }
 }

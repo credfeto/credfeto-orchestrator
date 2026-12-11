@@ -1,84 +1,185 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
+using Credfeto.Orchestrator.Prompts;
 using FunFair.Test.Common;
 using Xunit;
 
 namespace Credfeto.Orchestrator.Commands.Tests;
 
-// The .NET prompts against the golden texts lib/prompts prints. The templates and the fixtures are both generated from
-// lib/prompts by scripts/prompts/regenerate, so a case that fails after a lib/prompts wording change means they were
-// not regenerated: run it and commit what it changes
+// The .NET prompts against the golden texts. scripts/prompts/regenerate writes the fixtures' expected texts with the
+// tool, so a case that fails after a template change means they were not regenerated: run it and review and commit
+// what it changes
 public sealed class PromptParityTests : TestBase
 {
     private const string RegenerateHint =
-        " (when lib/prompts was changed on purpose, run scripts/prompts/regenerate and commit what it changes)";
+        " (when a template was changed on purpose, run scripts/prompts/regenerate and commit what it changes)";
 
     public static Task<TheoryData<int, string>> IssueClaudeMdCasesAsync()
     {
-        return PromptParityFixture.CaseNamesAsync(PromptParityFixture.IssueClaudeMd);
+        return PromptParityFixture.CaseNamesAsync(
+            fixture: PromptParityFixture.MainFixture,
+            collection: PromptParityFixture.IssueClaudeMd
+        );
     }
 
     public static Task<TheoryData<int, string>> PullRequestClaudeMdCasesAsync()
     {
-        return PromptParityFixture.CaseNamesAsync(PromptParityFixture.PullRequestClaudeMd);
+        return PromptParityFixture.CaseNamesAsync(
+            fixture: PromptParityFixture.PullRequestFixture,
+            collection: PromptParityFixture.PullRequestClaudeMd
+        );
     }
 
     public static Task<TheoryData<int, string>> LaunchPromptCasesAsync()
     {
-        return PromptParityFixture.CaseNamesAsync(PromptParityFixture.LaunchPrompts);
+        return PromptParityFixture.CaseNamesAsync(
+            fixture: PromptParityFixture.MainFixture,
+            collection: PromptParityFixture.LaunchPrompts
+        );
     }
 
     public static Task<TheoryData<int, string>> PrecheckSectionCasesAsync()
     {
-        return PromptParityFixture.CaseNamesAsync(PromptParityFixture.PrecheckSections);
+        return PromptParityFixture.CaseNamesAsync(
+            fixture: PromptParityFixture.MainFixture,
+            collection: PromptParityFixture.PrecheckSections
+        );
     }
 
     public static Task<TheoryData<int, string>> CheckLengthCasesAsync()
     {
-        return PromptParityFixture.CaseNamesAsync(PromptParityFixture.CheckLength);
+        return PromptParityFixture.CaseNamesAsync(
+            fixture: PromptParityFixture.MainFixture,
+            collection: PromptParityFixture.CheckLength
+        );
+    }
+
+    public static Task<TheoryData<int, string>> RecordedCasesAsync()
+    {
+        return PromptParityFixture.CaseNamesAsync(
+            fixture: PromptParityFixture.RecordedFixture,
+            collection: PromptParityFixture.Recorded
+        );
+    }
+
+    public static Task<TheoryData<int, string>> RecordedCheckLengthCasesAsync()
+    {
+        return PromptParityFixture.CaseNamesAsync(
+            fixture: PromptParityFixture.RecordedFixture,
+            collection: PromptParityFixture.CheckLength
+        );
     }
 
     [Theory]
     [MemberData(nameof(IssueClaudeMdCasesAsync))]
     public Task IssueClaudeMdMatchesTheShellVersionAsync(int index, string name)
     {
-        return this.CheckAsync(collection: PromptParityFixture.IssueClaudeMd, index: index, name: name);
+        return this.CheckAsync(
+            fixture: PromptParityFixture.MainFixture,
+            collection: PromptParityFixture.IssueClaudeMd,
+            index: index,
+            name: name
+        );
     }
 
     [Theory]
     [MemberData(nameof(PullRequestClaudeMdCasesAsync))]
     public Task PullRequestClaudeMdMatchesTheShellVersionAsync(int index, string name)
     {
-        return this.CheckAsync(collection: PromptParityFixture.PullRequestClaudeMd, index: index, name: name);
+        return this.CheckAsync(
+            fixture: PromptParityFixture.PullRequestFixture,
+            collection: PromptParityFixture.PullRequestClaudeMd,
+            index: index,
+            name: name
+        );
     }
 
     [Theory]
     [MemberData(nameof(LaunchPromptCasesAsync))]
     public Task LaunchPromptMatchesTheShellVersionAsync(int index, string name)
     {
-        return this.CheckAsync(collection: PromptParityFixture.LaunchPrompts, index: index, name: name);
+        return this.CheckAsync(
+            fixture: PromptParityFixture.MainFixture,
+            collection: PromptParityFixture.LaunchPrompts,
+            index: index,
+            name: name
+        );
     }
 
     [Theory]
     [MemberData(nameof(PrecheckSectionCasesAsync))]
     public Task PrecheckSectionMatchesTheShellVersionAsync(int index, string name)
     {
-        return this.CheckAsync(collection: PromptParityFixture.PrecheckSections, index: index, name: name);
+        return this.CheckAsync(
+            fixture: PromptParityFixture.MainFixture,
+            collection: PromptParityFixture.PrecheckSections,
+            index: index,
+            name: name
+        );
     }
 
     [Theory]
     [MemberData(nameof(CheckLengthCasesAsync))]
-    public async Task CheckLengthMatchesTheShellVersionAsync(int index, string name)
+    public Task CheckLengthMatchesTheShellVersionAsync(int index, string name)
+    {
+        return this.CheckLengthAsync(fixture: PromptParityFixture.MainFixture, index: index, name: name);
+    }
+
+    [Theory]
+    [MemberData(nameof(RecordedCheckLengthCasesAsync))]
+    public Task RecordedCheckLengthMatchesTheShellVersionAsync(int index, string name)
+    {
+        return this.CheckLengthAsync(fixture: PromptParityFixture.RecordedFixture, index: index, name: name);
+    }
+
+    [Theory]
+    [MemberData(nameof(RecordedCasesAsync))]
+    public async Task RecordedCallMatchesTheShellVersionAsync(int index, string name)
+    {
+        PromptRecordedParityCase parity = await PromptParityFixture.RecordedCaseAsync(
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        (int exitCode, byte[] output) = await this.RunAsync(
+            environment: new Dictionary<string, string>(StringComparer.Ordinal),
+            stdin: parity.Records,
+            "prompt",
+            parity.Kind
+        );
+
+        Assert.Equal(
+            expected: name
+                + RegenerateHint
+                + ": "
+                + parity.Length.ToString(CultureInfo.InvariantCulture)
+                + " "
+                + parity.Sha256,
+            actual: name
+                + RegenerateHint
+                + ": "
+                + output.Length.ToString(CultureInfo.InvariantCulture)
+                + " "
+                + Convert.ToHexStringLower(SHA256.HashData(output))
+        );
+        Assert.Equal(expected: ExitCodes.Success, actual: exitCode);
+    }
+
+    private async Task CheckLengthAsync(string fixture, int index, string name)
     {
         PromptLengthParityCase parity = await PromptParityFixture.LengthCaseAsync(
+            fixture: fixture,
             index: index,
             cancellationToken: this.CancellationToken()
         );
         Dictionary<string, string> environment = new(StringComparer.Ordinal) { ["LC_ALL"] = parity.Locale };
 
-        (int exitCode, string output) = await this.RunAsync(
+        (int exitCode, byte[] output) = await this.RunAsync(
             environment: environment,
             stdin: parity.Prompt,
             "prompt",
@@ -89,44 +190,38 @@ public sealed class PromptParityTests : TestBase
 
         Assert.Equal(
             expected: name + ": " + parity.Length + "\n" + (parity.TooLong ? "too long" : "fits"),
-            actual: name + ": " + output + (exitCode == PromptCommandRunner.TooLong ? "too long" : "fits")
+            actual: name
+                + ": "
+                + Encoding.UTF8.GetString(output)
+                + (exitCode == PromptCommandRunner.TooLong ? "too long" : "fits")
         );
     }
 
-    private async Task CheckAsync(string collection, int index, string name)
+    private async Task CheckAsync(string fixture, string collection, int index, string name)
     {
         PromptParityCase parity = await PromptParityFixture.CaseAsync(
+            fixture: fixture,
             collection: collection,
             index: index,
             cancellationToken: this.CancellationToken()
         );
 
-        (int exitCode, string output) = await this.RunAsync(
+        (int exitCode, byte[] output) = await this.RunAsync(
             environment: new Dictionary<string, string>(StringComparer.Ordinal),
             stdin: parity.Records,
             "prompt",
             parity.Kind
         );
 
-        if (parity.Refuses)
-        {
-            Assert.Equal(
-                expected: name + RegenerateHint + ": refused",
-                actual: name + RegenerateHint + ": " + (exitCode == ExitCodes.Failure ? "refused" : output)
-            );
-            Assert.Equal(expected: string.Empty, actual: output);
-
-            return;
-        }
-
+        // RawText shows each byte that is not UTF-8 as a character of its own, so a difference there shows too
         Assert.Equal(
-            expected: name + RegenerateHint + ": " + parity.Expected,
-            actual: name + RegenerateHint + ": " + output
+            expected: name + RegenerateHint + ": " + RawText.Decode(parity.Expected),
+            actual: name + RegenerateHint + ": " + RawText.Decode(output)
         );
         Assert.Equal(expected: ExitCodes.Success, actual: exitCode);
     }
 
-    private async Task<(int ExitCode, string Output)> RunAsync(
+    private async Task<(int ExitCode, byte[] Output)> RunAsync(
         IReadOnlyDictionary<string, string> environment,
         byte[] stdin,
         params string[] args
@@ -136,7 +231,7 @@ public sealed class PromptParityTests : TestBase
             environment.TryGetValue(key: name, value: out string? value) ? value : null
         );
         using MemoryStream input = new(stdin);
-        await using StringWriter output = new();
+        using MemoryStream output = new();
         await using StringWriter error = new();
 
         int exitCode = await runner.RunAsync(
@@ -147,6 +242,6 @@ public sealed class PromptParityTests : TestBase
             cancellationToken: this.CancellationToken()
         );
 
-        return (exitCode, output.ToString());
+        return (exitCode, output.ToArray());
     }
 }
