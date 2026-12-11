@@ -25,7 +25,9 @@ public sealed class GitCommandRunner
                credfeto-orchestrator git origin-branch-exists --repo <dir> --branch <branch>
                credfeto-orchestrator git commits-behind --repo <dir> --ref <ref> --upstream <ref>
                credfeto-orchestrator git stale-issue-branch --repo <dir> --issue <number>
+                   [--ctype <locale> [--collate <locale>]]
                credfeto-orchestrator git autostashes-beyond-keep --repo <dir> --prefix <prefix> --keep <count>
+                   [--ctype <locale> [--collate <locale>]]
 
         Each query runs the git commands its lib/git function runs (git -C <dir>, so an empty --repo is the
         current directory), prints what the function prints and exits with the status it returns:
@@ -35,10 +37,15 @@ public sealed class GitCommandRunner
         porcelain-status checkout_porcelain_status, changed-file-count checkout_changed_file_count, stash-head
         checkout_stash_head and autostashes-beyond-keep autostashes_beyond_keep. git's stderr is passed through.
 
+        --ctype and --collate name the LC_CTYPE and LC_COLLATE locales bash's regex matches branch names and stash
+        subjects in (--collate defaults to --ctype): "", C or POSIX (bytes), C.UTF-8 or C.utf8, en_US or en_GB
+        with .UTF-8 or .utf8. Without --ctype, only the answers every locale agrees on are given.
+
         Exit codes: 0, 1, 128 or 129 the answer; 2 a usage error; 3 the query cannot be answered exactly as bash
-        would (an issue that is not a number, a branch name bash matches by the locale, a stash list that is not
-        UTF-8, a prefix that is not plain letters, digits, '-' and '_', a keep that is not a decimal number), so
-        lib/git answers it; 125 git could not be run.
+        would (an issue that is not a number, a locale the tool does not know, without --ctype a branch name bash
+        matches by the locale or a stash list that is not UTF-8, a prefix that is not plain letters, digits, '-'
+        and '_', a keep that is not a decimal number, git output with a NUL byte or a count that is not a number);
+        125 git could not be run.
         """;
 
     private readonly IGitQueries _queries;
@@ -141,6 +148,7 @@ public sealed class GitCommandRunner
             GitQuery.STALE_ISSUE_BRANCH => this._queries.StaleIssueBranchAsync(
                 repository: command.Repository,
                 issue: command.Name,
+                locale: Locale(command),
                 cancellationToken: cancellationToken
             ),
             _ => this.AnswerStatusAsync(command: command, cancellationToken: cancellationToken),
@@ -167,9 +175,27 @@ public sealed class GitCommandRunner
                 repository: command.Repository,
                 prefix: command.Name,
                 keep: command.Keep,
+                locale: Locale(command),
                 cancellationToken: cancellationToken
             ),
         };
+    }
+
+    // The locale --ctype and --collate name, null without --ctype; a pair the tool does not know is refused
+    private static GitTextLocale? Locale(GitCommand command)
+    {
+        if (command.Ctype is null)
+        {
+            return null;
+        }
+
+        string collate = command.Collate ?? command.Ctype;
+
+        return GitTextLocales.From(ctype: command.Ctype, collate: collate)
+            ?? throw new GitRefusedException(
+                $"the locale (LC_CTYPE '{command.Ctype}', LC_COLLATE '{collate}') is not one the tool knows bash's "
+                    + "answers in"
+            );
     }
 
     private static async ValueTask<int> FailAsync(

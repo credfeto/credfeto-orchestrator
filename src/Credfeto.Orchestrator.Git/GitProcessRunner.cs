@@ -79,6 +79,25 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
             capture: true,
             discardOutput: false,
             discardErrors: this._discardErrors,
+            input: null,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    public ValueTask<GitResult> RunWithInputAsync(
+        string repository,
+        IReadOnlyList<string> arguments,
+        ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken
+    )
+    {
+        return this.RunProcessAsync(
+            repository: repository,
+            arguments: arguments,
+            capture: true,
+            discardOutput: false,
+            discardErrors: this._discardErrors,
+            input: input,
             cancellationToken: cancellationToken
         );
     }
@@ -95,6 +114,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
             capture: true,
             discardOutput: false,
             discardErrors: true,
+            input: null,
             cancellationToken: cancellationToken
         );
     }
@@ -113,6 +133,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
             capture: false,
             discardOutput: hideOutput,
             discardErrors: hideErrors,
+            input: null,
             cancellationToken: cancellationToken
         );
 
@@ -120,13 +141,15 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
     }
 
     // capture keeps stdout for the answer; otherwise it is thrown away (discardOutput) or goes to the write tests'
-    // output, or straight through
+    // output, or straight through. input, when given, is written to git's stdin, which is then closed; otherwise git
+    // inherits this process's stdin
     private async ValueTask<GitResult> RunProcessAsync(
         string? repository,
         IReadOnlyList<string> arguments,
         bool capture,
         bool discardOutput,
         bool discardErrors,
+        ReadOnlyMemory<byte>? input,
         CancellationToken cancellationToken
     )
     {
@@ -143,11 +166,15 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
             redirectOutput: outputSink is not null,
             redirectErrors: errorSink is not null
         );
+        process.StartInfo.RedirectStandardInput = input is not null;
         Start(process);
 
         try
         {
             await Task.WhenAll(
+                input is null
+                    ? Task.CompletedTask
+                    : WriteInputAsync(process: process, input: input.Value, cancellationToken: cancellationToken),
                 errorSink is null
                     ? Task.CompletedTask
                     : process.StandardError.BaseStream.CopyToAsync(
@@ -171,6 +198,20 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
 
             throw;
         }
+    }
+
+    private static async Task WriteInputAsync(
+        Process process,
+        ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken
+    )
+    {
+        Stream stdin = process.StandardInput.BaseStream;
+        await stdin.WriteAsync(buffer: input, cancellationToken: cancellationToken);
+        await stdin.FlushAsync(cancellationToken);
+
+        // Closes the writer and the pipe under it, so git reads the end of its input
+        process.StandardInput.Close();
     }
 
     private static Stream? OutputSink(bool discardOutput, Stream? output)

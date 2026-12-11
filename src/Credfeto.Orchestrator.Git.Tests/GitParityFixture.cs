@@ -55,8 +55,16 @@ internal static class GitParityFixture
             ],
             Tool: Text(item: item, name: "tool"),
             Stdout: Text(item: item, name: "stdout"),
-            Status: item.GetProperty("status").GetInt32()
+            Status: item.GetProperty("status").GetInt32(),
+            Locale: OptionalText(item: item, name: "locale"),
+            StdoutBytes: OptionalText(item: item, name: "stdout_bytes")
         );
+    }
+
+    // A field only some cases have: null when the case has none
+    private static string? OptionalText(JsonElement item, string name)
+    {
+        return item.TryGetProperty(propertyName: name, value: out JsonElement value) ? value.GetString() : null;
     }
 
     // The fixture's environment: its variables set, and those under unset removed (null)

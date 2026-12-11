@@ -184,13 +184,73 @@ public sealed class GitStatusQueriesTests : TestBase
         return Assert.ThrowsAsync<GitRefusedException>(() => this.AutostashesAsync(git: git, prefix: AUTO, keep: "0"));
     }
 
-    private Task<GitResult> AutostashesAsync(FakeGitRunner git, string prefix, string keep)
+    [Theory]
+    [InlineData(GitTextLocale.BYTES, "7309 4F6E 20FF 3A20 6F2D 6120 610A", "7309 4F6E 20FF 3A20 6F2D 6120 610A")]
+    [InlineData(GitTextLocale.UTF8, "7309 4F6E 20FF 3A20 6F2D 6120 610A", "")]
+    [InlineData(GitTextLocale.UTF8_ENGLISH, "7309 4F6E 20FF 3A20 6F2D 6120 610A", "")]
+    [InlineData(GitTextLocale.UTF8, "7309 4F6E 20C3 A93A 206F 2D61 20FF 0A", "7309 4F6E 20C3 A93A 206F 2D61 20FF 0A")]
+    [InlineData(GitTextLocale.UTF8, "7309 4F6E 20C3 3A20 6F2D 6120 610A", "")]
+    [InlineData(GitTextLocale.UTF8, "7309 4F6E 20ED A080 3A20 6F2D 6120 610A", "")]
+    [InlineData(
+        GitTextLocale.UTF8,
+        "7309 4F6E 20F4 9080 803A 206F 2D61 2061 0A",
+        "7309 4F6E 20F4 9080 803A 206F 2D61 2061 0A"
+    )]
+    [InlineData(GitTextLocale.UTF8, "7309 4F6E 20FF 3A20 783A 206F 2D61 2061 0A", "")]
+    [InlineData(GitTextLocale.BYTES, "FF09 4F6E 2061 3A20 6F2D 6120 610A", "FF09 4F6E 2061 3A20 6F2D 6120 610A")]
+    [InlineData(GitTextLocale.UTF8, "FF09 4F6E 2061 3A20 6F2D 6120 610A", "FF09 4F6E 2061 3A20 6F2D 6120 610A")]
+    [InlineData(GitTextLocale.UTF8, "73C3 094F 6E20 613A 206F 2D61 2061 0A", "73C3 094F 6E20 613A 206F 2D61 2061 0A")]
+    public async Task ToldTheLocaleTheSpanBeforeTheColonIsMatchedAsBashMatchesItThereAsync(
+        GitTextLocale locale,
+        string printed,
+        string expected
+    )
+    {
+        FakeGitRunner git = new FakeGitRunner().Returns(command: STASH_LIST, exitCode: 0, output: Hex(printed));
+
+        GitResult result = await this.AutostashesAsync(git: git, prefix: "o-a", keep: "0", locale: locale);
+
+        Assert.Equal(expected: Convert.ToHexString(Hex(expected)), actual: Convert.ToHexString(result.Output.Span));
+        Assert.Equal(expected: 0, actual: result.ExitCode);
+    }
+
+    [Theory]
+    [InlineData(GitTextLocale.BYTES)]
+    [InlineData(GitTextLocale.UTF8)]
+    [InlineData(GitTextLocale.UTF8_ENGLISH)]
+    public Task ToldTheLocaleAStashListWithANulIsStillRefusedAsync(GitTextLocale locale)
+    {
+        FakeGitRunner git = new FakeGitRunner().Returns(
+            command: STASH_LIST,
+            exitCode: 0,
+            output: Hex("7309 4F6E 003A 206F 2D61 2061 0A")
+        );
+
+        return Assert.ThrowsAsync<GitRefusedException>(() =>
+            this.AutostashesAsync(git: git, prefix: "o-a", keep: "0", locale: locale)
+        );
+    }
+
+    private static byte[] Hex(string text)
+    {
+        return Convert.FromHexString(
+            text.Replace(oldValue: " ", newValue: "", comparisonType: StringComparison.Ordinal)
+        );
+    }
+
+    private Task<GitResult> AutostashesAsync(
+        FakeGitRunner git,
+        string prefix,
+        string keep,
+        GitTextLocale? locale = null
+    )
     {
         return new GitQueries(git)
             .AutostashesBeyondKeepAsync(
                 repository: REPO,
                 prefix: prefix,
                 keep: keep,
+                locale: locale,
                 cancellationToken: this.CancellationToken()
             )
             .AsTask();

@@ -274,11 +274,83 @@ public sealed class GitQueriesTests : TestBase
         AssertResult(expectedStatus: 1, expectedOutput: "", result: result);
     }
 
-    private ValueTask<GitResult> StaleAsync(FakeGitRunner git, string issue)
+    [Theory]
+    [InlineData(GitTextLocale.BYTES, "feat/12²")]
+    [InlineData(GitTextLocale.UTF8, "feat/12²")]
+    [InlineData(GitTextLocale.UTF8_ENGLISH, "fé/12-x")]
+    public async Task ToldTheLocaleANonAsciiBranchIsMatchedAsBashMatchesItThereAsync(
+        GitTextLocale locale,
+        string expected
+    )
+    {
+        FakeGitRunner git = new FakeGitRunner()
+            .Returns(command: BRANCHES, exitCode: 0, output: "origin/fé/12-x\norigin/feat/12²\norigin/feat/12\n")
+            .Returns(command: AHEAD + "origin/fé/12-x", exitCode: 0, output: "1\n")
+            .Returns(command: AHEAD + "origin/feat/12²", exitCode: 0, output: "1\n")
+            .Returns(command: AHEAD + "origin/feat/12", exitCode: 0, output: "1\n");
+
+        GitResult result = await this.StaleAsync(git: git, issue: "12", locale: locale);
+
+        AssertResult(expectedStatus: 0, expectedOutput: expected, result: result);
+    }
+
+    [Theory]
+    [InlineData("1\n", 0)]
+    [InlineData("0\n", 1)]
+    public async Task ToldTheLocaleAMatchingNameThatIsNotUtf8IsCountedThroughStdinAsync(string count, int expected)
+    {
+        byte[] name = [.. "origin/feat/12-"u8, 0xff];
+        string ahead = FakeGitRunner.WithInput(
+            command: "rev-list --count --stdin",
+            input: [.. "origin/main.."u8, .. name, (byte)'\n']
+        );
+        FakeGitRunner git = new FakeGitRunner()
+            .Returns(command: BRANCHES, exitCode: 0, output: [.. name, (byte)'\n'])
+            .Returns(command: ahead, exitCode: 0, output: count);
+
+        GitResult result = await this.StaleAsync(git: git, issue: "12", locale: GitTextLocale.UTF8);
+
+        Assert.Equal(expected: expected, actual: result.ExitCode);
+        Assert.Equal(
+            expected: expected == 0 ? Convert.ToHexString(name[7..]) : string.Empty,
+            actual: Convert.ToHexString(result.Output.Span)
+        );
+        Assert.Equal(expected: [BRANCHES, ahead], actual: git.Ran);
+    }
+
+    [Fact]
+    public async Task ToldTheLocaleAUtf8NameIsStillCountedAsAnArgumentAsync()
+    {
+        FakeGitRunner git = new FakeGitRunner()
+            .Returns(command: BRANCHES, exitCode: 0, output: "origin/feat/12-é\n")
+            .Returns(command: AHEAD + "origin/feat/12-é", exitCode: 0, output: "3\n");
+
+        GitResult result = await this.StaleAsync(git: git, issue: "12", locale: GitTextLocale.BYTES);
+
+        AssertResult(expectedStatus: 0, expectedOutput: "feat/12-é", result: result);
+        Assert.Equal(expected: [BRANCHES, AHEAD + "origin/feat/12-é"], actual: git.Ran);
+    }
+
+    [Theory]
+    [InlineData(GitTextLocale.BYTES)]
+    [InlineData(GitTextLocale.UTF8_ENGLISH)]
+    public Task ToldTheLocaleACountThatIsNotAsciiDigitsIsStillRefusedAsync(GitTextLocale locale)
+    {
+        FakeGitRunner git = new FakeGitRunner()
+            .Returns(command: BRANCHES, exitCode: 0, output: "origin/feat/12\n")
+            .Returns(command: AHEAD + "origin/feat/12", exitCode: 0, output: "١\n");
+
+        return Assert.ThrowsAsync<GitRefusedException>(() =>
+            this.StaleAsync(git: git, issue: "12", locale: locale).AsTask()
+        );
+    }
+
+    private ValueTask<GitResult> StaleAsync(FakeGitRunner git, string issue, GitTextLocale? locale = null)
     {
         return new GitQueries(git).StaleIssueBranchAsync(
             repository: REPO,
             issue: issue,
+            locale: locale,
             cancellationToken: this.CancellationToken()
         );
     }
