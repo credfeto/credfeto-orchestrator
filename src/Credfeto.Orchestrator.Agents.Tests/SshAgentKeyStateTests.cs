@@ -58,12 +58,14 @@ public sealed class SshAgentKeyStateTests : TestBase
     }
 
     [Fact]
-    public async Task AnAgentHoldingACertificateIsRefusedAsync()
+    public async Task AnAgentHoldingACertificateFromACaTheToolDoesNotCheckIsRefusedAsync()
     {
+        byte[] authority = [.. SshWire.Ed25519(type: "sk-ssh-ed25519@openssh.com"), .. SshWire.Str("ssh:")];
+        byte[] certificate = new SshTestCertificate(authority).Blob(SshWire.Str("sk-ssh-ed25519@openssh.com"));
         using TestDirectory directory = new();
         using FakeSshAgent agent = FakeSshAgent.Start(
             directory: directory.Path,
-            reply: Framed(SshWire.Answer(1, SshWire.Entry(SshWire.Ed25519(type: "ssh-ed25519-cert-v01@openssh.com"))))
+            reply: Framed(SshWire.Answer(1, SshWire.Entry(certificate)))
         );
 
         await Assert.ThrowsAsync<AgentRefusedException>(() =>

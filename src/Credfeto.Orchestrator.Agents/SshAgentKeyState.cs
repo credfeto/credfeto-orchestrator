@@ -7,11 +7,12 @@ using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Agents;
 
-// Asks the ssh-agent at a socket for its keys as ssh-add -l does: connect, send one identities request, read the
-// reply, and judge it (SshIdentitiesAnswer). Nothing but that one listing is ever sent. A failed connect is
-// UNREACHABLE whatever the reason, as it is for ssh-add (exit 2); any failure after it (the agent closing, a short
-// reply, a reply over the size limit) is NO_KEYS, as ssh-add's "communication with agent failed" is (exit 1). There is
-// no timeout: an agent that never answers keeps ssh-add waiting too.
+// Asks the ssh-agent at a socket for its keys as ssh-add -l does: connect, send one identities request, read the reply,
+// and judge it (SshIdentitiesAnswer: every plain key and certificate, verifying each certificate's signature, but for a
+// certificate from a CA type it does not check, which is refused). Nothing but that one listing is ever sent. A failed
+// connect is UNREACHABLE whatever the reason, as it is for ssh-add (exit 2); any failure after it (the agent closing, a
+// short reply, a reply over the size limit) is NO_KEYS, as ssh-add's "communication with agent failed" is (exit 1).
+// There is no timeout: an agent that never answers keeps ssh-add waiting too.
 public sealed class SshAgentKeyState : ISshAgentKeyState
 {
     // A socket address holds 107 bytes of path: ssh-add cuts a longer path and connects to what is left
