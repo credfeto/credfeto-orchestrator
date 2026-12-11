@@ -1,4 +1,5 @@
 {
+  "ssh_add_version": "OpenSSH_10.6p2",
   "cases": [
     {
       "name": "nothing at the path",

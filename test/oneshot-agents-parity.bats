@@ -11,9 +11,14 @@
 # case marked "refuses" is one the tool must refuse (a certificate, or a path it leaves to ssh-add), so bash
 # answers it. The replies only ever answer a key listing: no case signs anything or holds a private key.
 #
+# The fixture's "ssh_add_version" names the ssh-add that recorded its statuses (the part of ssh -V before the first
+# comma). ssh-add's answers depend on its version (an older one skips key types it does not know, such as
+# ssh-mldsa44-ed25519), so the tests that compare against the recorded statuses skip on a host whose ssh -V differs.
+#
 # The fake agent is a few lines of python3, which the preload_ssh_keys tests already use for their sockets.
 # To regenerate the recorded statuses after a change to the cases, run the last test with AGENTS_PARITY_REGENERATE set
-# to the file to write; it keeps the fixture's cases and records what the shell function returns for each.
+# to the file to write; it keeps the fixture's cases, records what the shell function returns for each and sets
+# ssh_add_version to this host's.
 
 bats_require_minimum_version 1.5.0
 
@@ -62,6 +67,24 @@ while True:
 # Prints field $2 (a jq path) of case $1
 _agents_case() {
     jq -j --argjson i "$1" ".cases[\$i]$2" "${AGENTS_FIXTURE}"
+}
+
+# Prints the part of this host's ssh -V before the first comma (OpenSSH_10.6p2, say), or fails without ssh
+_agents_ssh_version() {
+    local version
+    command -v ssh > /dev/null || return 1
+    version=$(ssh -V 2>&1) || return 1
+    printf '%s' "${version%%,*}"
+}
+
+# Skips the test unless this host's ssh -V matches the ssh_add_version the fixture was recorded with
+_agents_skip_unless_recorded_version() {
+    local host recorded
+    host=$(_agents_ssh_version) || skip "ssh is not installed, so its version cannot be matched to the fixture"
+    recorded=$(jq -r '.ssh_add_version' "${AGENTS_FIXTURE}")
+    if [ "${recorded}" != "${host}" ]; then
+        skip "${AGENTS_FIXTURE##*/} records ssh-add from ${recorded}, and this host has ${host}"
+    fi
 }
 
 # Puts case $2's agent in the empty directory $1 and prints the path SSH_AUTH_SOCK is to name. A reply agent runs in
@@ -175,6 +198,7 @@ _agents_real_agent() {
 @test "ssh_agent_key_state returns what the fixture records for every agents parity case (#252)" {
     command -v python3 > /dev/null || skip "python3 is not installed"
     command -v ssh-add > /dev/null || skip "ssh-add is not installed"
+    _agents_skip_unless_recorded_version
     local root="${BATS_TEST_TMPDIR}/root" locale
     mkdir -p "${root}"
     ORCHESTRATOR_DOTNET_AGENTS=0
@@ -189,9 +213,11 @@ _agents_real_agent() {
 
 # The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
 # as ORCHESTRATOR_PARITY_CMD (a wrapper with an absolute path, since these tests replace HOME). Skipped when it is not
-# set, as in CI, which has no tool on PATH.
+# set, as in CI, which has no tool on PATH, and where ssh -V differs from the fixture's ssh_add_version (a refused case
+# is answered by that host's ssh-add).
 @test "every agents parity case returns the same through ORCHESTRATOR_CMD when switched on (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
+    _agents_skip_unless_recorded_version
     local root="${BATS_TEST_TMPDIR}/root" locale
     mkdir -p "${root}"
     ORCHESTRATOR_DOTNET_AGENTS=1
@@ -251,6 +277,7 @@ _agents_real_agent() {
 
 @test "the agents parity fixture covers every agent kind, answered and refused, each with a status (#252)" {
     local kind
+    [ "$(jq -r '.ssh_add_version | type' "${AGENTS_FIXTURE}")" = string ]
     for kind in reply missing file directory stale long-path; do
         [ "$(jq --arg k "${kind}" '[.cases[] | select(.agent == $k)] | length' "${AGENTS_FIXTURE}")" -gt 0 ]
     done
@@ -260,10 +287,12 @@ _agents_real_agent() {
     [ "$(jq '[.cases[] | .status] | unique' -c "${AGENTS_FIXTURE}")" = '[0,1,2]' ]
 }
 
-# Rewrites the fixture's recorded statuses from the shell function: AGENTS_PARITY_REGENERATE names the file to write.
+# Rewrites the fixture's recorded statuses from the shell function, with this host's ssh -V as ssh_add_version:
+# AGENTS_PARITY_REGENERATE names the file to write.
 @test "regenerate the agents parity fixture when AGENTS_PARITY_REGENERATE is set (#252)" {
     [ -n "${AGENTS_PARITY_REGENERATE:-}" ] || skip "AGENTS_PARITY_REGENERATE is not set"
-    local root="${BATS_TEST_TMPDIR}/root" count index result results="${BATS_TEST_TMPDIR}/results"
+    local root="${BATS_TEST_TMPDIR}/root" count index result results="${BATS_TEST_TMPDIR}/results" version
+    version=$(_agents_ssh_version)
     mkdir -p "${root}"
     ORCHESTRATOR_DOTNET_AGENTS=0
     count=$(jq '.cases | length' "${AGENTS_FIXTURE}")
@@ -273,6 +302,7 @@ _agents_real_agent() {
         [ "${result%.*}" = "" ]
         jq -n -c --argjson status "${result##*.}" '{status: $status}' >> "${results}"
     done
-    jq --slurpfile r "${results}" '.cases |= [to_entries[] | .value + $r[.key]]' "${AGENTS_FIXTURE}" \
+    jq --arg version "${version}" --slurpfile r "${results}" \
+        '.ssh_add_version = $version | .cases |= [to_entries[] | .value + $r[.key]]' "${AGENTS_FIXTURE}" \
         > "${AGENTS_PARITY_REGENERATE}"
 }
