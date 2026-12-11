@@ -362,7 +362,7 @@
       "name": "a repository name holding U+FFFD",
       "page": "{\"data\": {\"node\": {\"items\": {\"pageInfo\": {\"endCursor\": null, \"hasNextPage\": false}, \"nodes\": [{\"content\": {\"number\": 26, \"repository\": {\"nameWithOwner\": \"o/r�\"}}, \"fieldValues\": {\"nodes\": [{}, {\"optionId\": \"f75ad846\"}]}}]}}}}",
       "optionId": "f75ad846",
-      "tool": "refuses",
+      "tool": "answers",
       "lines": [
         "false",
         "false",
@@ -909,7 +909,7 @@
       "name": "a project id holding U+FFFD",
       "response": "{\"data\": {\"repository\": {\"issueOrPullRequest\": {\"projectItems\": {\"nodes\": [{\"project\": {\"id\": \"PVT_kwHOAAlcIs4AXyZ1�\"}}]}}}}}",
       "projectId": "PVT_kwHOAAlcIs4AXyZ1",
-      "tool": "refuses",
+      "tool": "answers",
       "presence": "absent",
       "optionId": ""
     }

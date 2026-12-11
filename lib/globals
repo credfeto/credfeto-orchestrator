@@ -111,13 +111,19 @@ FINGERPRINT_SCHEMA_VERSION=2
 # lib/github-status routing reads, the label priority of lib/workflow-board and the two CI-check reads of lib/github
 # (a PR's required check names, and whether a check run on its head commit is still running, through the same
 # server); the label writes and every escalation stay in bash. The lib/prompts builders and the MAX_PROMPT_CHARS count
-# have none either (slice 71 of ~95): the tool builds every CLAUDE.md, launch prompt and pre-check section.
+# have none either (slice 71 of ~95): the tool builds every CLAUDE.md, launch prompt and pre-check section. Nor do the
+# reads of the Workflow board's and GitHub's responses (slice 72 of ~95): lib/workflow-board's board pages, item cards,
+# board-write responses and collaborator reads, lib/github-status's auto-merge reads, lib/state's rate-limit tracker
+# reads and lib/github's label names always ask the tool (`discovery board-*`, `github-response-*`,
+# `issue-number-by-title`); a response it cannot read is a failed read, and gh keeps every call.
 # ORCHESTRATOR_DOTNET_DISCOVERY: work discovery, that is the priorities feed (fetch_all_priorities), the
 # trusted logins (get_trusted_logins, whose collaborators read goes through the same cfwf MCP server),
 # the GitHub health gate (github_incident_open), and the work list's owner filter and count
 # (read_work_list), per-item fields (read_work_item_fields) and per-item gates (read_item_gates) for the
 # main loop's item scan, the Issue stand-off's candidate PRs (standoff_candidates), and the fields the
-# loop reads from each pull request (read_pr_fields) and Issue (read_issue_fields) it fetches.
+# loop reads from each pull request (read_pr_fields) and Issue (read_issue_fields) it fetches, the queue read of
+# dirty_branch_owned_by_queued_item (queued_items_in_repo), the self-install's feed reads and lib/project-status's
+# board reads: each of these still falls back to jq (or curl) when the switch is off or the tool cannot answer.
 # ORCHESTRATOR_DOTNET_PREDICATES: the plan-approval predicates of lib/github-status (issue_json_has_plan_comment,
 # issue_json_has_human_plan_approval); the other predicates always ask the tool.
 # oneshot installs the tool itself (lib/self-install): the native linux-x64 binary, from the tool package on the

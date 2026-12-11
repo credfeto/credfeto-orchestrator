@@ -3,11 +3,11 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# ORCHESTRATOR_DOTNET_DISCOVERY (#252) and the Workflow board reads: when on, fetch_board_approved_items and
-# fetch_board_item_statuses hand each page gh reads to ORCHESTRATOR_CMD discovery board-approved-items and
-# board-item-statuses, and _wf_lookup_item_on_board hands the item's cards to discovery board-item-card, each reading
-# the response with jq instead when the tool refuses it (silently), fails or answers in a form the shell cannot read
-# (with a warning). test/oneshot-board-reads-parity.bats checks what both sides read.
+# The Workflow board reads (#252): fetch_board_approved_items and fetch_board_item_statuses hand each page gh reads to
+# ORCHESTRATOR_CMD discovery board-approved-items and board-item-statuses, and _wf_lookup_item_on_board hands the
+# item's cards to discovery board-item-card. Since slice 72 of ~95 there is no switch and no jq fallback: a response
+# the tool refuses, fails on or answers in a form the shell cannot read is a failed read, with a warning (no key
+# approved, no status listed, an unknown card). What the tool reads is tested in C# (test/fixtures/board-reads-parity.json).
 
 bats_require_minimum_version 1.5.0
 
@@ -67,24 +67,10 @@ run_statuses() {
     done | LC_ALL=C sort
 }
 
-@test "fetch_board_approved_items reads each page with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+@test "fetch_board_approved_items hands each page and the Approved option id to ORCHESTRATOR_CMD discovery board-approved-items (#252)" {
     make_board_gh_stub
     make_board_cmd_stub
     _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    run --separate-stderr run_approved
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "o/r/1" ]
-    [ -z "${stderr}" ]
-    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 2 ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "fetch_board_approved_items hands each page and the Approved option id to ORCHESTRATOR_CMD discovery board-approved-items when switched on (#252)" {
-    make_board_gh_stub
-    make_board_cmd_stub
-    _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     # The tool's keys and cursor are used, not jq's: it names Issue 7 and the cursor c9 on the first page
     printf 'true\nc9\no/r/7\no/other/8\n' > "${TEST_TMP}/answer_1"
     printf 'false\nfalse\n' > "${TEST_TMP}/answer_2"
@@ -97,61 +83,42 @@ run_statuses() {
     [[ "$(sed -n 2p "${TEST_TMP}/gh_calls")" == *"cursor=c9"* ]]
 }
 
-@test "fetch_board_approved_items reads a page with jq, without a warning, when ORCHESTRATOR_CMD refuses it (#252)" {
+@test "fetch_board_approved_items finds nothing approved, and stops, on a page the tool cannot read (#252)" {
     make_board_gh_stub
     make_board_cmd_stub
     _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf '3' > "${TEST_TMP}/status"
-    run --separate-stderr run_approved
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "o/r/1" ]
-    [ -z "${stderr}" ]
-    [ "$(wc -l < "${TEST_TMP}/cmd_args")" -eq 2 ]
-}
-
-@test "fetch_board_approved_items reads a page with jq, with a warning, when ORCHESTRATOR_CMD fails or answers badly (#252)" {
-    make_board_gh_stub
-    make_board_cmd_stub
-    _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf '1' > "${TEST_TMP}/status"
-    printf 'false\nfalse\no/r/99\n' > "${TEST_TMP}/answer"
-    run --separate-stderr run_approved
-    [ "${output}" = "o/r/1" ]
-    [[ "${stderr}" == *"discovery board-approved-items failed (exit 1) — reading the board with jq instead"* ]]
+    local code
+    for code in 3 1; do
+        rm -f "${TEST_TMP}/gh_calls" "${TEST_TMP}/cmd_args"
+        printf '%s' "${code}" > "${TEST_TMP}/status"
+        printf 'true\nc1\no/r/99\n' > "${TEST_TMP}/answer"
+        _WF_APPROVED_FETCHED=()
+        _WF_APPROVED_ITEMS=()
+        run --separate-stderr run_approved
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [[ "${stderr}" == *"discovery board-approved-items could not read the response (exit ${code})"* ]]
+        [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
+    done
 
     local answer
     printf '0' > "${TEST_TMP}/status"
-    for answer in '' 'maybe\nc\n' 'true\n' 'false\nc\n\n' 'false\nc\no/r/99' 'false\nc\no/r/99\n\n'; do
+    for answer in '' 'maybe\nc\n' 'true\n' 'true\nc1\n\n' 'true\nc1\no/r/99' 'true\nc1\no/r/99\n\n'; do
         rm -f "${TEST_TMP}/gh_calls"
         printf '%b' "${answer}" > "${TEST_TMP}/answer"
         _WF_APPROVED_FETCHED=()
         _WF_APPROVED_ITEMS=()
         run --separate-stderr run_approved
-        [ "${output}" = "o/r/1" ]
-        [[ "${stderr}" == *"discovery board-approved-items printed an answer the shell cannot read — reading the board with jq instead"* ]]
+        [ -z "${output}" ]
+        [[ "${stderr}" == *"discovery board-approved-items printed an answer the shell cannot read"* ]]
+        [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
     done
 }
 
-@test "fetch_board_approved_items does not ask a tool that lacks discovery board-approved-items (#252)" {
+@test "issue_plan_approved reads the board's Approved Issues through ORCHESTRATOR_CMD (#252)" {
     make_board_gh_stub
     make_board_cmd_stub
     _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    ORCHESTRATOR_CMD_CHECKED=1
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\ndiscovery queued-items\n'
-    run --separate-stderr run_approved
-    [ "${output}" = "o/r/1" ]
-    [ -z "${stderr}" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "issue_plan_approved reads the board's Approved Issues through ORCHESTRATOR_CMD when switched on (#252)" {
-    make_board_gh_stub
-    make_board_cmd_stub
-    _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf 'false\nfalse\no/r/7\n' > "${TEST_TMP}/answer"
     run issue_plan_approved o/r 7
     [ "${output}" = "true" ]
@@ -159,11 +126,10 @@ run_statuses() {
     [ "${output}" = "false" ]
 }
 
-@test "fetch_board_item_statuses hands each page to ORCHESTRATOR_CMD discovery board-item-statuses when switched on (#252)" {
+@test "fetch_board_item_statuses hands each page to ORCHESTRATOR_CMD discovery board-item-statuses (#252)" {
     make_board_gh_stub
     make_board_cmd_stub
     _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf 'true\nc1\nlisted\no/r/7\topt_dev\no/r/8\t\n' > "${TEST_TMP}/answer_1"
     printf 'false\nfalse\nlisted\no/r/9\topt_approved\n' > "${TEST_TMP}/answer_2"
     run --separate-stderr run_statuses
@@ -174,11 +140,10 @@ run_statuses() {
     [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${_PAGE_ONE}"$'\n---\n'"${_PAGE_TWO}"$'\n---' ]
 }
 
-@test "fetch_board_item_statuses warns of an empty page from the tool's answer as from jq's (#252)" {
+@test "fetch_board_item_statuses warns of an empty page the tool reads (#252)" {
     make_board_gh_stub
     make_board_cmd_stub
     _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf 'true\nc1\nempty\n' > "${TEST_TMP}/answer_1"
     printf 'false\nfalse\nlisted\n' > "${TEST_TMP}/answer_2"
     run --separate-stderr run_statuses
@@ -195,28 +160,31 @@ run_statuses() {
     [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
 }
 
-@test "fetch_board_item_statuses reads a page with jq when ORCHESTRATOR_CMD refuses, fails or answers badly (#252)" {
+@test "fetch_board_item_statuses lists nothing, and stops, from a page the tool cannot read (#252)" {
     make_board_gh_stub
     make_board_cmd_stub
     _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf '3' > "${TEST_TMP}/status"
-    run --separate-stderr run_statuses
-    [ "${output}" = $'o/r/1=opt_approved\no/r/2=opt_dev' ]
-    [ -z "${stderr}" ]
-
-    printf '2' > "${TEST_TMP}/status"
-    run --separate-stderr run_statuses
-    [ "${output}" = $'o/r/1=opt_approved\no/r/2=opt_dev' ]
-    [[ "${stderr}" == *"discovery board-item-statuses failed (exit 2)"* ]]
+    local code
+    for code in 3 2; do
+        rm -f "${TEST_TMP}/gh_calls"
+        printf '%s' "${code}" > "${TEST_TMP}/status"
+        _WF_ITEM_STATUS_FETCHED=()
+        run --separate-stderr run_statuses
+        [ -z "${output}" ]
+        [[ "${stderr}" == *"discovery board-item-statuses could not read the response (exit ${code})"* ]]
+        [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
+    done
 
     local answer
     printf '0' > "${TEST_TMP}/status"
-    for answer in 'false\nfalse\n' 'false\nfalse\nnone\n' 'false\nfalse\nlisted\no/r/7\n' 'false\nfalse\nlisted\no/r/7\ta\tb\n' 'false\nfalse\nlisted\n\topt\n'; do
+    for answer in 'true\nc1\n' 'true\nc1\nnone\n' 'true\nc1\nlisted\no/r/7\n' 'true\nc1\nlisted\no/r/7\ta\tb\n' 'true\nc1\nlisted\n\topt\n'; do
+        rm -f "${TEST_TMP}/gh_calls"
         printf '%b' "${answer}" > "${TEST_TMP}/answer"
+        _WF_ITEM_STATUS_FETCHED=()
         run --separate-stderr run_statuses
-        [ "${output}" = $'o/r/1=opt_approved\no/r/2=opt_dev' ]
+        [ -z "${output}" ]
         [[ "${stderr}" == *"discovery board-item-statuses printed an answer the shell cannot read"* ]]
+        [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
     done
 }
 
@@ -238,22 +206,10 @@ run_lookup() {
     printf '%s|%s|%s' "${presence}" "${_WF_ITEM_BOARD_PRESENCE["o/r/$1"]:-}" "${_WF_ITEM_STATUS_OPTION_ID["o/r/$1"]:-}"
 }
 
-@test "_wf_lookup_item_on_board reads the item's cards with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+@test "_wf_lookup_item_on_board hands the item's cards and the board to ORCHESTRATOR_CMD discovery board-item-card (#252)" {
     make_card_gh_stub
     make_board_cmd_stub
     _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    run --separate-stderr run_lookup 5
-    [ "${output}" = "present|present|opt_dev" ]
-    [ -z "${stderr}" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "_wf_lookup_item_on_board hands the item's cards and the board to ORCHESTRATOR_CMD discovery board-item-card when switched on (#252)" {
-    make_card_gh_stub
-    make_board_cmd_stub
-    _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf 'present\nopt_tool\n' > "${TEST_TMP}/answer"
     run --separate-stderr run_lookup 5
     [ "${output}" = "present|present|opt_tool" ]
@@ -275,36 +231,35 @@ run_lookup() {
     [ "${output}" = "unknown|unknown|" ]
 }
 
-@test "_wf_lookup_item_on_board reads the item's cards with jq when ORCHESTRATOR_CMD refuses, fails or answers badly (#252)" {
+@test "_wf_lookup_item_on_board leaves the card unknown when the tool cannot read the item's cards (#252)" {
     make_card_gh_stub
     make_board_cmd_stub
     _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf '3' > "${TEST_TMP}/status"
-    run --separate-stderr run_lookup 5
-    [ "${output}" = "present|present|opt_dev" ]
-    [ -z "${stderr}" ]
-
-    printf '1' > "${TEST_TMP}/status"
-    run --separate-stderr run_lookup 5
-    [ "${output}" = "present|present|opt_dev" ]
-    [[ "${stderr}" == *"discovery board-item-card failed (exit 1)"* ]]
+    local code n=5
+    for code in 3 1; do
+        printf '%s' "${code}" > "${TEST_TMP}/status"
+        printf 'present\nopt_tool\n' > "${TEST_TMP}/answer"
+        run --separate-stderr run_lookup "${n}"
+        [ "${output}" = "unknown|unknown|" ]
+        [[ "${stderr}" == *"discovery board-item-card could not read the response (exit ${code})"* ]]
+        n=$((n + 1))
+    done
 
     local answer
     printf '0' > "${TEST_TMP}/status"
     for answer in '' 'present\n' 'absent\nopt\n' 'maybe\n\n' 'present\na\nb\n' 'unknown\n\n\n'; do
         printf '%b' "${answer}" > "${TEST_TMP}/answer"
-        run --separate-stderr run_lookup 5
-        [ "${output}" = "present|present|opt_dev" ]
+        run --separate-stderr run_lookup "${n}"
+        [ "${output}" = "unknown|unknown|" ]
         [[ "${stderr}" == *"discovery board-item-card printed an answer the shell cannot read"* ]]
+        n=$((n + 1))
     done
 }
 
-@test "board_substatus_for_item reads a miss's own card through ORCHESTRATOR_CMD when switched on (#252)" {
+@test "board_substatus_for_item reads a miss's own card through ORCHESTRATOR_CMD (#252)" {
     make_card_gh_stub
     make_board_cmd_stub
     _board_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     _WF_CACHED_REPO=o/r
     _WF_ITEM_STATUS_FETCHED["o/r"]=1
     printf 'present\nopt_approved\n' > "${TEST_TMP}/answer"

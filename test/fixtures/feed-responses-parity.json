@@ -196,7 +196,7 @@
       "name": "prerelease: a U+FFFD in the response",
       "field": "newest-prerelease-version",
       "response": "{\"versions\": [\"1.0-main\", \"1.0\", \"\ufffd\"]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1.0-main\n",
       "status": 0
     },
@@ -396,7 +396,7 @@
       "name": "stable: a U+FFFD in the response",
       "field": "newest-stable-version",
       "response": "{\"versions\": [\"1.0-main\", \"1.0\", \"\ufffd\"]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "1.0\n",
       "status": 0
     },

@@ -44,6 +44,13 @@
 #                                          at failed checks: a test about them gives its own answer
 #   checks required-check-names            prints [] (no required check), exit 0
 #   checks has-running-check-runs          exit 1 (no check run still running)
+#   discovery board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue,
+#   issue-number-by-title, board-collaborator-lookup, board-collaborator-invite, github-response-field and
+#   github-response-names                  read the response on stdin with the jq programs lib/workflow-board,
+#                                          lib/github-status, lib/state and lib/github ran before the tool did (gh's
+#                                          --jq filter for the gh reads), as a minimal tool would, exit 0; exit 3 when
+#                                          jq cannot read it. The reads themselves are tested in C#
+#                                          (test/fixtures/board-*-parity.json, github-responses-parity.json)
 #   prompt check-length --max <n>          prints the length of its stdin as ${#} counts it in the stub's locale,
 #                                          exit 3 when that is over n, else 0
 #   prompt <kind>                          prints "tool stub: prompt <kind>", then each name=value record on stdin
@@ -235,6 +242,60 @@ case "$1 ${2:-}" in
                 ;;
             has-running-check-runs) exit 1 ;;
         esac
+        ;;
+    discovery\ board-* | discovery\ github-response-* | "discovery issue-number-by-title")
+        # These stand-ins read the response as a minimal tool would, so the board and label tests can run; the reads
+        # themselves are tested in C# (Credfeto.Orchestrator.Commands.Tests DiscoveryParityTests)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        pagination='(.data.node.items.pageInfo.hasNextPage // false | tostring), (.data.node.items.pageInfo.endCursor // "")'
+        case "${2} ${opt[field]:-}" in
+            "board-approved-items "*)
+                jq -r --arg opt "${opt[option-id]:-}" "${pagination}"', (.data.node.items.nodes[]
+                    | select((.content | type) == "object") | select(.content.number? != null)
+                    | select(.fieldValues.nodes | map(.optionId? // "") | any(. == $opt))
+                    | "\(.content.repository.nameWithOwner)/\(.content.number)")' "${stdin_file}" 2> /dev/null ;;
+            "board-item-statuses "*)
+                jq -r "${pagination}"', (if (.data.node.items.nodes | length) == 0 then "empty" else "listed" end),
+                    (.data.node.items.nodes[] | select((.content | type) == "object") | select(.content.number? != null)
+                    | . as $item | ($item.fieldValues.nodes[] | select(.field.name? == "Status") | .optionId) as $o
+                    | "\($item.content.repository.nameWithOwner)/\($item.content.number)\t\($o)")' \
+                    "${stdin_file}" 2> /dev/null ;;
+            "board-item-card "*)
+                jq -r --arg p "${opt[project-id]:-}" '(.data.repository.issueOrPullRequest.projectItems.nodes? // null)
+                    as $nodes | if $nodes == null then "unknown", ""
+                    elif any($nodes[]; .project.id? == $p) then "present",
+                        ([$nodes[] | select(.project.id? == $p) | .fieldValueByName.optionId? // empty][0] // "")
+                    else "absent", "" end' "${stdin_file}" 2> /dev/null ;;
+            "board-response-field node-id") jq -r '.node_id // ""' "${stdin_file}" 2> /dev/null ;;
+            "board-response-field added-item-id")
+                jq -r '.data.addProjectV2ItemById.item.id // ""' "${stdin_file}" 2> /dev/null ;;
+            "board-response-field status-option-id")
+                jq -r '.data.node.fieldValueByName.optionId // empty' "${stdin_file}" 2> /dev/null ;;
+            "board-setup-issue "* | "issue-number-by-title "*)
+                jq -r --arg t "${opt[title]:-}" 'map(select(.title == $t)) | .[0].number // empty' "${stdin_file}" \
+                    2> /dev/null ;;
+            "board-collaborator-lookup "*)
+                jq -r '[.[] | select(. != "" and . != "copilot-pull-request-reviewer")] as $l | ($l | length),
+                    (if ($l | length) > 0 then "query{" + ([range($l | length) | "u\(.):user(login:\"\($l[.])\"){id}"]
+                    | join("")) + "}" else empty end)' "${stdin_file}" 2> /dev/null ;;
+            "board-collaborator-invite "*)
+                # shellcheck disable=SC2016
+                jq -c --arg p "${opt[project-id]:-}" --argjson n "${opt[count]:-0}" \
+                    --arg q 'mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}' \
+                    '[range($n) as $i | .data["u\($i)"].id? // empty
+                        | select(type == "string" and . != "" and . != "null" and (startswith("{") | not))]
+                    | if length == 0 then empty else {query: $q, variables: {p: $p, c: map({userId: ., role: "WRITER"})}} end' \
+                    "${stdin_file}" 2> /dev/null ;;
+            "github-response-field allow-auto-merge") jq -r '.allow_auto_merge // false' "${stdin_file}" 2> /dev/null ;;
+            "github-response-field auto-merge-armed") jq -r '.autoMergeRequest != null' "${stdin_file}" 2> /dev/null ;;
+            "github-response-field issue-texts") jq -r '.body, .comments[].body' "${stdin_file}" 2> /dev/null ;;
+            "github-response-names label-names") jq -r '(.labels // [])[] | .name' "${stdin_file}" 2> /dev/null ;;
+            *) false ;;
+        esac || exit 3
+        exit 0
         ;;
     "prompt check-length")
         prompt=$(
