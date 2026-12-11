@@ -25,34 +25,17 @@ public static class ItemGates
     private const char COMMA = ',';
     private const int FIELDS_PER_ITEM = 4;
 
-    // Returns what to print, or null with the reason when the shell must check the items itself: whenever
-    // discovery work-items refuses the list, and when the id, itemType, repository or the setting holds a character
-    // that is not ASCII, because the shell's bracket ranges and its ${repo,,} lower-casing follow the locale
+    // Returns what to print, or null with the reason whenever discovery work-items fails on the list. The checks are
+    // ASCII only, as the shell's were in the C and C.UTF-8 locales: an id, itemType or repository holding any other
+    // character is bad-id, bad-type or bad-repo, and a setting entry holding one is not owner/name (in en_GB.UTF-8 the
+    // shell's bracket ranges took such text as digits and letters, which no GitHub item number or repository holds)
     public static string? Render(string items, string skipRepos, out string problem)
     {
-        if (!IsAscii(skipRepos))
-        {
-            problem = "ORCHESTRATOR_SKIP_REPOS holds a character that is not ASCII, which the shell reads by locale";
-
-            return null;
-        }
-
         IReadOnlyList<string>? fields = WorkItemFields.Read(items: items, problem: out problem);
 
         if (fields is null)
         {
             return null;
-        }
-
-        for (int index = 0; index < fields.Count; index++)
-        {
-            if (index % FIELDS_PER_ITEM != FIELDS_PER_ITEM - 1 && !IsAscii(fields[index]))
-            {
-                problem =
-                    "an item's id, itemType or repository holds a character that is not ASCII, which the shell reads by locale";
-
-                return null;
-            }
         }
 
         HashSet<string> skipped = [with(StringComparer.Ordinal)];
@@ -215,10 +198,5 @@ public static class ItemGates
         }
 
         return true;
-    }
-
-    private static bool IsAscii(string value)
-    {
-        return value.All(char.IsAscii);
     }
 }
