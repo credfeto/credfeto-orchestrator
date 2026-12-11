@@ -1021,11 +1021,11 @@ board_substatus_for_item() {
 # repo where auto-merge IS supported and was armed never needs this board round-trip, and a repo
 # with no board configured (board_substatus_for_item returning "Unknown") simply never matches
 # "Human Review" and gets no fallback either - there being nothing else to check it against.
-# Optional third argument "fields": the caller has just run read_pr_fields on this same JSON, so whether
-# autoMergeRequest is null comes from the tool's answer when it gave one (pr_json_auto_merge_unset, #252).
+# The caller has just run read_pr_fields on this pull request, so whether autoMergeRequest is null comes from the
+# tool's answer (pr_json_auto_merge_unset, #252).
 pr_review_pipeline_finished_without_auto_merge() {
-    local pr_json="$1" item_id="$2"
-    pr_json_auto_merge_unset "${pr_json}" "${3:-}" || return 1
+    local item_id="$1"
+    pr_json_auto_merge_unset || return 1
     [ "$(board_substatus_for_item "${item_id}")" = "Human Review" ]
 }
 

@@ -505,6 +505,7 @@ stub_open_prs_and_commits() {
 
 @test "pr_is_human_driven compares the PR author without regard to case (#1517)" {
     _GH_ME="testuser"
+    read_pr_fields '{"labels":[],"author":{"login":"PrPixie"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"PrPixie"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
     [ "${status}" -eq 0 ]
 }
@@ -598,12 +599,14 @@ STUBEOF
     _GH_ME="testuser"
     # No gh call should be needed — everything comes from the passed pr_json.
     make_stub gh 'exit 1'
+    read_pr_fields '{"labels":[{"name":"Dependencies"}],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
     run pr_is_human_driven '{"labels":[{"name":"Dependencies"}],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_is_human_driven exempts customised dependency label variants like 'npm dependencies' (#1134)" {
     _GH_ME="testuser"
+    read_pr_fields '{"labels":[{"name":"npm dependencies"}],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"app/dependabot"}]}]}'
     run pr_is_human_driven '{"labels":[{"name":"npm dependencies"}],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"app/dependabot"}]}]}' '["credfeto"]'
     [ "${status}" -eq 1 ]
 }
@@ -612,6 +615,7 @@ STUBEOF
     _GH_ME="testuser"
     # Issue-label sync can put any label on a bot-created PR — a takeover must win over the
     # label exemption (the author check runs first).
+    read_pr_fields '{"labels":[{"name":"update-dependencies-major"}],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
     run pr_is_human_driven '{"labels":[{"name":"update-dependencies-major"}],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
     [ "${status}" -eq 0 ]
 }
@@ -807,11 +811,14 @@ ARM_SHA="1111111111111111111111111111111111111111"
     tool_stub_answer 0 "" predicate pr-is-terminal
     repo_allows_auto_merge() { return 0; }
     fetch_branch_requires_status_checks() { printf 'false'; }
+    read_pr_fields '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"REVIEW_REQUIRED"}'
     run pr_should_arm_missing_auto_merge '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"REVIEW_REQUIRED"}' "org/repo"
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"APPROVED"}'
     run pr_should_arm_missing_auto_merge '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"APPROVED"}' "org/repo"
     [ "${status}" -eq 0 ]
     fetch_branch_requires_status_checks() { [ "$1" = main ] && [ "$2" = org/repo ] && printf 'true'; }
+    read_pr_fields '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":null,"baseRefName":"main"}'
     run pr_should_arm_missing_auto_merge '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":null,"baseRefName":"main"}' "org/repo"
     [ "${status}" -eq 0 ]
 }
@@ -820,25 +827,33 @@ ARM_SHA="1111111111111111111111111111111111111111"
     repo_allows_auto_merge() { return 0; }
     fetch_branch_requires_status_checks() { printf 'false'; }
     local ok='"isDraft":false,"statusCheckRollup":[],"reviewDecision":"REVIEW_REQUIRED"'
+    read_pr_fields "{${ok},\"autoMergeRequest\":{\"enabledAt\":\"now\"}}"
     run pr_should_arm_missing_auto_merge "{${ok},\"autoMergeRequest\":{\"enabledAt\":\"now\"}}" "org/repo"
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"isDraft":true,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"REVIEW_REQUIRED"}'
     run pr_should_arm_missing_auto_merge '{"isDraft":true,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"REVIEW_REQUIRED"}' "org/repo"
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"CHANGES_REQUESTED"}'
     run pr_should_arm_missing_auto_merge '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"CHANGES_REQUESTED"}' "org/repo"
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"isDraft":false,"statusCheckRollup":[{"__typename":"CheckRun","name":"build","isRequired":true,"status":"COMPLETED","conclusion":"FAILURE"}],"autoMergeRequest":null,"reviewDecision":"REVIEW_REQUIRED"}'
     run pr_should_arm_missing_auto_merge '{"isDraft":false,"statusCheckRollup":[{"__typename":"CheckRun","name":"build","isRequired":true,"status":"COMPLETED","conclusion":"FAILURE"}],"autoMergeRequest":null,"reviewDecision":"REVIEW_REQUIRED"}' "org/repo"
     [ "${status}" -eq 1 ]
     # No review policy, and a base that requires no check, or whose checks cannot be read.
+    read_pr_fields '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":null,"baseRefName":"main"}'
     run pr_should_arm_missing_auto_merge '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":null,"baseRefName":"main"}' "org/repo"
     [ "${status}" -eq 1 ]
     fetch_branch_requires_status_checks() { return 1; }
+    read_pr_fields '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"","baseRefName":"main"}'
     run pr_should_arm_missing_auto_merge '{"isDraft":false,"statusCheckRollup":[],"autoMergeRequest":null,"reviewDecision":"","baseRefName":"main"}' "org/repo"
     [ "${status}" -eq 1 ]
     # A repo that disallows auto-merge, or whose setting cannot be read, keeps the #1479 fallback.
     repo_allows_auto_merge() { return 1; }
+    read_pr_fields "{${ok},\"autoMergeRequest\":null}"
     run pr_should_arm_missing_auto_merge "{${ok},\"autoMergeRequest\":null}" "org/repo"
     [ "${status}" -eq 1 ]
     repo_allows_auto_merge() { return 2; }
+    read_pr_fields "{${ok},\"autoMergeRequest\":null}"
     run pr_should_arm_missing_auto_merge "{${ok},\"autoMergeRequest\":null}" "org/repo"
     [ "${status}" -eq 1 ]
 }
@@ -852,7 +867,8 @@ case "$1 $2" in
     *) exit 1 ;;
 esac'
     printf '{"autoMergeRequest":{"enabledAt":"2026-12-11T00:00:00Z"}}' > "${TEST_TMP}/armed"
-    run arm_missing_auto_merge 42 "org/repo" "{\"headRefOid\":\"${ARM_SHA}\"}"
+    read_pr_fields "{\"headRefOid\":\"${ARM_SHA}\"}"
+    run arm_missing_auto_merge 42 "org/repo"
     [ "${status}" -eq 0 ]
     grep -qxF "pr merge 42 --repo org/repo --auto --merge --match-head-commit ${ARM_SHA}" "${TEST_TMP}/gh_args"
     grep -qxF "pr view 42 --repo org/repo --json autoMergeRequest" "${TEST_TMP}/gh_args"
@@ -860,17 +876,20 @@ esac'
 
     # The re-read does not show the request.
     printf '{"autoMergeRequest":null}' > "${TEST_TMP}/armed"
-    run arm_missing_auto_merge 42 "org/repo" "{\"headRefOid\":\"${ARM_SHA}\"}"
+    read_pr_fields "{\"headRefOid\":\"${ARM_SHA}\"}"
+    run arm_missing_auto_merge 42 "org/repo"
     [ "${status}" -eq 1 ]
 }
 
 @test "arm_missing_auto_merge fails without a merge request for a head that is not a commit SHA, and when the request fails (#1798)" {
     # shellcheck disable=SC2016  # expanded by the stub, not here
     make_stub gh 'printf "%s\n" "$*" >> "'"${TEST_TMP}"'/gh_args"; exit 1'
-    run arm_missing_auto_merge 42 "org/repo" '{"headRefOid":"abc"}'
+    read_pr_fields '{"headRefOid":"abc"}'
+    run arm_missing_auto_merge 42 "org/repo"
     [ "${status}" -eq 1 ]
     [ ! -f "${TEST_TMP}/gh_args" ]
-    run arm_missing_auto_merge 42 "org/repo" "{\"headRefOid\":\"${ARM_SHA}\"}"
+    read_pr_fields "{\"headRefOid\":\"${ARM_SHA}\"}"
+    run arm_missing_auto_merge 42 "org/repo"
     [ "${status}" -eq 1 ]
     [ "$(grep -c "pr merge" "${TEST_TMP}/gh_args")" -eq 1 ]
     [ "$(grep -c "pr view" "${TEST_TMP}/gh_args")" -eq 0 ]
@@ -883,10 +902,12 @@ esac'
     fetch_pr_required_check_names() { printf 'called\n' >> "${TEST_TMP}/lookups"; printf '["build"]'; }
     local pr_required_checks="stale"
     local pr_json='{"statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"SUCCESS"}]}'
+    read_pr_fields "${pr_json}"
     set_pr_required_checks 42
     [ -z "${pr_required_checks}" ]
     [ ! -f "${TEST_TMP}/lookups" ]
     pr_json='{"statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]}'
+    read_pr_fields "${pr_json}"
     set_pr_required_checks 42
     [ "${pr_required_checks}" = '["build"]' ]
     # The annotation is the tool's (#252), asked with the required names
@@ -895,6 +916,7 @@ esac'
     fetch_pr_required_check_names() { printf '[]'; }
     fetch_branch_requires_status_checks() { printf '%s\n' "$1" >> "${TEST_TMP}/base_lookups"; printf 'false'; }
     pr_json='{"baseRefName":"main","statusCheckRollup":[{"name":"lint","status":"COMPLETED","conclusion":"FAILURE"}]}'
+    read_pr_fields "${pr_json}"
     set_pr_required_checks 42
     [ "${pr_required_checks}" = '[]' ]
     [ "${pr_base_requires_checks}" = "false" ]
@@ -908,12 +930,14 @@ esac'
     local pr_required_checks="" pr_base_requires_checks="stale" pr_required_checks_lookup_failed=false
     local pr_json='{"baseRefName":"main","statusCheckRollup":[{"name":"badge","status":"COMPLETED","conclusion":"FAILURE"}]}'
     fetch_pr_required_check_names() { printf '["build"]'; }
+    read_pr_fields "${pr_json}"
     set_pr_required_checks 42
     [ -z "${pr_base_requires_checks}" ]
     [ ! -f "${TEST_TMP}/base_lookups" ]
     fetch_pr_required_check_names() { printf '[]'; }
     pr_json='{"baseRefName":"main","statusCheckRollup":[{"name":"badge","status":"COMPLETED","conclusion":"FAILURE"}]}'
     tool_stub_answer 0 '{"annotated":true}' predicate pr-annotate-required-checks
+    read_pr_fields "${pr_json}"
     set_pr_required_checks 42
     [ "${pr_base_requires_checks}" = "true" ]
     [ "${pr_required_checks_lookup_failed}" = "false" ]
@@ -967,8 +991,9 @@ esac'
     [ "${status}" -eq 1 ]
 }
 
-@test "pr_is_human_driven returns 2 when jq cannot read the pull request (#252)" {
+@test "pr_is_human_driven returns 2 when the pull request's fields cannot be read (#252)" {
     _GH_ME=testuser
+    if read_pr_fields 'not json' 2> /dev/null; then false; fi
     run pr_is_human_driven 'not json' '["credfeto"]'
     [ "${status}" -eq 2 ]
 }

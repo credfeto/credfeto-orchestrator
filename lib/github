@@ -289,31 +289,22 @@ read_work_item_fields() {
 # fetch_pr_json's JSON): what $(jq -r '.state'), $(jq -r '.isDraft // false'),
 # $(jq -r '.mergeStateStatus // "UNKNOWN"'), $(jq -r '.headRefName // empty'), $(jq -r '.title // empty') and
 # $(jq -r '.headRefOid // empty') give, then true or false for jq -e '.isCrossRepository == true', then what
-# $(jq -c '.comments // []') gives, then true or false for whether pr_has_dependency_update_branch and
-# pr_has_dependency_label succeed, in that order, then (moved out to _PR_FIELDS_BLOCKED) true, false or empty for
-# whether it carries Blocked as pr_json_has_blocked_label decides it, then (moved out to _PR_FIELDS_MERGE) true or false
-# for whether its autoMergeRequest is null and whether its reviewDecision is REVIEW_REQUIRED or APPROVED, then
-# $(jq -r '.baseRefName // empty'), then (moved out to _PR_FIELDS_ROUTING) true or false for whether
-# pr_json_has_unaddressed_review_request, pr_json_needs_review_approval, pr_json_dirty_or_behind and
-# pr_json_has_placeholder_file's jq -e tests succeed, then (moved out to _PR_FIELDS_LABELS) true and the label names
-# one per line for sync_pr_labels_from_linked_issues, or empty twice, then, when _GH_ME is resolved and the tool takes
-# `discovery pr-fields-for`, true or false for whether the pull request is assigned to someone other than _GH_ME, as
-# pr_json_assigned_to_another's jq -e test decides it; _PR_FIELDS_ME holds the login it was asked about. With
-# ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads them once (`ORCHESTRATOR_CMD discovery pr-fields-for --me <login>`,
-# or `discovery pr-fields` without the assignee answer, the pull request on stdin, each field ended by a NUL); an
-# older tool prints no label answers, or no routing answers either, or no auto-merge, review or base branch answers
-# either, or no Blocked answer
-# either, and its pr-fields only
-# the first ten, eight, seven or four, and pr_field reads
-# the rest with jq. A tool
-# that predates pr-fields-for is never asked for it (orchestrator_cmd_supports), so it never prints a usage error.
-# When the switch is off, or the tool refuses (exit 3: JSON or a login only jq reads the same way), fails or prints
-# the wrong number of fields, the array is left empty and pr_field and pr_json_assigned_to_another read each answer
-# with their jq calls where the loop needs it, so the answers are the same either way and the switch-off cost is
-# unchanged (#252).
+# $(jq -c '.comments // []') gives, then true or false for whether it is a same-repository depends/ or dependabot/
+# branch and whether a label name holds "dependencies" in any case; _PR_FIELDS_BLOCKED true or false for whether it
+# carries Blocked; _PR_FIELDS_MERGE true or false for whether its autoMergeRequest is null and whether its
+# reviewDecision is REVIEW_REQUIRED or APPROVED, then $(jq -r '.baseRefName // empty'); _PR_FIELDS_ROUTING true or
+# false for the changes-requested, review-required, DIRTY-or-BEHIND and placeholder-file tests; _PR_FIELDS_LABELS true
+# and the label names one per line for sync_pr_labels_from_linked_issues, or empty twice; and, when _GH_ME is
+# resolved, true or false in _PR_FIELDS[10] for whether it is assigned to someone other than _GH_ME (_PR_FIELDS_ME).
+# The tool reads them once (`ORCHESTRATOR_CMD discovery pr-fields-for --me <login>`, or `discovery pr-fields` without
+# the assignee answer, the pull request on stdin, each field ended by a NUL). Returns 1 with a warning, every array
+# left empty, when the tool fails (exit 3 for input jq fails on), prints the wrong number of fields, or cannot tell
+# whether a label means Blocked (an empty Blocked answer): the caller then skips the item for this tick rather than
+# guess any answer. The reads are tested in C# (test/fixtures/discovery-parity.json); there is no jq fallback
+# (slice 74 of ~98, #252).
 read_pr_fields() {
-    local pr_json="$1" fields_file cmd_rc=0 read=pr-fields me=""
-    local -a args
+    local pr_json="$1" fields_file cmd_rc=0 me="${_GH_ME}" expected=20
+    local -a args=(discovery pr-fields)
     _PR_FIELDS=()
     _PR_FIELDS_ME=""
     _PR_FIELDS_BLOCKED=""
@@ -321,15 +312,9 @@ read_pr_fields() {
     _PR_FIELDS_ROUTING=()
     _PR_FIELDS_LABELS=()
 
-    [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] || return 1
-    if [ -n "${_GH_ME}" ] && orchestrator_cmd_supports discovery pr-fields-for; then
-        read=pr-fields-for
-        me="${_GH_ME}"
+    if [ -n "${me}" ]; then
         args=(discovery pr-fields-for --me "${me}")
-    elif orchestrator_cmd_supports discovery pr-fields; then
-        args=(discovery pr-fields)
-    else
-        return 1
+        expected=21
     fi
     fields_file=$(mktemp) || return 1
     printf '%s' "${pr_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
@@ -338,219 +323,144 @@ read_pr_fields() {
         mapfile -d '' -t _PR_FIELDS < "${fields_file}"
     fi
     rm -f "${fields_file}"
-    # The label answers follow the routing answers (21 fields from pr-fields-for, 20 from pr-fields); take them out
-    # first, so the fields before them keep the positions an older tool prints them at
-    if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 21 ] || { [ -z "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 20 ]; }; }; then
-        _PR_FIELDS_LABELS=("${_PR_FIELDS[@]:18:2}")
-        _PR_FIELDS=("${_PR_FIELDS[@]:0:18}" "${_PR_FIELDS[@]:20}")
-    fi
-    # The routing answers follow the base branch (19 fields from pr-fields-for, 18 from pr-fields); take them out
-    # next, so the fields before them keep the positions an older tool prints them at
-    if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 19 ] || { [ -z "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 18 ]; }; }; then
-        _PR_FIELDS_ROUTING=("${_PR_FIELDS[@]:14:4}")
-        _PR_FIELDS=("${_PR_FIELDS[@]:0:14}" "${_PR_FIELDS[@]:18}")
-    fi
-    # The auto-merge, review and base branch answers follow the Blocked answer (15 fields from pr-fields-for, 14 from
-    # pr-fields); take them out, then the Blocked answer that follows the ten fields (12 from pr-fields-for, 11 from
-    # pr-fields), so the fields keep the positions an older tool prints them at
-    if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 15 ] || { [ -z "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 14 ]; }; }; then
-        _PR_FIELDS_MERGE=("${_PR_FIELDS[@]:11:3}")
-        _PR_FIELDS=("${_PR_FIELDS[@]:0:11}" "${_PR_FIELDS[@]:14}")
-    fi
-    if [ "${cmd_rc}" -eq 0 ] && { [ "${#_PR_FIELDS[@]}" -eq 12 ] || { [ -z "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 11 ]; }; }; then
+    if [ "${cmd_rc}" -ne 0 ]; then
+        warn "${ORCHESTRATOR_CMD} ${args[0]} ${args[1]} failed (exit ${cmd_rc}): cannot read the pull request's fields"
+    elif [ "${#_PR_FIELDS[@]}" -ne "${expected}" ]; then
+        warn "${ORCHESTRATOR_CMD} ${args[0]} ${args[1]} printed ${#_PR_FIELDS[@]} field(s), not ${expected}: cannot read the pull request's fields"
+    elif [ "${_PR_FIELDS[10]}" != true ] && [ "${_PR_FIELDS[10]}" != false ]; then
+        warn "${ORCHESTRATOR_CMD} ${args[0]} ${args[1]} cannot tell whether the pull request carries Blocked (a label name only grep can judge)"
+    else
+        # Fields 10 (Blocked), 11-13 (auto-merge, review, base branch), 14-17 (routing) and 18-19 (labels) move out,
+        # so the assignee answer, when asked for, is _PR_FIELDS[10]
         _PR_FIELDS_BLOCKED="${_PR_FIELDS[10]}"
-        _PR_FIELDS=("${_PR_FIELDS[@]:0:10}" "${_PR_FIELDS[@]:11}")
-    fi
-    if [ "${cmd_rc}" -eq 0 ] && [ -n "${me}" ] && [ "${#_PR_FIELDS[@]}" -eq 11 ]; then
+        _PR_FIELDS_MERGE=("${_PR_FIELDS[@]:11:3}")
+        _PR_FIELDS_ROUTING=("${_PR_FIELDS[@]:14:4}")
+        _PR_FIELDS_LABELS=("${_PR_FIELDS[@]:18:2}")
+        _PR_FIELDS=("${_PR_FIELDS[@]:0:10}" "${_PR_FIELDS[@]:20}")
         _PR_FIELDS_ME="${me}"
         return 0
     fi
-    if [ "${cmd_rc}" -eq 0 ] && [ -z "${me}" ] && { [ "${#_PR_FIELDS[@]}" -eq 10 ] || [ "${#_PR_FIELDS[@]}" -eq 8 ] \
-        || [ "${#_PR_FIELDS[@]}" -eq 7 ] || [ "${#_PR_FIELDS[@]}" -eq 4 ]; }; then
-        return 0
-    fi
-    if [ "${cmd_rc}" -eq 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery ${read} printed ${#_PR_FIELDS[@]} field(s) for a pull request — reading them with jq instead"
-    elif [ "${cmd_rc}" -ne 3 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery ${read} failed (exit ${cmd_rc}) — reading the pull request's fields with jq instead"
-    fi
     _PR_FIELDS=()
-    _PR_FIELDS_BLOCKED=""
-    _PR_FIELDS_MERGE=()
-    _PR_FIELDS_ROUTING=()
-    _PR_FIELDS_LABELS=()
     return 1
 }
 
-# Prints field <name> of the pull request <pr_json> as the main loop's jq call gives it: state
-# (.state), draft (.isDraft // false), merge-state (.mergeStateStatus // "UNKNOWN"), head-branch
-# (.headRefName // empty), title (.title // empty), head-sha (.headRefOid // empty), cross-repository (true
-# when jq -e '.isCrossRepository == true' succeeds, else false, a jq failure included), comments (compact JSON,
-# jq -c '.comments // []'), dependency-branch (true when pr_has_dependency_update_branch succeeds, else false) or
-# dependency-label (true when pr_has_dependency_label succeeds, else false). It comes from _PR_FIELDS when
-# read_pr_fields filled that field for this pull request, otherwise from that jq call or function (returns jq's
-# status; cross-repository, dependency-branch and dependency-label always return 0). Returns 2 for an unknown name
-# (#252).
+# Prints field <name> of the pull request the caller has just read with read_pr_fields, as the main loop's jq call
+# gives it: state (.state), draft (.isDraft // false), merge-state (.mergeStateStatus // "UNKNOWN"), head-branch
+# (.headRefName // empty), title (.title // empty), head-sha (.headRefOid // empty), cross-repository (true or false
+# for jq -e '.isCrossRepository == true'), comments (compact JSON, jq -c '.comments // []'), dependency-branch (true
+# for a same-repository depends/ or dependabot/ branch, else false) or dependency-label (true when a label name holds
+# "dependencies" in any case, else false). Prints nothing and returns 1 when no read filled it (the caller skips the
+# item on a failed read, so this only guards a misuse), and returns 2 for an unknown name (#252).
 pr_field() {
-    local name="$1" pr_json="$2" index filter output=-r
+    local name="$1" index
     case "${name}" in
-        state)
-            index=0
-            filter='.state'
-            ;;
-        draft)
-            index=1
-            filter='.isDraft // false'
-            ;;
-        merge-state)
-            index=2
-            filter='.mergeStateStatus // "UNKNOWN"'
-            ;;
-        head-branch)
-            index=3
-            filter='.headRefName // empty'
-            ;;
-        title)
-            index=4
-            filter='.title // empty'
-            ;;
-        head-sha)
-            index=5
-            filter='.headRefOid // empty'
-            ;;
-        cross-repository)
-            index=6
-            filter=''
-            ;;
-        comments)
-            index=7
-            filter='.comments // []'
-            output=-c
-            ;;
-        dependency-branch)
-            index=8
-            filter=''
-            ;;
-        dependency-label)
-            index=9
-            filter=''
-            ;;
-        *)
-            return 2
-            ;;
+        state) index=0 ;;
+        draft) index=1 ;;
+        merge-state) index=2 ;;
+        head-branch) index=3 ;;
+        title) index=4 ;;
+        head-sha) index=5 ;;
+        cross-repository) index=6 ;;
+        comments) index=7 ;;
+        dependency-branch) index=8 ;;
+        dependency-label) index=9 ;;
+        *) return 2 ;;
     esac
-    if [ "${#_PR_FIELDS[@]}" -gt "${index}" ]; then
-        printf '%s' "${_PR_FIELDS[index]}"
-        return 0
-    fi
-    if [ -z "${filter}" ]; then
-        local answer=true
-        case "${name}" in
-            cross-repository)
-                printf '%s' "${pr_json}" | jq -e '.isCrossRepository == true' > /dev/null 2>&1 || answer=false
-                ;;
-            dependency-branch)
-                pr_has_dependency_update_branch "${pr_json}" || answer=false
-                ;;
-            *)
-                pr_has_dependency_label "${pr_json}" || answer=false
-                ;;
-        esac
-        printf '%s' "${answer}"
-        return 0
-    fi
-    printf '%s' "${pr_json}" | jq "${output}" "${filter}"
+    [ "${#_PR_FIELDS[@]}" -gt "${index}" ] || return 1
+    printf '%s' "${_PR_FIELDS[index]}"
 }
 
 # Fills _ISSUE_FIELDS with what the main loop reads from an Issue it has just fetched (<issue_json>,
 # fetch_issue_json's JSON): $(jq -r '.state'), $(jq -r '.title // empty') and, when _GH_ME is resolved, true or false
 # for whether the Issue is assigned to someone else, as the stand-off's jq -e test decides it for that login (empty
-# otherwise); _ISSUE_FIELDS_ME holds the login it was asked about, and _ISSUE_FIELDS_BLOCKED true, false or empty for
-# whether it carries Blocked as issue_json_has_blocked_label decides it (a fourth field an older tool does not print).
-# With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool
-# reads them once (`ORCHESTRATOR_CMD discovery issue-fields [--me <login>]`, the Issue on stdin, each field ended by a
-# NUL). When the switch is off, or the tool refuses (exit 3: JSON or a login only jq reads the same way), fails or
-# prints the wrong number of fields, the array is left empty and issue_field and issue_assigned_to_another run their
-# jq calls where the loop needs them, so the answers are the same either way and the switch-off cost is unchanged
-# (#252).
+# otherwise); _ISSUE_FIELDS_ME holds the login it was asked about, and _ISSUE_FIELDS_BLOCKED true or false for whether
+# it carries Blocked. The tool reads them once (`ORCHESTRATOR_CMD discovery issue-fields [--me <login>]`, the Issue on
+# stdin, each field ended by a NUL). Returns 1 with a warning, the array left empty, when the tool fails (exit 3 for
+# input jq fails on), prints the wrong number of fields or cannot tell whether a label means Blocked: the caller then
+# skips the item for this tick, so an Issue it cannot read never passes for a closed or unassigned one. The read is
+# tested in C# (test/fixtures/discovery-parity.json); there is no jq fallback (slice 74 of ~98, #252).
 read_issue_fields() {
-    local issue_json="$1" fields_file cmd_rc=0
+    local issue_json="$1" fields_file cmd_rc=0 me="${_GH_ME}"
     local -a args=(discovery issue-fields)
     _ISSUE_FIELDS=()
     _ISSUE_FIELDS_ME=""
     _ISSUE_FIELDS_BLOCKED=""
 
-    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" = 1 ] && orchestrator_cmd_supports discovery issue-fields \
-        && fields_file=$(mktemp); then
-        [ -n "${_GH_ME}" ] && args+=(--me "${_GH_ME}")
-        printf '%s' "${issue_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
-            "${ORCHESTRATOR_CMD}" "${args[@]}" > "${fields_file}" || cmd_rc=$?
-        if [ "${cmd_rc}" -eq 0 ]; then
-            mapfile -d '' -t _ISSUE_FIELDS < "${fields_file}"
-        fi
-        rm -f "${fields_file}"
-        if [ "${cmd_rc}" -eq 0 ] && [ "${#_ISSUE_FIELDS[@]}" -eq 4 ]; then
-            _ISSUE_FIELDS_BLOCKED="${_ISSUE_FIELDS[3]}"
-            _ISSUE_FIELDS=("${_ISSUE_FIELDS[@]:0:3}")
-        fi
-        if [ "${cmd_rc}" -eq 0 ] && [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]; then
-            _ISSUE_FIELDS_ME="${_GH_ME}"
-            return 0
-        fi
-        if [ "${cmd_rc}" -eq 0 ]; then
-            warn "${ORCHESTRATOR_CMD} discovery issue-fields printed ${#_ISSUE_FIELDS[@]} field(s) for an Issue — reading them with jq instead"
-        elif [ "${cmd_rc}" -ne 3 ]; then
-            warn "${ORCHESTRATOR_CMD} discovery issue-fields failed (exit ${cmd_rc}) — reading the Issue's fields with jq instead"
-        fi
-        _ISSUE_FIELDS=()
-        _ISSUE_FIELDS_BLOCKED=""
+    [ -z "${me}" ] || args+=(--me "${me}")
+    fields_file=$(mktemp) || return 1
+    printf '%s' "${issue_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
+        "${ORCHESTRATOR_CMD}" "${args[@]}" > "${fields_file}" || cmd_rc=$?
+    if [ "${cmd_rc}" -eq 0 ]; then
+        mapfile -d '' -t _ISSUE_FIELDS < "${fields_file}"
     fi
+    rm -f "${fields_file}"
+    if [ "${cmd_rc}" -ne 0 ]; then
+        warn "${ORCHESTRATOR_CMD} discovery issue-fields failed (exit ${cmd_rc}): cannot read the Issue's fields"
+    elif [ "${#_ISSUE_FIELDS[@]}" -ne 4 ]; then
+        warn "${ORCHESTRATOR_CMD} discovery issue-fields printed ${#_ISSUE_FIELDS[@]} field(s), not 4: cannot read the Issue's fields"
+    elif [ "${_ISSUE_FIELDS[3]}" != true ] && [ "${_ISSUE_FIELDS[3]}" != false ]; then
+        warn "${ORCHESTRATOR_CMD} discovery issue-fields cannot tell whether the Issue carries Blocked (a label name only grep can judge)"
+    else
+        _ISSUE_FIELDS_BLOCKED="${_ISSUE_FIELDS[3]}"
+        _ISSUE_FIELDS=("${_ISSUE_FIELDS[@]:0:3}")
+        _ISSUE_FIELDS_ME="${me}"
+        return 0
+    fi
+    _ISSUE_FIELDS=()
     return 1
 }
 
-# Prints field <name> of the Issue <issue_json> as the main loop's jq call gives it: state (.state) or title
-# (.title // empty). It comes from _ISSUE_FIELDS when read_issue_fields filled it for this Issue, otherwise from that
-# jq call (returns jq's status). Returns 2 for an unknown name (#252).
+# Prints field <name> of the Issue the caller has just read with read_issue_fields, as the main loop's jq call gives
+# it: state (.state) or title (.title // empty). Prints nothing and returns 1 when no read filled it, and returns 2 for
+# an unknown name (#252).
 issue_field() {
-    local name="$1" issue_json="$2" index filter
-    case "${name}" in
-        state)
-            index=0
-            filter='.state'
-            ;;
-        title)
-            index=1
-            filter='.title // empty'
-            ;;
-        *)
-            return 2
-            ;;
+    local index
+    case "$1" in
+        state) index=0 ;;
+        title) index=1 ;;
+        *) return 2 ;;
     esac
-    if [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]; then
-        printf '%s' "${_ISSUE_FIELDS[index]}"
-        return 0
-    fi
-    printf '%s' "${issue_json}" | jq -r "${filter}"
+    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ] || return 1
+    printf '%s' "${_ISSUE_FIELDS[index]}"
 }
 
 # Whether the Issue <issue_json> is assigned to someone other than <me> (returns 0): it has assignees and <me> is not
-# one of them, as the stand-off's jq -e test decides it. Returns 1 when it is not, and 2 when jq cannot read the Issue
-# (the caller skips the item rather than work an Issue a human may hold). The answer comes from _ISSUE_FIELDS when
-# read_issue_fields asked the tool about this same login, otherwise from that test (#1142, #252).
+# one of them, as the stand-off's jq -e test decides it. Returns 1 when it is not, and 2 when it cannot be read (the
+# caller skips the item rather than work an Issue a human may hold). The answer comes from _ISSUE_FIELDS when
+# read_issue_fields asked the tool about this same login, otherwise the tool is asked again about <me>
+# (`discovery issue-fields --me <me>`) (#1142, #252).
 issue_assigned_to_another() {
-    local issue_json="$1" me="$2"
-    # shellcheck disable=SC2016  # $me is jq's variable, set with --arg
-    local filter='((.assignees // []) | length > 0) and ([(.assignees // [])[].login] | index($me) == null)'
-    if [ "${#_ISSUE_FIELDS[@]}" -eq 3 ] && [ -n "${_ISSUE_FIELDS_ME}" ] && [ "${_ISSUE_FIELDS_ME}" = "${me}" ]; then
-        [ "${_ISSUE_FIELDS[2]}" = true ]
-        return
+    local issue_json="$1" me="$2" answer
+    [ -n "${me}" ] || return 2
+    if [ "${#_ISSUE_FIELDS[@]}" -eq 3 ] && [ "${_ISSUE_FIELDS_ME}" = "${me}" ]; then
+        answer="${_ISSUE_FIELDS[2]}"
+    else
+        answer=$(_discovery_assignee_answer 2 "${issue_json}" discovery issue-fields --me "${me}") || return 2
     fi
-    local rc=0
-    printf '%s' "${issue_json}" | jq -e --arg me "${me}" "${filter}" > /dev/null 2>&1 || rc=$?
-    case "${rc}" in
-        0 | 1) return "${rc}" ;;
+    case "${answer}" in
+        true) return 0 ;;
+        false) return 1 ;;
     esac
     return 2
+}
+
+# Prints field <index> (0-based) of what `ORCHESTRATOR_CMD <args...>` prints for <json> on stdin, fields ended by a
+# NUL, for an assignee answer the last read was not asked for (pr_json_assigned_to_another, issue_assigned_to_another).
+# Returns 1, printing nothing, when the tool fails or prints too few fields (#252).
+_discovery_assignee_answer() {
+    local index="$1" json="$2" fields_file cmd_rc=0
+    shift 2
+    local -a answers=()
+    fields_file=$(mktemp) || return 1
+    printf '%s' "${json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
+        "${ORCHESTRATOR_CMD}" "$@" > "${fields_file}" || cmd_rc=$?
+    [ "${cmd_rc}" -ne 0 ] || mapfile -d '' -t answers < "${fields_file}"
+    rm -f "${fields_file}"
+    if [ "${cmd_rc}" -ne 0 ] || [ "${#answers[@]}" -le "${index}" ]; then
+        warn "${ORCHESTRATOR_CMD} $2 failed (exit ${cmd_rc}, ${#answers[@]} field(s)): cannot read the assignees"
+        return 1
+    fi
+    printf '%s' "${answers[index]}"
 }
 
 # Fills _ITEM_GATES with the main loop's per-item gate for the priorities list <items_json> of <item_count>
@@ -808,21 +718,14 @@ head_commit_has_running_check_runs() {
 # above zero), 1 when it is not, or when the PR comes from a fork or names no base/head branch, and
 # 2 when the lookup fails. Used only once a PR's merge state has stayed UNKNOWN past its timeout
 # (#1701): GitHub then gives no BEHIND signal, so this asks directly, through fetch_branch_behind_by.
-# Optional third argument "fields": the caller has just run read_pr_fields on this same JSON, so the fork test and
-# both branch names come from _PR_FIELDS and _PR_FIELDS_MERGE when the tool gave them, instead of three jq calls (#252).
+# The caller has just run read_pr_fields on this pull request, so the fork test and both branch names come from
+# _PR_FIELDS and _PR_FIELDS_MERGE; with no read to take them from it returns 2, as for a failed lookup (#252).
 pr_branch_behind_base() {
-    local repo_full="$1" pr_json="$2" base_branch head_branch behind_by
-    if [ "${3:-}" = fields ] && [ "${#_PR_FIELDS[@]}" -gt 6 ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ]; then
-        [ "${_PR_FIELDS[6]}" = true ] && return 1
-        base_branch="${_PR_FIELDS_MERGE[2]}"
-        head_branch="${_PR_FIELDS[3]}"
-    else
-        if printf '%s' "${pr_json}" | jq -e '.isCrossRepository == true' > /dev/null 2>&1; then
-            return 1
-        fi
-        base_branch=$(printf '%s' "${pr_json}" | jq -r '.baseRefName // empty' 2>/dev/null)
-        head_branch=$(printf '%s' "${pr_json}" | jq -r '.headRefName // empty' 2>/dev/null)
-    fi
+    local repo_full="$1" base_branch head_branch behind_by
+    [ "${#_PR_FIELDS[@]}" -gt 6 ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ] || return 2
+    [ "${_PR_FIELDS[6]}" = true ] && return 1
+    base_branch="${_PR_FIELDS_MERGE[2]}"
+    head_branch="${_PR_FIELDS[3]}"
     [ -n "${base_branch}" ] && [ -n "${head_branch}" ] || return 1
     behind_by=$(fetch_branch_behind_by "${repo_full}" "${base_branch}" "${head_branch}") || return 2
     [[ "${behind_by}" =~ ^[0-9]+$ ]] || return 2
@@ -1151,11 +1054,6 @@ dirty_branch_owned_by_queued_item() {
     return 1
 }
 
-pr_has_dependency_label() {
-    local pr_json="$1"
-    printf '%s' "${pr_json}" | jq -e '[(.labels // [])[] | .name | ascii_downcase] | any(contains("dependencies"))' > /dev/null 2>&1
-}
-
 # A dependency-update PR is recognised by the branch its bump tooling pushed to ("depends/..."
 # from credfeto-batch-updates, "dependabot/..." from Dependabot), never by label: issue-label sync
 # copies a linked issue's "dependencies" label onto any bot PR, which used to put a bot-authored
@@ -1164,14 +1062,11 @@ pr_has_dependency_label() {
 # counts: a PR from a fork never does, whatever it is called, and so is never exempted from the
 # human-driven and assignee stand-off checks or given the verify-only prompt. isCrossRepository is
 # only ever true when fetch_pr_json says so, so a PR JSON without the field is treated as
-# same-repository.
-pr_has_dependency_update_branch() {
-    local pr_json="$1"
-    printf '%s' "${pr_json}" | jq -e '((.headRefName // "") | test("^(depends|dependabot)/")) and ((.isCrossRepository // false) | not)' > /dev/null 2>&1
-}
+# same-repository. The tool answers it as read_pr_fields' dependency-branch field (pr_field), and whether a label name
+# holds "dependencies" in any case as its dependency-label field (#252).
 
 # Whether build_pr_claude_md should use its CI-verify-only dependency prompt: a same-repository
-# dependency-update branch (pr_has_dependency_update_branch, which refuses a fork PR). Falls back to
+# dependency-update branch (pr_field dependency-branch, which refuses a fork PR). Falls back to
 # the full phase flow when a reviewer has requested changes (that prompt cannot make code changes),
 # when the branch has merge conflicts (DIRTY), when a required check has failed (or a failing
 # check's required-ness could not be looked up), or
@@ -1186,27 +1081,15 @@ pr_has_dependency_update_branch() {
 # also gets the full flow (#1977). The verify-only prompt forbids code changes and never reads the
 # comments, so a maintainer's request on an adopted dependency PR was ignored while auto-merge was
 # armed or the PR waited; the full flow quotes the comment and acts on it in PHASE C.
-# Optional third argument "fields": the caller has just run read_pr_fields on this same pr_json, so the branch
-# answer comes from pr_field dependency-branch (the tool's, or the same jq call), and the review, merge-state and
-# placeholder answers from _PR_FIELDS_ROUTING when the tool gave them (#252). The tool answers only for JSON that is an
-# object or null, where jq -e '.reviewDecision != "CHANGES_REQUESTED"' is the opposite of the changes-requested answer.
+# The caller has just run read_pr_fields on this same pr_json, so the branch answer comes from pr_field
+# dependency-branch and the changes-requested, merge-state and placeholder answers from _PR_FIELDS_ROUTING; any answer
+# it cannot take from there gives the full flow (#252).
 pr_should_use_dependency_prompt() {
-    local pr_json="$1" has_unaddressed_comment="${2:-false}" from_fields="${3:-}" answer_rc=2
-    if [ "${from_fields}" = fields ]; then
-        [ "$(pr_field dependency-branch "${pr_json}")" = true ] || return 1
-    else
-        pr_has_dependency_update_branch "${pr_json}" || return 1
-    fi
+    local pr_json="$1" has_unaddressed_comment="${2:-false}" answer_rc=0
+    [ "$(pr_field dependency-branch)" = true ] || return 1
     [ "${has_unaddressed_comment}" = "true" ] && return 1
-    if [ "${from_fields}" = fields ]; then
-        answer_rc=0
-        _pr_fields_routing_answer 0 || answer_rc=$?
-    fi
-    case "${answer_rc}" in
-        0) return 1 ;;
-        1) ;;
-        *) printf '%s' "${pr_json}" | jq -e '.reviewDecision != "CHANGES_REQUESTED"' > /dev/null 2>&1 || return 1 ;;
-    esac
+    _pr_fields_routing_answer 0 || answer_rc=$?
+    [ "${answer_rc}" -eq 1 ] || return 1
     pr_json_has_failed_required_check "${pr_json}" && return 1
     pr_json_has_failed_check_of_unknown_requiredness "${pr_json}" && return 1
     # A DIRTY or BEHIND branch reaches the agent only when the non-agentic rebase hit conflicts
@@ -1215,12 +1098,14 @@ pr_should_use_dependency_prompt() {
     # comment is unaddressed. The verify-only prompt has no rebase or working-tree recovery
     # steps, so the agent found "nothing to do" and the PR was re-invoked every tick, still
     # behind or conflicted (#1706, #1714); the full flow rebases it and recovers the tree.
-    pr_json_dirty_or_behind "${pr_json}" "${from_fields}" && return 1
-    pr_json_has_placeholder_file "${pr_json}" "${from_fields}" && return 1
+    answer_rc=0
+    pr_json_dirty_or_behind || answer_rc=$?
+    [ "${answer_rc}" -eq 1 ] || return 1
+    pr_json_has_placeholder_file "${pr_json}" fields && return 1
     return 0
 }
 
-# Whether a dependency-update PR (pr_has_dependency_update_branch: a same-repository depends/ or
+# Whether a dependency-update PR (pr_field dependency-branch: a same-repository depends/ or
 # dependabot/ branch) is adopted by trusted maintainers (#1977): leaving out the neutral assignees,
 # the orchestrator's own login ($3, _GH_ME) and the PR create bot (PR_CREATOR_LOGIN), which never
 # decide it either way (#1981), it has at least one assignee, and every one of them is in the
@@ -1237,15 +1122,12 @@ pr_should_use_dependency_prompt() {
 # all, only neutral assignees, any other assignee who is not trusted, or a missing or unreadable
 # trusted list is not an adoption: an untrusted assignee is a claim like on any other item.
 pr_json_is_owner_adopted_dependency_pr() {
-    local pr_json="$1" trusted_logins="$2" me="${3:-}" from_fields="${4:-}" trusted_users
+    local pr_json="$1" trusted_logins="$2" me="${3:-}" trusted_users
     [ -n "${trusted_logins}" ] || return 1
     # Only a trusted person adopts: the trusted Apps (get_trusted_apps) never do (#2181)
     trusted_users=$(trusted_users_from "${trusted_logins}") || return 1
-    if [ "${from_fields}" = fields ]; then
-        [ "$(pr_field dependency-branch "${pr_json}")" = true ] || return 1
-    else
-        pr_has_dependency_update_branch "${pr_json}" || return 1
-    fi
+    # The caller has just run read_pr_fields on this pull request (#252)
+    [ "$(pr_field dependency-branch)" = true ] || return 1
     printf '%s' "${pr_json}" | jq -e --argjson trusted "${trusted_users}" --arg me "${me}" --arg creator "${PR_CREATOR_LOGIN:-prpixie}" \
         '([$trusted[] | strings | ascii_downcase | select(endswith("[bot]") | not)]
           - [($me | ascii_downcase), ($creator | ascii_downcase), "copilot-pull-request-reviewer", ""]) as $adopters
@@ -1262,24 +1144,22 @@ pr_json_is_owner_adopted_dependency_pr() {
 # the caller already holds from get_trusted_logins, so no API call is made here) is not: it is the
 # orchestrator's own (#1977). A dependency PR with any untrusted assignee is stood off like any other
 # PR: the agent's assign step would be refused, so a session there could only stop at once.
-# Optional fourth argument "fields": the caller has just run read_pr_fields on this same pr_json, so the
-# dependency-branch answer comes from pr_field, and the assignee answer from _PR_FIELDS when the tool was asked
-# about this same login (_PR_FIELDS_ME); otherwise the jq test below decides it (#252), and returns 2 when jq cannot
-# read the pull request, so the caller skips it rather than work a PR a human may hold.
+# The caller has just run read_pr_fields on this same pr_json, so the dependency-branch answer comes from pr_field,
+# and the assignee answer from _PR_FIELDS when the read was asked about this same login (_PR_FIELDS_ME); otherwise
+# the tool is asked again about <me> (`discovery pr-fields-for --me <me>`). Returns 2 when the assignees cannot be
+# read, so the caller skips the PR rather than work one a human may hold (#252).
 pr_json_assigned_to_another() {
-    local pr_json="$1" me="$2" trusted_logins="${3:-}" from_fields="${4:-}"
-    pr_json_is_owner_adopted_dependency_pr "${pr_json}" "${trusted_logins}" "${me}" "${from_fields}" && return 1
-    if [ "${from_fields}" = fields ] && [ "${#_PR_FIELDS[@]}" -eq 11 ] && [ -n "${_PR_FIELDS_ME}" ] \
-        && [ "${_PR_FIELDS_ME}" = "${me}" ]; then
-        [ "${_PR_FIELDS[10]}" = true ]
-        return
+    local pr_json="$1" me="$2" trusted_logins="${3:-}" answer
+    [ -n "${me}" ] || return 2
+    pr_json_is_owner_adopted_dependency_pr "${pr_json}" "${trusted_logins}" "${me}" && return 1
+    if [ "${#_PR_FIELDS[@]}" -eq 11 ] && [ "${_PR_FIELDS_ME}" = "${me}" ]; then
+        answer="${_PR_FIELDS[10]}"
+    else
+        answer=$(_discovery_assignee_answer 20 "${pr_json}" discovery pr-fields-for --me "${me}") || return 2
     fi
-    local rc=0
-    printf '%s' "${pr_json}" | jq -e --arg me "${me}" \
-        '[(.assignees // [])[] | .login // "" | ascii_downcase] as $logins
-         | ($logins | length > 0) and ($logins | index($me | ascii_downcase) == null)' > /dev/null 2>&1 || rc=$?
-    case "${rc}" in
-        0 | 1) return "${rc}" ;;
+    case "${answer}" in
+        true) return 0 ;;
+        false) return 1 ;;
     esac
     return 2
 }
@@ -1302,19 +1182,19 @@ pr_json_assigned_to_another() {
 # hits the author-check below. It can, rarely, end up opened under the bot's own login instead
 # (observed on credfeto-enum-source-generation#118) — with zero bot commits yet (the bot has
 # never touched it), that would otherwise look identical to a real human takeover. Unlike a
-# label, the "depends/" and "dependabot/" prefixes (pr_has_dependency_update_branch) are set once
+# label, the "depends/" and "dependabot/" prefixes (pr_field dependency-branch) are set once
 # at push time by the bump tooling and are never retroactively applied by label-sync, so checking
 # them ahead of the author check cannot reopen the #1134 hole: human/bot feature branches use
 # "fix/", "feat/", "perf/", etc., never these prefixes. A fork PR never counts (the branch name is
-# the fork author's choice); see pr_has_dependency_update_branch.
+# the fork author's choice); see pr_field dependency-branch.
 # Operates entirely on the caller's pr_json — fetch_pr_json already includes author, commits and
 # headRefName (#1134) — so the only remote failure mode is the identity lookup.
 # Returns 0 (human-driven — stand off), 1 (not human-driven — process normally), or 2 when the
 # identity lookup fails or jq cannot read the PR's author or commits (caller should skip the item for this tick).
-# Optional third argument "fields": the caller has just run read_pr_fields on this same pr_json, so the branch and
-# label answers come from pr_field dependency-branch and dependency-label (the tool's, or the same jq calls) (#252).
+# The caller has just run read_pr_fields on this same pr_json, so the branch and label answers come from pr_field
+# dependency-branch and dependency-label; with no read to take them from it returns 2 (#252).
 pr_is_human_driven() {
-    local pr_json="$1" trusted_logins="$2" from_fields="${3:-}" dependency_branch=false dependency_label=false trusted_users
+    local pr_json="$1" trusted_logins="$2" trusted_users dependency_branch dependency_label
 
     resolve_gh_me || return 2
 
@@ -1322,11 +1202,7 @@ pr_is_human_driven() {
         return 1
     fi
 
-    if [ "${from_fields}" = fields ]; then
-        [ "$(pr_field dependency-branch "${pr_json}")" = true ] && dependency_branch=true
-    else
-        pr_has_dependency_update_branch "${pr_json}" && dependency_branch=true
-    fi
+    dependency_branch=$(pr_field dependency-branch) || return 2
     if [ "${dependency_branch}" = true ]; then
         return 1
     fi
@@ -1340,11 +1216,7 @@ pr_is_human_driven() {
         *) return 2 ;;
     esac
 
-    if [ "${from_fields}" = fields ]; then
-        [ "$(pr_field dependency-label "${pr_json}")" = true ] && dependency_label=true
-    else
-        pr_has_dependency_label "${pr_json}" && dependency_label=true
-    fi
+    dependency_label=$(pr_field dependency-label) || return 2
     if [ "${dependency_label}" = true ]; then
         return 1
     fi

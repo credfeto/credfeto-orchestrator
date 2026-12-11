@@ -17,100 +17,124 @@ stub_pr_merged() {
 # Issue-label sync copies a linked issue's "dependencies" label onto any bot PR, so the label must
 # never select the CI-verify-only prompt that forbids code changes.
 
-@test "pr_has_dependency_update_branch matches depends/ and dependabot/ prefixes" {
-    run pr_has_dependency_update_branch '{"headRefName":"depends/dotnet/10.0.1"}'
-    [ "${status}" -eq 0 ]
-    run pr_has_dependency_update_branch '{"headRefName":"dependabot/github_actions/foo-1.2.3"}'
-    [ "${status}" -eq 0 ]
+@test "pr_field dependency-branch matches depends/ and dependabot/ prefixes" {
+    read_pr_fields '{"headRefName":"depends/dotnet/10.0.1"}'
+    run pr_field dependency-branch
+    [ "${output}" = true ]
+    read_pr_fields '{"headRefName":"dependabot/github_actions/foo-1.2.3"}'
+    run pr_field dependency-branch
+    [ "${output}" = true ]
 }
 
-@test "pr_has_dependency_update_branch does not match other branches or a mid-name depends" {
-    run pr_has_dependency_update_branch '{"headRefName":"chore/982-update-github-actions-version-pins"}'
-    [ "${status}" -eq 1 ]
-    run pr_has_dependency_update_branch '{"headRefName":"fix/depends/thing"}'
-    [ "${status}" -eq 1 ]
-    run pr_has_dependency_update_branch '{}'
-    [ "${status}" -eq 1 ]
+@test "pr_field dependency-branch does not match other branches or a mid-name depends" {
+    read_pr_fields '{"headRefName":"chore/982-update-github-actions-version-pins"}'
+    run pr_field dependency-branch
+    [ "${output}" = false ]
+    read_pr_fields '{"headRefName":"fix/depends/thing"}'
+    run pr_field dependency-branch
+    [ "${output}" = false ]
+    read_pr_fields '{}'
+    run pr_field dependency-branch
+    [ "${output}" = false ]
 }
 
 @test "pr_should_use_dependency_prompt ignores a dependencies label on a non-dependency branch" {
+    read_pr_fields '{"headRefName":"chore/982-update-github-actions-version-pins","labels":[{"name":"dependencies"}]}'
     run pr_should_use_dependency_prompt '{"headRefName":"chore/982-update-github-actions-version-pins","labels":[{"name":"dependencies"}]}'
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_should_use_dependency_prompt accepts a depends/ branch" {
+    read_pr_fields '{"headRefName":"depends/dotnet/10.0.1","labels":[],"files":[{"path":"global.json"}]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/dotnet/10.0.1","labels":[],"files":[{"path":"global.json"}]}'
     [ "${status}" -eq 0 ]
 }
 
 @test "pr_should_use_dependency_prompt falls back to the full flow when changes are requested" {
+    read_pr_fields '{"headRefName":"dependabot/npm_and_yarn/x-1.0.0","reviewDecision":"CHANGES_REQUESTED"}'
     run pr_should_use_dependency_prompt '{"headRefName":"dependabot/npm_and_yarn/x-1.0.0","reviewDecision":"CHANGES_REQUESTED"}'
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_should_use_dependency_prompt falls back to the full flow when a required check has failed" {
     tool_stub_answer 0 "" predicate pr-has-failed-required-check
+    read_pr_fields '{"headRefName":"depends/update-xunit/3.0.1","reviewDecision":"APPROVED","statusCheckRollup":[{"name":"build-pre-release","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/update-xunit/3.0.1","reviewDecision":"APPROVED","statusCheckRollup":[{"name":"build-pre-release","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}]}'
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_should_use_dependency_prompt falls back to the full flow when a check of unknown required-ness has failed" {
     tool_stub_answer 0 "" predicate pr-has-failed-check-of-unknown-requiredness
+    read_pr_fields '{"headRefName":"dependabot/nuget/x-1.0.1","statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]}'
     run pr_should_use_dependency_prompt '{"headRefName":"dependabot/nuget/x-1.0.1","statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]}'
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_should_use_dependency_prompt keeps the verify-only prompt when only a non-required check failed or CI is green or pending" {
+    read_pr_fields '{"headRefName":"depends/x","statusCheckRollup":[{"name":"badge","status":"COMPLETED","conclusion":"FAILURE","isRequired":false},{"name":"build","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/x","statusCheckRollup":[{"name":"badge","status":"COMPLETED","conclusion":"FAILURE","isRequired":false},{"name":"build","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}]}'
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"depends/x","statusCheckRollup":[{"name":"build","status":"IN_PROGRESS","conclusion":null,"isRequired":true}]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/x","statusCheckRollup":[{"name":"build","status":"IN_PROGRESS","conclusion":null,"isRequired":true}]}'
     [ "${status}" -eq 0 ]
 }
 
 @test "pr_should_use_dependency_prompt falls back to the full flow for a DIRTY branch so the conflict gets resolved" {
+    read_pr_fields '{"headRefName":"depends/update-x/1.2.3","mergeStateStatus":"DIRTY","autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/update-x/1.2.3","mergeStateStatus":"DIRTY","autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[]}'
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_should_use_dependency_prompt falls back to the full flow for a BEHIND branch the non-agentic rebase did not update" {
+    read_pr_fields '{"headRefName":"depends/update-x/1.2.3","mergeStateStatus":"BEHIND","autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/update-x/1.2.3","mergeStateStatus":"BEHIND","autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[]}'
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"dependabot/npm_and_yarn/x-1.2.3","mergeStateStatus":"BEHIND","statusCheckRollup":[]}'
     run pr_should_use_dependency_prompt '{"headRefName":"dependabot/npm_and_yarn/x-1.2.3","mergeStateStatus":"BEHIND","statusCheckRollup":[]}'
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_should_use_dependency_prompt keeps the verify-only prompt for an up-to-date dependency branch with green checks" {
     for state in CLEAN UNSTABLE BLOCKED HAS_HOOKS; do
+        read_pr_fields "{\"headRefName\":\"depends/update-x/1.2.3\",\"mergeStateStatus\":\"${state}\",\"statusCheckRollup\":[]}"
         run pr_should_use_dependency_prompt "{\"headRefName\":\"depends/update-x/1.2.3\",\"mergeStateStatus\":\"${state}\",\"statusCheckRollup\":[]}"
         [ "${status}" -eq 0 ]
     done
 }
 
 @test "pr_should_use_dependency_prompt keeps the verify-only prompt once a later run of the failed check passes" {
+    read_pr_fields '{"headRefName":"depends/x","statusCheckRollup":[{"name":"build","workflowName":"CI","status":"COMPLETED","conclusion":"FAILURE","isRequired":true,"startedAt":"2026-10-25T10:00:00Z"},{"name":"build","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true,"startedAt":"2026-10-25T11:00:00Z"}]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/x","statusCheckRollup":[{"name":"build","workflowName":"CI","status":"COMPLETED","conclusion":"FAILURE","isRequired":true,"startedAt":"2026-10-25T10:00:00Z"},{"name":"build","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true,"startedAt":"2026-10-25T11:00:00Z"}]}'
     [ "${status}" -eq 0 ]
 }
 
-@test "pr_has_dependency_update_branch never matches a PR from a fork, so a fork PR is not exempted from the human-driven check" {
-    run pr_has_dependency_update_branch '{"headRefName":"depends/x","isCrossRepository":true}'
-    [ "${status}" -eq 1 ]
-    run pr_has_dependency_update_branch '{"headRefName":"depends/x","isCrossRepository":false}'
-    [ "${status}" -eq 0 ]
+@test "pr_field dependency-branch never matches a PR from a fork, so a fork PR is not exempted from the human-driven check" {
+    read_pr_fields '{"headRefName":"depends/x","isCrossRepository":true}'
+    run pr_field dependency-branch
+    [ "${output}" = false ]
+    read_pr_fields '{"headRefName":"depends/x","isCrossRepository":false}'
+    run pr_field dependency-branch
+    [ "${output}" = true ]
     _GH_ME="testuser"
     local fork same
     fork='{"headRefName":"depends/x","isCrossRepository":true,"author":{"login":"alice"},"commits":[{"authors":[{"login":"alice"}]}]}'
     same='{"headRefName":"depends/x","isCrossRepository":false,"author":{"login":"alice"},"commits":[{"authors":[{"login":"alice"}]}]}'
+    read_pr_fields "${fork}"
     run pr_is_human_driven "${fork}" '["alice"]'
     [ "${status}" -eq 0 ]
+    read_pr_fields "${same}"
     run pr_is_human_driven "${same}" '["alice"]'
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_should_use_dependency_prompt never applies to a PR from a fork, whatever its branch is called" {
+    read_pr_fields '{"headRefName":"depends/dotnet/10.0.1","isCrossRepository":true,"files":[{"path":"global.json"}]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/dotnet/10.0.1","isCrossRepository":true,"files":[{"path":"global.json"}]}'
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"dependabot/npm_and_yarn/x-1.0.0","isCrossRepository":true}'
     run pr_should_use_dependency_prompt '{"headRefName":"dependabot/npm_and_yarn/x-1.0.0","isCrossRepository":true}'
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/dotnet/10.0.1","isCrossRepository":false,"files":[{"path":"global.json"}]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/dotnet/10.0.1","isCrossRepository":false,"files":[{"path":"global.json"}]}'
     [ "${status}" -eq 0 ]
 }
@@ -124,6 +148,7 @@ stub_pr_merged() {
 
 @test "pr_should_use_dependency_prompt falls back to the full flow while .deleteme.now is present" {
     tool_stub_answer 0 "" predicate pr-has-placeholder-file
+    read_pr_fields '{"headRefName":"depends/x","files":[{"path":".deleteme.now"}]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/x","files":[{"path":".deleteme.now"}]}'
     [ "${status}" -eq 1 ]
 }
@@ -134,46 +159,63 @@ stub_pr_merged() {
 # claim by another user.
 
 @test "pr_should_use_dependency_prompt falls back to the full flow while a trusted comment is unaddressed (#1977)" {
+    read_pr_fields '{"headRefName":"depends/update-x/1.2.3","statusCheckRollup":[]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/update-x/1.2.3","statusCheckRollup":[]}' true
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/update-x/1.2.3","statusCheckRollup":[]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/update-x/1.2.3","statusCheckRollup":[]}' false
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"depends/update-x/1.2.3","statusCheckRollup":[]}'
     run pr_should_use_dependency_prompt '{"headRefName":"depends/update-x/1.2.3","statusCheckRollup":[]}'
     [ "${status}" -eq 0 ]
 }
 
 @test "pr_json_is_owner_adopted_dependency_pr is true only for a same-repository dependency branch whose assignees are all trusted, in any case (#1977)" {
     local trusted='["credfeto","Alice","testuser","prpixie","copilot-pull-request-reviewer","github-advanced-security[bot]"]'
+    read_pr_fields '{"headRefName":"dependabot/nuget/x-1.0.1","assignees":[{"login":"credfeto"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"dependabot/nuget/x-1.0.1","assignees":[{"login":"credfeto"}]}' "${trusted}" testuser
     [ "${status}" -eq 0 ]
     # An organisation's repository: a trusted human maintainer, not the owner, holds it.
+    read_pr_fields '{"headRefName":"depends/update-x/1.2.3","isCrossRepository":false,"assignees":[{"login":"ALICE"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/update-x/1.2.3","isCrossRepository":false,"assignees":[{"login":"ALICE"}]}' "${trusted}" testuser
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"alice"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"alice"}]}' "${trusted}" testuser
     [ "${status}" -eq 0 ]
     # A trusted assignee beside an untrusted one, only untrusted, nobody, a fork, another branch.
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"mallory"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"mallory"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"mallory"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"mallory"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x"}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x"}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","isCrossRepository":true,"assignees":[{"login":"credfeto"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","isCrossRepository":true,"assignees":[{"login":"credfeto"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"feat/x","labels":[{"name":"dependencies"}],"assignees":[{"login":"credfeto"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"feat/x","labels":[{"name":"dependencies"}],"assignees":[{"login":"credfeto"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
     # The orchestrator, the PR create bot and GitHub's bots never adopt one, even when listed as trusted.
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"TestUser"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"TestUser"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"Copilot-Pull-Request-Reviewer"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"Copilot-Pull-Request-Reviewer"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"github-advanced-security[bot]"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"github-advanced-security[bot]"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
     # No trusted list, or one that is not JSON, adopts nothing.
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"}]}' "" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"}]}' "not json" testuser
     [ "${status}" -eq 1 ]
 }
@@ -181,46 +223,63 @@ stub_pr_merged() {
 @test "pr_json_is_owner_adopted_dependency_pr leaves out the orchestrator and the PR create bot as neutral assignees (#1981)" {
     local trusted='["credfeto","alice","testuser","prpixie"]'
     # A trusted maintainer beside the PR create bot or the orchestrator, in any case: adopted.
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"prpixie"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"prpixie"}]}' "${trusted}" testuser
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"dependabot/nuget/x-1.0.1","assignees":[{"login":"PrPixie"},{"login":"Alice"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"dependabot/nuget/x-1.0.1","assignees":[{"login":"PrPixie"},{"login":"Alice"}]}' "${trusted}" testuser
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"TestUser"},{"login":"credfeto"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"TestUser"},{"login":"credfeto"}]}' "${trusted}" testuser
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"testuser"},{"login":"prpixie"},{"login":"alice"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"testuser"},{"login":"prpixie"},{"login":"alice"}]}' "${trusted}" testuser
     [ "${status}" -eq 0 ]
     # A PR create bot set by the operator is the neutral one.
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"dependency-pixie"}]}'
     PR_CREATOR_LOGIN=dependency-pixie run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"dependency-pixie"}]}' "${trusted}" testuser
     [ "${status}" -eq 0 ]
     # Only neutral assignees: not adopted.
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"prpixie"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"prpixie"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"prpixie"},{"login":"testuser"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"prpixie"},{"login":"testuser"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
     # Any other assignee still stands it off: an untrusted human, a GitHub bot, beside a neutral one too.
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"mallory"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"mallory"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"prpixie"},{"login":"mallory"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"prpixie"},{"login":"mallory"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"prpixie"},{"login":"mallory"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"prpixie"},{"login":"mallory"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"prpixie"},{"login":"copilot-pull-request-reviewer"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"prpixie"},{"login":"copilot-pull-request-reviewer"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
     # Neutral assignees never make a feature branch, a fork or an untrusted list adopted.
+    read_pr_fields '{"headRefName":"feat/x","assignees":[{"login":"credfeto"},{"login":"prpixie"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"feat/x","assignees":[{"login":"credfeto"},{"login":"prpixie"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","isCrossRepository":true,"assignees":[{"login":"credfeto"},{"login":"prpixie"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","isCrossRepository":true,"assignees":[{"login":"credfeto"},{"login":"prpixie"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"prpixie"}]}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"prpixie"}]}' "" testuser
     [ "${status}" -eq 1 ]
 }
 
 @test "pr_json_assigned_to_another does not stand off a dependency PR a trusted maintainer holds beside the PR create bot (#1981)" {
     local trusted='["credfeto","alice"]'
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"prpixie"}]}'
     run pr_json_assigned_to_another '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"prpixie"}]}' testuser "${trusted}"
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"prpixie"},{"login":"mallory"},{"login":"credfeto"}]}'
     run pr_json_assigned_to_another '{"headRefName":"depends/x","assignees":[{"login":"prpixie"},{"login":"mallory"},{"login":"credfeto"}]}' testuser "${trusted}"
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"feat/x","assignees":[{"login":"credfeto"},{"login":"prpixie"}]}'
     run pr_json_assigned_to_another '{"headRefName":"feat/x","assignees":[{"login":"credfeto"},{"login":"prpixie"}]}' testuser "${trusted}"
     [ "${status}" -eq 0 ]
 }
@@ -228,29 +287,40 @@ stub_pr_merged() {
 @test "pr_json_assigned_to_another stands off any untrusted assignee, but not the orchestrator, nobody or the trusted maintainers of an adopted dependency PR (#1977)" {
     local trusted='["credfeto","alice"]'
     # Assigned to someone else: a feature PR, a dependency PR, a labelled one, a maintainer beside them.
+    read_pr_fields '{"headRefName":"feat/x","assignees":[{"login":"mallory"}]}'
     run pr_json_assigned_to_another '{"headRefName":"feat/x","assignees":[{"login":"mallory"}]}' testuser "${trusted}"
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"dependabot/npm_and_yarn/x-1.0.0","assignees":[{"login":"mallory"}]}'
     run pr_json_assigned_to_another '{"headRefName":"dependabot/npm_and_yarn/x-1.0.0","assignees":[{"login":"mallory"}]}' testuser "${trusted}"
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"feat/x","labels":[{"name":"dependencies"}],"assignees":[{"login":"mallory"}]}'
     run pr_json_assigned_to_another '{"headRefName":"feat/x","labels":[{"name":"dependencies"}],"assignees":[{"login":"mallory"}]}' testuser "${trusted}"
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"mallory"}]}'
     run pr_json_assigned_to_another '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"mallory"}]}' testuser "${trusted}"
     [ "${status}" -eq 0 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"prpixie"}]}'
     run pr_json_assigned_to_another '{"headRefName":"depends/x","assignees":[{"login":"prpixie"}]}' testuser '["credfeto","prpixie"]'
     [ "${status}" -eq 0 ]
     # A feature PR assigned to a trusted maintainer is still someone else's.
+    read_pr_fields '{"headRefName":"feat/x","assignees":[{"login":"credfeto"}]}'
     run pr_json_assigned_to_another '{"headRefName":"feat/x","assignees":[{"login":"credfeto"}]}' testuser "${trusted}"
     [ "${status}" -eq 0 ]
     # Without the trusted list, a dependency PR's maintainer is someone else too.
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"credfeto"}]}'
     run pr_json_assigned_to_another '{"headRefName":"depends/x","assignees":[{"login":"credfeto"}]}' testuser
     [ "${status}" -eq 0 ]
     # Not someone else's: the orchestrator's (in any case, beside others), nobody's, the adopted one.
+    read_pr_fields '{"headRefName":"feat/x","assignees":[{"login":"mallory"},{"login":"TestUser"}]}'
     run pr_json_assigned_to_another '{"headRefName":"feat/x","assignees":[{"login":"mallory"},{"login":"TestUser"}]}' testuser "${trusted}"
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"feat/x","assignees":[]}'
     run pr_json_assigned_to_another '{"headRefName":"feat/x","assignees":[]}' testuser "${trusted}"
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"feat/x"}'
     run pr_json_assigned_to_another '{"headRefName":"feat/x"}' testuser "${trusted}"
     [ "${status}" -eq 1 ]
+    read_pr_fields '{"headRefName":"depends/x","assignees":[{"login":"CREDFETO"},{"login":"alice"}]}'
     run pr_json_assigned_to_another '{"headRefName":"depends/x","assignees":[{"login":"CREDFETO"},{"login":"alice"}]}' testuser "${trusted}"
     [ "${status}" -eq 1 ]
 }
@@ -349,6 +419,7 @@ main_dependency_flag() {
 @test "pr_is_human_driven returns 1 when the bot has authored a commit" {
     tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
+    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"testuser"}]}]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"testuser"}]}]}' '["credfeto"]'
     [ "${status}" -eq 1 ]
 }
@@ -357,6 +428,7 @@ main_dependency_flag() {
     tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
     GIT_USER_EMAIL="bot@example.com"
+    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}' '["credfeto"]'
     [ "${status}" -eq 1 ]
 }
@@ -369,6 +441,7 @@ main_dependency_flag() {
     # because an unauthenticated email string happens to match.
     _GH_ME="testuser"
     GIT_USER_EMAIL="bot@example.com"
+    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"humanuser","email":"someone@example.com"},{"login":"humanuser","email":"bot@example.com"}]}]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"humanuser","email":"someone@example.com"},{"login":"humanuser","email":"bot@example.com"}]}]}' '["credfeto"]'
     [ "${status}" -eq 0 ]
 }
@@ -379,18 +452,21 @@ main_dependency_flag() {
     # was ever authored by the bot) into a false "still bot-driven" verdict.
     _GH_ME="testuser"
     GIT_USER_EMAIL="bot@example.com"
+    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":null,"email":"someone-else@example.com"}]}]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":null,"email":"someone-else@example.com"}]}]}' '["credfeto"]'
     [ "${status}" -eq 0 ]
 }
 
 @test "pr_is_human_driven returns 0 for a bot-created PR with zero bot commits (taken over)" {
     _GH_ME="testuser"
+    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
     [ "${status}" -eq 0 ]
 }
 
 @test "pr_is_human_driven returns 0 for a PR opened by the PR create bot with zero bot commits (taken over) (#1517)" {
     _GH_ME="testuser"
+    read_pr_fields '{"labels":[],"author":{"login":"prpixie"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"prpixie"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
     [ "${status}" -eq 0 ]
 }
@@ -398,6 +474,7 @@ main_dependency_flag() {
 @test "pr_is_human_driven returns 1 for a PR opened by the PR create bot that has the AI agent's commits (#1517)" {
     tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
+    read_pr_fields '{"labels":[],"author":{"login":"prpixie"},"commits":[{"authors":[{"login":"testuser"}]}]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"prpixie"},"commits":[{"authors":[{"login":"testuser"}]}]}' '["credfeto"]'
     [ "${status}" -eq 1 ]
 }
@@ -408,6 +485,7 @@ main_dependency_flag() {
     # got opened under the bot's own account instead of the usual app/github-actions — with zero
     # bot commits yet, that would otherwise look identical to a real takeover. The "depends/"
     # branch — set once at push time, never by label-sync — must win instead.
+    read_pr_fields '{"labels":[],"headRefName":"depends/update-funfair.codeanalysis/7.2.6.2145","author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
     run pr_is_human_driven '{"labels":[],"headRefName":"depends/update-funfair.codeanalysis/7.2.6.2145","author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
     [ "${status}" -eq 1 ]
 }
@@ -416,18 +494,21 @@ main_dependency_flag() {
     _GH_ME="testuser"
     # A real feature-branch takeover must not be exempted just because it also carries a
     # dependencies-ish label — the branch-name exemption above must not widen this hole.
+    read_pr_fields '{"labels":[{"name":"dependencies"}],"headRefName":"fix/123-something","author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
     run pr_is_human_driven '{"labels":[{"name":"dependencies"}],"headRefName":"fix/123-something","author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
     [ "${status}" -eq 0 ]
 }
 
 @test "pr_is_human_driven returns 0 when a trusted human authored commits on a non-bot PR" {
     _GH_ME="testuser"
+    read_pr_fields '{"labels":[],"author":{"login":"someone-else"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"someone-else"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
     [ "${status}" -eq 0 ]
 }
 
 @test "pr_is_human_driven returns 1 for an untrusted automation PR (dependabot-style, unlabelled)" {
     _GH_ME="testuser"
+    read_pr_fields '{"labels":[],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"app/dependabot"}]}]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"app/dependabot"}]}]}' '["credfeto"]'
     [ "${status}" -eq 1 ]
 }
@@ -437,6 +518,7 @@ main_dependency_flag() {
     GH_USER_RETRY_ATTEMPTS=1
     GH_USER_RETRY_DELAY_SECS=0
     make_stub gh 'exit 1'
+    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[]}'
     run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[]}' '["credfeto"]'
     [ "${status}" -eq 2 ]
 }
