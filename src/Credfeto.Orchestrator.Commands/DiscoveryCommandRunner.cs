@@ -279,7 +279,8 @@ public sealed class DiscoveryCommandRunner
             : new(ExitCode: ExitCodes.Success, Printed: printed);
     }
 
-    // read_pr_fields' twenty fields of the pull request, each ended by a NUL, or exit 3 so the shell reads them itself
+    // read_pr_fields' twenty fields of the pull request, each ended by a NUL, or exit 3 where jq fails on it, so the
+    // read fails and the shell skips the item
     public static DiscoveryOutcome PrFields(string pr)
     {
         return PrFields(pr: pr, me: null);
@@ -294,12 +295,13 @@ public sealed class DiscoveryCommandRunner
             ? new(
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
-                Problem: "refusing the pull request, whose fields the shell reads itself: " + problem
+                Problem: "cannot read the pull request's fields: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: fields);
     }
 
-    // read_issue_fields' four fields of the Issue, each ended by a NUL, or exit 3 so the shell reads them itself
+    // read_issue_fields' four fields of the Issue, each ended by a NUL, or exit 3 where jq fails on it, so the read fails
+    // and the shell skips the item
     public static DiscoveryOutcome IssueFields(string issue, string? me)
     {
         string? fields = Discovery.IssueFields.Render(issue: issue, me: me, problem: out string problem);
@@ -308,7 +310,7 @@ public sealed class DiscoveryCommandRunner
             ? new(
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
-                Problem: "refusing the Issue, whose fields the shell reads itself: " + problem
+                Problem: "cannot read the Issue's fields: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: fields);
     }
