@@ -81,6 +81,14 @@ internal sealed class SshTestEcdsaCa : IDisposable
         return (Unsigned(signature[..half]), Unsigned(signature[half..]));
     }
 
+    // r and s of a signature over the data as two mpints, as the inside of a signature's string holds them
+    public byte[] Mpints(byte[] data)
+    {
+        (BigInteger r, BigInteger s) = this.Numbers(data);
+
+        return [.. SshWire.Mpint(SshWire.Magnitude(r)), .. SshWire.Mpint(SshWire.Magnitude(s))];
+    }
+
     // The signature wire form for any r and s, with any bytes after them
     public byte[] Signature(BigInteger r, BigInteger s, string? type = null, byte[]? after = null)
     {

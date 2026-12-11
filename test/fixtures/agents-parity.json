@@ -28,7 +28,48 @@
     {
       "name": "a path longer than a socket address holds",
       "agent": "long-path",
-      "tool": "refuses",
+      "tool": "answers",
+      "status": 2
+    },
+    {
+      "name": "an empty path",
+      "agent": "empty",
+      "tool": "answers",
+      "status": 2
+    },
+    {
+      "name": "a 120-byte path whose first 107 bytes name an agent holding one ed25519 key",
+      "agent": "long-path-agent",
+      "reply": "0000004e0c00000001000000330000000b7373682d65643235353139000000201f17cd5ddd77c6489eecc9f13e45f97d3699f7b977630dc33b8939b9e0a3e2220000000e706172697479406578616d706c65",
+      "tool": "answers",
+      "status": 0
+    },
+    {
+      "name": "a 120-byte path whose first 107 bytes name an agent with no keys",
+      "agent": "long-path-agent",
+      "reply": "000000050c00000000",
+      "tool": "answers",
+      "status": 1
+    },
+    {
+      "name": "a relative path starting with @ naming an agent holding one ed25519 key",
+      "agent": "at-name",
+      "reply": "0000004e0c00000001000000330000000b7373682d65643235353139000000201f17cd5ddd77c6489eecc9f13e45f97d3699f7b977630dc33b8939b9e0a3e2220000000e706172697479406578616d706c65",
+      "tool": "answers",
+      "status": 0
+    },
+    {
+      "name": "a relative path starting with @ naming an agent with no keys",
+      "agent": "at-name",
+      "reply": "000000050c00000000",
+      "tool": "answers",
+      "status": 1
+    },
+    {
+      "name": "a path @name where only an abstract socket of that name listens",
+      "agent": "at-abstract",
+      "reply": "0000004e0c00000001000000330000000b7373682d65643235353139000000201f17cd5ddd77c6489eecc9f13e45f97d3699f7b977630dc33b8939b9e0a3e2220000000e706172697479406578616d706c65",
+      "tool": "answers",
       "status": 2
     },
     {

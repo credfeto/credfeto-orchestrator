@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using FunFair.Test.Common;
@@ -9,10 +10,14 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Agents.Tests;
 
-// Every case of both fixture files, put at a socket path as the bats file puts it: the tool must exit with the status
-// the shell function returned (4 for its 2) and send only the identities request, or refuse the cases marked "refuses"
+// Every case of the fixture files, put at a socket path as the bats file puts it: the tool must exit with the status
+// the shell function returned (4 for its 2) and send only the identities request (none when nothing listens where
+// ssh-add connects), or refuse the cases marked "refuses". Where the platform has no ML-DSA, a reply holding an
+// ML-DSA-44 with ed25519 key (a CA's included) may be refused too
 public sealed class AgentParityTests : TestBase
 {
+    private const int LONG_PATH_BYTES = 120;
+
     public static Task<TheoryData<string, int, string>> CasesAsync()
     {
         return AgentParityFixture.CaseNamesAsync();
@@ -42,7 +47,10 @@ public sealed class AgentParityTests : TestBase
                 cancellationToken: cancellationToken
             );
 
-        if (StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses"))
+        if (
+            StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses")
+            || status == AgentCommandRunner.Refused && !MLDsa.IsSupported && HoldsMlDsa(parity.Reply)
+        )
         {
             Assert.Equal(expected: AgentCommandRunner.Refused, actual: status);
 
@@ -54,15 +62,38 @@ public sealed class AgentParityTests : TestBase
 
         if (agent is not null)
         {
-            Assert.Equal(expected: ["000000010b"], actual: agent.Requests.ToArray());
+            Assert.Equal(expected: parity.Status == 2 ? [] : ["000000010b"], actual: agent.Requests.ToArray());
         }
+    }
+
+    // The type name ssh-mldsa44-ed25519 then a 1344-byte key, as a plain key's or a CA's blob holds them
+    private static bool HoldsMlDsa(string reply)
+    {
+        return reply.Contains(
+            value: "000000137373682d6d6c64736134342d65643235353139" + "00000540",
+            comparisonType: StringComparison.OrdinalIgnoreCase
+        );
     }
 
     private static async Task<int> RunAsync(string[] args, StringWriter error, CancellationToken cancellationToken)
     {
         return await AgentCommandRunner
-            .CreateDefault()
+            .CreateDefault(rawArguments: static () => null)
             .RunAsync(args: args, error: error, cancellationToken: cancellationToken);
+    }
+
+    // A path of 120 bytes, the agent listening at its first 107, where ssh-add connects
+    private static FakeSshAgent LongPathAgent(AgentParityCase parity, string directory, out string socket)
+    {
+        socket = Path.Combine(
+            path1: directory,
+            path2: new string(c: 'x', count: LONG_PATH_BYTES - directory.Length - 1)
+        );
+
+        return FakeSshAgent.StartAt(
+            path: socket[..SshAgentSocketEndPoint.MaxPathBytes],
+            reply: Convert.FromHexString(parity.Reply)
+        );
     }
 
     private static FakeSshAgent? StartAgent(AgentParityCase parity, string directory, ref string socket)
@@ -94,6 +125,21 @@ public sealed class AgentParityTests : TestBase
                 return null;
             case "long-path":
                 socket = Path.Combine(path1: directory, path2: new string(c: 'x', count: 120));
+
+                return null;
+            case "long-path-agent":
+                return LongPathAgent(parity: parity, directory: directory, socket: out socket);
+            case "at-name":
+                socket = "@agent-" + Guid.NewGuid().ToString("N") + ".sock";
+
+                return FakeSshAgent.StartAsSshAddConnects(path: socket, reply: Convert.FromHexString(parity.Reply));
+            case "at-abstract":
+                string name = "agent-" + Guid.NewGuid().ToString("N");
+                socket = "@" + name;
+
+                return FakeSshAgent.StartAbstract(name: name, reply: Convert.FromHexString(parity.Reply));
+            case "empty":
+                socket = string.Empty;
 
                 return null;
             case "missing":

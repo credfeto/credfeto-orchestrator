@@ -8,9 +8,9 @@ namespace Credfeto.Orchestrator.Agents;
 // a truncated key or comment, a comment with a NUL byte before its last byte, or a key sshkey_from_blob rejects
 // (SshPublicKeyBlob). A key of a type it does not know is skipped, so a listing of only such keys exits 0 with
 // nothing listed. Bytes after the last key are ignored, as ssh-add ignores them. A certificate is judged in full
-// (SshCertificate) when its CA is an ed25519, ECDSA or RSA key; one whose CA is a security key or ML-DSA-44 with
-// ed25519, and that passes every other check, is not judged: a reply holding one throws AgentRefusedException, unless a
-// later key fails the listing whatever its signature holds.
+// (SshCertificate), its CA's signature included; only on a platform with no ML-DSA can one from an ML-DSA-44 with
+// ed25519 CA be left unjudged (SshKeyVerdict.UNJUDGED_CERTIFICATE): a reply holding one throws AgentRefusedException,
+// unless a later key fails the listing whatever its signature holds.
 public static class SshIdentitiesAnswer
 {
     // The request and the most a reply may hold (MAX_AGENT_REPLY_LEN; a longer one fails unread)
@@ -49,7 +49,9 @@ public static class SshIdentitiesAnswer
         }
 
         return unjudged
-            ? throw new AgentRefusedException("the agent holds a certificate whose CA type the tool does not check")
+            ? throw new AgentRefusedException(
+                "the agent holds a certificate from an ML-DSA-44 CA, and this platform has no ML-DSA to check it with"
+            )
             : SshKeyState.KEYS;
     }
 

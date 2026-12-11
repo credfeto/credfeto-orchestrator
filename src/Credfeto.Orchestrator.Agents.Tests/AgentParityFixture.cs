@@ -7,12 +7,17 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Agents.Tests;
 
-// test/fixtures/agents-parity.json and test/fixtures/agents-certificate-parity.json, embedded: the golden cases
-// test/oneshot-agents-parity.bats checks the shell version against, each file's cases recorded from the ssh-add its
-// top-level ssh_add_version names (which the tests do not read)
+// test/fixtures/agents-parity.json, agents-certificate-parity.json and agents-certificate-authority-parity.json,
+// embedded: the golden cases test/oneshot-agents-parity.bats checks the shell version against, each file's cases
+// recorded from the ssh-add its top-level ssh_add_version names (which the tests do not read)
 internal static class AgentParityFixture
 {
-    private static readonly string[] ResourceNames = ["agents-parity.json", "agents-certificate-parity.json"];
+    private static readonly string[] ResourceNames =
+    [
+        "agents-parity.json",
+        "agents-certificate-parity.json",
+        "agents-certificate-authority-parity.json",
+    ];
 
     public static async Task<TheoryData<string, int, string>> CaseNamesAsync()
     {
