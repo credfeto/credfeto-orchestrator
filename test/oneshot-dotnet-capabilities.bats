@@ -6,7 +6,8 @@
 # The self-installed tool older than the bash checkout (#2095): check_orchestrator_cmd_capabilities (lib/self-install)
 # asks the installed binary for --capabilities once a run, and orchestrator_cmd_supports sends a call to it only when
 # it lists the command; any other call runs in bash, as with its area off, and the run logs one line at most. Discord
-# (since slice 68 of ~70) has no bash to run instead, so the binary is asked for it whatever it lists. The
+# (since slice 68 of ~70) and the git reads (since slice 79 of ~100) have no bash to run instead, so the binary is
+# asked for them whatever it lists. The
 # stand-in binaries here print a full usage text to stderr for any command they lack, as the real tool does, so a
 # test sees it if one is ever asked.
 
@@ -54,7 +55,7 @@ _warnings() {
 
 @test "a self-installed binary lacking a payload kind is still asked for it, and the notifier sends nothing (#2095)" {
     local payload status=0
-    ORCHESTRATOR_DOTNET_GIT=1
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     printf 'discord payload work-item\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
@@ -70,7 +71,7 @@ _warnings() {
 }
 
 @test "a self-installed binary that predates --capabilities is asked for nothing else, and the run names every area on (#2095)" {
-    ORCHESTRATOR_DOTNET_GIT=1
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     ORCHESTRATOR_DOTNET_PODMAN=1
     _install_stand_in old
 
@@ -84,22 +85,22 @@ _warnings() {
 }
 
 @test "the missing-commands line names only the commands of areas that are on, never discord (#2095)" {
-    ORCHESTRATOR_DOTNET_GIT=1
-    printf 'discord payload work-item\ngit head-sha\nstate marker\n' > "${TEST_TMP}/lacks"
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    printf 'discord payload work-item\ngit fetch-prune\nstate marker\n' > "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "${status}" -eq 0 ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks git head-sha, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"lacks git fetch-prune, so those run in bash this run" ]]
 }
 
-@test "a git query the self-installed binary lacks runs git in bash, with no warning per call (#2095)" {
+@test "a git query the self-installed binary lacks is still asked, and with no answer it fails closed, running no git (#252)" {
     local repo="${TEST_TMP}/repo"
     git init -q -b main "${repo}"
     git -C "${repo}" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
-    ORCHESTRATOR_DOTNET_GIT=1
+    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     REPO_WORK_DIR="${repo}"
     printf 'git head-sha\n' > "${TEST_TMP}/lacks"
     _install_stand_in
@@ -107,10 +108,11 @@ _warnings() {
 
     run --separate-stderr checkout_head_sha
 
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "$(git -C "${repo}" rev-parse HEAD)" ]
-    [ -z "${stderr}" ]
-    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
+    [ "${status}" -eq 1 ]
+    [ "${output}" = "" ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git head-sha gave no answer (exit 2)"* ]]
+    [[ "${stderr}" != *Usage* ]]
+    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities"$'\n'"git head-sha --repo ${repo}" ]
 }
 
 @test "a plan-approval predicate the self-installed binary lacks is answered by jq, not reported as a tool failure (#2095)" {

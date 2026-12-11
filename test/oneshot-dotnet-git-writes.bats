@@ -17,12 +17,16 @@ bats_require_minimum_version 1.5.0
 load test_helper
 load oneshot_helper
 
+# The lib/git reads, which the tool stub answers with its git stand-ins
+_GIT_READS='head-sha | current-branch | uncommitted-changes | origin-branch-exists | porcelain-status | changed-file-count | stash-head | autostashes-beyond-keep | commits-behind | stale-issue-branch'
+
 # A stand-in for the tool: appends its arguments to ${TEST_TMP}/cmd_args (one a line, then ---), writes "tool stderr"
-# to stderr and exits with ${TEST_TMP}/status-<write> or ${TEST_TMP}/status (0 when neither is there). A checks call or
-# a discovery read goes to the tool stub (test/tool_stub.bash) instead and is not logged here.
+# to stderr and exits with ${TEST_TMP}/status-<write> or ${TEST_TMP}/status (0 when neither is there). A checks call, a
+# discovery read or a git read goes to the tool stub (test/tool_stub.bash) instead and is not logged here.
 make_git_writes_cmd_stub() {
     make_stub_multiline fake-orchestrator \
         "case \"\$1\" in checks | discovery) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
+        "[ \"\$1\" != git ] || case \"\$2\" in ${_GIT_READS}) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
         'printf "tool stderr\n" >&2' \
         'if [ -f "${TEST_TMP}/status-$2" ]; then exit "$(cat "${TEST_TMP}/status-$2")"; fi' \

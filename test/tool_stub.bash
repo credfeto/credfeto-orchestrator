@@ -82,6 +82,18 @@
 #                                          are is tested in C#, test/fixtures/agents-stop-parity.json)
 #   agent ssh-key-state                    prints nothing, exit 0 (the agent holds a key, so preload_ssh_keys loads
 #                                          nothing; how a reply is judged is tested in C#, test/fixtures/agents-*.json)
+#   git head-sha, current-branch, uncommitted-changes, origin-branch-exists, porcelain-status, changed-file-count,
+#   stash-head, commits-behind, stale-issue-branch and autostashes-beyond-keep
+#                                          run the git commands lib/git ran before the tool did, in the directory
+#                                          --repo names, and print and exit as the tool does: git's own stdout and
+#                                          status for the plain reads (git's stderr passed through), 0 for changes and
+#                                          1 for none, the count and a newline (exit 0) for changed-file-count, the
+#                                          count or the branch with no newline (exit 0, else 1) for commits-behind and
+#                                          stale-issue-branch (3 for an issue that is not a number), and the
+#                                          "<ref><tab><subject>" lines beyond --keep, highest index first (exit 0), for
+#                                          autostashes-beyond-keep. --ctype and --collate are ignored (the stub
+#                                          matches in its own locale). The reads themselves are tested in C#
+#                                          (test/fixtures/git-parity.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -644,6 +656,65 @@ case "$1 ${2:-}" in
         ;;
     "agent stop-ssh-agent") exit 0 ;;
     "agent ssh-key-state") exit 0 ;;
+    git\ *)
+        # The git commands lib/git ran before the tool answered its reads, as a minimal tool runs them, so tests with a
+        # real checkout keep working; the reads themselves are tested in C# (GitParityTests, test/fixtures/git-parity.json)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        repo="${opt[repo]:-}"
+        case "${2:-}" in
+            head-sha) exec git -C "${repo}" rev-parse --verify -q HEAD ;;
+            current-branch) exec git -C "${repo}" branch --show-current ;;
+            uncommitted-changes)
+                git -C "${repo}" diff --quiet || exit 0
+                git -C "${repo}" diff --cached --quiet && exit 1
+                exit 0
+                ;;
+            origin-branch-exists) exec git -C "${repo}" rev-parse --verify -q "refs/remotes/origin/${opt[branch]:-}" > /dev/null ;;
+            porcelain-status) exec git -C "${repo}" status --porcelain --untracked-files=normal ;;
+            changed-file-count)
+                git -C "${repo}" status --porcelain --untracked-files=all | wc -l
+                exit 0
+                ;;
+            stash-head) exec git -C "${repo}" rev-parse --verify -q refs/stash ;;
+            commits-behind)
+                count=$(git -C "${repo}" rev-list --count "${opt[ref]:-}..${opt[upstream]:-}") || exit 1
+                [[ "${count}" =~ ^[0-9]+$ ]] || exit 1
+                printf '%s' "${count}"
+                exit 0
+                ;;
+            stale-issue-branch)
+                [[ "${opt[issue]:-}" =~ ^[0-9]+$ ]] || exit 3
+                regex="^[A-Za-z]+/${opt[issue]}([^0-9]|$)"
+                while IFS= read -r full_branch; do
+                    [ -n "${full_branch}" ] || continue
+                    candidate="${full_branch#origin/}"
+                    [[ "${candidate}" =~ ${regex} ]] || continue
+                    ahead=$(git -C "${repo}" rev-list --count "origin/main..${full_branch}") || continue
+                    [ "${ahead}" -gt 0 ] || continue
+                    printf '%s' "${candidate}"
+                    exit 0
+                done < <(git -C "${repo}" branch -r --format='%(refname:short)')
+                exit 1
+                ;;
+            autostashes-beyond-keep)
+                pattern="^On [^:]*: ${opt[prefix]:-} "
+                seen=0
+                excess=()
+                while IFS=$'\t' read -r ref subject; do
+                    [[ "${subject}" =~ ${pattern} ]] || continue
+                    seen=$((seen + 1))
+                    [ "${seen}" -gt "${opt[keep]:-0}" ] && excess+=("${ref}"$'\t'"${subject}")
+                done < <(git -C "${repo}" stash list --format='%gd%x09%gs')
+                for ((i = ${#excess[@]} - 1; i >= 0; i--)); do
+                    printf '%s\n' "${excess[i]}"
+                done
+                exit 0
+                ;;
+        esac
+        ;;
 esac
 printf 'tool stub: no answer for %s\n' "$*" >&2
 exit 125
