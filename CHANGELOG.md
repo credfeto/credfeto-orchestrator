@@ -80,6 +80,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - SDK - Updated DotNet SDK to 11.0.101
 - .NET rewrite (#252): the DISCOVERY switch goes; project-status reads use only the tool
 - .NET rewrite (#252): ssh-agent stop loses its pkill fallback; the key check judges every plain key
+- .NET rewrite (#252): ssh-agent key check judges every certificate; its switch and fallback go
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
