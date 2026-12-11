@@ -390,7 +390,7 @@ main() {
     local pr_required_checks pr_base_requires_checks pr_required_checks_lookup_failed pr_next_phase pr_unaddressed_comments_text
     local ensure_repo_current_status trusted_logins item_branch item_head_sha preflight_image_sha preflight_failures
     local dirty_owner dirty_owner_rc dirty_skip_reason
-    local standoff_pr standoff_rc human_driven_rc closed_takeover_marker closed_pr_tagged_marker
+    local standoff_pr standoff_rc human_driven_rc assigned_rc closed_takeover_marker closed_pr_tagged_marker
     local stale_issue_branch resumable_branch
     local background_stall
     local -a _filtered_repos
@@ -418,8 +418,11 @@ main() {
         # dying on the same bad item every tick (#1090) — warn and skip just this one instead.
         # A repository the operator set aside (ORCHESTRATOR_SKIP_REPOS, #2137): nothing is done for
         # its items, not even a skip_repos mark, so the rest of the queue runs as if it were absent.
+        # Reset first, so a gate that cannot be decided never inherits the previous item's (#252)
+        _ITEM_GATE=""
         item_gate "$((item_index - 1))" "${item_id}" "${item_type}" "${item_repo}"
         case "${_ITEM_GATE}" in
+            ok) ;;
             bad-id)
                 warn "Non-numeric id from priorities API: ${item_id} — skipping this item"
                 count_error=$((count_error + 1))
@@ -438,6 +441,11 @@ main() {
             skip-setting)
                 info "Skipping ${item_type} #${item_id} in ${item_repo} — repository listed in ORCHESTRATOR_SKIP_REPOS"
                 item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "repository listed in ORCHESTRATOR_SKIP_REPOS")")
+                continue
+                ;;
+            *)
+                warn "Could not check ${item_type} #${item_id} in ${item_repo} from the priorities API — skipping this item"
+                count_error=$((count_error + 1))
                 continue
                 ;;
         esac
@@ -545,7 +553,13 @@ main() {
                 fi
                 # Read once by the tool when it is switched on, otherwise each field with jq as the loop needs it (#252).
                 read_issue_fields "${issue_json}" || true
-                issue_state=$(issue_field state "${issue_json}")
+                # A state that cannot be read must never pass for a closed Issue (#252)
+                if ! issue_state=$(issue_field state "${issue_json}") || [ -z "${issue_state}" ]; then
+                    warn "Failed to read the state of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    count_error=$((count_error + 1))
+                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue state - skipping this item for now")")
+                    continue
+                fi
                 if [ "${issue_state}" != "OPEN" ]; then
                     # The marker file makes this a one-time tagging per closed issue — without
                     # it, a feed that retains closed issues would re-post the investigation
@@ -873,7 +887,13 @@ main() {
                 # Read once by the tool when it is switched on, otherwise each field with jq as the loop needs it (#252).
                 read_issue_fields "${issue_json}" || true
 
-                issue_state=$(issue_field state "${issue_json}")
+                # A state that cannot be read must never pass for a closed Issue (#252)
+                if ! issue_state=$(issue_field state "${issue_json}") || [ -z "${issue_state}" ]; then
+                    warn "Failed to read the state of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    count_error=$((count_error + 1))
+                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue state - skipping this item for now")")
+                    continue
+                fi
                 if [ "${issue_state}" != "OPEN" ]; then
                     # A taken-over PR is invisible to the pivot above, so the closed-issue-
                     # with-open-PR anomaly tagging the pivot performs must also happen here
@@ -942,10 +962,17 @@ main() {
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to determine current GitHub user - skipping this item for now")")
                     continue
                 fi
-                if issue_assigned_to_another "${issue_json}" "${_GH_ME}"; then
+                assigned_rc=0
+                issue_assigned_to_another "${issue_json}" "${_GH_ME}" || assigned_rc=$?
+                if [ "${assigned_rc}" -eq 0 ]; then
                     info "Issue #${item_id} in ${item_repo} is assigned to another user — standing off"
                     count_human_driven=$((count_human_driven + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "assigned to another user - standing off")")
+                    continue
+                elif [ "${assigned_rc}" -eq 2 ]; then
+                    warn "Failed to read the assignees of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    count_error=$((count_error + 1))
+                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue assignees - skipping this item for now")")
                     continue
                 fi
 
@@ -1187,10 +1214,18 @@ main() {
                 skip_repos+=("${item_repo}")
                 continue
             fi
-            if pr_json_assigned_to_another "${pr_json}" "${_GH_ME}" "${trusted_logins}" fields; then
+            assigned_rc=0
+            pr_json_assigned_to_another "${pr_json}" "${_GH_ME}" "${trusted_logins}" fields || assigned_rc=$?
+            if [ "${assigned_rc}" -eq 0 ]; then
                 info "PR #${item_id} in ${item_repo} is assigned to another user — standing off"
                 count_human_driven=$((count_human_driven + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "assigned to another user - standing off")")
+                continue
+            elif [ "${assigned_rc}" -eq 2 ]; then
+                warn "Failed to read the assignees of PR #${item_id} in ${item_repo} — skipping this item for now"
+                count_error=$((count_error + 1))
+                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to read pr assignees - skipping this item for now")")
+                skip_repos+=("${item_repo}")
                 continue
             fi
 

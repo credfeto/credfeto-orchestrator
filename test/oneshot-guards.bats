@@ -592,12 +592,14 @@ STUBEOF
 @test "report_unparseable_rate_limit appends to existing open tracking issue" {
     local tracker_number=99
     local gh_log="${TEST_TMP}/gh_args"
-    # Stub: gh issue list outputs just the issue number (simulating jq-filtered output from gh).
+    # Stub: gh issue list prints the open tracker, as JSON the tool reads (#252).
     # All other gh calls (issue comment) have their args logged.
+    jq -cn --argjson n "${tracker_number}" --arg t "${RATE_LIMIT_ISSUE_TITLE}" '[{number: $n, title: $t}]' \
+        > "${TEST_TMP}/tracker_list"
     cat > "${STUB_BIN}/gh" << STUBEOF
 #!/usr/bin/env bash
 if [ "\$1" = "issue" ] && [ "\$2" = "list" ]; then
-    printf '%s\n' '${tracker_number}'
+    cat '${TEST_TMP}/tracker_list'
     exit 0
 fi
 printf '%s\n' "\$@" >> '${gh_log}'
@@ -619,15 +621,16 @@ STUBEOF
 }
 
 # A gh stand-in for an existing open tracker #99: `gh issue list` finds it, `gh issue view` prints
-# $2 as the tracker's body/comment text (or fails when $3 is "fail"), and every other call's
-# arguments are logged one per line to $1.
+# a tracker whose body is $2 (or fails when $3 is "fail"), both as JSON the tool reads (#252), and
+# every other call's arguments are logged one per line to $1.
 make_existing_tracker_gh_stub() {
     local gh_log="$1" tracker_text="$2" view_result="${3:-ok}"
-    printf '%s\n' "${tracker_text}" > "${TEST_TMP}/tracker_text"
+    jq -cn --arg b "${tracker_text}" '{body: $b, comments: []}' > "${TEST_TMP}/tracker_text"
+    jq -cn --arg t "${RATE_LIMIT_ISSUE_TITLE}" '[{number: 99, title: $t}]' > "${TEST_TMP}/tracker_list"
     cat > "${STUB_BIN}/gh" << STUBEOF
 #!/usr/bin/env bash
 case "\$1 \$2" in
-  "issue list") printf '%s\n' '99' ;;
+  "issue list") cat '${TEST_TMP}/tracker_list' ;;
   "issue view")
     [ '${view_result}' = "fail" ] && exit 1
     cat '${TEST_TMP}/tracker_text' ;;

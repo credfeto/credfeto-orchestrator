@@ -1883,3 +1883,78 @@ _setup_stale_pr_branch() {
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"Could not read 'feat/2-new' on origin"* ]]
 }
+
+# --- main() fails closed on reads it cannot make (#252, slice 72 of ~95) ----------------------------------------------
+
+@test "main skips an item whose gate cannot be decided, counting an error (#252)" {
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
+    }
+    item_gate() { _ITEM_GATE=""; }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    issue_json_has_blocked_label() { return 1; }
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Could not check Issue #10 in org/repo from the priorities API — skipping this item"* ]]
+    [[ "${output}" != *"Found actionable"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+}
+
+@test "main skips an issue whose state cannot be read rather than treat it as closed (#252)" {
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
+    }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    issue_json_has_blocked_label() { return 1; }
+    issue_field() { return 1; }
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Failed to read the state of Issue #10 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" != *"Found actionable"* ]]
+    [[ "${output}" != *"closed"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+}
+
+@test "main skips an issue whose assignees cannot be read (#252)" {
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
+    }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    issue_json_has_blocked_label() { return 1; }
+    issue_assigned_to_another() { return 2; }
+    _GH_ME="testuser"
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Failed to read the assignees of Issue #10 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" != *"Found actionable"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+}
+
+@test "main skips a PR whose assignees cannot be read, and the rest of its repository (#252)" {
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
+    }
+    fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }
+    pr_json_has_blocked_label() { return 1; }
+    pr_json_assigned_to_another() { return 2; }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    issue_json_has_blocked_label() { return 1; }
+    _GH_ME="testuser"
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Failed to read the assignees of PR #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" != *"Found actionable"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+}

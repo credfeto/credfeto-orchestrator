@@ -4,14 +4,13 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # functions overridden in test bodies are invoked indirectly by the code under test
 
-# ORCHESTRATOR_DOTNET_DISCOVERY (#252) and the Workflow board writes: every GitHub call, and so every board write,
-# stays in the shell. When on, update_workflow_status, fetch_single_item_workflow_status and
-# report_missing_workflow_project run gh without its --jq filter and hand the response to ORCHESTRATOR_CMD discovery
-# board-response-field or board-setup-issue (through _wf_gh_read), and _wf_invite_trusted_collaborators hands the
-# trusted logins and the user-node lookup to discovery board-collaborator-lookup and board-collaborator-invite. A
-# response the tool refuses (silently), fails on or answers in a form the shell cannot read (with a warning) is
-# fetched again with the --jq filter, or read with jq. These tests check that the gh calls, the writes among them,
-# are the same with the switch off and on. test/oneshot-board-writes-parity.bats checks what both sides read.
+# The Workflow board writes (#252): every GitHub call, and so every board write, stays in the shell.
+# update_workflow_status, fetch_single_item_workflow_status and report_missing_workflow_project run gh without a --jq
+# filter and hand the response to ORCHESTRATOR_CMD discovery board-response-field or board-setup-issue (through
+# _wf_gh_read), and _wf_invite_trusted_collaborators hands the trusted logins and the user-node lookup to discovery
+# board-collaborator-lookup and board-collaborator-invite. Since slice 72 of ~95 there is no switch and no fallback: a
+# response the tool refuses, fails on or answers in a form the shell cannot read is a failed read, with a warning, and
+# the write it was for is skipped. What the tool reads is tested in C# (test/fixtures/board-writes-parity.json).
 
 bats_require_minimum_version 1.5.0
 
@@ -84,23 +83,18 @@ take_gh_calls_without_filters() {
     rm -f "${TEST_TMP}/gh_calls"
 }
 
-@test "update_workflow_status makes the same gh calls, the board writes among them, with the switch off and on, for every status (#252)" {
+@test "update_workflow_status makes its gh calls without a --jq filter, the board write last, for every status (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    local status off on
+    local status calls
     for status in "${_WF_STATUS_ORDER[@]}"; do
-        ORCHESTRATOR_DOTNET_DISCOVERY=0
-        update_workflow_status Issue 42 "${status}" > /dev/null 2>&1
-        grep -q -- ' --jq .node_id$' "${TEST_TMP}/gh_calls"
-        off=$(take_gh_calls_without_filters)
-        ORCHESTRATOR_DOTNET_DISCOVERY=1
         update_workflow_status Issue 42 "${status}" > /dev/null 2>&1
         [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq 0 ]
-        on=$(take_gh_calls_without_filters)
-        [ "${off}" = "${on}" ]
-        [ "$(printf '%s\n' "${on}" | wc -l)" -eq 3 ]
-        [[ "${on}" == *"-f p=PVT_board -f i=PVTI_item -f f=PVTSSF_status -f v=${_WF_OPTION_IDS[${status}]}" ]]
+        calls=$(take_gh_calls_without_filters)
+        [ "$(printf '%s\n' "${calls}" | wc -l)" -eq 3 ]
+        [ "$(printf '%s\n' "${calls}" | sed -n 1p)" = "api repos/o/r/issues/42" ]
+        [[ "${calls}" == *"-f p=PVT_board -f i=PVTI_item -f f=PVTSSF_status -f v=${_WF_OPTION_IDS[${status}]}" ]]
     done
     [ "$(grep -c '^discovery board-response-field --field node-id$' "${TEST_TMP}/cmd_args")" -eq 10 ]
     [ "$(grep -c '^discovery board-response-field --field added-item-id$' "${TEST_TMP}/cmd_args")" -eq 10 ]
@@ -111,7 +105,6 @@ take_gh_calls_without_filters() {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf 'N_other\n' > "${TEST_TMP}/answer_board-response-field_node-id"
     printf 'PVTI_other\n' > "${TEST_TMP}/answer_board-response-field_added-item-id"
     run --separate-stderr update_workflow_status PullRequest 7 Planning
@@ -125,58 +118,46 @@ take_gh_calls_without_filters() {
     grep -q '"id":"PVTI_item"' "${TEST_TMP}/cmd_stdin"
 }
 
-@test "update_workflow_status fetches again with the filter, without a warning, when the tool refuses (#252)" {
+@test "update_workflow_status writes nothing, with a warning, when the tool cannot read the node id response (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf '3' > "${TEST_TMP}/status"
-    run --separate-stderr update_workflow_status Issue 42 Approved
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 5 ]
-    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq 2 ]
-    [[ "$(tail -1 "${TEST_TMP}/gh_calls")" == *"-f i=PVTI_item -f f=PVTSSF_status -f v=${_WF_OPTION_IDS[Approved]}" ]]
+    local code
+    for code in 3 1; do
+        rm -f "${TEST_TMP}/gh_calls"
+        printf '%s' "${code}" > "${TEST_TMP}/status"
+        run --separate-stderr update_workflow_status Issue 42 Approved
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"fake-orchestrator discovery board-response-field could not read the response (exit ${code})"* ]]
+        [[ "${stderr}" == *"Workflow: failed to get node ID for Issue #42 — skipping board update"* ]]
+        [ "$(cat "${TEST_TMP}/gh_calls")" = "api repos/o/r/issues/42" ]
+    done
 }
 
-@test "update_workflow_status fetches again with the filter, with a warning, when the tool fails or answers badly (#252)" {
+@test "update_workflow_status writes nothing when the tool answers badly, and drops the project cache for the added item (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf '1' > "${TEST_TMP}/status"
-    run --separate-stderr update_workflow_status Issue 42 Approved
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator discovery board-response-field failed (exit 1) — calling gh with its --jq filter instead"* ]]
-    [[ "$(tail -1 "${TEST_TMP}/gh_calls")" == *"-f i=PVTI_item -f f=PVTSSF_status -f v=${_WF_OPTION_IDS[Approved]}" ]]
-
-    rm -f "${TEST_TMP}/status" "${TEST_TMP}/gh_calls"
     printf 'N_a\nN_b\n' > "${TEST_TMP}/answer_board-response-field_node-id"
     run --separate-stderr update_workflow_status Issue 42 Approved
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator discovery board-response-field printed an answer the shell cannot read — calling gh with its --jq filter instead"* ]]
-    [[ "$(sed -n 3p "${TEST_TMP}/gh_calls")" == *"-f c=N_node" ]]
-}
+    [[ "${stderr}" == *"fake-orchestrator discovery board-response-field printed an answer the shell cannot read"* ]]
+    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
 
-@test "update_workflow_status does not ask a tool that lacks discovery board-response-field (#252)" {
-    make_board_writes_gh_stub
-    make_board_writes_cmd_stub
-    _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    ORCHESTRATOR_CMD_CHECKED=1
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\ndiscovery board-item-card\n'
+    rm -f "${TEST_TMP}/gh_calls"
+    printf 'N_node\n' > "${TEST_TMP}/answer_board-response-field_node-id"
+    printf 'PVTI_a\nPVTI_b\n' > "${TEST_TMP}/answer_board-response-field_added-item-id"
     run --separate-stderr update_workflow_status Issue 42 Approved
     [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq 2 ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [[ "${stderr}" == *"Workflow: failed to add Issue #42 to project — skipping board update"* ]]
+    [ "$(cat "${TEST_TMP}/invalidated")" = invalidated ]
+    [ "$(grep -c updateProjectV2ItemFieldValue "${TEST_TMP}/gh_calls")" -eq 0 ]
 }
 
-@test "update_workflow_status keeps gh's error and drops the project cache when addProjectV2ItemById fails, switched on (#252)" {
+@test "update_workflow_status keeps gh's error and drops the project cache when addProjectV2ItemById fails (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf 'GraphQL: Could not resolve to a node' > "${TEST_TMP}/fail_add"
     run --separate-stderr update_workflow_status Issue 42 Approved
     [ "${status}" -eq 0 ]
@@ -187,11 +168,10 @@ take_gh_calls_without_filters() {
     [ "$(wc -l < "${TEST_TMP}/cmd_args")" -eq 1 ]
 }
 
-@test "update_workflow_status warns and writes nothing when the node id read fails, switched on (#252)" {
+@test "update_workflow_status warns and writes nothing when the node id read fails (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf 'HTTP 404' > "${TEST_TMP}/fail_node"
     run --separate-stderr update_workflow_status Issue 42 Approved
     [ "${status}" -eq 0 ]
@@ -201,27 +181,35 @@ take_gh_calls_without_filters() {
     [ ! -f "${TEST_TMP}/cmd_args" ]
 }
 
-@test "fetch_single_item_workflow_status makes the same gh calls and reads the same status with the switch off and on (#252)" {
+@test "fetch_single_item_workflow_status makes its gh calls without a --jq filter and reads the status the tool reads (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    local off on
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
     [ "$(fetch_single_item_workflow_status PullRequest 42)" = Development ]
-    off=$(take_gh_calls_without_filters)
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    [ "$(fetch_single_item_workflow_status PullRequest 42)" = Development ]
-    on=$(take_gh_calls_without_filters)
-    [ "${off}" = "${on}" ]
-    [ "$(printf '%s\n' "${on}" | wc -l)" -eq 3 ]
+    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 3 ]
+    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq 0 ]
     [ "$(grep -c '^discovery board-response-field --field status-option-id$' "${TEST_TMP}/cmd_args")" -eq 1 ]
+
+    rm -f "${TEST_TMP}/gh_calls"
+    printf 'opt_2\n' > "${TEST_TMP}/answer_board-response-field_status-option-id"
+    [ "$(fetch_single_item_workflow_status PullRequest 42)" = "${_WF_STATUS_ORDER[2]}" ]
 }
 
-@test "fetch_single_item_workflow_status reads Unknown for a card with no status, switched on (#252)" {
+@test "fetch_single_item_workflow_status reads Unknown when the tool cannot read a response (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
+    printf '3' > "${TEST_TMP}/status"
+    run --separate-stderr fetch_single_item_workflow_status PullRequest 42
+    [ "${output}" = Unknown ]
+    [[ "${stderr}" == *"discovery board-response-field could not read the response (exit 3)"* ]]
+    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
+}
+
+@test "fetch_single_item_workflow_status reads Unknown for a card with no status (#252)" {
+    make_board_writes_gh_stub
+    make_board_writes_cmd_stub
+    _board_writes_globals
     printf '{"data":{"node":{"fieldValueByName":null}}}' > "${TEST_TMP}/card"
     printf '' > "${TEST_TMP}/answer_board-response-field_status-option-id"
     run --separate-stderr fetch_single_item_workflow_status Issue 42
@@ -231,11 +219,10 @@ take_gh_calls_without_filters() {
     grep -q '"fieldValueByName":null' "${TEST_TMP}/cmd_stdin"
 }
 
-@test "fetch_single_item_workflow_status reads Unknown when addProjectV2ItemById fails, switched on (#252)" {
+@test "fetch_single_item_workflow_status reads Unknown when addProjectV2ItemById fails (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf 'boom' > "${TEST_TMP}/fail_add"
     run --separate-stderr fetch_single_item_workflow_status Issue 42
     [ "${output}" = Unknown ]
@@ -243,28 +230,22 @@ take_gh_calls_without_filters() {
     [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 2 ]
 }
 
-@test "report_missing_workflow_project makes the same gh calls with the switch off and on (#252)" {
+@test "report_missing_workflow_project files the setup issue when the tool reads no open one (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    local off on
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
     report_missing_workflow_project > /dev/null 2>&1
-    off=$(take_gh_calls_without_filters)
-    _WF_REPORTED_REPOS=""
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    report_missing_workflow_project > /dev/null 2>&1
-    on=$(take_gh_calls_without_filters)
-    [ "${off}" = "${on}" ]
-    [ "$(printf '%s\n' "${on}" | grep -c '^issue create --repo o/r --title Workflow project setup required --label AI-Work --body ')" -eq 1 ]
+    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq 0 ]
+    [[ "$(sed -n 1p "${TEST_TMP}/gh_calls")" == "issue list --state open --search repo:o/r ${WF_SETUP_ISSUE_TITLE} in:title --limit 100 --json number,title" ]]
+    [ "$(grep -c '^issue create --repo o/r --title Workflow project setup required --label AI-Work --body ' "${TEST_TMP}/gh_calls")" -eq 1 ]
     [ "$(grep -c "^discovery board-setup-issue --title ${WF_SETUP_ISSUE_TITLE}$" "${TEST_TMP}/cmd_args")" -eq 1 ]
+    [ "${_WF_REPORTED_REPOS}" = " o/r" ]
 }
 
 @test "report_missing_workflow_project files nothing when the tool reads an open setup issue (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf '[{"number":12,"title":"%s"}]' "${WF_SETUP_ISSUE_TITLE}" > "${TEST_TMP}/issues"
     printf '12\n' > "${TEST_TMP}/answer_board-setup-issue"
     report_missing_workflow_project
@@ -273,65 +254,52 @@ take_gh_calls_without_filters() {
     grep -q '"number":12' "${TEST_TMP}/cmd_stdin"
 }
 
-@test "report_missing_workflow_project's filter still sees WF_TITLE when the tool refuses (#252)" {
+@test "report_missing_workflow_project files nothing when the tool cannot read the issue list (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf '3' > "${TEST_TMP}/status"
-    printf '[{"number":5,"title":"other"},{"number":12,"title":"%s"}]' "${WF_SETUP_ISSUE_TITLE}" > "${TEST_TMP}/issues"
-    report_missing_workflow_project
-    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq 1 ]
+    run --separate-stderr report_missing_workflow_project
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"discovery board-setup-issue could not read the response (exit 3)"* ]]
     [ "$(grep -c 'issue create' "${TEST_TMP}/gh_calls")" -eq 0 ]
-    [ "${_WF_REPORTED_REPOS}" = " o/r" ]
+    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
 }
 
-@test "_wf_invite_trusted_collaborators sends the same lookup and the same invite with the switch off and on (#252)" {
+@test "_wf_invite_trusted_collaborators sends the lookup and the invite the tool builds (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    local off on off_input on_input
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
+    local input
     _wf_invite_trusted_collaborators PVT_board > /dev/null 2>&1
-    off=$(take_gh_calls_without_filters)
-    off_input=$(
+    input=$(
         cat "${TEST_TMP}/gh_input"
         printf x
     )
-    rm -f "${TEST_TMP}/gh_input"
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _wf_invite_trusted_collaborators PVT_board > /dev/null 2>&1
-    on=$(take_gh_calls_without_filters)
-    on_input=$(
-        cat "${TEST_TMP}/gh_input"
-        printf x
-    )
-    [ "${off}" = "${on}" ]
-    [ "${off_input}" = "${on_input}" ]
-    [ "$(printf '%s\n' "${on}" | sed -n 1p)" = 'api graphql -f query=query{u0:user(login:"a"){id}u1:user(login:"b"){id}}' ]
-    [[ "${on_input}" == *'"c":[{"userId":"U_a","role":"WRITER"},{"userId":"U_b","role":"WRITER"}]}}'$'\n'x ]]
+    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 2 ]
+    [ "$(sed -n 1p "${TEST_TMP}/gh_calls")" = 'api graphql -f query=query{u0:user(login:"a"){id}u1:user(login:"b"){id}}' ]
+    [ "$(sed -n 2p "${TEST_TMP}/gh_calls")" = 'api graphql --input -' ]
+    [ "${input}" = "$(cat "${TEST_TMP}/answer_board-collaborator-invite")"$'\n'x ]
+    [ "$(sed -n 1p "${TEST_TMP}/cmd_stdin")" = '["a","","b"]' ]
     grep -q '^discovery board-collaborator-lookup$' "${TEST_TMP}/cmd_args"
     grep -q '^discovery board-collaborator-invite --project-id PVT_board --count 2$' "${TEST_TMP}/cmd_args"
 }
 
-@test "_wf_invite_trusted_collaborators reads with jq, sending the same invite, when the tool refuses (#252)" {
+@test "_wf_invite_trusted_collaborators makes no gh call, with a warning, when the tool cannot read the trusted logins (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf '3' > "${TEST_TMP}/status"
     run --separate-stderr _wf_invite_trusted_collaborators PVT_board
     [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 2 ]
-    [ "$(cat "${TEST_TMP}/gh_input")" = "$(cat "${TEST_TMP}/answer_board-collaborator-invite")" ]
+    [[ "${stderr}" == *"discovery board-collaborator-lookup could not read the response (exit 3)"* ]]
+    [ ! -f "${TEST_TMP}/gh_calls" ]
 }
 
 @test "_wf_invite_trusted_collaborators makes no gh call when the tool counts no login to invite (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf '0\n' > "${TEST_TMP}/answer_board-collaborator-lookup"
     run --separate-stderr _wf_invite_trusted_collaborators PVT_board
     [ "${status}" -eq 0 ]
@@ -343,7 +311,6 @@ take_gh_calls_without_filters() {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
     _board_writes_globals
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf '' > "${TEST_TMP}/answer_board-collaborator-invite"
     run --separate-stderr _wf_invite_trusted_collaborators PVT_board
     [ "${status}" -eq 0 ]
@@ -354,6 +321,6 @@ take_gh_calls_without_filters() {
     printf 'not json\n' > "${TEST_TMP}/answer_board-collaborator-invite"
     run --separate-stderr _wf_invite_trusted_collaborators PVT_board
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator discovery board-collaborator-invite printed an answer the shell cannot read — reading the user-node lookup with jq instead"* ]]
-    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 2 ]
+    [[ "${stderr}" == *"fake-orchestrator discovery board-collaborator-invite printed an answer the shell cannot read"* ]]
+    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
 }

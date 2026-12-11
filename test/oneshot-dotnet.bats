@@ -314,7 +314,7 @@ make_orchestrator_github_stub() {
 # is missing. A predicate or checks call goes to the tool stub (test/tool_stub.bash) instead.
 make_orchestrator_github_reads_stub() {
     make_stub_multiline fake-orchestrator \
-        "case \"\$1\" in predicate | checks) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
+        "case \"\$1\" in predicate | checks | discovery) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_calls"' \
         '[ -f "${TEST_TMP}/github_$2" ] || exit 1' \
         'cat "${TEST_TMP}/github_$2"'
