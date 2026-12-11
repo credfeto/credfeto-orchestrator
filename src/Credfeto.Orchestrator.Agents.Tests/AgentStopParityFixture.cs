@@ -7,8 +7,8 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Agents.Tests;
 
-// test/fixtures/agents-stop-parity.json, embedded: the golden cases test/oneshot-agents-stop-parity.bats checks the
-// shell version against
+// test/fixtures/agents-stop-parity.json, embedded: the golden cases recorded from the shell version's pkill (deleted in
+// slice 76 of ~99), which the tool must still match
 internal static class AgentStopParityFixture
 {
     private const string RESOURCE_NAME = "agents-stop-parity.json";

@@ -2,110 +2,69 @@ using System;
 
 namespace Credfeto.Orchestrator.Agents;
 
-// Judges one public key blob as OpenSSH's sshkey_from_blob does, for the two key types it judges exactly: true when
-// ssh-add would accept the key, false when it would reject it. Any other type, an RSA key whose numbers are not in
-// the plain form ssh-keygen writes, or an RSA modulus outside 1024 to 16384 bits throws AgentRefusedException.
+// Judges one public key blob as OpenSSH 10.6p2's sshkey_from_blob does: the type is a C string (a NUL only as its last
+// byte, and not part of the name), looked up exactly (SshKeyTypes); an unknown name is UNKNOWN_TYPE whatever follows,
+// and a certificate type is CERTIFICATE. A known plain type's key must read in full (ed25519: 32 bytes; a security
+// key adds its application as a C string; ML-DSA-44 with ed25519: 1344 bytes; ECDSA: SshEcdsaKey; RSA: SshRsaKey) and
+// nothing may follow it, else the blob is INVALID.
 internal static class SshPublicKeyBlob
 {
     private const int ED25519_PUBLIC_KEY_BYTES = 32;
-    private const int RSA_MAX_EXPONENT_BYTES = 4;
-    private const int RSA_MIN_MODULUS_BITS = 1024;
-    private const int RSA_MAX_MODULUS_BITS = 16384;
+    private const int MLDSA44_ED25519_PUBLIC_KEY_BYTES = 1312 + ED25519_PUBLIC_KEY_BYTES;
 
-    public static bool IsValid(ReadOnlySpan<byte> blob)
+    public static SshKeyVerdict Judge(ReadOnlySpan<byte> blob)
     {
         ReadOnlySpan<byte> rest = blob;
 
-        if (!SshWireReader.TryReadString(data: ref rest, value: out ReadOnlySpan<byte> type))
+        if (!SshWireReader.TryReadCString(data: ref rest, value: out ReadOnlySpan<byte> name))
         {
-            return false;
+            return SshKeyVerdict.INVALID;
         }
 
-        if (type.SequenceEqual("ssh-ed25519"u8))
-        {
-            // Any 32 bytes are a key, and nothing may follow them
-            return SshWireReader.TryReadString(data: ref rest, value: out ReadOnlySpan<byte> key)
-                && key.Length == ED25519_PUBLIC_KEY_BYTES
-                && rest.IsEmpty;
-        }
+        SshKeyType type = SshKeyTypes.Find(name);
 
-        if (type.SequenceEqual("ssh-rsa"u8))
+        return type switch
         {
-            return IsValidRsa(rest);
-        }
-
-        throw new AgentRefusedException("the agent holds a key of a type the tool does not judge");
+            SshKeyType.UNKNOWN => SshKeyVerdict.UNKNOWN_TYPE,
+            SshKeyType.CERTIFICATE => SshKeyVerdict.CERTIFICATE,
+            _ => TryReadKey(type: type, data: ref rest) && rest.IsEmpty ? SshKeyVerdict.VALID : SshKeyVerdict.INVALID,
+        };
     }
 
-    // The exponent then the modulus, each an mpint; ssh-add rejects a truncated number or anything after the modulus
-    // whatever the numbers hold
-    private static bool IsValidRsa(ReadOnlySpan<byte> numbers)
+    private static bool TryReadKey(SshKeyType type, ref ReadOnlySpan<byte> data)
     {
-        if (
-            !SshWireReader.TryReadString(data: ref numbers, value: out ReadOnlySpan<byte> exponent)
-            || !SshWireReader.TryReadString(data: ref numbers, value: out ReadOnlySpan<byte> modulus)
-            || !numbers.IsEmpty
-        )
+        switch (type)
         {
-            return false;
+            case SshKeyType.ED25519:
+                return TryReadFixed(data: ref data, length: ED25519_PUBLIC_KEY_BYTES);
+            case SshKeyType.ED25519_SK:
+                return TryReadFixed(data: ref data, length: ED25519_PUBLIC_KEY_BYTES) && TryReadApplication(ref data);
+            case SshKeyType.MLDSA44_ED25519:
+                return TryReadFixed(data: ref data, length: MLDSA44_ED25519_PUBLIC_KEY_BYTES);
+            case SshKeyType.ECDSA_P256:
+                return SshEcdsaKey.TryRead(data: ref data, curve: SshEcdsaCurve.P256);
+            case SshKeyType.ECDSA_P384:
+                return SshEcdsaKey.TryRead(data: ref data, curve: SshEcdsaCurve.P384);
+            case SshKeyType.ECDSA_P521:
+                return SshEcdsaKey.TryRead(data: ref data, curve: SshEcdsaCurve.P521);
+            case SshKeyType.ECDSA_SK_P256:
+                return SshEcdsaKey.TryRead(data: ref data, curve: SshEcdsaCurve.P256) && TryReadApplication(ref data);
+            case SshKeyType.RSA:
+                return SshRsaKey.TryRead(ref data);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(type), actualValue: type, message: "Not a plain key type");
         }
-
-        ReadOnlySpan<byte> e = Magnitude(exponent);
-        ReadOnlySpan<byte> n = Magnitude(modulus);
-        int bits = BitLength(n);
-
-        if (
-            e.Length > RSA_MAX_EXPONENT_BYTES
-            || !IsOdd(e)
-            || e.Length == 1 && e[0] < 3
-            || !IsOdd(n)
-            || bits is < RSA_MIN_MODULUS_BITS or > RSA_MAX_MODULUS_BITS
-        )
-        {
-            throw new AgentRefusedException("the agent holds an RSA key the tool does not judge");
-        }
-
-        return true;
     }
 
-    // A positive mpint's bytes without the one leading zero byte its top bit needs; anything else (empty, negative,
-    // or a leading zero it does not need) is not the form ssh-keygen writes
-    private static ReadOnlySpan<byte> Magnitude(ReadOnlySpan<byte> mpint)
+    // A string of exactly the key's length; any bytes will do
+    private static bool TryReadFixed(ref ReadOnlySpan<byte> data, int length)
     {
-        if (mpint.IsEmpty || (mpint[0] & 0x80) != 0)
-        {
-            throw new AgentRefusedException("the agent holds an RSA key with a number the tool does not judge");
-        }
-
-        if (mpint[0] != 0)
-        {
-            return mpint;
-        }
-
-        if (mpint.Length < 2 || (mpint[1] & 0x80) == 0)
-        {
-            throw new AgentRefusedException("the agent holds an RSA key with a number the tool does not judge");
-        }
-
-        return mpint[1..];
+        return SshWireReader.TryReadString(data: ref data, value: out ReadOnlySpan<byte> key) && key.Length == length;
     }
 
-    private static bool IsOdd(ReadOnlySpan<byte> magnitude)
+    // A security key's application (such as "ssh:"): any C string, empty included
+    private static bool TryReadApplication(ref ReadOnlySpan<byte> data)
     {
-        return (magnitude[^1] & 1) == 1;
-    }
-
-    private static int BitLength(ReadOnlySpan<byte> magnitude)
-    {
-        int top = magnitude[0];
-        int bits = (magnitude.Length - 1) * 8;
-
-        while (top != 0)
-        {
-            bits++;
-            top >>= 1;
-        }
-
-        return bits;
+        return SshWireReader.TryReadCString(data: ref data, value: out _);
     }
 }
