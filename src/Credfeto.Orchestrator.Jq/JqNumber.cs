@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace Credfeto.Orchestrator.Jq;
@@ -54,6 +55,68 @@ public static class JqNumber
         string magnitude = Format(digits: digits, exponent: exponent);
 
         return negative ? "-" + magnitude : magnitude;
+    }
+
+    // Whether text is a decimal Canonicalise printed: an optional minus, digits with an optional point, and an
+    // optional E, sign and exponent. Not the largest double jq prints for an infinity, nor nan's null
+    public static bool IsDecimal(string text)
+    {
+        return text.Length != 0 && text.All(static c => char.IsAsciiDigit(c) || c is '-' or '+' or '.' or 'E');
+    }
+
+    // Compares two decimals Canonicalise printed by their exact values, as decNumber does
+    public static int CompareDecimals(string left, string right)
+    {
+        (int leftSign, string leftDigits, long leftExponent) = Parts(left);
+        (int rightSign, string rightDigits, long rightExponent) = Parts(right);
+
+        if (leftSign != rightSign)
+        {
+            return leftSign.CompareTo(rightSign);
+        }
+
+        if (leftSign == 0)
+        {
+            return 0;
+        }
+
+        int magnitude =
+            leftExponent != rightExponent
+                ? leftExponent.CompareTo(rightExponent)
+                : string.CompareOrdinal(strA: leftDigits, strB: rightDigits);
+
+        return leftSign * magnitude;
+    }
+
+    // The sign (-1, 0 or 1), the significant digits without trailing zeros, and the adjusted exponent (that of the
+    // first digit) of a decimal Canonicalise printed
+    private static (int Sign, string Digits, long Exponent) Parts(string text)
+    {
+        bool negative = text[0] == '-';
+        string unsigned = negative ? text[1..] : text;
+        int marker = unsigned.IndexOf('E', StringComparison.Ordinal);
+        string mantissa = marker < 0 ? unsigned : unsigned[..marker];
+        long exponent =
+            marker < 0
+                ? 0
+                : long.Parse(
+                    s: unsigned[(marker + 1)..],
+                    style: NumberStyles.AllowLeadingSign,
+                    provider: CultureInfo.InvariantCulture
+                );
+        int point = mantissa.IndexOf('.', StringComparison.Ordinal);
+        string whole = point < 0 ? mantissa : mantissa[..point];
+        string all = point < 0 ? mantissa : whole + mantissa[(point + 1)..];
+        string leading = all.TrimStart('0');
+
+        if (leading.Length == 0)
+        {
+            return (0, string.Empty, 0);
+        }
+
+        long adjusted = exponent + whole.Length - 1 - (all.Length - leading.Length);
+
+        return (negative ? -1 : 1, leading.TrimEnd('0'), adjusted);
     }
 
     private static string Format(string digits, long exponent)

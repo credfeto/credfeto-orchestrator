@@ -51,14 +51,14 @@
       Include="../../test/fixtures/github-responses-parity.json"
       LogicalName="github-responses-parity.json"
     />
-    <!-- The golden cases test/oneshot-feed-responses-parity.bats checks the shell version against -->
+    <!-- The golden cases of the self-install feed reads, recorded from real jq -->
     <EmbeddedResource Include="../../test/fixtures/feed-responses-parity.json" LogicalName="feed-responses-parity.json" />
-    <!-- The golden cases test/oneshot-project-status-parity.bats checks the shell version against -->
+    <!-- The golden cases of the lib/project-status board reads, recorded from real jq -->
     <EmbeddedResource
       Include="../../test/fixtures/project-status-parity.json"
       LogicalName="project-status-parity.json"
     />
-    <!-- The golden cases test/oneshot-project-status-conversion-parity.bats checks the shell version against -->
+    <!-- The golden cases of the board conversion reads, recorded from real jq -->
     <EmbeddedResource
       Include="../../test/fixtures/project-status-conversion-parity.json"
       LogicalName="project-status-conversion-parity.json"

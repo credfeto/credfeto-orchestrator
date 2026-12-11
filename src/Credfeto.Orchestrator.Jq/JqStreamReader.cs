@@ -12,8 +12,8 @@ namespace Credfeto.Orchestrator.Jq;
 // Where it differs from System.Text.Json (JqParser.ParseStream):
 // - texts need nothing between them: 1["a"] and "a""b" are two texts each
 // - a number is anything decNumber reads: a leading + or a bare point (+1, .5, 1.), inf or infinity and nan or snan
-//   in any case (nan prints as null, an infinity as the largest double), and one whose adjusted exponent passes
-//   999999999 is an infinity; a word starting with n is null or nan
+//   in any case (nan is a number that prints as null, an infinity the largest double), and one whose adjusted
+//   exponent passes 999999999 is an infinity; a word starting with n is null or nan
 // - \u escapes: a lone low surrogate reads as U+FFFD, a high one not followed by an escaped low one is an error
 // - an object's repeated key keeps its first place and its last value
 // - at most 10000 arrays and objects inside one another
@@ -288,9 +288,8 @@ public static class JqStreamReader
         {
             't' => IsToken(token: token, word: "true") ? JqValue.True : throw Invalid(token),
             'f' => IsToken(token: token, word: "false") ? JqValue.False : throw Invalid(token),
-            'n' => IsToken(token: token, word: "null") || IsToken(token: token, word: "nan")
-                ? JqValue.Null
-                : throw Invalid(token),
+            'n' when IsToken(token: token, word: "null") => JqValue.Null,
+            'n' => IsToken(token: token, word: "nan") ? JqValue.NaN : throw Invalid(token),
             _ => ReadNumber(token),
         };
     }
@@ -317,7 +316,7 @@ public static class JqStreamReader
 
         if (IsWord(unsigned: unsigned, word: "nan") || IsWord(unsigned: unsigned, word: "snan"))
         {
-            return JqValue.Null;
+            return JqValue.NaN;
         }
 
         if (IsWord(unsigned: unsigned, word: "inf") || IsWord(unsigned: unsigned, word: "infinity"))

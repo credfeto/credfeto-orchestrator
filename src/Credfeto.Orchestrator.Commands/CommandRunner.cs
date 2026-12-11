@@ -152,7 +152,9 @@ public sealed class CommandRunner
         issue-number-by-title reads gh issue list's issues and prints the number of the first titled --title, as
         board-setup-issue does (each exit 3, refusing, for a response the shell must read itself; the board and
         GitHub response reads read the response as jq 1.8.2 or gh decodes it, and are the shell's only reader
-        of it, so for them a refusal is a failed read; the gh-backed reads refuse a response that is not UTF-8).
+        of it, so for them a refusal is a failed read; the gh-backed reads refuse a response that is not UTF-8;
+        the feed and project status reads read their input as jq 1.8.2 does and exit 3 exactly where jq fails,
+        refusing only request values that cannot have arrived intact).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,

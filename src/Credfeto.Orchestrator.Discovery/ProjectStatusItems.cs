@@ -10,51 +10,27 @@ namespace Credfeto.Orchestrator.Discovery;
 internal static class ProjectStatusItems
 {
     private const string COMPLETE = "Complete";
-    private const char UNIT_SEPARATOR = '\u001f';
+    private const char NEW_LINE = '\n';
+    private const string UNIT_SEPARATOR = "\u001f";
 
     // _ps_read_items: jq -c '.nodes[] | {id, closed: ((.content.state // "") as $s | $s == "CLOSED" or $s == "MERGED"),
-    //   legacy: (.legacy.name // null), status: (.status.name // null)}'
-    public static string? Rows(JqValue page, out string problem)
+    //   legacy: (.legacy.name // null), status: (.status.name // null)}', a row printed as each item is read
+    public static void Rows(JqValue page, ICollection<string> output)
     {
-        JqValue nodes = JqOps.Field(value: page, name: "nodes");
-
-        if (nodes.Kind != JqKind.ARRAY)
+        foreach (JqValue node in JqOps.Iterate(JqOps.Field(value: page, name: "nodes")))
         {
-            return ProjectStatusFields.Refuse(problem: out problem, reason: "the nodes are " + nodes.TypeName());
+            output.Add(JqProgramRun.Compact(Row(node)));
         }
-
-        List<string> rows = [];
-
-        foreach (JqValue node in nodes.Items)
-        {
-            if (node.Kind != JqKind.DICTIONARY)
-            {
-                return ProjectStatusFields.Refuse(problem: out problem, reason: "an item is " + node.TypeName());
-            }
-
-            string? row = ProjectStatusFields.Json(value: Row(node), name: "an item", problem: out problem);
-
-            if (row is null)
-            {
-                return null;
-            }
-
-            rows.Add(row);
-        }
-
-        return ProjectStatusFields.Answer(problem: out problem, answer: string.Concat(rows));
     }
 
     private static JqValue Row(JqValue node)
     {
-        JqValue state = JqOps.Alternative(
-            value: JqOps.Field(value: JqOps.Field(value: node, name: "content"), name: "state"),
-            fallback: string.Empty
-        );
+        JqValue id = JqOps.Field(value: node, name: "id");
+        JqValue state = JqOps.Alternative(value: JqProgramRun.Path(node, "content", "state"), fallback: string.Empty);
         bool closed = JqBuiltins.Equal(left: state, right: "CLOSED") || JqBuiltins.Equal(left: state, right: "MERGED");
 
         return JqValue.FromObject([
-            new(Name: "id", Value: JqOps.Field(value: node, name: "id")),
+            new(Name: "id", Value: id),
             new(Name: "closed", Value: JqValue.FromBoolean(closed)),
             new(Name: "legacy", Value: ValueName(value: JqOps.Field(value: node, name: "legacy"))),
             new(Name: "status", Value: ValueName(value: JqOps.Field(value: node, name: "status"))),
@@ -67,139 +43,100 @@ internal static class ProjectStatusItems
         return JqOps.Alternative(value: JqOps.Field(value: value, name: "name"), fallback: JqValue.Null);
     }
 
-    // _ps_copy_values: the status field, a line break, then the rows (the tool's input); the shell runs
-    //   jq -rs --argjson opts <the status field's .options // []> 'def target: ...;
+    // _ps_copy_values: the status field, a line break, then the rows (the tool's input; with no line break the whole
+    // input is both, as the parity cases split it); the shell runs
+    //   jq -rs --argjson opts "$(printf '%s' <the status field> | jq -c '.options // []')" 'def target: ...;
     //     .[] | select(target != null and target != .status)
     //     | target as $t | [.id, ([$opts[] | select(.name == $t) | .id] | first // ""), $t] | join("\u001f")'
-    // over the rows. Every id and target must be a string, every option an object with a string or null id
+    // over the rows. The inner jq's exit status is not checked: what it printed, its trailing newlines dropped, must be
+    // exactly one JSON text for --argjson, or jq fails before it reads the rows
     public static string? Writes(string input, out string problem)
     {
-        int split = input.IndexOf(value: '\n', comparisonType: StringComparison.Ordinal);
+        int split = input.IndexOf(NEW_LINE, StringComparison.Ordinal);
+        string field = split < 0 ? input : input[..split];
+        string rows = split < 0 ? input : input[(split + 1)..];
 
-        if (split < 0)
-        {
-            return ProjectStatusFields.Refuse(problem: out problem, reason: "the input has no line break");
-        }
+        JqValue? options = JqTextInput.Single(
+            text: OptionsArgument(field),
+            subject: "the status field's options",
+            problem: out problem
+        );
 
-        IReadOnlyList<JqValue>? options = Options(field: input[..split], problem: out problem);
-        IReadOnlyList<JqValue>? rows = options is null
-            ? null
-            : ParseRows(text: input[(split + 1)..], problem: out problem);
-
-        if (options is null || rows is null)
+        if (options is null)
         {
             return null;
         }
 
-        List<string> lines = [];
+        return JqProgramRun.Slurped(
+            input: rows,
+            program: (items, output) => WriteLines(items: items, options: options, output: output),
+            problem: out problem
+        );
+    }
 
-        foreach (JqValue row in rows.Where(NeedsWrite))
+    // $(printf '%s' <the status field> | jq -c '.options // []'): each text's options, those jq could read, before
+    // any text that is not JSON, without the trailing newlines
+    private static string OptionsArgument(string field)
+    {
+        List<string> printed = [];
+
+        foreach (JqValue text in JqTextInput.Read(field).Values)
         {
-            string? line = WriteLine(row: row, options: options, problem: out problem);
-
-            if (line is null)
+            try
             {
-                return null;
+                printed.Add(JqProgramRun.Compact(JqProgramRun.FieldOrEmptyArray(value: text, name: "options")));
             }
-
-            lines.Add(line);
+            catch (JqException)
+            {
+                // jq goes on to the next text; its error output is not read
+            }
         }
 
-        return ProjectStatusFields.Answer(problem: out problem, answer: string.Concat(lines));
+        return string.Concat(printed).TrimEnd(NEW_LINE);
     }
 
-    private static string? WriteLine(JqValue row, IReadOnlyList<JqValue> options, out string problem)
+    private static void WriteLines(JqValue items, JqValue options, ICollection<string> output)
     {
-        JqValue id = JqOps.Field(value: row, name: "id");
-        JqValue target = Target(row);
-
-        if (id.Kind != JqKind.TEXT || target.Kind != JqKind.TEXT)
+        foreach (JqValue row in JqOps.Iterate(items).Where(NeedsWrite))
         {
-            return ProjectStatusFields.Refuse(problem: out problem, reason: "an item's id or target is not a string");
-        }
-
-        JqValue? option = options.FirstOrDefault(option =>
-            JqBuiltins.Equal(left: JqOps.Field(value: option, name: "name"), right: target)
-        );
-        JqValue optionId = option is null ? JqValue.Null : JqOps.Field(value: option, name: "id");
-
-        if (optionId.IsTruthy && optionId.Kind != JqKind.TEXT)
-        {
-            return ProjectStatusFields.Refuse(problem: out problem, reason: "an option's id is not a string");
-        }
-
-        string optionText = optionId.IsTruthy ? optionId.Text : string.Empty;
-
-        string[] parts = [id.Text, optionText, target.Text];
-
-        if (parts.Any(static part => !IsPlain(part)))
-        {
-            return ProjectStatusFields.Refuse(
-                problem: out problem,
-                reason: "a write holds a control character or a lone surrogate"
+            JqValue target = Target(row);
+            JqValue id = JqOps.Field(value: row, name: "id");
+            JqValue optionId = JqOps.Alternative(
+                value: JqProgramRun.First(
+                    JqValue.FromArray([
+                        .. JqOps
+                            .Iterate(options)
+                            .Where(option =>
+                                JqBuiltins.Equal(left: JqOps.Field(value: option, name: "name"), right: target)
+                            )
+                            .Select(static option => JqOps.Field(value: option, name: "id")),
+                    ])
+                ),
+                fallback: string.Empty
             );
+
+            string write = JqOps.Join(values: [id, optionId, target], separator: UNIT_SEPARATOR);
+
+            output.Add(JqProgramRun.Raw(JqValue.FromString(write)));
         }
-
-        problem = string.Empty;
-
-        return string.Join(separator: UNIT_SEPARATOR, id.Text, optionText, target.Text) + "\n";
-    }
-
-    private static bool IsPlain(string part)
-    {
-        return ProjectStatusConversion.PlainText(text: part, name: "a part", problem: out _) is not null;
-    }
-
-    // The status field's .options // [], every option an object
-    private static IReadOnlyList<JqValue>? Options(string field, out string problem)
-    {
-        JqValue? root = BoardWrites.Parse(json: field, problem: out problem);
-
-        if (root is null)
-        {
-            return null;
-        }
-
-        JqValue options = JqOps.Alternative(
-            value: JqOps.Field(value: root, name: "options"),
-            fallback: JqValue.EmptyArray
-        );
-
-        if (options.Kind != JqKind.ARRAY || options.Items.Any(static option => option.Kind != JqKind.DICTIONARY))
-        {
-            problem = "the options are not an array of objects";
-
-            return null;
-        }
-
-        return options.Items;
     }
 
     // _ps_copy_values: jq -sc 'def target: ...; [.[] | select(target != null and target != .status) | .id]'
     // over the rows
-    public static string? Mismatches(string items, out string problem)
+    public static void Mismatches(JqValue items, ICollection<string> output)
     {
-        IReadOnlyList<JqValue>? rows = ParseRows(text: items, problem: out problem);
-
-        if (rows is null)
-        {
-            return null;
-        }
-
         JqValue ids = JqValue.FromArray([
-            .. rows.Where(NeedsWrite).Select(static row => JqOps.Field(value: row, name: "id")),
+            .. JqOps.Iterate(items).Where(NeedsWrite).Select(static row => JqOps.Field(value: row, name: "id")),
         ]);
 
-        return ProjectStatusFields.Json(value: ids, name: "the mismatched ids", problem: out problem);
+        output.Add(JqProgramRun.Compact(ids));
     }
 
     // target != null and target != .status
     private static bool NeedsWrite(JqValue row)
     {
-        JqValue target = Target(row);
-
-        return target.Kind != JqKind.NULL
-            && !JqBuiltins.Equal(left: target, right: JqOps.Field(value: row, name: "status"));
+        return !JqBuiltins.Equal(left: Target(row), right: JqValue.Null)
+            && !JqBuiltins.Equal(left: Target(row), right: JqOps.Field(value: row, name: "status"));
     }
 
     // def target: if .closed then "Complete" else .legacy end;
@@ -208,40 +145,5 @@ internal static class ProjectStatusItems
         return JqOps.Field(value: row, name: "closed").IsTruthy
             ? JqValue.FromString(COMPLETE)
             : JqOps.Field(value: row, name: "legacy");
-    }
-
-    // The rows jq -s reads: one JSON object a line (blank lines skipped); anything else is refused
-    private static IReadOnlyList<JqValue>? ParseRows(string text, out string problem)
-    {
-        List<JqValue> rows = [];
-
-        foreach (string line in text.Split('\n').Where(static line => !IsJqWhitespace(line)))
-        {
-            JqValue? row = BoardWrites.Parse(json: line, problem: out problem);
-
-            if (row is null)
-            {
-                return null;
-            }
-
-            if (row.Kind != JqKind.DICTIONARY)
-            {
-                problem = "an item is " + row.TypeName() + ", not an object";
-
-                return null;
-            }
-
-            rows.Add(row);
-        }
-
-        problem = string.Empty;
-
-        return rows;
-    }
-
-    // A line holding only the whitespace jq skips between JSON texts
-    private static bool IsJqWhitespace(string line)
-    {
-        return line.All(static character => character is ' ' or '\t' or '\r');
     }
 }
