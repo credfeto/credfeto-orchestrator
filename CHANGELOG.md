@@ -59,6 +59,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads a PR's dependency branch and label
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads Workflow board pages and item cards
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the Workflow board writes' responses
+- .NET rewrite (#252): the ssh-agent key check judges certificates from ed25519, ECDSA and RSA CAs
 ### Fixed
 - state ensure-item-dir answers for the PR-to-Issue pivot link instead of refusing it (#2215)
 - A push that would drop commits a stale branch never held is refused, in oneshot and agents (#2142)
