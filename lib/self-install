@@ -375,15 +375,13 @@ _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 # writes' switch (ORCHESTRATOR_DOTNET_GIT_WRITES, ORCHESTRATOR_DOTNET_PODMAN_WRITES), which ask the same verb; 1 when
 # they are off. predicate is ORCHESTRATOR_DOTNET_PREDICATES, which now covers only the plan-approval predicates.
 # fingerprint (since slice 67 of ~70), discord (since slice 68 of ~70), github (since slice 69 of ~95), checks
-# (since slice 70 of ~95), prompt (since slice 71 of ~95) and discovery (since slice 75 of ~98) have no switch and
-# every installed binary has them, so they are never checked: always 1. agent is ORCHESTRATOR_DOTNET_AGENTS, which
-# now covers only agent ssh-key-state: stop_ssh_agent asks agent stop-ssh-agent without checking (every installed
-# binary has it, and without it the agent is left running for the service stop). The self-install's feed reads check the
-# binary's --capabilities themselves (_self_install_feed_read), since they run before this check
+# (since slice 70 of ~95), prompt (since slice 71 of ~95), discovery (since slice 75 of ~98) and agent (since slice
+# 78 of ~100) have no switch and every installed binary has them, so they are never checked: always 1. The
+# self-install's feed reads check the binary's --capabilities themselves (_self_install_feed_read), since they run before this check
 _orchestrator_cmd_area_on() {
     local switch writes=""
     case "$1" in
-        agent) switch=ORCHESTRATOR_DOTNET_AGENTS ;;
+        agent) return 1 ;;
         checks) return 1 ;;
         discord) return 1 ;;
         discovery) return 1 ;;
