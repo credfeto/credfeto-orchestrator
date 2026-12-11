@@ -1,11 +1,11 @@
 using System;
-using Credfeto.Orchestrator.Discovery;
 using FunFair.Test.Common;
 using Xunit;
 
 namespace Credfeto.Orchestrator.Commands.Tests;
 
-// discovery standoff-candidates: the refusals the parity cases do not reach, and the problem text the shell's stderr shows
+// discovery standoff-candidates: what it fails on and what it answers that the parity cases do not reach, and the
+// problem text the shell's stderr shows
 public sealed class DiscoveryStandOffCandidatesTests : TestBase
 {
     private const string OWN_PR =
@@ -15,20 +15,9 @@ public sealed class DiscoveryStandOffCandidatesTests : TestBase
     [InlineData(OWN_PR, "", "[]", "the Issue number is not a whole number")]
     [InlineData(OWN_PR, "1a", "[]", "the Issue number is not a whole number")]
     [InlineData(OWN_PR, "\u0661", "[]", "the Issue number is not a whole number")]
-    [InlineData(OWN_PR, "12", "{}", "the open pull requests and the trusted logins must both be JSON arrays")]
-    [InlineData(OWN_PR, "12", "[", "jq would fail on the list")]
-    [InlineData(
-        "[{\"number\":1.5,\"author\":{\"login\":\"bot\"},\"closingIssuesReferences\":[{\"number\":12}]}]",
-        "12",
-        "[]",
-        "a candidate's number is not a whole number"
-    )]
-    [InlineData(
-        "[{\"number\":null,\"author\":{\"login\":\"bot\"},\"closingIssuesReferences\":[{\"number\":12}]}]",
-        "12",
-        "[]",
-        "a candidate's number is not a whole number"
-    )]
+    [InlineData(OWN_PR, "12", "{}", "the trusted logins must be one JSON array")]
+    [InlineData(OWN_PR, "12", "[", "the trusted logins must be one JSON array")]
+    [InlineData(OWN_PR, "12", "[] []", "the trusted logins must be one JSON array")]
     [InlineData(
         "[{\"number\":5,\"author\":{\"login\":\"bot\"},\"closingIssuesReferences\":[5]}]",
         "12",
@@ -36,8 +25,15 @@ public sealed class DiscoveryStandOffCandidatesTests : TestBase
         "jq would fail on the list"
     )]
     [InlineData("[{\"number\":5,\"author\":{\"login\":7}}]", "12", "[]", "jq would fail on the list")]
-    [InlineData("[{\"number\":5,\"author\":{\"login\":\"\\ud800\"}}]", "12", "[]", "jq would fail on the list")]
-    public static void AListTheShellMustReadIsRefused(string prs, string issue, string trusted, string problem)
+    [InlineData("null", "12", "[]", "jq would fail on the list")]
+    [InlineData(
+        "[{\"number\":5,\"author\":{\"login\":\"\\ud800\"}}]",
+        "12",
+        "[]",
+        "the list holds text that is not JSON"
+    )]
+    [InlineData(OWN_PR + " [", "12", "[]", "the list holds text that is not JSON")]
+    public static void AListTheCandidatesCannotBeToldFromFails(string prs, string issue, string trusted, string problem)
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.StandOffCandidates(
             prs: prs,
@@ -48,21 +44,33 @@ public sealed class DiscoveryStandOffCandidatesTests : TestBase
         Assert.Equal(expected: string.Empty, actual: outcome.Printed);
         Assert.NotNull(outcome.Problem);
         Assert.StartsWith(
-            expectedStartString: "refusing the stand-off candidates, which the shell picks itself: " + problem,
+            expectedStartString: "cannot pick the stand-off candidates: " + problem,
             actualString: outcome.Problem,
             comparisonType: StringComparison.Ordinal
         );
     }
 
-    [Fact]
-    public static void UFffdInAnArgumentIsRefused()
+    [Theory]
+    [InlineData(
+        "{\"a\":{\"number\":5,\"author\":{\"login\":\"bot\"},\"closingIssuesReferences\":[{\"number\":12}]}}",
+        "5\n"
+    )]
+    [InlineData(OWN_PR + " " + OWN_PR, "5\n5\n")]
+    [InlineData("[{\"number\":6,\"author\":{\"login\":\"m\uFFFDker\"},\"headRefName\":\"fix/12\"}]", "6\n")]
+    [InlineData("[{\"number\":7,\"author\":{\"login\":\"\\udc00\"},\"headRefName\":\"fix/12\"}]", "")]
+    [InlineData("[{\"number\":1.50,\"author\":{\"login\":\"bot\"},\"headRefName\":\"fix/12\"}]", "1.50\n")]
+    [InlineData("[{\"number\":null,\"author\":{\"login\":\"bot\"},\"headRefName\":\"fix/12\"}]", "null\n")]
+    [InlineData("[{\"number\":[1],\"author\":{\"login\":\"bot\"},\"headRefName\":\"fix/12\"}]", "[\n  1\n]\n")]
+    public static void AListIsReadAsJqReadsIt(string prs, string expected)
     {
         DiscoveryOutcome outcome = DiscoveryCommandRunner.StandOffCandidates(
-            prs: OWN_PR,
-            request: new(Issue: "12", Me: "bot", Creator: "mak\uFFFDer", Trusted: "[]")
+            prs: prs,
+            request: new(Issue: "12", Me: "bot", Creator: "m\uFFFDker", Trusted: "[]")
         );
 
-        Assert.Equal(expected: ExitCodes.Unparseable, actual: outcome.ExitCode);
+        Assert.Equal(expected: ExitCodes.Success, actual: outcome.ExitCode);
+        Assert.Equal(expected: expected, actual: outcome.Printed);
+        Assert.Null(outcome.Problem);
     }
 
     [Fact]

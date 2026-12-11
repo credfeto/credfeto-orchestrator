@@ -340,6 +340,159 @@
         "body": "{\"incidents\":[]}\n\n  ",
         "status": 1,
         "output": ""
+      },
+      {
+        "name": "from bats: main blocks an Issue once the idle budget is exhausted with no plan ever posted (#1427)",
+        "body": "{\"incidents\":[]}",
+        "status": 1,
+        "output": ""
+      },
+      {
+        "name": "from bats: main skips a PR in a container repository of a registry owner while a Packages incident is open",
+        "body": "{\"components\":[{\"name\":\"Packages\",\"status\":\"major_outage\"},{\"name\":\"Git Operations\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Packages unavailable\",\"status\":\"investigating\",\"impact\":\"major\",\"created_at\":\"2026-12-01T10:00:00Z\",\"components\":[{\"name\":\"Packages\"}]}]}",
+        "status": 1,
+        "output": ""
+      },
+      {
+        "name": "from bats: main skips nothing during a minor degraded_performance Packages incident",
+        "body": "{\"components\":[{\"name\":\"Packages\",\"status\":\"degraded_performance\"},{\"name\":\"Git Operations\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Registry slow\",\"status\":\"investigating\",\"impact\":\"minor\",\"created_at\":\"2026-12-01T10:00:00Z\",\"components\":[{\"name\":\"Packages\"}]}]}",
+        "status": 1,
+        "output": ""
+      },
+      {
+        "name": "from bats: github_incident_open reports an open Git Operations incident with its name and start time",
+        "body": "{\"components\":[{\"name\":\"Git Operations\",\"status\":\"major_outage\"},{\"name\":\"Copilot\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Disruption with some GitHub services\",\"status\":\"investigating\",\"impact\":\"major\",\"created_at\":\"2026-11-04T10:15:00Z\",\"components\":[{\"name\":\"Git Operations\"}]}]}",
+        "status": 0,
+        "output": "Disruption with some GitHub services\t2026-11-04T10:15:00Z"
+      },
+      {
+        "name": "from bats: github_incident_open returns 1 when there are no unresolved incidents",
+        "body": "{\"page\":{\"id\":\"x\"},\"incidents\":[]}",
+        "status": 1,
+        "output": ""
+      },
+      {
+        "name": "from bats: github_incident_open flattens tabs and newlines in the incident name to one line",
+        "body": "{\"incidents\":[{\"name\":\"Git\\tis\\ndown\",\"impact\":\"critical\",\"created_at\":\"2026-11-04T10:00:00Z\",\"components\":[{\"name\":\"Git Operations\"}]}]}",
+        "status": 0,
+        "output": "Git is down\t2026-11-04T10:00:00Z"
+      },
+      {
+        "name": "from bats: github_incident_open treats an incident with no impact on an operational component as minor",
+        "body": "{\"components\":[{\"name\":\"Issues\",\"status\":\"operational\"},{\"name\":\"Copilot\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Investigating\",\"status\":\"investigating\",\"impact\":\"none\",\"created_at\":\"2026-11-16T11:59:40Z\",\"components\":[{\"name\":\"Issues\"}]}]}",
+        "status": 3,
+        "output": "Investigating\t2026-11-16T11:59:40Z\tIssues: operational"
+      },
+      {
+        "name": "from bats: github_incident_open reports a minor incident as serious when its component is in partial or major outage",
+        "body": "{\"components\":[{\"name\":\"Git Operations\",\"status\":\"partial_outage\"},{\"name\":\"Copilot\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Git slow\",\"status\":\"investigating\",\"impact\":\"minor\",\"created_at\":\"2026-11-16T11:59:40Z\",\"components\":[{\"name\":\"Git Operations\"}]}]}",
+        "status": 0,
+        "output": "Git slow\t2026-11-16T11:59:40Z"
+      },
+      {
+        "name": "from bats: github_incident_open reports a minor incident as serious when its component is in partial or major outage (2)",
+        "body": "{\"components\":[{\"name\":\"Git Operations\",\"status\":\"major_outage\"},{\"name\":\"Copilot\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Git slow\",\"status\":\"investigating\",\"impact\":\"minor\",\"created_at\":\"2026-11-16T11:59:40Z\",\"components\":[{\"name\":\"Git Operations\"}]}]}",
+        "status": 0,
+        "output": "Git slow\t2026-11-16T11:59:40Z"
+      },
+      {
+        "name": "from bats: github_incident_open reports a major or critical incident as serious even when the component is only degraded",
+        "body": "{\"components\":[{\"name\":\"Webhooks\",\"status\":\"degraded_performance\"},{\"name\":\"Copilot\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Webhooks delayed\",\"status\":\"investigating\",\"impact\":\"major\",\"created_at\":\"2026-11-16T11:59:40Z\",\"components\":[{\"name\":\"Webhooks\"}]}]}",
+        "status": 0,
+        "output": "Webhooks delayed\t2026-11-16T11:59:40Z"
+      },
+      {
+        "name": "from bats: github_incident_open reports a major or critical incident as serious even when the component is only degraded (2)",
+        "body": "{\"components\":[{\"name\":\"Webhooks\",\"status\":\"degraded_performance\"},{\"name\":\"Copilot\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Webhooks delayed\",\"status\":\"investigating\",\"impact\":\"critical\",\"created_at\":\"2026-11-16T11:59:40Z\",\"components\":[{\"name\":\"Webhooks\"}]}]}",
+        "status": 0,
+        "output": "Webhooks delayed\t2026-11-16T11:59:40Z"
+      },
+      {
+        "name": "from bats: github_incident_open reports the serious incident when a minor one on a used component is listed first",
+        "body": "{\"components\":[{\"name\":\"Pull Requests\",\"status\":\"degraded_performance\"},{\"name\":\"Git Operations\",\"status\":\"major_outage\"}],\"incidents\":[{\"name\":\"PRs slow\",\"impact\":\"minor\",\"created_at\":\"2026-11-16T11:00:00Z\",\"components\":[{\"name\":\"Pull Requests\"}]},{\"name\":\"Git is down\",\"impact\":\"minor\",\"created_at\":\"2026-11-16T12:00:00Z\",\"components\":[{\"name\":\"Git Operations\"}]}]}",
+        "status": 0,
+        "output": "Git is down\t2026-11-16T12:00:00Z"
+      },
+      {
+        "name": "from bats: github_incident_open only counts the outage of a component the session uses",
+        "body": "{\"components\":[{\"name\":\"Issues\",\"status\":\"degraded_performance\"},{\"name\":\"Codespaces\",\"status\":\"major_outage\"}],\"incidents\":[{\"name\":\"Mixed\",\"impact\":\"minor\",\"created_at\":\"2026-11-16T11:00:00Z\",\"components\":[{\"name\":\"Codespaces\"},{\"name\":\"Issues\"}]}]}",
+        "status": 3,
+        "output": "Mixed\t2026-11-16T11:00:00Z\tIssues: degraded_performance"
+      },
+      {
+        "name": "from bats: github_incident_open ignores a major incident only on unrelated components",
+        "body": "{\"components\":[{\"name\":\"Copilot\",\"status\":\"major_outage\"},{\"name\":\"Copilot\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Copilot is down\",\"status\":\"investigating\",\"impact\":\"critical\",\"created_at\":\"2026-11-16T11:00:00Z\",\"components\":[{\"name\":\"Copilot\"}]}]}",
+        "status": 1,
+        "output": ""
+      },
+      {
+        "name": "from bats: main skips all work and exits 0 while a Git Operations incident is open",
+        "body": "{\"components\":[{\"name\":\"Git Operations\",\"status\":\"major_outage\"},{\"name\":\"Copilot\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Incident with Git Operations\",\"status\":\"investigating\",\"impact\":\"major\",\"created_at\":\"2026-11-04T10:15:00Z\",\"components\":[{\"name\":\"Git Operations\"}]}]}",
+        "status": 0,
+        "output": "Incident with Git Operations\t2026-11-04T10:15:00Z"
+      },
+      {
+        "name": "from bats: main skips all work while an Issues incident is open",
+        "body": "{\"components\":[{\"name\":\"Issues\",\"status\":\"major_outage\"},{\"name\":\"Copilot\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Issues degraded\",\"status\":\"investigating\",\"impact\":\"major\",\"created_at\":\"2026-11-04T10:15:00Z\",\"components\":[{\"name\":\"Issues\"}]}]}",
+        "status": 0,
+        "output": "Issues degraded\t2026-11-04T10:15:00Z"
+      },
+      {
+        "name": "from bats: main carries on when the only open incident is on an unrelated component",
+        "body": "{\"components\":[{\"name\":\"Copilot\",\"status\":\"major_outage\"},{\"name\":\"Copilot\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Copilot is slow\",\"status\":\"investigating\",\"impact\":\"major\",\"created_at\":\"2026-11-04T10:15:00Z\",\"components\":[{\"name\":\"Copilot\"}]}]}",
+        "status": 1,
+        "output": ""
+      },
+      {
+        "name": "from bats: main carries on (fails open) when the status endpoint returns invalid JSON",
+        "body": "not json",
+        "status": 2,
+        "output": ""
+      },
+      {
+        "name": "from bats: github_packages_incident_open reports a serious Packages incident and its name",
+        "components": [
+          "Packages"
+        ],
+        "body": "{\"components\":[{\"name\":\"Packages\",\"status\":\"major_outage\"},{\"name\":\"Git Operations\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Packages unavailable\",\"status\":\"investigating\",\"impact\":\"major\",\"created_at\":\"2026-12-01T10:00:00Z\",\"components\":[{\"name\":\"Packages\"}]}]}",
+        "status": 0,
+        "output": "Packages unavailable\t2026-12-01T10:00:00Z"
+      },
+      {
+        "name": "from bats: github_packages_incident_open applies the pause rule: a minor incident with Packages in partial outage counts",
+        "components": [
+          "Packages"
+        ],
+        "body": "{\"components\":[{\"name\":\"Packages\",\"status\":\"partial_outage\"},{\"name\":\"Git Operations\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Registry errors\",\"status\":\"investigating\",\"impact\":\"minor\",\"created_at\":\"2026-12-01T10:00:00Z\",\"components\":[{\"name\":\"Packages\"}]}]}",
+        "status": 0,
+        "output": "Registry errors\t2026-12-01T10:00:00Z"
+      },
+      {
+        "name": "from bats: github_packages_incident_open ignores a minor degraded Packages incident, other components and an unreadable status",
+        "components": [
+          "Packages"
+        ],
+        "body": "{\"components\":[{\"name\":\"Packages\",\"status\":\"degraded_performance\"},{\"name\":\"Git Operations\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Registry slow\",\"status\":\"investigating\",\"impact\":\"minor\",\"created_at\":\"2026-12-01T10:00:00Z\",\"components\":[{\"name\":\"Packages\"}]}]}",
+        "status": 3,
+        "output": "Registry slow\t2026-12-01T10:00:00Z\tPackages: degraded_performance"
+      },
+      {
+        "name": "from bats: github_packages_incident_open ignores a minor degraded Packages incident, other components and an unreadable status (2)",
+        "components": [
+          "Packages"
+        ],
+        "body": "{\"components\":[{\"name\":\"Git Operations\",\"status\":\"major_outage\"},{\"name\":\"Git Operations\",\"status\":\"operational\"}],\"incidents\":[{\"name\":\"Git down\",\"status\":\"investigating\",\"impact\":\"major\",\"created_at\":\"2026-12-01T10:00:00Z\",\"components\":[{\"name\":\"Git Operations\"}]}]}",
+        "status": 1,
+        "output": ""
+      },
+      {
+        "name": "from bats: github_packages_incident_open ignores a minor degraded Packages incident, other components and an unreadable status (3)",
+        "components": [
+          "Packages"
+        ],
+        "body": null,
+        "status": 2,
+        "output": ""
       }
     ]
   },
@@ -1104,7 +1257,7 @@
         "",
         ""
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a number item cannot be indexed",
@@ -1115,7 +1268,7 @@
         "",
         ""
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a NUL in a string is dropped by the shell",
@@ -1126,18 +1279,598 @@
         "o/r",
         "Low"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
-      "name": "U+FFFD in a string is left to the shell",
+      "name": "U+FFFD in a string is kept, as jq keeps it",
       "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/r\",\"priority\":\"\\ufffd\"}]",
       "fields": [
         "1",
         "Issue",
         "o/r",
-        "�"
+        "\ufffd"
       ],
-      "tool": "refuses"
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks an Issue once the idle budget is exhausted with no plan ever posted (#1427)",
+      "items": "[{\"id\":42,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "42",
+        "Issue",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main works an Issue that has no PR of its own, with no repo-wide slot deferral (#1517)",
+      "items": "[{\"id\":1310,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "1310",
+        "Issue",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main reports an Issue whose linked PR a human is developing as human-driven, not repo-active (#1517)",
+      "items": "[{\"id\":317,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "317",
+        "Issue",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main is_skipped resets between iterations so different-repo items are not incorrectly skipped",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":20,\"itemType\":\"Issue\",\"repository\":\"other/repo\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "5",
+        "PullRequest",
+        "org/repo",
+        "1",
+        "10",
+        "Issue",
+        "org/repo",
+        "2",
+        "20",
+        "Issue",
+        "other/repo",
+        "3"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips same-repo issue when repo has a non-blocked unchanged PR in priorities",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "5",
+        "PullRequest",
+        "org/repo",
+        "1",
+        "10",
+        "Issue",
+        "org/repo",
+        "2"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main notifies Discord when a settled direct PR needs review approval (#1278)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "5",
+        "PullRequest",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main arms a missing auto-merge on a pivot PR at Human Review when the repo allows auto-merge (#1798)",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "10",
+        "Issue",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips the whole repository when its Workflow board could not be converted, and still works another repository (#1519)",
+      "items": "[{\"id\":164,\"itemType\":\"Issue\",\"repository\":\"org/broken\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":165,\"itemType\":\"Issue\",\"repository\":\"org/broken\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":200,\"itemType\":\"Issue\",\"repository\":\"org/fine\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "164",
+        "Issue",
+        "org/broken",
+        "1",
+        "165",
+        "Issue",
+        "org/broken",
+        "2",
+        "200",
+        "Issue",
+        "org/fine",
+        "3"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off an issue whose PR a human has taken over (#1131)",
+      "items": "[{\"id\":164,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "164",
+        "Issue",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still works another issue in the same repo after a human-driven stand-off (#1131)",
+      "items": "[{\"id\":164,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":200,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "164",
+        "Issue",
+        "org/repo",
+        "1",
+        "200",
+        "Issue",
+        "org/repo",
+        "2"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main evaluates second PR in same repo when first PR is unchanged",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":17,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "5",
+        "PullRequest",
+        "org/repo",
+        "1",
+        "17",
+        "PullRequest",
+        "org/repo",
+        "2"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not add repo to skip_repos when switched-to PR is no longer open",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":20,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "10",
+        "Issue",
+        "org/repo",
+        "1",
+        "20",
+        "Issue",
+        "org/repo",
+        "2"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main proceeds normally when disk space is sufficient",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "1",
+        "Issue",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips the rest of the tick and exits 0 when pre-flight fails on GitHub SSH auth (#1846)",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":11,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "10",
+        "Issue",
+        "org/repo",
+        "1",
+        "11",
+        "Issue",
+        "org/repo",
+        "2"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not skip an issue in a container repository while a Packages incident is open",
+      "items": "[{\"id\":5,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "5",
+        "Issue",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips a PR item while the checkout holds uncommitted changes on another queued item's branch (#1914, #1917)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":6,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "5",
+        "PullRequest",
+        "org/repo",
+        "1",
+        "6",
+        "PullRequest",
+        "org/repo",
+        "2"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main keeps a repo serialized by an earlier item when a later PR is skipped for a dirty checkout (#2051)",
+      "items": "[{\"id\":4,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "4",
+        "PullRequest",
+        "org/repo",
+        "1",
+        "5",
+        "PullRequest",
+        "org/repo",
+        "2",
+        "10",
+        "Issue",
+        "org/repo",
+        "3"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips items for a rate-limited owner and continues to other owners",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"other/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "1",
+        "Issue",
+        "org/repo",
+        "1",
+        "2",
+        "Issue",
+        "other/repo",
+        "2"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main writes the runaway-blocked marker when observing a PR blocked by a non-backstop rule while at the cap (#1115 regression)",
+      "items": "[{\"id\":116,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "116",
+        "PullRequest",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main auto-clears Blocked on an environment-diagnosed PR once a newer agent image has been built (#1118)",
+      "items": "[{\"id\":463,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "463",
+        "PullRequest",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main without --owner processes items from all owners",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"other/repo2\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "1",
+        "Issue",
+        "org/repo",
+        "1",
+        "2",
+        "Issue",
+        "other/repo2",
+        "2"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) a malformed repository name from priorities API (path traversal) (#1090)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"../evil/path\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "1",
+        "Issue",
+        "../evil/path",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) a repository name with no slash from priorities API (#1090)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"noslash\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "1",
+        "Issue",
+        "noslash",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main accepts a well-formed owner/repo name from priorities API",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/my-repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "1",
+        "Issue",
+        "org/my-repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main accepts a repo name starting with underscore from priorities API",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"isaacs/_git_ignore_patterns\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "1",
+        "Issue",
+        "isaacs/_git_ignore_patterns",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) a non-numeric id from priorities API (#1090)",
+      "items": "[{\"id\":\"not-a-number\",\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "not-a-number",
+        "Issue",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":\"x\",\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Epic\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":3,\"itemType\":\"PullRequest\",\"repository\":\"org\",\"priority\":\"High\"},{\"id\":4,\"itemType\":\"PullRequest\",\"repository\":\"org/skipped\",\"priority\":\"High\"}]",
+      "fields": [
+        "1",
+        "Issue",
+        "org/repo",
+        "High",
+        "x",
+        "Issue",
+        "org/repo",
+        "High",
+        "2",
+        "Epic",
+        "org/repo",
+        "High",
+        "3",
+        "PullRequest",
+        "org",
+        "High",
+        "4",
+        "PullRequest",
+        "org/skipped",
+        "High"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252) (2)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"PullRequest\",\"repository\":\"other/r\",\"priority\":\"High\"}]",
+      "fields": [
+        "1",
+        "Issue",
+        "org/repo",
+        "High",
+        "2",
+        "PullRequest",
+        "other/r",
+        "High"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252) (3)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"credfeto/repo\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"Credfeto/Other\",\"priority\":\"High\"}]",
+      "fields": [
+        "1",
+        "Issue",
+        "credfeto/repo",
+        "High",
+        "2",
+        "Issue",
+        "Credfeto/Other",
+        "High"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252) (4)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"c/d\",\"priority\":\"High\"},{\"id\":3,\"itemType\":\"Issue\",\"repository\":\"e/f\",\"priority\":\"High\"}]",
+      "fields": [
+        "1",
+        "Issue",
+        "a/b",
+        "High",
+        "2",
+        "Issue",
+        "c/d",
+        "High",
+        "3",
+        "Issue",
+        "e/f",
+        "High"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252) (5)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"c/d\",\"priority\":\"High\"}]",
+      "fields": [
+        "1",
+        "Issue",
+        "a/b",
+        "High",
+        "2",
+        "Issue",
+        "c/d",
+        "High"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252) (6)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "fields": [
+        "1",
+        "Issue",
+        "a/b",
+        "High"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) an unexpected itemType from priorities API (#1090)",
+      "items": "[{\"id\":1,\"itemType\":\"Discussion\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "1",
+        "Discussion",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252) (7)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/_n\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"o.x/n-y_z.1\",\"priority\":\"High\"},{\"id\":3,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "fields": [
+        "1",
+        "Issue",
+        "o/_n",
+        "High",
+        "2",
+        "Issue",
+        "o.x/n-y_z.1",
+        "High",
+        "3",
+        "Issue",
+        "a/b",
+        "High"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252) (8)",
+      "items": "[{\"id\":0,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":\"007\",\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":\"12\",\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":1000.0,\"itemType\":\"Issue\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "fields": [
+        "0",
+        "Issue",
+        "a/b",
+        "High",
+        "007",
+        "Issue",
+        "a/b",
+        "High",
+        "12",
+        "Issue",
+        "a/b",
+        "High",
+        "1000.0",
+        "Issue",
+        "a/b",
+        "High"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252) (9)",
+      "items": "[{\"id\":3.0,\"itemType\":\"Issue\",\"repository\":\"a/b\"},{\"id\":1e3,\"itemType\":\"Issue\",\"repository\":\"a/b\"}]",
+      "fields": [
+        "3.0",
+        "Issue",
+        "a/b",
+        "null",
+        "1E+3",
+        "Issue",
+        "a/b",
+        "null"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252) (10)",
+      "items": "[{\"id\":1,\"itemType\":\"issue\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":2,\"itemType\":\"Issue \",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":3,\"itemType\":null,\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":4,\"itemType\":\"PullRequest\",\"repository\":\"a/b\",\"priority\":\"High\"},{\"id\":5,\"itemType\":\"Pullrequest\",\"repository\":\"a/b\",\"priority\":\"High\"}]",
+      "fields": [
+        "1",
+        "issue",
+        "a/b",
+        "High",
+        "2",
+        "Issue ",
+        "a/b",
+        "High",
+        "3",
+        "null",
+        "a/b",
+        "High",
+        "4",
+        "PullRequest",
+        "a/b",
+        "High",
+        "5",
+        "Pullrequest",
+        "a/b",
+        "High"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate_with_shell gives the golden gates for every item gates parity case (#252) (11)",
+      "items": "[{\"itemType\":\"Issue\",\"repository\":\"a/b\"},null,{\"id\":5}]",
+      "fields": [
+        "null",
+        "Issue",
+        "a/b",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "5",
+        "null",
+        "null",
+        "null"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips an issue whose launch prompt the tool cannot build, with no session (#252)",
+      "items": "[{\"id\":6,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "fields": [
+        "6",
+        "Issue",
+        "org/repo",
+        "1"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_work_item_fields leaves the work list to the loop's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"o/r\",\"priority\":\"High\"}]",
+      "fields": [
+        "1",
+        "Issue",
+        "o/r",
+        "High"
+      ],
+      "tool": "answers"
     }
   ],
   "workList": [
@@ -1247,7 +1980,7 @@
       "rc": 1,
       "count": "",
       "list": "",
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "a string item cannot be filtered",
@@ -1256,7 +1989,7 @@
       "rc": 1,
       "count": "",
       "list": "",
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "a missing repository cannot be filtered",
@@ -1265,7 +1998,7 @@
       "rc": 1,
       "count": "",
       "list": "",
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "a number repository cannot be filtered",
@@ -1274,7 +2007,7 @@
       "rc": 1,
       "count": "",
       "list": "",
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "an object list is iterated by jq",
@@ -1283,7 +2016,7 @@
       "rc": 0,
       "count": "1",
       "list": "[{\"repository\":\"org/r\"}]",
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an object list is counted by its keys",
@@ -1292,7 +2025,7 @@
       "rc": 0,
       "count": "2",
       "list": "",
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a string list is counted by its characters",
@@ -1301,7 +2034,7 @@
       "rc": 0,
       "count": "3",
       "list": "",
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a null list counts as none",
@@ -1310,7 +2043,7 @@
       "rc": 0,
       "count": "0",
       "list": "",
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an empty feed has no count",
@@ -1319,7 +2052,7 @@
       "rc": 2,
       "count": "",
       "list": "",
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "two lists give two counts",
@@ -1328,7 +2061,7 @@
       "rc": 2,
       "count": "",
       "list": "",
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "text that is not JSON",
@@ -1337,16 +2070,340 @@
       "rc": 1,
       "count": "",
       "list": "",
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "U+FFFD is left to the shell",
+      "name": "U+FFFD is kept, as jq keeps it",
       "owner": "org",
-      "items": "[{\"repository\":\"org/r\",\"t\":\"�\"}]",
+      "items": "[{\"repository\":\"org/r\",\"t\":\"\ufffd\"}]",
       "rc": 0,
       "count": "1",
-      "list": "[{\"repository\":\"org/r\",\"t\":\"�\"}]",
-      "tool": "refuses"
+      "list": "[{\"repository\":\"org/r\",\"t\":\"\ufffd\"}]",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks an Issue once the idle budget is exhausted with no plan ever posted (#1427)",
+      "owner": "",
+      "items": "[{\"id\":42,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main works an Issue that has no PR of its own, with no repo-wide slot deferral (#1517)",
+      "owner": "",
+      "items": "[{\"id\":1310,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main reports an Issue whose linked PR a human is developing as human-driven, not repo-active (#1517)",
+      "owner": "",
+      "items": "[{\"id\":317,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main is_skipped resets between iterations so different-repo items are not incorrectly skipped",
+      "owner": "",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":20,\"itemType\":\"Issue\",\"repository\":\"other/repo\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "3",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips same-repo issue when repo has a non-blocked unchanged PR in priorities",
+      "owner": "",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main notifies Discord when a settled direct PR needs review approval (#1278)",
+      "owner": "",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main arms a missing auto-merge on a pivot PR at Human Review when the repo allows auto-merge (#1798)",
+      "owner": "",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips the whole repository when its Workflow board could not be converted, and still works another repository (#1519)",
+      "owner": "",
+      "items": "[{\"id\":164,\"itemType\":\"Issue\",\"repository\":\"org/broken\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":165,\"itemType\":\"Issue\",\"repository\":\"org/broken\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":200,\"itemType\":\"Issue\",\"repository\":\"org/fine\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "3",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off an issue whose PR a human has taken over (#1131)",
+      "owner": "",
+      "items": "[{\"id\":164,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still works another issue in the same repo after a human-driven stand-off (#1131)",
+      "owner": "",
+      "items": "[{\"id\":164,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":200,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main evaluates second PR in same repo when first PR is unchanged",
+      "owner": "",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":17,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not add repo to skip_repos when switched-to PR is no longer open",
+      "owner": "",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":20,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main proceeds normally when disk space is sufficient",
+      "owner": "",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips the rest of the tick and exits 0 when pre-flight fails on GitHub SSH auth (#1846)",
+      "owner": "",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":11,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still exits 1 when an earlier item failed pre-flight for another reason before a GitHub SSH-auth failure (#1846)",
+      "owner": "",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":11,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":12,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "3",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not skip an issue in a container repository while a Packages incident is open",
+      "owner": "",
+      "items": "[{\"id\":5,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips a PR item while the checkout holds uncommitted changes on another queued item's branch (#1914, #1917)",
+      "owner": "",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":6,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main keeps a repo serialized by an earlier item when a later PR is skipped for a dirty checkout (#2051)",
+      "owner": "",
+      "items": "[{\"id\":4,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "3",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main passes owner to no-work notification when --owner flag is set",
+      "owner": "org",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips items for a rate-limited owner and continues to other owners",
+      "owner": "",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"other/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main writes the runaway-blocked marker when observing a PR blocked by a non-backstop rule while at the cap (#1115 regression)",
+      "owner": "",
+      "items": "[{\"id\":116,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main auto-clears Blocked on an environment-diagnosed PR once a newer agent image has been built (#1118)",
+      "owner": "",
+      "items": "[{\"id\":463,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main --owner filters priorities to only items from that owner",
+      "owner": "org",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"other/repo2\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main without --owner processes items from all owners",
+      "owner": "",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"other/repo2\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main dies loudly when the priorities item count cannot be determined (#1089)",
+      "owner": "",
+      "items": "not valid json",
+      "rc": 2,
+      "count": "",
+      "list": "",
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: main skips (does not die on) a malformed repository name from priorities API (path traversal) (#1090)",
+      "owner": "",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"../evil/path\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) a repository name with no slash from priorities API (#1090)",
+      "owner": "",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"noslash\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main accepts a well-formed owner/repo name from priorities API",
+      "owner": "",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/my-repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main accepts a repo name starting with underscore from priorities API",
+      "owner": "",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"isaacs/_git_ignore_patterns\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) a non-numeric id from priorities API (#1090)",
+      "owner": "",
+      "items": "[{\"id\":\"not-a-number\",\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) an unexpected itemType from priorities API (#1090)",
+      "owner": "",
+      "items": "[{\"id\":1,\"itemType\":\"Discussion\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips an issue whose launch prompt the tool cannot build, with no session (#252)",
+      "owner": "",
+      "items": "[{\"id\":6,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "rc": 0,
+      "count": "1",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_work_list filters and counts the work list with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)",
+      "owner": "o",
+      "items": "[{\"repository\":\"o/r\",\"id\":1},{\"repository\":\"x/r\"}]",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"repository\":\"o/r\",\"id\":1}]",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_work_list filters and counts the work list with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252) (2)",
+      "owner": "",
+      "items": "[{\"repository\":\"o/r\"},{\"repository\":\"x/r\"}]",
+      "rc": 0,
+      "count": "2",
+      "list": "",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_work_list falls back to jq when ORCHESTRATOR_CMD discovery work-list refuses, fails or answers badly (#252)",
+      "owner": "o",
+      "items": "[{\"repository\":\"o/r\"},{\"repository\":\"x/r\"}]",
+      "rc": 0,
+      "count": "1",
+      "list": "[{\"repository\":\"o/r\"}]",
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: read_work_list returns 1 when the owner filter fails and 2 when the count is not a whole number (#252)",
+      "owner": "o",
+      "items": "[null]",
+      "rc": 1,
+      "count": "",
+      "list": "",
+      "tool": "fails"
     }
   ],
   "itemGates": [
@@ -1601,12 +2658,352 @@
       "tool": "answers"
     },
     {
-      "name": "a refused list leaves every gate to the shell",
+      "name": "an object list is counted by its keys, and jq cannot index it with a number",
       "items": "{\"id\":1}",
       "skipRepos": "",
       "ignored": [],
-      "gates": [],
-      "tool": "refuses"
+      "gates": [
+        "bad-id"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main blocks an Issue once the idle budget is exhausted with no plan ever posted (#1427)",
+      "items": "[{\"id\":42,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main works an Issue that has no PR of its own, with no repo-wide slot deferral (#1517)",
+      "items": "[{\"id\":1310,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main reports an Issue whose linked PR a human is developing as human-driven, not repo-active (#1517)",
+      "items": "[{\"id\":317,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main is_skipped resets between iterations so different-repo items are not incorrectly skipped",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":20,\"itemType\":\"Issue\",\"repository\":\"other/repo\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips same-repo issue when repo has a non-blocked unchanged PR in priorities",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main notifies Discord when a settled direct PR needs review approval (#1278)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main arms a missing auto-merge on a pivot PR at Human Review when the repo allows auto-merge (#1798)",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips the whole repository when its Workflow board could not be converted, and still works another repository (#1519)",
+      "items": "[{\"id\":164,\"itemType\":\"Issue\",\"repository\":\"org/broken\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":165,\"itemType\":\"Issue\",\"repository\":\"org/broken\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":200,\"itemType\":\"Issue\",\"repository\":\"org/fine\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stands off an issue whose PR a human has taken over (#1131)",
+      "items": "[{\"id\":164,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still works another issue in the same repo after a human-driven stand-off (#1131)",
+      "items": "[{\"id\":164,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":200,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main evaluates second PR in same repo when first PR is unchanged",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":17,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not add repo to skip_repos when switched-to PR is no longer open",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":20,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main proceeds normally when disk space is sufficient",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main carries on to the next item after a pre-flight failure that is not GitHub SSH auth (#1846)",
+      "items": "[{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":11,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main does not skip an issue in a container repository while a Packages incident is open",
+      "items": "[{\"id\":5,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips a PR item while the checkout holds uncommitted changes on another queued item's branch (#1914, #1917)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":6,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main keeps a repo serialized by an earlier item when a later PR is skipped for a dirty checkout (#2051)",
+      "items": "[{\"id\":4,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips items for a rate-limited owner and continues to other owners",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"other/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips an issue in a listed repository before any per-item work",
+      "items": "[{\"id\":5,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "org/repo",
+      "ignored": [],
+      "gates": [
+        "skip-setting"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips a pull request in a listed repository before any per-item work",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "other/thing, org/repo",
+      "ignored": [],
+      "gates": [
+        "skip-setting"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still works an item in a repository that is not listed",
+      "items": "[{\"id\":5,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "org/other",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main writes the runaway-blocked marker when observing a PR blocked by a non-backstop rule while at the cap (#1115 regression)",
+      "items": "[{\"id\":116,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main auto-clears Blocked on an environment-diagnosed PR once a newer agent image has been built (#1118)",
+      "items": "[{\"id\":463,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main without --owner processes items from all owners",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":2,\"itemType\":\"Issue\",\"repository\":\"other/repo2\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) a malformed repository name from priorities API (path traversal) (#1090)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"../evil/path\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "bad-repo"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) a repository name with no slash from priorities API (#1090)",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"noslash\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "bad-repo"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main accepts a well-formed owner/repo name from priorities API",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"org/my-repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main accepts a repo name starting with underscore from priorities API",
+      "items": "[{\"id\":1,\"itemType\":\"Issue\",\"repository\":\"isaacs/_git_ignore_patterns\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) a non-numeric id from priorities API (#1090)",
+      "items": "[{\"id\":\"not-a-number\",\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "bad-id"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips (does not die on) an unexpected itemType from priorities API (#1090)",
+      "items": "[{\"id\":1,\"itemType\":\"Discussion\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "bad-type"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips an issue whose launch prompt the tool cannot build, with no session (#252)",
+      "items": "[{\"id\":6,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "skipRepos": "",
+      "ignored": [],
+      "gates": [
+        "ok"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: item_gate checks the item in the shell when the tool gave no gates (#252)",
+      "items": "[{\"id\":7,\"itemType\":\"Issue\",\"repository\":\"o/r\"},{\"id\":7,\"itemType\":\"PullRequest\",\"repository\":\"O/Skip\"},{\"id\":\"x\",\"itemType\":\"Issue\",\"repository\":\"o/r\"},{\"id\":7,\"itemType\":\"Epic\",\"repository\":\"o/r\"},{\"id\":7,\"itemType\":\"Issue\",\"repository\":\"o\"}]",
+      "skipRepos": "o/skip",
+      "ignored": [],
+      "gates": [
+        "ok",
+        "skip-setting",
+        "bad-id",
+        "bad-type",
+        "bad-repo"
+      ],
+      "tool": "answers"
     }
   ],
   "standOffCandidates": [
@@ -1832,7 +3229,7 @@
       "creator": "pr-creator",
       "trusted": "[\"owner-login\",\"collab\"]",
       "candidates": null,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "an item that is not an object fails",
@@ -1842,7 +3239,7 @@
       "creator": "pr-creator",
       "trusted": "[\"owner-login\",\"collab\"]",
       "candidates": null,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "an author that is not an object fails",
@@ -1852,7 +3249,7 @@
       "creator": "pr-creator",
       "trusted": "[\"owner-login\",\"collab\"]",
       "candidates": null,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "a head branch that is not a string fails",
@@ -1862,10 +3259,10 @@
       "creator": "pr-creator",
       "trusted": "[\"owner-login\",\"collab\"]",
       "candidates": null,
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "a list that is an object is left to jq",
+      "name": "a list that is an object is read by its values",
       "prs": "{\"a\":{\"number\":33,\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"}}",
       "issue": "12",
       "me": "bot-user",
@@ -1874,10 +3271,10 @@
       "candidates": [
         "33"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
-      "name": "a candidate whose number is not a whole number is left to jq",
+      "name": "a candidate whose number is not a whole number is printed as jq prints it",
       "prs": "[{\"number\":\"x33\",\"author\":{\"login\":\"bot-user\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"}]",
       "issue": "12",
       "me": "bot-user",
@@ -1886,10 +3283,10 @@
       "candidates": [
         "x33"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
-      "name": "U+FFFD in a login is left to jq",
+      "name": "U+FFFD in a login is kept, as jq keeps it",
       "prs": "[{\"number\":34,\"author\":{\"login\":\"bot\ufffd\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"}]",
       "issue": "12",
       "me": "bot\ufffd",
@@ -1898,7 +3295,7 @@
       "candidates": [
         "34"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a stranger's malformed references never fail",
@@ -1907,6 +3304,207 @@
       "me": "bot-user",
       "creator": "pr-creator",
       "trusted": "[\"owner-login\",\"collab\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue scans past PRs for other issues to the one that owns this issue (#1517)",
+      "prs": "[{\"number\":7,\"author\":{\"login\":\"credfeto\"},\"closingIssuesReferences\":[{\"number\":5}],\"headRefName\":\"feature/5-y\"},{\"number\":42,\"author\":{\"login\":\"credfeto\"},\"closingIssuesReferences\":[{\"number\":164}],\"headRefName\":\"feature/164-x\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [
+        "42"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue returns 1 for a PR unrelated to the issue (#1517)",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"credfeto\"},\"closingIssuesReferences\":[],\"headRefName\":\"fix/other-thing\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue returns 1 for a PR that has the AI agent's commits",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"prpixie\"},\"closingIssuesReferences\":[{\"number\":164}],\"headRefName\":\"feature/164-x\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [
+        "42"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue returns 1 when the PR closes a different issue",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"credfeto\"},\"closingIssuesReferences\":[{\"number\":164}],\"headRefName\":\"feature/164-x\"}]",
+      "issue": "99",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue still sees a Blocked taken-over PR (#1134)",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"testuser\"},\"labels\":[{\"name\":\"Blocked\"}],\"closingIssuesReferences\":[{\"number\":164}],\"headRefName\":\"feature/164-x\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [
+        "42"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: the takeover stand-off, the pivot, the identity and the behind check use the tool's reads (#252)",
+      "prs": "[{\"number\":31,\"author\":{\"login\":\"app/prpixie\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"feat/12-thing\"},{\"number\":5,\"author\":{\"login\":\"owner\"},\"closingIssuesReferences\":[],\"headRefName\":\"fix/9-other\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "app/prpixie",
+      "trusted": "[\"owner\"]",
+      "candidates": [
+        "31"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: the takeover stand-off, the pivot, the identity and the behind check fail safe when ORCHESTRATOR_CMD fails (#252)",
+      "prs": "[{\"number\":31,\"author\":{\"login\":\"app/prpixie\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"feat/12-thing\"}]",
+      "issue": "12",
+      "me": "bot-user",
+      "creator": "app/prpixie",
+      "trusted": "[\"owner\"]",
+      "candidates": [
+        "31"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: standoff_candidates picks the candidates with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)",
+      "prs": "[{\"number\":5,\"author\":{\"login\":\"me\"},\"closingIssuesReferences\":[{\"number\":12}],\"headRefName\":\"x\"},{\"number\":6,\"author\":{\"login\":\"friend\"},\"closingIssuesReferences\":[],\"headRefName\":\"fix/12-a\"}]",
+      "issue": "12",
+      "me": "me",
+      "creator": "maker",
+      "trusted": "[\"friend\"]",
+      "candidates": [
+        "5",
+        "6"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: standoff_candidates picks the candidates with jq when ORCHESTRATOR_CMD discovery standoff-candidates refuses, fails or answers badly (#252)",
+      "prs": "[5]",
+      "issue": "12",
+      "me": "me",
+      "creator": "maker",
+      "trusted": "[]",
+      "candidates": [],
+      "tool": "fails"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue returns the bot's PR that closes the issue when a human took it over",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"testuser\"},\"closingIssuesReferences\":[{\"number\":164}],\"headRefName\":\"feature/164-x\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [
+        "42"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue returns a PR that a trusted person opened for the issue (#1517)",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"credfeto\"},\"closingIssuesReferences\":[{\"number\":164}],\"headRefName\":\"feature/164-x\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [
+        "42"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue ignores a stranger's PR that says it closes the issue (#1517)",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"stranger\"},\"closingIssuesReferences\":[{\"number\":164}],\"headRefName\":\"feature/164-x\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue ignores a stranger's PR whose branch name carries the issue number (#1517)",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"stranger\"},\"closingIssuesReferences\":[],\"headRefName\":\"x/164-foo\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue asks for every open PR in one call (#1517)",
+      "prs": "[]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue returns 2 when the commits of the PR that owns the issue cannot be read (#1134)",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"credfeto\"},\"closingIssuesReferences\":[{\"number\":164}],\"headRefName\":\"feature/164-x\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\"]",
+      "candidates": [
+        "42"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue falls back to the branch-name convention when the closing reference is gone (#1134)",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"testuser\"},\"closingIssuesReferences\":[],\"headRefName\":\"feature/164-buildtest-skip-benchmarks\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [
+        "42"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue does not match a branch whose issue number merely starts with the target (#1134)",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"testuser\"},\"closingIssuesReferences\":[],\"headRefName\":\"feature/1640-other-work\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
+      "candidates": [],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: find_human_taken_over_pr_for_issue lets explicit closing references beat a stale branch name (#1134)",
+      "prs": "[{\"number\":42,\"author\":{\"login\":\"testuser\"},\"closingIssuesReferences\":[{\"number\":264}],\"headRefName\":\"fix/164-foo\"}]",
+      "issue": "164",
+      "me": "testuser",
+      "creator": "prpixie",
+      "trusted": "[\"credfeto\",\"humanuser\"]",
       "candidates": [],
       "tool": "answers"
     }
@@ -2324,7 +3922,7 @@
       "name": "U+FFFD in a field is left to the shell",
       "pr": "{\"state\":\"\\ufffd\"}",
       "fields": [
-        "�",
+        "\ufffd",
         "false",
         "UNKNOWN",
         "",
@@ -2550,7 +4148,7 @@
         "UNKNOWN",
         "",
         "",
-        "�",
+        "\ufffd",
         "false",
         "[]",
         "false",
@@ -2722,7 +4320,7 @@
         "",
         "",
         "false",
-        "[{\"body\":\"�\"}]",
+        "[{\"body\":\"\ufffd\"}]",
         "false",
         "false"
       ],
@@ -4503,10 +6101,10 @@
     },
     {
       "name": "baseRefName with a replacement character",
-      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"ma�in\"}",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"feat: x\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"baseRefName\": \"ma\ufffdin\"}",
       "autoMergeUnset": true,
       "reviewGated": false,
-      "baseBranch": "ma�in",
+      "baseBranch": "ma\ufffdin",
       "tool": "refuses"
     },
     {
@@ -4968,7 +6566,7 @@
     },
     {
       "name": "a title with a replacement character",
-      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"a�b\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": \"CHANGES_REQUESTED\"}",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"a\ufffdb\", \"headRefOid\": \"0123abc\", \"labels\": [], \"assignees\": [], \"comments\": [], \"reviewDecision\": \"CHANGES_REQUESTED\"}",
       "changesRequested": true,
       "reviewRequired": false,
       "dirtyOrBehind": false,
@@ -6069,7 +7667,7 @@
     },
     {
       "name": "a title with a replacement character",
-      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"a�b\", \"headRefOid\": \"0123abc\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"bug\"}]}",
+      "pr": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeStateStatus\": \"BLOCKED\", \"headRefName\": \"feat/7-x\", \"title\": \"a\ufffdb\", \"headRefOid\": \"0123abc\", \"assignees\": [], \"comments\": [], \"labels\": [{\"name\": \"bug\"}]}",
       "linked": [
         "AI-Work",
         "bug",
@@ -6305,7 +7903,7 @@
       "lines": [
         "Issue\tnull\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a fractional id",
@@ -6314,7 +7912,7 @@
       "lines": [
         "Issue\t12.5\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an id written with an exponent",
@@ -6323,7 +7921,7 @@
       "lines": [
         "Issue\t1E+3\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a 16-digit id",
@@ -6332,7 +7930,7 @@
       "lines": [
         "Issue\t1234567890123456\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a huge id",
@@ -6341,7 +7939,7 @@
       "lines": [
         "Issue\t100000000000000000000\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a negative id",
@@ -6350,7 +7948,7 @@
       "lines": [
         "Issue\t-5\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an id that is an object",
@@ -6359,7 +7957,7 @@
       "lines": [
         "Issue\t{\"a\":1}\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an id that is true",
@@ -6368,7 +7966,7 @@
       "lines": [
         "Issue\ttrue\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an itemType that is a number",
@@ -6377,7 +7975,7 @@
       "lines": [
         "5\t1\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a missing itemType",
@@ -6386,7 +7984,7 @@
       "lines": [
         "\t1\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an itemType holding a tab",
@@ -6395,7 +7993,7 @@
       "lines": [
         "Is\\tsue\t1\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an id holding a newline",
@@ -6404,7 +8002,7 @@
       "lines": [
         "Issue\t1\\n2\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an id holding a backslash",
@@ -6413,7 +8011,7 @@
       "lines": [
         "Issue\t1\\\\2\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an id holding a carriage return",
@@ -6422,7 +8020,7 @@
       "lines": [
         "Issue\t1\\r\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an itemType holding a NUL",
@@ -6431,23 +8029,23 @@
       "lines": [
         "Iss\\0ue\t1\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an itemType holding a lone surrogate",
       "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\\ud800\",\"id\":1}]",
       "repo": "o/r",
       "lines": [],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "an itemType holding U+FFFD",
-      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue�\", \"id\": 1}]",
+      "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\ufffd\", \"id\": 1}]",
       "repo": "o/r",
       "lines": [
-        "Issue�\t1\tfalse"
+        "Issue\ufffd\t1\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "isOnHold as a string",
@@ -6456,7 +8054,7 @@
       "lines": [
         "PullRequest\t1\tyes"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "isOnHold as 0",
@@ -6465,7 +8063,7 @@
       "lines": [
         "PullRequest\t1\t0"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an item that is null",
@@ -6474,7 +8072,7 @@
       "lines": [
         "Issue\t1\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "an item that is a string stops jq",
@@ -6483,14 +8081,14 @@
       "lines": [
         "Issue\t1\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "an item that is an array",
       "items": "[[1]]",
       "repo": "o/r",
       "lines": [],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "a list that is an object",
@@ -6499,74 +8097,192 @@
       "lines": [
         "Issue\t1\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a list that is null",
       "items": "null",
       "repo": "o/r",
       "lines": [],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "text that is not JSON",
       "items": "not json",
       "repo": "o/r",
       "lines": [],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
       "name": "an empty input",
       "items": "",
       "repo": "o/r",
       "lines": [],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a null repository",
       "items": "[{\"repository\": null, \"itemType\": \"Issue\", \"id\": 1}]",
       "repo": "o/r",
       "lines": [],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "a numeric repository",
       "items": "[{\"repository\": 5, \"itemType\": \"Issue\", \"id\": 1}]",
       "repo": "o/r",
       "lines": [],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
-      "name": "a bad item in another repository refuses the list",
+      "name": "a bad item in another repository is never read",
       "items": "[{\"repository\": \"o/r\", \"itemType\": \"Issue\", \"id\": 1}, {\"repository\": \"o/x\", \"itemType\": [\"Issue\"], \"id\": 2}]",
       "repo": "o/r",
       "lines": [
         "Issue\t1\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
       "name": "two JSON texts",
       "items": "[]\n[]",
       "repo": "o/r",
       "lines": [],
-      "tool": "refuses"
+      "tool": "answers"
     },
     {
-      "name": "a lone surrogate in another field refuses the list",
+      "name": "a lone high surrogate in another field fails jq",
       "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":1,\"title\":\"\\ud800\"}]",
       "repo": "o/r",
       "lines": [],
-      "tool": "refuses"
+      "tool": "fails"
     },
     {
-      "name": "a lone low surrogate in another repository's item refuses the list",
+      "name": "a lone low surrogate in another repository's item reads as U+FFFD",
       "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":1},{\"repository\":\"o/x\",\"title\":\"\\udc00\"}]",
       "repo": "o/r",
       "lines": [
         "Issue\t1\tfalse"
       ],
-      "tool": "refuses"
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main skips a PR item while the checkout holds uncommitted changes on another queued item's branch (#1914, #1917)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":6,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t5\tfalse",
+        "PullRequest\t6\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main still works the queued Issue that owns a dirty checkout after a same-repo PR is skipped for it (#2051)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t5\tfalse",
+        "Issue\t10\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main keeps a repo serialized by an earlier item when a later PR is skipped for a dirty checkout (#2051)",
+      "items": "[{\"id\":4,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false},{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":2,\"status\":\"Open\",\"isOnHold\":false},{\"id\":10,\"itemType\":\"Issue\",\"repository\":\"org/repo\",\"priority\":3,\"status\":\"Open\",\"isOnHold\":false}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t4\tfalse",
+        "PullRequest\t5\tfalse",
+        "Issue\t10\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: main stashes a dirty checkout on a branch no queued item owns and runs the item on its own branch (#1917)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t5\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: the lib/github reads and their callers fail safe when ORCHESTRATOR_CMD fails or is missing (#252)",
+      "items": "[{\"repository\":\"org/repo\",\"itemType\":\"PullRequest\",\"id\":7}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t7\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: queued_items_in_repo reads the queue with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)",
+      "items": "[{\"repository\":\"o/r\",\"itemType\":\"Issue\",\"id\":3},{\"repository\":\"o/x\",\"itemType\":\"Issue\",\"id\":4},{\"repository\":\"o/r\",\"itemType\":\"PullRequest\",\"id\":5,\"isOnHold\":true}]",
+      "repo": "o/r",
+      "lines": [
+        "Issue\t3\tfalse",
+        "PullRequest\t5\ttrue"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: dirty_branch_owned_by_queued_item finds a queued Issue that owns main or its own branch, leaving out the current item (#1917)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\"},{\"id\":42,\"itemType\":\"Issue\",\"repository\":\"org/repo\"},{\"id\":43,\"itemType\":\"Issue\",\"repository\":\"org/other\"}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t5\tfalse",
+        "Issue\t42\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: dirty_branch_owned_by_queued_item finds a queued PR by its head branch (#1917)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\"},{\"id\":6,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\"}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t5\tfalse",
+        "PullRequest\t6\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: dirty_branch_owned_by_queued_item finds no owner for a detached HEAD, and returns 2 when the PR lookup fails (#1917)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\"}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t5\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: dirty_branch_owned_by_queued_item does not count a queued Issue whose open PR on the branch is Blocked (#2053)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\"},{\"id\":42,\"itemType\":\"Issue\",\"repository\":\"org/repo\"}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t5\tfalse",
+        "Issue\t42\tfalse"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: dirty_branch_owned_by_queued_item does not count a queued PR that is on hold in the feed (#2053)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\"},{\"id\":6,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"isOnHold\":true}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t5\tfalse",
+        "PullRequest\t6\ttrue"
+      ],
+      "tool": "answers"
+    },
+    {
+      "name": "from bats: dirty_branch_owned_by_queued_item does not count a queued PR that is on hold in the feed (#2053) (2)",
+      "items": "[{\"id\":5,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\"},{\"id\":6,\"itemType\":\"PullRequest\",\"repository\":\"org/repo\",\"isOnHold\":false}]",
+      "repo": "org/repo",
+      "lines": [
+        "PullRequest\t5\tfalse",
+        "PullRequest\t6\tfalse"
+      ],
+      "tool": "answers"
     }
   ]
 }

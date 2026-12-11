@@ -63,9 +63,9 @@ public sealed class DiscoveryParityTests : TestBase
             stdin: DiscoveryParityFixture.Text(element: parity, name: "items")
         );
 
-        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "fails"))
         {
-            // item_gate leaves a refused list to the shell's own checks
+            // jq failed on it, so the read fails and the shell skips what it cannot tell (slice 73 of ~98)
             Assert.Equal(
                 expected: name + ": 3",
                 actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
@@ -130,9 +130,9 @@ public sealed class DiscoveryParityTests : TestBase
             stdin: DiscoveryParityFixture.Text(element: parity, name: "prs")
         );
 
-        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "fails"))
         {
-            // standoff_candidates leaves a refused list to jq
+            // jq failed on it, so the read fails and the shell skips what it cannot tell (slice 73 of ~98)
             Assert.Equal(
                 expected: name + ": 3",
                 actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
@@ -179,9 +179,9 @@ public sealed class DiscoveryParityTests : TestBase
             stdin: DiscoveryParityFixture.Text(element: parity, name: "items")
         );
 
-        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "fails"))
         {
-            // queued_items_in_repo leaves a refused list to jq
+            // jq failed on it, so the read fails and the shell skips what it cannot tell (slice 73 of ~98)
             Assert.Equal(
                 expected: name + ": 3",
                 actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
@@ -617,9 +617,9 @@ public sealed class DiscoveryParityTests : TestBase
             stdin: DiscoveryParityFixture.Text(element: parity, name: "items")
         );
 
-        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "fails"))
         {
-            // read_work_list leaves a refused list to its jq calls
+            // jq failed on it, so the read fails and the shell skips what it cannot tell (slice 73 of ~98)
             Assert.Equal(
                 expected: name + ": 3",
                 actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
@@ -666,9 +666,9 @@ public sealed class DiscoveryParityTests : TestBase
             stdin: DiscoveryParityFixture.Text(element: parity, name: "items")
         );
 
-        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "fails"))
         {
-            // read_work_item_fields leaves a refused list to the loop's jq calls
+            // jq failed on it, so the read fails and the shell skips what it cannot tell (slice 73 of ~98)
             Assert.Equal(
                 expected: name + ": 3",
                 actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
@@ -1167,7 +1167,20 @@ public sealed class DiscoveryParityTests : TestBase
             cancellationToken: this.CancellationToken()
         );
         List<string> args = ["discovery", "github-incident", "--url", STATUS_URL];
-        await this.AddListAsync(args: args, option: "--component", list: "components");
+
+        if (parity.TryGetProperty(propertyName: "components", out JsonElement components))
+        {
+            // a case may name its own components, as github_packages_incident_open does (slice 73 of ~98)
+            foreach (string component in DiscoveryParityFixture.Texts(components))
+            {
+                args.AddRange(["--component", component]);
+            }
+        }
+        else
+        {
+            await this.AddListAsync(args: args, option: "--component", list: "components");
+        }
+
         await this.AddListAsync(args: args, option: "--serious-impact", list: "seriousImpacts");
         await this.AddListAsync(args: args, option: "--outage-status", list: "outageStatuses");
         FakeUrlReader urls = new(DiscoveryParityFixture.OptionalText(element: parity, name: "body"));

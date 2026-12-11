@@ -178,6 +178,7 @@ make_orchestrator_cmd_stub() {
 # then prints ${TEST_TMP}/github_output (or fails, when ${TEST_TMP}/fail exists).
 make_orchestrator_github_stub() {
     make_stub_multiline fake-orchestrator \
+        "case \"\$1\" in discovery) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
         'printf "%s" "${ORCHESTRATOR_CFWF_MCP_URL}" > "${TEST_TMP}/cmd_url"' \
         '[ -f "${TEST_TMP}/fail" ] && exit 1' \
@@ -548,24 +549,8 @@ make_orchestrator_work_items_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-@test "read_work_item_fields leaves the work list to the loop's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+@test "read_work_item_fields hands the work list to ORCHESTRATOR_CMD discovery work-items on stdin (#252)" {
     make_orchestrator_work_items_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    _WORK_ITEM_FIELDS=(stale)
-    run_and_keep() { read_work_item_fields '[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"}]' 1; }
-    status=0
-    run_and_keep || status=$?
-    [ "${status}" -eq 1 ]
-    [ "${#_WORK_ITEM_FIELDS[@]}" -eq 0 ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-
-    read_work_item_fields_with_jq '[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"}]' 0
-    [ "$(printf '%s|' "${_WORK_ITEM_FIELDS[@]}")" = "1|Issue|o/r|High|" ]
-}
-
-@test "read_work_item_fields hands the work list to ORCHESTRATOR_CMD discovery work-items on stdin when switched on (#252)" {
-    make_orchestrator_work_items_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     local items='[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"},{"id":2}]'
     printf '1\0Issue\0o/r\0High\0002\0null\0two\nlines\0null\0' > "${TEST_TMP}/work_items_output"
     read_work_item_fields "${items}" 2
@@ -577,26 +562,22 @@ make_orchestrator_work_items_stub() {
     [ "${_WORK_ITEM_FIELDS[7]}" = "null" ]
 }
 
-@test "read_work_item_fields falls back to the loop's jq calls when ORCHESTRATOR_CMD discovery work-items refuses, fails or miscounts (#252)" {
+@test "read_work_item_fields fails, the array empty, when ORCHESTRATOR_CMD discovery work-items fails or miscounts (#252)" {
     make_orchestrator_work_items_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    local items='[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"}]'
+    local items='[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"}]' rc
 
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_work_item_fields "${items}" 1
-    [ "${status}" -eq 1 ]
-    [ -z "${stderr}" ]
-
-    printf '1' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_work_item_fields "${items}" 1
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"discovery work-items failed (exit 1)"* ]]
+    for rc in 3 1; do
+        printf '%s' "${rc}" > "${TEST_TMP}/discovery_rc"
+        run --separate-stderr read_work_item_fields "${items}" 1
+        [ "${status}" -eq 1 ]
+        [[ "${stderr}" == *"discovery work-items failed (exit ${rc}) — cannot read the work items"* ]]
+    done
 
     printf '0' > "${TEST_TMP}/discovery_rc"
     printf '1\0Issue\0' > "${TEST_TMP}/work_items_output"
     run --separate-stderr read_work_item_fields "${items}" 1
     [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"printed 2 field(s) for 1 item(s)"* ]]
+    [[ "${stderr}" == *"printed 2 field(s) for 1 item(s) — cannot read the work items"* ]]
 
     read_work_item_fields "${items}" 1 2> /dev/null || true
     [ "${#_WORK_ITEM_FIELDS[@]}" -eq 0 ]
@@ -613,22 +594,8 @@ make_orchestrator_work_list_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-@test "read_work_list filters and counts the work list with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+@test "read_work_list hands the work list and owner to ORCHESTRATOR_CMD discovery work-list on stdin (#252)" {
     make_orchestrator_work_list_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    read_work_list '[{"repository":"o/r","id":1},{"repository":"x/r"}]' o
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    [ "${_WORK_LIST_COUNT}" = "1" ]
-    [ "${_WORK_LIST_JSON}" = '[{"repository":"o/r","id":1}]' ]
-
-    read_work_list '[{"repository":"o/r"},{"repository":"x/r"}]' ""
-    [ "${_WORK_LIST_COUNT}" = "2" ]
-    [ "${_WORK_LIST_JSON}" = '[{"repository":"o/r"},{"repository":"x/r"}]' ]
-}
-
-@test "read_work_list hands the work list and owner to ORCHESTRATOR_CMD discovery work-list on stdin when switched on (#252)" {
-    make_orchestrator_work_list_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     local items='[{"repository":"o/r"},{"repository":"x/r"}]'
     printf '1\n[{"repository":"o/r","from":"tool"}]\n' > "${TEST_TMP}/work_list_output"
     read_work_list "${items}" o
@@ -644,45 +611,28 @@ make_orchestrator_work_list_stub() {
     [ "${_WORK_LIST_JSON}" = "${items}" ]
 }
 
-@test "read_work_list falls back to jq when ORCHESTRATOR_CMD discovery work-list refuses, fails or answers badly (#252)" {
+@test "read_work_list fails when ORCHESTRATOR_CMD discovery work-list fails or answers badly (#252)" {
     make_orchestrator_work_list_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    local items='[{"repository":"o/r"},{"repository":"x/r"}]' answer
+    local items='[{"repository":"o/r"},{"repository":"x/r"}]' answer rc
 
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_work_list "${items}" o
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-
-    printf '1' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_work_list "${items}" o
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"discovery work-list failed (exit 1)"* ]]
+    for rc in 3 1; do
+        printf '%s' "${rc}" > "${TEST_TMP}/discovery_rc"
+        run --separate-stderr read_work_list "${items}" o
+        [ "${status}" -eq 1 ]
+        [[ "${stderr}" == *"discovery work-list failed (exit ${rc}) — cannot filter and count the work list"* ]]
+    done
 
     printf '0' > "${TEST_TMP}/discovery_rc"
     for answer in '1' 'one\n[]' '1\n[]\n[]' '1\n'; do
         printf '%b' "${answer}" > "${TEST_TMP}/work_list_output"
         run --separate-stderr read_work_list "${items}" o
-        [ "${status}" -eq 0 ]
+        [ "${status}" -eq 1 ]
         [[ "${stderr}" == *"discovery work-list printed an answer the shell cannot read"* ]]
     done
     printf '2\n[]\n' > "${TEST_TMP}/work_list_output"
     run --separate-stderr read_work_list "${items}" ""
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"discovery work-list printed an answer the shell cannot read"* ]]
-
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    read_work_list "${items}" o
-    [ "${_WORK_LIST_COUNT}" = "1" ]
-    [ "${_WORK_LIST_JSON}" = '[{"repository":"o/r"}]' ]
-}
-
-@test "read_work_list returns 1 when the owner filter fails and 2 when the count is not a whole number (#252)" {
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    run read_work_list '[null]' o
     [ "${status}" -eq 1 ]
-    run read_work_list '' ''
-    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"discovery work-list printed an answer the shell cannot read"* ]]
 }
 
 # A stand-in for `discovery item-gates`: records its arguments and stdin, prints
@@ -696,20 +646,8 @@ make_orchestrator_item_gates_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-@test "read_item_gates leaves the item checks to the shell while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+@test "read_item_gates hands the work list and ORCHESTRATOR_SKIP_REPOS to ORCHESTRATOR_CMD discovery item-gates (#252)" {
     make_orchestrator_item_gates_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    _ITEM_GATES=(stale)
-    run read_item_gates '[{"id":1}]' 1
-    [ "${status}" -eq 1 ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    read_item_gates '[{"id":1}]' 1 || true
-    [ "${#_ITEM_GATES[@]}" -eq 0 ]
-}
-
-@test "read_item_gates hands the work list and ORCHESTRATOR_SKIP_REPOS to ORCHESTRATOR_CMD discovery item-gates when switched on (#252)" {
-    make_orchestrator_item_gates_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     ORCHESTRATOR_SKIP_REPOS='o/r, bad'
     local items='[{"id":1},{"id":2},{"id":3}]'
     printf '2\0bad\0\0ok\0skip-setting\0bad-id\0' > "${TEST_TMP}/item_gates_output"
@@ -722,20 +660,16 @@ make_orchestrator_item_gates_stub() {
     [ -z "${_ITEM_GATES_IGNORED[1]}" ]
 }
 
-@test "read_item_gates leaves the checks to the shell when ORCHESTRATOR_CMD discovery item-gates refuses, fails or answers badly (#252)" {
+@test "read_item_gates fails, both arrays empty, when ORCHESTRATOR_CMD discovery item-gates fails or answers badly (#252)" {
     make_orchestrator_item_gates_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    local answer
+    local answer rc
 
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_item_gates '[{"id":1}]' 1
-    [ "${status}" -eq 1 ]
-    [ -z "${stderr}" ]
-
-    printf '1' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_item_gates '[{"id":1}]' 1
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"discovery item-gates failed (exit 1)"* ]]
+    for rc in 3 1; do
+        printf '%s' "${rc}" > "${TEST_TMP}/discovery_rc"
+        run --separate-stderr read_item_gates '[{"id":1}]' 1
+        [ "${status}" -eq 1 ]
+        [[ "${stderr}" == *"discovery item-gates failed (exit ${rc}) — cannot check the work items"* ]]
+    done
 
     printf '0' > "${TEST_TMP}/discovery_rc"
     for answer in '' 'x\0ok\0' '0\0' '0\0ok\0ok\0' '1\0ok\0' '0\0maybe\0' '2\0a\0ok\0'; do
@@ -747,42 +681,41 @@ make_orchestrator_item_gates_stub() {
     printf '0\0maybe\0' > "${TEST_TMP}/item_gates_output"
     read_item_gates '[{"id":1}]' 1 2> /dev/null || true
     [ "${#_ITEM_GATES[@]}" -eq 0 ]
+    [ "${#_ITEM_GATES_IGNORED[@]}" -eq 0 ]
 }
 
 @test "item_gate takes the tool's gate and warns about ignored ORCHESTRATOR_SKIP_REPOS entries once, at the first item that reaches the setting (#252)" {
     _ITEM_GATES=(bad-id skip-setting ok)
     _ITEM_GATES_IGNORED=(bad '')
     _ITEM_GATES_WARNED=0
-    run --separate-stderr item_gate 0 x Issue o/r
+    run --separate-stderr item_gate 0
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
 
-    item_gate 0 x Issue o/r 2> "${TEST_TMP}/warned"
+    item_gate 0 2> "${TEST_TMP}/warned"
     # shellcheck disable=SC2153  # _ITEM_GATE is set by item_gate (lib/github), not a misspelling of _ITEM_GATES
     [ "${_ITEM_GATE}" = bad-id ]
     [ ! -s "${TEST_TMP}/warned" ]
-    item_gate 1 1 Issue o/r 2> "${TEST_TMP}/warned"
+    item_gate 1 2> "${TEST_TMP}/warned"
     [ "${_ITEM_GATE}" = skip-setting ]
     grep -q "ORCHESTRATOR_SKIP_REPOS entry 'bad' is not owner/name" "${TEST_TMP}/warned"
     grep -q "ORCHESTRATOR_SKIP_REPOS entry '' is not owner/name" "${TEST_TMP}/warned"
-    item_gate 2 2 Issue o/r 2> "${TEST_TMP}/warned"
+    item_gate 2 2> "${TEST_TMP}/warned"
     [ "${_ITEM_GATE}" = ok ]
     [ ! -s "${TEST_TMP}/warned" ]
 }
 
-@test "item_gate checks the item in the shell when the tool gave no gates (#252)" {
-    _ITEM_GATES=()
-    ORCHESTRATOR_SKIP_REPOS='o/skip'
-    item_gate 0 7 Issue o/r
+@test "item_gate leaves _ITEM_GATE empty, which the loop skips, when the tool gave no gate for the item (#252)" {
+    _ITEM_GATES=(ok)
+    _ITEM_GATE=stale
+    item_gate 0
     [ "${_ITEM_GATE}" = ok ]
-    item_gate 0 7 PullRequest O/Skip
-    [ "${_ITEM_GATE}" = skip-setting ]
-    item_gate 0 x Issue o/r
-    [ "${_ITEM_GATE}" = bad-id ]
-    item_gate 0 7 Epic o/r
-    [ "${_ITEM_GATE}" = bad-type ]
-    item_gate 0 7 Issue o
-    [ "${_ITEM_GATE}" = bad-repo ]
+    item_gate 1
+    [ -z "${_ITEM_GATE}" ]
+    _ITEM_GATES=()
+    _ITEM_GATE=stale
+    item_gate 0
+    [ -z "${_ITEM_GATE}" ]
 }
 
 # A stand-in for `discovery standoff-candidates`: records its arguments and stdin, prints
@@ -798,20 +731,8 @@ make_orchestrator_standoff_stub() {
 
 _STANDOFF_PRS='[{"number":5,"author":{"login":"me"},"closingIssuesReferences":[{"number":12}],"headRefName":"x"},{"number":6,"author":{"login":"friend"},"closingIssuesReferences":[],"headRefName":"fix/12-a"}]'
 
-@test "standoff_candidates picks the candidates with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+@test "standoff_candidates hands the open PRs, Issue and logins to ORCHESTRATOR_CMD discovery standoff-candidates (#252)" {
     make_orchestrator_standoff_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    _GH_ME=me
-    PR_CREATOR_LOGIN=maker
-    run standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = $'5\n6' ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "standoff_candidates hands the open PRs, Issue and logins to ORCHESTRATOR_CMD discovery standoff-candidates when switched on (#252)" {
-    make_orchestrator_standoff_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     _GH_ME=me
     PR_CREATOR_LOGIN=maker
     printf '6\n' > "${TEST_TMP}/standoff_output"
@@ -828,37 +749,28 @@ _STANDOFF_PRS='[{"number":5,"author":{"login":"me"},"closingIssuesReferences":[{
     [ -z "${stderr}" ]
 }
 
-@test "standoff_candidates picks the candidates with jq when ORCHESTRATOR_CMD discovery standoff-candidates refuses, fails or answers badly (#252)" {
+@test "standoff_candidates fails when ORCHESTRATOR_CMD discovery standoff-candidates fails or answers badly (#252)" {
     make_orchestrator_standoff_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     _GH_ME=me
     PR_CREATOR_LOGIN=maker
-    local answer
+    local answer rc
 
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = $'5\n6' ]
-    [ -z "${stderr}" ]
-
-    printf '1' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = $'5\n6' ]
-    [[ "${stderr}" == *"discovery standoff-candidates failed (exit 1)"* ]]
-
-    printf '0' > "${TEST_TMP}/discovery_rc"
-    for answer in 'x\n' '5\n\n6\n' '5 6\n' '-5\n' '5\nnull\n'; do
-        printf '%b' "${answer}" > "${TEST_TMP}/standoff_output"
+    for rc in 3 1; do
+        printf '%s' "${rc}" > "${TEST_TMP}/discovery_rc"
         run --separate-stderr standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
-        [ "${status}" -eq 0 ]
-        [ "${output}" = $'5\n6' ]
-        [[ "${stderr}" == *"discovery standoff-candidates printed an answer the shell cannot read"* ]]
+        [ "${status}" -eq 1 ]
+        [ -z "${output}" ]
+        [[ "${stderr}" == *"discovery standoff-candidates failed (exit ${rc}) — cannot tell which pull requests may own Issue #12"* ]]
     done
 
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    run standoff_candidates '[5]' 12 '[]'
-    [ "${status}" -eq 1 ]
+    printf '0' > "${TEST_TMP}/discovery_rc"
+    for answer in 'x\n' '5\n\n6\n' '5 6\n' '-5\n' '5\nnull\n' '1.50\n'; do
+        printf '%b' "${answer}" > "${TEST_TMP}/standoff_output"
+        run --separate-stderr standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
+        [ "${status}" -eq 1 ]
+        [ -z "${output}" ]
+        [[ "${stderr}" == *"discovery standoff-candidates printed an answer the shell cannot read"* ]]
+    done
 }
 
 # A stand-in for `discovery queued-items`: records its arguments and stdin, prints
@@ -874,18 +786,8 @@ make_orchestrator_queued_stub() {
 
 _QUEUED_ITEMS='[{"repository":"o/r","itemType":"Issue","id":3},{"repository":"o/x","itemType":"Issue","id":4},{"repository":"o/r","itemType":"PullRequest","id":5,"isOnHold":true}]'
 
-@test "queued_items_in_repo reads the queue with jq while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
+@test "queued_items_in_repo hands the queue and repository to ORCHESTRATOR_CMD discovery queued-items (#252)" {
     make_orchestrator_queued_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    run queued_items_in_repo "${_QUEUED_ITEMS}" o/r
-    [ "${status}" -eq 0 ]
-    [ "${output}" = $'Issue\t3\tfalse\nPullRequest\t5\ttrue' ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "queued_items_in_repo hands the queue and repository to ORCHESTRATOR_CMD discovery queued-items when switched on (#252)" {
-    make_orchestrator_queued_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     printf 'PullRequest\t5\ttrue\n' > "${TEST_TMP}/queued_output"
     run queued_items_in_repo "${_QUEUED_ITEMS}" o/r
     [ "${status}" -eq 0 ]
@@ -900,36 +802,36 @@ _QUEUED_ITEMS='[{"repository":"o/r","itemType":"Issue","id":3},{"repository":"o/
     [ -z "${stderr}" ]
 }
 
-@test "queued_items_in_repo reads the queue with jq when ORCHESTRATOR_CMD discovery queued-items refuses, fails or answers badly (#252)" {
+@test "queued_items_in_repo fails when ORCHESTRATOR_CMD discovery queued-items fails or answers badly (#252)" {
     make_orchestrator_queued_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    local answer
+    local answer rc
 
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr queued_items_in_repo "${_QUEUED_ITEMS}" o/r
-    [ "${status}" -eq 0 ]
-    [ "${output}" = $'Issue\t3\tfalse\nPullRequest\t5\ttrue' ]
-    [ -z "${stderr}" ]
-
-    printf '1' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr queued_items_in_repo "${_QUEUED_ITEMS}" o/r
-    [ "${status}" -eq 0 ]
-    [ "${output}" = $'Issue\t3\tfalse\nPullRequest\t5\ttrue' ]
-    [[ "${stderr}" == *"discovery queued-items failed (exit 1)"* ]]
+    for rc in 3 1; do
+        printf '%s' "${rc}" > "${TEST_TMP}/discovery_rc"
+        run --separate-stderr queued_items_in_repo "${_QUEUED_ITEMS}" o/r
+        [ "${status}" -eq 1 ]
+        [ -z "${output}" ]
+        [[ "${stderr}" == *"discovery queued-items failed (exit ${rc}) — cannot read the queue for o/r"* ]]
+    done
 
     printf '0' > "${TEST_TMP}/discovery_rc"
-    for answer in 'x\n' 'Issue\t3\n' 'Issue\t3\tmaybe\n' 'Issue\t3\tfalse\n\nIssue\t4\tfalse\n' 'Issue\t3\tfalse\textra\n'; do
+    for answer in 'x\n' 'Issue\t3\n' 'Issue\t3\tfalse\n\nIssue\t4\tfalse\n' 'Issue\t3\tfalse\textra\n'; do
         printf '%b' "${answer}" > "${TEST_TMP}/queued_output"
         run --separate-stderr queued_items_in_repo "${_QUEUED_ITEMS}" o/r
-        [ "${status}" -eq 0 ]
-        [ "${output}" = $'Issue\t3\tfalse\nPullRequest\t5\ttrue' ]
+        [ "${status}" -eq 1 ]
+        [ -z "${output}" ]
         [[ "${stderr}" == *"discovery queued-items printed an answer the shell cannot read"* ]]
     done
+
+    # jq's own answer for an isOnHold that is not a boolean is read as it is
+    printf 'PullRequest\t5\tyes\n' > "${TEST_TMP}/queued_output"
+    run queued_items_in_repo "${_QUEUED_ITEMS}" o/r
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'PullRequest\t5\tyes' ]
 }
 
-@test "dirty_branch_owned_by_queued_item reads the queue through ORCHESTRATOR_CMD discovery queued-items when switched on (#252)" {
+@test "dirty_branch_owned_by_queued_item reads the queue through ORCHESTRATOR_CMD discovery queued-items (#252)" {
     make_orchestrator_queued_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     fetch_open_pr_numbers_on_head() { printf '5\n'; }
     printf 'PullRequest\t5\tfalse\n' > "${TEST_TMP}/queued_output"
     run dirty_branch_owned_by_queued_item "${_QUEUED_ITEMS}" o/r fix/5-a Issue 42
@@ -1636,33 +1538,9 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
 }
 
-@test "work discovery never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
-    make_orchestrator_discovery_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    printf '{"incidents":[]}' > "${TEST_TMP}/status.json"
-    GITHUB_STATUS_URL="file://${TEST_TMP}/status.json"
-    run github_incident_open
-    [ "${status}" -eq 1 ]
-
-    _GH_ME=testuser
-    make_stub curl 'printf "{\"priorities\":[{\"id\":1,\"status\":\"Open\",\"isOnHold\":false}]}"'
-    run fetch_all_priorities
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '[{"id":1,"status":"Open","isOnHold":false}]' ]
-
-    set_repo_context org/repo
-    WHITELISTED_USERS=""
-    make_stub gh 'printf "collab1\n"'
-    run get_trusted_logins
-    [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -c .)" = '["collab1","copilot-pull-request-reviewer","github-advanced-security[bot]","org"]' ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "fetch_all_priorities hands the feed URL, login and retry settings to ORCHESTRATOR_CMD discovery when switched on (#252)" {
+@test "fetch_all_priorities hands the feed URL, login and retry settings to ORCHESTRATOR_CMD discovery (#252)" {
     make_orchestrator_discovery_stub
     make_stub curl 'exit 1'
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     _GH_ME='a b'
     PRIORITIES_FETCH_RETRY_ATTEMPTS=4
     PRIORITIES_FETCH_RETRY_DELAY_SECS=0
@@ -1684,7 +1562,6 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
 
 @test "fetch_all_priorities maps ORCHESTRATOR_CMD discovery's failures to its own return codes and warnings (#252)" {
     make_orchestrator_discovery_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     _GH_ME=testuser
     PRIORITIES_FETCH_RETRY_ATTEMPTS=2
 
@@ -1705,10 +1582,9 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     [ -z "${output}" ]
 }
 
-@test "get_trusted_logins hands the repository, owner, whitelist, PR bot and retry settings to ORCHESTRATOR_CMD discovery when switched on (#252)" {
+@test "get_trusted_logins hands the repository, owner, whitelist, PR bot and retry settings to ORCHESTRATOR_CMD discovery (#252)" {
     make_orchestrator_discovery_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     ORCHESTRATOR_CFWF_MCP_URL=https://mcp.example.test/mcp
     set_repo_context org/repo
     WHITELISTED_USERS=" friend, other"
@@ -1733,7 +1609,6 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
 @test "get_trusted_logins hands TRUSTED_APPS to ORCHESTRATOR_CMD discovery as --apps only when it is set (#2181)" {
     make_orchestrator_discovery_stub
     make_stub gh 'exit 1'
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     set_repo_context org/repo
     WHITELISTED_USERS=""
     TRUSTED_APPS=" review-app[bot], other-app"
@@ -1748,7 +1623,6 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
 
 @test "get_trusted_logins fails closed and caches nothing when ORCHESTRATOR_CMD discovery fails, prints nothing or is missing (#252)" {
     make_orchestrator_discovery_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     set_repo_context org/repo
 
     printf '1' > "${TEST_TMP}/discovery_rc"
@@ -1767,9 +1641,8 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     [ -z "${output}" ]
 }
 
-@test "github_incident_open hands the status URL and lib/globals' lists to ORCHESTRATOR_CMD discovery when switched on (#252)" {
+@test "github_incident_open hands the status URL and lib/globals' lists to ORCHESTRATOR_CMD discovery (#252)" {
     make_orchestrator_discovery_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
     GITHUB_STATUS_URL=https://status.example.test/summary.json
     GITHUB_HEALTH_COMPONENTS=("Git Operations" "Issues")
     GITHUB_HEALTH_SERIOUS_IMPACTS=(major)
@@ -1789,7 +1662,6 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
 
 @test "github_incident_open maps ORCHESTRATOR_CMD discovery's answers to its own and fails open when the tool fails (#252)" {
     make_orchestrator_discovery_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
 
     printf '4' > "${TEST_TMP}/discovery_rc"
     run github_incident_open

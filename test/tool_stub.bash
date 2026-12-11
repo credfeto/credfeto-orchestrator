@@ -51,6 +51,12 @@
 #                                          --jq filter for the gh reads), as a minimal tool would, exit 0; exit 3 when
 #                                          jq cannot read it. The reads themselves are tested in C#
 #                                          (test/fixtures/board-*-parity.json, github-responses-parity.json)
+#   discovery work-list, work-items, item-gates, queued-items, standoff-candidates, priorities, trusted-logins and
+#   github-incident                        answer with the jq programs and checks lib/github and lib/github-health ran
+#                                          before the tool did (priorities and github-incident read their URL with
+#                                          curl, trusted-logins asks gh for the collaborators), exit 3 where jq fails
+#                                          on the input (1 for an unreachable feed or collaborators read, 4 for no
+#                                          incident). The reads themselves are tested in C# (test/fixtures/discovery-parity.json)
 #   prompt check-length --max <n>          prints the length of its stdin as ${#} counts it in the stub's locale,
 #                                          exit 3 when that is over n, else 0
 #   prompt <kind>                          prints "tool stub: prompt <kind>", then each name=value record on stdin
@@ -296,6 +302,159 @@ case "$1 ${2:-}" in
             *) false ;;
         esac || exit 3
         exit 0
+        ;;
+    "discovery work-list" | "discovery work-items" | "discovery item-gates" | "discovery queued-items" \
+        | "discovery standoff-candidates" | "discovery priorities" | "discovery trusted-logins" \
+        | "discovery github-incident")
+        # These stand-ins answer as a minimal tool would, with the jq programs and checks the shell ran before the tool
+        # did, so the main loop's tests can run; the reads themselves are tested in C#
+        # (Credfeto.Orchestrator.Commands.Tests DiscoveryParityTests, test/fixtures/discovery-parity.json)
+        declare -A opt=()
+        declare -a components=() impacts=() outages=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            case "${args[i]}" in
+                --component) components+=("${args[i + 1]}") ;;
+                --serious-impact) impacts+=("${args[i + 1]}") ;;
+                --outage-status) outages+=("${args[i + 1]}") ;;
+                *) opt["${args[i]#--}"]="${args[i + 1]}" ;;
+            esac
+        done
+        # shellcheck disable=SC2016
+        fields='.[] | (.id, .itemType, .repository, .priority) | (if type == "string" then . else tostring end) + "\u0000"'
+        case "$2" in
+            work-list)
+                list=$(cat "${stdin_file}")
+                if [ -n "${opt[owner]:-}" ]; then
+                    list=$(printf '%s' "${list}" | jq -c --arg owner "${opt[owner]}" \
+                        '[.[] | select(.repository | startswith($owner + "/"))]' 2> /dev/null) || exit 3
+                fi
+                count=$(printf '%s' "${list}" | jq 'length' 2> /dev/null)
+                [[ "${count}" =~ ^[0-9]+$ ]] || exit 3
+                printf '%s\n' "${count}"
+                [ -z "${opt[owner]:-}" ] || printf '%s\n' "${list}"
+                exit 0
+                ;;
+            work-items)
+                jq -j "${fields}" "${stdin_file}" 2> /dev/null || exit 3
+                exit 0
+                ;;
+            item-gates)
+                jq -j "${fields}" "${stdin_file}" > /dev/null 2>&1 || exit 3
+                mapfile -d '' -t f < <(jq -j "${fields}" "${stdin_file}" 2> /dev/null)
+                declare -a ignored=() skipped=() raw=()
+                IFS=$' \t\n,' read -r -d '' -a raw <<< "${opt[skip-repos]:-}" || true
+                repo_pattern='^[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9_][a-zA-Z0-9._-]*$'
+                for entry in "${raw[@]+"${raw[@]}"}"; do
+                    if [[ "${entry}" =~ ${repo_pattern} ]]; then
+                        skipped+=("${entry,,}")
+                    else
+                        ignored+=("${entry}")
+                    fi
+                done
+                printf '%s\0' "${#ignored[@]}"
+                [ "${#ignored[@]}" -eq 0 ] || printf '%s\0' "${ignored[@]}"
+                for ((k = 0; k + 3 < ${#f[@]}; k += 4)); do
+                    gate=ok
+                    if [[ ! "${f[k]}" =~ ^[0-9]+$ ]]; then
+                        gate=bad-id
+                    elif [ "${f[k + 1]}" != Issue ] && [ "${f[k + 1]}" != PullRequest ]; then
+                        gate=bad-type
+                    elif [[ ! "${f[k + 2]}" =~ ${repo_pattern} ]]; then
+                        gate=bad-repo
+                    else
+                        for entry in "${skipped[@]+"${skipped[@]}"}"; do
+                            [ "${entry}" = "${f[k + 2],,}" ] && gate=skip-setting
+                        done
+                    fi
+                    printf '%s\0' "${gate}"
+                done
+                exit 0
+                ;;
+            queued-items)
+                jq -r --arg repo "${opt[repo]:-}" '.[] | select(.repository == $repo)
+                    | [.itemType, (.id | tostring), ((.isOnHold // false) | tostring)] | @tsv' "${stdin_file}" \
+                    2> /dev/null || exit 3
+                exit 0
+                ;;
+            standoff-candidates)
+                jq -r --arg me "${opt[me]:-}" --arg creator "${opt[creator]:-}" --argjson trusted "${opt[trusted]:-null}" \
+                    --arg n "${opt[issue]:-}" --arg pattern "^[A-Za-z]+/${opt[issue]:-}([^0-9]|$)" '
+                    def own_pr_author: ((.author.login // "") | ascii_downcase) as $login
+                        | ($login == ($me | ascii_downcase) or $login == ($creator | ascii_downcase));
+                    .[] | select(
+                        (own_pr_author or ((.author.login // "") as $author | ($trusted | index($author)) != null))
+                        and (
+                            (((.closingIssuesReferences // []) | length) > 0
+                                and ([(.closingIssuesReferences // [])[] | .number | tostring] | index($n) != null))
+                            or (((.closingIssuesReferences // []) | length) == 0
+                                and ((.headRefName // "") | test($pattern)))
+                        )
+                    ) | .number' "${stdin_file}" 2> /dev/null || exit 3
+                exit 0
+                ;;
+            priorities)
+                url="${opt[url]:-}"
+                if [ -n "${opt[user]:-}" ]; then
+                    url+="?user=$(jq -rn --arg u "${opt[user]}" '$u|@uri')"
+                fi
+                for ((attempt = 1; attempt <= ${opt[attempts]:-1}; attempt++)); do
+                    if body=$(curl --silent --fail --connect-timeout 10 --max-time 60 "${url}" 2> /dev/null); then
+                        printf '%s' "${body}" | jq -c '[.priorities[]
+                            | select((.status == "Open" or .status == "Draft") and .isOnHold == false)]' \
+                            2> /dev/null || exit 3
+                        exit 0
+                    fi
+                done
+                exit 1
+                ;;
+            trusted-logins)
+                for ((attempt = 1; attempt <= ${opt[attempts]:-1}; attempt++)); do
+                    if collaborators=$(gh api "repos/${opt[repo]:-}/collaborators" --paginate --jq '.[].login' 2> /dev/null); then
+                        {
+                            [ -z "${opt[owner]:-}" ] || printf '%s\n' "${opt[owner]}"
+                            printf '%s\n' "${collaborators}"
+                            printf '%s\n' copilot-pull-request-reviewer 'github-advanced-security[bot]'
+                            printf '%s' "${opt[apps]:-},${opt[whitelist]:-}" | tr ',' '\n' | sed 's/^ *//; s/ *$//'
+                        } | jq -R -s -c --arg creator "${opt[creator]:-}" \
+                            'split("\n") | map(select(length > 0 and . != $creator)) | unique'
+                        exit 0
+                    fi
+                done
+                exit 1
+                ;;
+            github-incident)
+                status_json=$(curl --silent --fail --location "${opt[url]:-}" 2> /dev/null) || exit 1
+                result=$(printf '%s' "${status_json}" | jq -er \
+                    --argjson used "$(jq -cn '$ARGS.positional' --args "${components[@]+"${components[@]}"}")" \
+                    --argjson impacts "$(jq -cn '$ARGS.positional' --args "${impacts[@]+"${impacts[@]}"}")" \
+                    --argjson outages "$(jq -cn '$ARGS.positional' --args "${outages[@]+"${outages[@]}"}")" '
+                    def flat: tostring | gsub("[\t\r\n]"; " ");
+                    def member($list): . as $v | any($list[]; . == $v);
+                    if (type == "object") and ((.incidents | type) == "array") then
+                        ((.components // []) as $c
+                            | if ($c | type) == "array"
+                              then [ $c[] | select(type == "object")
+                                  | {key: ((.name // "") | tostring), value: ((.status // "") | tostring)} ] | from_entries
+                              else {} end) as $live
+                        | [ .incidents[] | select(type == "object")
+                            | [ (.components // [])[]? | (.name? // "") | select(type == "string") | select(member($used)) ]
+                                as $hit
+                            | select($hit | length > 0)
+                            | { name: ((.name // "unnamed incident") | flat), created: ((.created_at // "unknown time") | flat),
+                                serious: (((.impact // "") | tostring | member($impacts))
+                                    or any($hit[]; ($live[.] // "") | member($outages))),
+                                component: ($hit[0] | flat),
+                                state: (($live[$hit[0]] // "unknown") | if . == "" then "unknown" else . end | flat) } ]
+                        | if length == 0 then ""
+                          elif any(.[]; .serious) then first(.[] | select(.serious)) | "serious\t\(.name)\t\(.created)"
+                          else first | "minor\t\(.name)\t\(.created)\t\(.component): \(.state)" end
+                    else error("unexpected status JSON") end' 2> /dev/null) || exit 1
+                [ -n "${result}" ] || exit 4
+                printf '%s\n' "${result#*$'\t'}"
+                [ "${result%%$'\t'*}" = serious ] && exit 0
+                exit 3
+                ;;
+        esac
         ;;
     "prompt check-length")
         prompt=$(

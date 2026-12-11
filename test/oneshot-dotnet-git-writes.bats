@@ -18,11 +18,11 @@ load test_helper
 load oneshot_helper
 
 # A stand-in for the tool: appends its arguments to ${TEST_TMP}/cmd_args (one a line, then ---), writes "tool stderr"
-# to stderr and exits with ${TEST_TMP}/status-<write> or ${TEST_TMP}/status (0 when neither is there). A checks call
-# goes to the tool stub (test/tool_stub.bash) instead and is not logged here.
+# to stderr and exits with ${TEST_TMP}/status-<write> or ${TEST_TMP}/status (0 when neither is there). A checks call or
+# a discovery read goes to the tool stub (test/tool_stub.bash) instead and is not logged here.
 make_git_writes_cmd_stub() {
     make_stub_multiline fake-orchestrator \
-        "[ \"\$1\" = checks ] && exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\"" \
+        "case \"\$1\" in checks | discovery) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
         'printf "tool stderr\n" >&2' \
         'if [ -f "${TEST_TMP}/status-$2" ]; then exit "$(cat "${TEST_TMP}/status-$2")"; fi' \
