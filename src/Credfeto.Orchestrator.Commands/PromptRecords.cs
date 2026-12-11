@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
+using Credfeto.Orchestrator.Prompts;
 
 namespace Credfeto.Orchestrator.Commands;
 
@@ -10,11 +10,6 @@ namespace Credfeto.Orchestrator.Commands;
 public sealed class PromptRecords
 {
     public const string Status = "wf-status";
-
-    private static readonly Encoding StrictUtf8 = new UTF8Encoding(
-        encoderShouldEmitUTF8Identifier: false,
-        throwOnInvalidBytes: true
-    );
 
     private readonly Dictionary<string, string> _values;
 
@@ -28,11 +23,11 @@ public sealed class PromptRecords
 
     public string this[string name] => this._values[name];
 
-    // Null with the problem when the input is not records of exactly these names. Text that is not valid UTF-8
-    // throws DecoderFallbackException: the tool cannot print it back byte for byte
+    // Null with the problem when the input is not records of exactly these names. A value need not be UTF-8: it is
+    // read as RawText, so the prompt prints it back byte for byte
     public static PromptRecords? Parse(ReadOnlySpan<byte> input, IReadOnlyList<string> names, out string problem)
     {
-        string text = StrictUtf8.GetString(input);
+        string text = RawText.Decode(input);
 
         if (text.Length != 0 && text[^1] != '\0')
         {
