@@ -64,6 +64,12 @@ public sealed class JqValue
         );
     }
 
+    // A number whose text is not its literal's canonical form: jq's printing of an infinity, or a clamped zero
+    internal static JqValue FromNumberText(string text, double number)
+    {
+        return new(kind: JqKind.NUMBER, text: text, number: number, items: [], properties: []);
+    }
+
     public static JqValue FromInteger(long value)
     {
         string literal = value.ToString(CultureInfo.InvariantCulture);

@@ -4,11 +4,16 @@ using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.Prompts;
 
-// _build_trusted_commenters_section: the header, then jq -r '.[] | "- \(.)"' over the logins JSON. Only a JSON array
-// is ported (fetch_trusted_logins always prints one); for an object, a JSON stream or text jq would only partly
-// read, the tool refuses and lib/prompts runs jq itself
+// _build_trusted_commenters_section: the header, then what $(jq -r '.[] | "- \(.)"' 2>/dev/null) keeps of the logins
+// JSON. jq reads a stream of JSON texts up to the first that is not JSON (a byte order mark at the start skipped,
+// bytes that are not UTF-8 read as U+FFFD), prints a line for each item of an array and each value of an object,
+// skips any other text (.[] fails on it and jq goes on to the next), prints a string as it is and anything else as
+// compact JSON, and the command substitution drops every NUL. fetch_trusted_logins always prints one array of
+// strings; any other shape gets what jq gives it
 internal static class TrustedCommenters
 {
+    private const char BYTE_ORDER_MARK = '﻿';
+
     public static string Section(PromptTemplateSet templates, string loginsJson)
     {
         if (loginsJson.Length == 0 || StringComparer.Ordinal.Equals(x: loginsJson, y: "null"))
@@ -18,41 +23,25 @@ internal static class TrustedCommenters
 
         StringBuilder text = new(BashText.Line(templates.Text("TrustedCommentersHeader")));
 
-        foreach (JqValue login in Logins(loginsJson).Items)
+        foreach (JqValue value in JqStreamReader.Read(JqText(loginsJson)).Values)
         {
-            string line = JqFormatter.Raw(login);
-
-            if (line.Contains('\0', StringComparison.Ordinal))
+            foreach (JqValue login in JqBuiltins.IterateOptional(value))
             {
-                throw new PromptException("A trusted login holds a NUL character, which bash would drop");
+                string line = JqFormatter
+                    .Raw(login)
+                    .Replace(oldValue: "\0", newValue: string.Empty, comparisonType: StringComparison.Ordinal);
+                text.Append("- ").Append(line).Append('\n');
             }
-
-            text.Append("- ").Append(line).Append('\n');
         }
 
         return text.ToString();
     }
 
-    private static JqValue Logins(string loginsJson)
+    // The logins as jq reads its input: the bytes bash passed, decoded as jq decodes them
+    private static string JqText(string loginsJson)
     {
-        JqValue value;
+        string text = JqUtf8.Decode(RawText.Encode(loginsJson));
 
-        try
-        {
-            value = JqParser.Parse(loginsJson);
-        }
-        catch (JqException exception)
-        {
-            throw new PromptException(message: "The trusted logins are not one JSON text", innerException: exception);
-        }
-
-        return value.Kind switch
-        {
-            JqKind.ARRAY => value,
-            JqKind.DICTIONARY => throw new PromptException("The trusted logins are a JSON object, not an array"),
-
-            // .[] fails on null, a boolean, a number or a string, so jq prints nothing
-            _ => JqValue.EmptyArray,
-        };
+        return text.Length != 0 && text[0] == BYTE_ORDER_MARK ? text[1..] : text;
     }
 }
