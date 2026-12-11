@@ -58,6 +58,68 @@ public sealed class GitProcessRunnerTests : TestBase, IDisposable
         Assert.Equal(expected: 0, actual: head.Output.Length);
     }
 
+    // A ref whose name is not UTF-8 (which no .NET argument can carry) made and counted through stdin, as
+    // stale-issue-branch counts one: the same count as the argument would give, and git's failure for a missing one
+    [Fact]
+    public async Task InputGoesToGitsStdinAsync()
+    {
+        Dictionary<string, string?> environment = new(Isolated, StringComparer.Ordinal)
+        {
+            ["GIT_AUTHOR_NAME"] = "Parity",
+            ["GIT_AUTHOR_EMAIL"] = "parity@example.com",
+            ["GIT_COMMITTER_NAME"] = "Parity",
+            ["GIT_COMMITTER_EMAIL"] = "parity@example.com",
+        };
+        GitProcessRunner git = this.Runner(environment);
+        string repository = Path.Combine(path1: this._directory, path2: "repo");
+        await this.RunAsync(git: git, arguments: ["init", "-q", "-b", "main", "repo"]);
+
+        foreach (string message in new[] { "one", "two", "three" })
+        {
+            await git.RunAsync(
+                repository: repository,
+                arguments: ["commit", "-q", "--allow-empty", "-m", message],
+                cancellationToken: this.CancellationToken()
+            );
+        }
+
+        // No reflog, and the ref packed, so no file is left whose name is not UTF-8 (Directory.Delete cannot delete it)
+        GitResult made = await git.RunWithInputAsync(
+            repository: repository,
+            arguments: ["-c", "core.logAllRefUpdates=false", "update-ref", "--stdin"],
+            input: (byte[])[.. "create refs/heads/f"u8, 0xff, .. "/1 HEAD\n"u8],
+            cancellationToken: this.CancellationToken()
+        );
+        await git.RunAsync(
+            repository: repository,
+            arguments: ["pack-refs", "--all"],
+            cancellationToken: this.CancellationToken()
+        );
+        GitResult ahead = await git.RunWithInputAsync(
+            repository: repository,
+            arguments: ["rev-list", "--count", "--stdin"],
+            input: (byte[])[.. "HEAD~2..f"u8, 0xff, .. "/1\n"u8],
+            cancellationToken: this.CancellationToken()
+        );
+        GitResult missing = await git.RunWithInputAsync(
+            repository: repository,
+            arguments: ["rev-list", "--count", "--stdin"],
+            input: (byte[])[.. "HEAD~2..f"u8, 0xff, .. "/2\n"u8],
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(
+            expected: (0, 0, "2\n", 128, string.Empty),
+            actual: (
+                made.ExitCode,
+                ahead.ExitCode,
+                Encoding.UTF8.GetString(ahead.Output.Span),
+                missing.ExitCode,
+                Encoding.UTF8.GetString(missing.Output.Span)
+            )
+        );
+    }
+
     [Fact]
     public async Task AnEmptyRepositoryIsTheWorkingDirectoryAsync()
     {

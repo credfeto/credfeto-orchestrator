@@ -72,7 +72,59 @@ public sealed class GitCommandParserTests : TestBase
     }
 
     [Theory]
+    [InlineData("git|stale-issue-branch|--repo|/r|--issue|12|--ctype|en_US.UTF-8", "en_US.UTF-8", null)]
+    [InlineData("git|stale-issue-branch|--ctype||--repo|/r|--issue|12|--collate|C", "", "C")]
+    [InlineData("git|stale-issue-branch|--repo|/r|--issue|12", null, null)]
+    public static void TheStaleBranchQueryTakesTheLocale(string args, string? ctype, string? collate)
+    {
+        GitCommand? command = GitCommandParser.Parse(args: args.Split('|'), error: out string error);
+
+        Assert.Equal(
+            expected: new GitCommand(
+                Query: GitQuery.STALE_ISSUE_BRANCH,
+                Repository: "/r",
+                Name: "12",
+                Ctype: ctype,
+                Collate: collate
+            ),
+            actual: command
+        );
+        Assert.Equal(expected: string.Empty, actual: error);
+    }
+
+    [Fact]
+    public static void TheAutostashQueryTakesTheLocale()
+    {
+        GitCommand? command = GitCommandParser.Parse(
+            args: "git|autostashes-beyond-keep|--repo|/r|--prefix|p|--keep|2|--ctype|C.UTF-8|--collate|en_GB.UTF-8".Split(
+                '|'
+            ),
+            error: out string error
+        );
+
+        Assert.Equal(
+            expected: new GitCommand(
+                Query: GitQuery.AUTOSTASHES_BEYOND_KEEP,
+                Repository: "/r",
+                Name: "p",
+                Keep: "2",
+                Ctype: "C.UTF-8",
+                Collate: "en_GB.UTF-8"
+            ),
+            actual: command
+        );
+        Assert.Equal(expected: string.Empty, actual: error);
+    }
+
+    [Theory]
     [InlineData("git", "expected: git <query>")]
+    [InlineData("git|head-sha|--repo|/r|--ctype|C", "unknown option '--ctype'")]
+    [InlineData("git|commits-behind|--repo|/r|--ref|a|--upstream|b|--ctype|C", "unknown option '--ctype'")]
+    [InlineData("git|stale-issue-branch|--repo|/r|--issue|1|--ctype", "--ctype needs a value")]
+    [InlineData(
+        "git|stale-issue-branch|--repo|/r|--issue|1|--collate|C",
+        "git stale-issue-branch needs --ctype with --collate"
+    )]
     [InlineData("github|head-sha", "expected: git <query>")]
     [InlineData("git|status", "unknown git query 'status'")]
     [InlineData("git|head-sha", "git head-sha needs --repo")]

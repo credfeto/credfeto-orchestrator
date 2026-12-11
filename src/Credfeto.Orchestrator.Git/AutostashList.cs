@@ -8,7 +8,8 @@ namespace Credfeto.Orchestrator.Git;
 
 // autostashes_beyond_keep over what git stash list --format=%gd%x09%gs printed: each line read as bash's
 // while IFS=$'\t' read -r ref subject reads it, the subject matched against ^On [^:]*: <prefix> , and the matches
-// beyond the newest <keep> given back as "<ref>\t<subject>\n" lines, highest index first
+// beyond the newest <keep> given back as "<ref>\t<subject>\n" lines, highest index first. Bash's read splits the
+// lines and fields byte by byte in every locale, bytes that are not UTF-8 included: only the regex reads characters
 public static class AutostashList
 {
     private const byte TAB = (byte)'\t';
@@ -40,14 +41,27 @@ public static class AutostashList
             : null;
     }
 
-    // Bash compares the subject's characters in the locale: a list that is not UTF-8 is matched differently in a
-    // UTF-8 locale than in C, and a NUL byte is dropped by read, so either is refused
+    // Not told the locale: bash compares the subject's characters in it, so a list that is not UTF-8 (matched
+    // differently in a UTF-8 locale than in C) is refused, as is a NUL byte, which read drops
     public static bool IsReadAlike(ReadOnlySpan<byte> list)
     {
         return !list.Contains((byte)0) && Utf8.IsValid(list);
     }
 
+    // Told the locale, only a NUL byte is refused (read drops it). git never prints one: neither a ref name nor a
+    // stash message can hold it
+    public static bool HasNoNul(ReadOnlySpan<byte> list)
+    {
+        return !list.Contains((byte)0);
+    }
+
+    // Not told the locale: only for a list IsReadAlike takes, which every locale reads alike
     public static byte[] BeyondKeep(ReadOnlySpan<byte> list, ReadOnlySpan<byte> prefix, long keep)
+    {
+        return BeyondKeep(list: list, prefix: prefix, keep: keep, locale: GitTextLocale.BYTES);
+    }
+
+    public static byte[] BeyondKeep(ReadOnlySpan<byte> list, ReadOnlySpan<byte> prefix, long keep, GitTextLocale locale)
     {
         byte[] marker = [(byte)' ', .. prefix, (byte)' '];
         List<byte[]> excess = [];
@@ -61,7 +75,7 @@ public static class AutostashList
             rest = rest[(end + 1)..];
             Split(line: line, reference: out ReadOnlySpan<byte> reference, subject: out ReadOnlySpan<byte> subject);
 
-            if (!IsAutostash(subject: subject, marker: marker))
+            if (!IsAutostash(subject: subject, marker: marker, locale: locale))
             {
                 continue;
             }
@@ -104,8 +118,9 @@ public static class AutostashList
     }
 
     // ^On [^:]*: <prefix> : [^:]* cannot step over a colon, so the first colon after "On " is the only one that can
-    // match, and the prefix with a space each side must follow it
-    private static bool IsAutostash(ReadOnlySpan<byte> subject, ReadOnlySpan<byte> marker)
+    // match, and the prefix with a space each side must follow it. In a UTF-8 locale [^:] takes no byte glibc cannot
+    // decode, so the text before that colon must be UTF-8 as glibc reads it; what follows the prefix is never read
+    private static bool IsAutostash(ReadOnlySpan<byte> subject, ReadOnlySpan<byte> marker, GitTextLocale locale)
     {
         if (!subject.StartsWith(SubjectStart))
         {
@@ -115,6 +130,8 @@ public static class AutostashList
         ReadOnlySpan<byte> afterStart = subject[SubjectStart.Length..];
         int colon = afterStart.IndexOf((byte)':');
 
-        return colon >= 0 && afterStart[(colon + 1)..].StartsWith(marker);
+        return colon >= 0
+            && GitTextClasses.AreAllNotColon(text: afterStart[..colon], locale: locale)
+            && afterStart[(colon + 1)..].StartsWith(marker);
     }
 }

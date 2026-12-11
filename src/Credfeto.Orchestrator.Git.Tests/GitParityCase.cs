@@ -11,5 +11,7 @@ public sealed record GitParityCase(
     IReadOnlyList<string> Arguments,
     string Tool,
     string Stdout,
-    int Status
+    int Status,
+    string? Locale,
+    string? StdoutBytes
 );

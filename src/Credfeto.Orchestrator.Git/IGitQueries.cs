@@ -26,8 +26,14 @@ public interface IGitQueries
         CancellationToken cancellationToken
     );
 
-    // find_stale_issue_branch, after its own check that the checkout has a .git directory
-    ValueTask<GitResult> StaleIssueBranchAsync(string repository, string issue, CancellationToken cancellationToken);
+    // find_stale_issue_branch, after its own check that the checkout has a .git directory, as bash answers it in the
+    // locale (null when the caller did not say which, so only the answers every locale agrees on are given)
+    ValueTask<GitResult> StaleIssueBranchAsync(
+        string repository,
+        string issue,
+        GitTextLocale? locale,
+        CancellationToken cancellationToken
+    );
 
     // checkout_porcelain_status
     ValueTask<GitResult> PorcelainStatusAsync(string repository, CancellationToken cancellationToken);
@@ -38,11 +44,12 @@ public interface IGitQueries
     // checkout_stash_head
     ValueTask<GitResult> StashHeadAsync(string repository, CancellationToken cancellationToken);
 
-    // autostashes_beyond_keep
+    // autostashes_beyond_keep, as bash answers it in the locale (null as for StaleIssueBranchAsync)
     ValueTask<GitResult> AutostashesBeyondKeepAsync(
         string repository,
         string prefix,
         string keep,
+        GitTextLocale? locale,
         CancellationToken cancellationToken
     );
 }

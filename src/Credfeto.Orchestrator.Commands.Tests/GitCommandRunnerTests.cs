@@ -21,6 +21,25 @@ public sealed class GitCommandRunnerTests : TestBase
     [InlineData("git|changed-file-count|--repo|/r", "changed-file-count /r")]
     [InlineData("git|stash-head|--repo|/r", "stash-head /r")]
     [InlineData("git|autostashes-beyond-keep|--repo|/r|--prefix|p|--keep|2", "autostashes-beyond-keep /r p 2")]
+    [InlineData("git|stale-issue-branch|--repo|/r|--issue|7|--ctype|", "stale-issue-branch /r 7 in BYTES")]
+    [InlineData("git|stale-issue-branch|--repo|/r|--issue|7|--ctype|POSIX", "stale-issue-branch /r 7 in BYTES")]
+    [InlineData("git|stale-issue-branch|--repo|/r|--issue|7|--ctype|C.utf8", "stale-issue-branch /r 7 in UTF8")]
+    [InlineData(
+        "git|stale-issue-branch|--repo|/r|--issue|7|--ctype|en_GB.UTF-8",
+        "stale-issue-branch /r 7 in UTF8_ENGLISH"
+    )]
+    [InlineData(
+        "git|stale-issue-branch|--repo|/r|--issue|7|--ctype|en_US.UTF-8|--collate|C",
+        "stale-issue-branch /r 7 in UTF8"
+    )]
+    [InlineData(
+        "git|autostashes-beyond-keep|--repo|/r|--prefix|p|--keep|2|--ctype|en_US.utf8",
+        "autostashes-beyond-keep /r p 2 in UTF8_ENGLISH"
+    )]
+    [InlineData(
+        "git|autostashes-beyond-keep|--repo|/r|--prefix|p|--keep|2|--ctype|C",
+        "autostashes-beyond-keep /r p 2 in BYTES"
+    )]
     public async Task EachQueryPrintsTheAnswerByteForByteAndExitsWithItsStatusAsync(string args, string asked)
     {
         FakeGitQueries queries = new(exitCode: 128, output: "café\n\n");
@@ -46,6 +65,25 @@ public sealed class GitCommandRunnerTests : TestBase
             ),
             actual: result
         );
+    }
+
+    [Theory]
+    [InlineData("git|stale-issue-branch|--repo|/r|--issue|7|--ctype|de_DE.UTF-8")]
+    [InlineData("git|stale-issue-branch|--repo|/r|--issue|7|--ctype|C|--collate|en_US.UTF-8")]
+    [InlineData("git|autostashes-beyond-keep|--repo|/r|--prefix|p|--keep|2|--ctype|en_US")]
+    public async Task ALocaleTheToolDoesNotKnowIsRefusedBeforeAnyQueryAsync(string args)
+    {
+        FakeGitQueries queries = new(exitCode: 0, output: "x");
+
+        Result result = await this.RunAsync(queries: queries, args: args);
+
+        Assert.Equal(expected: (GitCommandRunner.Refused, string.Empty), actual: (result.ExitCode, result.Output));
+        Assert.StartsWith(
+            expectedStartString: "credfeto-orchestrator: git: the locale (LC_CTYPE '",
+            actualString: result.Error,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Empty(queries.Asked);
     }
 
     [Fact]

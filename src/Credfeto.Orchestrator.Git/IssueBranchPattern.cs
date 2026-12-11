@@ -4,8 +4,8 @@ namespace Credfeto.Orchestrator.Git;
 
 // issue_branch_regex's ^[A-Za-z]+/<issue>([^0-9]|$), matched over a branch name's bytes as bash matches it. Bash
 // matches in the caller's locale, which decides whether a non-ASCII character is a letter (en_GB takes é) or a digit
-// (en_GB takes ²); every locale agrees on ASCII. So the answer is MATCH or NO_MATCH only when the ASCII characters
-// decide it, and LOCALE_DEPENDENT otherwise.
+// (en_GB takes ²); every locale agrees on ASCII. Told the locale (Matches), the answer is bash's in it; not told
+// (Match), it is MATCH or NO_MATCH only when the ASCII characters decide it, and LOCALE_DEPENDENT otherwise.
 public static class IssueBranchPattern
 {
     public static bool IsIssueNumber(string issue)
@@ -40,6 +40,47 @@ public static class IssueBranchPattern
         StaleBranchMatch after = AfterNumber(rest[issue.Length..]);
 
         return after == StaleBranchMatch.MATCH && !IsAscii(type) ? StaleBranchMatch.LOCALE_DEPENDENT : after;
+    }
+
+    // Bash's answer in the locale: the type before the first '/' is one or more characters [A-Za-z] takes (none of them
+    // the slash, which no locale takes for a letter), the issue number follows the slash, and then either the name
+    // ends or a character [^0-9] takes follows. A byte glibc cannot decode in a UTF-8 locale is in no bracket, so it
+    // fails the type, or the character after the number; bytes after that character never change the answer.
+    public static bool Matches(ReadOnlySpan<byte> branch, ReadOnlySpan<byte> issue, GitTextLocale locale)
+    {
+        int slash = branch.IndexOf((byte)'/');
+
+        if (slash <= 0 || !AreAllLetters(text: branch[..slash], locale: locale))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> rest = branch[(slash + 1)..];
+
+        if (!rest.StartsWith(issue))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> after = rest[issue.Length..];
+
+        return after.IsEmpty || GitTextClasses.IsNotDigit(text: after, locale: locale);
+    }
+
+    // [A-Za-z]+ over the whole text (a character cut short by the slash is a byte glibc cannot decode)
+    private static bool AreAllLetters(ReadOnlySpan<byte> text, GitTextLocale locale)
+    {
+        while (!text.IsEmpty)
+        {
+            if (!GitTextClasses.IsLetter(text: text, locale: locale, length: out int length))
+            {
+                return false;
+            }
+
+            text = text[length..];
+        }
+
+        return true;
     }
 
     // ([^0-9]|$) on what follows the number

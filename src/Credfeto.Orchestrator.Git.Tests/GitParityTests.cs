@@ -11,7 +11,8 @@ using Xunit;
 namespace Credfeto.Orchestrator.Git.Tests;
 
 // Every fixture case the tool is asked, run with the real git command line over the fixture's repositories: the query
-// must print and return what the shell function did, or refuse the cases marked "refuses"
+// must print and return what the shell function did, or refuse the cases marked "refuses". A case with a locale is
+// asked in it (as lib/git's --ctype gives it), one without is asked with no locale; bash need not have the locale
 public sealed class GitParityTests : TestBase, IClassFixture<GitParityRepositories>
 {
     private readonly GitParityRepositories _repositories;
@@ -55,10 +56,36 @@ public sealed class GitParityTests : TestBase, IClassFixture<GitParityRepositori
 
         GitResult result = await this.AskAsync(queries: queries, parity: parity, scenario: scenario);
 
+        if (parity.StdoutBytes is not null)
+        {
+            // Output that is not UTF-8: compared byte for byte
+            Assert.Equal(
+                expected: Describe(
+                    name: name,
+                    status: parity.Status,
+                    stdout: Convert.ToHexString(PrintfEscapes.Decode(parity.StdoutBytes))
+                ),
+                actual: Describe(name: name, status: result.ExitCode, stdout: Convert.ToHexString(result.Output.Span))
+            );
+
+            return;
+        }
+
         Assert.Equal(
             expected: Describe(name: name, status: parity.Status, stdout: parity.Stdout),
             actual: Describe(name: name, status: result.ExitCode, stdout: Encoding.UTF8.GetString(result.Output.Span))
         );
+    }
+
+    private static GitTextLocale? Locale(GitParityCase parity)
+    {
+        if (parity.Locale is null)
+        {
+            return null;
+        }
+
+        return GitTextLocales.From(ctype: parity.Locale, collate: parity.Locale)
+            ?? throw new InvalidOperationException("The tool knows no locale " + parity.Locale);
     }
 
     private static string Describe(string name, int status, string stdout)
@@ -110,6 +137,7 @@ public sealed class GitParityTests : TestBase, IClassFixture<GitParityRepositori
             "find_stale_issue_branch" => await queries.StaleIssueBranchAsync(
                 repository: repository,
                 issue: arguments[0],
+                locale: Locale(parity),
                 cancellationToken: cancellationToken
             ),
             _ => await AskStatusAsync(
@@ -117,6 +145,7 @@ public sealed class GitParityTests : TestBase, IClassFixture<GitParityRepositori
                 function: parity.Function,
                 repository: repository,
                 arguments: arguments,
+                locale: Locale(parity),
                 cancellationToken: cancellationToken
             ),
         };
@@ -127,6 +156,7 @@ public sealed class GitParityTests : TestBase, IClassFixture<GitParityRepositori
         string function,
         string repository,
         string[] arguments,
+        GitTextLocale? locale,
         CancellationToken cancellationToken
     )
     {
@@ -148,6 +178,7 @@ public sealed class GitParityTests : TestBase, IClassFixture<GitParityRepositori
                 repository: repository,
                 prefix: arguments[0],
                 keep: arguments[1],
+                locale: locale,
                 cancellationToken: cancellationToken
             ),
             _ => throw new InvalidOperationException("No query for " + function),

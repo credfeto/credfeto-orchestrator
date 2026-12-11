@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -123,6 +124,7 @@ public sealed class GitQueries : IGitQueries
     public async ValueTask<GitResult> StaleIssueBranchAsync(
         string repository,
         string issue,
+        GitTextLocale? locale,
         CancellationToken cancellationToken
     )
     {
@@ -146,6 +148,7 @@ public sealed class GitQueries : IGitQueries
                 repository: repository,
                 line: line,
                 issue: number,
+                locale: locale,
                 cancellationToken: cancellationToken
             );
 
@@ -199,9 +202,12 @@ public sealed class GitQueries : IGitQueries
         string repository,
         string prefix,
         string keep,
+        GitTextLocale? locale,
         CancellationToken cancellationToken
     )
     {
+        // lib/git passes the constant orchestrator-autostash and a keep it has checked is a number, so these two
+        // refusals only guard against another caller
         if (!AutostashList.IsPlainPrefix(prefix))
         {
             throw new GitRefusedException($"the prefix '{prefix}' is not plain letters, digits, '-' and '_'");
@@ -216,9 +222,16 @@ public sealed class GitQueries : IGitQueries
             cancellationToken: cancellationToken
         );
 
-        if (!AutostashList.IsReadAlike(list.Output.Span))
+        if (locale is null)
         {
-            throw new GitRefusedException("the stash list is not UTF-8, so bash matches it by the locale");
+            if (!AutostashList.IsReadAlike(list.Output.Span))
+            {
+                throw new GitRefusedException("the stash list is not UTF-8, so bash matches it by the locale");
+            }
+        }
+        else if (!AutostashList.HasNoNul(list.Output.Span))
+        {
+            throw new GitRefusedException("git printed a NUL byte");
         }
 
         return new(
@@ -226,7 +239,8 @@ public sealed class GitQueries : IGitQueries
             Output: AutostashList.BeyondKeep(
                 list: list.Output.Span,
                 prefix: Encoding.ASCII.GetBytes(prefix),
-                keep: limit
+                keep: limit,
+                locale: locale ?? GitTextLocale.BYTES
             )
         );
     }
@@ -236,6 +250,7 @@ public sealed class GitQueries : IGitQueries
         string repository,
         ReadOnlyMemory<byte> line,
         byte[] issue,
+        GitTextLocale? locale,
         CancellationToken cancellationToken
     )
     {
@@ -243,21 +258,15 @@ public sealed class GitQueries : IGitQueries
             ? line[ORIGIN_PREFIX.Length..]
             : line;
 
-        StaleBranchMatch match = IssueBranchPattern.Match(branch: candidate.Span, issue: issue);
-
-        if (match == StaleBranchMatch.LOCALE_DEPENDENT)
-        {
-            throw new GitRefusedException("a branch name has a non-ASCII character where bash matches by the locale");
-        }
-
-        if (match == StaleBranchMatch.NO_MATCH)
+        if (!IsIssueBranch(candidate: candidate.Span, issue: issue, locale: locale))
         {
             return null;
         }
 
-        GitResult ahead = await this._git.RunAsync(
+        GitResult ahead = await this.AheadAsync(
             repository: repository,
-            arguments: ["rev-list", "--count", "origin/main.." + Text(line)],
+            branch: line,
+            locale: locale,
             cancellationToken: cancellationToken
         );
 
@@ -281,6 +290,47 @@ public sealed class GitQueries : IGitQueries
         }
 
         return null;
+    }
+
+    private static bool IsIssueBranch(ReadOnlySpan<byte> candidate, byte[] issue, GitTextLocale? locale)
+    {
+        if (locale is not null)
+        {
+            return IssueBranchPattern.Matches(branch: candidate, issue: issue, locale: locale.Value);
+        }
+
+        StaleBranchMatch match = IssueBranchPattern.Match(branch: candidate, issue: issue);
+
+        return match == StaleBranchMatch.LOCALE_DEPENDENT
+            ? throw new GitRefusedException("a branch name has a non-ASCII character where bash matches by the locale")
+            : match == StaleBranchMatch.MATCH;
+    }
+
+    // git rev-list --count origin/main..<branch>: a UTF-8 name as an argument, as bash passes it; told the locale, a
+    // name that is not UTF-8 (which a .NET argument cannot carry) goes on stdin to rev-list --stdin, which counts the
+    // same range and fails the same way (bash throws git's message away, so its wording does not matter)
+    private ValueTask<GitResult> AheadAsync(
+        string repository,
+        ReadOnlyMemory<byte> branch,
+        GitTextLocale? locale,
+        CancellationToken cancellationToken
+    )
+    {
+        if (locale is null || Utf8.IsValid(branch.Span))
+        {
+            return this._git.RunAsync(
+                repository: repository,
+                arguments: ["rev-list", "--count", "origin/main.." + Text(branch)],
+                cancellationToken: cancellationToken
+            );
+        }
+
+        return this._git.RunWithInputAsync(
+            repository: repository,
+            arguments: ["rev-list", "--count", "--stdin"],
+            input: (byte[])[.. "origin/main.."u8, .. branch.Span, (byte)'\n'],
+            cancellationToken: cancellationToken
+        );
     }
 
     // The lines bash's while IFS= read -r reads: a last line with no newline ends the loop unread, and empty lines are
