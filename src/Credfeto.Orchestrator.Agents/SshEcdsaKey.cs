@@ -9,9 +9,16 @@ internal static class SshEcdsaKey
 {
     public static bool TryRead(ref ReadOnlySpan<byte> data, SshEcdsaCurve curve)
     {
+        return TryRead(data: ref data, curve: curve, point: out _);
+    }
+
+    public static bool TryRead(ref ReadOnlySpan<byte> data, SshEcdsaCurve curve, out ReadOnlySpan<byte> point)
+    {
+        point = default;
+
         return SshWireReader.TryReadCString(data: ref data, value: out ReadOnlySpan<byte> name)
             && curve.IsNamed(name)
-            && SshWireReader.TryReadString(data: ref data, value: out ReadOnlySpan<byte> point)
+            && SshWireReader.TryReadString(data: ref data, value: out point)
             && curve.IsUncompressedPoint(point);
     }
 }

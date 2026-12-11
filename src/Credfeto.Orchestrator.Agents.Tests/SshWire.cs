@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 
 namespace Credfeto.Orchestrator.Agents.Tests;
@@ -15,6 +16,14 @@ internal static class SshWire
     {
         byte[] bytes = new byte[sizeof(uint)];
         BinaryPrimitives.WriteUInt32BigEndian(destination: bytes, value: value);
+
+        return bytes;
+    }
+
+    public static byte[] U64(ulong value)
+    {
+        byte[] bytes = new byte[sizeof(ulong)];
+        BinaryPrimitives.WriteUInt64BigEndian(destination: bytes, value: value);
 
         return bytes;
     }
@@ -38,6 +47,18 @@ internal static class SshWire
     public static byte[] Entry(byte[] blob)
     {
         return Entry(blob: blob, comment: "c"u8.ToArray());
+    }
+
+    // What a test's reply builder throws for a name it does not know
+    public static ArgumentOutOfRangeException NoSuchReply(string name)
+    {
+        return new(paramName: nameof(name), actualValue: name, message: "No such reply");
+    }
+
+    // An identities answer holding one key, with the comment "c"
+    public static byte[] One(byte[] blob)
+    {
+        return Answer(1, Entry(blob));
     }
 
     // An identities answer: the type, the count, then the entries as given (so a count can disagree with them)
@@ -97,7 +118,17 @@ internal static class SshWire
 
     public static byte[] Number(uint value)
     {
-        byte[] bytes = U32(value);
+        return Magnitude(U32(value));
+    }
+
+    // A number's big-endian bytes with no leading zero byte (none at all for 0)
+    public static byte[] Magnitude(BigInteger value)
+    {
+        return value.IsZero ? [] : value.ToByteArray(isUnsigned: true, isBigEndian: true);
+    }
+
+    public static byte[] Magnitude(byte[] bytes)
+    {
         int first = Array.FindIndex(array: bytes, match: b => b != 0);
 
         return first < 0 ? [] : bytes[first..];

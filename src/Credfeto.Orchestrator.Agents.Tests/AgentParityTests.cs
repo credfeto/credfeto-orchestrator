@@ -9,22 +9,26 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Agents.Tests;
 
-// Every fixture case, put at a socket path as the bats file puts it: the tool must exit with the status the shell
-// function returned (4 for its 2) and send only the identities request, or refuse the cases marked "refuses"
+// Every case of both fixture files, put at a socket path as the bats file puts it: the tool must exit with the status
+// the shell function returned (4 for its 2) and send only the identities request, or refuse the cases marked "refuses"
 public sealed class AgentParityTests : TestBase
 {
-    public static Task<TheoryData<int, string>> CasesAsync()
+    public static Task<TheoryData<string, int, string>> CasesAsync()
     {
         return AgentParityFixture.CaseNamesAsync();
     }
 
     [Theory]
     [MemberData(nameof(CasesAsync))]
-    public async Task TheQueryMatchesTheShellFunctionAsync(int index, string name)
+    public async Task TheQueryMatchesTheShellFunctionAsync(string file, int index, string name)
     {
         Assert.NotEmpty(name);
         CancellationToken cancellationToken = this.CancellationToken();
-        AgentParityCase parity = await AgentParityFixture.CaseAsync(index: index, cancellationToken: cancellationToken);
+        AgentParityCase parity = await AgentParityFixture.CaseAsync(
+            file: file,
+            index: index,
+            cancellationToken: cancellationToken
+        );
         using TestDirectory directory = new();
         string socket = Path.Combine(path1: directory.Path, path2: "agent.sock");
         using FakeSshAgent? agent = StartAgent(parity: parity, directory: directory.Path, socket: ref socket);
