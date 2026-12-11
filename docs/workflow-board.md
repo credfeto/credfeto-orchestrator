@@ -91,16 +91,16 @@ visible decision a human has to make — everything downstream of it is automati
   time an Issue is ever touched, a PR's card mirrored forward from its linked issue on every
   tick (see [Keeping a PR's card in step with its issue's](#keeping-a-prs-card-in-step-with-its-issues)
   below), or whatever status the agent itself decided to move to as part of its own turn (the
-  agent is the one actually setting "Development," "AI Review," etc. — see `_build_wf_section`
-  and `_board_set_clause` in `lib/prompts`, which give the agent the status names and the exact
+  agent is the one actually setting "Development," "AI Review," etc. — see the board steps of the prompt templates in
+  `src/Credfeto.Orchestrator.Prompts/Templates/`, which give the agent the status names and the exact
   `cfwf workflow-status --set` command for its item at every step that moves the board; the agent
   never sees the raw project, field or option ids and never writes the GraphQL itself, #1650).
 
 ## How a Pull Request actually moves through these columns
 
 Once an Issue's plan is Approved and the agent opens a draft Pull Request, the PR itself takes
-over driving the board through a fixed sequence of phases (see `build_pr_claude_md` in
-`lib/prompts`), one phase per agent invocation:
+over driving the board through a fixed sequence of phases (see `PullRequestClaudeMd.md` in
+`src/Credfeto.Orchestrator.Prompts/Templates/`), one phase per agent invocation:
 
 1. **Setup / rebase** — check out the branch and rebase if the PR has fallen behind `main`.
    Labels from the linked issue are synced by the orchestrator itself before every PR session

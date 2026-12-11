@@ -44,6 +44,11 @@
 #                                          at failed checks: a test about them gives its own answer
 #   checks required-check-names            prints [] (no required check), exit 0
 #   checks has-running-check-runs          exit 1 (no check run still running)
+#   prompt check-length --max <n>          prints the length of its stdin as ${#} counts it in the stub's locale,
+#                                          exit 3 when that is over n, else 0
+#   prompt <kind>                          prints "tool stub: prompt <kind>", then each name=value record on stdin
+#                                          on a line of its own, exit 0: a stand-in prompt holding exactly the
+#                                          values given (the text itself is tested in C#, test/fixtures/prompts-*)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -230,6 +235,21 @@ case "$1 ${2:-}" in
                 ;;
             has-running-check-runs) exit 1 ;;
         esac
+        ;;
+    "prompt check-length")
+        prompt=$(
+            cat "${stdin_file}"
+            printf x
+        )
+        prompt=${prompt%x}
+        printf '%s\n' "${#prompt}"
+        [ "${#prompt}" -gt "${4:-0}" ] && exit 3
+        exit 0
+        ;;
+    prompt\ ?*)
+        printf 'tool stub: prompt %s\n' "$2"
+        tr '\0' '\n' < "${stdin_file}"
+        exit 0
         ;;
 esac
 printf 'tool stub: no answer for %s\n' "$*" >&2

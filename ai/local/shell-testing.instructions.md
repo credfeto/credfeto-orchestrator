@@ -32,7 +32,7 @@ in a fixed order, then defines `main()`. All of its actual logic lives in `lib/*
 | `lib/github-status` | Pure PR/issue JSON status predicates and Blocked-label application/escalation. |
 | `lib/fingerprints` | PR/issue fingerprinting and the CI pending-timeout clock. |
 | `lib/state` | Invocation/guard-file counters, rate limiting, blocked/closed-issue markers. |
-| `lib/prompts` | CLAUDE.md/prompt building (`build_issue_claude_md`/`build_pr_claude_md`): heredoc bodies the agent reads directly; treat any edit to their wording as a behaviour change, not a refactor. |
+| `lib/prompts` | CLAUDE.md/prompt building (`build_issue_claude_md`/`build_pr_claude_md`): thin callers of `credfeto-orchestrator prompt <kind>`; the agent reads the templates in `src/Credfeto.Orchestrator.Prompts/Templates/` directly, so treat any edit to their wording as a behaviour change, not a refactor. |
 | `lib/workflow-board` | GitHub Projects v2 "Workflow" board GraphQL management + its disk cache. |
 | `lib/secret-patterns` | The shared token-form secret patterns and `redact_secrets`. `notify-unit-failure` keeps a standalone copy, held in step by `test/secret-patterns.bats`. |
 | `lib/discord` | Discord webhook notifications. |
@@ -40,8 +40,8 @@ in a fixed order, then defines `main()`. All of its actual logic lives in `lib/*
 
 Add new functions to the right `lib/*` file by what they do, not to `oneshot` itself - `oneshot`
 should only ever contain `main()`, its arg parsing, and the source block. When a function
-touches more than one concern, put it where its dominant concern lives (e.g. `_build_wf_section`
-lives in `lib/prompts` because it emits prompt text, even though it reads Workflow-board state).
+touches more than one concern, put it where its dominant concern lives (e.g. `prompt_exceeds_max_chars`
+lives in `lib/prompts` because it measures prompt text, although only `lib/podman` calls it).
 
 `loop`, `create-project`, `setup-owner`, and `teardown-owner` source `lib/core` for the shared
 output helpers (`die`/`success`/`info`/`warn`/`is_ai_agent`) rather than keeping their own

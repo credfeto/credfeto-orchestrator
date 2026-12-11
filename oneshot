@@ -136,10 +136,8 @@ source "${ONESHOT_DIR}/lib/self-install" \
 # _wf_status_ordinal, sync_pr_workflow_status_from_linked_issues, coarse_status_for_substatus, and
 # priority_for_labels are declared in lib/workflow-board.
 
-# _build_plan_approval_check, _build_plan_approval_instruction,
-# _build_trusted_commenters_section, _build_git_ssh_section,
-# _build_issue_dirty_branch_section, _build_issue_stale_branch_section, build_precheck_section,
-# build_issue_claude_md, build_pr_claude_md, build_issue_prompt, and build_pr_prompt are declared
+# _build_plan_approval_instruction, build_precheck_section, build_issue_claude_md,
+# build_pr_claude_md, build_issue_prompt, build_pr_prompt and prompt_exceeds_max_chars are declared
 # in lib/prompts.
 
 # run_claude_fresh, handle_claude_is_error, handle_claude_permission_denials,
@@ -386,7 +384,7 @@ main() {
     local open_pr pr_json pr_state pr_fp saved_fp merge_state branch_name pr_review_comments pr_issue_comments pivot_closing_issue
     local issue_json issue_state issue_fp saved_issue_fp plan_approved plan_approved_or_later
     local has_plan_comment
-    local ai_instructions container_ai_instructions prompt claude_md_content post_fp
+    local ai_instructions container_ai_instructions prompt claude_md_content prompts_built post_fp
     local post_pr_fp_ok post_issue_fp_ok post_issue_fp
     local pr_has_unaddressed_comment review_pipeline_finished
     local pr_required_checks pr_base_requires_checks pr_required_checks_lookup_failed pr_next_phase pr_unaddressed_comments_text
@@ -1683,14 +1681,16 @@ main() {
             fi
         fi
 
+        prompts_built=true
         if [ "${item_type}" = "Issue" ]; then
             # plan_approved_or_later is reused as-is from earlier in this same iteration (set
             # unconditionally above, before the fingerprint-unchanged skip decision) — its
             # underlying board-status fetch is cached per repo for the whole tick, so a fresh
             # call here would just re-read the same cached value (#1321 review).
             stale_issue_branch=$(resolve_resumable_issue_branch "${item_id}") || stale_issue_branch=""
-            prompt=$(build_issue_prompt "${item_id}" "${container_ai_instructions}" "${CONTAINER_REPO_PATH}")
-            claude_md_content=$(build_issue_claude_md "${item_id}" "${container_ai_instructions}" "${CONTAINER_REPO_PATH}" "${plan_approved_or_later}" "${trusted_logins}" "${DIRTY_BRANCH}" "${stale_issue_branch}" "${background_stall}" "${PRECHECK_SECTION}")
+            prompt=$(build_issue_prompt "${item_id}" "${container_ai_instructions}" "${CONTAINER_REPO_PATH}") \
+                && claude_md_content=$(build_issue_claude_md "${item_id}" "${container_ai_instructions}" "${CONTAINER_REPO_PATH}" "${plan_approved_or_later}" "${trusted_logins}" "${DIRTY_BRANCH}" "${stale_issue_branch}" "${background_stall}" "${PRECHECK_SECTION}") \
+                || prompts_built=false
         else
             # A trusted comment the agent has not addressed gets the full flow, which acts on it,
             # even on a dependency PR (#1977); dependency_branch tells the full flow it is one, so
@@ -1708,10 +1708,19 @@ main() {
             pr_unaddressed_comments_text=$(pr_json_unaddressed_trusted_comments_text "${pr_json}" "${trusted_logins}" \
                 "$(load_pr_last_agent_comment_seen "${item_id}")" "${pr_review_comments}" "${pr_issue_comments}" "${_GH_ME:-}") \
                 || pr_unaddressed_comments_text=""
-            prompt=$(build_pr_prompt "${item_id}" "${container_ai_instructions}" "${merge_state}" "${branch_name}" "${CONTAINER_REPO_PATH}")
-            claude_md_content=$(build_pr_claude_md "${item_id}" "${container_ai_instructions}" "${merge_state}" "${branch_name}" "${CONTAINER_REPO_PATH}" "${DIRTY_BRANCH}" "${is_dependency_pr}" "${trusted_logins}" "${background_stall}" "${pr_unaddressed_comments_text}" "${pr_next_phase}" "${PRECHECK_SECTION}" "${dependency_branch}")
+            prompt=$(build_pr_prompt "${item_id}" "${container_ai_instructions}" "${merge_state}" "${branch_name}" "${CONTAINER_REPO_PATH}") \
+                && claude_md_content=$(build_pr_claude_md "${item_id}" "${container_ai_instructions}" "${merge_state}" "${branch_name}" "${CONTAINER_REPO_PATH}" "${DIRTY_BRANCH}" "${is_dependency_pr}" "${trusted_logins}" "${background_stall}" "${pr_unaddressed_comments_text}" "${pr_next_phase}" "${PRECHECK_SECTION}" "${dependency_branch}") \
+                || prompts_built=false
         fi
 
+        # The tool builds both texts (lib/prompts, #252). When it cannot, skip the item for this tick, as a failed
+        # trusted-logins read does, and try it again on the next. This comes before the board sync and the session,
+        # so a skipped item has had neither, and a session never starts with an empty or partial CLAUDE.md.
+        if [ "${prompts_built}" != true ]; then
+            warn "Could not build the session prompt for ${item_type} #${item_id} in ${item_repo} — skipping this item for now"
+            count_error=$((count_error + 1))
+            continue
+        fi
         [ -n "${prompt}" ] || die "prompt is empty for ${item_type} #${item_id} in ${item_repo}"
 
         # PRs: mirror the linked issue's Workflow Status onto this PR's own card (forward-only,

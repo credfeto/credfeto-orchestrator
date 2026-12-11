@@ -272,8 +272,6 @@ _wf_conversion_failed_recently() {
     (( $(date +%s) - failed_at <= PROJECT_CACHE_TTL ))
 }
 
-# _build_wf_section is declared in lib/prompts.
-
 # Discovers or creates a GitHub Projects (v2) board named "Workflow" linked to
 # the current repo (OWNER/REPO), and makes sure its built-in "Status" field carries the ten
 # workflow states (lib/project-status, #1519). Populates _WF_PROJECT_ID, _WF_STATUS_FIELD_ID and

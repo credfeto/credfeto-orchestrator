@@ -110,7 +110,8 @@ FINGERPRINT_SCHEMA_VERSION=2
 # ORCHESTRATOR_CFWF_MCP_URL, the agent's cfwf server (slice 69 of ~95), and the CHECKS area (slice 70 of ~95): the
 # lib/github-status routing reads, the label priority of lib/workflow-board and the two CI-check reads of lib/github
 # (a PR's required check names, and whether a check run on its head commit is still running, through the same
-# server); the label writes and every escalation stay in bash.
+# server); the label writes and every escalation stay in bash. The lib/prompts builders and the MAX_PROMPT_CHARS count
+# have none either (slice 71 of ~95): the tool builds every CLAUDE.md, launch prompt and pre-check section.
 # ORCHESTRATOR_DOTNET_DISCOVERY: work discovery, that is the priorities feed (fetch_all_priorities), the
 # trusted logins (get_trusted_logins, whose collaborators read goes through the same cfwf MCP server),
 # the GitHub health gate (github_incident_open), and the work list's owner filter and count
@@ -155,7 +156,8 @@ ORCHESTRATOR_CMD_CAPABILITIES=""
 # owner (switch-on, #252: SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES default to 1 in batch 1, GITHUB,
 # PROMPTS, DISCOVERY and CHECKS in batch 2, STATE, AGENTS, GIT and PODMAN in batch 3, and GIT_WRITES and
 # PODMAN_WRITES, with their area dry runs off, in slice 66 of ~70; SELF_INSTALL and FINGERPRINTS are gone since
-# slice 67 of ~70, DISCORD since slice 68 of ~70, GITHUB since slice 69 of ~95, CHECKS since slice 70 of ~95). The list is empty until a new switch joins it; the
+# slice 67 of ~70, DISCORD since slice 68 of ~70, GITHUB since slice 69 of ~95, CHECKS since slice 70 of ~95, PROMPTS
+# since slice 71 of ~95). The list is empty until a new switch joins it; the
 # per-action dry runs that default to 1 (push, clean, container and secret removal, prune, container run) stay at 1
 # for every owner. See docs/development/dotnet-test-bed.md.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
@@ -164,9 +166,6 @@ ORCHESTRATOR_DOTNET_SET_IN_ENV=" $(compgen -v ORCHESTRATOR_DOTNET_ | tr '\n' ' '
 ORCHESTRATOR_DOTNET_TESTBED_OWNERS="${ORCHESTRATOR_DOTNET_TESTBED_OWNERS-funfair-tech}"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=()
-# ORCHESTRATOR_DOTNET_PROMPTS: the lib/prompts builders and the MAX_PROMPT_CHARS count (lib/prompts).
-# shellcheck disable=SC2034  # read by lib/prompts after sourcing
-ORCHESTRATOR_DOTNET_PROMPTS="${ORCHESTRATOR_DOTNET_PROMPTS:-1}"
 # shellcheck disable=SC2034  # read by lib/github and lib/github-health after sourcing
 ORCHESTRATOR_DOTNET_DISCOVERY="${ORCHESTRATOR_DOTNET_DISCOVERY:-1}"
 # shellcheck disable=SC2034  # read by lib/github-status after sourcing
@@ -288,13 +287,13 @@ ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN
 # pre-release tag is exactly -main, never a branch or pull request build) or stable (the newest with no
 # pre-release tag); ORCHESTRATOR_CMD_VERSION pins a version instead. The resolved version is cached for
 # ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES, and a version that failed its checks is retried after the same time.
-# Switch-on (#252): PREDICATES, PROMPTS, DISCOVERY, STATE, AGENTS, GIT,
+# Switch-on (#252): PREDICATES, DISCOVERY, STATE, AGENTS, GIT,
 # PODMAN, GIT_WRITES and PODMAN_WRITES default to 1, but only where there is a tool to call. With no
 # ORCHESTRATOR_CMD on the PATH or installed (a host before its first self-install, or a test), each of them that took
 # its default goes back to 0, so bash answers as before; one the environment set is left alone. The run after the
 # self-install finds the installed binary and keeps them on.
 if ! command -v "${ORCHESTRATOR_CMD}" > /dev/null 2>&1; then
-    for _dotnet_switch in PREDICATES PROMPTS DISCOVERY STATE AGENTS GIT PODMAN \
+    for _dotnet_switch in PREDICATES DISCOVERY STATE AGENTS GIT PODMAN \
         GIT_WRITES PODMAN_WRITES; do
         case "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" in
             *" ORCHESTRATOR_DOTNET_${_dotnet_switch} "*) ;;
@@ -588,7 +587,7 @@ REVIEW_FINDINGS_NEGATED_PATTERNS=(
 # is realistically closeable, and unlike PHASE E/F it DOES add the Blocked label when it fires,
 # with a mandatory PR comment stating the agent's reasoning: a coverage round's pass/fail IS the
 # ratchet's own verdict, so giving up there means proposing to waive the gate itself, not merely
-# reporting that no new findings turned up. See lib/prompts for the full per-phase logic.
+# reporting that no new findings turned up. See PullRequestClaudeMd.md (src/Credfeto.Orchestrator.Prompts/Templates) for the full per-phase logic.
 #
 # All four budgets below are regex-validated to a positive integer of at most 6 digits (max
 # 999999), not just given a string default: MAX_PR_TOTAL_INVOCATIONS' computed default further
@@ -653,7 +652,7 @@ SIMPLIFY_THRASH_LIMIT="${SIMPLIFY_THRASH_LIMIT:-3}"
 
 # The mirror image of SIMPLIFY_THRASH_LIMIT above, for PHASE E (code review) and PHASE F
 # (security review): the earliest round on which their self-detected non-convergence early exit
-# (see _build_review_convergence_block in lib/prompts) is allowed to fire at all. A "this round's
+# (see the review convergence block of the prompt templates, src/Credfeto.Orchestrator.Prompts/Templates) is allowed to fire at all. A "this round's
 # findings substantially repeat an earlier round" verdict on round 2 is just one failed fix
 # attempt, not evidence the phase is genuinely stuck; without this floor that single recurrence
 # could end the phase without the Blocked label after using almost none of MAX_CODE_REVIEW_ITERATIONS

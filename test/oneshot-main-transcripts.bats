@@ -576,10 +576,10 @@ stub_pr_open_blocked() {
 @test "the PHASE E and PHASE F prompts ask for the review result line" {
     [ "${REVIEW_RESULT_CLEAN_MARKER}" = "REVIEW RESULT: CLEAN" ]
     [ "${REVIEW_RESULT_FINDINGS_MARKER}" = "REVIEW RESULT: FINDINGS" ]
-    local prompts_src
-    prompts_src="${BATS_TEST_DIRNAME}/../lib/prompts"
-    [ "$(grep -c 'REVIEW_RESULT_CLEAN_MARKER}" when the' "${prompts_src}")" -eq 2 ]
-    [ "$(grep -c 'REVIEW_RESULT_FINDINGS_MARKER}" otherwise' "${prompts_src}")" -eq 2 ]
+    local template
+    template="${BATS_TEST_DIRNAME}/../src/Credfeto.Orchestrator.Prompts/Templates/PullRequestClaudeMd.md"
+    [ "$(grep -c '{{review_result_clean_marker}}" when the' "${template}")" -eq 2 ]
+    [ "$(grep -c '{{review_result_findings_marker}}" otherwise' "${template}")" -eq 2 ]
 }
 
 @test "pr_clean_review_board_advance names the next review status for a clean report on an unchanged board" {
