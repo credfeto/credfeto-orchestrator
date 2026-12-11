@@ -165,6 +165,8 @@ STUBEOF
 @test "a trusted App never adopts a dependency PR, a TRUSTED_APPS App without [bot] included (#2181)" {
     TRUSTED_APPS=review-app
     local trusted='["credfeto","review-app","copilot-pull-request-reviewer","github-advanced-security[bot]"]'
+    # The caller has just read the pull request's fields (a depends/ branch)
+    read_pr_fields '{"headRefName":"depends/x"}'
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"review-app"}]}' "${trusted}" testuser
     [ "${status}" -eq 1 ]
     run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"Review-App"}]}' "${trusted}" testuser
@@ -180,6 +182,7 @@ STUBEOF
     resolve_gh_me() { return 0; }
     local trusted='["credfeto","review-app"]'
     local pr='{"headRefName":"feat/x","author":{"login":"someone"},"labels":[],"commits":[{"authors":[{"login":"review-app","email":"app@example.com"}]}]}'
+    read_pr_fields "${pr}"
     run pr_is_human_driven "${pr}" "${trusted}"
     [ "${status}" -eq 1 ]
     pr='{"headRefName":"feat/x","author":{"login":"someone"},"labels":[],"commits":[{"authors":[{"login":"credfeto","email":"c@example.com"}]}]}'

@@ -114,8 +114,10 @@ FINGERPRINT_SCHEMA_VERSION=2
 # (read_work_list), per-item fields (read_work_item_fields) and gates (read_item_gates), the Issue stand-off's
 # candidate PRs (standoff_candidates) and dirty_branch_owned_by_queued_item's queue read (queued_items_in_repo) always
 # ask the tool (`discovery <read>`); a failed read is a failure each caller handles without guessing.
-# ORCHESTRATOR_DOTNET_DISCOVERY: the fields the loop reads from each pull request (read_pr_fields) and Issue
-# (read_issue_fields) it fetches, the self-install's feed reads and lib/project-status's board reads: each of these
+# The fields the loop reads from each pull request (read_pr_fields) and Issue (read_issue_fields) it fetches (slice 74
+# of ~98) always come from the tool (`discovery pr-fields`, `pr-fields-for`, `issue-fields`); an item whose fields it
+# cannot read is skipped for the tick.
+# ORCHESTRATOR_DOTNET_DISCOVERY: the self-install's feed reads and lib/project-status's board reads: each of these
 # still falls back to jq when the switch is off or the tool cannot answer.
 # ORCHESTRATOR_DOTNET_PREDICATES: the plan-approval predicates of lib/github-status (issue_json_has_plan_comment,
 # issue_json_has_human_plan_approval); the other predicates always ask the tool.
@@ -928,40 +930,38 @@ _TRUSTED_LOGINS_JSON=""
 # The work list's fields for the item scan (read_work_item_fields, lib/github, from the tool): each item's id,
 # itemType, repository and priority, four entries an item, in priorities order.
 _WORK_ITEM_FIELDS=()
-# The fields the main loop reads from the pull request it has just fetched (read_pr_fields, lib/github):
-# state, isDraft, mergeStateStatus, headRefName, title and headRefOid as its jq calls give them, then whether it is
+# The fields the main loop reads from the pull request it has just fetched (read_pr_fields, lib/github, from the
+# tool): state, isDraft, mergeStateStatus, headRefName, title and headRefOid as jq -r gives them, then whether it is
 # from a fork (true/false), then its comments as compact JSON, then whether it is a dependency-update branch and
 # whether it has a dependencies label (true/false each), then, asked about _PR_FIELDS_ME, whether it is assigned to
-# someone other than that login (true/false); only the first ten, eight, seven or four from an older tool; empty
-# when the shell reads each one itself with pr_field. After a session, the loop fills it again from the pull request
-# it re-reads.
+# someone other than that login (true/false); empty when no read filled it. After a session, the loop fills it again
+# from the pull request it re-reads.
 _PR_FIELDS=()
 _PR_FIELDS_ME=""
 # Whether that pull request carries Blocked as pr_json_has_blocked_label decides it (true/false), from the same read
-# of the tool, which prints it after the dependency answers; empty when the tool did not answer it (#252).
+# of the tool, which prints it after the dependency answers; empty when no read filled it (#252).
 _PR_FIELDS_BLOCKED=""
 # The auto-merge, review and base branch answers from that read of the tool, which prints them after the Blocked
 # answer: whether its autoMergeRequest is null (true/false), whether its reviewDecision is REVIEW_REQUIRED or APPROVED
-# (true/false), then its baseRefName as $(jq -r '.baseRefName // empty') gives it; empty when the tool did not
-# answer them, and each caller then runs its own jq (#252).
+# (true/false), then its baseRefName as $(jq -r '.baseRefName // empty') gives it; empty when no read filled them, and
+# each caller then fails closed (#252).
 _PR_FIELDS_MERGE=()
 # The routing answers from that read of the tool, which prints them after the base branch: true or false for whether
 # its reviewDecision is CHANGES_REQUESTED, whether it is REVIEW_REQUIRED, whether its mergeStateStatus is DIRTY or
-# BEHIND, and whether it still carries the .deleteme.now placeholder file; empty when the tool did not answer them, and
-# each caller then runs its own check (#252).
+# BEHIND, and whether it still carries the .deleteme.now placeholder file; empty when no read filled them (#252).
 _PR_FIELDS_ROUTING=()
 # The label answers from that read of the tool, which prints them after the routing answers: true and the pull
 # request's label names one per line (sync_pr_labels_from_linked_issues compares them with a linked Issue's labels),
-# or empty twice when only jq can compare them; empty when the tool did not answer them, and the label sync then runs
-# its own jq (#252).
+# or empty twice when the tool cannot list them one per line, and the label sync then asks the tool for the names
+# (#252).
 _PR_FIELDS_LABELS=()
 # The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
-# title as its jq calls give them and whether it is assigned to someone other than _ISSUE_FIELDS_ME, the login the
-# tool was asked about (empty when the shell reads each one itself with issue_field and issue_assigned_to_another).
+# title as jq -r gives them and whether it is assigned to someone other than _ISSUE_FIELDS_ME, the login the tool was
+# asked about (from the tool; empty when no read filled it).
 _ISSUE_FIELDS=()
 _ISSUE_FIELDS_ME=""
 # Whether that Issue carries Blocked as issue_json_has_blocked_label decides it (true/false), from the same read of
-# the tool, which prints it after the assignee answer; empty when the tool did not answer it (#252).
+# the tool, which prints it after the assignee answer; empty when no read filled it (#252).
 _ISSUE_FIELDS_BLOCKED=""
 # The item scan's per-item gates from the tool (read_item_gates, lib/github): one of ok, bad-id, bad-type,
 # bad-repo or skip-setting an item, in priorities order, the
