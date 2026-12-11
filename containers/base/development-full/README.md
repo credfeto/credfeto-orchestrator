@@ -79,8 +79,9 @@ half only) and
 0444 (files) / 0755 (hook scripts and directories), read-only for `developer`. Claude Code reads
 `/etc/claude-code/managed-settings.json` ahead of every user and project settings file, and its
 `allowManagedPermissionRulesOnly`/`allowManagedHooksOnly`/`allowManagedMcpServersOnly` locks stop a repo's
-`.claude/settings*.json` adding permissions, hooks or MCP servers. `reject-obfuscated-commands`
-runs first in the `PreToolUse` hook chain, ahead of every other hook, and parses each Bash command with
+`.claude/settings*.json` adding permissions, hooks or MCP servers. `require-git-mcp` runs first in
+the `Bash` `PreToolUse` hook chain and refuses raw `git`, naming the `mcp__git__*` tool for the git
+subcommand. `reject-obfuscated-commands` runs next, ahead of every other hook, and parses each Bash command with
 `shfmt` (a real shell parser, baked into this image) rather than text-scanning: any non-printable or
 non-ASCII byte, any command that fails to parse, any command name that is not a single plain literal word
 (quote-splices, escapes, substitutions, brace/`${IFS}` expansion), function definitions,
@@ -519,7 +520,8 @@ under `/etc/claude-code/hooks/`; `/etc/claude-code/hooks/reject-obfuscated-comma
 `.../block-git-worktree`, `.../require-git-mcp`, `.../block-dotnet-tool-install`, `.../block-github-mcp-write-tools`,
 `.../enforce-ssh-host-and-key`, `.../enforce-curl-host`, `.../enforce-background-for-long-running-commands`,
 `.../cache-gh-lookups` and `.../block-secret-file-reads` must each be root:root 0755; `require-git-mcp` must be in
-the `Bash` hook chain; the
+the `Bash` hook chain, before `reject-obfuscated-commands` and `enforce-allowed-dirs`; `git` must be on
+`command-blocklist` and off `command-allowlist`, as `gh` must; the
 `/etc/claude-code/hooks/{command-allowlist,command-blocklist,env-var-blocklist,allowed-dirs,secret-files}` policy data
 files must each be root:root 0444, `allowed-dirs` must list the three agent mounts, and no
 `allowed-dirs.local` or `secret-files.local` may be baked in.

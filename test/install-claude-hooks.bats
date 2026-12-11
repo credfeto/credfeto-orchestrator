@@ -1147,6 +1147,12 @@ run_dockerfile_mcp_checks() {
     grep -qE 'for cmd in git gh ' "${dockerfile}"
 }
 
+@test "the Dockerfile sanity block fails the build unless raw git is on command-blocklist and off command-allowlist (#2111)" {
+    local dockerfile="${SOURCE_DIR}/Dockerfile"
+    grep -qF 'cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF git' "${dockerfile}"
+    grep -qF "! grep -qE '^[[:space:]]*git[[:space:]]' /etc/claude-code/hooks/command-allowlist" "${dockerfile}"
+}
+
 @test "the Dockerfile installs cfwf-task-wait root-owned beside cfwf and fails the build when it is missing (#2176)" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
     grep -qxF 'COPY --chown=root:root --chmod=0755 scripts/cfwf-task-wait /usr/local/bin/cfwf-task-wait' "${dockerfile}"
@@ -1354,10 +1360,11 @@ reset_install() {
     [ "${status}" -eq 1 ]
 }
 
-@test "the Bash chain runs enforce-allowed-dirs straight after reject-obfuscated-commands" {
-    run jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[0:2][] | .command' "${SOURCE_MANAGED_SETTINGS}"
+@test "the Bash chain runs require-git-mcp first, then reject-obfuscated-commands and enforce-allowed-dirs straight after it (#2111)" {
+    run jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[0:3][] | .command' "${SOURCE_MANAGED_SETTINGS}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "/etc/claude-code/hooks/reject-obfuscated-commands
+    [ "${output}" = "/etc/claude-code/hooks/require-git-mcp
+/etc/claude-code/hooks/reject-obfuscated-commands
 /etc/claude-code/hooks/enforce-allowed-dirs" ]
 }
 
