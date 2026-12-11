@@ -564,8 +564,8 @@ public sealed class DiscoveryParityTests : TestBase
         );
     }
 
-    // A case marked "refuses" must exit 3 with nothing printed, so the shell reads it with jq; any other must print
-    // exactly what jq's read gives
+    // A case marked "refuses" must exit 3 with nothing printed, which the shell takes as a failed read (slice 72 of
+    // ~95: no jq fallback); any other must print exactly what jq's read gives
     private async Task AssertBoardReadAsync(
         string name,
         JsonElement parity,

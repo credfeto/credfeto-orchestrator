@@ -11,12 +11,12 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 
 // test/fixtures/discovery-parity.json, embedded: the golden cases test/oneshot-discovery-parity.bats checks the shell
 // version against. Each case holds what the shell function reads and what it must print and return. The Workflow board
-// reads' cases (BoardApprovedPages, BoardStatusPages and BoardItemCards) are test/fixtures/board-reads-parity.json,
-// which test/oneshot-board-reads-parity.bats checks the shell version against; the reads around the board writes
-// (BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups and BoardCollaboratorInvites) are
-// test/fixtures/board-writes-parity.json, which test/oneshot-board-writes-parity.bats checks; the reads of the GitHub
-// responses outside the board (GitHubResponseFields and GitHubResponseNames) are
-// test/fixtures/github-responses-parity.json, which test/oneshot-github-responses-parity.bats checks; the self-install's
+// reads' cases (BoardApprovedPages, BoardStatusPages and BoardItemCards) are test/fixtures/board-reads-parity.json; the
+// reads around the board writes (BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups and
+// BoardCollaboratorInvites) are test/fixtures/board-writes-parity.json; the reads of the GitHub responses outside the
+// board (GitHubResponseFields and GitHubResponseNames) are test/fixtures/github-responses-parity.json. Since slice 72 of
+// ~95 the shell has no jq for those three, so only this suite checks them (the goldens are real jq's and gh's); the
+// self-install's
 // reads of the NuGet feed's responses (FeedResponseFields) are test/fixtures/feed-responses-parity.json, which
 // test/oneshot-feed-responses-parity.bats checks; lib/project-status's reads of the Workflow board (ProjectStatusFields)
 // are test/fixtures/project-status-parity.json, which test/oneshot-project-status-parity.bats checks; the Workflow
