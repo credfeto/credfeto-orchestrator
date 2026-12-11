@@ -1245,11 +1245,18 @@ invoke_claude() {
 
     reset_session_outcome
 
-    local prompt_len
-    if prompt_len=$(prompt_exceeds_max_chars "${prompt}"); then
+    # The tool counts the prompt (prompt_exceeds_max_chars, lib/prompts). It has just built it, so a count that fails
+    # means a broken tool: start nothing, and stop the tick as for a prompt that is too long.
+    local prompt_len length_status=0
+    prompt_len=$(prompt_exceeds_max_chars "${prompt}") || length_status=$?
+    if [ "${length_status}" -eq 0 ]; then
         notify_discord_claude_error "${item_type}" "${item_id}" \
             "Prompt is too long: ${prompt_len} characters (max ${MAX_PROMPT_CHARS})"
         die "Prompt is too long: ${prompt_len} characters exceeds limit of ${MAX_PROMPT_CHARS}"
+    elif [ "${length_status}" -ne 1 ]; then
+        notify_discord_claude_error "${item_type}" "${item_id}" \
+            "The prompt's length could not be checked: ${ORCHESTRATOR_CMD} prompt check-length failed"
+        die "The prompt's length could not be checked: ${ORCHESTRATOR_CMD} prompt check-length failed"
     fi
 
     # Checked before the pre-flight (prune, pull) and before anything is created, so a launch
@@ -1601,8 +1608,11 @@ prepare_precheck_section() {
             [ "${PRECHECK_STATUS}" = "pass" ] || summary=$(cat "${cache_file}.summary" 2> /dev/null)
             ;;
     esac
+    # When the tool cannot build the section (it warns), it stays empty, as when there is no result: the session runs
+    # without it
     # shellcheck disable=SC2034  # read by oneshot
-    PRECHECK_SECTION=$(build_precheck_section "${kind}" "${sha}" "${PRECHECK_STATUS}" "${summary}" "${PRECHECK_ERROR}" "${container_log}")
+    PRECHECK_SECTION=$(build_precheck_section "${kind}" "${sha}" "${PRECHECK_STATUS}" "${summary}" "${PRECHECK_ERROR}" "${container_log}") \
+        || PRECHECK_SECTION=""
 }
 
 # Pre-flight for an agent container launch (invoke_claude): removes a leftover non-running

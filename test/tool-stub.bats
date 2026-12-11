@@ -158,3 +158,15 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     [ "${status}" -eq 4 ]
     [ "${output}" = "github whoami --x y|in" ]
 }
+
+@test "the stub's default prompt answers echo the records and count the prompt (#252)" {
+    run "${ORCHESTRATOR_CMD}" prompt issue-launch < <(printf 'repo-full=o/r\0item=7\0')
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'tool stub: prompt issue-launch\nrepo-full=o/r\nitem=7' ]
+    run "${ORCHESTRATOR_CMD}" prompt check-length --max 3 < <(printf 'abc')
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "3" ]
+    run "${ORCHESTRATOR_CMD}" prompt check-length --max 2 < <(printf 'abc')
+    [ "${status}" -eq 3 ]
+    [ "${output}" = "3" ]
+}

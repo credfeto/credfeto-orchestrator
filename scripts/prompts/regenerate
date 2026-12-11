@@ -1,15 +1,19 @@
 #!/bin/bash
-# regenerate [--check]: rebuilds the .NET prompt templates (src/Credfeto.Orchestrator.Prompts/Templates/*.md) and the
-# prompt parity fixtures (test/fixtures/prompts-parity.json and prompts-pr-parity.json) from the lib/prompts builders
-# of this checkout (#252). Run it after any change to a lib/prompts text, then commit what it changed: until
-# ORCHESTRATOR_DOTNET_PROMPTS is on by default, lib/prompts is where the prompt wording is edited, and the templates
-# and fixtures are generated from it, never edited by hand.
+# regenerate [--check]: rewrites what each case of the prompt parity fixtures expects (test/fixtures/prompts-parity.json,
+# prompts-pr-parity.json and prompts-recorded-parity.json) by running the case through the tool built from this
+# checkout (#252). The tool builds every prompt from the templates in src/Credfeto.Orchestrator.Prompts/Templates
+# since slice 71 of ~95, when the bash builders that first recorded these cases were deleted: so after editing a
+# template, run this, then review what changed in the fixtures (git diff) and commit both. The C# parity tests
+# (Credfeto.Orchestrator.Commands.Tests) fail until the fixtures match the templates again.
 #
-# With --check it changes nothing: it prints the files that are not what it would write and exits 1, or exits 0 when
-# they all are. test/oneshot-prompts-parity.bats runs it that way.
+# To add a case, add it to a fixture in the shape of the others (anything as its expected text) and run this.
 #
-# The output depends only on the checkout: every step runs in an empty environment (PATH kept, LANG=C.UTF-8), so a
-# run on a clean tree changes nothing.
+# With --check it changes nothing: it prints the fixtures that are not what it would write and exits 1, or exits 0
+# when they all are.
+#
+# ORCHESTRATOR_CMD names the tool to run, when set; otherwise this builds src/Credfeto.Orchestrator.Cmd (Release)
+# into a temporary folder and runs that. Each case runs in an empty environment (PATH kept), with LC_ALL set for the
+# length cases.
 
 _regen_fail() {
     printf 'regenerate: %s\n' "$1" >&2
@@ -28,20 +32,111 @@ esac
 
 _regen_here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 _regen_root="$(cd -- "${_regen_here}/../.." && pwd)" || exit 1
-templates="${_regen_root}/src/Credfeto.Orchestrator.Prompts/Templates"
 fixtures="${_regen_root}/test/fixtures"
+readonly FIXTURES=(prompts-parity.json prompts-pr-parity.json prompts-recorded-parity.json)
 # The commit hook's check-added-large-files limit
 readonly MAX_FIXTURE_BYTES=$((500 * 1024))
 
 _regen_tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf -- "${_regen_tmp}"' EXIT
 
-env -i PATH="${PATH}" LANG=C.UTF-8 bash "${_regen_here}/extract-templates" "${_regen_tmp}/Templates" \
-    || _regen_fail "extracting the templates failed"
-env -i PATH="${PATH}" LANG=C.UTF-8 bash "${_regen_here}/generate-fixtures" "${_regen_tmp}/fixtures" \
-    || _regen_fail "generating the fixtures failed"
+tool=()
+if [ -n "${ORCHESTRATOR_CMD:-}" ]; then
+    tool=("${ORCHESTRATOR_CMD}")
+else
+    dotnet build -c Release --nologo -v quiet -o "${_regen_tmp}/tool" \
+        "${_regen_root}/src/Credfeto.Orchestrator.Cmd/Credfeto.Orchestrator.Cmd.csproj" > "${_regen_tmp}/build.log" 2>&1 \
+        || {
+            cat "${_regen_tmp}/build.log" >&2
+            _regen_fail "building the tool failed"
+        }
+    tool=(dotnet "${_regen_tmp}/tool/Credfeto.Orchestrator.Cmd.dll")
+fi
 
-for fixture in prompts-parity.json prompts-pr-parity.json; do
+# Runs the tool in an empty environment
+_regen_tool() {
+    env -i PATH="${PATH}" HOME="${_regen_tmp}" DOTNET_CLI_TELEMETRY_OPTOUT=1 "$@"
+}
+
+# Whether file $1 is UTF-8: jq reads anything else with U+FFFD in it, so the text it gives back differs
+_regen_is_utf8() {
+    jq -j -n --rawfile text "$1" '$text' | cmp -s - "$1"
+}
+
+# Writes JSON from stdin to file $1 with every character the JSON linter (eslint no-irregular-whitespace) refuses
+# written as its \u escape: the same JSON value, but a raw U+2028 in a string reads to the linter as a line break.
+# jq already escapes the control characters among them.
+_regen_write_json() {
+    local pair hex bytes script=""
+    # UTF-8 bytes in hex : code point
+    for pair in c285:0085 c2a0:00a0 e19a80:1680 e1a08e:180e e28080:2000 e28081:2001 e28082:2002 e28083:2003 \
+        e28084:2004 e28085:2005 e28086:2006 e28087:2007 e28088:2008 e28089:2009 e2808a:200a e2808b:200b \
+        e280a8:2028 e280a9:2029 e280af:202f e2819f:205f e38080:3000 efbbbf:feff; do
+        hex="${pair%%:*}"
+        bytes=""
+        while [ -n "${hex}" ]; do
+            bytes+="\\x${hex:0:2}"
+            hex="${hex:2}"
+        done
+        script+="s/${bytes}/\\\\u${pair#*:}/g;"
+    done
+    LC_ALL=C sed -e "${script}" > "$1"
+}
+
+# Prints, as one JSON line, the fields case $3 of collection $2 in fixture $1 gets from the tool
+_regen_case() {
+    local fixture="$1" collection="$2" index="$3" kind locale max status
+    local case_json="${_regen_tmp}/case.json" records="${_regen_tmp}/records" out="${_regen_tmp}/out"
+    jq -c --arg c "${collection}" --argjson i "${index}" '.[$c][$i]' "${fixture}" > "${case_json}" \
+        || _regen_fail "${fixture##*/}: cannot read ${collection} case ${index}"
+    if [ "${collection}" = checkLength ]; then
+        locale=$(jq -r .locale "${case_json}")
+        max=$(jq -r .max "${case_json}")
+        jq -r .promptBase64 "${case_json}" | base64 -d > "${records}"
+        _regen_tool env LC_ALL="${locale}" "${tool[@]}" prompt check-length --max "${max}" < "${records}" > "${out}"
+        status=$?
+        [ "${status}" = 0 ] || [ "${status}" = 3 ] \
+            || _regen_fail "${fixture##*/}: ${collection} case ${index}: the tool failed (exit ${status})"
+        jq -c -n --rawfile out "${out}" --argjson tooLong "$([ "${status}" = 3 ] && echo true || echo false)" \
+            '{length: ($out | rtrimstr("\n")), tooLong: $tooLong}'
+        return
+    fi
+    kind=$(jq -r .kind "${case_json}")
+    if jq -e 'has("recordsBase64")' "${case_json}" > /dev/null; then
+        jq -r .recordsBase64 "${case_json}" | base64 -d > "${records}"
+    else
+        jq -j '.records | to_entries[] | .key as $k | (.value | if type == "array" then .[] else . end)
+            | "\($k)=\(.)\u0000"' "${case_json}" > "${records}"
+    fi
+    _regen_tool "${tool[@]}" prompt "${kind}" < "${records}" > "${out}"
+    status=$?
+    [ "${status}" = 0 ] || _regen_fail "${fixture##*/}: ${collection} case ${index}: the tool failed (exit ${status})"
+    if jq -e 'has("sha256")' "${case_json}" > /dev/null; then
+        jq -c -n --arg sha "$(sha256sum < "${out}" | cut -d' ' -f1)" --argjson length "$(wc -c < "${out}")" \
+            '{sha256: $sha, length: $length}'
+    elif jq -e 'has("expectedBase64")' "${case_json}" > /dev/null || ! _regen_is_utf8 "${out}"; then
+        jq -c -n --arg e "$(base64 -w0 < "${out}")" '{expectedBase64: $e}'
+    else
+        jq -c -n --rawfile e "${out}" '{expected: $e}'
+    fi
+}
+
+mkdir -p "${_regen_tmp}/fixtures"
+for fixture in "${FIXTURES[@]}"; do
+    source_file="${fixtures}/${fixture}"
+    [ -f "${source_file}" ] || _regen_fail "${fixture} is missing"
+    : > "${_regen_tmp}/updates"
+    while IFS=$'\t' read -r collection count; do
+        for ((index = 0; index < count; index++)); do
+            fields=$(_regen_case "${source_file}" "${collection}" "${index}") || exit 1
+            jq -c -n --arg c "${collection}" --argjson i "${index}" --argjson f "${fields}" \
+                '{collection: $c, index: $i, fields: $f}' >> "${_regen_tmp}/updates"
+        done
+    done < <(jq -r 'to_entries[] | "\(.key)\t\(.value | length)"' "${source_file}")
+    jq --indent 2 --slurpfile updates "${_regen_tmp}/updates" \
+        'reduce $updates[] as $u (.; .[$u.collection][$u.index] |=
+            (if ($u.fields | has("expectedBase64")) then del(.expected) else . end) + $u.fields)' "${source_file}" \
+        | _regen_write_json "${_regen_tmp}/fixtures/${fixture}" || _regen_fail "cannot write ${fixture}"
     size=$(wc -c < "${_regen_tmp}/fixtures/${fixture}")
     if [ "${size}" -ge "${MAX_FIXTURE_BYTES}" ]; then
         _regen_fail "${fixture} would be ${size} bytes, over the commit hook's 500 KB cap: move some cases to a file of their own"
@@ -50,29 +145,18 @@ done
 
 if [ "${check}" = 1 ]; then
     stale=()
-    for file in "${_regen_tmp}"/Templates/*.md; do
-        cmp -s -- "${file}" "${templates}/${file##*/}" || stale+=("src/Credfeto.Orchestrator.Prompts/Templates/${file##*/}")
-    done
-    for file in "${templates}"/*.md; do
-        [ -e "${file}" ] || continue
-        [ -e "${_regen_tmp}/Templates/${file##*/}" ] \
-            || stale+=("src/Credfeto.Orchestrator.Prompts/Templates/${file##*/} (no longer generated)")
-    done
-    for fixture in prompts-parity.json prompts-pr-parity.json; do
+    for fixture in "${FIXTURES[@]}"; do
         cmp -s -- "${_regen_tmp}/fixtures/${fixture}" "${fixtures}/${fixture}" || stale+=("test/fixtures/${fixture}")
     done
     if [ "${#stale[@]}" -gt 0 ]; then
-        printf 'out of date with lib/prompts: %s\n' "${stale[@]}"
-        printf 'Run scripts/prompts/regenerate and commit the files it changes.\n'
+        printf 'out of date with the templates: %s\n' "${stale[@]}"
+        printf 'Run scripts/prompts/regenerate, review and commit the files it changes.\n'
         exit 1
     fi
     exit 0
 fi
 
-mkdir -p -- "${templates}" || exit 1
-rm -f -- "${templates}"/*.md
-cp -- "${_regen_tmp}"/Templates/*.md "${templates}/" || _regen_fail "cannot write the templates"
-cp -- "${_regen_tmp}/fixtures/prompts-parity.json" "${_regen_tmp}/fixtures/prompts-pr-parity.json" "${fixtures}/" \
-    || _regen_fail "cannot write the fixtures"
-printf 'regenerated %d templates and 2 fixtures from lib/prompts; review and commit what changed (git status)\n' \
-    "$(find "${_regen_tmp}/Templates" -name '*.md' | wc -l)"
+for fixture in "${FIXTURES[@]}"; do
+    cp -- "${_regen_tmp}/fixtures/${fixture}" "${fixtures}/${fixture}" || _regen_fail "cannot write ${fixture}"
+done
+printf 'regenerated %d fixtures from the templates; review and commit what changed (git diff)\n' "${#FIXTURES[@]}"
