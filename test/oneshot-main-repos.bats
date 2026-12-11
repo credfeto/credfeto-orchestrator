@@ -304,37 +304,6 @@ Please also bump y' predicate pr-unaddressed-trusted-comments
     [ "$(cat "${TEST_TMP}/flags")" = "true true" ]
 }
 
-@test "build_pr_claude_md guards auto-merge and ready against a leftover .deleteme.now in both flows" {
-    run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "true"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"If .deleteme.now is listed"* ]]
-    run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "false"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"If .deleteme.now is listed"* ]]
-}
-
-@test "build_pr_claude_md's full flow removes a placeholder left next to the real change, and the dependency flow only stops" {
-    run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "false"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"remove it in its own commit (git rm .deleteme.now)"* ]]
-    [[ "${output}" == *"If .deleteme.now is the only file listed, the real change has not landed"* ]]
-    run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "true"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" != *"git rm .deleteme.now"* ]]
-    [[ "${output}" == *"If .deleteme.now is listed, the real change has not landed"* ]]
-}
-
-@test "build_pr_claude_md tells the agent to disarm auto-merge on a placeholder-only PR in both flows" {
-    local flag
-    for flag in true false; do
-        run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "" "" "" "${flag}"
-        [ "${status}" -eq 0 ]
-        [[ "${output}" == *"the mcp__cfwf__pr_take_back tool with repo ${REPO_FULL}, pr 7 and the comment as body"* ]]
-        [[ "${output}" == *"the mcp__cfwf__pr_view tool with repo ${REPO_FULL}, pr 7 and fields"* ]]
-        [[ "${output}" != *"cfwf pr take-back"* ]]
-    done
-}
-
 # Runs main once over a single feed PR with the given head branch, files JSON and isCrossRepository
 # value, and prints the is_dependency_pr argument main passed to build_pr_claude_md.
 main_dependency_flag() {

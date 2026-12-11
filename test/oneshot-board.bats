@@ -940,61 +940,6 @@ EOF
     [ ! -f "${gh_call_log}" ]
 }
 
-# --- _build_wf_section unit tests ---------------------------------------------
-
-@test "_build_wf_section outputs nothing when _WF_PROJECT_ID is empty" {
-    _WF_PROJECT_ID=""
-    run _build_wf_section pr 9
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-}
-
-@test "_build_wf_section outputs the cfwf set and check commands for the item instead of the project and field ids (#1650)" {
-    _WF_PROJECT_ID="PVT_abc123"
-    _WF_STATUS_FIELD_ID="PVTSSF_def456"
-    REPO_FULL="owner/repo"
-    run _build_wf_section pr 9
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Set this pull request's status:  cfwf workflow-status --set --repo owner/repo --pr 9 --status \"<Status>\""* ]]
-    [[ "${output}" == *"Read this pull request's status: cfwf workflow-status --check --repo owner/repo --pr 9"* ]]
-    [[ "${output}" == *"Never update the board with gh project or gh api graphql; they are denied."* ]]
-    [[ "${output}" != *"PVT_abc123"* ]]
-    [[ "${output}" != *"PVTSSF_def456"* ]]
-    run _build_wf_section issue 3
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Set this issue's status:  cfwf workflow-status --set --repo owner/repo --issue 3 --status \"<Status>\""* ]]
-    [[ "${output}" == *"Read this issue's status: cfwf workflow-status --check --repo owner/repo --issue 3"* ]]
-}
-
-@test "_build_wf_section outputs all ten status names in board order and no option ids (#1650)" {
-    _WF_PROJECT_ID="PVT_test"
-    _WF_STATUS_FIELD_ID="PVTSSF_test"
-    _WF_OPTION_IDS["Not Started"]="opt1"
-    _WF_OPTION_IDS[Planning]="opt2"
-    _WF_OPTION_IDS[Approved]="opt3"
-    _WF_OPTION_IDS[Development]="opt4"
-    _WF_OPTION_IDS["AI Simplify"]="opt4b"
-    _WF_OPTION_IDS["AI Review"]="opt5"
-    _WF_OPTION_IDS["AI Security Review"]="opt6"
-    _WF_OPTION_IDS["AI Coverage"]="opt6b"
-    _WF_OPTION_IDS["Human Review"]="opt7"
-    _WF_OPTION_IDS[Complete]="opt8"
-    run _build_wf_section pr 9
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Its Status values, in order: Not Started, Planning, Approved, Development, AI Simplify, AI Review, AI Security Review, AI Coverage, Human Review, Complete."* ]]
-    local id
-    for id in opt1 opt2 opt3 opt4 opt5 opt6 opt7 opt8; do
-        [[ "${output}" != *"${id}"* ]]
-    done
-}
-
-@test "_build_wf_section lists AI Coverage between AI Security Review and Human Review" {
-    _WF_PROJECT_ID="PVT_test"
-    run _build_wf_section pr 9
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"AI Security Review, AI Coverage, Human Review"* ]]
-}
-
 # --- project_cache_file_path / load_project_cache / save_project_cache / --------------
 # --- invalidate_project_cache unit tests ------------------------------------------------
 

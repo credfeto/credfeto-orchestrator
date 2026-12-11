@@ -1,11 +1,13 @@
 #!/usr/bin/env bats
+# shellcheck disable=SC2329  # functions in @test bodies are invoked indirectly via 'run'
 # shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable modifications are intentionally scoped
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# ORCHESTRATOR_DOTNET_PROMPTS (#252): off by default; when on, the lib/prompts builders and the MAX_PROMPT_CHARS
-# count hand their inputs to ORCHESTRATOR_CMD, and fall back to bash when the tool fails.
-# test/oneshot-prompts-parity.bats checks what both sides print.
+# The lib/prompts builders and the MAX_PROMPT_CHARS count (#252): ORCHESTRATOR_CMD builds every prompt, with no
+# switch and no bash fallback since slice 71 of ~95. These tests cover the bash around the call: the records sent,
+# what a failure does, and the one prompt text still in bash. What the tool prints is tested in C#
+# (Credfeto.Orchestrator.Commands.Tests, test/fixtures/prompts-parity.json and prompts-pr-parity.json).
 
 bats_require_minimum_version 1.5.0
 
@@ -37,31 +39,22 @@ _setup_prompt_globals() {
     _WF_STATUS_ORDER=("Not Started" "Done")
 }
 
-@test "ORCHESTRATOR_DOTNET_PROMPTS is off where no tool is found (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PROMPTS}"'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "0" ]
-}
-
-@test "the prompt builders and the length guard never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PROMPTS is off (#252)" {
+@test "the builders ask ORCHESTRATOR_CMD whatever ORCHESTRATOR_DOTNET_PROMPTS says: the switch is gone (#252)" {
     make_prompt_cmd_stub
     _setup_prompt_globals
     ORCHESTRATOR_DOTNET_PROMPTS=0
-    build_issue_claude_md 1 /ai > /dev/null
-    build_pr_claude_md 2 /ai > /dev/null
-    build_issue_prompt 1 /ai > /dev/null
-    build_pr_prompt 2 /ai > /dev/null
-    build_precheck_section pr abc pass "" "" "" > /dev/null
-    run prompt_exceeds_max_chars "short"
-    [ "${status}" -eq 1 ]
-    [ "${output}" = "5" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
+    run build_issue_prompt 1 /ai
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "from the tool" ]
+    [ "$(cat "${TEST_TMP}/cmd_args")" = $'prompt\nissue-launch' ]
+    run env -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PROMPTS-unset}"'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "unset" ]
 }
 
 @test "build_issue_claude_md hands its arguments after their defaults, the board settings and the statuses to ORCHESTRATOR_CMD (#252)" {
     make_prompt_cmd_stub
     _setup_prompt_globals
-    ORCHESTRATOR_DOTNET_PROMPTS=1
     local text
     text=$(
         build_issue_claude_md 7 /ai "" "" '["me"]' dirty stale "" "PRE"$'\n'
@@ -88,7 +81,6 @@ precheck-section=PRE' ]
     make_prompt_cmd_stub
     _setup_prompt_globals
     _WF_PROJECT_ID=""
-    ORCHESTRATOR_DOTNET_PROMPTS=1
     run build_pr_claude_md 8 /ai BEHIND feat/x "" "" true
     [ "${status}" -eq 0 ]
     [ "${output}" = "from the tool" ]
@@ -108,7 +100,6 @@ precheck-section=PRE' ]
 @test "the launch prompts and the pre-check section hand their own records to ORCHESTRATOR_CMD (#252)" {
     make_prompt_cmd_stub
     _setup_prompt_globals
-    ORCHESTRATOR_DOTNET_PROMPTS=1
     build_issue_prompt 3 /ai > /dev/null
     [ "$(cat "${TEST_TMP}/cmd_args")" = $'prompt\nissue-launch' ]
     [ "$(_sent_records)" = $'repo-full=org/repo\nitem=3\nrepo-path=/work/default' ]
@@ -130,42 +121,34 @@ container-log=/log" ]
 @test "a value holding newlines and other bytes reaches ORCHESTRATOR_CMD unchanged, each record ended by a NUL byte (#252)" {
     make_prompt_cmd_stub
     _setup_prompt_globals
-    ORCHESTRATOR_DOTNET_PROMPTS=1
     local path=$'/w/a b\n\n$x `y` é\n'
     build_issue_prompt 5 /ai "${path}" > /dev/null
     printf 'repo-full=org/repo\0item=5\0repo-path=%s\0' "${path}" > "${TEST_TMP}/expected_stdin"
     cmp "${TEST_TMP}/expected_stdin" "${TEST_TMP}/cmd_stdin"
 }
 
-@test "a builder prints exactly what bash prints, with a warning, when ORCHESTRATOR_CMD fails (#252)" {
+@test "a builder prints nothing and fails, with a warning, when ORCHESTRATOR_CMD fails or is missing (#252)" {
     make_prompt_cmd_stub
     _setup_prompt_globals
     touch "${TEST_TMP}/fail"
-    local expected actual
-    ORCHESTRATOR_DOTNET_PROMPTS=0
-    expected=$(
-        build_pr_claude_md 9 /ai DIRTY feat/z /w feat/z
-        printf x
-    )
-    ORCHESTRATOR_DOTNET_PROMPTS=1
-    actual=$(
-        build_pr_claude_md 9 /ai DIRTY feat/z /w feat/z 2> "${TEST_TMP}/stderr"
-        printf x
-    )
-    [ "${actual}" = "${expected}" ]
-    grep -q "fake-orchestrator prompt pr-claude-md failed; building it in bash instead" "${TEST_TMP}/stderr"
+    local builder
+    for builder in "build_issue_claude_md 9 /ai" "build_pr_claude_md 9 /ai DIRTY feat/z /w feat/z" \
+        "build_issue_prompt 9 /ai /w" "build_pr_prompt 9 /ai CLEAN feat/z /w" "build_precheck_section pr abc pass '' '' ''"; do
+        eval "run --separate-stderr ${builder}"
+        [ "${status}" -eq 1 ]
+        [ -z "${output}" ]
+        [[ "${stderr}" == *"fake-orchestrator prompt "*" failed (exit 1); the prompt was not built"* ]]
+    done
 
     ORCHESTRATOR_CMD=no-such-orchestrator-command
-    actual=$(
-        build_issue_prompt 9 /ai /w 2> /dev/null
-        printf x
-    )
-    [ "${actual}" = $'Work on issue #9 in org/repo.\nThe repository is checked out at /w.\nx' ]
+    run --separate-stderr build_issue_prompt 9 /ai /w
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"no-such-orchestrator-command prompt issue-launch failed (exit 127)"* ]]
 }
 
-@test "prompt_exceeds_max_chars takes the tool's count and verdict when switched on, and counts in bash when the tool fails (#252)" {
+@test "prompt_exceeds_max_chars takes the tool's count and verdict, and returns 2 with nothing printed when the tool fails (#252)" {
     make_prompt_cmd_stub
-    ORCHESTRATOR_DOTNET_PROMPTS=1
     printf '42\n' > "${TEST_TMP}/length"
     printf '3' > "${TEST_TMP}/length_status"
     run prompt_exceeds_max_chars "abc"
@@ -179,18 +162,26 @@ container-log=/log" ]
     [ "${status}" -eq 1 ]
     [ "${output}" = "42" ]
 
-    touch "${TEST_TMP}/fail"
-    MAX_PROMPT_CHARS=2
+    # A status the tool never gives for a count, or no count at all, is a failure too
+    printf '1' > "${TEST_TMP}/length_status"
     run --separate-stderr prompt_exceeds_max_chars "abc"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "3" ]
-    [[ "${stderr}" == *"counting the prompt in bash instead"* ]]
+    [ "${status}" -eq 2 ]
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"fake-orchestrator prompt check-length failed (exit 1); the prompt's length is not known"* ]]
+
+    : > "${TEST_TMP}/length"
+    printf '0' > "${TEST_TMP}/length_status"
+    run prompt_exceeds_max_chars "abc"
+    [ "${status}" -eq 2 ]
+
+    touch "${TEST_TMP}/fail"
+    run prompt_exceeds_max_chars "abc"
+    [ "${status}" -eq 2 ]
 }
 
 @test "invoke_claude stops before podman when the tool counts the prompt over MAX_PROMPT_CHARS (#252)" {
     make_prompt_cmd_stub
     make_stub podman 'printf "%s\n" "$@" >> "${TEST_TMP}/podman_args"'
-    ORCHESTRATOR_DOTNET_PROMPTS=1
     DISCORD_WEBHOOK_URL=""
     printf '100001\n' > "${TEST_TMP}/length"
     printf '3' > "${TEST_TMP}/length_status"
@@ -198,4 +189,62 @@ container-log=/log" ]
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"Prompt is too long: 100001 characters exceeds limit of ${MAX_PROMPT_CHARS}"* ]]
     [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "invoke_claude stops before podman, telling Discord, when the tool cannot count the prompt (#252)" {
+    make_prompt_cmd_stub
+    make_stub podman 'printf "%s\n" "$@" >> "${TEST_TMP}/podman_args"'
+    notify_discord_claude_error() { printf '%s\n' "$*" >> "${TEST_TMP}/discord"; }
+    touch "${TEST_TMP}/fail"
+    run invoke_claude "short" "Issue" "1"
+    [ "${status}" -ne 0 ]
+    [[ "${output}" == *"The prompt's length could not be checked: fake-orchestrator prompt check-length failed"* ]]
+    [ "$(cat "${TEST_TMP}/discord")" = "Issue 1 The prompt's length could not be checked: fake-orchestrator prompt check-length failed" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "main skips a pull request whose CLAUDE.md the tool cannot build, with no session and no board sync, and goes on (#252)" {
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
+    get_trusted_logins() { printf '["testuser"]\n'; }
+    build_pr_claude_md() { return 1; }
+    sync_pr_workflow_status_from_linked_issues() { printf 'called\n' >> "${TEST_TMP}/sync_log"; }
+    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; }
+
+    run main
+    [ "${status}" -eq 0 ]
+    [ ! -f "${TEST_TMP}/claude_log" ]
+    [ ! -f "${TEST_TMP}/sync_log" ]
+    [[ "${output}" == *"Could not build the session prompt for PullRequest #5 in org/repo — skipping this item for now"* ]]
+}
+
+@test "main skips an issue whose launch prompt the tool cannot build, with no session (#252)" {
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":6,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    # No open PR of the agent's in the repository, so the Issue reaches its session
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    get_trusted_logins() { printf '["testuser"]\n'; }
+    build_issue_prompt() { return 1; }
+    build_issue_claude_md() { printf 'called\n' >> "${TEST_TMP}/claude_md_log"; printf 'md\n'; }
+    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; }
+
+    run main
+    [ "${status}" -eq 0 ]
+    [ ! -f "${TEST_TMP}/claude_log" ]
+    [ ! -f "${TEST_TMP}/claude_md_log" ]
+    [[ "${output}" == *"Could not build the session prompt for Issue #6 in org/repo — skipping this item for now"* ]]
+}
+
+@test "_build_plan_approval_instruction, the one prompt text left in bash, is word for word the tool's two templates (#252)" {
+    local templates="${REPO_ROOT}/src/Credfeto.Orchestrator.Prompts/Templates"
+    _WF_PROJECT_ID=PVT_x
+    [ "$(_build_plan_approval_instruction)" = "$(tail -n +2 "${templates}/PlanApprovalInstructionBoard.md")" ]
+    _WF_PROJECT_ID=""
+    [ "$(_build_plan_approval_instruction)" = "$(tail -n +2 "${templates}/PlanApprovalInstructionComment.md")" ]
 }

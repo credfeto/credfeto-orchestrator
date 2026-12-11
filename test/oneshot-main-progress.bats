@@ -642,9 +642,3 @@ Did you fix the reference errors?' predicate pr-unaddressed-trusted-comments
     [ "${status}" -eq 0 ]
     grep -q 'Did you fix the reference errors?' "${TEST_TMP}/comments"
 }
-
-@test "build_pr_claude_md still offers the discard route for leftovers on an unrelated branch" {
-    run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "feat/x" "/w" "fix/other" "false" ""
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"git -C /w reset HEAD"* ]]
-}
