@@ -96,7 +96,7 @@ teardown() {
 @test "an allowed-dirs.local left in the checkout's claude-hooks dir is never installed" {
     allow_sudo
     SOURCE_HOOKS_DIR="${TEST_TMP}/claude-hooks"
-    cp -r "${REPO_DIR}/containers/base/development-full/claude-hooks" "${SOURCE_HOOKS_DIR}"
+    cp -R "${REPO_DIR}/containers/base/development-full/claude-hooks" "${SOURCE_HOOKS_DIR}"
     printf '/\n' > "${SOURCE_HOOKS_DIR}/allowed-dirs.local"
     main
 
@@ -109,7 +109,7 @@ teardown() {
 @test "a secret-files.local left in the checkout's claude-hooks dir is never installed" {
     allow_sudo
     SOURCE_HOOKS_DIR="${TEST_TMP}/claude-hooks"
-    cp -r "${REPO_DIR}/containers/base/development-full/claude-hooks" "${SOURCE_HOOKS_DIR}"
+    cp -R "${REPO_DIR}/containers/base/development-full/claude-hooks" "${SOURCE_HOOKS_DIR}"
     printf 'nothing-matches-this\n' > "${SOURCE_HOOKS_DIR}/secret-files.local"
     main
 
@@ -864,6 +864,13 @@ kb_token_privacy_predicates() {
     jq -r '.permissions.allow[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__cfwf__*'
 }
 
+@test "the managed settings deny the cfwf MCP human-gate tools but not workflow_status_set, which refuses Approved (#2235)" {
+    jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__cfwf__issue_approve'
+    jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__cfwf__issue_unblock'
+    jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__cfwf__pr_unblock'
+    [ "$(jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -cxF 'mcp__cfwf__workflow_status_set')" -eq 0 ]
+}
+
 @test "the managed settings allow every kb MCP tool and deny none of them" {
     jq -r '.permissions.allow[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__kb__*'
     [ "$(jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -c '^mcp__kb__')" -eq 0 ]
@@ -1200,7 +1207,7 @@ install_snapshot() {
 
 reset_install() {
     rm -rf "${CLAUDE_MANAGED_DIR}" "${HOME}/.claude" "${SUDO_LOG}"
-    rm -f "${CFWF_BIN_DIR}"/*
+    rm -f "${CFWF_BIN_DIR:?}"/*
 }
 
 @test "install-claude-hooks ignores every argument and does the same full install as with none" {

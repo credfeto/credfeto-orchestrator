@@ -77,6 +77,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Target linux-x64 only in the orchestrator tool, so restore stops fetching arm64 runtime packs
 - Hook denials say whether to retry in the named form or stop and report, never route around (#1538)
 - SDK - Updated DotNet SDK to 11.0.101
+- Agents may use the cfwf MCP workflow_status_set tool, which refuses Approved - #2235
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): Discord loses its bash fallback; the tool reads non-UTF-8 args as jq does
