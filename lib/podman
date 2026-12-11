@@ -831,44 +831,24 @@ stop_ssh_agent() {
     return 0
 }
 
-# Asks Credfeto.Orchestrator.Cmd one read-only ssh-agent question (ORCHESTRATOR_DOTNET_AGENTS=1, #252) and returns 0
-# when the tool answered, leaving the status the shell function returns in agents_tool_status (the caller declares it
-# local). The tool prints nothing, and its stderr goes to /dev/null, as ssh-add's does in the bash version. It exits
-# with ssh-add -l's own status, 0 or 1, or 4 where ssh-add exits 2 (nothing answers at the socket), since its 2 is a
-# usage error. Any other status (2 a usage error, 3 an agent reply it cannot judge exactly as ssh-add would, 126 or
-# 127 the tool is missing, 130 and above a signal) is no answer: this warns and returns 1, and the caller runs
-# ssh-add. Listing the agent's keys changes nothing, so asking again with ssh-add is safe.
-_agents_tool_answers() {
-    local query="$1" status=0
-    shift
-    orchestrator_cmd_supports agent "${query}" || return 1
-    "${ORCHESTRATOR_CMD}" agent "${query}" "$@" < /dev/null > /dev/null 2>&1 || status=$?
-    case "${status}" in
-        0 | 1)
-            agents_tool_status=${status}
-            return 0
-            ;;
-        4)
-            agents_tool_status=2
-            return 0
-            ;;
-    esac
-    warn "${ORCHESTRATOR_CMD} agent ${query} failed (exit ${status}); asking ssh-add in bash instead"
-    return 1
-}
-
-# Returns ssh-add -l's status for the agent at SSH_AUTH_SOCK and prints nothing: 0 when it holds a key ssh-add can
-# read, 1 when it holds none or its reply is an error or one ssh-add rejects, 2 when there is nothing to connect to
-# (SSH_AUTH_SOCK unset or empty, no such socket, nobody listening), or whatever else ssh-add exits with (127 when it
-# is missing). preload_ssh_keys asks it. With ORCHESTRATOR_DOTNET_AGENTS=1 and SSH_AUTH_SOCK set, the tool asks the
-# agent for its keys itself, over the ssh-agent protocol (_agents_tool_answers).
+# Returns ssh-add -l's status for the agent at SSH_AUTH_SOCK and prints nothing on stdout: 0 when it holds a key
+# ssh-add can read, 1 when it holds none or its reply is an error or one ssh-add rejects, 2 when there is nothing to
+# connect to (SSH_AUTH_SOCK unset or empty, no such socket, nobody listening). preload_ssh_keys asks it.
+# Credfeto.Orchestrator.Cmd (#252) asks the agent for its keys itself, over the ssh-agent protocol, and exits with
+# ssh-add -l's own status, 0 or 1, or 4 where ssh-add exits 2, since its 2 is a usage error; its stderr goes to
+# /dev/null, as ssh-add's did. Any other status (2 a usage error, 3 a reply it cannot judge exactly as ssh-add would,
+# 126 or 127 the tool is missing, 130 and above a signal) is no answer: this warns (on stderr) and returns 3, and
+# preload_ssh_keys fails closed. There is no ssh-add fallback since slice 78 of ~100.
 ssh_agent_key_state() {
-    local agents_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_AGENTS}" = 1 ] && [ -n "${SSH_AUTH_SOCK:-}" ] \
-        && _agents_tool_answers ssh-key-state --socket "${SSH_AUTH_SOCK}"; then
-        return "${agents_tool_status}"
-    fi
-    ssh-add -l > /dev/null 2>&1
+    local status=0
+    "${ORCHESTRATOR_CMD:-}" agent ssh-key-state --socket "${SSH_AUTH_SOCK:-}" \
+        < /dev/null > /dev/null 2>&1 || status=$?
+    case "${status}" in
+        0 | 1) return "${status}" ;;
+        4) return 2 ;;
+    esac
+    warn "${ORCHESTRATOR_CMD:-ORCHESTRATOR_CMD} agent ssh-key-state failed (exit ${status}); cannot tell whether the agent holds a key"
+    return 3
 }
 
 # Loads default SSH keys into the agent if SSH_AUTH_SOCK is set and the agent
@@ -877,7 +857,9 @@ ssh_agent_key_state() {
 # absent.  Dies (host-health path, same as the gpg-agent check beside it in
 # main) when the socket exists but nothing answers on it — a dead/stale agent
 # would otherwise pass silently, get mounted into every agent container, and
-# fail every push inside it instead of failing fast here (#1103).
+# fail every push inside it instead of failing fast here (#1103). Fails closed the same way when
+# ssh_agent_key_state cannot tell whether the agent holds a key (status 3, or anything else it
+# never returns): loading keys into an agent that may be broken would hide the fault until a push.
 preload_ssh_keys() {
     [ -S "${SSH_AUTH_SOCK:-}" ] || return 0
     local ssh_keys_status=0
@@ -890,7 +872,11 @@ preload_ssh_keys() {
                 "Cannot preload SSH keys: the agent at \`${SSH_AUTH_SOCK}\` is unreachable — the socket exists but nothing is listening on it."
             die "ssh-add: cannot connect to the agent at ${SSH_AUTH_SOCK} — the socket exists but nothing is listening on it"
             ;;
-        *) return 0 ;;
+        *)
+            notify_discord_host_health ssh_agent_unknown \
+                "Cannot preload SSH keys: the keys of the agent at \`${SSH_AUTH_SOCK}\` could not be checked — \`${ORCHESTRATOR_CMD:-ORCHESTRATOR_CMD} agent ssh-key-state\` gave no answer (its exit status is in the run's log)."
+            die "Cannot tell whether the agent at ${SSH_AUTH_SOCK} holds a key — ${ORCHESTRATOR_CMD:-ORCHESTRATOR_CMD} agent ssh-key-state gave no answer"
+            ;;
     esac
     ssh-add -q 2>/dev/null || {
         notify_discord_host_health ssh_agent_no_keys \

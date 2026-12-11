@@ -167,12 +167,29 @@ STUBEOF
 }
 
 # --- preload_ssh_keys unit tests ----------------------------------------------
+# Whether the agent holds a key is the tool's answer (ssh_agent_key_state, agent ssh-key-state; judged in C#). These
+# check what preload_ssh_keys does with each status ssh_agent_key_state returns.
+
+# Binds a socket at ${TEST_TMP}/ssh-agent.sock (nothing listens on it), exports it as SSH_AUTH_SOCK, logs every
+# ssh-add call's arguments to ${TEST_TMP}/ssh-add.log (exit ${TEST_TMP}/ssh-add.status, 0 when absent) and every
+# host-health alert to ${TEST_TMP}/discord.log
+_preload_fixture() {
+    local ssh_sock="${TEST_TMP}/ssh-agent.sock"
+    python3 -c "import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])" "${ssh_sock}"
+    export SSH_AUTH_SOCK="${ssh_sock}"
+    # shellcheck disable=SC2016  # expanded by the stub, not here
+    make_stub ssh-add 'printf "%s\n" "$*" >> "${TEST_TMP}/ssh-add.log"
+        if [ -f "${TEST_TMP}/ssh-add.status" ]; then exit "$(cat "${TEST_TMP}/ssh-add.status")"; fi
+        exit 0'
+    notify_discord_host_health() { printf '%s\n' "$*" >> "${TEST_TMP}/discord.log"; }
+}
 
 @test "preload_ssh_keys is a no-op when SSH_AUTH_SOCK is unset" {
     unset SSH_AUTH_SOCK
     make_stub ssh-add 'exit 1'
     run preload_ssh_keys
     [ "${status}" -eq 0 ]
+    [ "$(tool_stub_call_count agent)" -eq 0 ]
 }
 
 @test "preload_ssh_keys is a no-op when SSH_AUTH_SOCK is not a socket" {
@@ -180,76 +197,75 @@ STUBEOF
     make_stub ssh-add 'exit 1'
     run preload_ssh_keys
     [ "${status}" -eq 0 ]
+    [ "$(tool_stub_call_count agent)" -eq 0 ]
 }
 
-@test "preload_ssh_keys is a no-op when keys are already loaded (ssh-add -l exits 0)" {
-    local ssh_sock="${TEST_TMP}/ssh-agent.sock"
-    python3 -c "import socket,os; s=socket.socket(socket.AF_UNIX); s.bind('${ssh_sock}')"
-    export SSH_AUTH_SOCK="${ssh_sock}"
-    # ssh-add -l returns 0 = keys present; ssh-add (load) should never be called
-    cat > "${STUB_BIN}/ssh-add" << 'STUBEOF'
-#!/usr/bin/env bash
-[ "$1" = "-l" ] && exit 0
-exit 1
-STUBEOF
-    chmod +x "${STUB_BIN}/ssh-add"
+@test "preload_ssh_keys is a no-op when the agent already holds a key (the tool exits 0)" {
+    _preload_fixture
+    tool_stub_answer 0 "" agent ssh-key-state
     run preload_ssh_keys
     [ "${status}" -eq 0 ]
-    [[ "${output}" != *"could not load"* ]]
+    [ "$(tool_stub_calls)" = "agent ssh-key-state --socket ${SSH_AUTH_SOCK}" ]
+    [ ! -f "${TEST_TMP}/ssh-add.log" ]
+    [ ! -f "${TEST_TMP}/discord.log" ]
 }
 
-@test "preload_ssh_keys calls ssh-add when agent has no keys (ssh-add -l exits 1)" {
-    local ssh_sock="${TEST_TMP}/ssh-agent.sock"
-    python3 -c "import socket,os; s=socket.socket(socket.AF_UNIX); s.bind('${ssh_sock}')"
-    export SSH_AUTH_SOCK="${ssh_sock}"
-    local add_log="${TEST_TMP}/ssh-add.log"
-    cat > "${STUB_BIN}/ssh-add" << STUBEOF
-#!/usr/bin/env bash
-printf '%s\n' "\$*" >> "${add_log}"
-[ "\$1" = "-l" ] && exit 1
-exit 0
-STUBEOF
-    chmod +x "${STUB_BIN}/ssh-add"
-    preload_ssh_keys
-    grep -qx "\-q" "${add_log}"
+@test "preload_ssh_keys calls ssh-add -q when the agent holds no keys (the tool exits 1)" {
+    _preload_fixture
+    tool_stub_answer 1 "" agent ssh-key-state
+    run preload_ssh_keys
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${TEST_TMP}/ssh-add.log")" = "-q" ]
+    [ ! -f "${TEST_TMP}/discord.log" ]
 }
 
 @test "preload_ssh_keys dies when ssh-add fails to load keys" {
-    local ssh_sock="${TEST_TMP}/ssh-agent.sock"
-    python3 -c "import socket,os; s=socket.socket(socket.AF_UNIX); s.bind('${ssh_sock}')"
-    export SSH_AUTH_SOCK="${ssh_sock}"
-    cat > "${STUB_BIN}/ssh-add" << 'STUBEOF'
-#!/usr/bin/env bash
-[ "$1" = "-l" ] && exit 1
-exit 1
-STUBEOF
-    chmod +x "${STUB_BIN}/ssh-add"
-    local discord_log="${TEST_TMP}/discord.log"
-    notify_discord_host_health() { printf '%s\n' "$*" >> "${discord_log}"; }
+    _preload_fixture
+    tool_stub_answer 1 "" agent ssh-key-state
+    printf '1' > "${TEST_TMP}/ssh-add.status"
     run preload_ssh_keys
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"no SSH keys could be loaded"* ]]
-    grep -q "ssh_agent_no_keys" "${discord_log}"
+    grep -q "ssh_agent_no_keys" "${TEST_TMP}/discord.log"
 }
 
-@test "preload_ssh_keys dies rather than silently passing when ssh-add cannot connect to the agent (exit 2, #1103)" {
-    local ssh_sock="${TEST_TMP}/ssh-agent.sock"
-    python3 -c "import socket,os; s=socket.socket(socket.AF_UNIX); s.bind('${ssh_sock}')"
-    export SSH_AUTH_SOCK="${ssh_sock}"
-    # Exit 2 = "cannot connect to the agent" — a dead/stale socket. This must not be treated
-    # like exit 0 (already loaded); it must fail fast on the host instead of letting a dead
-    # socket get mounted into every agent container.
-    cat > "${STUB_BIN}/ssh-add" << 'STUBEOF'
-#!/usr/bin/env bash
-exit 2
-STUBEOF
-    chmod +x "${STUB_BIN}/ssh-add"
-    local discord_log="${TEST_TMP}/discord.log"
-    notify_discord_host_health() { printf '%s\n' "$*" >> "${discord_log}"; }
+@test "preload_ssh_keys dies rather than silently passing when nothing answers at the agent's socket (the tool exits 4, #1103)" {
+    _preload_fixture
+    # 4 = ssh-add's 2, "cannot connect to the agent": a dead/stale socket. This must not be treated
+    # like 0 (already loaded); it must fail fast on the host instead of letting a dead socket get
+    # mounted into every agent container.
+    tool_stub_answer 4 "" agent ssh-key-state
     run preload_ssh_keys
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"cannot connect to the agent"* ]]
-    grep -q "ssh_agent_down" "${discord_log}"
+    [ "$(cat "${TEST_TMP}/discord.log")" = "ssh_agent_down Cannot preload SSH keys: the agent at \`${SSH_AUTH_SOCK}\` is unreachable — the socket exists but nothing is listening on it." ]
+    [ ! -f "${TEST_TMP}/ssh-add.log" ]
+}
+
+@test "preload_ssh_keys fails closed when the tool cannot tell whether the agent holds a key (#252)" {
+    _preload_fixture
+    local tool_status
+    for tool_status in 2 3 125 130; do
+        rm -f "${TEST_TMP}/discord.log"
+        tool_stub_answer "${tool_status}" "" agent ssh-key-state
+        run --separate-stderr preload_ssh_keys
+        [ "${status}" -eq 1 ]
+        [ -z "${output}" ]
+        [[ "${stderr}" == *"agent ssh-key-state failed (exit ${tool_status}); cannot tell whether the agent holds a key"* ]]
+        [[ "${stderr}" == *"✗ Cannot tell whether the agent at ${SSH_AUTH_SOCK} holds a key — ${ORCHESTRATOR_CMD} agent ssh-key-state gave no answer" ]]
+        [ "$(cat "${TEST_TMP}/discord.log")" = "ssh_agent_unknown Cannot preload SSH keys: the keys of the agent at \`${SSH_AUTH_SOCK}\` could not be checked — \`${ORCHESTRATOR_CMD} agent ssh-key-state\` gave no answer (its exit status is in the run's log)." ]
+    done
+    [ ! -f "${TEST_TMP}/ssh-add.log" ]
+}
+
+@test "preload_ssh_keys fails closed on any status ssh_agent_key_state is not meant to return (#252)" {
+    _preload_fixture
+    ssh_agent_key_state() { return 5; }
+    run preload_ssh_keys
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Cannot tell whether the agent at ${SSH_AUTH_SOCK} holds a key"* ]]
+    grep -q "^ssh_agent_unknown " "${TEST_TMP}/discord.log"
+    [ ! -f "${TEST_TMP}/ssh-add.log" ]
 }
 
 # --- stop_ssh_agent unit tests ------------------------------------------------
