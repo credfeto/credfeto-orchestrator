@@ -371,12 +371,13 @@ self_install_orchestrator_cmd() {
 # The line --capabilities prints first; a binary that prints anything else lists nothing
 _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 
-# Returns 0 when the ORCHESTRATOR_DOTNET_<AREA> switch for the tool verb in $1 is on, or for git and podman their
-# writes' switch (ORCHESTRATOR_DOTNET_GIT_WRITES, ORCHESTRATOR_DOTNET_PODMAN_WRITES), which ask the same verb; 1 when
-# they are off. predicate is ORCHESTRATOR_DOTNET_PREDICATES, which now covers only the plan-approval predicates.
-# fingerprint (since slice 67 of ~70), discord (since slice 68 of ~70), github (since slice 69 of ~95), checks
-# (since slice 70 of ~95), prompt (since slice 71 of ~95), discovery (since slice 75 of ~98) and agent (since slice
-# 78 of ~100) have no switch and every installed binary has them, so they are never checked: always 1. The
+# Returns 0 when the ORCHESTRATOR_DOTNET_<AREA> switch for the tool verb in $1 is on, or for podman its writes' switch
+# (ORCHESTRATOR_DOTNET_PODMAN_WRITES), which asks the same verb; 1 when they are off. git is only its writes' switch,
+# ORCHESTRATOR_DOTNET_GIT_WRITES. predicate is ORCHESTRATOR_DOTNET_PREDICATES, which now covers only the plan-approval
+# predicates. fingerprint (since slice 67 of ~70), discord (since slice 68 of ~70), github (since slice 69 of ~95),
+# checks (since slice 70 of ~95), prompt (since slice 71 of ~95), discovery (since slice 75 of ~98), agent (since slice
+# 78 of ~100) and the git reads (since slice 79 of ~100) have no switch and every installed binary has them, so they
+# are never checked: always 1 (git itself is on only while its writes are). The
 # self-install's feed reads check the binary's --capabilities themselves (_self_install_feed_read), since they run before this check
 _orchestrator_cmd_area_on() {
     local switch writes=""
@@ -386,7 +387,7 @@ _orchestrator_cmd_area_on() {
         discord) return 1 ;;
         discovery) return 1 ;;
         fingerprint) return 1 ;;
-        git) switch=ORCHESTRATOR_DOTNET_GIT writes=ORCHESTRATOR_DOTNET_GIT_WRITES ;;
+        git) switch=ORCHESTRATOR_DOTNET_GIT_WRITES ;;
         github) return 1 ;;
         podman) switch=ORCHESTRATOR_DOTNET_PODMAN writes=ORCHESTRATOR_DOTNET_PODMAN_WRITES ;;
         predicate) switch=ORCHESTRATOR_DOTNET_PREDICATES ;;

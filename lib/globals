@@ -160,9 +160,10 @@ ORCHESTRATOR_CMD_CAPABILITIES=""
 # PROMPTS, DISCOVERY and CHECKS in batch 2, STATE, AGENTS, GIT and PODMAN in batch 3, and GIT_WRITES and
 # PODMAN_WRITES, with their area dry runs off, in slice 66 of ~70; SELF_INSTALL and FINGERPRINTS are gone since
 # slice 67 of ~70, DISCORD since slice 68 of ~70, GITHUB since slice 69 of ~95, CHECKS since slice 70 of ~95, PROMPTS
-# since slice 71 of ~95, DISCOVERY since slice 75 of ~98, AGENTS since slice 78 of ~100). The list is empty until
-# a new switch joins it; the per-action dry runs that default to 1 (push, clean, container and secret removal,
-# prune, container run) stay at 1 for every owner. See docs/development/dotnet-test-bed.md.
+# since slice 71 of ~95, DISCOVERY since slice 75 of ~98, AGENTS since slice 78 of ~100, GIT since slice 79 of
+# ~100). The list is empty until a new switch joins it; the per-action dry runs that default to 1 (push, clean,
+# container and secret removal, prune, container run) stay at 1 for every owner.
+# See docs/development/dotnet-test-bed.md.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_SET_IN_ENV=" $(compgen -v ORCHESTRATOR_DOTNET_ | tr '\n' ' ')"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
@@ -184,11 +185,6 @@ ORCHESTRATOR_DOTNET_PREDICATES="${ORCHESTRATOR_DOTNET_PREDICATES:-1}"
 ORCHESTRATOR_DOTNET_STATE="${ORCHESTRATOR_DOTNET_STATE:-1}"
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"
-# ORCHESTRATOR_DOTNET_GIT: the read-only lib/git checkout queries (branch, changes, status, stash
-# reads), which the tool answers by running the same git commands (anything that changes a checkout
-# stays in bash).
-# shellcheck disable=SC2034  # read by lib/git after sourcing
-ORCHESTRATOR_DOTNET_GIT="${ORCHESTRATOR_DOTNET_GIT:-1}"
 # ORCHESTRATOR_DOTNET_GIT_WRITES: the lib/git writes that keep the checkout current (resetting the origin
 # remote, fetch --prune, switching branches, rebasing onto origin/main, checking out a PR branch to track
 # origin, the push after a non-agentic rebase, the autostash push and drop, the clones of the checkout and the
@@ -282,13 +278,13 @@ ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN
 # pre-release tag is exactly -main, never a branch or pull request build) or stable (the newest with no
 # pre-release tag); ORCHESTRATOR_CMD_VERSION pins a version instead. The resolved version is cached for
 # ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES, and a version that failed its checks is retried after the same time.
-# Switch-on (#252): PREDICATES, STATE, GIT,
+# Switch-on (#252): PREDICATES, STATE,
 # PODMAN, GIT_WRITES and PODMAN_WRITES default to 1, but only where there is a tool to call. With no
 # ORCHESTRATOR_CMD on the PATH or installed (a host before its first self-install, or a test), each of them that took
 # its default goes back to 0, so bash answers as before; one the environment set is left alone. The run after the
 # self-install finds the installed binary and keeps them on.
 if ! command -v "${ORCHESTRATOR_CMD}" > /dev/null 2>&1; then
-    for _dotnet_switch in PREDICATES STATE GIT PODMAN \
+    for _dotnet_switch in PREDICATES STATE PODMAN \
         GIT_WRITES PODMAN_WRITES; do
         case "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" in
             *" ORCHESTRATOR_DOTNET_${_dotnet_switch} "*) ;;

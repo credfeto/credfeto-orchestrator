@@ -457,12 +457,23 @@ make_dirty_branch_checkout() {
 }
 
 @test "autostash_dirty_checkout returns 1 when the stash fails (#1917)" {
+    setup_ensure_repo_current_remote > /dev/null
+    printf 'dirty\n' > "${REPO_WORK_DIR}/dirty.txt"
+    stash_push_checkout() { return 1; }
+
+    run autostash_dirty_checkout feature/abandoned
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Failed to stash the uncommitted changes on 'feature/abandoned'"* ]]
+    [[ "${output}" != *"Stashed"* ]]
+}
+
+@test "autostash_dirty_checkout returns 1 before stashing when the checkout's stash cannot be read (#1917, #252)" {
     REPO_WORK_DIR="${TEST_TMP}/not-a-repo"
     mkdir -p "${REPO_WORK_DIR}"
 
     run autostash_dirty_checkout feature/abandoned
     [ "${status}" -eq 1 ]
-    [[ "${output}" == *"Failed to stash the uncommitted changes on 'feature/abandoned'"* ]]
+    [[ "${output}" == *"Could not read the stash of the checkout for ${REPO_FULL}, so the uncommitted changes on 'feature/abandoned' are not stashed"* ]]
     [[ "${output}" != *"Stashed"* ]]
 }
 
