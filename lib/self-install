@@ -357,7 +357,8 @@ _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 # they are off. predicate is ORCHESTRATOR_DOTNET_PREDICATES, which now covers only the plan-approval predicates.
 # fingerprint (since slice 67 of ~70), discord (since slice 68 of ~70), github (since slice 69 of ~95), checks
 # (since slice 70 of ~95) and prompt (since slice 71 of ~95) have no switch and every installed binary has them, so
-# they are never checked: always 1
+# they are never checked: always 1. discovery keeps its switch for the reads that still fall back to jq; its board and
+# GitHub response reads (since slice 72 of ~95) are asked whatever the switch says and never checked
 _orchestrator_cmd_area_on() {
     local switch writes=""
     case "$1" in

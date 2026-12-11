@@ -744,27 +744,27 @@ report_unparseable_rate_limit() {
         "${OWNER}" "${REPO_FULL}" "${item_type}" "${item_id}" "${now_iso}" "${result_text}")
 
     # Find an existing OPEN tracking issue by exact title.
-    # The search arg narrows the candidate set; jq then matches exactly so partial-title hits are
-    # rejected.  The title is passed via an env var to avoid quoting it inside the jq filter.
+    # The search arg narrows the candidate set; the tool then matches exactly so partial-title hits are
+    # rejected (`discovery issue-number-by-title`, through _wf_gh_read, #252; the gh call stays here).
     # We use repo: in the search query because --repo + --search is known to fail with
     # "malformed version" in some environments.
-    # With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads gh's answer (`discovery issue-number-by-title`, through
-    # _wf_gh_read, #252); the gh call stays here.
-    existing=$(RL_TITLE="${RATE_LIMIT_ISSUE_TITLE}" _wf_gh_read /dev/null issue-number-by-title \
-        --title "${RATE_LIMIT_ISSUE_TITLE}" 'map(select(.title==env.RL_TITLE)) | .[0].number // empty' \
+    # A failed lookup must not read as "no tracker yet", or every retry files a duplicate tracker: report nothing now.
+    if ! existing=$(_wf_gh_read /dev/null issue-number-by-title --title "${RATE_LIMIT_ISSUE_TITLE}" \
         $'^([0-9]+\n)?$' issue list \
         --state open \
         --search "repo:${RATE_LIMIT_ISSUE_REPO} ${RATE_LIMIT_ISSUE_TITLE} in:title" \
         --limit 100 \
-        --json number,title \
-        || printf '')
+        --json number,title); then
+        warn "Failed to look up the unparseable rate-limit tracking issue; not reporting this message now"
+        return 1
+    fi
 
     if [ -n "${existing}" ]; then
         # A failed lookup must not read as "not yet reported", or every retry posts a duplicate comment.
-        # With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads gh's answer (`discovery github-response-field --field
-        # issue-texts`, through _wf_gh_read, #252); the gh call stays here.
+        # The tool reads gh's answer (`discovery github-response-field --field issue-texts`, through _wf_gh_read,
+        # #252); the gh call stays here.
         if ! existing_text=$(_wf_gh_read /dev/null github-response-field --field issue-texts \
-            '.body, .comments[].body' $'^(.*\n)?$' issue view "${existing}" --repo "${RATE_LIMIT_ISSUE_REPO}" \
+            $'^(.*\n)?$' issue view "${existing}" --repo "${RATE_LIMIT_ISSUE_REPO}" \
             --json body,comments); then
             warn "Failed to read issue #${existing} to check for an existing report of this rate-limit message; not appending"
             return 1

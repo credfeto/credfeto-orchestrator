@@ -341,17 +341,14 @@ STUBEOF
 }
 
 @test "fetch_single_item_workflow_status resolves the status name for a single PR via node-id then item-id" {
-    # Each gh invocation here uses its own --jq filter (matching real gh's behaviour), so the
-    # stub must return the already-extracted value directly, not the wrapping JSON envelope —
-    # unlike update_workflow_status's own gh stubs elsewhere, which only assert the call
-    # happened and never check the extracted value downstream.
+    # gh prints each whole response (no --jq filter since #252); the tool reads the value from it
     set_repo_context "org/repo"
     discover_or_create_workflow_project() { _WF_PROJECT_ID="PVT_test"; }
     _WF_OPTION_IDS[Development]="opt_dev"
     make_stub gh 'case "$*" in
-        *"pulls/42"*) printf "PR_node_42\n" ;;
-        *"addProjectV2ItemById"*) printf "item_42\n" ;;
-        *"fieldValueByName"*) printf "opt_dev\n" ;;
+        *"pulls/42"*) printf "{\"node_id\":\"PR_node_42\"}\n" ;;
+        *"addProjectV2ItemById"*) printf "{\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":\"item_42\"}}}}\n" ;;
+        *"fieldValueByName"*) printf "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":\"opt_dev\"}}}}\n" ;;
         *) exit 1 ;;
     esac'
     run fetch_single_item_workflow_status "PullRequest" 42
@@ -365,9 +362,9 @@ STUBEOF
     local call_log="${TEST_TMP}/gh_calls"
     make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"
         case "$*" in
-        *"issues/42"*) printf "Issue_node_42\n" ;;
-        *"addProjectV2ItemById"*) printf "item_42\n" ;;
-        *"fieldValueByName"*) printf "opt_dev\n" ;;
+        *"issues/42"*) printf "{\"node_id\":\"Issue_node_42\"}\n" ;;
+        *"addProjectV2ItemById"*) printf "{\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":\"item_42\"}}}}\n" ;;
+        *"fieldValueByName"*) printf "{\"data\":{\"node\":{\"fieldValueByName\":{\"optionId\":\"opt_dev\"}}}}\n" ;;
         *) exit 1 ;;
         esac'
     run fetch_single_item_workflow_status "Issue" 42
@@ -387,9 +384,9 @@ STUBEOF
     set_repo_context "org/repo"
     discover_or_create_workflow_project() { _WF_PROJECT_ID="PVT_test"; }
     make_stub gh 'case "$*" in
-        *"pulls/42"*) printf "PR_node_42\n" ;;
-        *"addProjectV2ItemById"*) printf "item_42\n" ;;
-        *"fieldValueByName"*) printf "\n" ;;
+        *"pulls/42"*) printf "{\"node_id\":\"PR_node_42\"}\n" ;;
+        *"addProjectV2ItemById"*) printf "{\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":\"item_42\"}}}}\n" ;;
+        *"fieldValueByName"*) printf "{\"data\":{\"node\":{\"fieldValueByName\":null}}}\n" ;;
         *) exit 1 ;;
     esac'
     run fetch_single_item_workflow_status "PullRequest" 42
@@ -1602,8 +1599,8 @@ STUBEOF
     cat > "${STUB_BIN}/gh" << STUBEOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "${call_log}"
-if [[ "\$*" == *"node_id"* ]]; then
-    printf 'NODE_abc\n'
+if [[ "\$*" == "api repos/"*"/issues/42" ]]; then
+    printf '{"node_id":"NODE_abc"}\n'
     exit 0
 fi
 if [[ "\$*" == *"addProjectV2ItemById"* ]]; then
@@ -1614,7 +1611,8 @@ exit 0
 STUBEOF
     chmod +x "${STUB_BIN}/gh"
     update_workflow_status "Issue" "42" "Planning"
-    grep -q 'node_id' "${call_log}"
+    grep -q '/issues/42$' "${call_log}"
+    grep -q 'c=NODE_abc$' "${call_log}"
     grep -q 'addProjectV2ItemById' "${call_log}"
     grep -q 'updateProjectV2ItemFieldValue' "${call_log}"
 }
@@ -1633,7 +1631,7 @@ STUBEOF
     _WF_PROJECT_ID="PVT_proj"
     _WF_STATUS_FIELD_ID="PVTSSF_field"
     _WF_OPTION_IDS[Planning]="opt_planning"
-    make_stub gh 'printf "PVTI_item1\n"; exit 0'
+    make_stub gh 'printf "{\"node_id\":\"NODE_abc\",\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":\"PVTI_item1\"}}}}\n"; exit 0'
     run update_workflow_status "Issue" "42" "Planning"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"added to board with status 'Planning'"* ]]
@@ -1649,7 +1647,7 @@ if [[ "$*" == *"addProjectV2ItemById"* ]]; then
     printf 'GraphQL error: project not found\n' >&2
     exit 1
 fi
-printf 'NODE_abc\n'
+printf '{"node_id":"NODE_abc"}\n'
 exit 0
 STUBEOF
     chmod +x "${STUB_BIN}/gh"
@@ -1672,7 +1670,7 @@ if [[ "$*" == *"addProjectV2ItemById"* ]]; then
     printf 'GraphQL error: project not found\n' >&2
     exit 1
 fi
-printf 'NODE_abc\n'
+printf '{"node_id":"NODE_abc"}\n'
 exit 0
 STUBEOF
     chmod +x "${STUB_BIN}/gh"
@@ -1700,12 +1698,12 @@ setup_status_board() {
     cat > "${STUB_BIN}/gh" << STUBEOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "${GH_CALLS}"
-if [[ "\$*" == *"node_id"* ]]; then
-    printf 'NODE_abc\n'
+if [[ "\$*" == "api repos/"*"/issues/42" ]]; then
+    printf '{"node_id":"NODE_abc"}\n'
     exit 0
 fi
 if [[ "\$*" == *"addProjectV2ItemById"* ]]; then
-    printf 'PVTI_item1\n'
+    printf '{"data":{"addProjectV2ItemById":{"item":{"id":"PVTI_item1"}}}}\n'
     exit 0
 fi
 if [ -f "${TEST_TMP}/fail_update" ] && [[ "\$*" == *"updateProjectV2ItemFieldValue"* ]]; then
@@ -1744,7 +1742,7 @@ STUBEOF
     # shellcheck disable=SC2016  # stub body: $1/$2/$* must stay literal and expand at stub runtime
     make_stub gh '
 case "$1 $2" in
-    "issue list")   printf "" ;;
+    "issue list")   printf "[]\n" ;;
     "issue create") printf "%s\n" "$*" >> "${WF_CREATE_LOG}" ;;
     *)              ;;
 esac'
@@ -1764,7 +1762,7 @@ esac'
     # shellcheck disable=SC2016  # stub body: $1/$2/$* must stay literal and expand at stub runtime
     make_stub gh '
 case "$1 $2" in
-    "issue list")   printf "7\n" ;;
+    "issue list")   printf "[{\"number\":7,\"title\":\"Workflow project setup required\"}]\n" ;;
     "issue create") printf "%s\n" "$*" >> "${WF_CREATE_LOG}" ;;
     *)              ;;
 esac'
@@ -1834,7 +1832,7 @@ esac'
     # shellcheck disable=SC2016  # stub body: $1/$2/$* must stay literal and expand at stub runtime
     make_stub gh '
 case "$1 $2" in
-    "issue list")   printf "7\n" ;;
+    "issue list")   printf "[{\"number\":7,\"title\":\"Workflow project setup required\"}]\n" ;;
     "issue create") exit 1 ;;
     *)              ;;
 esac'
