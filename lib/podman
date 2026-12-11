@@ -811,33 +811,24 @@ prune_codegraph_indexes() {
 # left-over processes. Registered as an EXIT trap by main, and again by
 # prepare_claude_container_args (whose trap replaces main's), so it runs on any exit: success,
 # die, or signal, whether or not invoke_claude was called.
-# Scoped to the agent bound to SSH_AUTH_SOCK's own socket (mirroring the service unit's
-# ExecStartPre pkill in lib/systemd-units) — an unscoped 'pkill ssh-agent' matches any process with that
+# Scoped to the agent bound to SSH_AUTH_SOCK's own socket and this user (the processes the service unit's
+# ExecStartPre pkill in lib/systemd-units matches) — an unscoped 'pkill ssh-agent' matches any process with that
 # name system-wide, including an unrelated interactive login agent (#1122).
-# With ORCHESTRATOR_DOTNET_AGENTS=1 the tool finds and signals the same processes itself (_agents_tool_stopped).
+# Credfeto.Orchestrator.Cmd (#252) finds and signals those processes itself: it sends SIGTERM to each, prints nothing
+# and exits 0, whether or not there were any. Any other status (2 a usage error, 3 it cannot tell exactly which
+# processes pkill would signal, so it signalled none, 126 or 127 the tool is missing, 130 and above a signal) fails
+# closed: this warns and signals nothing, since a guessed pkill could hit the wrong process. An agent left running
+# goes with the service, whose control-group stop ends it, and the unit's ExecStartPre pkill clears a stale one
+# before the next run. Always returns 0: it is an EXIT trap.
 stop_ssh_agent() {
     [ -n "${SSH_AUTH_SOCK:-}" ] || return 0
-    if [ "${ORCHESTRATOR_DOTNET_AGENTS}" = 1 ] \
-        && _agents_tool_stopped --socket "${SSH_AUTH_SOCK}" --user "$(id -un)"; then
-        return 0
-    fi
-    pkill -u "$(id -un)" -f "ssh-agent -a ${SSH_AUTH_SOCK}" 2>/dev/null || true
-}
-
-# Asks Credfeto.Orchestrator.Cmd to stop the run's ssh-agent (ORCHESTRATOR_DOTNET_AGENTS=1, #252) and returns 0 when it
-# did: it sends SIGTERM to every process stop_ssh_agent's pkill would signal, prints nothing, and exits 0 whether or
-# not there were any. Any other status (2 a usage error, 3 it cannot tell exactly which processes pkill would signal,
-# so it signalled none, 126 or 127 the tool is missing, 130 and above a signal) is no answer: this warns and returns
-# 1, and the caller runs pkill, which is safe since SIGTERM to an agent that has already gone does nothing.
-_agents_tool_stopped() {
     local status=0
-    orchestrator_cmd_supports agent stop-ssh-agent || return 1
-    "${ORCHESTRATOR_CMD}" agent stop-ssh-agent "$@" < /dev/null > /dev/null 2>&1 || status=$?
-    if [ "${status}" -eq 0 ]; then
-        return 0
+    "${ORCHESTRATOR_CMD:-}" agent stop-ssh-agent --socket "${SSH_AUTH_SOCK}" --user "$(id -un)" \
+        < /dev/null > /dev/null 2>&1 || status=$?
+    if [ "${status}" -ne 0 ]; then
+        warn "${ORCHESTRATOR_CMD:-ORCHESTRATOR_CMD} agent stop-ssh-agent failed (exit ${status}); leaving the agent running"
     fi
-    warn "${ORCHESTRATOR_CMD} agent stop-ssh-agent failed (exit ${status}); running pkill in bash instead"
-    return 1
+    return 0
 }
 
 # Asks Credfeto.Orchestrator.Cmd one read-only ssh-agent question (ORCHESTRATOR_DOTNET_AGENTS=1, #252) and returns 0

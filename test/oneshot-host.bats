@@ -253,71 +253,22 @@ STUBEOF
 }
 
 # --- stop_ssh_agent unit tests ------------------------------------------------
+# Which processes get stopped (only the agent on this run's own socket, #1122) is the tool's: tested in C#
+# (test/fixtures/agents-stop-parity.json). These check only that the tool is asked, with the exact socket.
 
 @test "stop_ssh_agent is a no-op when SSH_AUTH_SOCK is unset" {
     unset SSH_AUTH_SOCK
-    local pkill_log="${TEST_TMP}/pkill.log"
-    make_stub pkill "printf '%s\n' \"\$*\" >> \"${pkill_log}\""
     run stop_ssh_agent
     [ "${status}" -eq 0 ]
-    [ ! -f "${pkill_log}" ]
+    [ -z "$(tool_stub_calls)" ]
 }
 
-@test "stop_ssh_agent calls pkill scoped to its own user and socket when SSH_AUTH_SOCK is set (#1122)" {
+@test "stop_ssh_agent asks the tool to stop the agent on its own socket for its own user (#1122)" {
     export SSH_AUTH_SOCK="${TEST_TMP}/ssh-agent.sock"
-    local pkill_log="${TEST_TMP}/pkill.log"
-    make_stub pkill "printf '%s\n' \"\$*\" >> \"${pkill_log}\"; exit 0"
-    stop_ssh_agent
-    grep -qxe "-u $(id -un) -f ssh-agent -a ${SSH_AUTH_SOCK}" "${pkill_log}"
-}
-
-@test "stop_ssh_agent succeeds even when pkill finds no process" {
-    export SSH_AUTH_SOCK="${TEST_TMP}/ssh-agent.sock"
-    make_stub pkill 'exit 1'
     run stop_ssh_agent
     [ "${status}" -eq 0 ]
-}
-
-@test "stop_ssh_agent does not kill an unrelated ssh-agent bound to a different socket (#1122)" {
-    local required_tool
-    for required_tool in ssh-agent pgrep pkill; do
-        if ! command -v "${required_tool}" > /dev/null 2>&1; then
-            echo "${required_tool} is required by this test but is not installed" >&2
-            return 1
-        fi
-    done
-
-    local decoy_sock="${TEST_TMP}/decoy-agent.sock"
-    # The pid comes from ssh-agent's own output rather than pgrep: ssh-agent is not visible to
-    # user-scoped ps/pgrep on every host (#1487). fd 3 is closed so a leaked decoy can never
-    # hold bats' output pipe open and hang the run. SHELL pins sh-style output without adding
-    # a flag, so the decoy's argv stays exactly what stop_ssh_agent's pkill pattern matches.
-    local decoy_pid
-    decoy_pid=$(SHELL=/bin/sh ssh-agent -a "${decoy_sock}" 3>&- | sed -n 's/^SSH_AGENT_PID=\([0-9][0-9]*\);.*/\1/p')
-    if [ -z "${decoy_pid}" ]; then
-        echo "ssh-agent did not report a pid for the decoy agent" >&2
-        return 1
-    fi
-
-    if ! pgrep -u "$(id -un)" -f "ssh-agent -a ${decoy_sock}" | grep -qx "${decoy_pid}"; then
-        kill "${decoy_pid}" 2> /dev/null || true
-        skip "the decoy ssh-agent (pid ${decoy_pid}) is not visible to a user-scoped pgrep -f on this host, so this test cannot tell whether stop_ssh_agent's pkill would have found it"
-    fi
-
-    export SSH_AUTH_SOCK="${TEST_TMP}/this-run-agent.sock"
-    stop_ssh_agent
-
-    # pkill only sends SIGTERM and returns, so give a wrongly-killed decoy a moment to actually exit.
-    local survived=1 attempt
-    for attempt in 1 2 3 4 5; do
-        if ! kill -0 "${decoy_pid}" 2> /dev/null; then
-            survived=0
-            break
-        fi
-        sleep 0.1
-    done
-    kill "${decoy_pid}" 2> /dev/null || true
-    [ "${survived}" -eq 1 ]
+    [ -z "${output}" ]
+    [ "$(tool_stub_calls)" = "agent stop-ssh-agent --socket ${SSH_AUTH_SOCK} --user $(id -un)" ]
 }
 
 # --- cleanup_dangling_images unit tests ---------------------------------------
@@ -559,9 +510,6 @@ STUBEOF
     python3 -c "import socket,os; s=socket.socket(socket.AF_UNIX); s.bind('${ssh_sock}')"
     mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}"
     SSH_AUTH_SOCK="${ssh_sock}"
-    # stop_ssh_agent runs as an EXIT trap inside invoke_claude — stub pkill so the
-    # trap never reaches the real system binary (#1122).
-    make_stub pkill 'exit 1'
     make_gpg_stubs
     cat > "${STUB_BIN}/podman" << STUBEOF
 #!/usr/bin/env bash
@@ -597,10 +545,6 @@ STUBEOF
 @test "invoke_claude warns and skips SSH mount when SSH_AUTH_SOCK path is not a socket" {
     mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}"
     export SSH_AUTH_SOCK="${TEST_TMP}/nonexistent-sock"
-    # stop_ssh_agent runs as an EXIT trap inside invoke_claude even though the
-    # socket path is bogus — SSH_AUTH_SOCK is still non-empty. Stub pkill so the
-    # trap never reaches the real system binary (#1122).
-    make_stub pkill 'exit 1'
     make_gpg_stubs
     cat > "${STUB_BIN}/podman" << 'STUBEOF'
 #!/usr/bin/env bash
