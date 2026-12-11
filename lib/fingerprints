@@ -176,16 +176,12 @@ load_pr_head_oid() {
 
 # Returns 0 (true) if CI checks for the current head OID have been pending longer than
 # CI_CHECK_TIMEOUT_MINUTES.  Resets the clock (returns 1) whenever a new OID is observed.
-# Optional third argument "fields": the caller has just run read_pr_fields on this pull request (pr_json may carry the
-# check-run annotation since, which leaves headRefOid alone), so the head commit comes from pr_field head-sha (#252).
+# The caller has just run read_pr_fields on this pull request, so the head commit comes from pr_field head-sha; with
+# no read to take it from, it is not timed out (#252).
 ci_checks_timed_out() {
-    local item_id="$1" pr_json="$2" fields="${3:-}"
+    local item_id="$1"
     local current_oid current_time
-    if [ "${fields}" = fields ]; then
-        current_oid=$(pr_field head-sha "${pr_json}")
-    else
-        current_oid=$(printf '%s' "${pr_json}" | jq -r '.headRefOid // empty')
-    fi
+    current_oid=$(pr_field head-sha) || return 1
     [ -z "${current_oid}" ] && return 1
     current_time=$(date +%s)
 

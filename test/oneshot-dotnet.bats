@@ -394,13 +394,17 @@ make_orchestrator_github_reads_stub() {
     [ "${status}" -eq 0 ]
     [ "${output}" = "31" ]
 
+    # The branches and the fork answer come from the pull request's field read
+    _PR_FIELDS=(OPEN false UNKNOWN feat/12-thing T abc false '[]' false false)
+    _PR_FIELDS_MERGE=(true false main)
     printf '3\n' > "${TEST_TMP}/github_branch-behind-by"
-    run pr_branch_behind_base org/repo '{"baseRefName":"main","headRefName":"feat/12-thing"}'
+    run pr_branch_behind_base org/repo
     [ "${status}" -eq 0 ]
     printf '0\n' > "${TEST_TMP}/github_branch-behind-by"
-    run pr_branch_behind_base org/repo '{"baseRefName":"main","headRefName":"feat/12-thing"}'
+    run pr_branch_behind_base org/repo
     [ "${status}" -eq 1 ]
-    run pr_branch_behind_base org/repo '{"baseRefName":"main","headRefName":"feat/12-thing","isCrossRepository":true}'
+    _PR_FIELDS[6]=true
+    run pr_branch_behind_base org/repo
     [ "${status}" -eq 1 ]
 }
 
@@ -430,7 +434,9 @@ make_orchestrator_github_reads_stub() {
     run pr_has_bot_authored_commit org/repo 31
     [ "${status}" -eq 2 ]
 
-    run pr_branch_behind_base org/repo '{"baseRefName":"main","headRefName":"feat/12-thing"}'
+    _PR_FIELDS=(OPEN false UNKNOWN feat/12-thing T abc false '[]' false false)
+    _PR_FIELDS_MERGE=(true false main)
+    run pr_branch_behind_base org/repo
     [ "${status}" -eq 2 ]
 }
 
@@ -845,503 +851,274 @@ _QUEUED_ITEMS='[{"repository":"o/r","itemType":"Issue","id":3},{"repository":"o/
     [ -z "${output}" ]
 }
 
-# A stand-in for `discovery pr-fields`: records its arguments and stdin, prints
-# ${TEST_TMP}/pr_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc. A predicate or checks
-# call goes to the tool stub (test/tool_stub.bash) instead.
-make_orchestrator_pr_fields_stub() {
-    make_stub_multiline fake-orchestrator \
-        "case \"\$1\" in predicate | checks) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
-        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
-        'cat > "${TEST_TMP}/cmd_stdin"' \
-        '[ -f "${TEST_TMP}/pr_fields_output" ] && cat "${TEST_TMP}/pr_fields_output"' \
-        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
-    export ORCHESTRATOR_CMD=fake-orchestrator
+# Answers `discovery <read>` (the remaining words up to --) with the NUL-ended fields after --, exit 0.
+_answer_fields() {
+    local -a words=()
+    while [ "$1" != -- ]; do
+        words+=("$1")
+        shift
+    done
+    shift
+    local body="printf '%s\\0'" field
+    for field in "$@"; do
+        body+=" $(printf '%q' "${field}")"
+    done
+    tool_stub_answer_run "${body}" discovery "${words[@]}"
 }
 
 _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","headRefName":"feat/12-a","title":"A title","headRefOid":"abc123","isCrossRepository":true,"comments":[{"body":"hi","n":1.50}]}'
+_ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"human"}]}'
 
-@test "read_pr_fields leaves the pull request to pr_field's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    _PR_FIELDS=(stale)
-    run_and_keep() { read_pr_fields "${_PR_FIELDS_JSON}"; }
-    status=0
-    run_and_keep || status=$?
-    [ "${status}" -eq 1 ]
-    [ "${#_PR_FIELDS[@]}" -eq 0 ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    [ "$(pr_field state "${_PR_FIELDS_JSON}")" = OPEN ]
-    [ "$(pr_field draft "${_PR_FIELDS_JSON}")" = true ]
-    [ "$(pr_field merge-state "${_PR_FIELDS_JSON}")" = BEHIND ]
-    [ "$(pr_field head-branch "${_PR_FIELDS_JSON}")" = feat/12-a ]
-    [ "$(pr_field title "${_PR_FIELDS_JSON}")" = "A title" ]
-    [ "$(pr_field head-sha "${_PR_FIELDS_JSON}")" = abc123 ]
-    [ "$(pr_field cross-repository "${_PR_FIELDS_JSON}")" = true ]
-    [ "$(pr_field merge-state '{}')" = UNKNOWN ]
-    [ -z "$(pr_field head-branch '{}')" ]
-    [ -z "$(pr_field title '{}')" ]
-    [ -z "$(pr_field head-sha '{}')" ]
-    [ "$(pr_field cross-repository '{}')" = false ]
-    [ "$(pr_field cross-repository '{"isCrossRepository":"true"}')" = false ]
-    [ "$(pr_field cross-repository 'not json')" = false ]
-    [ "$(pr_field comments "${_PR_FIELDS_JSON}")" = '[{"body":"hi","n":1.50}]' ]
-    [ "$(pr_field comments '{}')" = '[]' ]
-    [ "$(pr_field comments '{"comments":null}')" = '[]' ]
-    [ "$(pr_field dependency-branch "${_PR_FIELDS_JSON}")" = false ]
-    [ "$(pr_field dependency-branch '{"headRefName":"depends/x"}')" = true ]
-    [ "$(pr_field dependency-branch '{"headRefName":"depends/x","isCrossRepository":true}')" = false ]
-    [ "$(pr_field dependency-branch 'not json')" = false ]
-    [ "$(pr_field dependency-label "${_PR_FIELDS_JSON}")" = false ]
-    [ "$(pr_field dependency-label '{"labels":[{"name":"NPM Dependencies"}]}')" = true ]
-    [ "$(pr_field dependency-label '{"labels":[{"name":"dependencies"},null]}')" = false ]
-}
-
-@test "read_pr_fields hands the pull request to ORCHESTRATOR_CMD discovery pr-fields on stdin when switched on (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf 'CLOSED\0false\0DIRTY\0two\nlines\0Other title\0def456\0false\0[{"body":"x"}]\0true\0true\0' \
-        > "${TEST_TMP}/pr_fields_output"
+@test "read_pr_fields hands the pull request to ORCHESTRATOR_CMD discovery pr-fields while _GH_ME is unresolved, and moves each answer to its array (#252)" {
+    _GH_ME=""
+    _answer_fields pr-fields -- CLOSED false DIRTY $'two\nlines' "Other title" def456 false '[{"body":"x"}]' true false \
+        true false true release/2.x true false true false true $'bug\nAI-Work'
     read_pr_fields "${_PR_FIELDS_JSON}"
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields|" ]
-    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${_PR_FIELDS_JSON}" ]
+    [ "$(tool_stub_calls)" = "discovery pr-fields" ]
+    [ "$(tool_stub_stdin 1)" = "${_PR_FIELDS_JSON}" ]
     [ "${#_PR_FIELDS[@]}" -eq 10 ]
-    # pr_field answers from the tool's fields, not the JSON it is given
-    [ "$(pr_field state "${_PR_FIELDS_JSON}")" = CLOSED ]
-    [ "$(pr_field draft "${_PR_FIELDS_JSON}")" = false ]
-    [ "$(pr_field merge-state "${_PR_FIELDS_JSON}")" = DIRTY ]
-    [ "$(pr_field head-branch "${_PR_FIELDS_JSON}")" = $'two\nlines' ]
-    [ "$(pr_field title "${_PR_FIELDS_JSON}")" = "Other title" ]
-    [ "$(pr_field head-sha "${_PR_FIELDS_JSON}")" = def456 ]
-    [ "$(pr_field cross-repository "${_PR_FIELDS_JSON}")" = false ]
-    [ "$(pr_field comments "${_PR_FIELDS_JSON}")" = '[{"body":"x"}]' ]
-    [ "$(pr_field dependency-branch "${_PR_FIELDS_JSON}")" = true ]
-    [ "$(pr_field dependency-label "${_PR_FIELDS_JSON}")" = true ]
-    run pr_field labels "${_PR_FIELDS_JSON}"
+    [ -z "${_PR_FIELDS_ME}" ]
+    # pr_field answers from the tool's fields
+    [ "$(pr_field state)" = CLOSED ]
+    [ "$(pr_field draft)" = false ]
+    [ "$(pr_field merge-state)" = DIRTY ]
+    [ "$(pr_field head-branch)" = $'two\nlines' ]
+    [ "$(pr_field title)" = "Other title" ]
+    [ "$(pr_field head-sha)" = def456 ]
+    [ "$(pr_field cross-repository)" = false ]
+    [ "$(pr_field comments)" = '[{"body":"x"}]' ]
+    [ "$(pr_field dependency-branch)" = true ]
+    [ "$(pr_field dependency-label)" = false ]
+    [ "${_PR_FIELDS_BLOCKED}" = true ]
+    [ "${_PR_FIELDS_MERGE[*]}" = "false true release/2.x" ]
+    [ "${_PR_FIELDS_ROUTING[*]}" = "true false true false" ]
+    [ "${_PR_FIELDS_LABELS[0]}" = true ]
+    [ "${_PR_FIELDS_LABELS[1]}" = $'bug\nAI-Work' ]
+    run pr_field labels
     [ "${status}" -eq 2 ]
 }
 
-@test "read_pr_fields takes the first eight fields from a tool that prints only those, and pr_field reads the dependency answers with jq (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    local pr='{"headRefName":"depends/x","labels":[{"name":"Dependencies"}]}'
-    printf 'CLOSED\0false\0DIRTY\0other\0Other title\0def456\0false\0[]\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 8 ]
-    [ "$(pr_field comments "${pr}")" = '[]' ]
-    [ "$(pr_field dependency-branch "${pr}")" = true ]
-    [ "$(pr_field dependency-label "${pr}")" = true ]
-}
-
-@test "pr_is_human_driven and pr_should_use_dependency_prompt take the dependency answers from pr_field when asked to (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=testuser
-    # A feature branch a trusted human committed to: human-driven, and no dependency prompt, by its own JSON
-    local pr='{"headRefName":"feat/1-x","labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-
-    run pr_is_human_driven "${pr}" '["credfeto"]'
-    [ "${status}" -eq 0 ]
-    run pr_should_use_dependency_prompt "${pr}" false
-    [ "${status}" -eq 1 ]
-
-    # The tool says it is a dependency branch: only the callers that pass fields take its answer
-    # _GH_ME is resolved, so the tool is asked pr-fields-for and prints the assignee answer as well
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0true\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    run pr_is_human_driven "${pr}" '["credfeto"]' fields
-    [ "${status}" -eq 1 ]
-    run pr_should_use_dependency_prompt "${pr}" false fields
-    [ "${status}" -eq 0 ]
-    run pr_is_human_driven "${pr}" '["credfeto"]'
-    [ "${status}" -eq 0 ]
-    run pr_should_use_dependency_prompt "${pr}" false
-    [ "${status}" -eq 1 ]
-
-    # The tool says it carries a dependency label (a PR the bot did not create): not human-driven
-    local other='{"headRefName":"feat/1-x","labels":[],"author":{"login":"someone"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0true\0false\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${other}"
-    run pr_is_human_driven "${other}" '["credfeto"]' fields
-    [ "${status}" -eq 1 ]
-    run pr_is_human_driven "${other}" '["credfeto"]'
-    [ "${status}" -eq 0 ]
-
-    # With the switch off, fields reads the same JSON with the same jq calls
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    read_pr_fields "${pr}" || true
-    run pr_is_human_driven "${pr}" '["credfeto"]' fields
-    [ "${status}" -eq 0 ]
-    run pr_should_use_dependency_prompt '{"headRefName":"depends/x"}' false fields
-    [ "${status}" -eq 0 ]
-}
-
-@test "read_pr_fields takes the first seven fields from a tool that prints only those, and pr_field reads the comments with jq (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf 'CLOSED\0false\0DIRTY\0other\0Other title\0def456\0false\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${_PR_FIELDS_JSON}"
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    read_pr_fields "${_PR_FIELDS_JSON}"
-    [ "${#_PR_FIELDS[@]}" -eq 7 ]
-    [ "$(pr_field title "${_PR_FIELDS_JSON}")" = "Other title" ]
-    [ "$(pr_field comments "${_PR_FIELDS_JSON}")" = '[{"body":"hi","n":1.50}]' ]
-}
-
-@test "read_pr_fields takes the first four fields from a tool that prints only those, and pr_field reads the rest with jq (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    printf 'CLOSED\0false\0DIRTY\0other\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${_PR_FIELDS_JSON}"
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    read_pr_fields "${_PR_FIELDS_JSON}"
-    [ "${#_PR_FIELDS[@]}" -eq 4 ]
-    [ "$(pr_field state "${_PR_FIELDS_JSON}")" = CLOSED ]
-    [ "$(pr_field head-branch "${_PR_FIELDS_JSON}")" = other ]
-    [ "$(pr_field title "${_PR_FIELDS_JSON}")" = "A title" ]
-    [ "$(pr_field head-sha "${_PR_FIELDS_JSON}")" = abc123 ]
-    [ "$(pr_field cross-repository "${_PR_FIELDS_JSON}")" = true ]
-    [ "$(pr_field comments "${_PR_FIELDS_JSON}")" = '[{"body":"hi","n":1.50}]' ]
-}
-
-@test "read_pr_fields falls back to pr_field's jq calls when ORCHESTRATOR_CMD discovery pr-fields refuses, fails or miscounts (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_pr_fields "${_PR_FIELDS_JSON}"
-    [ "${status}" -eq 1 ]
-    [ -z "${stderr}" ]
-
-    printf '1' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_pr_fields "${_PR_FIELDS_JSON}"
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"discovery pr-fields failed (exit 1)"* ]]
-
-    printf '0' > "${TEST_TMP}/discovery_rc"
-    printf 'OPEN\0true\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${_PR_FIELDS_JSON}"
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"printed 2 field(s) for a pull request"* ]]
-
-    read_pr_fields "${_PR_FIELDS_JSON}" 2> /dev/null || true
-    [ "${#_PR_FIELDS[@]}" -eq 0 ]
-    [ "$(pr_field merge-state "${_PR_FIELDS_JSON}")" = BEHIND ]
-}
-
-@test "read_pr_fields asks discovery pr-fields-for about _GH_ME, and pr_json_assigned_to_another takes that answer when asked to (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=testuser
-    # Nobody is assigned by its own JSON; the tool says it is assigned to someone else
-    local pr='{"headRefName":"feat/1-x","assignees":[]}'
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    read_pr_fields "${pr}"
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields-for|--me|testuser|" ]
-    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${pr}" ]
+@test "read_pr_fields asks discovery pr-fields-for about a resolved _GH_ME, and pr_json_assigned_to_another takes that answer for that login (#252)" {
+    _GH_ME=bot
+    _answer_fields pr-fields-for -- OPEN false CLEAN head T sha false '[]' false false \
+        false true false main false false false false true "" true
+    read_pr_fields '{}'
+    [ "$(tool_stub_calls)" = "discovery pr-fields-for --me bot" ]
     [ "${#_PR_FIELDS[@]}" -eq 11 ]
-    [ "${_PR_FIELDS_ME}" = testuser ]
-    [ "$(pr_field title "${pr}")" = T ]
-
-    run pr_json_assigned_to_another "${pr}" testuser '["credfeto"]' fields
-    [ "${status}" -eq 0 ]
-    # Without fields, or for another login than the one asked about, the jq test decides it
-    run pr_json_assigned_to_another "${pr}" testuser '["credfeto"]'
-    [ "${status}" -eq 1 ]
-    run pr_json_assigned_to_another "${pr}" someone '["credfeto"]' fields
-    [ "${status}" -eq 1 ]
-
-    # The tool says not assigned to someone else, whatever the JSON says
-    local claimed='{"headRefName":"feat/1-x","assignees":[{"login":"mallory"}]}'
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${claimed}"
-    run pr_json_assigned_to_another "${claimed}" testuser '["credfeto"]' fields
-    [ "${status}" -eq 1 ]
-    run pr_json_assigned_to_another "${claimed}" testuser '["credfeto"]'
-    [ "${status}" -eq 0 ]
-
-    # The owner-adopted check takes the dependency-branch answer from the tool too: a trusted maintainer's PR on a
-    # branch the tool calls a dependency branch is the orchestrator's own
-    local adopted='{"headRefName":"feat/1-x","assignees":[{"login":"credfeto"}]}'
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0true\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${adopted}"
-    run pr_json_is_owner_adopted_dependency_pr "${adopted}" '["credfeto"]' testuser fields
-    [ "${status}" -eq 0 ]
-    run pr_json_assigned_to_another "${adopted}" testuser '["credfeto"]' fields
-    [ "${status}" -eq 1 ]
-    run pr_json_is_owner_adopted_dependency_pr "${adopted}" '["credfeto"]' testuser
-    [ "${status}" -eq 1 ]
-    run pr_json_assigned_to_another "${adopted}" testuser '["credfeto"]'
-    [ "${status}" -eq 0 ]
-}
-
-@test "read_pr_fields asks discovery pr-fields while _GH_ME is unresolved or the tool does not list pr-fields-for (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    local pr='{"headRefName":"feat/1-x","assignees":[{"login":"mallory"}]}'
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
-
-    _GH_ME=""
-    read_pr_fields "${pr}"
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields|" ]
-    [ "${#_PR_FIELDS[@]}" -eq 10 ]
-    [ -z "${_PR_FIELDS_ME}" ]
-
-    # A tool that lists pr-fields but predates pr-fields-for is never asked for it, so it prints no usage error
-    _GH_ME=testuser
-    ORCHESTRATOR_CMD_CHECKED=1
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\ndiscovery issue-fields\ndiscovery pr-fields\n'
-    rm -f "${TEST_TMP}/cmd_args"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    read_pr_fields "${pr}"
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields|" ]
-    [ "${#_PR_FIELDS[@]}" -eq 10 ]
-    [ -z "${_PR_FIELDS_ME}" ]
-    # So the stand-off check reads the assignees with jq
-    run pr_json_assigned_to_another "${pr}" testuser '["credfeto"]' fields
-    [ "${status}" -eq 0 ]
-
-    # A tool that lists neither is not run at all
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\ndiscovery issue-fields\n'
-    rm -f "${TEST_TMP}/cmd_args"
-    run read_pr_fields "${pr}"
-    [ "${status}" -eq 1 ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "read_pr_fields falls back to jq when ORCHESTRATOR_CMD discovery pr-fields-for refuses, fails or miscounts (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=testuser
-    local pr='{"headRefName":"feat/1-x","assignees":[{"login":"mallory"}]}'
-
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 1 ]
-    [ -z "${stderr}" ]
-
-    printf '2' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"discovery pr-fields-for failed (exit 2)"* ]]
-
-    # Ten fields are a miscount for pr-fields-for, which always prints the assignee answer
-    printf '0' > "${TEST_TMP}/discovery_rc"
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"discovery pr-fields-for printed 10 field(s) for a pull request"* ]]
-
-    read_pr_fields "${pr}" 2> /dev/null || true
-    [ "${#_PR_FIELDS[@]}" -eq 0 ]
-    [ -z "${_PR_FIELDS_ME}" ]
-    run pr_json_assigned_to_another "${pr}" testuser '["credfeto"]' fields
-    [ "${status}" -eq 0 ]
-}
-
-@test "read_pr_fields takes the Blocked answer after the ten fields, and pr_json_has_blocked_label takes it when asked to (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=""
-    local unlabelled='{"headRefName":"feat/1-x","labels":[],"assignees":[{"login":"mallory"}]}'
-    local labelled='{"headRefName":"feat/1-x","labels":[{"name":"Blocked"}],"assignees":[{"login":"mallory"}]}'
-
-    # pr-fields: the ten fields, then the Blocked answer, which is taken out so the fields keep their positions
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0true\0true\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${unlabelled}"
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    read_pr_fields "${unlabelled}"
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields|" ]
-    [ "${#_PR_FIELDS[@]}" -eq 10 ]
-    [ "${_PR_FIELDS_BLOCKED}" = true ]
-    [ "$(pr_field dependency-label "${unlabelled}")" = true ]
-    pr_json_has_blocked_label "${unlabelled}" fields
-    # Without fields the labels in the JSON decide it
-    run pr_json_has_blocked_label "${unlabelled}"
-    [ "${status}" -eq 1 ]
-
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${labelled}"
-    [ "${_PR_FIELDS_BLOCKED}" = false ]
-    run pr_json_has_blocked_label "${labelled}" fields
-    [ "${status}" -eq 1 ]
-    pr_json_has_blocked_label "${labelled}"
-
-    # An empty answer is one the tool left to the shell, so the labels decide it
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${labelled}"
-    [ "${#_PR_FIELDS[@]}" -eq 10 ]
-    [ -z "${_PR_FIELDS_BLOCKED}" ]
-    pr_json_has_blocked_label "${labelled}" fields
-    run pr_json_has_blocked_label "${unlabelled}" fields
-    [ "${status}" -eq 1 ]
-
-    # pr-fields-for: the ten fields, the Blocked answer, then the assignee answer
-    _GH_ME=testuser
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0false\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${unlabelled}"
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields-for|--me|testuser|" ]
-    [ "${#_PR_FIELDS[@]}" -eq 11 ]
-    [ "${_PR_FIELDS[10]}" = false ]
-    [ "${_PR_FIELDS_BLOCKED}" = true ]
-    pr_json_has_blocked_label "${unlabelled}" fields
-    run pr_json_assigned_to_another "${unlabelled}" testuser '["credfeto"]' fields
-    [ "${status}" -eq 1 ]
-
-    # An older pr-fields-for prints no Blocked answer: its eleventh field is the assignee answer
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${labelled}"
-    [ "${#_PR_FIELDS[@]}" -eq 11 ]
-    [ -z "${_PR_FIELDS_BLOCKED}" ]
-    pr_json_has_blocked_label "${labelled}" fields
-    run pr_json_assigned_to_another "${labelled}" testuser '["credfeto"]' fields
-    [ "${status}" -eq 1 ]
-
-    # A refused or failed read, or the switch off, leaves no answer from an earlier read behind
-    _PR_FIELDS_BLOCKED=true
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    read_pr_fields "${unlabelled}" 2> /dev/null || true
-    [ -z "${_PR_FIELDS_BLOCKED}" ]
-    run pr_json_has_blocked_label "${unlabelled}" fields
-    [ "${status}" -eq 1 ]
-    _PR_FIELDS_BLOCKED=true
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    read_pr_fields "${unlabelled}" || true
-    [ -z "${_PR_FIELDS_BLOCKED}" ]
-}
-
-@test "read_pr_fields takes the auto-merge, review and base branch answers after the Blocked answer (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=""
-    local pr='{"headRefName":"feat/1-x","assignees":[{"login":"mallory"}]}'
-
-    # pr-fields: the ten fields, the Blocked answer, then the three answers, all taken out of _PR_FIELDS
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0true\0release/1.x\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 10 ]
-    [ "${_PR_FIELDS_BLOCKED}" = false ]
-    [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ]
-    [ "${_PR_FIELDS_MERGE[0]}" = true ]
-    [ "${_PR_FIELDS_MERGE[1]}" = true ]
-    [ "${_PR_FIELDS_MERGE[2]}" = release/1.x ]
-    [ "$(pr_field head-sha "${pr}")" = abc ]
-
-    # An empty base branch is an answer too
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0false\0false\0\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "${_PR_FIELDS_BLOCKED}" = true ]
-    [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ]
-    [ "${_PR_FIELDS_MERGE[0]}" = false ]
-    [ -z "${_PR_FIELDS_MERGE[2]}" ]
-
-    # pr-fields-for: the ten fields, the Blocked answer, the three answers, then the assignee answer
-    _GH_ME=testuser
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0true\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|pr-fields-for|--me|testuser|" ]
-    [ "${#_PR_FIELDS[@]}" -eq 11 ]
+    [ "${_PR_FIELDS_ME}" = bot ]
     [ "${_PR_FIELDS[10]}" = true ]
     [ "${_PR_FIELDS_BLOCKED}" = false ]
-    [ "${_PR_FIELDS_MERGE[*]}" = "true false main" ]
-    pr_json_assigned_to_another "${pr}" testuser '["credfeto"]' fields
+    [ "${_PR_FIELDS_LABELS[*]}" = "true " ]
 
-    # Fourteen fields are a miscount for pr-fields-for, which always prints the assignee answer
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${pr}"
+    pr_json_assigned_to_another '{}' bot ""
+    _PR_FIELDS[10]=false
+    run pr_json_assigned_to_another '{}' bot ""
     [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"discovery pr-fields-for printed 14 field(s) for a pull request"* ]]
-    read_pr_fields "${pr}" 2> /dev/null || true
-    [ "${#_PR_FIELDS_MERGE[@]}" -eq 0 ]
-    [ -z "${_PR_FIELDS_BLOCKED}" ]
+    # No second read for the login the read asked about
+    [ "$(tool_stub_call_count discovery)" -eq 1 ]
+}
 
-    # An older tool prints no such answers
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0false\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 11 ]
-    [ "${_PR_FIELDS_BLOCKED}" = true ]
-    [ "${#_PR_FIELDS_MERGE[@]}" -eq 0 ]
+@test "pr_json_assigned_to_another asks the tool again about a login the read did not ask about, and returns 2 when it cannot read the assignees (#252)" {
+    _PR_FIELDS=(OPEN false CLEAN head T sha false '[]' false false)
+    _PR_FIELDS_ME=""
+    local -a fields=(OPEN false CLEAN head T sha false '[]' false false false true false main false false false false true "")
+
+    _answer_fields pr-fields-for -- "${fields[@]}" true
+    run pr_json_assigned_to_another '{"assignees":[{"login":"human"}]}' bot ""
+    [ "${status}" -eq 0 ]
+    [ "$(tool_stub_calls)" = "discovery pr-fields-for --me bot" ]
+    [ "$(tool_stub_stdin 1)" = '{"assignees":[{"login":"human"}]}' ]
+
+    _answer_fields pr-fields-for -- "${fields[@]}" false
+    run pr_json_assigned_to_another '{}' bot ""
+    [ "${status}" -eq 1 ]
+
+    # A failed read, too few fields or an answer that is neither true nor false is never "not assigned"
+    tool_stub_answer 3 "" discovery pr-fields-for
+    run --separate-stderr pr_json_assigned_to_another '{}' bot ""
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"cannot read the assignees"* ]]
+    _answer_fields pr-fields-for -- OPEN false
+    run pr_json_assigned_to_another '{}' bot ""
+    [ "${status}" -eq 2 ]
+    _answer_fields pr-fields-for -- "${fields[@]}" ""
+    run pr_json_assigned_to_another '{}' bot ""
+    [ "${status}" -eq 2 ]
+    run pr_json_assigned_to_another '{}' "" ""
+    [ "${status}" -eq 2 ]
+}
+
+@test "read_pr_fields fails, every array empty, when ORCHESTRATOR_CMD discovery pr-fields fails, miscounts or gives no Blocked answer (#252)" {
+    local -a fields=(OPEN false CLEAN head T sha false '[]' false false true true false main false false false false true "")
     _GH_ME=""
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 10 ]
-    [ "${#_PR_FIELDS_MERGE[@]}" -eq 0 ]
 
-    # A refused or failed read, or the switch off, leaves no answers from an earlier read behind
-    _PR_FIELDS_MERGE=(true true main)
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    read_pr_fields "${pr}" 2> /dev/null || true
+    tool_stub_answer 3 "" discovery pr-fields
+    run --separate-stderr read_pr_fields '{}'
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery pr-fields failed (exit 3): cannot read the pull request's fields"* ]]
+    tool_stub_answer 1 "" discovery pr-fields
+    run --separate-stderr read_pr_fields '{}'
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"failed (exit 1)"* ]]
+    _answer_fields pr-fields -- "${fields[@]:0:19}"
+    run --separate-stderr read_pr_fields '{}'
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"printed 19 field(s), not 20"* ]]
+    _answer_fields pr-fields -- "${fields[@]}" true
+    run --separate-stderr read_pr_fields '{}'
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"printed 21 field(s), not 20"* ]]
+    fields[10]=""
+    _answer_fields pr-fields -- "${fields[@]}"
+    run --separate-stderr read_pr_fields '{}'
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"cannot tell whether the pull request carries Blocked"* ]]
+
+    _PR_FIELDS=(stale)
+    _PR_FIELDS_BLOCKED=true
+    _PR_FIELDS_MERGE=(stale stale stale)
+    read_pr_fields '{}' 2> /dev/null || true
+    [ "${#_PR_FIELDS[@]}" -eq 0 ]
+    [ -z "${_PR_FIELDS_BLOCKED}" ]
     [ "${#_PR_FIELDS_MERGE[@]}" -eq 0 ]
-    _PR_FIELDS_MERGE=(true true main)
-    printf '2' > "${TEST_TMP}/discovery_rc"
-    read_pr_fields "${pr}" 2> /dev/null || true
-    [ "${#_PR_FIELDS_MERGE[@]}" -eq 0 ]
-    _PR_FIELDS_MERGE=(true true main)
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    read_pr_fields "${pr}" || true
-    [ "${#_PR_FIELDS_MERGE[@]}" -eq 0 ]
+    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
+    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
+    run pr_field state
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+
+    # pr-fields-for must print the assignee answer too
+    _GH_ME=bot
+    fields[10]=false
+    _answer_fields pr-fields-for -- "${fields[@]}"
+    run --separate-stderr read_pr_fields '{}'
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery pr-fields-for printed 20 field(s), not 21"* ]]
 }
 
-@test "the auto-merge, review and base branch checks take the tool's answers only when asked to, and only true or false (#252)" {
+@test "read_issue_fields hands the Issue to ORCHESTRATOR_CMD discovery issue-fields, with --me once _GH_ME is resolved (#252)" {
+    _GH_ME=""
+    _answer_fields issue-fields -- CLOSED "Other title" "" false
+    read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    [ "$(tool_stub_calls)" = "discovery issue-fields" ]
+    [ "$(tool_stub_stdin 1)" = "${_ISSUE_FIELDS_JSON}" ]
+    [ "$(issue_field state)" = CLOSED ]
+    [ "$(issue_field title)" = "Other title" ]
+    [ -z "${_ISSUE_FIELDS_ME}" ]
+    [ "${_ISSUE_FIELDS_BLOCKED}" = false ]
+    run issue_field labels
+    [ "${status}" -eq 2 ]
+
+    _GH_ME=bot
+    _answer_fields issue-fields --me bot -- OPEN "feat: x" true true
+    read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    [ "$(tool_stub_calls | tail -n 1)" = "discovery issue-fields --me bot" ]
+    [ "${_ISSUE_FIELDS_ME}" = bot ]
+    [ "${_ISSUE_FIELDS_BLOCKED}" = true ]
+    issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+    _ISSUE_FIELDS[2]=false
+    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+    [ "${status}" -eq 1 ]
+    [ "$(tool_stub_call_count discovery)" -eq 2 ]
+}
+
+@test "issue_assigned_to_another asks the tool again about a login the read did not ask about, and returns 2 when it cannot read the assignees (#252)" {
+    _ISSUE_FIELDS=(OPEN T "")
+    _ISSUE_FIELDS_ME=""
+    _answer_fields issue-fields --me bot -- OPEN T true false
+    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+    [ "${status}" -eq 0 ]
+    [ "$(tool_stub_calls)" = "discovery issue-fields --me bot" ]
+    [ "$(tool_stub_stdin 1)" = "${_ISSUE_FIELDS_JSON}" ]
+    _answer_fields issue-fields --me bot -- OPEN T false false
+    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+    [ "${status}" -eq 1 ]
+
+    tool_stub_answer 3 "" discovery issue-fields
+    run --separate-stderr issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"cannot read the assignees"* ]]
+    _answer_fields issue-fields -- OPEN T
+    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+    [ "${status}" -eq 2 ]
+    _answer_fields issue-fields -- OPEN T "" false
+    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+    [ "${status}" -eq 2 ]
+    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" ""
+    [ "${status}" -eq 2 ]
+}
+
+@test "read_issue_fields fails, the array empty, when ORCHESTRATOR_CMD discovery issue-fields fails, miscounts or gives no Blocked answer (#252)" {
+    _GH_ME=""
+    tool_stub_answer 3 "" discovery issue-fields
+    run --separate-stderr read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"discovery issue-fields failed (exit 3): cannot read the Issue's fields"* ]]
+    _answer_fields issue-fields -- OPEN T ""
+    run --separate-stderr read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"printed 3 field(s), not 4"* ]]
+    _answer_fields issue-fields -- OPEN T "" ""
+    run --separate-stderr read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"cannot tell whether the Issue carries Blocked"* ]]
+
+    _ISSUE_FIELDS=(stale stale stale)
+    _ISSUE_FIELDS_BLOCKED=true
+    read_issue_fields "${_ISSUE_FIELDS_JSON}" 2> /dev/null || true
+    [ "${#_ISSUE_FIELDS[@]}" -eq 0 ]
+    [ -z "${_ISSUE_FIELDS_BLOCKED}" ]
+    run issue_field state
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+}
+
+@test "the pull request read's consumers take their answers from the field read, whatever the JSON says (#252)" {
     unset ORCHESTRATOR_DOTNET_PREDICATES
-    local pr='{"autoMergeRequest":{"mergeMethod":"MERGE"},"reviewDecision":"CHANGES_REQUESTED","baseRefName":"decoy"}'
-    pr_json_is_terminal() { return 0; }
-    repo_allows_auto_merge() { return 0; }
-    board_substatus_for_item() { printf 'Human Review'; }
-    fetch_branch_requires_status_checks() {
-        printf '%s' "$1" > "${TEST_TMP}/asked_base"
-        printf 'true'
-    }
-
-    _PR_FIELDS_MERGE=(true true main)
-    pr_json_auto_merge_unset "${pr}" fields
-    pr_json_review_gated "${pr}" fields
-    pr_review_pipeline_finished_without_auto_merge "${pr}" 5 fields
-    pr_should_arm_missing_auto_merge "${pr}" org/repo fields
-    [ ! -f "${TEST_TMP}/asked_base" ]
-    # Without "fields" the pull request's own JSON decides
-    run pr_json_auto_merge_unset "${pr}"
-    [ "${status}" -eq 1 ]
-    run pr_json_review_gated "${pr}"
-    [ "${status}" -eq 1 ]
-    run pr_review_pipeline_finished_without_auto_merge "${pr}" 5
-    [ "${status}" -eq 1 ]
-    run pr_should_arm_missing_auto_merge "${pr}" org/repo
-    [ "${status}" -eq 1 ]
-
-    # Not gated by a review: the base branch asked about is the tool's
+    local sha=0123456789abcdef0123456789abcdef01234567
+    local decoy='{"headRefOid":"fromjson","isCrossRepository":true,"baseRefName":"other","headRefName":"decoy","autoMergeRequest":{},"reviewDecision":"APPROVED","mergeStateStatus":"CLEAN","statusCheckRollup":[]}'
+    _PR_FIELDS=(OPEN false UNKNOWN feat/12-thing T "${sha}" false '[]' true false)
     _PR_FIELDS_MERGE=(true false release/2.x)
-    pr_should_arm_missing_auto_merge "${pr}" org/repo fields
-    [ "$(cat "${TEST_TMP}/asked_base")" = release/2.x ]
+    _PR_FIELDS_ROUTING=(false false true false)
 
-    # An answer that is neither true nor false, or no answers at all, leaves it to jq
-    _PR_FIELDS_MERGE=("" "" "")
-    run pr_json_auto_merge_unset "${pr}" fields
+    pr_json_auto_merge_unset
+    run pr_json_review_gated
     [ "${status}" -eq 1 ]
-    run pr_json_review_gated "${pr}" fields
+    pr_json_dirty_or_behind
+    _PR_FIELDS_ROUTING[2]=false
+    run pr_json_dirty_or_behind
     [ "${status}" -eq 1 ]
-    _PR_FIELDS_MERGE=()
-    run pr_json_auto_merge_unset '{"autoMergeRequest":null}' fields
-    [ "${status}" -eq 0 ]
-    run pr_json_review_gated '{"reviewDecision":"REVIEW_REQUIRED"}' fields
-    [ "${status}" -eq 0 ]
-}
 
-@test "set_pr_required_checks asks about the tool's base branch only when asked to (#252)" {
-    unset ORCHESTRATOR_DOTNET_PREDICATES
+    fetch_branch_behind_by() { printf '%s\n' "$*" >> "${TEST_TMP}/compare_log"; printf '3'; }
+    pr_branch_behind_base org/repo
+    [ "$(cat "${TEST_TMP}/compare_log")" = "org/repo release/2.x feat/12-thing" ]
+    pr_unknown_merge_state_recheck_due() { return 0; }
+    clear_pr_unknown_merge_state() { :; }
+    : > "${TEST_TMP}/compare_log"
+    pr_merge_state_stuck_behind 42 org/repo UNKNOWN
+    [ "$(cat "${TEST_TMP}/compare_log")" = "org/repo release/2.x feat/12-thing" ]
+    # A fork pull request is never compared, nor an empty base branch
+    _PR_FIELDS[6]=true
+    : > "${TEST_TMP}/compare_log"
+    run pr_branch_behind_base org/repo
+    [ "${status}" -eq 1 ]
+    _PR_FIELDS[6]=false
+    _PR_FIELDS_MERGE=(true false "")
+    run pr_branch_behind_base org/repo
+    [ "${status}" -eq 1 ]
+    [ ! -s "${TEST_TMP}/compare_log" ]
+    _PR_FIELDS_MERGE=(true false release/2.x)
+
+    head_commit_has_running_check_runs() {
+        printf '%s' "$2" > "${TEST_TMP}/asked_head"
+        return 1
+    }
+    annotate_pr_json_head_check_runs "${decoy}" 5 org/repo > /dev/null
+    [ "$(cat "${TEST_TMP}/asked_head")" = "${sha}" ]
+    run ci_checks_timed_out 42
+    [ "${status}" -ne 0 ]
+    [[ "$(cat "$(pr_head_oid_file_path 42)")" == "${sha} "* ]]
+
     pr_json_has_only_passed_checks() { return 1; }
     fetch_pr_required_check_names() { printf '[]'; }
     annotate_pr_json_required_checks() { printf '%s' "$1"; }
@@ -1349,193 +1126,85 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
         printf '%s' "$1" > "${TEST_TMP}/asked_base"
         printf 'true'
     }
-    local pr_json='{"baseRefName":"decoy","statusCheckRollup":[]}' pr_required_checks pr_base_requires_checks
-    local pr_required_checks_lookup_failed
-
-    _PR_FIELDS_MERGE=(true false release/2.x)
-    set_pr_required_checks 5 fields
+    local pr_json="${decoy}" pr_required_checks pr_base_requires_checks pr_required_checks_lookup_failed
+    set_pr_required_checks 5
     [ "$(cat "${TEST_TMP}/asked_base")" = release/2.x ]
     [ "${pr_base_requires_checks}" = true ]
-    set_pr_required_checks 5
-    [ "$(cat "${TEST_TMP}/asked_base")" = decoy ]
-    _PR_FIELDS_MERGE=()
-    set_pr_required_checks 5 fields
-    [ "$(cat "${TEST_TMP}/asked_base")" = decoy ]
+    [ "${pr_required_checks_lookup_failed}" = false ]
+
+    gh() { printf '%s\n' "$*" >> "${TEST_TMP}/gh_log"; }
+    _wf_gh_read() { printf 'true'; }
+    arm_missing_auto_merge 42 org/repo
+    [ "$(head -n 1 "${TEST_TMP}/gh_log")" = "pr merge 42 --repo org/repo --auto --merge --match-head-commit ${sha}" ]
+
+    pr_json_has_failed_required_check() { return 1; }
+    pr_json_has_failed_check_of_unknown_requiredness() { return 1; }
+    pr_should_use_dependency_prompt "${decoy}" false
+    _PR_FIELDS_ROUTING=(true false false false)
+    run pr_should_use_dependency_prompt "${decoy}" false
+    [ "${status}" -eq 1 ]
+    _PR_FIELDS_ROUTING=(false false false true)
+    run pr_should_use_dependency_prompt "${decoy}" false
+    [ "${status}" -eq 1 ]
 }
 
-@test "annotate_pr_json_head_check_runs and ci_checks_timed_out take the head commit from pr_field when asked to (#252)" {
+@test "the pull request read's consumers fail closed when no read filled the fields (#252)" {
     unset ORCHESTRATOR_DOTNET_PREDICATES
-    local pr='{"headRefOid":"fromjson","statusCheckRollup":[]}'
-    head_commit_has_running_check_runs() {
-        printf '%s' "$2" > "${TEST_TMP}/asked_head"
-        return 1
-    }
-    _PR_FIELDS=(OPEN false CLEAN feat/1-x T fromtool false '[]' false false)
-
-    annotate_pr_json_head_check_runs "${pr}" 5 org/repo fields > /dev/null
-    [ "$(cat "${TEST_TMP}/asked_head")" = fromtool ]
-    annotate_pr_json_head_check_runs "${pr}" 5 org/repo > /dev/null
-    [ "$(cat "${TEST_TMP}/asked_head")" = fromjson ]
-
-    run ci_checks_timed_out 42 "${pr}" fields
-    [ "${status}" -ne 0 ]
-    [[ "$(cat "$(pr_head_oid_file_path 42)")" == "fromtool "* ]]
-    run ci_checks_timed_out 42 "${pr}"
-    [ "${status}" -ne 0 ]
-    [[ "$(cat "$(pr_head_oid_file_path 42)")" == "fromjson "* ]]
-
-    # With no fields from the tool, pr_field reads the JSON itself
+    local pr='{"headRefOid":"0123456789abcdef0123456789abcdef01234567","baseRefName":"main","headRefName":"depends/x","autoMergeRequest":null,"reviewDecision":"APPROVED","mergeStateStatus":"DIRTY","statusCheckRollup":[]}'
     _PR_FIELDS=()
-    annotate_pr_json_head_check_runs "${pr}" 5 org/repo fields > /dev/null
-    [ "$(cat "${TEST_TMP}/asked_head")" = fromjson ]
-}
+    _PR_FIELDS_MERGE=()
+    _PR_FIELDS_ROUTING=()
 
-# A stand-in for `discovery issue-fields`: records its arguments and stdin, prints
-# ${TEST_TMP}/issue_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc.
-make_orchestrator_issue_fields_stub() {
-    make_stub_multiline fake-orchestrator \
-        "case \"\$1\" in predicate | checks) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
-        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
-        'cat > "${TEST_TMP}/cmd_stdin"' \
-        '[ -f "${TEST_TMP}/issue_fields_output" ] && cat "${TEST_TMP}/issue_fields_output"' \
-        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
-    export ORCHESTRATOR_CMD=fake-orchestrator
-}
-
-_ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"human"}]}'
-
-@test "read_issue_fields leaves the Issue to issue_field's and issue_assigned_to_another's jq calls while ORCHESTRATOR_DOTNET_DISCOVERY is off (#252)" {
-    make_orchestrator_issue_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    _GH_ME=bot
-    _ISSUE_FIELDS=(stale)
-    _ISSUE_FIELDS_ME=stale
-    status=0
-    read_issue_fields "${_ISSUE_FIELDS_JSON}" || status=$?
-    [ "${status}" -eq 1 ]
-    [ "${#_ISSUE_FIELDS[@]}" -eq 0 ]
-    [ -z "${_ISSUE_FIELDS_ME}" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    [ "$(issue_field state "${_ISSUE_FIELDS_JSON}")" = OPEN ]
-    [ "$(issue_field title "${_ISSUE_FIELDS_JSON}")" = "feat: x" ]
-    [ -z "$(issue_field title '{}')" ]
-    issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
-    run ! issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" human
-    run ! issue_assigned_to_another '{"assignees":[]}' bot
-}
-
-@test "read_issue_fields hands the Issue and the resolved login to ORCHESTRATOR_CMD discovery issue-fields on stdin when switched on (#252)" {
-    make_orchestrator_issue_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=bot
-    printf 'CLOSED\0two\nlines\0false\0' > "${TEST_TMP}/issue_fields_output"
-    read_issue_fields "${_ISSUE_FIELDS_JSON}"
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|issue-fields|--me|bot|" ]
-    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${_ISSUE_FIELDS_JSON}" ]
-    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]
-    [ "${_ISSUE_FIELDS_ME}" = bot ]
-    # The answers come from the tool's fields, not the JSON they are given
-    [ "$(issue_field state "${_ISSUE_FIELDS_JSON}")" = CLOSED ]
-    [ "$(issue_field title "${_ISSUE_FIELDS_JSON}")" = $'two\nlines' ]
-    run ! issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
-    # A different login is not what the tool was asked about, so jq answers it
-    run ! issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" human
-    issue_assigned_to_another '{"assignees":[{"login":"x"}]}' other
-    run issue_field number "${_ISSUE_FIELDS_JSON}"
+    run pr_json_auto_merge_unset
     [ "${status}" -eq 2 ]
-}
+    run pr_json_review_gated
+    [ "${status}" -eq 2 ]
+    run pr_json_dirty_or_behind
+    [ "${status}" -eq 2 ]
 
-@test "read_issue_fields asks no login of ORCHESTRATOR_CMD before _GH_ME is resolved, and the assignee answer stays with jq (#252)" {
-    make_orchestrator_issue_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=""
-    printf 'OPEN\0t\0\0' > "${TEST_TMP}/issue_fields_output"
-    read_issue_fields "${_ISSUE_FIELDS_JSON}"
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|issue-fields|" ]
-    [ -z "${_ISSUE_FIELDS_ME}" ]
-    [ "$(issue_field title "${_ISSUE_FIELDS_JSON}")" = t ]
-    issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
-}
+    fetch_branch_behind_by() { printf '%s\n' "$*" >> "${TEST_TMP}/compare_log"; printf '3'; }
+    run pr_branch_behind_base org/repo
+    [ "${status}" -eq 2 ]
+    [ ! -f "${TEST_TMP}/compare_log" ]
 
-@test "read_issue_fields takes the Blocked answer after the three fields, and issue_json_has_blocked_label takes it when asked to (#252)" {
-    make_orchestrator_issue_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=bot
-    local unlabelled='{"state":"OPEN","title":"t","labels":[{"name":"AI-Work"}]}'
-    local labelled='{"state":"OPEN","title":"t","labels":[{"name":"blocked"}]}'
-
-    printf 'OPEN\0t\0false\0true\0' > "${TEST_TMP}/issue_fields_output"
-    run --separate-stderr read_issue_fields "${unlabelled}"
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    read_issue_fields "${unlabelled}"
-    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]
-    [ "${_ISSUE_FIELDS_BLOCKED}" = true ]
-    [ "${_ISSUE_FIELDS_ME}" = bot ]
-    [ "$(issue_field title "${unlabelled}")" = t ]
-    run ! issue_assigned_to_another "${unlabelled}" bot
-    issue_json_has_blocked_label "${unlabelled}" fields
-    run issue_json_has_blocked_label "${unlabelled}"
+    head_commit_has_running_check_runs() { : > "${TEST_TMP}/asked_head"; return 0; }
+    run annotate_pr_json_head_check_runs "${pr}" 5 org/repo
+    [ "${output}" = "${pr}" ]
+    [ ! -f "${TEST_TMP}/asked_head" ]
+    run ci_checks_timed_out 42
     [ "${status}" -eq 1 ]
 
-    printf 'OPEN\0t\0false\0false\0' > "${TEST_TMP}/issue_fields_output"
-    read_issue_fields "${labelled}"
-    [ "${_ISSUE_FIELDS_BLOCKED}" = false ]
-    run issue_json_has_blocked_label "${labelled}" fields
+    pr_json_has_only_passed_checks() { return 1; }
+    fetch_pr_required_check_names() { printf '[]'; }
+    annotate_pr_json_required_checks() { printf '%s' "$1"; }
+    fetch_branch_requires_status_checks() { : > "${TEST_TMP}/asked_base"; printf 'false'; }
+    local pr_json="${pr}" pr_required_checks pr_base_requires_checks pr_required_checks_lookup_failed
+    set_pr_required_checks 5 2> /dev/null
+    [ "${pr_required_checks_lookup_failed}" = true ]
+    [ ! -f "${TEST_TMP}/asked_base" ]
+
+    gh() { : > "${TEST_TMP}/gh_called"; }
+    run arm_missing_auto_merge 42 org/repo
     [ "${status}" -eq 1 ]
-    issue_json_has_blocked_label "${labelled}"
-
-    # An empty answer, or an older tool's three fields, leave it to the labels
-    printf 'OPEN\0t\0false\0\0' > "${TEST_TMP}/issue_fields_output"
-    read_issue_fields "${labelled}"
-    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]
-    [ -z "${_ISSUE_FIELDS_BLOCKED}" ]
-    issue_json_has_blocked_label "${labelled}" fields
-    printf 'OPEN\0t\0false\0' > "${TEST_TMP}/issue_fields_output"
-    read_issue_fields "${labelled}"
-    [ "${#_ISSUE_FIELDS[@]}" -eq 3 ]
-    [ -z "${_ISSUE_FIELDS_BLOCKED}" ]
-    issue_json_has_blocked_label "${labelled}" fields
-    run issue_json_has_blocked_label "${unlabelled}" fields
+    [ ! -f "${TEST_TMP}/gh_called" ]
+    pr_json_is_terminal() { return 0; }
+    repo_allows_auto_merge() { return 0; }
+    run pr_should_arm_missing_auto_merge "${pr}" org/repo
+    [ "${status}" -eq 1 ]
+    board_substatus_for_item() { printf 'Human Review'; }
+    run pr_review_pipeline_finished_without_auto_merge 42
     [ "${status}" -eq 1 ]
 
-    # A refused read, or the switch off, leaves no answer from an earlier read behind
-    _ISSUE_FIELDS_BLOCKED=true
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    read_issue_fields "${unlabelled}" 2> /dev/null || true
-    [ -z "${_ISSUE_FIELDS_BLOCKED}" ]
-    _ISSUE_FIELDS_BLOCKED=true
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    read_issue_fields "${unlabelled}" || true
-    [ -z "${_ISSUE_FIELDS_BLOCKED}" ]
-}
-
-@test "read_issue_fields falls back to the jq calls when ORCHESTRATOR_CMD discovery issue-fields refuses, fails or miscounts (#252)" {
-    make_orchestrator_issue_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=bot
-
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    pr_json_has_failed_required_check() { return 1; }
+    pr_json_has_failed_check_of_unknown_requiredness() { return 1; }
+    run pr_should_use_dependency_prompt "${pr}" false
     [ "${status}" -eq 1 ]
-    [ -z "${stderr}" ]
-
-    printf '1' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr read_issue_fields "${_ISSUE_FIELDS_JSON}"
+    run pr_json_is_owner_adopted_dependency_pr "${pr}" '["alice"]' bot
     [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"discovery issue-fields failed (exit 1)"* ]]
-
-    printf '0' > "${TEST_TMP}/discovery_rc"
-    printf 'OPEN\0t\0' > "${TEST_TMP}/issue_fields_output"
-    run --separate-stderr read_issue_fields "${_ISSUE_FIELDS_JSON}"
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"printed 2 field(s) for an Issue"* ]]
-
-    read_issue_fields "${_ISSUE_FIELDS_JSON}" 2> /dev/null || true
-    [ "${#_ISSUE_FIELDS[@]}" -eq 0 ]
-    [ -z "${_ISSUE_FIELDS_ME}" ]
-    [ "$(issue_field title "${_ISSUE_FIELDS_JSON}")" = "feat: x" ]
-    issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
+    resolve_gh_me() { _GH_ME=bot; }
+    commits_json_has_author_identity() { return 1; }
+    run pr_is_human_driven "${pr}" '["alice"]'
+    [ "${status}" -eq 2 ]
 }
 
 @test "fetch_all_priorities hands the feed URL, login and retry settings to ORCHESTRATOR_CMD discovery (#252)" {
@@ -1686,295 +1355,4 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     ORCHESTRATOR_CMD=no-such-orchestrator-command
     run -2 --separate-stderr github_incident_open
     [ -z "${output}" ]
-}
-
-@test "read_pr_fields takes the routing answers after the base branch (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=""
-    local pr='{"headRefName":"feat/1-x","assignees":[{"login":"mallory"}]}'
-
-    # pr-fields: the ten fields, the Blocked answer, the three merge answers, then the four routing answers
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0true\0main\0true\0false\0true\0false\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 10 ]
-    [ "${_PR_FIELDS_BLOCKED}" = false ]
-    [ "${_PR_FIELDS_MERGE[*]}" = "true true main" ]
-    [ "${_PR_FIELDS_ROUTING[*]}" = "true false true false" ]
-
-    # An empty base branch keeps the routing answers in place
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0false\0false\0\0false\0true\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ]
-    [ -z "${_PR_FIELDS_MERGE[2]}" ]
-    [ "${_PR_FIELDS_ROUTING[*]}" = "false true false true" ]
-
-    # pr-fields-for: the routing answers, then the assignee answer
-    _GH_ME=testuser
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0false\0false\0false\0true\0true\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 11 ]
-    [ "${_PR_FIELDS[10]}" = true ]
-    [ "${_PR_FIELDS_MERGE[*]}" = "true false main" ]
-    [ "${_PR_FIELDS_ROUTING[*]}" = "false false false true" ]
-
-    # Eighteen fields are a miscount for pr-fields-for, which always prints the assignee answer
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0false\0false\0false\0true\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"discovery pr-fields-for printed 18 field(s) for a pull request"* ]]
-    read_pr_fields "${pr}" 2> /dev/null || true
-    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
-    [ "${#_PR_FIELDS_MERGE[@]}" -eq 0 ]
-
-    # An older tool prints no routing answers
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0true\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 11 ]
-    [ "${_PR_FIELDS_MERGE[*]}" = "true false main" ]
-    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
-    _GH_ME=""
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0true\0false\0false\0main\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 10 ]
-    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
-
-    # A refused or failed read, or the switch off, leaves no answers from an earlier read behind
-    _PR_FIELDS_ROUTING=(true true true true)
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    read_pr_fields "${pr}" 2> /dev/null || true
-    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
-    _PR_FIELDS_ROUTING=(true true true true)
-    printf '2' > "${TEST_TMP}/discovery_rc"
-    read_pr_fields "${pr}" 2> /dev/null || true
-    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
-    _PR_FIELDS_ROUTING=(true true true true)
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    read_pr_fields "${pr}" || true
-    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
-}
-
-@test "the review-decision, merge-state and placeholder checks take the tool's answers only when asked to, and only true or false (#252)" {
-    unset ORCHESTRATOR_DOTNET_PREDICATES
-    local pr='{"reviewDecision":"REVIEW_REQUIRED","mergeStateStatus":"CLEAN","files":[]}'
-    # Without usable answers the predicates ask the tool (#252), which says what this pull request's JSON says
-    tool_stub_answer 0 "" predicate pr-needs-review-approval
-
-    # With "fields" the tool's answers decide, whatever the pull request's own JSON says
-    _PR_FIELDS_ROUTING=(true false true true)
-    pr_json_has_unaddressed_review_request "${pr}" fields
-    run pr_json_needs_review_approval "${pr}" fields
-    [ "${status}" -eq 1 ]
-    pr_json_dirty_or_behind "${pr}" fields
-    pr_json_has_placeholder_file "${pr}" fields
-
-    # Without "fields" the pull request's own JSON decides
-    run pr_json_has_unaddressed_review_request "${pr}"
-    [ "${status}" -eq 1 ]
-    pr_json_needs_review_approval "${pr}"
-    run pr_json_dirty_or_behind "${pr}"
-    [ "${status}" -eq 1 ]
-    run pr_json_has_placeholder_file "${pr}"
-    [ "${status}" -eq 1 ]
-
-    # An answer that is neither true nor false, or the wrong number of answers, falls back to the JSON
-    _PR_FIELDS_ROUTING=("" "" "" "")
-    run pr_json_has_unaddressed_review_request "${pr}" fields
-    [ "${status}" -eq 1 ]
-    pr_json_needs_review_approval "${pr}" fields
-    _PR_FIELDS_ROUTING=(true true true)
-    run pr_json_dirty_or_behind "${pr}" fields
-    [ "${status}" -eq 1 ]
-    run pr_json_has_placeholder_file "${pr}" fields
-    [ "${status}" -eq 1 ]
-    # Only the calls without usable answers asked the tool
-    [ "$(tool_stub_call_count predicate pr-has-unaddressed-review-request)" -eq 2 ]
-    [ "$(tool_stub_call_count predicate pr-needs-review-approval)" -eq 2 ]
-    [ "$(tool_stub_call_count predicate pr-has-placeholder-file)" -eq 2 ]
-}
-
-@test "pr_should_use_dependency_prompt takes the routing answers only with fields (#252)" {
-    unset ORCHESTRATOR_DOTNET_PREDICATES ORCHESTRATOR_DOTNET_DISCOVERY
-    local clean='{"headRefName":"depends/x","isCrossRepository":false,"reviewDecision":null,"mergeStateStatus":"CLEAN","files":[]}'
-    local dirty='{"headRefName":"depends/x","isCrossRepository":false,"reviewDecision":"CHANGES_REQUESTED","mergeStateStatus":"DIRTY","files":[{"path":".deleteme.now"}]}'
-    pr_json_has_failed_required_check() { return 1; }
-    pr_json_has_failed_check_of_unknown_requiredness() { return 1; }
-    _PR_FIELDS=()
-
-    # The tool's answers decide with fields: each one alone is enough to give the full flow
-    _PR_FIELDS_ROUTING=(false false false false)
-    pr_should_use_dependency_prompt "${dirty}" false fields
-    _PR_FIELDS_ROUTING=(true false false false)
-    run pr_should_use_dependency_prompt "${clean}" false fields
-    [ "${status}" -eq 1 ]
-    _PR_FIELDS_ROUTING=(false false true false)
-    run pr_should_use_dependency_prompt "${clean}" false fields
-    [ "${status}" -eq 1 ]
-    _PR_FIELDS_ROUTING=(false false false true)
-    run pr_should_use_dependency_prompt "${clean}" false fields
-    [ "${status}" -eq 1 ]
-
-    # Without fields, or without answers, the JSON decides
-    _PR_FIELDS_ROUTING=(false false false false)
-    run pr_should_use_dependency_prompt "${dirty}" false
-    [ "${status}" -eq 1 ]
-    _PR_FIELDS_ROUTING=()
-    pr_should_use_dependency_prompt "${clean}" false fields
-    run pr_should_use_dependency_prompt "${dirty}" false fields
-    [ "${status}" -eq 1 ]
-}
-
-@test "read_pr_fields takes the label answers after the routing answers (#252)" {
-    make_orchestrator_pr_fields_stub
-    ORCHESTRATOR_DOTNET_DISCOVERY=1
-    _GH_ME=""
-    local pr='{"headRefName":"feat/1-x","labels":[{"name":"bug"}]}'
-
-    # pr-fields: the ten fields, the Blocked answer, the three merge answers, the four routing answers, then the two
-    # label answers
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0true\0main\0true\0false\0true\0false\0true\0bug\nAI-Work\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 10 ]
-    [ "${_PR_FIELDS_MERGE[*]}" = "true true main" ]
-    [ "${_PR_FIELDS_ROUTING[*]}" = "true false true false" ]
-    [ "${#_PR_FIELDS_LABELS[@]}" -eq 2 ]
-    [ "${_PR_FIELDS_LABELS[0]}" = true ]
-    [ "${_PR_FIELDS_LABELS[1]}" = $'bug\nAI-Work' ]
-
-    # Labels only jq can compare: both answers empty, the rest in place
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0true\0main\0true\0false\0true\0false\0\0\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS_LABELS[@]}" -eq 2 ]
-    [ -z "${_PR_FIELDS_LABELS[0]}" ]
-    [ "${_PR_FIELDS_ROUTING[*]}" = "true false true false" ]
-
-    # pr-fields-for: the label answers, then the assignee answer
-    _GH_ME=testuser
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0false\0false\0false\0true\0true\0\0true\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 11 ]
-    [ "${_PR_FIELDS[10]}" = true ]
-    [ "${_PR_FIELDS_ROUTING[*]}" = "false false false true" ]
-    [ "${_PR_FIELDS_LABELS[*]}" = "true " ]
-
-    # Twenty fields are a miscount for pr-fields-for, which always prints the assignee answer
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0false\0false\0false\0true\0true\0bug\0' > "${TEST_TMP}/pr_fields_output"
-    run --separate-stderr read_pr_fields "${pr}"
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"discovery pr-fields-for printed 20 field(s) for a pull request"* ]]
-    read_pr_fields "${pr}" 2> /dev/null || true
-    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
-    [ "${#_PR_FIELDS_ROUTING[@]}" -eq 0 ]
-
-    # An older tool prints no label answers
-    printf 'OPEN\0false\0CLEAN\0feat/1-x\0T\0abc\0false\0[]\0false\0false\0false\0true\0false\0main\0false\0false\0false\0true\0true\0' > "${TEST_TMP}/pr_fields_output"
-    read_pr_fields "${pr}"
-    [ "${#_PR_FIELDS[@]}" -eq 11 ]
-    [ "${_PR_FIELDS_ROUTING[*]}" = "false false false true" ]
-    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
-
-    # A refused or failed read, or the switch off, leaves no answers from an earlier read behind
-    _PR_FIELDS_LABELS=(true bug)
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    read_pr_fields "${pr}" 2> /dev/null || true
-    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
-    _PR_FIELDS_LABELS=(true bug)
-    printf '2' > "${TEST_TMP}/discovery_rc"
-    read_pr_fields "${pr}" 2> /dev/null || true
-    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
-    _PR_FIELDS_LABELS=(true bug)
-    ORCHESTRATOR_DOTNET_DISCOVERY=0
-    read_pr_fields "${pr}" || true
-    [ "${#_PR_FIELDS_LABELS[@]}" -eq 0 ]
-}
-
-@test "sync_pr_labels_from_linked_issues compares with the tool's label names only with fields and a true answer (#252)" {
-    set_repo_context "org/repo"
-    local call_log="${TEST_TMP}/gh_calls"
-    fetch_closing_issue_labels() { printf 'Bug\nAI-Work\n*\n'; }
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"'
-    local pr='{"labels":[{"name":"Bug"}]}'
-
-    # With fields the tool's names decide, whatever the pull request's own JSON says
-    _PR_FIELDS_LABELS=(true $'AI-Work\nother')
-    : > "${call_log}"
-    sync_pr_labels_from_linked_issues 42 "${pr}" fields
-    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 2 ]
-    grep -q -- "pr edit 42 --repo org/repo --add-label Bug" "${call_log}"
-    grep -q -- "pr edit 42 --repo org/repo --add-label \*" "${call_log}"
-
-    # A name is matched whole, never as a pattern or a part of another
-    _PR_FIELDS_LABELS=(true $'AI-Work-x\nB*\n?')
-    : > "${call_log}"
-    sync_pr_labels_from_linked_issues 42 "${pr}" fields
-    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 3 ]
-
-    # Without fields, with an empty answer, or with no answers, the pull request's own JSON decides
-    _PR_FIELDS_LABELS=(true $'Bug\nAI-Work\n*')
-    : > "${call_log}"
-    sync_pr_labels_from_linked_issues 42 "${pr}"
-    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 2 ]
-    _PR_FIELDS_LABELS=("" "")
-    : > "${call_log}"
-    sync_pr_labels_from_linked_issues 42 "${pr}" fields
-    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 2 ]
-    _PR_FIELDS_LABELS=()
-    : > "${call_log}"
-    sync_pr_labels_from_linked_issues 42 "${pr}" fields
-    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 2 ]
-    run grep -- "--add-label Bug" "${call_log}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_branch_behind_base reads the fork answer and both branches from the field read only with fields (#252)" {
-    local compare_log="${TEST_TMP}/compare_log"
-    fetch_branch_behind_by() { printf '%s\n' "$*" >> "${compare_log}"; printf '3'; }
-    local decoy='{"isCrossRepository":true,"baseRefName":"other","headRefName":"decoy"}'
-    _PR_FIELDS=(OPEN false UNKNOWN feat/12-thing T abc false '[]' false false)
-    _PR_FIELDS_MERGE=(true false main)
-
-    # With fields the field read decides, whatever the pull request's own JSON says
-    : > "${compare_log}"
-    pr_branch_behind_base org/repo "${decoy}" fields
-    [ "$(cat "${compare_log}")" = "org/repo main feat/12-thing" ]
-
-    # A fork pull request is never compared
-    _PR_FIELDS[6]=true
-    : > "${compare_log}"
-    run pr_branch_behind_base org/repo '{"baseRefName":"main","headRefName":"feat/12-thing"}' fields
-    [ "${status}" -eq 1 ]
-    [ ! -s "${compare_log}" ]
-
-    # An empty base branch is not compared either
-    _PR_FIELDS[6]=false
-    _PR_FIELDS_MERGE=(true false "")
-    run pr_branch_behind_base org/repo '{"baseRefName":"main","headRefName":"feat/12-thing"}' fields
-    [ "${status}" -eq 1 ]
-    [ ! -s "${compare_log}" ]
-
-    # Without fields, or without the merge answers, the JSON decides
-    _PR_FIELDS_MERGE=(true false main)
-    run pr_branch_behind_base org/repo "${decoy}"
-    [ "${status}" -eq 1 ]
-    _PR_FIELDS_MERGE=()
-    run pr_branch_behind_base org/repo "${decoy}" fields
-    [ "${status}" -eq 1 ]
-    [ ! -s "${compare_log}" ]
-    pr_branch_behind_base org/repo '{"baseRefName":"base","headRefName":"head"}' fields
-    [ "$(cat "${compare_log}")" = "org/repo base head" ]
-}
-
-@test "pr_merge_state_stuck_behind passes fields on to pr_branch_behind_base (#252)" {
-    local mode_log="${TEST_TMP}/mode_log"
-    pr_branch_behind_base() { printf '[%s]\n' "${3:-}" >> "${mode_log}"; return 0; }
-    pr_merge_state_stuck_behind 42 org/repo '{}' UNKNOWN fields
-    pr_merge_state_stuck_behind 43 org/repo '{}' UNKNOWN
-    [ "$(cat "${mode_log}")" = $'[fields]\n[]' ]
 }

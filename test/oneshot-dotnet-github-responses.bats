@@ -63,8 +63,9 @@ make_refusing_cmd() {
         'cat > /dev/null' \
         'printf "true\n"'
     export ORCHESTRATOR_CMD=fake-orchestrator
-    pr_field() { [ "$1" = head-sha ] && printf '%s' "${sha}"; }
-    run arm_missing_auto_merge 7 org/repo '{"headRefOid":"not-this-one"}' fields
+    # The head comes from the caller's field read of the pull request
+    _PR_FIELDS=(OPEN false CLEAN feat/7-x T "${sha}" false '[]' false false)
+    run arm_missing_auto_merge 7 org/repo
     [ "${status}" -eq 0 ]
     [ "$(sed -n 1p "${TEST_TMP}/gh_calls")" = "pr merge 7 --repo org/repo --auto --merge --match-head-commit ${sha}" ]
     [ "$(sed -n 2p "${TEST_TMP}/gh_calls")" = "pr view 7 --repo org/repo --json autoMergeRequest" ]
@@ -74,10 +75,15 @@ make_refusing_cmd() {
 @test "arm_missing_auto_merge returns 1 when the tool reads the re-read as not armed (#252)" {
     local sha=0123456789abcdef0123456789abcdef01234567
     make_stub gh 'printf "{\"autoMergeRequest\":null}\n"'
-    make_stub_multiline fake-orchestrator 'cat > /dev/null' 'printf "false\n"'
+    make_stub_multiline fake-orchestrator \
+        'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_calls"' \
+        'cat > /dev/null' \
+        'printf "false\n"'
     export ORCHESTRATOR_CMD=fake-orchestrator
-    run arm_missing_auto_merge 7 org/repo "{\"headRefOid\":\"${sha}\"}"
+    _PR_FIELDS=(OPEN false CLEAN feat/7-x T "${sha}" false '[]' false false)
+    run arm_missing_auto_merge 7 org/repo
     [ "${status}" -eq 1 ]
+    [ "$(cat "${TEST_TMP}/cmd_calls")" = "discovery github-response-field --field auto-merge-armed" ]
 }
 
 @test "report_unparseable_rate_limit reads the tracker lookup and its texts through the tool (#252)" {
@@ -192,7 +198,8 @@ make_refusing_cmd() {
     local sha=0123456789abcdef0123456789abcdef01234567
     make_stub gh 'printf "{\"autoMergeRequest\":{}}\n"'
     make_refusing_cmd
-    run arm_missing_auto_merge 7 org/repo "{\"headRefOid\":\"${sha}\"}"
+    _PR_FIELDS=(OPEN false CLEAN feat/7-x T "${sha}" false '[]' false false)
+    run arm_missing_auto_merge 7 org/repo
     [ "${status}" -eq 1 ]
     [ "$(cat "${TEST_TMP}/cmd_calls")" = "discovery github-response-field --field auto-merge-armed" ]
 }
