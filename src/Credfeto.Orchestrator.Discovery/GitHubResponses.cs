@@ -8,9 +8,10 @@ namespace Credfeto.Orchestrator.Discovery;
 
 // The reads of the GitHub responses outside the Workflow board (#252, main-loop slice 22): what gh's own --jq filter
 // prints for the response of repo_allows_auto_merge's and arm_missing_auto_merge's gh calls (lib/github-status) and of
-// report_unparseable_rate_limit's tracker read (lib/state). Like BoardWrites.ResponseField, each answers only for a
-// response whose every value it reads has the shape GitHub gives, so the answer is certain; anything else is refused
-// (null with the reason) and the shell runs gh with its --jq filter instead. The GitHub calls stay in the shell.
+// report_unparseable_rate_limit's tracker read (lib/state). Like BoardWrites.ResponseField, each reads the response
+// as gh's filter sees it (GhResponses: control characters in caret notation, unpaired surrogate escapes as U+FFFD) and
+// answers only for a response whose every value it reads has the shape GitHub gives; anything else is refused (null
+// with the reason), and since slice 72 of ~95 the shell's read then fails. The GitHub calls stay in the shell.
 public static class GitHubResponses
 {
     private const char NEW_LINE = '\n';
@@ -49,7 +50,7 @@ public static class GitHubResponses
             return null;
         }
 
-        JqValue? root = BoardWrites.Parse(json: response, problem: out problem);
+        JqValue? root = BoardWrites.Parse(json: GhResponses.Prepare(response), problem: out problem);
 
         if (root is null)
         {
@@ -138,7 +139,7 @@ public static class GitHubResponses
         return texts.ToString();
     }
 
-    // A text gh prints as itself: no control character but a line break or a tab, and no lone surrogate
+    // A text as gh prints it: as itself, once gh has put its control characters in caret notation (slice 72 of ~95)
     private static bool AppendText(StringBuilder texts, JqValue value, string name, out string problem)
     {
         if (value.Kind != JqKind.TEXT)
@@ -148,16 +149,7 @@ public static class GitHubResponses
             return false;
         }
 
-        string text = value.Text;
-
-        if (text.Any(IsUnprintedControl) || !WorkItemFields.IsWellFormed(text))
-        {
-            problem = name + " holds a control character or a lone surrogate";
-
-            return false;
-        }
-
-        texts.Append(text).Append(NEW_LINE);
+        texts.Append(value.Text).Append(NEW_LINE);
         problem = string.Empty;
 
         return true;
@@ -231,11 +223,6 @@ public static class GitHubResponses
     private static bool IsLabelName(string name)
     {
         return !name.Any(char.IsControl) && WorkItemFields.IsWellFormed(name);
-    }
-
-    private static bool IsUnprintedControl(char c)
-    {
-        return char.IsControl(c) && c is not ('\n' or '\r' or '\t');
     }
 
     private static string? Refuse(out string problem, string reason)

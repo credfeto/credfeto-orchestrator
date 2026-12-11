@@ -10,8 +10,9 @@ namespace Credfeto.Orchestrator.Discovery;
 // ApprovedItems and ItemStatuses read one page of the board's items listing (fetch_board_approved_items and
 // fetch_board_item_statuses), ItemCard one item's own project cards (_wf_lookup_item_on_board). Each answers only for
 // a response whose every value it reads has the shape GitHub gives, so jq's answer is certain; anything else is
-// refused (null with the reason) and the shell reads it with jq. The plan-approval gate reads ApprovedItems' keys, so
-// a refusal is always preferred to a guess.
+// refused (null with the reason), and since slice 72 of ~95 (the shell's jq reads are gone) the shell's read then
+// fails: no keys, no statuses, an unknown card. The plan-approval gate reads ApprovedItems' keys, so a refusal is
+// always preferred to a guess.
 public static class BoardPages
 {
     private const char NEW_LINE = '\n';
@@ -628,33 +629,14 @@ public static class BoardPages
         return null;
     }
 
-    // One JSON text, free of U+FFFD (which may stand for bytes that are not UTF-8) both as read and as jq would see its
-    // escapes (a lone surrogate)
+    // One JSON text; U+FFFD in it is read as any other character, since the response reaches the tool decoded as jq
+    // decodes it (JqUtf8, slice 72 of ~95). A lone surrogate escape, which jq reads differently by its kind and GitHub
+    // never writes, is not JSON here
     private static JqValue? Parse(string json, out string problem)
     {
-        if (json.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
-        {
-            problem = "the response holds U+FFFD, which may stand for bytes that are not UTF-8";
-
-            return null;
-        }
-
         try
         {
             JqValue value = JqParser.Parse(json);
-
-            if (
-                JqFormatter
-                    .ToJson(value)
-                    .Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal)
-            )
-            {
-                problem =
-                    "the response holds U+FFFD from an escape or a lone surrogate, which jq versions read differently";
-
-                return null;
-            }
-
             problem = string.Empty;
 
             return value;

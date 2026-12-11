@@ -10,11 +10,13 @@ namespace Credfeto.Orchestrator.Discovery;
 // The reads around lib/workflow-board's board writes (#252): what the shell gets from the GitHub responses of
 // update_workflow_status, fetch_single_item_workflow_status, report_missing_workflow_project and
 // _wf_invite_trusted_collaborators. ResponseField and SetupIssueNumber print what gh's own --jq filter prints for the
-// response (gh decodes the JSON itself and prints a string as itself, null as an empty line and `// empty` as
-// nothing); CollaboratorLookup and CollaboratorInvite print what the shell builds from its jq reads. Each answers only
-// for a response whose every value it reads has the shape GitHub gives, so the answer is certain; anything else is
-// refused (null with the reason) and the shell reads it its own way. The GitHub calls, and so every board write, stay
-// in the shell.
+// response (gh sanitises the response's control characters and decodes the JSON itself, GhResponses, then prints a
+// string as itself, null as an empty line and `// empty` as nothing); CollaboratorLookup and CollaboratorInvite print
+// what the shell builds from its jq reads. U+FFFD anywhere is read as any other character: the response reaches the
+// tool decoded as jq decodes it (JqUtf8), and a response that is not UTF-8, which gh fails on, never reaches the gh
+// reads (slice 72 of ~95). Each answers only for a response whose every value it reads has the shape GitHub gives;
+// anything else is refused (null with the reason), and since slice 72 of ~95 the shell's read then fails (the shell's
+// jq and gh --jq fallbacks are gone). The GitHub calls, and so every board write, stay in the shell.
 public static class BoardWrites
 {
     private const string NEW_LINE = "\n";
@@ -57,8 +59,8 @@ public static class BoardWrites
         return Fields.ContainsKey(field);
     }
 
-    // The named field of the response as gh's --jq prints it: a string as itself and null as an empty line, each
-    // ended by a newline, or nothing for a `// empty` filter whose value is null or false
+    // The named field of the response as gh's --jq prints it: a string as itself (after gh's sanitising) and null as
+    // an empty line, each ended by a newline, or nothing for a `// empty` filter whose value is null or false
     public static string? ResponseField(string response, string field, out string problem)
     {
         if (!Fields.TryGetValue(key: field, value: out BoardResponseRead? read))
@@ -66,7 +68,7 @@ public static class BoardWrites
             return Refuse(problem: out problem, reason: "there is no field " + field);
         }
 
-        JqValue? root = Parse(json: response, problem: out problem);
+        JqValue? root = Parse(json: GhResponses.Prepare(response), problem: out problem);
 
         if (root is null)
         {
@@ -84,7 +86,7 @@ public static class BoardWrites
         {
             JqKind.NULL => read.EmptyAlternative ? string.Empty : NEW_LINE,
             JqKind.FALSE when read.EmptyAlternative => string.Empty,
-            JqKind.TEXT => Line(value: value, name: "the response's " + field, problem: out problem),
+            JqKind.TEXT => value.Text + NEW_LINE,
             _ => Refuse(problem: out problem, reason: "the response's " + field + " is " + value.TypeName()),
         };
     }
@@ -98,7 +100,7 @@ public static class BoardWrites
             return null;
         }
 
-        JqValue? root = Parse(json: issues, problem: out problem);
+        JqValue? root = Parse(json: GhResponses.Prepare(issues), problem: out problem);
 
         if (root is null)
         {
@@ -362,41 +364,13 @@ public static class BoardWrites
         return value;
     }
 
-    private static string? Line(JqValue value, string name, out string problem)
-    {
-        string? text = PlainText(value: value, name: name, problem: out problem);
-
-        return text is null ? null : text + NEW_LINE;
-    }
-
-    // One JSON text, free of U+FFFD (which may stand for bytes that are not UTF-8) both as read and as its escapes
-    // decode (a lone surrogate)
+    // One JSON text; U+FFFD in it is read as any other character (slice 72 of ~95). A lone surrogate escape, which
+    // jq reads differently by its kind and GitHub never writes, is not JSON here
     internal static JqValue? Parse(string json, out string problem)
     {
-        if (json.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
-        {
-            return RefuseValue(
-                problem: out problem,
-                reason: "the response holds U+FFFD, which may stand for bytes that are not UTF-8"
-            );
-        }
-
         try
         {
             JqValue value = JqParser.Parse(json);
-
-            if (
-                JqFormatter
-                    .ToJson(value)
-                    .Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal)
-            )
-            {
-                return RefuseValue(
-                    problem: out problem,
-                    reason: "the response holds U+FFFD from an escape or a lone surrogate"
-                );
-            }
-
             problem = string.Empty;
 
             return value;
