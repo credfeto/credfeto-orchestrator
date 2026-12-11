@@ -90,16 +90,11 @@ _pr_fields_routing_answer() {
     esac
 }
 
-# Returns 0 (true) when the pull request <pr_json> cannot merge as it stands because its branch conflicts with or is
-# behind its base, as jq -e '.mergeStateStatus == "DIRTY" or .mergeStateStatus == "BEHIND"' decides it. Optional
-# second argument "fields": as for pr_json_has_placeholder_file (#252).
+# Returns 0 (true) when the pull request the caller has just read with read_pr_fields cannot merge as it stands
+# because its branch conflicts with or is behind its base (the tool's answer for jq -e '.mergeStateStatus == "DIRTY"
+# or .mergeStateStatus == "BEHIND"', _PR_FIELDS_ROUTING), 1 when it can, and 2 with no read to take it from (#252).
 pr_json_dirty_or_behind() {
-    local answer_rc=0
-    if [ "${2:-}" = fields ]; then
-        _pr_fields_routing_answer 2 || answer_rc=$?
-        [ "${answer_rc}" -eq 2 ] || return "${answer_rc}"
-    fi
-    printf '%s' "$1" | jq -e '.mergeStateStatus == "DIRTY" or .mergeStateStatus == "BEHIND"' > /dev/null 2>&1
+    _pr_fields_routing_answer 2
 }
 
 # Prints pr_json with each statusCheckRollup entry's isRequired set from required_names_json (the
@@ -167,10 +162,10 @@ pr_json_has_only_passed_checks() {
 # detection off. oneshot passes the flag to block_pr_for_idle_exhausted_no_progress, whose Blocked
 # reason then says a failed required check could not be ruled out instead of claiming none failed,
 # and plan_unchanged_pr_reinvocation passes it to pr_next_phase_for_board_status, which then still
-# routes a failing check to PHASE C. Optional second argument "fields": the caller has just run read_pr_fields on this
-# same pr_json, so the base branch comes from _PR_FIELDS_MERGE when the tool gave it (#252).
+# routes a failing check to PHASE C. The caller has just run read_pr_fields on this same pr_json, so the base branch
+# comes from _PR_FIELDS_MERGE; with no read to take it from, the lookup counts as failed (#252).
 set_pr_required_checks() {
-    local item_id="$1" fields="${2:-}" base_branch
+    local item_id="$1" base_branch
     pr_required_checks=""
     # shellcheck disable=SC2034  # pr_base_requires_checks is main()'s local
     pr_base_requires_checks=""
@@ -184,12 +179,9 @@ set_pr_required_checks() {
             pr_required_checks_lookup_failed=true
             warn "Failed to look up the required checks for PR #${item_id}: a failed required check cannot be detected this tick"
         elif [ "${pr_required_checks}" = "[]" ]; then
-            if [ "${fields}" = fields ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ]; then
-                base_branch="${_PR_FIELDS_MERGE[2]}"
-            else
-                base_branch=$(printf '%s' "${pr_json}" | jq -r '.baseRefName // ""')
-            fi
-            if ! pr_base_requires_checks=$(fetch_branch_requires_status_checks "${base_branch}"); then
+            base_branch="${_PR_FIELDS_MERGE[2]-}"
+            if [ "${#_PR_FIELDS_MERGE[@]}" -ne 3 ] \
+                || ! pr_base_requires_checks=$(fetch_branch_requires_status_checks "${base_branch}"); then
                 pr_required_checks=""
                 pr_base_requires_checks=""
                 # shellcheck disable=SC2034  # see above
@@ -251,28 +243,28 @@ repo_allows_auto_merge() {
     [ "${allowed}" = true ]
 }
 
-# Returns 0 (true) when the pull request <pr_json> has no auto-merge request, as jq -e '.autoMergeRequest == null'
-# decides it. Optional second argument "fields": the caller has just run read_pr_fields on this same JSON, so the
-# answer comes from _PR_FIELDS_MERGE when the tool gave one (#252).
-pr_json_auto_merge_unset() {
-    if [ "${2:-}" = fields ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ] \
-        && { [ "${_PR_FIELDS_MERGE[0]}" = true ] || [ "${_PR_FIELDS_MERGE[0]}" = false ]; }; then
-        [ "${_PR_FIELDS_MERGE[0]}" = true ]
-        return
-    fi
-    printf '%s' "$1" | jq -e '.autoMergeRequest == null' > /dev/null 2>&1
+# Returns 0 (true) when merge answer <index> of the caller's last read_pr_fields (_PR_FIELDS_MERGE: 0 no auto-merge
+# request, 1 the merge waits on a review) is true, 1 when it is false, and 2 with no read to take it from (#252).
+_pr_fields_merge_answer() {
+    [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ] || return 2
+    case "${_PR_FIELDS_MERGE[$1]}" in
+        true) return 0 ;;
+        false) return 1 ;;
+    esac
+    return 2
 }
 
-# Returns 0 (true) when merging the pull request <pr_json> waits on a review GitHub reports (its reviewDecision is
-# REVIEW_REQUIRED or APPROVED), as pr_should_arm_missing_auto_merge's jq -e test decides it. Optional second argument
-# "fields": as for pr_json_auto_merge_unset (#252).
+# Returns 0 (true) when the pull request the caller has just read with read_pr_fields has no auto-merge request (the
+# tool's answer for jq -e '.autoMergeRequest == null'), 1 when it has one, and 2 with no read to take it from (#252).
+pr_json_auto_merge_unset() {
+    _pr_fields_merge_answer 0
+}
+
+# Returns 0 (true) when merging the pull request the caller has just read with read_pr_fields waits on a review GitHub
+# reports (its reviewDecision is REVIEW_REQUIRED or APPROVED), 1 when it does not, and 2 with no read to take it from
+# (#252).
 pr_json_review_gated() {
-    if [ "${2:-}" = fields ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ] \
-        && { [ "${_PR_FIELDS_MERGE[1]}" = true ] || [ "${_PR_FIELDS_MERGE[1]}" = false ]; }; then
-        [ "${_PR_FIELDS_MERGE[1]}" = true ]
-        return
-    fi
-    printf '%s' "$1" | jq -e '.reviewDecision == "REVIEW_REQUIRED" or .reviewDecision == "APPROVED"' > /dev/null 2>&1
+    _pr_fields_merge_answer 1
 }
 
 # Returns 0 (true) when a PR whose review pipeline has finished without auto-merge (the board says
@@ -287,40 +279,34 @@ pr_json_review_gated() {
 # gate the merge: a review GitHub reports as required (reviewDecision REVIEW_REQUIRED, or APPROVED)
 # or a required status check on the base branch (fetch_branch_requires_status_checks). A base that
 # requires neither, or whose checks cannot be read, is left as hand-off leaves it: ready, for a
-# human to merge. Optional third argument "fields": the caller has just run read_pr_fields on this same JSON, so the
-# auto-merge, review and base branch answers come from _PR_FIELDS_MERGE when the tool gave them (#252).
+# human to merge. The caller has just run read_pr_fields on this same JSON, so the auto-merge, review and base branch
+# answers come from _PR_FIELDS_MERGE; any of them it cannot take from there leaves the PR as it is (#252).
 pr_should_arm_missing_auto_merge() {
-    local pr_json="$1" repo="$2" fields="${3:-}" base requires_checks
-    pr_json_auto_merge_unset "${pr_json}" "${fields}" || return 1
+    local pr_json="$1" repo="$2" base requires_checks gated_rc=0
+    pr_json_auto_merge_unset || return 1
     pr_json_is_terminal "${pr_json}" true || return 1
     repo_allows_auto_merge "${repo}" || return 1
-    if pr_json_review_gated "${pr_json}" "${fields}"; then
-        return 0
-    fi
-    if [ "${fields}" = fields ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ]; then
-        base="${_PR_FIELDS_MERGE[2]}"
-    else
-        base=$(printf '%s' "${pr_json}" | jq -r '.baseRefName // empty' 2> /dev/null)
-    fi
+    pr_json_review_gated || gated_rc=$?
+    case "${gated_rc}" in
+        0) return 0 ;;
+        1) ;;
+        *) return 1 ;;
+    esac
+    base="${_PR_FIELDS_MERGE[2]}"
     requires_checks=$(fetch_branch_requires_status_checks "${base}" "${repo}") || return 1
     [ "${requires_checks}" = true ]
 }
 
 # Arms merge-commit auto-merge on PR $1 of the repository $2, non-agentically (#1798): the request
-# the cfwf MCP pr_hand_off tool makes, `gh pr merge --auto --merge`, never --admin, pinned to the head in
-# pr_json $3 so a push since it was read is never merged unseen. Then reads the PR again and
-# returns 0 only when GitHub shows the auto-merge request; 1 when the head is not a commit SHA,
-# the request fails, or the re-read does not confirm it. Optional fourth argument "fields": the caller has just run
-# read_pr_fields on this same pr_json, so the head comes from pr_field head-sha (#252). Both gh calls stay here; the
+# the cfwf MCP pr_hand_off tool makes, `gh pr merge --auto --merge`, never --admin, pinned to the head
+# the caller's read_pr_fields gave (pr_field head-sha, #252) so a push since it was read is never merged unseen. Then
+# reads the PR again and returns 0 only when GitHub shows the auto-merge request; 1 when the head is not a commit SHA
+# (or no read gave one), the request fails, or the re-read does not confirm it. Both gh calls stay here; the
 # tool reads the re-read's response (`discovery github-response-field --field auto-merge-armed`, through _wf_gh_read,
 # #252), and a response it cannot read does not confirm the request.
 arm_missing_auto_merge() {
-    local item_id="$1" repo="$2" pr_json="$3" fields="${4:-}" head armed
-    if [ "${fields}" = fields ]; then
-        head=$(pr_field head-sha "${pr_json}")
-    else
-        head=$(printf '%s' "${pr_json}" | jq -r '.headRefOid // empty' 2> /dev/null)
-    fi
+    local item_id="$1" repo="$2" head armed
+    head=$(pr_field head-sha) || return 1
     [[ "${head}" =~ ^[0-9a-f]{40}$ ]] || return 1
     gh pr merge "${item_id}" --repo "${repo}" --auto --merge --match-head-commit "${head}" > /dev/null 2>&1 || return 1
     armed=$(_wf_gh_read /dev/null github-response-field --field auto-merge-armed $'^(true|false)\n$' \
@@ -447,13 +433,13 @@ set_pr_has_unaddressed_comment() {
 # compare lookup (pr_branch_behind_base). A branch found not behind is recorded, so a PR that stays
 # UNKNOWN is compared again only once UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES have passed
 # (pr_unknown_merge_state_recheck_due). A failed lookup returns 1, leaves the merge state as it is
-# and records nothing, so the next tick tries again. Optional fifth argument "fields" is passed on to
-# pr_branch_behind_base: the caller has just run read_pr_fields on this same JSON (#252).
+# and records nothing, so the next tick tries again. The caller has just run read_pr_fields on this pull request, which
+# pr_branch_behind_base reads (#252).
 pr_merge_state_stuck_behind() {
-    local item_id="$1" repo_full="$2" pr_json="$3" merge_state="$4" mode="${5:-}"
+    local item_id="$1" repo_full="$2" merge_state="$3"
     pr_unknown_merge_state_recheck_due "${item_id}" "${merge_state}" || return 1
     local behind_rc=0
-    pr_branch_behind_base "${repo_full}" "${pr_json}" "${mode}" || behind_rc=$?
+    pr_branch_behind_base "${repo_full}" || behind_rc=$?
     case "${behind_rc}" in
         0)
             clear_pr_unknown_merge_state "${item_id}"
@@ -1086,19 +1072,15 @@ pr_json_has_pending_ci_checks() {
 # names no head commit. A failed lookup is warned about (with PR #item_id) and leaves pr_json
 # unchanged, so CI is judged from the rollup alone, as before, and a GitHub blip cannot hide a PR
 # for ever. A run that never finishes keeps the PR pending until ci_checks_timed_out escalates it.
-# Optional fourth argument "fields": the caller has just run read_pr_fields on this same pr_json, so the head commit
-# comes from pr_field head-sha (#252).
+# The caller has just run read_pr_fields on this same pr_json, so the head commit comes from pr_field head-sha; with no
+# read to take it from, pr_json is printed unchanged, as for one that names no head commit (#252).
 annotate_pr_json_head_check_runs() {
-    local pr_json="$1" item_id="$2" repo_full="${3:-${REPO_FULL}}" fields="${4:-}" head rc=0
+    local pr_json="$1" item_id="$2" repo_full="${3:-${REPO_FULL}}" head="" rc=0
     if pr_json_has_pending_ci_checks "${pr_json}" 2> /dev/null; then
         printf '%s' "${pr_json}"
         return 0
     fi
-    if [ "${fields}" = fields ]; then
-        head=$(pr_field head-sha "${pr_json}" 2> /dev/null)
-    else
-        head=$(printf '%s' "${pr_json}" | jq -r '.headRefOid // empty' 2> /dev/null)
-    fi
+    head=$(pr_field head-sha) || head=""
     if [ -z "${head}" ]; then
         printf '%s' "${pr_json}"
         return 0
