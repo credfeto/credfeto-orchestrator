@@ -162,6 +162,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The tick makes no gh calls: GitHub goes via the cfwf MCP server or the tool's REST/GraphQL (#2348)
 - The tool sleeps, makes temporary files and directories, reads files and the clock in-process (#252)
 - The tool judges paths, walks directories and hashes in-process: no sh -c, find, sha256sum or awk
+- Agents may use the cfwf MCP workflow_status_set tool, which refuses Approved - #2235
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): the bash tick, pinned exec and the .NET test-bed switch are deleted
