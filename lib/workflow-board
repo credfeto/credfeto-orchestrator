@@ -456,10 +456,9 @@ report_missing_workflow_project() {
     # avoid duplicates on the next successful run.
     # We use repo: in the search query because --repo + --search is known to fail with
     # "malformed version" in some environments.
-    # With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads gh's list in place of the --jq filter (#252).
-    if ! existing=$(WF_TITLE="${WF_SETUP_ISSUE_TITLE}" _wf_gh_read /dev/null board-setup-issue \
+    # The tool reads gh's list (`discovery board-setup-issue`, #252); a list it cannot read counts as a failed check.
+    if ! existing=$(_wf_gh_read /dev/null board-setup-issue \
         --title "${WF_SETUP_ISSUE_TITLE}" \
-        'map(select(.title==env.WF_TITLE)) | .[0].number // empty' \
         $'^([0-9]+\n)?$' \
         issue list \
         --state open \
@@ -492,8 +491,8 @@ report_missing_workflow_project() {
 # Users and made GitHub's user lookup fail for the whole batch, #2181) as WRITER collaborators
 # on the given GitHub Project V2. Non-fatal: warns and returns 0 on any failure.
 # Collapses N+1 sequential GraphQL calls into 2 calls via batched alias lookup.
-# The GitHub calls stay here; with ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool builds the lookup query and the
-# mutation's input from the same JSON the jq reads use (#252, _wf_collaborator_lookup, _wf_collaborator_invite_input).
+# The GitHub calls stay here; the tool builds the lookup query and the mutation's input (#252, _wf_collaborator_lookup,
+# _wf_collaborator_invite_input), and a read it cannot answer skips the invites.
 _wf_invite_trusted_collaborators() {
     local project_id="$1"
 
@@ -504,7 +503,7 @@ _wf_invite_trusted_collaborators() {
         return 0
     }
     local lookup count query
-    lookup=$(_wf_collaborator_lookup "${trusted_json}")
+    lookup=$(_wf_collaborator_lookup "${trusted_json}") || return 0
     count="${lookup%%$'\n'*}"
     [ "${count}" = 0 ] && return 0
     query="${lookup#*$'\n'}"
@@ -523,7 +522,7 @@ _wf_invite_trusted_collaborators() {
 
     # The collaborators array from the resolved ids, in the mutation's input
     local input
-    input=$(_wf_collaborator_invite_input "${lookup_result}" "${project_id}" "${count}")
+    input=$(_wf_collaborator_invite_input "${lookup_result}" "${project_id}" "${count}") || return 0
     [ -n "${input}" ] || return 0
 
     local mut_err
@@ -539,67 +538,24 @@ _wf_invite_trusted_collaborators() {
 
 # Reads the trusted logins (get_trusted_logins' JSON list, the first argument) for _wf_invite_trusted_collaborators:
 # prints how many there are to invite (every login jq -r '.[]' gives but empty ones and the copilot reviewer), then,
-# when there are any, the batched user-node lookup query for them, one a line. With ORCHESTRATOR_DOTNET_DISCOVERY=1
-# and a tool that has it, `ORCHESTRATOR_CMD discovery board-collaborator-lookup` reads the list (#252); a list it
-# refuses (exit 3), fails on or answers in a form the shell cannot read is read with jq.
+# when there are any, the batched user-node lookup query for them, one a line, as `ORCHESTRATOR_CMD discovery
+# board-collaborator-lookup` reads the list (#252). Returns 1, with a warning, when the tool cannot answer.
 _wf_collaborator_lookup() {
-    local trusted_json="$1" answer
+    local trusted_json="$1"
     # The count, then the query unless it is 0
-    answer=$'^(0\n|[1-9][0-9]*\nquery\\{[^\n]*\\}\n)$'
-    _discovery_read_with_orchestrator_cmd "reading the trusted logins with jq instead" \
-        board-collaborator-lookup "${answer}" "${trusted_json}" && return 0
-    _wf_collaborator_lookup_with_jq "${trusted_json}"
-}
-
-# _wf_collaborator_lookup's jq read, as _wf_invite_trusted_collaborators made it before #252.
-_wf_collaborator_lookup_with_jq() {
-    local trusted_json="$1" login query="query{" i
-    local -a logins=()
-    while IFS= read -r login; do
-        [ -z "${login}" ] && continue
-        [ "${login}" = "copilot-pull-request-reviewer" ] && continue
-        logins+=("${login}")
-    done < <(printf '%s' "${trusted_json}" | jq -r '.[]' 2> /dev/null)
-    printf '%s\n' "${#logins[@]}"
-    [ "${#logins[@]}" -eq 0 ] && return 0
-    for ((i = 0; i < ${#logins[@]}; i++)); do
-        query="${query}u${i}:user(login:\"${logins[i]}\"){id}"
-    done
-    printf '%s\n' "${query}}"
+    _discovery_tool_read board-collaborator-lookup $'^(0\n|[1-9][0-9]*\nquery\\{[^\n]*\\}\n)$' "${trusted_json}"
 }
 
 # Builds _wf_invite_trusted_collaborators' updateProjectV2Collaborators request from the user-node lookup's response
 # (the first argument) for the board (the second) and the number of logins looked up (the third): prints it, as one
 # line of compact JSON, with a WRITER entry for each login whose node id the response holds, or nothing when none
-# does. With ORCHESTRATOR_DOTNET_DISCOVERY=1 and a tool that has it, `ORCHESTRATOR_CMD discovery
-# board-collaborator-invite` builds it (#252); a response it refuses (exit 3), fails on or answers in a form the
-# shell cannot read is read with jq.
+# does, as `ORCHESTRATOR_CMD discovery board-collaborator-invite` builds it (#252). Returns 1, with a warning, when the
+# tool cannot answer.
 _wf_collaborator_invite_input() {
-    local lookup_result="$1" project_id="$2" count="$3" answer
+    local lookup_result="$1" project_id="$2" count="$3"
     # One line of compact JSON, or nothing
-    answer=$'^(\\{[^\n]*\\}\n)?$'
-    _discovery_read_with_orchestrator_cmd "reading the user-node lookup with jq instead" \
-        board-collaborator-invite "${answer}" "${lookup_result}" \
-        --project-id "${project_id}" --count "${count}" && return 0
-    _wf_collaborator_invite_input_with_jq "${lookup_result}" "${project_id}" "${count}"
-}
-
-# _wf_collaborator_invite_input's jq read, as _wf_invite_trusted_collaborators made it before #252.
-_wf_collaborator_invite_input_with_jq() {
-    local lookup_result="$1" project_id="$2" count="$3" collaborators='[]' user_id i
-    for ((i = 0; i < count; i++)); do
-        user_id=$(printf '%s' "${lookup_result}" | jq -r ".data.u${i}.id" 2> /dev/null) || true
-        [ -z "${user_id}" ] || [ "${user_id}" = "null" ] || [[ "${user_id}" == \{* ]] && continue
-        collaborators=$(printf '%s' "${collaborators}" \
-            | jq -c --arg id "${user_id}" '. + [{"userId":$id,"role":"WRITER"}]')
-    done
-    [ "${collaborators}" = '[]' ] && return 0
-
-    # shellcheck disable=SC2016
-    local mut='mutation($p:ID!,$c:[ProjectV2Collaborator!]!){updateProjectV2Collaborators(input:{projectId:$p,collaborators:$c}){collaborators(first:5){nodes{...on User{login}}}}}'
-    printf '%s' "${collaborators}" \
-        | jq -c --arg p "${project_id}" --arg q "${mut}" \
-            '{query:$q,variables:{p:$p,c:.}}'
+    _discovery_tool_read board-collaborator-invite $'^(\\{[^\n]*\\}\n)?$' "${lookup_result}" \
+        --project-id "${project_id}" --count "${count}"
 }
 
 # Creates a new "Workflow" GitHub Project (v2), linked to the current repo, and invites the
@@ -693,7 +649,7 @@ update_workflow_status() {
     else
         api_path="repos/${REPO_FULL}/pulls/${item_number}"
     fi
-    item_node_id=$(_wf_gh_read /dev/null board-response-field --field node-id '.node_id' $'^[^\n]*\n$' \
+    item_node_id=$(_wf_gh_read /dev/null board-response-field --field node-id $'^[^\n]*\n$' \
         api "${api_path}") || {
         warn "Workflow: failed to get node ID for ${item_type} #${item_number} — skipping board update"
         return 0
@@ -701,8 +657,7 @@ update_workflow_status() {
 
     local project_item_id add_err add_err_content
     add_err=$(mktemp --suffix=.stderr) || add_err=/dev/null
-    project_item_id=$(_wf_gh_read "${add_err}" board-response-field --field added-item-id \
-        '.data.addProjectV2ItemById.item.id' $'^[^\n]*\n$' \
+    project_item_id=$(_wf_gh_read "${add_err}" board-response-field --field added-item-id $'^[^\n]*\n$' \
         api graphql \
         -f query="mutation(\$p:ID!,\$c:ID!){addProjectV2ItemById(input:{projectId:\$p,contentId:\$c}){item{id}}}" \
         -f p="${_WF_PROJECT_ID}" -f c="${item_node_id}") || {
@@ -733,24 +688,17 @@ _wf_set_item_field() {
         > /dev/null 2>&1
 }
 
-# Runs `gh <arguments>` (the arguments after the first six) for a board write, or for another gh read whose response
-# the tool can read (repo_allows_auto_merge and arm_missing_auto_merge in lib/github-status,
-# report_unparseable_rate_limit in lib/state), and prints what `gh <arguments> --jq <filter>` prints, returning its exit status. Arguments: the file
-# gh's stderr goes to (as the caller's own 2> sent it before #252, so the shell's warnings still reach the log), the
-# tool's read (board-response-field, board-setup-issue, github-response-field or issue-number-by-title), its option and
-# value, the --jq filter, and the pattern the tool's whole answer must match. With ORCHESTRATOR_DOTNET_DISCOVERY off, or
-# a tool without the read, this is exactly that gh call. With it on (#252), gh runs without --jq and
-# `ORCHESTRATOR_CMD discovery <read>` reads its response as the filter would; a failed gh call prints its output as is
-# (gh prints a failed call's body the same with or without --jq), and a response the tool refuses (exit 3), fails on
-# or answers in a form the shell cannot read is fetched again with the --jq filter, so every caller gets what the
-# filter gives.
+# Runs `gh <arguments>` (the arguments after the first five) for a board write, or for another gh read whose response
+# the tool reads (repo_allows_auto_merge and arm_missing_auto_merge in lib/github-status, report_unparseable_rate_limit
+# in lib/state), and prints what the tool reads from gh's response as gh's --jq filter would, returning 0. Arguments:
+# the file gh's stderr goes to (as the caller's own 2> sent it before #252, so the shell's warnings still reach the
+# log), the tool's read (board-response-field, board-setup-issue, github-response-field or issue-number-by-title), its
+# option and value, and the pattern the tool's whole answer must match. A failed gh call prints its output as is and
+# returns gh's status; a response the tool cannot read (refused, failed, or an answer the shell cannot read) returns
+# 1 with a warning, since slice 72 of ~95 without fetching it again with --jq.
 _wf_gh_read() {
-    local err="$1" read="$2" option="$3" value="$4" filter="$5" pattern="$6" response status text
-    shift 6
-    if [ "${ORCHESTRATOR_DOTNET_DISCOVERY}" != 1 ] || ! orchestrator_cmd_supports discovery "${read}"; then
-        gh "$@" --jq "${filter}" 2> "${err}"
-        return
-    fi
+    local err="$1" read="$2" option="$3" value="$4" pattern="$5" response status
+    shift 5
     # gh's exit status after a dot keeps the response's own trailing newlines, which $(...) would drop
     response=$(
         gh "$@" 2> "${err}"
@@ -762,14 +710,7 @@ _wf_gh_read() {
         printf '%s' "${response}"
         return "${status}"
     fi
-    # The answer, its trailing newline kept by the dot after it
-    text=$(_discovery_read_with_orchestrator_cmd "calling gh with its --jq filter instead" \
-        "${read}" "${pattern}" "${response}" "${option}" "${value}" && printf '.')
-    if [ -n "${text}" ]; then
-        printf '%s' "${text%.}"
-        return 0
-    fi
-    gh "$@" --jq "${filter}" 2> "${err}"
+    _discovery_tool_read "${read}" "${pattern}" "${response}" "${option}" "${value}"
 }
 
 # Populate _WF_APPROVED_ITEMS with issue keys ("owner/repo/number") whose
@@ -804,44 +745,51 @@ fetch_board_approved_items() {
 }
 
 # Reads one page of fetch_board_approved_items' board listing (the GraphQL response, the first argument) for the
-# Approved option id (the second). Prints whether another page follows and the cursor for it, one a line, as
-# `head -1` and `tail -1` of the jq pagination read give them, then the key ("owner/repo/number") of each Issue on the
-# page with a field holding that option, one a line, as the jq read prints them. With ORCHESTRATOR_DOTNET_DISCOVERY=1
-# and a tool that has it, `ORCHESTRATOR_CMD discovery board-approved-items` reads the page (#252); a page it refuses
-# (exit 3), fails on or answers in a form the shell cannot read is read with jq, so the plan-approval gate sees the
-# same keys either way.
+# Approved option id (the second). Prints whether another page follows and the cursor for it, one a line, then the key
+# ("owner/repo/number") of each Issue on the page with a field holding that option, one a line, as `ORCHESTRATOR_CMD
+# discovery board-approved-items` reads the page (#252). Returns 1, with a warning, when the tool cannot answer: the
+# caller then has no further page and no key from it, so the plan-approval gate sees nothing approved.
 board_approved_page() {
-    local page_json="$1" approved_opt_id="$2" answer
+    local page_json="$1" approved_opt_id="$2"
     # The pagination lines, then one line a key
-    answer=$'^(true|false)\n[^\n]*\n([^\n]+\n)*$'
-    _board_read_with_orchestrator_cmd board-approved-items "${answer}" "${page_json}" \
-        --option-id "${approved_opt_id}" && return 0
-    board_approved_page_with_jq "${page_json}" "${approved_opt_id}"
+    _discovery_tool_read board-approved-items $'^(true|false)\n[^\n]*\n([^\n]+\n)*$' "${page_json}" \
+        --option-id "${approved_opt_id}"
 }
 
-# board_approved_page's jq read, as fetch_board_approved_items made it before #252.
-board_approved_page_with_jq() {
-    local page_json="$1" approved_opt_id="$2" pagination
-    pagination=$(printf '%s' "${page_json}" \
-        | jq -r '(.data.node.items.pageInfo.hasNextPage // "false"), (.data.node.items.pageInfo.endCursor // "")' 2> /dev/null)
-    printf '%s\n' "$(printf '%s' "${pagination}" | head -1)" "$(printf '%s' "${pagination}" | tail -1)"
-    printf '%s' "${page_json}" \
-        | jq -r --arg opt "${approved_opt_id}" \
-            '.data.node.items.nodes[] | select((.content | type) == "object") | select(.content.number? != null) | select(.fieldValues.nodes | map(.optionId? // "") | any(. == $opt)) | "\(.content.repository.nameWithOwner)/\(.content.number)"' \
-            2> /dev/null
+# Asks `ORCHESTRATOR_CMD discovery <read> [options]` to read one GitHub response, given on stdin, as the shell's jq or
+# gh's --jq filter read it before the tool did (#252). Arguments: the read, the pattern its whole answer must match, the
+# response, then the read's options. Prints the answer (its trailing newline kept) and returns 0. Since slice 72 of ~95
+# the board and GitHub response reads have no switch and no jq fallback: when the tool refuses the response (exit 3),
+# fails or prints an answer the shell cannot read, this warns and returns 1, printing nothing, and the caller treats
+# the read as failed.
+_discovery_tool_read() {
+    local read="$1" pattern="$2" response="$3" text status
+    shift 3
+    # The tool's exit status after a dot keeps the answer's own trailing newlines, which $(...) would drop
+    text=$(
+        printf '%s' "${response}" | "${ORCHESTRATOR_CMD}" discovery "${read}" "$@" 2> /dev/null
+        printf '.%s' "$?"
+    )
+    status=${text##*.}
+    text=${text%.*}
+    if [ "${status}" != 0 ]; then
+        warn "${ORCHESTRATOR_CMD} discovery ${read} could not read the response (exit ${status})"
+        return 1
+    fi
+    if ! [[ "${text}" =~ ${pattern} ]]; then
+        warn "${ORCHESTRATOR_CMD} discovery ${read} printed an answer the shell cannot read"
+        return 1
+    fi
+    printf '%s' "${text}"
 }
 
-# Asks `ORCHESTRATOR_CMD discovery <read> [options]` (ORCHESTRATOR_DOTNET_DISCOVERY=1, #252) to read one Workflow board
-# GraphQL response, given on stdin, as the shell's jq reads it. Arguments: the read, the pattern its whole answer must
-# match, the response, then the read's options. Prints the answer (its trailing newline kept) and returns 0. Returns 1,
-# printing nothing, when the switch is off, the tool lacks the read or refuses the response (exit 3), and also, with a
-# warning, when it fails or prints an answer the shell cannot read: the caller then reads the response with jq.
-_board_read_with_orchestrator_cmd() {
-    _discovery_read_with_orchestrator_cmd "reading the board with jq instead" "$@"
-}
-
-# _board_read_with_orchestrator_cmd with the end of its warnings (what the caller does instead) as the first
-# argument, used by the board write reads too (#252).
+# Asks `ORCHESTRATOR_CMD discovery <read> [options]` (ORCHESTRATOR_DOTNET_DISCOVERY=1, #252) to read a response the
+# shell can still read with jq (the self-install's feed reads and lib/project-status's, which run where the tool may
+# not be installed yet). Arguments: the end of its warnings (what the caller does instead), the read, the pattern its
+# whole answer must match, the response, then the read's options. Prints the answer (its trailing newline kept) and
+# returns 0. Returns 1, printing nothing, when the switch is off, the tool lacks the read or refuses the response
+# (exit 3), and also, with a warning, when it fails or prints an answer the shell cannot read: the caller then reads
+# the response with jq.
 _discovery_read_with_orchestrator_cmd() {
     local fallback="$1" read="$2" pattern="$3" response="$4" text status
     shift 4
@@ -949,39 +897,16 @@ fetch_board_item_statuses() {
 }
 
 # Reads one page of fetch_board_item_statuses' board listing (the GraphQL response, the first argument). Prints
-# whether another page follows and the cursor for it, one a line, as `head -1` and `tail -1` of the jq pagination read
-# give them; then "empty" when jq reads the page's item count as 0 and "listed" otherwise; then, for each Status value
-# of each Issue or pull request on the page, its key ("owner/repo/number") and option id, tab-separated, one a line, as
-# the jq read prints them. With ORCHESTRATOR_DOTNET_DISCOVERY=1 and a tool that has it, `ORCHESTRATOR_CMD discovery
-# board-item-statuses` reads the page (#252); a page it refuses (exit 3), fails on or answers in a form the shell
-# cannot read is read with jq.
+# whether another page follows and the cursor for it, one a line; then "empty" when the page lists no item and
+# "listed" otherwise; then, for each Status value of each Issue or pull request on the page, its key
+# ("owner/repo/number") and option id, tab-separated, one a line, as `ORCHESTRATOR_CMD discovery board-item-statuses`
+# reads the page (#252). Returns 1, with a warning, when the tool cannot answer: the caller then stops listing, and
+# board_substatus_for_item reads each item it misses on its own.
 board_item_statuses_page() {
-    local page_json="$1" answer
+    local page_json="$1"
     # The pagination lines, whether the page listed no item, then one key and option id a line
-    answer=$'^(true|false)\n[^\n]*\n(empty|listed)\n([^\t\n]+\t[^\t\n]*\n)*$'
-    _board_read_with_orchestrator_cmd board-item-statuses "${answer}" "${page_json}" && return 0
-    board_item_statuses_page_with_jq "${page_json}"
-}
-
-# board_item_statuses_page's jq read, as fetch_board_item_statuses made it before #252.
-board_item_statuses_page_with_jq() {
-    local page_json="$1" pagination
-    pagination=$(printf '%s' "${page_json}" \
-        | jq -r '(.data.node.items.pageInfo.hasNextPage // "false"), (.data.node.items.pageInfo.endCursor // "")' 2> /dev/null)
-    printf '%s\n' "$(printf '%s' "${pagination}" | head -1)" "$(printf '%s' "${pagination}" | tail -1)"
-    if [ "$(printf '%s' "${page_json}" | jq -r '.data.node.items.nodes | length' 2> /dev/null)" = "0" ]; then
-        printf 'empty\n'
-    else
-        printf 'listed\n'
-    fi
-    printf '%s' "${page_json}" \
-        | jq -r '
-            .data.node.items.nodes[]
-            | select((.content | type) == "object") | select(.content.number? != null)
-            | . as $item
-            | ($item.fieldValues.nodes[] | select(.field.name? == "Status") | .optionId) as $opt
-            | "\($item.content.repository.nameWithOwner)/\($item.content.number)\t\($opt)"
-        ' 2> /dev/null
+    _discovery_tool_read board-item-statuses $'^(true|false)\n[^\n]*\n(empty|listed)\n([^\t\n]+\t[^\t\n]*\n)*$' \
+        "${page_json}"
 }
 
 # Reverse-looks-up a Workflow-status option ID against _WF_OPTION_IDS (name→id) to find its
@@ -1036,36 +961,19 @@ _wf_lookup_item_on_board() {
 
 # Reads _wf_lookup_item_on_board's GraphQL response (the first argument) for the board _WF_PROJECT_ID into the
 # caller's locals presence (present, absent or unknown) and opt_id (the card's Status option id, empty unless
-# present). With ORCHESTRATOR_DOTNET_DISCOVERY=1 and a tool that has it, `ORCHESTRATOR_CMD discovery board-item-card`
-# reads it (#252); a response it refuses (exit 3), fails on or answers in a form the shell cannot read is read with jq.
+# present), as `ORCHESTRATOR_CMD discovery board-item-card` reads it (#252). A response the tool cannot read leaves
+# presence unknown (with a warning), so the card is never taken as absent.
 _wf_read_item_card() {
-    local response="$1" card answer
+    local response="$1" card
+    presence="unknown"
+    opt_id=""
     # The presence, then the option id, which only a card that is present has
-    answer=$'^(present\n[^\n]*|absent\n|unknown\n)\n$'
-    if card=$(_board_read_with_orchestrator_cmd board-item-card "${answer}" "${response}" \
-        --project-id "${_WF_PROJECT_ID}"); then
-        presence="${card%%$'\n'*}"
-        opt_id=""
-        [[ "${card}" == *$'\n'* ]] && opt_id="${card#*$'\n'}"
-        return 0
-    fi
-    _wf_read_item_card_with_jq "${response}"
-}
-
-# _wf_read_item_card's jq read, as _wf_lookup_item_on_board made it before #252.
-_wf_read_item_card_with_jq() {
-    local response="$1"
-    presence=$(printf '%s' "${response}" | jq -r --arg p "${_WF_PROJECT_ID}" '
-        (.data.repository.issueOrPullRequest.projectItems.nodes? // null) as $nodes
-        | if $nodes == null then "unknown"
-          elif any($nodes[]; .project.id? == $p) then "present"
-          else "absent" end' 2> /dev/null) || presence="unknown"
-    [ -n "${presence}" ] || presence="unknown"
-    if [ "${presence}" = "present" ]; then
-        opt_id=$(printf '%s' "${response}" | jq -r --arg p "${_WF_PROJECT_ID}" '
-            [.data.repository.issueOrPullRequest.projectItems.nodes[]
-             | select(.project.id? == $p) | .fieldValueByName.optionId? // empty][0] // empty' 2> /dev/null) || opt_id=""
-    fi
+    card=$(_discovery_tool_read board-item-card $'^(present\n[^\n]*|absent\n|unknown\n)\n$' "${response}" \
+        --project-id "${_WF_PROJECT_ID}") || return 0
+    presence="${card%%$'\n'*}"
+    [[ "${card}" == *$'\n'* ]] && opt_id="${card#*$'\n'}"
+    opt_id="${opt_id%$'\n'}"
+    return 0
 }
 
 # Returns the current fine-grained Workflow-board sub-status name for an item — "Unknown" when
@@ -1142,15 +1050,14 @@ fetch_single_item_workflow_status() {
     else
         api_path="repos/${REPO_FULL}/pulls/${item_number}"
     fi
-    # With ORCHESTRATOR_DOTNET_DISCOVERY=1 the tool reads each response in place of gh's --jq filter (#252).
-    item_node_id=$(_wf_gh_read /dev/null board-response-field --field node-id '.node_id' $'^[^\n]*\n$' \
+    # The tool reads each response as gh's --jq filter did (#252); a response it cannot read gives Unknown.
+    item_node_id=$(_wf_gh_read /dev/null board-response-field --field node-id $'^[^\n]*\n$' \
         api "${api_path}") || {
         printf 'Unknown'
         return 0
     }
 
-    project_item_id=$(_wf_gh_read /dev/null board-response-field --field added-item-id \
-        '.data.addProjectV2ItemById.item.id' $'^[^\n]*\n$' \
+    project_item_id=$(_wf_gh_read /dev/null board-response-field --field added-item-id $'^[^\n]*\n$' \
         api graphql \
         -f query="mutation(\$p:ID!,\$c:ID!){addProjectV2ItemById(input:{projectId:\$p,contentId:\$c}){item{id}}}" \
         -f p="${_WF_PROJECT_ID}" -f c="${item_node_id}") || {
@@ -1158,8 +1065,7 @@ fetch_single_item_workflow_status() {
         return 0
     }
 
-    opt_id=$(_wf_gh_read /dev/null board-response-field --field status-option-id \
-        '.data.node.fieldValueByName.optionId // empty' $'^([^\n]*\n)?$' \
+    opt_id=$(_wf_gh_read /dev/null board-response-field --field status-option-id $'^([^\n]*\n)?$' \
         api graphql \
         -f query="query(\$i:ID!){node(id:\$i){... on ProjectV2Item{fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}" \
         -f i="${project_item_id}")

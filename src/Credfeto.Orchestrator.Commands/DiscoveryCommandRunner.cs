@@ -186,7 +186,8 @@ public sealed class DiscoveryCommandRunner
     // list as board-setup-issue does), the NuGet feed's responses as the self-install's jq filters read them
     // (feed-response-field), the Workflow board's status field as lib/project-status reads it (project-status-field),
     // the conversion's responses, option lists, item rows and request bodies (project-status-conversion),
-    // or exit 3 so the shell reads it its own way
+    // or exit 3 so the shell reads it its own way (for the board and GitHub response reads, which the shell no longer
+    // reads itself since slice 72 of ~95, exit 3 is a failed read)
     public static DiscoveryOutcome BoardWriteRead(DiscoveryCommand command, string response)
     {
         string problem;

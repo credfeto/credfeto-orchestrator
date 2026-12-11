@@ -92,7 +92,7 @@
       "name": "a response holding U+FFFD",
       "field": "allow-auto-merge",
       "response": "{\"allow_auto_merge\": true, \"name\": \"r\ufffd\"}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "true\n",
       "status": 0
     },
@@ -292,7 +292,7 @@
       "name": "a body with a NUL",
       "field": "issue-texts",
       "response": "{\"body\": \"a\\u0000b\", \"comments\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "a^@b\n",
       "status": 0
     },
@@ -300,7 +300,7 @@
       "name": "a body with an escape character",
       "field": "issue-texts",
       "response": "{\"body\": \"a\\u001b[0mb\", \"comments\": []}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "a^[[0mb\n",
       "status": 0
     },
@@ -308,7 +308,7 @@
       "name": "a comment with a lone surrogate",
       "field": "issue-texts",
       "response": "{\"body\":\"b\",\"comments\":[{\"body\":\"\\ud800\"}]}",
-      "tool": "refuses",
+      "tool": "answers",
       "output": "b\n\ufffd\n",
       "status": 0
     },
@@ -326,6 +326,198 @@
       "response": "{\"body\": \"top\", \"comments\": [{\"body\": \"comment 0\"}, {\"body\": \"comment 1\"}, {\"body\": \"comment 2\"}, {\"body\": \"comment 3\"}, {\"body\": \"comment 4\"}, {\"body\": \"comment 5\"}, {\"body\": \"comment 6\"}, {\"body\": \"comment 7\"}, {\"body\": \"comment 8\"}, {\"body\": \"comment 9\"}, {\"body\": \"comment 10\"}, {\"body\": \"comment 11\"}]}",
       "tool": "answers",
       "output": "top\ncomment 0\ncomment 1\ncomment 2\ncomment 3\ncomment 4\ncomment 5\ncomment 6\ncomment 7\ncomment 8\ncomment 9\ncomment 10\ncomment 11\n",
+      "status": 0
+    },
+    {
+      "name": "a body with every C0 control escaped",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\u0008\\u0009\\u000a\\u000b\\u000c\\u000d\\u000e\\u000f\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001fb\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a^@^A^B^C^D^E^F^G^H\t\n\u000b^L\r^N^O^P^Q^R^S^T^U^V^W^X^Y^Z^[^\\^]^^^_b\n",
+      "status": 0
+    },
+    {
+      "name": "a body with every C1 control escaped",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\u0080\\u0081\\u0082\\u0083\\u0084\\u0085\\u0086\\u0087\\u0088\\u0089\\u008a\\u008b\\u008c\\u008d\\u008e\\u008f\\u0090\\u0091\\u0092\\u0093\\u0094\\u0095\\u0096\\u0097\\u0098\\u0099\\u009a\\u009b\\u009c\\u009d\\u009e\\u009fb\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a^@^A^B^C^D^E^F^G^H^I^J^K^L^M^N^O^P^Q^R^S^T^U^V^W^X^Y^Z^[^\\^]^^^_b\n",
+      "status": 0
+    },
+    {
+      "name": "a body with every C1 control as itself",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\u0080\u0081\u0082\u0083\u0084\u0085\u0086\u0087\u0088\u0089\u008a\u008b\u008c\u008d\u008e\u008f\u0090\u0091\u0092\u0093\u0094\u0095\u0096\u0097\u0098\u0099\u009a\u009b\u009c\u009d\u009e\u009fb\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a^@^A^B^C^D^E^F^G^H^I^J^K^L^M^N^O^P^Q^R^S^T^U^V^W^X^Y^Z^[^\\^]^^^_b\n",
+      "status": 0
+    },
+    {
+      "name": "a body with DEL escaped and as itself",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\u007f\u007fb\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\u007f\u007fb\n",
+      "status": 0
+    },
+    {
+      "name": "a body with upper-case control escapes",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\u001B\\u009B\\u000Cb\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a^[^[^Lb\n",
+      "status": 0
+    },
+    {
+      "name": "a body with short escapes",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\b\\f\\t\\r\\n\\/\\\"b\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\b\f\t\r\n/\"b\n",
+      "status": 0
+    },
+    {
+      "name": "a body with an escaped backslash before u001b",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\\\u001bb\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\\^[b\n",
+      "status": 0
+    },
+    {
+      "name": "a body with two escaped backslashes before an escape",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\\\\\\\u001bb\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\\\\^[b\n",
+      "status": 0
+    },
+    {
+      "name": "a body with an escaped backslash then an escape",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\\\\\u001bb\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\\^[b\n",
+      "status": 0
+    },
+    {
+      "name": "a body with an ANSI colour sequence",
+      "field": "issue-texts",
+      "response": "{\"body\":\"\\u001b[31mred\\u001b[0m\",\"comments\":[{\"body\":\"\\u001b]0;title\\u0007x\"}]}",
+      "tool": "answers",
+      "output": "^[[31mred^[[0m\n^[]0;title^Gx\n",
+      "status": 0
+    },
+    {
+      "name": "a lone high surrogate escape",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\ud800b\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\ufffdb\n",
+      "status": 0
+    },
+    {
+      "name": "a lone low surrogate escape",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\udc00b\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\ufffdb\n",
+      "status": 0
+    },
+    {
+      "name": "a high surrogate before a letter escape",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\ud800\\u0041b\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\ufffdAb\n",
+      "status": 0
+    },
+    {
+      "name": "two high surrogates then a low one",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\ud800\\ud800\\udc00b\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\ufffd\ud800\udc00b\n",
+      "status": 0
+    },
+    {
+      "name": "a low surrogate then a high one",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\udc00\\ud800b\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\ufffd\ufffdb\n",
+      "status": 0
+    },
+    {
+      "name": "a surrogate pair",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\ud83d\\ude80b\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\ud83d\ude80b\n",
+      "status": 0
+    },
+    {
+      "name": "an escaped backslash before a surrogate",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\\\ud800b\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "a\\ud800b\n",
+      "status": 0
+    },
+    {
+      "name": "a high surrogate at the end of a comment",
+      "field": "issue-texts",
+      "response": "{\"body\":\"x\",\"comments\":[{\"body\":\"\\ud83d\"}]}",
+      "tool": "answers",
+      "output": "x\n\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "U+FFFD as itself",
+      "field": "issue-texts",
+      "response": "{\"body\": \"a\ufffdb\", \"comments\": [{\"body\": \"\ufffd\"}]}",
+      "tool": "answers",
+      "output": "a\ufffdb\n\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "U+FFFD escaped",
+      "field": "issue-texts",
+      "response": "{\"body\":\"a\\ufffdb\",\"comments\":[{\"body\":\"\\uFFFD\"}]}",
+      "tool": "answers",
+      "output": "a\ufffdb\n\ufffd\n",
+      "status": 0
+    },
+    {
+      "name": "a rate-limit message with an escape and U+FFFD",
+      "field": "issue-texts",
+      "response": "{\"body\": \"Raw:\\n```\\n\\u001b[1mYou've hit your limit\\u001b[0m \ufffd\\n```\", \"comments\": [{\"body\": \"resets 3pm (Europe/London) \u0085 end\"}]}",
+      "tool": "answers",
+      "output": "Raw:\n```\n^[[1mYou've hit your limit^[[0m \ufffd\n```\nresets 3pm (Europe/London) ^E end\n",
+      "status": 0
+    },
+    {
+      "name": "a NUL escape after an escaped quote",
+      "field": "issue-texts",
+      "response": "{\"body\":\"\\\"\\u0000\\\"\",\"comments\":[]}",
+      "tool": "answers",
+      "output": "\"^@\"\n",
+      "status": 0
+    },
+    {
+      "name": "allow_auto_merge beside a description holding U+FFFD and an escape",
+      "field": "allow-auto-merge",
+      "response": "{\"allow_auto_merge\": true, \"description\": \"x \ufffd \\u001b\"}",
+      "tool": "answers",
+      "output": "true\n",
+      "status": 0
+    },
+    {
+      "name": "an armed request beside U+FFFD",
+      "field": "auto-merge-armed",
+      "response": "{\"autoMergeRequest\": {\"enabledBy\": {\"login\": \"a\ufffd\"}}}",
+      "tool": "answers",
+      "output": "true\n",
       "status": 0
     }
   ],

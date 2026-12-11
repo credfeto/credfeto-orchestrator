@@ -561,10 +561,10 @@ _labels_added() {
     cat "${log}"
 }
 
-@test "the label sync adds the golden labels for every parity case, from jq or from the tool's label answers (#252)" {
+@test "the label sync adds the golden labels for every parity case from the tool's label answers, and nothing when it refuses (#252)" {
     unset ORCHESTRATOR_DOTNET_DISCOVERY ORCHESTRATOR_DOTNET_PREDICATES
     set_repo_context "org/repo"
-    local count i name pr linked expected got known names failures=0
+    local count i name pr linked expected want got known names mode failures=0
     local decoy='{"labels":[{"name":"AI-Work"},{"name":"bug"},{"name":"5"},{"name":"*"},{"name":"Bug"}]}'
     count=$(jq '.prLabelFields | length' "${PARITY_FIXTURE}")
     [ "${count}" -gt 0 ]
@@ -579,19 +579,26 @@ _labels_added() {
         names=$(_parity ".prLabelFields[${i}].labelNames"; printf x)
         names="${names%x}"
 
-        # The shell's own jq, as with the switch off or a refused read
+        # The tool's golden label answer to the pull request's JSON, with or without "fields". Its refusal (the
+        # labels are unknown) syncs nothing: since slice 72 there is no jq fallback (#252)
         _PR_FIELDS_LABELS=()
-        got=$(_labels_added "${pr}" fields "${linked}")
-        if [ "${got}" != "${expected}" ]; then
-            printf 'label case %d (%s) from jq: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
-            failures=$((failures + 1))
+        if [ "${known}" = true ]; then
+            # label-names ends each name with a newline, where the fields answer only separates them
+            tool_stub_answer 0 "${names}${names:+$'\n'}" discovery github-response-names --field label-names
+            want="${expected}"
+            # The shell refuses a name holding a control character (GitHub allows none), so syncs nothing
+            [[ "${names//$'\n'/}" =~ [[:cntrl:]] ]] && want=""
+        else
+            tool_stub_answer 3 "" discovery github-response-names --field label-names
+            want=""
         fi
-        # Without "fields" the same jq answers
-        got=$(_labels_added "${pr}" "" "${linked}")
-        if [ "${got}" != "${expected}" ]; then
-            printf 'label case %d (%s) without fields: expected [%s], got [%s]\n' "${i}" "${name}" "${expected}" "${got}"
-            failures=$((failures + 1))
-        fi
+        for mode in fields ""; do
+            got=$(_labels_added "${pr}" "${mode}" "${linked}")
+            if [ "${got}" != "${want}" ]; then
+                printf 'label case %d (%s) from the tool (mode [%s]): expected [%s], got [%s]\n' "${i}" "${name}" "${mode}" "${want}" "${got}"
+                failures=$((failures + 1))
+            fi
+        done
         # The golden answers as the tool prints them, on a pull request whose own JSON says otherwise
         if [ "${known}" = true ]; then
             _PR_FIELDS_LABELS=(true "${names}")

@@ -630,8 +630,9 @@ issue_field() {
 }
 
 # Whether the Issue <issue_json> is assigned to someone other than <me> (returns 0): it has assignees and <me> is not
-# one of them, as the stand-off's jq -e test decides it (a jq failure counts as no). The answer comes from
-# _ISSUE_FIELDS when read_issue_fields asked the tool about this same login, otherwise from that test (#1142, #252).
+# one of them, as the stand-off's jq -e test decides it. Returns 1 when it is not, and 2 when jq cannot read the Issue
+# (the caller skips the item rather than work an Issue a human may hold). The answer comes from _ISSUE_FIELDS when
+# read_issue_fields asked the tool about this same login, otherwise from that test (#1142, #252).
 issue_assigned_to_another() {
     local issue_json="$1" me="$2"
     # shellcheck disable=SC2016  # $me is jq's variable, set with --arg
@@ -640,7 +641,12 @@ issue_assigned_to_another() {
         [ "${_ISSUE_FIELDS[2]}" = true ]
         return
     fi
-    printf '%s' "${issue_json}" | jq -e --arg me "${me}" "${filter}" > /dev/null 2>&1
+    local rc=0
+    printf '%s' "${issue_json}" | jq -e --arg me "${me}" "${filter}" > /dev/null 2>&1 || rc=$?
+    case "${rc}" in
+        0 | 1) return "${rc}" ;;
+    esac
+    return 2
 }
 
 # Fills _ITEM_GATES with the main loop's per-item gate for the priorities list <items_json> of <item_count>
@@ -1236,15 +1242,20 @@ queued_items_in_repo_with_jq() {
 # checkout stayed dirty for good and every other item in the repository was skipped on every
 # tick. Outputs the owner as "<type> #<id>" and returns 0 when one is queued: that item recovers
 # the work, so the caller keeps skipping. Returns 1 when none is, and always for a detached HEAD
-# (an empty branch), so the caller may stash the checkout. Returns 2 when the open PRs on the
+# (an empty branch), so the caller may stash the checkout. Returns 2 when the queue itself, the open PRs on the
 # branch, or a candidate owner's labels, cannot be read: whether a queued item owns it is then
 # unknown, and the caller must not stash.
 dirty_branch_owned_by_queued_item() {
     local items_json="$1" repo="$2" dirty_branch="$3" item_type="$4" item_id="$5"
     [ -n "${dirty_branch}" ] || return 1
 
-    local queued_type queued_id queued_on_hold head_prs pr_number blocked_rc
+    local queued queued_type queued_id queued_on_hold head_prs pr_number blocked_rc
     local -a queued_prs=() owning_issues=()
+    # Read before the loop: in a process substitution a failed read would look like an empty queue (#252)
+    if ! queued=$(queued_items_in_repo "${items_json}" "${repo}"); then
+        warn "Could not read the queue for ${repo} to tell whether a queued item owns '${dirty_branch}'"
+        return 2
+    fi
     while IFS=$'\t' read -r queued_type queued_id queued_on_hold; do
         [ -n "${queued_id}" ] || continue
         [ "${queued_type}" = "${item_type}" ] && [ "${queued_id}" = "${item_id}" ] && continue
@@ -1255,7 +1266,7 @@ dirty_branch_owned_by_queued_item() {
         elif [ "${queued_type}" = "PullRequest" ] && [ "${queued_on_hold}" != "true" ]; then
             queued_prs+=("${queued_id}")
         fi
-    done < <(queued_items_in_repo "${items_json}" "${repo}")
+    done <<< "${queued}"
 
     [ "${#owning_issues[@]}" -gt 0 ] || [ "${#queued_prs[@]}" -gt 0 ] || return 1
     if ! head_prs=$(fetch_open_pr_numbers_on_head "${repo}" "${dirty_branch}"); then
@@ -1411,7 +1422,8 @@ pr_json_is_owner_adopted_dependency_pr() {
 # PR: the agent's assign step would be refused, so a session there could only stop at once.
 # Optional fourth argument "fields": the caller has just run read_pr_fields on this same pr_json, so the
 # dependency-branch answer comes from pr_field, and the assignee answer from _PR_FIELDS when the tool was asked
-# about this same login (_PR_FIELDS_ME); otherwise the jq test below decides it (#252).
+# about this same login (_PR_FIELDS_ME); otherwise the jq test below decides it (#252), and returns 2 when jq cannot
+# read the pull request, so the caller skips it rather than work a PR a human may hold.
 pr_json_assigned_to_another() {
     local pr_json="$1" me="$2" trusted_logins="${3:-}" from_fields="${4:-}"
     pr_json_is_owner_adopted_dependency_pr "${pr_json}" "${trusted_logins}" "${me}" "${from_fields}" && return 1
@@ -1420,9 +1432,14 @@ pr_json_assigned_to_another() {
         [ "${_PR_FIELDS[10]}" = true ]
         return
     fi
+    local rc=0
     printf '%s' "${pr_json}" | jq -e --arg me "${me}" \
         '[(.assignees // [])[] | .login // "" | ascii_downcase] as $logins
-         | ($logins | length > 0) and ($logins | index($me | ascii_downcase) == null)' > /dev/null 2>&1
+         | ($logins | length > 0) and ($logins | index($me | ascii_downcase) == null)' > /dev/null 2>&1 || rc=$?
+    case "${rc}" in
+        0 | 1) return "${rc}" ;;
+    esac
+    return 2
 }
 
 # Decides whether an open PR from the priorities feed is being driven by a human rather than the
@@ -1451,7 +1468,7 @@ pr_json_assigned_to_another() {
 # Operates entirely on the caller's pr_json — fetch_pr_json already includes author, commits and
 # headRefName (#1134) — so the only remote failure mode is the identity lookup.
 # Returns 0 (human-driven — stand off), 1 (not human-driven — process normally), or 2 when the
-# identity lookup fails (caller should skip the item for this tick).
+# identity lookup fails or jq cannot read the PR's author or commits (caller should skip the item for this tick).
 # Optional third argument "fields": the caller has just run read_pr_fields on this same pr_json, so the branch and
 # label answers come from pr_field dependency-branch and dependency-label (the tool's, or the same jq calls) (#252).
 pr_is_human_driven() {
@@ -1472,10 +1489,14 @@ pr_is_human_driven() {
         return 1
     fi
 
-    if printf '%s' "${pr_json}" | jq -e --arg me "${_GH_ME}" --arg creator "${PR_CREATOR_LOGIN:-prpixie}" \
-        "${_JQ_DEF_OWN_PR_AUTHOR}"' own_pr_author' > /dev/null 2>&1; then
-        return 0
-    fi
+    local jq_rc=0
+    printf '%s' "${pr_json}" | jq -e --arg me "${_GH_ME}" --arg creator "${PR_CREATOR_LOGIN:-prpixie}" \
+        "${_JQ_DEF_OWN_PR_AUTHOR}"' own_pr_author' > /dev/null 2>&1 || jq_rc=$?
+    case "${jq_rc}" in
+        0) return 0 ;;
+        1) ;;
+        *) return 2 ;;
+    esac
 
     if [ "${from_fields}" = fields ]; then
         [ "$(pr_field dependency-label "${pr_json}")" = true ] && dependency_label=true
@@ -1494,14 +1515,15 @@ pr_is_human_driven() {
     # this gap would need a genuinely new data source, not a threading-through of an existing one.
     # A trusted human: the trusted Apps (get_trusted_apps) are not people (#2181)
     trusted_users=$(trusted_users_from "${trusted_logins}") || return 1
-    if printf '%s' "${pr_json}" | jq -e --arg me "${_GH_ME}" --argjson trusted "${trusted_users}" '
+    jq_rc=0
+    printf '%s' "${pr_json}" | jq -e --arg me "${_GH_ME}" --argjson trusted "${trusted_users}" '
         [(.commits // [])[] | (.authors // [])[] | .login // empty]
         | any(. as $l | $l != $me and (($trusted | index($l)) != null))
-    ' > /dev/null 2>&1; then
-        return 0
-    fi
-
-    return 1
+    ' > /dev/null 2>&1 || jq_rc=$?
+    case "${jq_rc}" in
+        0 | 1) return "${jq_rc}" ;;
+    esac
+    return 2
 }
 
 # Copies labels from all closing issues linked to a PR onto the PR, adding any that are missing.
@@ -1517,35 +1539,27 @@ pr_is_human_driven() {
 # always denied by the command hooks, #1657).
 # Arguments: pr_id pr_json [fields]
 # With "fields" the caller has just run read_pr_fields on this same JSON, so the PR's label names come from
-# _PR_FIELDS_LABELS when the tool gave them (plain-text names, one per line) and are compared here, instead of one jq
-# call per linked label; otherwise, with ORCHESTRATOR_DOTNET_DISCOVERY on, the tool reads them from the JSON
-# (discovery github-response-names --field label-names) and they are compared the same way; failing that, jq reads and
-# compares them (#252).
+# _PR_FIELDS_LABELS when the tool gave them (plain-text names, one per line); otherwise the tool reads them from the
+# JSON (discovery github-response-names --field label-names). Either way they are compared here (#252). When the tool
+# cannot read them (slice 72 of ~95: no jq fallback) nothing is added this time, with a warning, rather than every
+# linked label being taken as missing.
 sync_pr_labels_from_linked_issues() {
     local pr_id="$1" pr_json="$2"
     local issue_labels
     issue_labels=$(fetch_closing_issue_labels "${REPO_FULL}" "${pr_id}") || return 0
     [ -n "${issue_labels}" ] || return 0
 
-    local pr_label_list="" pr_label_names="" use_fields=false issue_label already_present
+    local pr_label_names="" issue_label
     if [ "${3:-}" = fields ] && [ "${#_PR_FIELDS_LABELS[@]}" -eq 2 ] && [ "${_PR_FIELDS_LABELS[0]}" = true ]; then
-        use_fields=true
         pr_label_names="${_PR_FIELDS_LABELS[1]}"
-    elif pr_label_names=$(_discovery_read_with_orchestrator_cmd "comparing the labels with jq instead" \
-        github-response-names "${_LABEL_NAMES_PATTERN}" "${pr_json}" --field label-names); then
-        use_fields=true
-    else
-        pr_label_list=$(printf '%s' "${pr_json}" | jq -c '[(.labels // [])[] | .name]')
+    elif ! pr_label_names=$(_discovery_tool_read github-response-names "${_LABEL_NAMES_PATTERN}" "${pr_json}" \
+        --field label-names); then
+        warn "PR #${pr_id}: could not read its labels — not syncing labels from its linked issues this time"
+        return 0
     fi
     while IFS= read -r issue_label; do
         [ -n "${issue_label}" ] || continue
-        if [ "${use_fields}" = true ]; then
-            already_present=0
-            [[ $'\n'"${pr_label_names}"$'\n' == *$'\n'"${issue_label}"$'\n'* ]] && already_present=1
-        else
-            already_present=$(printf '%s' "${pr_label_list}" | jq -r --arg l "${issue_label}" 'map(select(. == $l)) | length')
-        fi
-        if [ "${already_present}" = "0" ]; then
+        if [[ $'\n'"${pr_label_names}"$'\n' != *$'\n'"${issue_label}"$'\n'* ]]; then
             info "PR #${pr_id}: adding label '${issue_label}' from a linked issue"
             gh pr edit "${pr_id}" --repo "${REPO_FULL}" --add-label "${issue_label}" 2>/dev/null || true
         fi
