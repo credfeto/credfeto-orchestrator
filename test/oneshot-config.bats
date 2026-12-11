@@ -558,7 +558,7 @@ write_validate_config_fixture() {
 
     run main
     [ "${status}" -ne 0 ]
-    [[ "${output}" == *"Failed to determine item count from priorities JSON"* ]]
+    [[ "${output}" == *"Failed to filter and count the priorities by owner"* ]]
 }
 
 @test "main skips (does not die on) a malformed repository name from priorities API (path traversal) (#1090)" {
