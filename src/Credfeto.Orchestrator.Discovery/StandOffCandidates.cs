@@ -15,12 +15,13 @@ namespace Credfeto.Orchestrator.Discovery;
 public static class StandOffCandidates
 {
     private const char NEW_LINE = '\n';
-    private const char REPLACEMENT_CHARACTER = '�';
 
-    // Returns what to print, or null with the reason when the shell must pick the candidates itself: the Issue number
-    // is not a whole number, an input holds U+FFFD (which may stand for bytes that are not UTF-8), the list or the
-    // trusted logins are not the JSON arrays the shell passes, jq would fail on the list, or a candidate's number is
-    // not a whole number (jq -r would print something the shell's caller does not expect)
+    // Returns what to print, or null with the reason, which find_human_taken_over_pr_for_issue reads as "cannot tell"
+    // and skips the Issue for the tick: the Issue number is not a whole number, the trusted logins are not one JSON
+    // array (get_trusted_logins always gives one), jq fails on the list (text that is not JSON, an item or author it
+    // cannot index, a head branch test() refuses). jq reads the list (JqTextInput): each JSON text of it is filtered in
+    // turn, an object by its values, and it may hold U+FFFD. A candidate's number is printed as jq -r prints it, so one
+    // that is not a whole number reaches the shell, which reads that answer as "cannot tell" too
     public static string? Render(
         string prs,
         string issue,
@@ -33,17 +34,6 @@ public static class StandOffCandidates
         if (issue.Length == 0 || !issue.All(char.IsAsciiDigit))
         {
             problem = "the Issue number is not a whole number";
-
-            return null;
-        }
-
-        if (
-            new[] { prs, me, creator, trusted }.Any(static text =>
-                text.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal)
-            )
-        )
-        {
-            problem = "an input holds U+FFFD, which may stand for bytes that are not UTF-8";
 
             return null;
         }
@@ -62,37 +52,39 @@ public static class StandOffCandidates
 
     private static string? Pick(string prs, string issue, string me, string creator, string trusted, out string problem)
     {
-        JqValue list = JqParser.Parse(prs);
-        JqValue logins = JqParser.Parse(trusted);
+        JqValue? logins = JqTextInput.Single(text: trusted, problem: out problem);
 
-        if (list.Kind != JqKind.ARRAY || logins.Kind != JqKind.ARRAY)
+        if (logins is null || logins.Kind != JqKind.ARRAY)
         {
-            problem = "the open pull requests and the trusted logins must both be JSON arrays";
+            problem = "the trusted logins must be one JSON array";
 
             return null;
         }
 
+        JqInput input = JqTextInput.Read(prs);
         JqValue bot = JqBuiltins.AsciiDowncase(JqValue.FromString(me));
         JqValue creatorLogin = JqBuiltins.AsciiDowncase(JqValue.FromString(creator));
         StringBuilder builder = new();
 
-        foreach (JqValue pr in JqOps.Iterate(list))
+        foreach (JqValue pr in input.Values.SelectMany(JqOps.Iterate))
         {
             if (!IsCandidate(pr: pr, issue: issue, bot: bot, creator: creatorLogin, logins: logins))
             {
                 continue;
             }
 
-            string number = JqFormatter.Raw(JqOps.Field(value: pr, name: "number"));
+            // jq -r: a string as itself, anything else as indented JSON
+            JqValue number = JqOps.Field(value: pr, name: "number");
+            builder
+                .Append(number.Kind == JqKind.TEXT ? number.Text : JqFormatter.ToIndentedJson(number))
+                .Append(NEW_LINE);
+        }
 
-            if (number.Length == 0 || !number.All(char.IsAsciiDigit))
-            {
-                problem = "a candidate's number is not a whole number";
+        if (!input.Complete)
+        {
+            problem = "the list holds text that is not JSON, so jq fails";
 
-                return null;
-            }
-
-            builder.Append(number).Append(NEW_LINE);
+            return null;
         }
 
         problem = string.Empty;
