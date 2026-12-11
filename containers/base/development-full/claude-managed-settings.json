@@ -430,6 +430,10 @@
         "hooks": [
           {
             "type": "command",
+            "command": "/etc/claude-code/hooks/require-git-mcp"
+          },
+          {
+            "type": "command",
             "command": "/etc/claude-code/hooks/reject-obfuscated-commands"
           },
           {
@@ -451,10 +455,6 @@
           {
             "type": "command",
             "command": "/etc/claude-code/hooks/block-git-worktree"
-          },
-          {
-            "type": "command",
-            "command": "/etc/claude-code/hooks/require-git-mcp"
           },
           {
             "type": "command",

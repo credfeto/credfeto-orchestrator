@@ -54,7 +54,7 @@
 #      their own flag grammar): reject with a per-name message.
 #   5. command-allowlist (known-good names): anything not listed is
 #      rejected. Extending policy = adding one line to a data file, not
-#      changing this logic. Path-qualified names (/usr/bin/git, ./git,
+#      changing this logic. Path-qualified names (/usr/bin/ls, ./ls,
 #      <hooks-path>/pre-commit) are matched by basename. Only the first
 #      field of each line is the name; the second, the write
 #      classification, is enforce-allowed-dirs' concern.
@@ -64,7 +64,9 @@
 # that), and writing a script file then executing it under an allowlisted
 # basename — no command-string filter can close that class.
 #
-# This hook runs first in the PreToolUse chain. Exit 2 = blocked, 0 = allowed.
+# This hook runs second in the Bash PreToolUse chain, after require-git-mcp,
+# which refuses raw git first so its refusal names the mcp__git__* tool for the
+# git subcommand (git is on command-blocklist too). Exit 2 = blocked, 0 = allowed.
 
 # Byte-exact pattern semantics regardless of the host locale: under a UTF-8
 # collation locale (e.g. en_GB.UTF-8), the bash range [ -~] does NOT mean
