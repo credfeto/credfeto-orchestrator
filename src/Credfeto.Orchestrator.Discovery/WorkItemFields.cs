@@ -14,7 +14,6 @@ public static class WorkItemFields
 {
     private const char NUL = '\0';
     private const char NEW_LINE = '\n';
-    private const char REPLACEMENT_CHARACTER = '�';
 
     private static readonly string[] Names = ["id", "itemType", "repository", "priority"];
 
@@ -95,44 +94,12 @@ public static class WorkItemFields
 
     // What $(jq -r <filter>) gives for <value>: a string as itself, anything else as indented JSON, with every NUL
     // dropped (the command substitution drops them) and then the trailing newlines
-    private static string ShellText(JqValue value)
+    internal static string ShellText(JqValue value)
     {
         string text = value.Kind == JqKind.TEXT ? value.Text : JqFormatter.ToIndentedJson(value);
 
         return text.Replace(oldValue: "\0", newValue: string.Empty, comparisonType: StringComparison.Ordinal)
             .TrimEnd(NEW_LINE);
-    }
-
-    // What $(jq -r <filter>) gives for <value>, the value of field <name>: a string as itself, anything else as
-    // indented JSON, without the trailing newlines; null with the reason when the shell must read it itself
-    internal static string? Text(JqValue value, string name, out string problem)
-    {
-        string text = value.Kind == JqKind.TEXT ? value.Text : JqFormatter.ToIndentedJson(value);
-
-        if (text.Contains(value: NUL, comparisonType: StringComparison.Ordinal))
-        {
-            problem = name + " holds a NUL, which the shell's command substitution drops";
-
-            return null;
-        }
-
-        if (text.Contains(value: REPLACEMENT_CHARACTER, comparisonType: StringComparison.Ordinal))
-        {
-            problem = name + " holds U+FFFD, which jq also gives for a lone surrogate or bytes that are not UTF-8";
-
-            return null;
-        }
-
-        if (!IsWellFormed(text))
-        {
-            problem = name + " holds a lone surrogate";
-
-            return null;
-        }
-
-        problem = string.Empty;
-
-        return text.TrimEnd(NEW_LINE);
     }
 
     // Whether text is well-formed UTF-16 (no lone surrogate)

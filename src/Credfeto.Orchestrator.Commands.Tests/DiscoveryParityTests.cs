@@ -709,9 +709,9 @@ public sealed class DiscoveryParityTests : TestBase
             stdin: DiscoveryParityFixture.Text(element: parity, name: "pr")
         );
 
-        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "fails"))
         {
-            // read_pr_fields leaves a refused pull request to pr_field's jq calls
+            // jq fails on it, so read_pr_fields fails and the loop skips the item
             Assert.Equal(
                 expected: name + ": 3",
                 actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
@@ -759,9 +759,9 @@ public sealed class DiscoveryParityTests : TestBase
             stdin: DiscoveryParityFixture.Text(element: parity, name: "pr")
         );
 
-        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "fails"))
         {
-            // read_pr_fields leaves a refused pull request to pr_json_assigned_to_another's jq call
+            // jq fails on it, so read_pr_fields fails and the loop skips the item
             Assert.Equal(
                 expected: name + ": 3",
                 actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
@@ -813,9 +813,9 @@ public sealed class DiscoveryParityTests : TestBase
             stdin: DiscoveryParityFixture.Text(element: parity, name: "issue")
         );
 
-        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "refuses"))
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "fails"))
         {
-            // read_issue_fields leaves a refused Issue to issue_field's and issue_assigned_to_another's jq calls
+            // jq fails on it, so read_issue_fields fails and the loop skips the item
             Assert.Equal(
                 expected: name + ": 3",
                 actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
@@ -863,7 +863,7 @@ public sealed class DiscoveryParityTests : TestBase
             cancellationToken: this.CancellationToken()
         );
 
-        // _json_has_blocked_label's answer, or empty where the tool leaves it to the shell's grep
+        // _json_has_blocked_label's answer, or empty where only grep can say (the shell's read then fails)
         string expected = ExpectedBlockedField(parity);
         string item = DiscoveryParityFixture.Text(element: parity, name: "item");
 
@@ -916,9 +916,9 @@ public sealed class DiscoveryParityTests : TestBase
             cancellationToken: this.CancellationToken()
         );
         string pr = DiscoveryParityFixture.Text(element: parity, name: "pr");
-        bool refuses = StringComparer.Ordinal.Equals(
+        bool fails = StringComparer.Ordinal.Equals(
             x: DiscoveryParityFixture.Text(element: parity, name: "tool"),
-            y: "refuses"
+            y: "fails"
         );
 
         // pr_json_auto_merge_unset's and pr_json_review_gated's jq -e answers, then the base branch as $(jq -r) gives it
@@ -934,7 +934,7 @@ public sealed class DiscoveryParityTests : TestBase
             args: ["discovery", "pr-fields"],
             pr: pr,
             count: 20,
-            refuses: refuses,
+            fails: fails,
             expected: expected
         );
         await this.AssertMergeFieldsAsync(
@@ -942,7 +942,7 @@ public sealed class DiscoveryParityTests : TestBase
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             pr: pr,
             count: 21,
-            refuses: refuses,
+            fails: fails,
             expected: expected
         );
     }
@@ -952,16 +952,16 @@ public sealed class DiscoveryParityTests : TestBase
         IReadOnlyList<string> args,
         string pr,
         int count,
-        bool refuses,
+        bool fails,
         IReadOnlyList<string> expected
     )
     {
         string read = name + " (" + string.Join(separator: ' ', values: args) + ")";
         Result result = await this.RunAsync(urls: new(), mcp: Unused(), args: args, stdin: pr);
 
-        if (refuses)
+        if (fails)
         {
-            // read_pr_fields leaves a refused pull request to the shell's jq calls
+            // jq fails on it, so read_pr_fields fails and the loop skips the item
             Assert.Equal(
                 expected: read + ": 3",
                 actual: read + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
@@ -999,9 +999,9 @@ public sealed class DiscoveryParityTests : TestBase
             cancellationToken: this.CancellationToken()
         );
         string pr = DiscoveryParityFixture.Text(element: parity, name: "pr");
-        bool refuses = StringComparer.Ordinal.Equals(
+        bool fails = StringComparer.Ordinal.Equals(
             x: DiscoveryParityFixture.Text(element: parity, name: "tool"),
-            y: "refuses"
+            y: "fails"
         );
 
         // the changes-requested, review-required, DIRTY-or-BEHIND and placeholder-file jq -e answers
@@ -1018,7 +1018,7 @@ public sealed class DiscoveryParityTests : TestBase
             args: ["discovery", "pr-fields"],
             pr: pr,
             count: 20,
-            refuses: refuses,
+            fails: fails,
             range: new(start: 14, end: 18),
             expected: expected
         );
@@ -1027,7 +1027,7 @@ public sealed class DiscoveryParityTests : TestBase
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             pr: pr,
             count: 21,
-            refuses: refuses,
+            fails: fails,
             range: new(start: 14, end: 18),
             expected: expected
         );
@@ -1048,9 +1048,9 @@ public sealed class DiscoveryParityTests : TestBase
             cancellationToken: this.CancellationToken()
         );
         string pr = DiscoveryParityFixture.Text(element: parity, name: "pr");
-        bool refuses = StringComparer.Ordinal.Equals(
+        bool fails = StringComparer.Ordinal.Equals(
             x: DiscoveryParityFixture.Text(element: parity, name: "tool"),
-            y: "refuses"
+            y: "fails"
         );
         bool known = parity.GetProperty("labelsKnown").ValueKind == JsonValueKind.True;
 
@@ -1064,7 +1064,7 @@ public sealed class DiscoveryParityTests : TestBase
             args: ["discovery", "pr-fields"],
             pr: pr,
             count: 20,
-            refuses: refuses,
+            fails: fails,
             range: new(start: 18, end: 20),
             expected: expected
         );
@@ -1073,7 +1073,7 @@ public sealed class DiscoveryParityTests : TestBase
             args: ["discovery", "pr-fields-for", "--me", "bot"],
             pr: pr,
             count: 21,
-            refuses: refuses,
+            fails: fails,
             range: new(start: 18, end: 20),
             expected: expected
         );
@@ -1089,7 +1089,7 @@ public sealed class DiscoveryParityTests : TestBase
         IReadOnlyList<string> args,
         string pr,
         int count,
-        bool refuses,
+        bool fails,
         Range range,
         IReadOnlyList<string> expected
     )
@@ -1097,9 +1097,9 @@ public sealed class DiscoveryParityTests : TestBase
         string read = name + " (" + string.Join(separator: ' ', values: args) + ")";
         Result result = await this.RunAsync(urls: new(), mcp: Unused(), args: args, stdin: pr);
 
-        if (refuses)
+        if (fails)
         {
-            // read_pr_fields leaves a refused pull request to the shell's jq calls
+            // jq fails on it, so read_pr_fields fails and the loop skips the item
             Assert.Equal(
                 expected: read + ": 3",
                 actual: read + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
