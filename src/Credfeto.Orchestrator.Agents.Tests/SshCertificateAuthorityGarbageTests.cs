@@ -4,10 +4,9 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Agents.Tests;
 
-// Certificates from CA types the tool does not verify signatures for (security keys and ML-DSA-44 with ed25519): one
-// that passes every other check is refused, unless a later key fails the listing; one that fails another check fails
-// the listing as it does for ssh-add
-public sealed class SshCertificateUnjudgedTests : TestBase
+// Certificates from security key and ML-DSA-44 with ed25519 CAs whose signature is only a type and three bytes, or
+// that fail another check: each fails the listing, as it does for ssh-add, whether or not a good key follows
+public sealed class SshCertificateAuthorityGarbageTests : TestBase
 {
     private const string SK_ED25519 = "sk-ssh-ed25519@openssh.com";
 
@@ -18,14 +17,6 @@ public sealed class SshCertificateUnjudgedTests : TestBase
     [InlineData("an mldsa44-ed25519 CA")]
     [InlineData("an sk-ed25519 CA, a signature of only a type")]
     [InlineData("an sk-ed25519 CA's certificate, then a good key")]
-    public static void ACertificateFromACaTheToolDoesNotCheckIsRefused(string name)
-    {
-        byte[] reply = Reply(name);
-
-        Assert.Throws<AgentRefusedException>(() => SshIdentitiesAnswer.Judge(reply));
-    }
-
-    [Theory]
     [InlineData("an sk-ed25519 CA, an empty signature")]
     [InlineData("an sk-ed25519 CA, a signature type with a NUL byte inside")]
     [InlineData("an sk-ed25519 CA, a certificate type of 3")]
@@ -33,7 +24,7 @@ public sealed class SshCertificateUnjudgedTests : TestBase
     [InlineData("an sk-ed25519 CA with no application")]
     [InlineData("an sk-ed25519 CA's certificate, then a bad key")]
     [InlineData("a bad key, then an sk-ed25519 CA's certificate")]
-    public static void ACertificateFromACaTheToolDoesNotCheckThatFailsElsewhereHasNoKeys(string name)
+    public static void ACertificateWithAGarbageSignatureOrThatFailsElsewhereHasNoKeys(string name)
     {
         Assert.Equal(expected: SshKeyState.NO_KEYS, actual: SshIdentitiesAnswer.Judge(Reply(name)));
     }
@@ -105,7 +96,7 @@ public sealed class SshCertificateUnjudgedTests : TestBase
         };
     }
 
-    // Whatever an sk-ed25519 signature holds after its type, the tool does not read it
+    // Not a signature: three bytes where the 64-byte one should be, and no flags or counter
     private static byte[] Signature()
     {
         return [.. SshWire.Str(SK_ED25519), .. SshWire.Str([1, 2, 3])];

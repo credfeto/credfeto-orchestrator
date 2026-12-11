@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -17,16 +19,20 @@ internal sealed class FakeSshAgent : IDisposable
     private readonly Socket _listener;
     private readonly byte[] _reply;
 
-    private FakeSshAgent(string path, byte[] reply)
+    // The file a socket bound by SshAgentSocketEndPoint leaves, which nothing else removes
+    private readonly string? _file;
+
+    private FakeSshAgent(string path, EndPoint address, byte[] reply, string? file = null)
     {
         this.Path = path;
+        this._file = file;
         this._reply = reply;
         this._listener = new(
             addressFamily: AddressFamily.Unix,
             socketType: SocketType.Stream,
             protocolType: ProtocolType.Unspecified
         );
-        this._listener.Bind(new UnixDomainSocketEndPoint(path));
+        this._listener.Bind(address);
         this._listener.Listen(8);
     }
 
@@ -36,12 +42,40 @@ internal sealed class FakeSshAgent : IDisposable
 
     public static FakeSshAgent Start(string directory, byte[] reply)
     {
-        return new(path: System.IO.Path.Combine(path1: directory, path2: "agent.sock"), reply: reply);
+        return StartAt(path: System.IO.Path.Combine(path1: directory, path2: "agent.sock"), reply: reply);
+    }
+
+    public static FakeSshAgent StartAt(string path, byte[] reply)
+    {
+        return new(path: path, address: new UnixDomainSocketEndPoint(path), reply: reply);
+    }
+
+    // Listens where ssh-add would connect for the path given: a relative path, however it starts, names a file in the
+    // current directory; the socket's file is removed on dispose
+    public static FakeSshAgent StartAsSshAddConnects(string path, byte[] reply)
+    {
+        return new(
+            path: path,
+            address: new SshAgentSocketEndPoint(Encoding.UTF8.GetBytes(path)),
+            reply: reply,
+            file: System.IO.Path.GetFullPath(path)
+        );
+    }
+
+    // Listens in the abstract namespace under the name given (a leading NUL, which UnixDomainSocketEndPoint adds)
+    public static FakeSshAgent StartAbstract(string name, byte[] reply)
+    {
+        return new(path: "\0" + name, address: new UnixDomainSocketEndPoint("\0" + name), reply: reply);
     }
 
     public void Dispose()
     {
         this._listener.Dispose();
+
+        if (this._file is not null)
+        {
+            File.Delete(this._file);
+        }
     }
 
     // Serves connections while the client runs, then stops

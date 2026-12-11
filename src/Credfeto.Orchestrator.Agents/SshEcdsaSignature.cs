@@ -7,7 +7,7 @@ namespace Credfeto.Orchestrator.Agents;
 // (ecdsa-sha2-nistp256 and so on), then a string holding the mpints r and s (sshbuf_get_bignum2: SshBignum) and
 // nothing after them, and nothing after that string. The certificate is hashed with SHA-256, SHA-384 or SHA-512 for
 // P-256, P-384 or P-521 (no digest is longer than its curve's order, so none is cut short), and checked as OpenSSL
-// 4.1.1's ossl_ecdsa_simple_verify_sig does: r and s each in [1, n - 1]; w = s^-1 mod n; X = (e w mod n) G +
+// 4.1.1's ossl_ecdsa_simple_verify_sig does (Holds): r and s each in [1, n - 1]; w = s^-1 mod n; X = (e w mod n) G +
 // (r w mod n) Q; it holds when X is not the point at infinity and X's x mod n is r.
 internal static class SshEcdsaSignature
 {
@@ -18,13 +18,25 @@ internal static class SshEcdsaSignature
         ReadOnlySpan<byte> signed
     )
     {
+        return SshEcdsaKey.TryRead(data: ref key, curve: curve, point: out ReadOnlySpan<byte> point)
+            && SshWireReader.TryReadCString(data: ref signature, value: out ReadOnlySpan<byte> type)
+            && curve.IsSignatureType(type)
+            && SshWireReader.TryReadString(data: ref signature, value: out ReadOnlySpan<byte> numbers)
+            && signature.IsEmpty
+            && Holds(curve: curve, point: point, numbers: numbers, message: signed);
+    }
+
+    // Whether the mpints r and s, with nothing after them, are a signature by the key at the point (one
+    // SshEcdsaKey read) over the message, hashed with the curve's digest
+    public static bool Holds(
+        SshEcdsaCurve curve,
+        ReadOnlySpan<byte> point,
+        ReadOnlySpan<byte> numbers,
+        ReadOnlySpan<byte> message
+    )
+    {
         if (
-            !SshEcdsaKey.TryRead(data: ref key, curve: curve, point: out ReadOnlySpan<byte> point)
-            || !SshWireReader.TryReadCString(data: ref signature, value: out ReadOnlySpan<byte> type)
-            || !curve.IsSignatureType(type)
-            || !SshWireReader.TryReadString(data: ref signature, value: out ReadOnlySpan<byte> numbers)
-            || !signature.IsEmpty
-            || !SshBignum.TryRead(data: ref numbers, magnitude: out ReadOnlySpan<byte> r)
+            !SshBignum.TryRead(data: ref numbers, magnitude: out ReadOnlySpan<byte> r)
             || !SshBignum.TryRead(data: ref numbers, magnitude: out ReadOnlySpan<byte> s)
             || !numbers.IsEmpty
         )
@@ -37,7 +49,7 @@ internal static class SshEcdsaSignature
             q: curve.Point(point),
             r: Unsigned(r),
             s: Unsigned(s),
-            e: Unsigned(curve.Hash(signed))
+            e: Unsigned(curve.Hash(message))
         );
     }
 
