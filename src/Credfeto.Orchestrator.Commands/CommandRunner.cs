@@ -150,7 +150,9 @@ public sealed class CommandRunner
         --field (an error check, a node, a page's rows, the item writes, a request body and the rest) as
         lib/project-status's jq prints it;
         issue-number-by-title reads gh issue list's issues and prints the number of the first titled --title, as
-        board-setup-issue does (each exit 3, refusing, for a response the shell must read itself).
+        board-setup-issue does (each exit 3, refusing, for a response the shell must read itself; the board and
+        GitHub response reads read the response as jq 1.8.2 or gh decodes it, and are the shell's only reader
+        of it, so for them a refusal is a failed read; the gh-backed reads refuse a response that is not UTF-8).
 
         predicate runs one of the lib/github-status predicates and reads over the pull request or Issue
         JSON on stdin, exactly as the shell function of the same name does: pr-has-placeholder-file,
@@ -398,7 +400,19 @@ public sealed class CommandRunner
             return await this._discovery.RunAsync(command: command, cancellationToken: cancellationToken);
         }
 
-        string items = await ReadAllAsync(input: input, cancellationToken: cancellationToken);
+        byte[] bytes = await ReadAllBytesAsync(input: input, cancellationToken: cancellationToken);
+
+        if (IsGhRead(command.Read) && !JqUtf8.IsValid(bytes))
+        {
+            return new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "refusing the GitHub response, which is not UTF-8: gh fails on such a response"
+            );
+        }
+
+        // Decoded as jq decodes bytes, so U+FFFD stands where jq puts one (slice 72 of ~95)
+        string items = JqUtf8.Decode(bytes);
 
         return command.Read switch
         {
@@ -439,6 +453,17 @@ public sealed class CommandRunner
     }
 
     // The discovery reads that read their input on stdin
+    // The reads of what gh's --jq filter prints (BoardWrites.ResponseField, BoardWrites.SetupIssueNumber,
+    // GitHubResponses.ResponseField), whose responses gh reads itself
+    private static bool IsGhRead(DiscoveryRead read)
+    {
+        return read
+            is DiscoveryRead.BOARD_RESPONSE_FIELD
+                or DiscoveryRead.BOARD_SETUP_ISSUE
+                or DiscoveryRead.ISSUE_NUMBER_BY_TITLE
+                or DiscoveryRead.GITHUB_RESPONSE_FIELD;
+    }
+
     private static bool ReadsStdin(DiscoveryRead read)
     {
         return read
@@ -769,10 +794,15 @@ public sealed class CommandRunner
 
     private static async ValueTask<string> ReadAllAsync(Stream input, CancellationToken cancellationToken)
     {
+        return Utf8.GetString(await ReadAllBytesAsync(input: input, cancellationToken: cancellationToken));
+    }
+
+    private static async ValueTask<byte[]> ReadAllBytesAsync(Stream input, CancellationToken cancellationToken)
+    {
         using MemoryStream buffer = new();
         await input.CopyToAsync(destination: buffer, cancellationToken: cancellationToken);
 
-        return Utf8.GetString(buffer.ToArray());
+        return buffer.ToArray();
     }
 
     private static bool IsHelp(string argument)
