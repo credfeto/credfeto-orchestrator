@@ -95,7 +95,7 @@ public sealed class GitHubReaderChecksTests : TestBase
     }
 
     [Fact]
-    public async Task TheRunningCountIsAskedOfCommitCheckRunsOnceTheServerListsItAsync()
+    public async Task TheRunningCountIsAskedOfCommitCheckRunsAsync()
     {
         FakeMcpToolCaller tools = new(
             result: "{\"repo\":\"org/repo\",\"sha\":\"" + SHA + "\",\"running\":2,\"checkRuns\":[]}",
@@ -109,50 +109,11 @@ public sealed class GitHubReaderChecksTests : TestBase
         );
 
         Assert.Equal(expected: 2, actual: running);
-        Assert.Equal(expected: 1, actual: tools.ToolLists);
         Assert.Equal(expected: "commit_check_runs", actual: tools.Tool);
         Assert.Equal(
             expected: new Dictionary<string, string>(StringComparer.Ordinal) { ["repo"] = "org/repo", ["sha"] = SHA },
             actual: tools.Arguments
         );
-    }
-
-    [Fact]
-    public async Task AServerThatDoesNotListCommitCheckRunsIsOutdatedAndNotAskedAsync()
-    {
-        FakeMcpToolCaller tools = new(result: "{\"running\":1}", error: null, tools: ["pr_view", "pr_checks"]);
-
-        McpServerOutdatedException exception = await Assert.ThrowsAsync<McpServerOutdatedException>(() =>
-            new GitHubReader(tools)
-                .CommitRunningCheckRunsAsync(
-                    repository: "org/repo",
-                    sha: SHA,
-                    cancellationToken: this.CancellationToken()
-                )
-                .AsTask()
-        );
-
-        Assert.Equal(expected: "the cfwf MCP server does not list commit_check_runs", actual: exception.Message);
-        Assert.Null(tools.Tool);
-    }
-
-    [Fact]
-    public async Task AToolListThatFailsIsAFailedReadAsync()
-    {
-        FakeMcpToolCaller tools = new(result: "{\"running\":1}", error: null, toolsError: "connection refused");
-
-        GitHubReadException exception = await Assert.ThrowsAsync<GitHubReadException>(() =>
-            new GitHubReader(tools)
-                .CommitRunningCheckRunsAsync(
-                    repository: "org/repo",
-                    sha: SHA,
-                    cancellationToken: this.CancellationToken()
-                )
-                .AsTask()
-        );
-
-        Assert.Equal(expected: "connection refused", actual: exception.Message);
-        Assert.Null(tools.Tool);
     }
 
     [Theory]

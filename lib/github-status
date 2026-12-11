@@ -37,17 +37,16 @@ _predicate_with_orchestrator_cmd() {
     return "${status}"
 }
 
-# Asks `ORCHESTRATOR_CMD checks <query>` (ORCHESTRATOR_DOTNET_CHECKS=1, #252), the .NET port of one of the routing
-# and label reads below and of priority_for_labels (lib/workflow-board), with $2 on stdin as a here-string (the pull
-# request, Issue or labels JSON; empty for a query that reads none) and the further arguments as its options. Returns
-# 0 when the tool answered, with what it printed in checks_tool_output and its status, 0 or 1, in checks_tool_status,
-# both locals of the caller. Returns 1 when the binary does not list the query, and 1 with a warning when the tool
-# fails or refuses (exit 3: an answer the locale or grep could decide otherwise), so the caller answers in bash.
-# test/fixtures/checks-parity.json holds the cases both are tested against.
+# Asks `ORCHESTRATOR_CMD checks <query>` (#252), which answers one of the routing and label reads below and
+# priority_for_labels (lib/workflow-board), with $2 on stdin as a here-string (the pull request, Issue or labels JSON;
+# empty for a query that reads none) and the further arguments as its options. Returns 0 when the tool answered, with
+# what it printed in checks_tool_output and its status, 0 or 1, in checks_tool_status, both locals of the caller.
+# Returns 1 with a warning when the tool fails or refuses (exit 3: input it cannot read as bash would), and the caller
+# then gives its own answer for "unknown", named in its header. The tool's logic is tested in C#
+# (test/fixtures/checks-parity.json).
 _checks_tool_answers() {
     local query="$1" input="$2" text status
     shift 2
-    orchestrator_cmd_supports checks "${query}" || return 1
     # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
     text=$(
         "${ORCHESTRATOR_CMD}" checks "${query}" "$@" <<< "${input}" 2> /dev/null
@@ -61,7 +60,7 @@ _checks_tool_answers() {
             return 0
             ;;
     esac
-    warn "${ORCHESTRATOR_CMD} checks ${query} failed (exit ${status}); answering it in bash instead"
+    warn "${ORCHESTRATOR_CMD} checks ${query} failed (exit ${status})"
     return 1
 }
 
@@ -895,18 +894,12 @@ pr_within_idle_budget() {
 # rebase (#1889), since a base that requires up-to-date branches never merges it otherwise; only
 # the agent session is skipped, unless that rebase conflicts. Once it has an approving review (or
 # has no review decision at all) a BEHIND PR is not settled and takes the same rebase. Any other
-# merge state may be settled.
+# merge state may be settled. The tool answers it (`checks merge-state-allows-settled`); when it fails, the PR is not
+# called settled this tick, so it is worked as any other PR (#252).
 pr_merge_state_allows_settled() {
     local pr_json="$1" merge_state="$2" checks_tool_output checks_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_CHECKS}" = 1 ] \
-        && _checks_tool_answers merge-state-allows-settled "${pr_json}" --merge-state "${merge_state}"; then
-        return "${checks_tool_status}"
-    fi
-    case "${merge_state}" in
-        DIRTY) return 1 ;;
-        BEHIND) pr_json_needs_review_approval "${pr_json}" ;;
-        *) return 0 ;;
-    esac
+    _checks_tool_answers merge-state-allows-settled "${pr_json}" --merge-state "${merge_state}" || return 1
+    return "${checks_tool_status}"
 }
 
 # Decides whether a PR session re-invoked with no external change should be left uncharged against
@@ -925,33 +918,18 @@ pr_merge_state_allows_settled() {
 # fetch_single_item_workflow_status reports a failed lookup that way too. The head commit stands
 # in for the full fingerprint, which would also see the agent's own comment and the
 # mergeStateStatus/statusCheckRollup fields that change on their own while nothing about the PR
-# does.
+# does. A comment counts only when strictly later, not merely different: a newest comment deleted (or dropping out
+# of the trusted set) during the session leaves an older timestamp, which is not a comment arriving. The tool answers
+# it (`checks session-progress-reason`); when it fails, nothing is printed and 1 returned, so the session is charged,
+# as when nothing moved (#252).
 pr_session_progress_reason() {
     local pre_board="$1" post_board="$2" pre_comment_ts="$3" post_comment_ts="$4" pre_head="$5" post_head="$6"
     local checks_tool_output checks_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_CHECKS}" = 1 ] && _checks_tool_answers session-progress-reason "" \
+    _checks_tool_answers session-progress-reason "" \
         --pre-board "${pre_board}" --post-board "${post_board}" --pre-comment-ts "${pre_comment_ts}" \
-        --post-comment-ts "${post_comment_ts}" --pre-head "${pre_head}" --post-head "${post_head}"; then
-        printf '%s' "${checks_tool_output}"
-        return "${checks_tool_status}"
-    fi
-    if [ -n "${pre_board}" ] && [ -n "${post_board}" ] && [ "${pre_board}" != "Unknown" ] && [ "${post_board}" != "Unknown" ] \
-        && [ "${pre_board}" != "${post_board}" ]; then
-        printf 'board moved from %s to %s' "${pre_board}" "${post_board}"
-        return 0
-    fi
-    # Strictly later, not merely different: a newest comment deleted (or dropping out of the
-    # trusted set) during the session leaves an older timestamp, which is not a comment arriving.
-    # ISO-8601 UTC timestamps compare correctly as strings, and an empty pre sorts before any post.
-    if [ -n "${post_comment_ts}" ] && [[ "${post_comment_ts}" > "${pre_comment_ts}" ]]; then
-        printf 'a trusted comment arrived during the session and is left unaddressed for the next run'
-        return 0
-    fi
-    if [ -n "${pre_head}" ] && [ -n "${post_head}" ] && [ "${pre_head}" != "${post_head}" ]; then
-        printf 'a commit was pushed'
-        return 0
-    fi
-    return 1
+        --post-comment-ts "${post_comment_ts}" --pre-head "${pre_head}" --post-head "${post_head}" || return 1
+    printf '%s' "${checks_tool_output}"
+    return "${checks_tool_status}"
 }
 
 # Prints the board status a PR whose review session reported a clean review should be advanced to,
@@ -979,18 +957,14 @@ pr_clean_review_board_advance() {
 
 # Prints the one-line status comment oneshot posts when it advances a review board itself
 # (pr_clean_review_board_advance): the same opening as the comment the phase asks the agent to
-# post, then a note that the orchestrator moved the board. Argument: the status the board moved to.
+# post, then a note that the orchestrator moved the board. Argument: the status the board moved to. The tool
+# answers it (`checks clean-review-comment`); returns 1, printing nothing, for any other status or when the tool
+# fails (#252).
 pr_clean_review_status_comment() {
     local checks_tool_output checks_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_CHECKS}" = 1 ] && _checks_tool_answers clean-review-comment "" --status "${1:-}"; then
-        printf '%s' "${checks_tool_output}"
-        return "${checks_tool_status}"
-    fi
-    case "$1" in
-        "AI Security Review") printf 'Code review clean - advancing to security review (board moved by the orchestrator: the session reported no findings but did not move it)' ;;
-        "AI Coverage") printf 'Security review clean, advancing to coverage check (board moved by the orchestrator: the session reported no findings but did not move it)' ;;
-        *) return 1 ;;
-    esac
+    _checks_tool_answers clean-review-comment "" --status "${1:-}" || return 1
+    printf '%s' "${checks_tool_output}"
+    return "${checks_tool_status}"
 }
 
 # Names the build_pr_claude_md phase an unchanged, non-terminal PR should run next, from its
@@ -1008,47 +982,14 @@ pr_clean_review_status_comment() {
 # required-check lookup failed this tick (set_pr_required_checks). A failing check whose
 # required-ness is then unknown also outranks the board, as it already blocks pr_json_is_terminal:
 # otherwise a Human Review board would hand the PR PHASE H while the failure may be on a required
-# check nobody is fixing.
+# check nobody is fixing. The tool answers it (`checks next-phase`); when it fails, this returns 2, as for a status
+# that names no phase, so the PR is invoked without one (#252).
 pr_next_phase_for_board_status() {
     local board_status="$1" pr_json="$2" required_checks_unknown="${3:-false}" checks_tool_output checks_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_CHECKS}" = 1 ] && _checks_tool_answers next-phase "${pr_json}" \
-        --board-status "${board_status}" --required-checks-unknown "${required_checks_unknown}"; then
-        [ "${checks_tool_status}" = 0 ] || return 2
-        printf '%s' "${checks_tool_output}"
-        return 0
-    fi
-    if pr_json_has_failed_required_check "${pr_json}"; then
-        printf 'PHASE C (fix the failed required check)'
-        return 0
-    fi
-    if [ "${required_checks_unknown}" = "true" ] && pr_json_has_failed_check_of_unknown_requiredness "${pr_json}"; then
-        printf 'PHASE C (fix the failed check: whether it is required could not be looked up)'
-        return 0
-    fi
-    if printf '%s' "${pr_json}" | jq -e '.reviewDecision == "CHANGES_REQUESTED"' > /dev/null 2>&1; then
-        printf 'PHASE C (address the requested changes)'
-        return 0
-    fi
-    case "${board_status}" in
-        "Not Started"|Planning|Approved|Development)
-            printf 'PHASE C (finish any outstanding linked-issue work), otherwise PHASE D (simplify)' ;;
-        "AI Simplify")
-            printf 'PHASE D (simplify)' ;;
-        "AI Review")
-            printf 'PHASE E (code review)' ;;
-        "AI Security Review")
-            printf 'PHASE F (security review)' ;;
-        "AI Coverage")
-            printf 'PHASE G (coverage)' ;;
-        "Human Review")
-            if printf '%s' "${pr_json}" | jq -e '.autoMergeRequest == null' > /dev/null 2>&1; then
-                printf 'PHASE H (finalize)'
-            else
-                printf 'PHASE C (auto-merge is armed but the PR cannot merge: find and fix what is stopping it)'
-            fi ;;
-        *)
-            return 2 ;;
-    esac
+    _checks_tool_answers next-phase "${pr_json}" \
+        --board-status "${board_status}" --required-checks-unknown "${required_checks_unknown}" || return 2
+    [ "${checks_tool_status}" = 0 ] || return 2
+    printf '%s' "${checks_tool_output}"
 }
 
 # Decides how to re-invoke a PR that pr_should_advance_unchanged has allowed to advance, and sets
@@ -1188,13 +1129,12 @@ block_pr_for_ci_timeout() {
     clear_pr_ci_pending_state "${item_id}"
 }
 
-# Returns 0 (true) if the pre-fetched JSON contains a label named 'blocked' (case-insensitive).
+# Returns 0 (true) if the pre-fetched JSON contains a label named 'blocked' (case-insensitive). The tool answers it
+# (`checks has-blocked-label`); when it fails, this returns 1, as the other label predicates read a failure (#252).
 _json_has_blocked_label() {
     local json="$1" checks_tool_output checks_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_CHECKS}" = 1 ] && _checks_tool_answers has-blocked-label "${json}"; then
-        return "${checks_tool_status}"
-    fi
-    printf '%s' "${json}" | jq -r '(.labels // [])[] | .name' | grep -qi '^blocked$'
+    _checks_tool_answers has-blocked-label "${json}" || return 1
+    return "${checks_tool_status}"
 }
 
 # Returns 0 (true) if the pre-fetched PR JSON contains a label named 'blocked' (case-insensitive).

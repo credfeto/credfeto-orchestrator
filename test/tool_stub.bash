@@ -29,6 +29,21 @@
 #   discord item-status --type ... --reason ...  prints the compact {type,id,repo,reason} object, exit 0
 #   discord item-status-log                prints the JSON entries on stdin as one compact array, exit 0
 #   discord no-work-breakdown              prints nothing (no item lines), exit 0
+#   checks has-blocked-label               exit 0 when a label on the JSON on stdin is named blocked in any case,
+#                                          else 1
+#   checks priority-for-labels             prints the highest of Security, Urgent, High, Medium and Low that a label
+#                                          name on stdin matches in any case, else Undefined, exit 0
+#   checks merge-state-allows-settled      exit 1 for DIRTY, for BEHIND unless the PR's reviewDecision is
+#                                          REVIEW_REQUIRED, else 0
+#   checks session-progress-reason         prints which of the board, the comment time (later) and the head moved,
+#                                          first that did, exit 0; exit 1 when none did
+#   checks clean-review-comment            prints the status comment for AI Security Review or AI Coverage, exit 0;
+#                                          exit 1 for any other status
+#   checks next-phase                      prints the phase the board status names (CHANGES_REQUESTED first; Human
+#                                          Review by autoMergeRequest), exit 0; exit 1 for no phase. It never looks
+#                                          at failed checks: a test about them gives its own answer
+#   checks required-check-names            prints [] (no required check), exit 0
+#   checks has-running-check-runs          exit 1 (no check run still running)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -137,6 +152,85 @@ case "$1 ${2:-}" in
         exit $?
         ;;
     "discord no-work-breakdown") exit 0 ;;
+    checks\ *)
+        # These stand-ins answer the way a minimal tool would, so the main loop's tests can run; the logic itself
+        # is tested in C# (Credfeto.Orchestrator.Predicates.Tests, test/fixtures/checks-parity.json)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        case "${2:-}" in
+            has-blocked-label)
+                jq -r '(.labels // [])[] | .name' "${stdin_file}" 2> /dev/null | grep -qi '^blocked$' && exit 0
+                exit 1
+                ;;
+            priority-for-labels)
+                jq -r '([.[]?.name // empty | ascii_downcase]) as $n
+                    | first((["security", "Security"], ["urgent", "Urgent"], ["high", "High"], ["medium", "Medium"],
+                        ["low", "Low"]) | select(.[0] as $p | $n | index($p)) | .[1]) // "Undefined"' \
+                    "${stdin_file}" 2> /dev/null || printf 'Undefined'
+                exit 0
+                ;;
+            merge-state-allows-settled)
+                case "${opt[merge-state]:-}" in
+                    DIRTY) exit 1 ;;
+                    BEHIND) jq -e '.reviewDecision == "REVIEW_REQUIRED"' "${stdin_file}" > /dev/null 2>&1 || exit 1 ;;
+                esac
+                exit 0
+                ;;
+            session-progress-reason)
+                pre="${opt[pre-board]:-}" post="${opt[post-board]:-}"
+                if [ -n "${pre}" ] && [ -n "${post}" ] && [ "${pre}" != Unknown ] && [ "${post}" != Unknown ] \
+                    && [ "${pre}" != "${post}" ]; then
+                    printf 'board moved from %s to %s' "${pre}" "${post}"
+                elif [ -n "${opt[post-comment-ts]:-}" ] && [[ "${opt[post-comment-ts]}" > "${opt[pre-comment-ts]:-}" ]]; then
+                    printf 'a trusted comment arrived during the session and is left unaddressed for the next run'
+                elif [ -n "${opt[pre-head]:-}" ] && [ -n "${opt[post-head]:-}" ] \
+                    && [ "${opt[pre-head]}" != "${opt[post-head]}" ]; then
+                    printf 'a commit was pushed'
+                else
+                    exit 1
+                fi
+                exit 0
+                ;;
+            clean-review-comment)
+                case "${opt[status]:-}" in
+                    "AI Security Review") printf 'Code review clean - advancing to security review (board moved by the orchestrator: the session reported no findings but did not move it)' ;;
+                    "AI Coverage") printf 'Security review clean, advancing to coverage check (board moved by the orchestrator: the session reported no findings but did not move it)' ;;
+                    *) exit 1 ;;
+                esac
+                exit 0
+                ;;
+            next-phase)
+                if jq -e '.reviewDecision == "CHANGES_REQUESTED"' "${stdin_file}" > /dev/null 2>&1; then
+                    printf 'PHASE C (address the requested changes)'
+                    exit 0
+                fi
+                case "${opt[board-status]:-}" in
+                    "Not Started" | Planning | Approved | Development)
+                        printf 'PHASE C (finish any outstanding linked-issue work), otherwise PHASE D (simplify)' ;;
+                    "AI Simplify") printf 'PHASE D (simplify)' ;;
+                    "AI Review") printf 'PHASE E (code review)' ;;
+                    "AI Security Review") printf 'PHASE F (security review)' ;;
+                    "AI Coverage") printf 'PHASE G (coverage)' ;;
+                    "Human Review")
+                        if jq -e '.autoMergeRequest == null' "${stdin_file}" > /dev/null 2>&1; then
+                            printf 'PHASE H (finalize)'
+                        else
+                            printf 'PHASE C (auto-merge is armed but the PR cannot merge: find and fix what is stopping it)'
+                        fi
+                        ;;
+                    *) exit 1 ;;
+                esac
+                exit 0
+                ;;
+            required-check-names)
+                printf '[]\n'
+                exit 0
+                ;;
+            has-running-check-runs) exit 1 ;;
+        esac
+        ;;
 esac
 printf 'tool stub: no answer for %s\n' "$*" >&2
 exit 125

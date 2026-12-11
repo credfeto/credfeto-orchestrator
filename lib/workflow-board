@@ -1301,24 +1301,15 @@ priority_name_for_rank() {
 # else "Undefined". Pure function — no I/O (#1136). Used only by notify_discord_blocked_item,
 # whose ~12 call sites don't have the priorities feed's own numeric rank in scope (see that
 # function's header comment) — notify_discord_work_item uses priority_name_for_rank above
-# instead, since it does have the real value (#1375).
+# instead, since it does have the real value (#1375). The tool answers it (`checks priority-for-labels`); when it
+# fails, this prints Undefined, as for labels that cannot be read (#252).
 priority_for_labels() {
     local labels_json="$1" checks_tool_output checks_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_CHECKS}" = 1 ] && _checks_tool_answers priority-for-labels "${labels_json}" \
-        && [ "${checks_tool_status}" = 0 ]; then
+    if _checks_tool_answers priority-for-labels "${labels_json}" && [ "${checks_tool_status}" = 0 ]; then
         printf '%s' "${checks_tool_output}"
         return 0
     fi
-    printf '%s' "${labels_json}" | jq -r '
-        ([.[]?.name // empty | ascii_downcase]) as $names
-        | if ($names | index("security")) then "Security"
-          elif ($names | index("urgent")) then "Urgent"
-          elif ($names | index("high")) then "High"
-          elif ($names | index("medium")) then "Medium"
-          elif ($names | index("low")) then "Low"
-          else "Undefined"
-          end
-    ' 2>/dev/null || printf 'Undefined'
+    printf 'Undefined'
 }
 
 # Maps a board substatus to the literal marker-comment prefix lib/prompts' PHASE D/E/F/G

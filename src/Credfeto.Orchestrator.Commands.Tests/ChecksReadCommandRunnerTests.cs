@@ -36,29 +36,6 @@ public sealed class ChecksReadCommandRunnerTests : TestBase
     }
 
     [Fact]
-    public async Task AServerWithoutCommitCheckRunsIsRefusedWithoutAskingItAsync()
-    {
-        FakeMcpToolCaller tools = new(result: "{\"running\":1}", error: null, tools: ["pr_view"]);
-
-        Result result = await this.RunAsync(
-            tools,
-            "checks",
-            "has-running-check-runs",
-            "--repo",
-            "org/repo",
-            "--sha",
-            "abc"
-        );
-
-        Assert.Equal(expected: ChecksReadCommandRunner.Refused, actual: result.ExitCode);
-        Assert.Equal(
-            expected: "credfeto-orchestrator: the cfwf MCP server does not list commit_check_runs\n",
-            actual: result.Error
-        );
-        Assert.Null(tools.Tool);
-    }
-
-    [Fact]
     public async Task AFailedLookupIsTwoWithTheServersMessageAsync()
     {
         Result result = await this.RunAsync(

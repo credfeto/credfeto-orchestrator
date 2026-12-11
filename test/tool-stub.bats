@@ -74,6 +74,41 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     [ -z "${output}" ]
 }
 
+@test "with no answer the stub answers the checks commands as a minimal tool would (#252)" {
+    run "${ORCHESTRATOR_CMD}" checks has-blocked-label <<< '{"labels":[{"name":"x"},{"name":"BLOCKED"}]}'
+    [ "${status}" -eq 0 ]
+    run "${ORCHESTRATOR_CMD}" checks has-blocked-label <<< '{"labels":[{"name":"Blocked-ish"}]}'
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" checks priority-for-labels <<< '[{"name":"low"},{"name":"HIGH"}]'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = High ]
+    run "${ORCHESTRATOR_CMD}" checks priority-for-labels <<< 'not json'
+    [ "${output}" = Undefined ]
+    run "${ORCHESTRATOR_CMD}" checks merge-state-allows-settled --merge-state DIRTY <<< '{}'
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" checks merge-state-allows-settled --merge-state BEHIND <<< '{"reviewDecision":"APPROVED"}'
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" checks merge-state-allows-settled --merge-state BEHIND <<< '{"reviewDecision":"REVIEW_REQUIRED"}'
+    [ "${status}" -eq 0 ]
+    run "${ORCHESTRATOR_CMD}" checks session-progress-reason --pre-board A --post-board B --pre-comment-ts '' \
+        --post-comment-ts '' --pre-head x --post-head y < /dev/null
+    [ "${output}" = "board moved from A to B" ]
+    run "${ORCHESTRATOR_CMD}" checks session-progress-reason --pre-board A --post-board A --pre-comment-ts '' \
+        --post-comment-ts '' --pre-head x --post-head x < /dev/null
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    run "${ORCHESTRATOR_CMD}" checks next-phase --board-status "AI Review" --required-checks-unknown false <<< '{}'
+    [ "${output}" = "PHASE E (code review)" ]
+    run "${ORCHESTRATOR_CMD}" checks next-phase --board-status Complete --required-checks-unknown false <<< '{}'
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" checks clean-review-comment --status Other < /dev/null
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" checks required-check-names --repo o/r --pr 1 < /dev/null
+    [ "${output}" = "[]" ]
+    run "${ORCHESTRATOR_CMD}" checks has-running-check-runs --repo o/r --sha abc < /dev/null
+    [ "${status}" -eq 1 ]
+}
+
 @test "the stub's fingerprint changes exactly when what it was given changes, whatever the temporary file names" {
     local a b c d
     printf 'x' > "${TEST_TMP}/one"

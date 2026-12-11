@@ -58,23 +58,23 @@ make_orchestrator_cmd_stub() {
     [ "${output}" = "1" ]
 }
 
-@test "PROMPTS, DISCOVERY and CHECKS default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
+@test "PROMPTS and DISCOVERY default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
     mkdir -p "${TEST_TMP}/toolbin"
     printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
     chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s%s" "${ORCHESTRATOR_DOTNET_PROMPTS}" "${ORCHESTRATOR_DOTNET_DISCOVERY}" "${ORCHESTRATOR_DOTNET_CHECKS}"'
+    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s" "${ORCHESTRATOR_DOTNET_PROMPTS}" "${ORCHESTRATOR_DOTNET_DISCOVERY}"'
     run env -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_DISCOVERY \
-        -u ORCHESTRATOR_DOTNET_CHECKS -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+        -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "111" ]
+    [ "${output}" = "11" ]
     run env -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_DISCOVERY \
-        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_CHECKS=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PROMPTS=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "110" ]
-    run env -u ORCHESTRATOR_DOTNET_PROMPTS -u ORCHESTRATOR_DOTNET_CHECKS \
+    [ "${output}" = "01" ]
+    run env -u ORCHESTRATOR_DOTNET_PROMPTS \
         -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_DISCOVERY=1 bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "010" ]
+    [ "${output}" = "01" ]
 }
 
 @test "STATE, AGENTS, GIT and PODMAN default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
@@ -314,10 +314,10 @@ make_orchestrator_github_stub() {
 
 # A stand-in for the tool that answers each github read differently: records its arguments (one
 # line per call, joined with spaces) and prints ${TEST_TMP}/github_<read>, or fails when that file
-# is missing. A predicate call goes to the tool stub (test/tool_stub.bash) instead.
+# is missing. A predicate or checks call goes to the tool stub (test/tool_stub.bash) instead.
 make_orchestrator_github_reads_stub() {
     make_stub_multiline fake-orchestrator \
-        "[ \"\$1\" = predicate ] && exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\"" \
+        "case \"\$1\" in predicate | checks) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_calls"' \
         '[ -f "${TEST_TMP}/github_$2" ] || exit 1' \
         'cat "${TEST_TMP}/github_$2"'
@@ -947,11 +947,11 @@ _QUEUED_ITEMS='[{"repository":"o/r","itemType":"Issue","id":3},{"repository":"o/
 }
 
 # A stand-in for `discovery pr-fields`: records its arguments and stdin, prints
-# ${TEST_TMP}/pr_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc. A predicate call goes
-# to the tool stub (test/tool_stub.bash) instead.
+# ${TEST_TMP}/pr_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc. A predicate or checks
+# call goes to the tool stub (test/tool_stub.bash) instead.
 make_orchestrator_pr_fields_stub() {
     make_stub_multiline fake-orchestrator \
-        "[ \"\$1\" = predicate ] && exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\"" \
+        "case \"\$1\" in predicate | checks) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
         'cat > "${TEST_TMP}/cmd_stdin"' \
         '[ -f "${TEST_TMP}/pr_fields_output" ] && cat "${TEST_TMP}/pr_fields_output"' \
@@ -1252,7 +1252,6 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
 @test "read_pr_fields takes the Blocked answer after the ten fields, and pr_json_has_blocked_label takes it when asked to (#252)" {
     make_orchestrator_pr_fields_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=1
-    unset ORCHESTRATOR_DOTNET_CHECKS
     _GH_ME=""
     local unlabelled='{"headRefName":"feat/1-x","labels":[],"assignees":[{"login":"mallory"}]}'
     local labelled='{"headRefName":"feat/1-x","labels":[{"name":"Blocked"}],"assignees":[{"login":"mallory"}]}'
@@ -1496,6 +1495,7 @@ _PR_FIELDS_JSON='{"state":"OPEN","isDraft":true,"mergeStateStatus":"BEHIND","hea
 # ${TEST_TMP}/issue_fields_output (NUL-ended fields) and exits with ${TEST_TMP}/discovery_rc.
 make_orchestrator_issue_fields_stub() {
     make_stub_multiline fake-orchestrator \
+        "case \"\$1\" in predicate | checks) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
         'cat > "${TEST_TMP}/cmd_stdin"' \
         '[ -f "${TEST_TMP}/issue_fields_output" ] && cat "${TEST_TMP}/issue_fields_output"' \
@@ -1561,7 +1561,6 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
 @test "read_issue_fields takes the Blocked answer after the three fields, and issue_json_has_blocked_label takes it when asked to (#252)" {
     make_orchestrator_issue_fields_stub
     ORCHESTRATOR_DOTNET_DISCOVERY=1
-    unset ORCHESTRATOR_DOTNET_CHECKS
     _GH_ME=bot
     local unlabelled='{"state":"OPEN","title":"t","labels":[{"name":"AI-Work"}]}'
     local labelled='{"state":"OPEN","title":"t","labels":[{"name":"blocked"}]}'

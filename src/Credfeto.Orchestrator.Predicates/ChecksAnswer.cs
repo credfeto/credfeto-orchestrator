@@ -3,8 +3,8 @@ using System.Diagnostics;
 namespace Credfeto.Orchestrator.Predicates;
 
 // What a `checks` query answers: Printed is what the shell function prints and Holds whether it returns 0. Refusal
-// says why the answer could differ from the one bash gives (the tool then exits 3 and bash answers); it is null for
-// an answer
+// says why the answer could differ from the one bash gave (the tool then exits 3, which the caller reads as
+// unknown); it is null for an answer
 [DebuggerDisplay("Holds={Holds}, Printed={Printed}, Refusal={Refusal}")]
 public sealed record ChecksAnswer(bool Holds, string Printed, string? Refusal)
 {

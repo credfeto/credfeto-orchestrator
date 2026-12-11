@@ -10,121 +10,7 @@ load oneshot_helper
 
 # --- what counts as progress in a session with no external change ----------------------------------
 
-@test "pr_session_progress_reason reports a board move" {
-    run pr_session_progress_reason "AI Review" "AI Security Review" "" "" "abc" "abc"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "board moved from AI Review to AI Security Review" ]
-}
-
-@test "pr_session_progress_reason treats an Unknown board read on either side as inconclusive" {
-    run pr_session_progress_reason "Unknown" "AI Review" "" "" "abc" "abc"
-    [ "${status}" -eq 1 ]
-    run pr_session_progress_reason "AI Review" "Unknown" "" "" "abc" "abc"
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_session_progress_reason reports a trusted comment that arrived during the session, not as agent progress" {
-    run pr_session_progress_reason "AI Review" "AI Review" "2026-10-01T10:00:00Z" "2026-10-01T11:00:00Z" "abc" "abc"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "a trusted comment arrived during the session and is left unaddressed for the next run" ]
-}
-
-@test "pr_session_progress_reason does not treat a deleted newest comment as one arriving (#1557)" {
-    run pr_session_progress_reason "AI Review" "AI Review" "2026-10-01T11:00:00Z" "2026-10-01T10:00:00Z" "abc" "abc"
-    [ "${status}" -eq 1 ]
-    [ -z "${output}" ]
-}
-
-@test "pr_session_progress_reason counts a trusted comment when there was none before the session" {
-    run pr_session_progress_reason "AI Review" "AI Review" "" "2026-10-01T10:00:00Z" "abc" "abc"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "a trusted comment arrived during the session and is left unaddressed for the next run" ]
-}
-
-@test "pr_session_progress_reason reports a pushed commit" {
-    run pr_session_progress_reason "AI Review" "AI Review" "" "" "abc" "def"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "a commit was pushed" ]
-}
-
-@test "pr_session_progress_reason finds no progress when nothing moved or the post reads failed" {
-    run pr_session_progress_reason "AI Review" "AI Review" "2026-10-01T10:00:00Z" "2026-10-01T10:00:00Z" "abc" "abc"
-    [ "${status}" -eq 1 ]
-    run pr_session_progress_reason "AI Review" "AI Review" "2026-10-01T10:00:00Z" "" "abc" ""
-    [ "${status}" -eq 1 ]
-}
-
 # --- naming the next phase for an unchanged PR ------------------------------------------------------
-
-@test "pr_next_phase_for_board_status routes a CANCELLED required check to PHASE C ahead of the board (#1432)" {
-    tool_stub_answer 0 "" predicate pr-has-failed-required-check
-    local pr='{"isDraft":false,"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"CANCELLED","isRequired":true}]}'
-    run pr_next_phase_for_board_status "Human Review" "${pr}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "PHASE C (fix the failed required check)" ]
-}
-
-@test "pr_next_phase_for_board_status names the phase each review-loop board status implies" {
-    local pr='{"isDraft":true,"autoMergeRequest":null,"statusCheckRollup":[]}'
-    run pr_next_phase_for_board_status "AI Simplify" "${pr}"
-    [ "${output}" = "PHASE D (simplify)" ]
-    run pr_next_phase_for_board_status "AI Review" "${pr}"
-    [ "${output}" = "PHASE E (code review)" ]
-    run pr_next_phase_for_board_status "AI Security Review" "${pr}"
-    [ "${output}" = "PHASE F (security review)" ]
-    run pr_next_phase_for_board_status "AI Coverage" "${pr}"
-    [ "${output}" = "PHASE G (coverage)" ]
-    run pr_next_phase_for_board_status "Human Review" "${pr}"
-    [ "${output}" = "PHASE H (finalize)" ]
-    run pr_next_phase_for_board_status "Development" "${pr}"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PHASE D (simplify)"* ]]
-}
-
-@test "pr_next_phase_for_board_status puts a failed required check or requested changes ahead of the board" {
-    tool_stub_answer_once 0 "" predicate pr-has-failed-required-check
-    tool_stub_answer_once 3 "" predicate pr-has-failed-required-check
-    run pr_next_phase_for_board_status "AI Review" '{"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}]}'
-    [ "${output}" = "PHASE C (fix the failed required check)" ]
-    run pr_next_phase_for_board_status "AI Review" '{"reviewDecision":"CHANGES_REQUESTED","statusCheckRollup":[]}'
-    [ "${output}" = "PHASE C (address the requested changes)" ]
-}
-
-@test "pr_next_phase_for_board_status sends a failing check to PHASE C when the required-check lookup failed (#1557)" {
-    tool_stub_answer_once 0 "" predicate pr-has-failed-check-of-unknown-requiredness
-    tool_stub_answer_once 0 "" predicate pr-has-failed-check-of-unknown-requiredness
-    tool_stub_answer_once 0 "" predicate pr-has-failed-check-of-unknown-requiredness
-    tool_stub_answer_once 3 "" predicate pr-has-failed-check-of-unknown-requiredness
-    local pr='{"autoMergeRequest":null,"statusCheckRollup":[{"name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"FAILURE"}]}'
-    run pr_next_phase_for_board_status "Human Review" "${pr}" true
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "PHASE C (fix the failed check: whether it is required could not be looked up)" ]
-    run pr_next_phase_for_board_status "Complete" "${pr}" true
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "PHASE C (fix the failed check: whether it is required could not be looked up)" ]
-    run pr_next_phase_for_board_status "Human Review" '{"autoMergeRequest":null,"statusCheckRollup":[{"context":"legacy","state":"ERROR"}]}' true
-    [ "${output}" = "PHASE C (fix the failed check: whether it is required could not be looked up)" ]
-    # A superseded failure no longer counts, as for pr_json_is_terminal.
-    run pr_next_phase_for_board_status "Human Review" '{"autoMergeRequest":null,"statusCheckRollup":[{"name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-10-01T10:00:00Z"},{"name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-10-01T11:00:00Z"}]}' true
-    [ "${output}" = "PHASE H (finalize)" ]
-    run pr_next_phase_for_board_status "Human Review" "${pr}" false
-    [ "${output}" = "PHASE H (finalize)" ]
-}
-
-@test "pr_next_phase_for_board_status names no phase for Complete or an unknown status, so the caller still invokes (#1557)" {
-    run pr_next_phase_for_board_status "Complete" '{}'
-    [ "${status}" -eq 2 ]
-    [ -z "${output}" ]
-    run pr_next_phase_for_board_status "Unknown" '{}'
-    [ "${status}" -eq 2 ]
-    [ -z "${output}" ]
-}
-
-@test "pr_next_phase_for_board_status sends an armed but unmergeable Human Review PR back to PHASE C" {
-    run pr_next_phase_for_board_status "Human Review" '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[]}'
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == "PHASE C"* ]]
-}
 
 @test "plan_unchanged_pr_reinvocation invokes without a phase, and without touching the idle budget, when the board is Complete (#1557)" {
     discover_or_create_workflow_project() { return 0; }
@@ -627,6 +513,7 @@ fix it' predicate pr-unaddressed-trusted-comments
 
 @test "main invokes an unchanged PR at Complete with a failing check on a repo with no required checks (#1557)" {
     tool_stub_answer 0 "" predicate pr-has-failed-required-check
+    tool_stub_answer 0 "PHASE C (fix the failed required check)" checks next-phase
     setup_unchanged_direct_draft_pr
     fetch_pr_json() { draft_pr5_json '[]' '[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]'; }
     fetch_pr_required_check_names() { printf '[]'; }
@@ -638,10 +525,13 @@ fix it' predicate pr-unaddressed-trusted-comments
     [ "${status}" -eq 0 ]
     [ -f "${TEST_TMP}/claude_log" ]
     [[ "${output}" == *"next phase is PHASE C (fix the failed required check)"* ]]
+    [ "$(tool_stub_call_count checks next-phase --board-status Complete --required-checks-unknown false)" -eq 1 ]
 }
 
 @test "main invokes an unchanged PR at Complete with a failing check when the required-check lookup failed (#1557)" {
     tool_stub_answer 0 "" predicate pr-has-failed-check-of-unknown-requiredness
+    tool_stub_answer 1 "" checks required-check-names
+    tool_stub_answer 0 "PHASE C (fix the failed check: whether it is required could not be looked up)" checks next-phase
     setup_unchanged_direct_draft_pr
     fetch_pr_json() { draft_pr5_json '[]' '[{"name":"build","status":"COMPLETED","conclusion":"FAILURE"}]'; }
     fetch_board_item_statuses() { return 0; }
@@ -651,6 +541,7 @@ fix it' predicate pr-unaddressed-trusted-comments
     [ "${status}" -eq 0 ]
     [ -f "${TEST_TMP}/claude_log" ]
     [[ "${output}" == *"next phase is PHASE C (fix the failed check: whether it is required could not be looked up)"* ]]
+    [ "$(tool_stub_call_count checks next-phase --board-status Complete --required-checks-unknown true)" -eq 1 ]
 }
 
 @test "main still reports a failed required check GitHub says is required" {

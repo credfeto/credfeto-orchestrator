@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.GitHub.Tests;
 
 // A minimal Streamable HTTP MCP server: it answers initialize (or refuses it with a status), accepts notifications and
-// the session delete, answers tools/call with the JSON-RPC response built from the request id and, when given tools,
-// tools/list with them, refuses every other method, and records every request. Interrupt, when set, sees each POST's
+// the session delete, answers tools/call with the JSON-RPC response built from the request id, refuses every other
+// method, and records every request. Interrupt, when set, sees each POST's
 // JSON-RPC method first (empty for a notification) and may throw, wait, or answer instead (null carries on)
 internal sealed class FakeMcpServerHandler : HttpMessageHandler
 {
@@ -20,18 +20,12 @@ internal sealed class FakeMcpServerHandler : HttpMessageHandler
 
     private readonly HttpStatusCode? _initializeStatus;
     private readonly List<RecordedRequest> _requests = [];
-    private readonly IReadOnlyList<string>? _tools;
     private readonly Func<string, string> _toolsCallResponse;
 
-    public FakeMcpServerHandler(
-        Func<string, string> toolsCallResponse,
-        HttpStatusCode? initializeStatus = null,
-        IReadOnlyList<string>? tools = null
-    )
+    public FakeMcpServerHandler(Func<string, string> toolsCallResponse, HttpStatusCode? initializeStatus = null)
     {
         this._toolsCallResponse = toolsCallResponse;
         this._initializeStatus = initializeStatus;
-        this._tools = tools;
     }
 
     public IReadOnlyList<RecordedRequest> Requests => this._requests;
@@ -106,22 +100,6 @@ internal sealed class FakeMcpServerHandler : HttpMessageHandler
         if (StringComparer.Ordinal.Equals(x: method, y: "tools/call"))
         {
             return Json(this._toolsCallResponse(id.GetRawText()));
-        }
-
-        if (StringComparer.Ordinal.Equals(x: method, y: "tools/list") && this._tools is not null)
-        {
-            return Json(
-                "{\"jsonrpc\":\"2.0\",\"id\":"
-                    + id.GetRawText()
-                    + ",\"result\":{\"tools\":["
-                    + string.Join(
-                        separator: ',',
-                        values: this._tools.Select(tool =>
-                            "{\"name\":\"" + tool + "\",\"inputSchema\":{\"type\":\"object\"}}"
-                        )
-                    )
-                    + "]}}"
-            );
         }
 
         // Any other request, such as a client's discovery probe, is one this server does not know, as an older

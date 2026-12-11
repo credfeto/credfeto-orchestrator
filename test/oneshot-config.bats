@@ -402,38 +402,6 @@ write_validate_config_fixture() {
     [ "${output}" = "45" ]
 }
 
-@test "pr_json_has_blocked_label detects 'blocked' case-insensitively and is false when absent" {
-    run pr_json_has_blocked_label '{"labels":[{"name":"Blocked"}]}'
-    [ "${status}" -eq 0 ]
-
-    run pr_json_has_blocked_label '{"labels":[{"name":"BLOCKED"}]}'
-    [ "${status}" -eq 0 ]
-
-    run pr_json_has_blocked_label '{"labels":[{"name":"bug"},{"name":"enhancement"}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "issue_json_has_blocked_label detects 'blocked' case-insensitively and is false when absent" {
-    run issue_json_has_blocked_label '{"labels":[{"name":"blocked"}]}'
-    [ "${status}" -eq 0 ]
-
-    run issue_json_has_blocked_label '{"labels":[{"name":"BlOcKeD"}]}'
-    [ "${status}" -eq 0 ]
-
-    run issue_json_has_blocked_label '{"labels":[{"name":"wontfix"}]}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_json_has_blocked_label and issue_json_has_blocked_label do not error when labels is absent (#1102)" {
-    run pr_json_has_blocked_label '{}'
-    [ "${status}" -ne 0 ]
-    [[ "${output}" != *"jq: error"* ]]
-
-    run issue_json_has_blocked_label '{}'
-    [ "${status}" -ne 0 ]
-    [[ "${output}" != *"jq: error"* ]]
-}
-
 # --- set_repo_context ---------------------------------------------------------
 
 @test "set_repo_context sets OWNER REPO REPO_FULL RULES_DIR REPO_WORK_DIR SESSION_BASE_DIR" {

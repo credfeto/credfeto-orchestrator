@@ -59,17 +59,6 @@ public sealed class McpToolCaller : IMcpToolCaller
         return Text(tool: tool, result: result);
     }
 
-    public async ValueTask<IReadOnlyList<string>> ListToolsAsync(CancellationToken cancellationToken)
-    {
-        IList<McpClientTool> tools = await this.WithSessionAsync(
-            use: static (client, token) => client.ListToolsAsync(cancellationToken: token),
-            failure: "the cfwf MCP server's tools could not be listed",
-            cancellationToken: cancellationToken
-        );
-
-        return [.. tools.Select(tool => tool.Name)];
-    }
-
     private async ValueTask<T> WithSessionAsync<T>(
         Func<McpClient, CancellationToken, ValueTask<T>> use,
         string failure,

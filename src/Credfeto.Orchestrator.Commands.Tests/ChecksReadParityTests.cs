@@ -73,7 +73,6 @@ public sealed class ChecksReadParityTests : TestBase
             },
             actual: tools.Arguments
         );
-        Assert.Equal(expected: 0, actual: tools.ToolLists);
     }
 
     [Theory]
@@ -108,19 +107,6 @@ public sealed class ChecksReadParityTests : TestBase
         if (repository.Length == 0 || sha.Length == 0)
         {
             // The shell's guard: nothing is asked
-            Assert.Equal(expected: 0, actual: tools.ToolLists);
-            Assert.Null(tools.Tool);
-
-            return;
-        }
-
-        Assert.Equal(expected: 1, actual: tools.ToolLists);
-
-        if (
-            toolStatus == ChecksReadCommandRunner.Refused
-            || item.TryGetProperty(propertyName: "toolsError", value: out _)
-        )
-        {
             Assert.Null(tools.Tool);
 
             return;
@@ -139,12 +125,6 @@ public sealed class ChecksReadParityTests : TestBase
             result: item.TryGetProperty(propertyName: "mcp", value: out JsonElement mcp) ? mcp.GetRawText() : null,
             error: item.TryGetProperty(propertyName: "mcpError", value: out JsonElement error)
                 ? error.GetString()
-                : null,
-            tools: item.TryGetProperty(propertyName: "tools", value: out JsonElement listed)
-                ? [.. listed.EnumerateArray().Select(tool => tool.GetString() ?? string.Empty)]
-                : null,
-            toolsError: item.TryGetProperty(propertyName: "toolsError", value: out JsonElement toolsError)
-                ? toolsError.GetString()
                 : null
         );
     }

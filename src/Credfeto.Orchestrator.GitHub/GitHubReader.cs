@@ -510,13 +510,6 @@ public sealed class GitHubReader : IGitHubReader
         CancellationToken cancellationToken
     )
     {
-        IReadOnlyList<string> tools = await this._tools.ListToolsAsync(cancellationToken);
-
-        if (!tools.Contains(value: COMMIT_CHECK_RUNS, comparer: StringComparer.Ordinal))
-        {
-            throw new McpServerOutdatedException($"the cfwf MCP server does not list {COMMIT_CHECK_RUNS}");
-        }
-
         CommitCheckRunsResult result = await this.CallAsync(
             tool: COMMIT_CHECK_RUNS,
             arguments: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
