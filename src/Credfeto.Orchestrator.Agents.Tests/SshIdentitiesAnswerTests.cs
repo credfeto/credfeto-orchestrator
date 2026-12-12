@@ -67,23 +67,15 @@ public sealed class SshIdentitiesAnswerTests : TestBase
     [InlineData("an RSA key with an exponent of 2049 bytes")]
     [InlineData("an RSA key with a modulus of 0")]
     [InlineData("an RSA modulus of 1023 bits after zero bytes")]
-    [InlineData("a certificate, then a bad key")]
-    [InlineData("a bad key, then a certificate")]
+    [InlineData("a cut-short certificate")]
+    [InlineData("a cut-short certificate typed with a NUL byte at the end")]
+    [InlineData("a cut-short certificate, then a good key")]
+    [InlineData("a cut-short certificate, then an unknown key")]
+    [InlineData("a cut-short certificate, then a bad key")]
+    [InlineData("a bad key, then a cut-short certificate")]
     public static void AnyOtherReplyHasNoKeys(string reply)
     {
         Assert.Equal(expected: SshKeyState.NO_KEYS, actual: SshIdentitiesAnswer.Judge(Reply(reply)));
-    }
-
-    [Theory]
-    [InlineData("an ed25519 certificate")]
-    [InlineData("a certificate type ending in a NUL byte")]
-    [InlineData("a certificate, then a good key")]
-    [InlineData("a certificate, then an unknown key")]
-    public static void AKeyItCannotJudgeIsRefused(string reply)
-    {
-        byte[] bytes = Reply(reply);
-
-        Assert.Throws<AgentRefusedException>(() => SshIdentitiesAnswer.Judge(bytes));
     }
 
     private static byte[] Reply(string name)
@@ -207,23 +199,31 @@ public sealed class SshIdentitiesAnswerTests : TestBase
 
         return name switch
         {
-            "an ed25519 certificate" => SshWire.Answer(1, SshWire.Entry(certificate)),
-            "a certificate type ending in a NUL byte" => SshWire.Answer(
+            "a cut-short certificate" => SshWire.Answer(1, SshWire.Entry(certificate)),
+            "a cut-short certificate typed with a NUL byte at the end" => SshWire.Answer(
                 1,
                 SshWire.Entry(SshWire.Ed25519(type: "ssh-ed25519-cert-v01@openssh.com\0"))
             ),
-            "a certificate, then a good key" => SshWire.Answer(
+            "a cut-short certificate, then a good key" => SshWire.Answer(
                 2,
                 SshWire.Entry(certificate),
                 SshWire.Entry(SshWire.Ed25519())
             ),
-            "a certificate, then an unknown key" => SshWire.Answer(
+            "a cut-short certificate, then an unknown key" => SshWire.Answer(
                 2,
                 SshWire.Entry(certificate),
                 SshWire.Entry(SshWire.Ed25519(type: "unknown@example.com"))
             ),
-            "a certificate, then a bad key" => SshWire.Answer(2, SshWire.Entry(certificate), SshWire.Entry(bad)),
-            "a bad key, then a certificate" => SshWire.Answer(2, SshWire.Entry(bad), SshWire.Entry(certificate)),
+            "a cut-short certificate, then a bad key" => SshWire.Answer(
+                2,
+                SshWire.Entry(certificate),
+                SshWire.Entry(bad)
+            ),
+            "a bad key, then a cut-short certificate" => SshWire.Answer(
+                2,
+                SshWire.Entry(bad),
+                SshWire.Entry(certificate)
+            ),
             _ => null,
         };
     }

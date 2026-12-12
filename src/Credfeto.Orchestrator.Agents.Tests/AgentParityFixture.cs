@@ -7,30 +7,35 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Agents.Tests;
 
-// test/fixtures/agents-parity.json, embedded: the golden cases test/oneshot-agents-parity.bats checks the shell version
-// against
+// test/fixtures/agents-parity.json and test/fixtures/agents-certificate-parity.json, embedded: the golden cases
+// test/oneshot-agents-parity.bats checks the shell version against, each file's cases recorded from the ssh-add its
+// top-level ssh_add_version names (which the tests do not read)
 internal static class AgentParityFixture
 {
-    private const string RESOURCE_NAME = "agents-parity.json";
+    private static readonly string[] ResourceNames = ["agents-parity.json", "agents-certificate-parity.json"];
 
-    public static async Task<TheoryData<int, string>> CaseNamesAsync()
+    public static async Task<TheoryData<string, int, string>> CaseNamesAsync()
     {
-        using JsonDocument document = await LoadAsync(CancellationToken.None);
-        TheoryData<int, string> cases = [];
-        int index = 0;
+        TheoryData<string, int, string> cases = [];
 
-        foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
+        foreach (string file in ResourceNames)
         {
-            cases.Add(p1: index, p2: Text(item: item, name: "name"));
-            index++;
+            using JsonDocument document = await LoadAsync(file: file, cancellationToken: CancellationToken.None);
+            int index = 0;
+
+            foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
+            {
+                cases.Add(p1: file, p2: index, p3: Text(item: item, name: "name"));
+                index++;
+            }
         }
 
         return cases;
     }
 
-    public static async Task<AgentParityCase> CaseAsync(int index, CancellationToken cancellationToken)
+    public static async Task<AgentParityCase> CaseAsync(string file, int index, CancellationToken cancellationToken)
     {
-        using JsonDocument document = await LoadAsync(cancellationToken);
+        using JsonDocument document = await LoadAsync(file: file, cancellationToken: cancellationToken);
         JsonElement item = document.RootElement.GetProperty("cases")[index];
 
         return new(
@@ -48,10 +53,10 @@ internal static class AgentParityFixture
         return item.GetProperty(name).GetString() ?? string.Empty;
     }
 
-    private static async Task<JsonDocument> LoadAsync(CancellationToken cancellationToken)
+    private static async Task<JsonDocument> LoadAsync(string file, CancellationToken cancellationToken)
     {
-        await using Stream stream = typeof(AgentParityFixture).Assembly.GetManifestResourceStream(RESOURCE_NAME)
-            ?? throw new InvalidOperationException("Missing embedded resource " + RESOURCE_NAME);
+        await using Stream stream = typeof(AgentParityFixture).Assembly.GetManifestResourceStream(file)
+            ?? throw new InvalidOperationException("Missing embedded resource " + file);
 
         return await JsonDocument.ParseAsync(utf8Json: stream, cancellationToken: cancellationToken);
     }

@@ -36,6 +36,8 @@
   <ItemGroup>
     <!-- The golden cases test/oneshot-agents-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/agents-parity.json" LogicalName="agents-parity.json" />
+    <!-- The certificate cases, recorded from the same ssh-add -->
+    <EmbeddedResource Include="../../test/fixtures/agents-certificate-parity.json" LogicalName="agents-certificate-parity.json" />
     <!-- The golden cases recorded from the shell version's pkill, deleted in slice 76 of ~99 -->
     <EmbeddedResource Include="../../test/fixtures/agents-stop-parity.json" LogicalName="agents-stop-parity.json" />
   </ItemGroup>

@@ -4,9 +4,9 @@ namespace Credfeto.Orchestrator.Agents;
 
 // Judges one public key blob as OpenSSH 10.6p2's sshkey_from_blob does: the type is a C string (a NUL only as its last
 // byte, and not part of the name), looked up exactly (SshKeyTypes); an unknown name is UNKNOWN_TYPE whatever follows,
-// and a certificate type is CERTIFICATE. A known plain type's key must read in full (ed25519: 32 bytes; a security
-// key adds its application as a C string; ML-DSA-44 with ed25519: 1344 bytes; ECDSA: SshEcdsaKey; RSA: SshRsaKey) and
-// nothing may follow it, else the blob is INVALID.
+// and a certificate type is judged by SshCertificate. A known plain type's key must read in full (ed25519: 32 bytes; a
+// security key adds its application as a C string; ML-DSA-44 with ed25519: 1344 bytes; ECDSA: SshEcdsaKey; RSA:
+// SshRsaKey) and nothing may follow it, else the blob is INVALID.
 internal static class SshPublicKeyBlob
 {
     private const int ED25519_PUBLIC_KEY_BYTES = 32;
@@ -23,15 +23,20 @@ internal static class SshPublicKeyBlob
 
         SshKeyType type = SshKeyTypes.Find(name);
 
-        return type switch
+        if (type != SshKeyType.UNKNOWN)
         {
-            SshKeyType.UNKNOWN => SshKeyVerdict.UNKNOWN_TYPE,
-            SshKeyType.CERTIFICATE => SshKeyVerdict.CERTIFICATE,
-            _ => TryReadKey(type: type, data: ref rest) && rest.IsEmpty ? SshKeyVerdict.VALID : SshKeyVerdict.INVALID,
-        };
+            return TryReadKey(type: type, data: ref rest) && rest.IsEmpty ? SshKeyVerdict.VALID : SshKeyVerdict.INVALID;
+        }
+
+        SshKeyType certified = SshKeyTypes.FindCertified(name);
+
+        return certified == SshKeyType.UNKNOWN
+            ? SshKeyVerdict.UNKNOWN_TYPE
+            : SshCertificate.Judge(blob: blob, certified: certified, rest: rest);
     }
 
-    private static bool TryReadKey(SshKeyType type, ref ReadOnlySpan<byte> data)
+    // The key's own fields, as the plain type's deserialize_public reads them (a certificate's and a CA's alike)
+    public static bool TryReadKey(SshKeyType type, ref ReadOnlySpan<byte> data)
     {
         switch (type)
         {

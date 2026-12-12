@@ -7,8 +7,10 @@ namespace Credfeto.Orchestrator.Agents;
 // type but the identities answer is a failure (the agent's FAILURE codes included), as is a count of 0 or over 2048,
 // a truncated key or comment, a comment with a NUL byte before its last byte, or a key sshkey_from_blob rejects
 // (SshPublicKeyBlob). A key of a type it does not know is skipped, so a listing of only such keys exits 0 with
-// nothing listed. Bytes after the last key are ignored, as ssh-add ignores them. A certificate is not judged: a reply
-// holding one throws AgentRefusedException, unless a later key fails the listing whatever the certificate holds.
+// nothing listed. Bytes after the last key are ignored, as ssh-add ignores them. A certificate is judged in full
+// (SshCertificate) when its CA is an ed25519, ECDSA or RSA key; one whose CA is a security key or ML-DSA-44 with
+// ed25519, and that passes every other check, is not judged: a reply holding one throws AgentRefusedException, unless a
+// later key fails the listing whatever its signature holds.
 public static class SshIdentitiesAnswer
 {
     // The request and the most a reply may hold (MAX_AGENT_REPLY_LEN; a longer one fails unread)
@@ -32,7 +34,7 @@ public static class SshIdentitiesAnswer
             return SshKeyState.NO_KEYS;
         }
 
-        bool certificate = false;
+        bool unjudged = false;
 
         for (uint key = 0; key < count; key++)
         {
@@ -43,11 +45,11 @@ public static class SshIdentitiesAnswer
                 return SshKeyState.NO_KEYS;
             }
 
-            certificate |= verdict == SshKeyVerdict.CERTIFICATE;
+            unjudged |= verdict == SshKeyVerdict.UNJUDGED_CERTIFICATE;
         }
 
-        return certificate
-            ? throw new AgentRefusedException("the agent holds a certificate, which the tool does not judge")
+        return unjudged
+            ? throw new AgentRefusedException("the agent holds a certificate whose CA type the tool does not check")
             : SshKeyState.KEYS;
     }
 

@@ -39,12 +39,12 @@ public sealed class AgentCommandRunner
         stop_ssh_agent does, and exits 0 whether or not there were any. It prints nothing.
 
         Exit codes: 0, 1 or 4 the answer; 2 a usage error; 3 the query cannot be answered exactly as ssh-add or pkill
-        would, so lib/podman runs them: for ssh-key-state, a key type other than ssh-ed25519 and ssh-rsa, an RSA key
-        outside the form ssh-keygen writes, or a socket path that is empty, not UTF-8, starts with @ or is too long
-        for a socket address; for stop-ssh-agent, a socket path holding a regular-expression special character other
-        than '.' or anything outside printable ASCII, a user name not in /etc/passwd, or a process of that user whose
-        command line could match only through bytes outside printable ASCII or past byte 4095 (nothing is signalled
-        then).
+        would, so lib/podman runs them: for ssh-key-state, a certificate signed by a security key or an ML-DSA-44 with
+        ed25519 CA (unless a later key fails the listing), or a socket path that is empty, not UTF-8, starts with @ or
+        is too long for a socket address; for stop-ssh-agent, a socket path holding a regular-expression special
+        character other than '.' or anything outside printable ASCII, a user name not in /etc/passwd, or a process of
+        that user whose command line could match only through bytes outside printable ASCII or past byte 4095 (nothing
+        is signalled then).
         """;
 
     private readonly ISshAgentKeyState _keys;

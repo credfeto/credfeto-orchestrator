@@ -1,10 +1,10 @@
 namespace Credfeto.Orchestrator.Agents;
 
-// The key types OpenSSH 10.6p2's sshkey_type_from_name knows, by the exact name (no short names, no case folding)
+// The plain key types OpenSSH 10.6p2's sshkey_type_from_name knows, by the exact name (no short names, no case
+// folding); a certificate type certifies one of them (SshKeyTypes.FindCertified)
 internal enum SshKeyType
 {
     UNKNOWN,
-    CERTIFICATE,
     ED25519,
     ED25519_SK,
     MLDSA44_ED25519,
