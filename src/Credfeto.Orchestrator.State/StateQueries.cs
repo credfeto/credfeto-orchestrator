@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Orchestrator.Git;
 
 namespace Credfeto.Orchestrator.State;
 
@@ -38,45 +39,44 @@ public sealed class StateQueries
         this._timeProvider = timeProvider;
     }
 
-    // load_infra_failure_count: INFRA_FAILURE_COUNT
-    public static ValueTask<StateResult> InfraFailuresAsync(
+    // load_infra_failure_count: INFRA_FAILURE_COUNT. locale is the caller's (StateTextLocales), null when unknown.
+    public static StateResult InfraFailures(
         string sessionDirectory,
         string itemType,
         string itemId,
-        CancellationToken cancellationToken
+        GitTextLocale? locale
     )
     {
-        return CounterAsync(
+        return Counter(
             path: StatePaths.ItemFile(
                 sessionDirectory: sessionDirectory,
                 itemType: itemType,
                 itemId: itemId,
                 suffix: "infra-failures"
             ),
-            cancellationToken: cancellationToken
+            locale: locale
         );
     }
 
     // load_env_unblock_attempts: ENV_UNBLOCK_ATTEMPTS
-    public static ValueTask<StateResult> EnvUnblockAttemptsAsync(
-        string sessionDirectory,
-        string itemId,
-        CancellationToken cancellationToken
-    )
+    public static StateResult EnvUnblockAttempts(string sessionDirectory, string itemId, GitTextLocale? locale)
     {
-        return CounterAsync(
+        return Counter(
             path: StatePaths.EnvUnblockAttempts(sessionDirectory: sessionDirectory, itemId: itemId),
-            cancellationToken: cancellationToken
+            locale: locale
         );
     }
 
-    // load_pr_invocation_counts / load_issue_invocation_counts: "<total> <idle>". An Issue's file also recovers the
-    // total from a leading number alone (a pre-#1264 single-token file), idle then 0.
-    public static async ValueTask<StateResult> InvocationsAsync(
+    // load_pr_invocation_counts / load_issue_invocation_counts: "<total> <idle>" when the line is two numbers
+    // ([[ $line =~ ^([0-9]+)\ ([0-9]+)$ ]]: a 0x20 byte is never part of a character, so the two are the text either
+    // side of the first space). An Issue's file also recovers the total from ${line%% *} alone (a pre-#1264
+    // single-token file), idle then 0: everything before the first 0x20 byte, which bash cuts there even in a text
+    // that is not UTF-8.
+    public static StateResult Invocations(
         string sessionDirectory,
         string itemType,
         string itemId,
-        CancellationToken cancellationToken
+        GitTextLocale? locale
     )
     {
         string path = StatePaths.ItemFile(
@@ -91,25 +91,32 @@ public sealed class StateQueries
             return new(Output: ZeroCounts, ExitCode: Answered);
         }
 
-        byte[] content = await StateFile.ReadAsync(path: path, cancellationToken: cancellationToken);
-        StateText.RefuseNonAscii(content: content, path: path);
-        ReadOnlyMemory<byte> line = content.AsMemory(start: 0, length: StateText.CommandSubstitution(content).Length);
-        int space = line.Span.IndexOf((byte)' ');
+        byte[] line = StateText.CommandSubstitutionDroppingNul(
+            content: StateFile.ReadAsCat(path),
+            droppedNul: out bool droppedNul
+        );
+        string? warning = droppedNul ? IgnoredNul(path) : null;
+        int space = line.AsSpan().IndexOf((byte)' ');
+        ReadOnlySpan<byte> total = space < 0 ? line : line.AsSpan(start: 0, length: space);
 
-        if (space > 0 && StateText.IsDigits(line.Span[..space]) && StateText.IsDigits(line.Span[(space + 1)..]))
+        if (
+            space >= 0
+            && StateText.IsDigits(text: total, locale: locale, path: path)
+            && StateText.IsDigits(text: line.AsSpan(space + 1), locale: locale, path: path)
+        )
         {
-            return new(Output: line, ExitCode: Answered);
+            return new(Output: line, ExitCode: Answered, Warning: warning);
         }
 
-        // ${line%% *}: everything before the first space
-        ReadOnlyMemory<byte> total = space < 0 ? line : line[..space];
-
-        if (StringComparer.Ordinal.Equals(x: itemType, y: StateCommandParser.Issue) && StateText.IsDigits(total.Span))
+        if (
+            StringComparer.Ordinal.Equals(x: itemType, y: StateCommandParser.Issue)
+            && StateText.IsDigits(text: total, locale: locale, path: path)
+        )
         {
-            return new(Output: (byte[])[.. total.Span, .. SpaceZero], ExitCode: Answered);
+            return new(Output: (byte[])[.. total, .. SpaceZero], ExitCode: Answered, Warning: warning);
         }
 
-        return new(Output: ZeroCounts, ExitCode: Answered);
+        return new(Output: ZeroCounts, ExitCode: Answered, Warning: warning);
     }
 
     // issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked: [ -f <marker> ]
@@ -296,21 +303,29 @@ public sealed class StateQueries
         return new(Output: Encoding.UTF8.GetBytes(SessionDenialsSummary.Summarise(text) + "\n"), ExitCode: Answered);
     }
 
-    // load_infra_failure_count / load_env_unblock_attempts: the file's text when it is only digits, else 0
-    private static async ValueTask<StateResult> CounterAsync(string path, CancellationToken cancellationToken)
+    // load_infra_failure_count / load_env_unblock_attempts: [ -f ] || 0, then value=$(cat file 2>/dev/null) and the
+    // value when [[ $value =~ ^[0-9]+$ ]] in the caller's locale, as it was written (leading zeros and all), else 0
+    private static StateResult Counter(string path, GitTextLocale? locale)
     {
         if (!StateFile.IsRegularFile(path))
         {
             return new(Output: Zero, ExitCode: Answered);
         }
 
-        byte[] content = await StateFile.ReadAsync(path: path, cancellationToken: cancellationToken);
-        StateText.RefuseNonAscii(content: content, path: path);
-        int length = StateText.CommandSubstitution(content).Length;
+        byte[] value = StateText.CommandSubstitutionDroppingNul(
+            content: StateFile.ReadAsCat(path),
+            droppedNul: out bool droppedNul
+        );
+        string? warning = droppedNul ? IgnoredNul(path) : null;
 
-        return StateText.IsDigits(content.AsSpan(start: 0, length: length))
-            ? new(Output: content.AsMemory(start: 0, length: length), ExitCode: Answered)
-            : new(Output: Zero, ExitCode: Answered);
+        return StateText.IsDigits(text: value, locale: locale, path: path)
+            ? new(Output: value, ExitCode: Answered, Warning: warning)
+            : new(Output: Zero, ExitCode: Answered, Warning: warning);
+    }
+
+    private static string IgnoredNul(string path)
+    {
+        return "warning: ignored a NUL byte in " + path + ", as bash's command substitution does";
     }
 
     private static StateResult NoAnswer()

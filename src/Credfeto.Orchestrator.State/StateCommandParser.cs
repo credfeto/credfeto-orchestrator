@@ -5,8 +5,8 @@ using System.Linq;
 
 namespace Credfeto.Orchestrator.State;
 
-// state <query> --<option> <value> ...: every option the query takes, each once, in any order; a value may be empty,
-// as the lib/state function's argument may be
+// state <query> --<option> <value> ...: every option the query needs and any of its optional ones, each once, in any
+// order; a value may be empty, as the lib/state function's argument may be
 public static class StateCommandParser
 {
     public const string Verb = "state";
@@ -52,6 +52,8 @@ public static class StateCommandParser
     public const string ProjectId = "project-id";
     public const string StatusFieldId = "status-field-id";
     public const string CachedAt = "cached-at";
+    public const string Ctype = "ctype";
+    public const string Collate = "collate";
 
     private const string OPTION_PREFIX = "--";
 
@@ -91,13 +93,16 @@ public static class StateCommandParser
         "closed-pr-tagged",
     ];
 
+    // The caller's effective LC_CTYPE and LC_COLLATE, which the counter reads' [[ =~ ^[0-9]+$ ]] depends on
+    private static readonly string[] TextLocaleOptions = [Ctype, Collate];
+
     private static readonly IReadOnlyDictionary<string, Definition> Queries = new Dictionary<string, Definition>(
         StringComparer.Ordinal
     )
     {
-        ["infra-failures"] = new(StateQuery.INFRA_FAILURES, [SessionDirectory, ItemType, ItemId]),
-        ["invocations"] = new(StateQuery.INVOCATIONS, [SessionDirectory, ItemType, ItemId]),
-        ["env-unblock-attempts"] = new(StateQuery.ENV_UNBLOCK_ATTEMPTS, [SessionDirectory, ItemId]),
+        ["infra-failures"] = new(StateQuery.INFRA_FAILURES, [SessionDirectory, ItemType, ItemId], TextLocaleOptions),
+        ["invocations"] = new(StateQuery.INVOCATIONS, [SessionDirectory, ItemType, ItemId], TextLocaleOptions),
+        ["env-unblock-attempts"] = new(StateQuery.ENV_UNBLOCK_ATTEMPTS, [SessionDirectory, ItemId], TextLocaleOptions),
         ["marker"] = new(StateQuery.MARKER, [SessionDirectory, ItemType, ItemId, Kind]),
         ["last-diagnostic"] = new(StateQuery.LAST_DIAGNOSTIC, [SessionDirectory, ItemType, ItemId]),
         ["precheck-result"] = new(StateQuery.PRECHECK_RESULT, [SessionDirectory, Key, Sha]),
@@ -179,7 +184,7 @@ public static class StateCommandParser
 
     private static Dictionary<string, string>? ParseOptions(IReadOnlyList<string> args, Definition definition)
     {
-        if (args.Count != 2 + definition.Options.Count * 2)
+        if (args.Count % 2 != 0 || args.Count < 2 + definition.Options.Count * 2)
         {
             return null;
         }
@@ -192,7 +197,7 @@ public static class StateCommandParser
 
             if (
                 !name.StartsWith(value: OPTION_PREFIX, comparisonType: StringComparison.Ordinal)
-                || !definition.Options.Contains(value: name[OPTION_PREFIX.Length..], comparer: StringComparer.Ordinal)
+                || !definition.Takes(name[OPTION_PREFIX.Length..])
                 || !options.TryAdd(key: name[OPTION_PREFIX.Length..], value: args[index + 1])
             )
             {
@@ -200,7 +205,7 @@ public static class StateCommandParser
             }
         }
 
-        return options;
+        return definition.Options.All(options.ContainsKey) ? options : null;
     }
 
     private static string Check(StateQuery query, IReadOnlyDictionary<string, string> options)
@@ -236,9 +241,33 @@ public static class StateCommandParser
 
     private static string Describe(Definition definition)
     {
-        return string.Join(separator: ' ', values: definition.Options.Select(option => $"--{option} <value>"));
+        string needed = Describe(definition.Options);
+
+        return definition.OptionalOptions.Count == 0
+            ? needed
+            : needed + ", optionally " + Describe(definition.OptionalOptions);
     }
 
+    private static string Describe(IReadOnlyList<string> options)
+    {
+        return string.Join(separator: ' ', values: options.Select(option => $"--{option} <value>"));
+    }
+
+    // Options are the ones the query needs, OptionalOptions the ones it may also be given
     [DebuggerDisplay("Query={Query}")]
-    private sealed record Definition(StateQuery Query, IReadOnlyList<string> Options);
+    private sealed record Definition(
+        StateQuery Query,
+        IReadOnlyList<string> Options,
+        IReadOnlyList<string> OptionalOptions
+    )
+    {
+        public Definition(StateQuery query, IReadOnlyList<string> options)
+            : this(Query: query, Options: options, OptionalOptions: []) { }
+
+        public bool Takes(string option)
+        {
+            return this.Options.Contains(value: option, comparer: StringComparer.Ordinal)
+                || this.OptionalOptions.Contains(value: option, comparer: StringComparer.Ordinal);
+        }
+    }
 }
