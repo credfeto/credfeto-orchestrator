@@ -1433,6 +1433,9 @@ ensure_precheck_result() {
     [ -n "${sha}" ] || return 1
 
     cache_file=$(precheck_cache_file_path "${key}")
+    # A cached result the tool could not read (load_precheck_result's 2, unknown; it has warned) counts as none, as
+    # bash took an unreadable record: the check runs again and its result replaces the record. Nothing is skipped or
+    # blocked on it, and a fresh run on a clean checkout is what a cache miss does anyway.
     if status=$(load_precheck_result "${key}" "${sha}"); then
         info "pre-commit-check result for ${key} at ${sha} is cached (${status}), not running it again" >&2
         PRECHECK_STATUS="${status}"

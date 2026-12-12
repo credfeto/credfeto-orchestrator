@@ -13,15 +13,17 @@
 # Credfeto.Orchestrator.State.Tests (src/) builds the same state files, asks the tool's queries and checks them against
 # the same file. A case marked "refuses" is one the tool must refuse, so bash answers it.
 #
-# The per-item counter and marker reads (ITEM_READS) always ask the tool since slice 82 of ~105 deleted their bash:
-# their cases hold what bash printed and returned before that slice, they run only through the tool (the switched-on
-# test, given ORCHESTRATOR_PARITY_CMD), and the tool answers every one of them. Their cases may also live in a second
-# fixture, test/fixtures/state-item-reads-parity.json, read with the first when it is there.
+# The reads that always ask the tool (TOOL_READS: the per-item counter and marker reads since slice 82 of ~105, and
+# the last diagnostic, pre-check result, pull-duration baseline and rate-limit reads since slice 83 of ~106 deleted
+# their bash): their cases hold what bash printed, returned and left behind before those slices, they run only through
+# the tool (the switched-on test, given ORCHESTRATOR_PARITY_CMD), and the tool answers every one of them. Their cases
+# may also live in a second fixture, test/fixtures/state-reads-parity.json, read with the first when it is there.
 #
 # To regenerate the recorded results after a change to the cases, run the last test with STATE_PARITY_REGENERATE set
 # to the file to write; it keeps the fixture's cases and records what the shell prints, returns and leaves behind. The
-# ITEM_READS cases can only be recorded on a tree from before slice 82 (14f0edd3 or earlier), where bash still reads
-# them: the test skips, saying so, while state-parity.json holds any.
+# TOOL_READS cases can only be recorded on a tree from before the slice that deleted their bash (14f0edd3 or earlier
+# for the item reads, 10e40473 or earlier for the other four), where bash still reads them: the test skips, saying so,
+# while state-parity.json holds any.
 
 bats_require_minimum_version 1.5.0
 
@@ -30,23 +32,25 @@ load oneshot_helper
 
 STATE_FIXTURE="${BATS_TEST_DIRNAME}/fixtures/state-parity.json"
 
-# The fixtures the cases are read from: state-parity.json, and state-item-reads-parity.json where it exists
+# The fixtures the cases are read from: state-parity.json, and state-reads-parity.json where it exists
 STATE_FIXTURES=("${STATE_FIXTURE}")
-if [ -f "${BATS_TEST_DIRNAME}/fixtures/state-item-reads-parity.json" ]; then
-    STATE_FIXTURES+=("${BATS_TEST_DIRNAME}/fixtures/state-item-reads-parity.json")
+if [ -f "${BATS_TEST_DIRNAME}/fixtures/state-reads-parity.json" ]; then
+    STATE_FIXTURES+=("${BATS_TEST_DIRNAME}/fixtures/state-reads-parity.json")
 fi
 
-# The lib/state reads that always ask the tool, with no bash to compare against (since slice 82 of ~105)
-ITEM_READS=(load_infra_failure_count load_env_unblock_attempts load_pr_invocation_counts load_issue_invocation_counts
-    runaway_blocked_marked issue_plan_block_marked issue_blocked_replan_marked background_stall_marked)
+# The lib/state reads that always ask the tool, with no bash to compare against (the item reads since slice 82 of
+# ~105, the last four since slice 83 of ~106)
+TOOL_READS=(load_infra_failure_count load_env_unblock_attempts load_pr_invocation_counts load_issue_invocation_counts
+    runaway_blocked_marked issue_plan_block_marked issue_blocked_replan_marked background_stall_marked
+    load_last_diagnostic load_precheck_result pull_duration_baseline is_owner_rate_limited)
 
-# Returns 0 when the function $1 is one of ITEM_READS
-_is_item_read() {
-    [[ " ${ITEM_READS[*]} " == *" $1 "* ]]
+# Returns 0 when the function $1 is one of TOOL_READS
+_is_tool_read() {
+    [[ " ${TOOL_READS[*]} " == *" $1 "* ]]
 }
 
 # Returns 0 when every argument of case $1 is UTF-8. The tool refuses an argument that is not (exit 3), which lib/state
-# never passes: its ids are numbers and its types and kinds fixed words.
+# never passes: its ids are numbers, its types, kinds and keys fixed words, and its SHAs and owners ASCII.
 _state_case_args_utf8() {
     local count arg
     count=$(_state_case "$1" '.args | length')
@@ -172,20 +176,20 @@ _state_parity_remaining() {
 
 # Runs every case of STATE_FIXTURE for the locale the caller set in LC_ALL, as the caller has set
 # ORCHESTRATOR_DOTNET_STATE, and prints one line for each whose output, status or remaining files differ from the
-# fixture. Switched off, it skips the ITEM_READS cases, which have no bash to run. Switched on, it also checks that the
+# fixture. Switched off, it skips the TOOL_READS cases, which have no bash to run. Switched on, it also checks that the
 # tool answered exactly the "answers" cases (lib/state warns when bash answers instead) and that the stderr matches what
-# the switched-off run left in $1/stderr-0-<case>; an ITEM_READS case must be answered, with nothing on stderr but
+# the switched-off run left in $1/stderr-0-<case>; a TOOL_READS case must be answered, with nothing on stderr but
 # the tool's dropped-NUL warning, except that an argument that is not UTF-8 must be refused.
 _check_state_parity_cases() {
-    local root="$1" count index name tool locale result expected expected_status remaining failures=0 warned item_read
+    local root="$1" count index name tool locale result expected expected_status remaining failures=0 warned tool_read
     count=$(jq '.cases | length' "${STATE_FIXTURE}")
     [ "${count}" -gt 0 ] || return 1
     for ((index = 0; index < count; index++)); do
         locale=$(_state_case "${index}" '.locale // empty')
         [ -z "${locale}" ] || [ "${locale}" = "${LC_ALL}" ] || continue
-        item_read=0
-        if _is_item_read "$(_state_case "${index}" '.function')"; then
-            item_read=1
+        tool_read=0
+        if _is_tool_read "$(_state_case "${index}" '.function')"; then
+            tool_read=1
             [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] || continue
         fi
         name=$(_state_case "${index}" '.name')
@@ -196,7 +200,7 @@ _check_state_parity_cases() {
         )
         expected_status=$(_state_case "${index}" '.status')
         result=$(_state_parity_call "${root}/case" "${index}" "${root}/stderr-${ORCHESTRATOR_DOTNET_STATE}-${index}")
-        if [ "${item_read}" = 1 ] && ! _state_case_args_utf8 "${index}"; then
+        if [ "${tool_read}" = 1 ] && ! _state_case_args_utf8 "${index}"; then
             # The one refusal left: the read returns 2 (unknown), whatever bash answered
             if ! grep -q 'an argument is not UTF-8' "${root}/stderr-1-${index}" || [ "${result##*.}" != 2 ]; then
                 printf 'case %d (%s): the tool did not refuse an argument that is not UTF-8\n' "${index}" "${name}"
@@ -216,7 +220,7 @@ _check_state_parity_cases() {
                 "$(_state_case "${index}" '.remaining | tojson')"
             failures=$((failures + 1))
         fi
-        if [ "${item_read}" = 1 ]; then
+        if [ "${tool_read}" = 1 ]; then
             # The only stderr allowed is the tool's warning that it dropped a NUL byte, as bash's $(...) warns
             if grep -qv 'state: warning: ignored a NUL byte in ' "${root}/stderr-1-${index}"; then
                 printf 'case %d (%s): the tool did not answer it, or wrote to stderr: %s\n' "${index}" "${name}" \
@@ -288,16 +292,14 @@ _state_parity_locales() {
     done
 }
 
-@test "the state parity fixtures cover every lib/state query the tool answers, each switched one answered and refused, each item read only answered (#252)" {
+@test "the state parity fixtures cover every lib/state query the tool answers, the switched one answered and refused, each tool read only answered (#252)" {
     local function cases="${BATS_TEST_TMPDIR}/cases.json"
     jq -s '[.[].cases[]]' "${STATE_FIXTURES[@]}" > "${cases}"
-    for function in load_last_diagnostic load_precheck_result pull_duration_baseline is_owner_rate_limited \
-        summarise_session_denials_day; do
-        [ "$(jq --arg f "${function}" '[.[] | select(.function == $f and .tool == "answers")] | length' "${cases}")" -gt 0 ]
-        [ "$(jq --arg f "${function}" '[.[] | select(.function == $f and .tool == "refuses")] | length' "${cases}")" -gt 0 ]
-    done
+    # The one read still switched here, which bash answers where the tool refuses
+    [ "$(jq '[.[] | select(.function == "summarise_session_denials_day" and .tool == "answers")] | length' "${cases}")" -gt 0 ]
+    [ "$(jq '[.[] | select(.function == "summarise_session_denials_day" and .tool == "refuses")] | length' "${cases}")" -gt 0 ]
     # The tool answers every input of the reads that have no bash left
-    for function in "${ITEM_READS[@]}"; do
+    for function in "${TOOL_READS[@]}"; do
         [ "$(jq --arg f "${function}" '[.[] | select(.function == $f and .tool == "answers")] | length' "${cases}")" -gt 0 ]
         [ "$(jq --arg f "${function}" '[.[] | select(.function == $f and .tool != "answers")] | length' "${cases}")" -eq 0 ]
     done
@@ -305,15 +307,15 @@ _state_parity_locales() {
 }
 
 # Rewrites the fixture's recorded results from the shell functions: STATE_PARITY_REGENERATE names the file to write.
-# Only state-parity.json, and only while it holds no ITEM_READS case: those can only be recorded on a tree from before
-# slice 82, where bash still reads them.
+# Only state-parity.json, and only while it holds no TOOL_READS case: those can only be recorded on a tree from before
+# the slice that deleted their bash (82 or 83), where bash still reads them.
 @test "regenerate the state parity fixture when STATE_PARITY_REGENERATE is set (#252)" {
     [ -n "${STATE_PARITY_REGENERATE:-}" ] || skip "STATE_PARITY_REGENERATE is not set"
-    local item_reads
-    item_reads=$(jq -r --arg reads "${ITEM_READS[*]}" '($reads | split(" ")) as $r
+    local tool_reads
+    tool_reads=$(jq -r --arg reads "${TOOL_READS[*]}" '($reads | split(" ")) as $r
         | [.cases[].function | select(IN($r[]))] | unique | join(", ")' "${STATE_FIXTURE}")
-    if [ -n "${item_reads}" ]; then
-        skip "state-parity.json holds cases of ${item_reads}, which have no bash to record them since slice 82: regenerate on a tree from before it (14f0edd3 or earlier)"
+    if [ -n "${tool_reads}" ]; then
+        skip "state-parity.json holds cases of ${tool_reads}, which have no bash to record them since slice 82 or 83: regenerate on a tree from before them (14f0edd3 or earlier)"
     fi
     local root="${BATS_TEST_TMPDIR}/root" count index result results="${BATS_TEST_TMPDIR}/results" locale
     mkdir -p "${root}"

@@ -2995,7 +2995,7 @@
           "content": "a\\x00b"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "ab",
       "status": 0,
       "remaining": [
@@ -3544,7 +3544,7 @@
           "content": "abc123\\npass\\x00\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "pass",
       "status": 0,
       "remaining": [
@@ -3566,7 +3566,7 @@
           "content": "\\xff\\npass\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "pass",
       "status": 0,
       "remaining": [
@@ -4060,7 +4060,7 @@
           "content": "1\\n2\\n3\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "PULL_DURATION_MIN_SAMPLES": "abc"
       },
@@ -4082,7 +4082,7 @@
           "content": "1\\n2\\n3\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "PULL_DURATION_MIN_SAMPLES": ""
       },
@@ -4176,7 +4176,7 @@
           "content": "1\\n2\\x00\\n3\\n4\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "PULL_DURATION_MIN_SAMPLES": "3"
       },
@@ -4198,7 +4198,7 @@
           "content": "1\\n2\\n\\xc2\\xb2\\n3\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "PULL_DURATION_MIN_SAMPLES": "3"
       },
@@ -4526,7 +4526,7 @@
           "content": "9223372036854775807\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "",
       "status": 0,
       "remaining": [
@@ -4545,7 +4545,7 @@
           "content": "99999999999999999999\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "",
       "status": 0,
       "remaining": [
@@ -4564,7 +4564,7 @@
           "content": "\\xd9\\xa3\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "",
       "status": 1,
       "remaining": [
@@ -4583,7 +4583,7 @@
           "content": "\\xd9\\xa3\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "locale": "en_GB.UTF-8",
       "stdout": "",
       "status": 0,
@@ -4603,7 +4603,7 @@
           "content": "99999999999\\x00\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "",
       "status": 0,
       "remaining": [

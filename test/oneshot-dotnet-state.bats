@@ -4,15 +4,15 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # functions overridden in @test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found; when on, the read-only lib/state queries it
-# still switches (the last diagnostic, the pre-check cache, the pull-duration baseline, the rate-limit check and the
-# session-denials summary) ask ORCHESTRATOR_CMD state, take its answer when it gives one (exit 0 or 1, or 4 from
-# rate-limit) and run their bash version, with a warning, when it does not. The per-item counter and marker reads
+# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found; when on, the read-only lib/state query it
+# still switches here (the session-denials summary) asks ORCHESTRATOR_CMD state, takes its answer when it gives one
+# (exit 0 or 1) and runs its bash version, with a warning, when it does not. The per-item counter and marker reads
 # (load_infra_failure_count, load_pr_invocation_counts, load_issue_invocation_counts, load_env_unblock_attempts,
 # runaway_blocked_marked, issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked) always ask
-# the tool, since slice 82 of ~105 deleted their switch and bash: a non-answer warns and returns 2 (unknown), and each
-# caller fails closed, which the last tests here check. test/oneshot-state-parity.bats checks what both sides print
-# and return.
+# the tool, since slice 82 of ~105 deleted their switch and bash, and so do load_last_diagnostic, load_precheck_result,
+# pull_duration_baseline and is_owner_rate_limited, since slice 83 of ~106: a non-answer warns and returns 2
+# (unknown), and each caller fails closed, which the last tests here check. test/oneshot-state-parity.bats checks what
+# both sides print and return.
 
 bats_require_minimum_version 1.5.0
 
@@ -59,22 +59,24 @@ make_bash_state() {
     printf 'ts\towner/repo\tIssue\t9\t1\t0\t0\tcat\n' > "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24"
 }
 
-# Runs every query ORCHESTRATOR_DOTNET_STATE still switches once, printing one line each: what it printed, then its
+# Runs the query ORCHESTRATOR_DOTNET_STATE still switches here once, printing one line: what it printed, then its
 # status
 run_every_state_query() {
-    printf 'diagnostic [%s] %s\n' "$(load_last_diagnostic PullRequest 7)" "$?"
-    printf 'precheck [%s] %s\n' "$(load_precheck_result PullRequest_7 abc)" "$?"
-    printf 'baseline [%s] %s\n' "$(pull_duration_baseline)" "$?"
-    is_owner_rate_limited
-    printf 'rate-limited %s\n' "$?"
     printf 'summary %s %s\n' "$(summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24")" "$?"
 }
 
-BASH_ANSWERS='diagnostic [bash diagnostic] 0
-precheck [pass] 0
-baseline [30] 0
-rate-limited 0
-summary {"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]} 0'
+BASH_ANSWERS='summary {"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]} 0'
+
+# Runs each of the other reads that always ask the tool once (the last diagnostic, the pre-check result, the
+# pull-duration baseline and the rate-limit check), printing one line each: what it printed, then its status
+run_other_tool_reads() {
+    printf 'diagnostic [%s] %s\n' "$(load_last_diagnostic PullRequest 7)" "$?"
+    printf 'precheck [%s] %s\n' "$(load_precheck_result PullRequest_7 abc)" "$?"
+    printf 'baseline [%s] %s\n' "$(pull_duration_baseline)" "$?"
+    local status=0
+    is_owner_rate_limited || status=$?
+    printf 'rate-limited %s\n' "${status}"
+}
 
 # Runs each per-item read that always asks the tool once (the status of each runs with set -e off), printing one line
 # each: what it set, then its status
@@ -139,42 +141,8 @@ _counter_read_calls() {
     ORCHESTRATOR_DOTNET_STATE=1
     PULL_DURATION_MIN_SAMPLES=4
     run run_every_state_query
-    local s="${SESSION_BASE_DIR}" o="${ORCHESTRATOR_STATE_DIR}"
+    local o="${ORCHESTRATOR_STATE_DIR}"
     [ "$(cat "${TEST_TMP}/cmd_args")" = "state
-last-diagnostic
---session-dir
-${s}
---type
-PullRequest
---id
-7
----
-state
-precheck-result
---session-dir
-${s}
---key
-PullRequest_7
---sha
-abc
----
-state
-pull-duration-baseline
---state-dir
-${o}
---owner
-owner
---min-samples
-4
----
-state
-rate-limit
---state-dir
-${o}
---owner
-owner
----
-state
 session-denials-summary
 --file
 ${o}/owner/session-denials.2026-11-24
@@ -362,18 +330,16 @@ owner" ]
         run --separate-stderr run_every_state_query
         [ "${status}" -eq 0 ]
         [ "${output}" = "${BASH_ANSWERS}" ]
-        [[ "${stderr}" == *"tool stderr"*"fake-orchestrator state last-diagnostic failed (exit ${exit_code}); answering in bash instead"* ]]
-        [[ "${stderr}" == *"fake-orchestrator state session-denials-summary failed (exit ${exit_code}); answering in bash instead"* ]]
-        [ "$(grep -c 'answering in bash instead' <<< "${stderr}")" -eq 5 ]
-        [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
+        [[ "${stderr}" == *"tool stderr"*"fake-orchestrator state session-denials-summary failed (exit ${exit_code}); answering in bash instead"* ]]
+        [ "$(grep -c 'answering in bash instead' <<< "${stderr}")" -eq 1 ]
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr run_every_state_query
     [ "${output}" = "${BASH_ANSWERS}" ]
-    [[ "${stderr}" == *"no-such-tool state rate-limit failed (exit 127); answering in bash instead"* ]]
+    [[ "${stderr}" == *"no-such-tool state session-denials-summary failed (exit 127); answering in bash instead"* ]]
 }
 
-@test "pull_duration_exceeds_baseline and mark_capped_block_for_forgiveness use the tool's answers when switched on (#252)" {
+@test "pull_duration_exceeds_baseline and mark_capped_block_for_forgiveness use the tool's answers (#252)" {
     make_state_cmd_stub
     make_bash_state
     ORCHESTRATOR_DOTNET_STATE=1
@@ -395,6 +361,108 @@ owner" ]
     [ "$(tail -n 6 "${TEST_TMP}/cmd_args")" = $'8\n--ctype\nC.UTF-8\n--collate\nC.UTF-8\n---' ]
     [ "$(grep -c '^runaway-blocked$' "${TEST_TMP}/cmd_args")" -eq 1 ]
     [ ! -e "${SESSION_BASE_DIR}/PullRequest_8.runaway-blocked" ]
+}
+
+@test "the last diagnostic, pre-check, pull-duration baseline and rate-limit reads ask ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check (#252)" {
+    local switch
+    make_bash_state
+    ORCHESTRATOR_CMD_CHECKED=1
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state session-denials-summary'$'\n'
+    PULL_DURATION_MIN_SAMPLES=4
+    LC_ALL=C.UTF-8
+    for switch in 0 1; do
+        : > "${TOOL_STUB_DIR}/calls"
+        ORCHESTRATOR_DOTNET_STATE=${switch}
+        run --separate-stderr run_other_tool_reads
+        [ "${status}" -eq 0 ]
+        [ "${stderr}" = "" ]
+        # The stub's stand-ins read the files make_bash_state wrote
+        [ "${output}" = "diagnostic [bash diagnostic] 0
+precheck [pass] 0
+baseline [30] 0
+rate-limited 0" ]
+        [ "$(tool_stub_calls)" = "state last-diagnostic --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7
+state precheck-result --session-dir ${SESSION_BASE_DIR} --key PullRequest_7 --sha abc --ctype C.UTF-8 --collate C.UTF-8
+state pull-duration-baseline --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --min-samples 4
+state rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --ctype C.UTF-8 --collate C.UTF-8" ]
+    done
+}
+
+@test "the rate-limit and pre-check reads pass the shell's effective LC_CTYPE and LC_COLLATE as --ctype and --collate (#252)" {
+    local o p none=""
+    make_bash_state
+    o="--state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner"
+    p="--session-dir ${SESSION_BASE_DIR} --key PullRequest_7 --sha abc"
+    unset LC_ALL LC_CTYPE LC_COLLATE
+    LC_CTYPE=C.UTF-8
+    LANG=C
+    is_owner_rate_limited
+    load_precheck_result PullRequest_7 abc > /dev/null
+    [ "$(tool_stub_calls)" = "state rate-limit ${o} --ctype C.UTF-8 --collate C
+state precheck-result ${p} --ctype C.UTF-8 --collate C" ]
+    : > "${TOOL_STUB_DIR}/calls"
+    unset LC_CTYPE
+    LC_COLLATE=POSIX
+    LANG=C.UTF-8
+    is_owner_rate_limited
+    load_precheck_result PullRequest_7 abc > /dev/null
+    [ "$(tool_stub_calls)" = "state rate-limit ${o} --ctype C.UTF-8 --collate POSIX
+state precheck-result ${p} --ctype C.UTF-8 --collate POSIX" ]
+    : > "${TOOL_STUB_DIR}/calls"
+    LC_ALL=C
+    LC_CTYPE=C.UTF-8
+    is_owner_rate_limited
+    load_precheck_result PullRequest_7 abc > /dev/null
+    [ "$(tool_stub_calls)" = "state rate-limit ${o} --ctype C --collate C
+state precheck-result ${p} --ctype C --collate C" ]
+    : > "${TOOL_STUB_DIR}/calls"
+    unset LC_ALL LC_CTYPE LC_COLLATE LANG
+    is_owner_rate_limited
+    load_precheck_result PullRequest_7 abc > /dev/null
+    [ "$(tool_stub_calls)" = "state rate-limit ${o} --ctype  --collate ${none}
+state precheck-result ${p} --ctype  --collate " ]
+}
+
+@test "the last diagnostic, pre-check, pull-duration baseline and rate-limit reads warn and return 2, printing and removing nothing, when ORCHESTRATOR_CMD gives no answer (#252)" {
+    local exit_code
+    make_bash_state
+    # A stale rate-limit file, which only the tool's 4 has removed
+    printf '1\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
+    for exit_code in 2 3 5 125 130 143; do
+        tool_stub_answer "${exit_code}" "wrong" state
+        run --separate-stderr run_other_tool_reads
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "diagnostic [] 2
+precheck [] 2
+baseline [] 2
+rate-limited 2" ]
+        [[ "${stderr}" == *"orchestrator-tool-stub state last-diagnostic failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [[ "${stderr}" == *"orchestrator-tool-stub state precheck-result failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [[ "${stderr}" == *"orchestrator-tool-stub state pull-duration-baseline failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [[ "${stderr}" == *"orchestrator-tool-stub state rate-limit failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [ "$(grep -c '^! ' <<< "${stderr}")" -eq 4 ]
+        [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
+        [ "$(tool_stub_call_count state clear-rate-limit)" = 0 ]
+    done
+    # Only rate-limit's own 4 is an answer: a 4 from another read is none
+    tool_stub_answer 4 "wrong" state
+    run --separate-stderr run_other_tool_reads
+    [ "${output}" = "diagnostic [] 2
+precheck [] 2
+baseline [] 2
+rate-limited 1" ]
+    [ "$(grep -c '^! ' <<< "${stderr}")" -eq 3 ]
+    [ ! -e "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
+    printf '1\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr run_other_tool_reads
+    [ "${output}" = "diagnostic [] 2
+precheck [] 2
+baseline [] 2
+rate-limited 2" ]
+    [[ "${stderr}" == *"no-such-tool state rate-limit failed (exit 127); taking its answer as unknown"* ]]
+    [[ "${stderr}" != *"in bash instead"* ]]
+    [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
 }
 
 @test "the capped reset follows the tool's runaway-blocked answer, and resets nothing when it gives none (#252)" {
@@ -506,6 +574,45 @@ runaway-blocked
     [[ "${stderr}" == *"PR #7 in owner/repo: could not read how many times Blocked was auto-cleared — leaving it Blocked this tick"* ]]
     [ ! -e "${GH_CALL_LOG}" ]
     [ "$(cat "${SESSION_BASE_DIR}/PullRequest_7.env-unblocks")" = 1 ]
+}
+
+@test "pull_duration_exceeds_baseline gives no slow-pull answer when the tool cannot work out the baseline (#252)" {
+    PULL_DURATION_THRESHOLD_MULTIPLIER=3
+    tool_stub_answer 3 "" state pull-duration-baseline
+    run --separate-stderr pull_duration_exceeds_baseline 600
+    [ "${status}" -eq 1 ]
+    [ "${output}" = "" ]
+    [[ "${stderr}" == *"state pull-duration-baseline failed (exit 3); taking its answer as unknown"* ]]
+}
+
+@test "append_last_diagnostic_to_reason returns the reason unchanged when the tool cannot read the last diagnostic (#252)" {
+    make_bash_state
+    tool_stub_answer 3 "wrong" state last-diagnostic
+    run --separate-stderr append_last_diagnostic_to_reason PullRequest 7 "Generic block reason."
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "Generic block reason." ]
+    [[ "${stderr}" == *"state last-diagnostic failed (exit 3); taking its answer as unknown"* ]]
+}
+
+@test "ensure_precheck_result runs the check again, as for no cached result, when the tool cannot read the cached one (#252)" {
+    make_bash_state
+    git() { return 0; }
+    checkout_detached() { printf 'checkout %s\n' "$1" >> "${TEST_TMP}/precheck_log"; }
+    run_precommit_precheck() {
+        printf 'run\n' >> "${TEST_TMP}/precheck_log"
+        printf 'log\n' > "$3"
+        PRECHECK_STATUS=pass
+    }
+    restore_checkout() { printf 'restore %s\n' "$1" >> "${TEST_TMP}/precheck_log"; }
+    PRECHECK_TIMEOUT_MINUTES=20
+    tool_stub_answer 3 "pass" state precheck-result
+    ensure_precheck_result PullRequest_7 def PullRequest 7 > "${TEST_TMP}/stdout" 2> "${TEST_TMP}/stderr"
+    [ "${PRECHECK_STATUS}" = pass ]
+    [ "$(sed -n '1p;2p' "${TEST_TMP}/precheck_log")" = $'checkout def\nrun' ]
+    grep -q 'state precheck-result failed (exit 3); taking its answer as unknown' "${TEST_TMP}/stderr"
+    [ "$(grep -c 'is cached' "${TEST_TMP}/stderr")" -eq 0 ]
+    # The fresh result replaces the record
+    [ "$(cat "${SESSION_BASE_DIR}/PullRequest_7.precheck")" = $'def\npass' ]
 }
 
 # A PR's JSON for the main tests: open, not Blocked, in merge state $1
@@ -721,4 +828,38 @@ _main_pr_then_issue_mocks() {
     [[ "${output}" == *"state marker failed (exit 3); taking its answer as unknown"* ]]
     [ "$(cat "${TEST_TMP}/claude_log")" = "Issue #10" ]
     [ "$(cat "${TEST_TMP}/prompt_log")" = "background_stall=false" ]
+}
+
+@test "main skips an item whose owner's rate limit the tool cannot read, and carries on with other owners (#252)" {
+    eval "$(declare -f is_owner_rate_limited | sed '1s/^is_owner_rate_limited/_tool_is_owner_rate_limited/')"
+    _main_pr_then_issue_mocks
+    is_owner_rate_limited() { _tool_is_owner_rate_limited; }
+    set_repo_context() { OWNER="${1%%/*}"; REPO_FULL="$1"; REPO_WORK_DIR="/work/$1"; }
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    notify_discord_work_item() { printf 'notified %s #%s\n' "$2" "$3"; }
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/org"
+    printf '1\n' > "${ORCHESTRATOR_STATE_DIR}/org/rate-limit"
+    tool_stub_answer_run '[[ " $* " == *" --owner org "* ]] && exit 3; exit 1' state rate-limit
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"state rate-limit failed (exit 3); taking its answer as unknown"* ]]
+    [[ "${output}" == *"Skipping Issue #1 in org/repo: could not read whether owner org is rate-limited — retrying next tick"* ]]
+    [[ "${output}" != *"is rate-limited — skipping all actionable items"* ]]
+    [[ "${output}" != *"notified Issue #1"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+    [ -f "${ORCHESTRATOR_STATE_DIR}/org/rate-limit" ]
+
+    # The next owner's item is still picked up
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":2,"itemType":"Issue","repository":"other/repo","priority":2,"status":"Open","isOnHold":false}]'
+    }
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Skipping Issue #1 in org/repo: could not read whether owner org is rate-limited — retrying next tick"* ]]
+    [[ "${output}" != *"notified Issue #1"* ]]
+    [ "$(cat "${TEST_TMP}/claude_log")" = "Issue #2" ]
 }

@@ -577,7 +577,9 @@ apply_blocked_label_with_reason() {
 # result), which can contain @name or #123 sequences that would otherwise ping a user or
 # cross-link an unrelated issue when posted unfenced into a PR/issue comment. Returns reason
 # unchanged when no marker exists, so callers can always pass their reason through this
-# unconditionally.
+# unconditionally. A diagnostic the tool could not read (load_last_diagnostic's 2, unknown; it has
+# warned) is no diagnostic: the reason is returned unchanged, and the Blocked label and comment the
+# caller applies are the same as for an item with no marker.
 #
 # The diagnostic is attacker-influenceable (it is the literal tool_input.command/.file_path of a
 # denied tool call, which can echo content from an issue/PR body Claude was working from), so any
@@ -587,7 +589,7 @@ apply_blocked_label_with_reason() {
 append_last_diagnostic_to_reason() {
     local item_type="$1" item_id="$2" reason="$3"
     local diagnostic
-    diagnostic=$(load_last_diagnostic "${item_type}" "${item_id}")
+    diagnostic=$(load_last_diagnostic "${item_type}" "${item_id}") || diagnostic=""
     [ -n "${diagnostic}" ] || { printf '%s' "${reason}"; return 0; }
 
     local truncated

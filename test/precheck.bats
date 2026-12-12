@@ -51,11 +51,12 @@ STUBEOF
 }
 
 # A line for a fake tool's script that passes the podman reads on to the tool stub (test/tool_stub.bash), whose stand-ins
-# run them against the podman stub, so the fake sees only the writes
+# run them against the podman stub, and the state reads that always ask the tool (the pre-check result among them),
+# whose stand-ins read the state files, so the fake sees only the writes
 _podman_reads_to_tool_stub() {
     # shellcheck disable=SC2016  # the line is a script for the stub, expanded when it runs
-    printf '[ "$1" != podman ] || case "$2" in container-exists | has-container | container-running | image-exists | image-sha) exec %q "$@" ;; esac' \
-        "${STUB_BIN}/orchestrator-tool-stub"
+    printf '[ "$1" != podman ] || case "$2" in container-exists | has-container | container-running | image-exists | image-sha) exec %q "$@" ;; esac; [ "$1" != state ] || case "$2" in precheck-result | last-diagnostic | pull-duration-baseline | rate-limit) exec %q "$@" ;; esac' \
+        "${STUB_BIN}/orchestrator-tool-stub" "${STUB_BIN}/orchestrator-tool-stub"
 }
 
 # What the stubbed "podman run" does, as a bash script body.

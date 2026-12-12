@@ -391,7 +391,7 @@ main() {
     local standoff_pr standoff_rc human_driven_rc assigned_rc closed_takeover_marker closed_pr_tagged_marker
     local stale_issue_branch resumable_branch
     local background_stall
-    local capped_reset_status pr_idle_status pr_advance_status issue_advance_status plan_block_status
+    local capped_reset_status pr_idle_status pr_advance_status issue_advance_status plan_block_status rate_limit_status
     local -a _filtered_repos
 
     while [ "${item_index}" -lt "${item_count}" ]; do
@@ -1700,7 +1700,18 @@ main() {
             continue
         fi
 
-        if is_owner_rate_limited; then
+        # 0: rate-limited; 1: not; 2: the owner's rate-limit file could not be read (unknown), so the item is skipped
+        # this tick as for a rate-limited owner, but said so per item and counted as an error, as the owner may not
+        # be rate-limited at all
+        rate_limit_status=0
+        is_owner_rate_limited || rate_limit_status=$?
+        if [ "${rate_limit_status}" -eq 2 ]; then
+            warn "Skipping ${item_type} #${item_id} in ${item_repo}: could not read whether owner ${OWNER} is rate-limited — retrying next tick"
+            count_error=$((count_error + 1))
+            item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "could not read whether the owner is rate-limited - skipping this item for now")")
+            continue
+        fi
+        if [ "${rate_limit_status}" -eq 0 ]; then
             if [ -z "${reported_rate_limited["${OWNER}"]:-}" ]; then
                 info "Owner ${OWNER} is rate-limited — skipping all actionable items"
                 reported_rate_limited["${OWNER}"]=1

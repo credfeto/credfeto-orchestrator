@@ -411,9 +411,10 @@ state mark --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --kind ru
     printf '5\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
     printf '4' > "${TEST_TMP}/status-rate-limit"
     ORCHESTRATOR_DOTNET_STATE=1
+    LC_ALL=C.UTF-8
     run --separate-stderr is_owner_rate_limited
     [ "${status}" -eq 1 ]
-    [ "$(recorded_state_changes)" = "state rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner
+    [ "$(recorded_state_changes)" = "state rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --ctype C.UTF-8 --collate C.UTF-8
 state clear-rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner" ]
     [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
     printf '3' > "${TEST_TMP}/status-clear-rate-limit"

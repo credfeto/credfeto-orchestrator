@@ -288,6 +288,8 @@ load oneshot_helper
 }
 
 # --- last-diagnostic marker (lib/state, #1448) ----------------------------------
+# load_last_diagnostic always asks the tool (slice 83 of ~106): these tests answer it with the tool stub's stand-in
+# (test/tool_stub.bash); how the tool reads an unreadable or odd file is tested in C# (test/fixtures/state-parity.json).
 
 @test "load_last_diagnostic is empty when no marker file exists" {
     run load_last_diagnostic "Issue" "42"
@@ -597,10 +599,13 @@ STUBEOF
 }
 
 # --- rate-limit file management -----------------------------------------------
+# is_owner_rate_limited always asks the tool (slice 83 of ~106): these tests answer it with the tool stub's stand-in
+# (test/tool_stub.bash), and check that a stale file is removed; how the tool reads a corrupt or non-numeric file is
+# tested in C# (test/fixtures/state-parity.json).
 
 @test "is_owner_rate_limited returns false when no rate-limit file exists" {
     run is_owner_rate_limited
-    [ "${status}" -ne 0 ]
+    [ "${status}" -eq 1 ]
 }
 
 @test "is_owner_rate_limited returns true when file has a future timestamp" {
@@ -619,20 +624,14 @@ STUBEOF
     local rate_file="${ORCHESTRATOR_STATE_DIR}/${OWNER}/rate-limit"
     printf '%s\n' "${past_unix}" > "${rate_file}"
     run is_owner_rate_limited
-    [ "${status}" -ne 0 ]
-    [ ! -f "${rate_file}" ]
-}
-
-@test "is_owner_rate_limited returns false and removes file when content is non-numeric" {
-    mkdir -p "${ORCHESTRATOR_STATE_DIR}/${OWNER}"
-    local rate_file="${ORCHESTRATOR_STATE_DIR}/${OWNER}/rate-limit"
-    printf 'not-a-number\n' > "${rate_file}"
-    run is_owner_rate_limited
-    [ "${status}" -ne 0 ]
+    [ "${status}" -eq 1 ]
     [ ! -f "${rate_file}" ]
 }
 
 # --- pull_duration state helpers (#1400) --------------------------------------
+# pull_duration_baseline always asks the tool (slice 83 of ~106): these tests answer it with the tool stub's stand-in
+# (test/tool_stub.bash); how the tool reads odd lines and minimum-sample values is tested in C#
+# (test/fixtures/state-parity.json).
 
 @test "record_pull_duration appends a duration to the owner's state file" {
     OWNER="owner"
@@ -654,7 +653,7 @@ STUBEOF
 @test "pull_duration_baseline fails when no samples are recorded" {
     OWNER="owner"
     run pull_duration_baseline
-    [ "${status}" -ne 0 ]
+    [ "${status}" -eq 1 ]
 }
 
 @test "pull_duration_baseline fails when fewer than PULL_DURATION_MIN_SAMPLES are recorded" {
@@ -663,7 +662,7 @@ STUBEOF
     record_pull_duration 10
     record_pull_duration 10
     run pull_duration_baseline
-    [ "${status}" -ne 0 ]
+    [ "${status}" -eq 1 ]
 }
 
 @test "pull_duration_baseline returns the median once PULL_DURATION_MIN_SAMPLES are recorded" {
