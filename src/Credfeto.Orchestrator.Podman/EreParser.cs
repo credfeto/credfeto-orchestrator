@@ -4,13 +4,13 @@ using System.Collections.Generic;
 namespace Credfeto.Orchestrator.Podman;
 
 // Parses the subset of POSIX extended regular expressions (glibc regcomp with REG_EXTENDED | REG_ICASE, as bash's
-// [[ =~ ]] under nocasematch compiles them) whose meaning is the same in every locale the tool accepts: printable
-// ASCII literals, ".", "^", "$", groups, "|", "*", "+", "?", "{m}", "{m,}" and "{m,n}" up to 255, a backslash before
-// one of .[]()*+?{}|^$\, and bracket lists of printable ASCII with lower-case letter or digit ranges and a "-" only at
-// either end. Anything else is refused, rather than guessed at: back-references, GNU escapes (\w, \b, \<), character
-// classes, equivalence classes and collating symbols, upper-case letters in a list (range and case folding rules
-// there differ by locale), an empty pattern, alternative or group, an unmatched parenthesis, a repeat with nothing
-// before it or after an anchor, and stacked repeats.
+// [[ =~ ]] under nocasematch compiles them) whose meaning the tool knows in every locale it accepts (EreCharClass):
+// printable ASCII literals, ".", "^", "$", groups, "|", "*", "+", "?", "{m}", "{m,}" and "{m,n}" up to 255, a
+// backslash before one of .[]()*+?{}|^$\, and bracket lists of printable ASCII with lower-case letter or digit
+// ranges and a "-" only at either end. Anything else is refused, rather than guessed at: back-references, GNU escapes
+// (\w, \b, \<), character classes, equivalence classes and collating symbols, upper-case letters in a list (range
+// and case folding rules there differ by locale), an empty pattern, alternative or group, an unmatched parenthesis, a
+// repeat with nothing before it or after an anchor, and stacked repeats.
 internal sealed class EreParser
 {
     public const int MaximumRepeat = 255;
@@ -221,6 +221,7 @@ internal sealed class EreParser
         }
 
         bool[] members = new bool[128];
+        EreRanges ranges = EreRanges.NONE;
         bool first = true;
 
         while (true)
@@ -234,15 +235,16 @@ internal sealed class EreParser
 
             if (member == ']' && !first)
             {
-                return EreNode.Atom(EreCharClass.FromMembers(members: members, negated: negated));
+                return EreNode.Atom(EreCharClass.FromMembers(members: members, negated: negated, ranges: ranges));
             }
 
-            this.AddBracketMember(member: member, first: first, members: members);
+            ranges |= this.AddBracketMember(member: member, first: first, members: members);
             first = false;
         }
     }
 
-    private void AddBracketMember(char member, bool first, bool[] members)
+    // Adds one member (a character or a range) to the list, and returns the range it was, if any
+    private EreRanges AddBracketMember(char member, bool first, bool[] members)
     {
         if (member is '[' or '\\' or >= 'A' and <= 'Z')
         {
@@ -263,7 +265,7 @@ internal sealed class EreParser
 
             members[member] = true;
 
-            return;
+            return EreRanges.NONE;
         }
 
         char last = this._pattern[this._position + 1];
@@ -278,6 +280,14 @@ internal sealed class EreParser
         {
             members[value] = true;
         }
+
+        return (member, last) switch
+        {
+            ('a', 'z') => EreRanges.LETTERS,
+            ('0', '9') => EreRanges.DIGITS,
+            ('1', '9') => EreRanges.NON_ZERO_DIGITS,
+            _ => EreRanges.OTHER,
+        };
     }
 
     private static bool IsRangeOf(char first, char last)

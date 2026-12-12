@@ -7,38 +7,47 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Podman.Tests;
 
-// test/fixtures/podman-text-parity.json, embedded: the golden cases test/oneshot-podman-text-parity.bats checks the
-// shell version against. A case without a locale runs in each of the locales the bats file checks.
+// test/fixtures/podman-text-parity.json and test/fixtures/podman-text-utf8-parity.json, embedded: the golden cases
+// recorded from the shell functions (the same schema; every case of the second names its locale). A case without a
+// locale runs in each of the locales the first was recorded in.
 internal static class SessionTextParityFixture
 {
-    private const string RESOURCE_NAME = "podman-text-parity.json";
+    private static readonly string[] ResourceNames = ["podman-text-parity.json", "podman-text-utf8-parity.json"];
 
     private static readonly string[] AllLocales = ["C.UTF-8", "en_GB.UTF-8", "C"];
 
-    public static async Task<TheoryData<int, string>> CaseNamesAsync()
+    public static async Task<TheoryData<string, int, string>> CaseNamesAsync()
     {
-        using JsonDocument document = await EmbeddedFixture.LoadAsync(
-            resourceName: RESOURCE_NAME,
-            cancellationToken: CancellationToken.None
-        );
-        JsonElement messages = document.RootElement.GetProperty("messages");
-        TheoryData<int, string> cases = [];
-        int index = 0;
+        TheoryData<string, int, string> cases = [];
 
-        foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
+        foreach (string resourceName in ResourceNames)
         {
-            string message = Text(item: messages[item.GetProperty("message").GetInt32()], name: "name");
-            cases.Add(p1: index, p2: Text(item: item, name: "function") + ": " + message);
-            index++;
+            using JsonDocument document = await EmbeddedFixture.LoadAsync(
+                resourceName: resourceName,
+                cancellationToken: CancellationToken.None
+            );
+            JsonElement messages = document.RootElement.GetProperty("messages");
+            int index = 0;
+
+            foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
+            {
+                string message = Text(item: messages[item.GetProperty("message").GetInt32()], name: "name");
+                cases.Add(p1: resourceName, p2: index, p3: Text(item: item, name: "function") + ": " + message);
+                index++;
+            }
         }
 
         return cases;
     }
 
-    public static async Task<SessionTextParityCase> CaseAsync(int index, CancellationToken cancellationToken)
+    public static async Task<SessionTextParityCase> CaseAsync(
+        string resourceName,
+        int index,
+        CancellationToken cancellationToken
+    )
     {
         using JsonDocument document = await EmbeddedFixture.LoadAsync(
-            resourceName: RESOURCE_NAME,
+            resourceName: resourceName,
             cancellationToken: cancellationToken
         );
         JsonElement root = document.RootElement;
