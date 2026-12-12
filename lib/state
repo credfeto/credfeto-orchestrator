@@ -191,18 +191,28 @@ clear_preflight_failure() {
 # and both the agent image (pulled first, once per run, so a newly built image is seen) and the
 # checkout's head_sha are still the ones it failed on: the caller skips the item without
 # launching it. Logs nothing in that case, as the failure itself was logged when it happened.
-# Returns 1 when there is no record, when the image SHA cannot be read, or when the failure has
-# not repeated often enough yet (the record is kept, so the next failure adds to it); and returns 1
-# after removing the record, with one line saying what changed, when the image or the head has
-# moved on, so the item is launched again.
+# Returns 1 when there is no record, when the image has no SHA to read (current_agent_image_sha
+# returns 1), or when the failure has not repeated often enough yet (the record is kept, so the next
+# failure adds to it); and returns 1 after removing the record, with one line saying what changed,
+# when the image or the head has moved on, so the item is launched again. When the tool gives no
+# answer for the image SHA (2), the image is taken as unchanged, with a warning, so a parked item
+# stays parked and its record is kept unless its head has moved.
 preflight_failure_still_applies() {
     local item_type="$1" item_id="$2" head_sha="$3"
-    local record_file recorded_image="" recorded_head="" recorded_failures="" current_image
+    local record_file recorded_image="" recorded_head="" recorded_failures="" current_image image_status=0
     record_file=$(preflight_failure_file_path "${item_type}" "${item_id}")
     [ -f "${record_file}" ] || return 1
     read -r recorded_image recorded_head recorded_failures < "${record_file}" 2> /dev/null || true
     pull_agent_image_once "${item_type}" "${item_id}"
-    current_image=$(current_agent_image_sha) || return 1
+    current_image=$(current_agent_image_sha) || image_status=$?
+    case "${image_status}" in
+        0) ;;
+        1) return 1 ;;
+        *)
+            warn "${item_type} #${item_id} in ${REPO_FULL}: could not read the agent image's SHA — taking it as the one the pre-flight failed on"
+            current_image="${recorded_image}"
+            ;;
+    esac
     if [ "${current_image}" = "${recorded_image}" ] && [ "${head_sha:--}" = "${recorded_head}" ]; then
         [[ "${recorded_failures}" =~ ^[0-9]+$ ]] || return 1
         [ "${recorded_failures}" -ge "${PREFLIGHT_FAILURES_BEFORE_SKIP}" ]

@@ -2,10 +2,14 @@
 # shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable modifications are intentionally scoped
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
+# shellcheck disable=SC2329  # functions overridden in @test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_PODMAN (#252): on by default where the tool is found; when on, the read-only lib/podman queries ask ORCHESTRATOR_CMD
-# podman, take its answer when it gives one (exit 0 or 1) and run their bash version, with a warning, when it does not.
-# test/oneshot-podman-parity.bats checks what both sides print and return.
+# The lib/podman reads of the .NET rewrite (#252). The read-only podman queries and the session-outcome text heuristics
+# always ask ORCHESTRATOR_CMD podman (since slice 80 of ~101): they take its answer when it gives one (exit 0 or 1) and,
+# when it does not, warn and return 2 (unknown), which each caller treats fail closed; nothing runs in bash instead.
+# Their logic is tested in C# (test/fixtures/podman-parity.json, podman-text-parity.json). ORCHESTRATOR_DOTNET_PODMAN
+# (on by default where the tool is found) still switches the Claude result reads: when on, they ask the tool, take its
+# answer when it gives one and run their jq, with a warning, when it does not.
 
 bats_require_minimum_version 1.5.0
 
@@ -29,18 +33,9 @@ _tool_answers() {
     printf '%s' "$2" > "${TEST_TMP}/status"
 }
 
-# A podman whose image has IMAGE_SHA_DEVELOPMENT_AGENT=bash-sha, whose container orchestrator-org exists and is stopped,
-# and whose image exists locally; every call is logged to ${TEST_TMP}/podman_args and writes "podman stderr"
-make_bash_podman_stub() {
-    make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"
-        printf "podman stderr\n" >&2
-        case "$*" in
-            "inspect --format {{range .Config.Env}}{{println .}}{{end}} img:latest") printf "PATH=/bin\nIMAGE_SHA_DEVELOPMENT_AGENT=bash-sha\n" ;;
-            "inspect orchestrator-org") printf "[{}]\n" ;;
-            "inspect --format {{.State.Running}} orchestrator-org") printf "false\n" ;;
-            "image exists img:latest") exit 0 ;;
-            *) exit 125 ;;
-        esac'
+# A podman that logs every call to ${TEST_TMP}/podman_args and succeeds, so a test sees any podman bash runs itself
+make_logging_podman_stub() {
+    make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"'
 }
 
 @test "ORCHESTRATOR_DOTNET_PODMAN is off where no tool is found (#252)" {
@@ -49,33 +44,17 @@ make_bash_podman_stub() {
     [ "${output}" = "0" ]
 }
 
-@test "the lib/podman queries never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN is off (#252)" {
+@test "each lib/podman query hands its query and option to ORCHESTRATOR_CMD podman, whatever ORCHESTRATOR_DOTNET_PODMAN says (#252)" {
     make_podman_cmd_stub
-    make_bash_podman_stub
-    ORCHESTRATOR_DOTNET_PODMAN=0
-    ORCHESTRATOR_IMAGE=img:latest
-    [ "$(current_agent_image_sha)" = bash-sha ]
-    agent_container_exists orchestrator-org
-    run agent_container_running orchestrator-org
-    [ "${status}" -eq 1 ]
-    agent_image_cached img:latest 2> /dev/null
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "inspect --format {{range .Config.Env}}{{println .}}{{end}} img:latest
-inspect orchestrator-org
-inspect --format {{.State.Running}} orchestrator-org
-image exists img:latest" ]
-}
-
-@test "each lib/podman query hands its query and option to ORCHESTRATOR_CMD podman when switched on (#252)" {
-    make_podman_cmd_stub
-    make_bash_podman_stub
+    make_logging_podman_stub
     _tool_answers "" 1
-    ORCHESTRATOR_DOTNET_PODMAN=1
+    ORCHESTRATOR_DOTNET_PODMAN=0
     ORCHESTRATOR_IMAGE="img:latest"
     current_agent_image_sha 2> /dev/null || true
     agent_container_exists "orchestrator-org" 2> /dev/null || true
     agent_container_running "a name" 2> /dev/null || true
     agent_image_cached "--image" 2> /dev/null || true
+    container_exists "orchestrator-org" 2> /dev/null || true
     [ "$(cat "${TEST_TMP}/cmd_args")" = "podman
 image-sha
 --image
@@ -95,13 +74,17 @@ podman
 image-exists
 --image
 --image
+---
+podman
+has-container
+--name
+orchestrator-org
 ---" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
 @test "a query prints the tool's answer byte for byte, trailing newlines kept, and returns its status (#252)" {
     make_podman_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
     local text
     _tool_answers $'tool-sha\n\n' 0
     text=$(
@@ -128,11 +111,16 @@ image-exists
     [ "${status}" -eq 0 ]
     run --separate-stderr agent_container_exists c
     [ "${status}" -eq 0 ]
+    run --separate-stderr container_exists c
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    _tool_answers "" 1
+    run --separate-stderr container_exists c
+    [ "${status}" -eq 1 ]
 }
 
 @test "the quiet queries hide the tool's stderr, as their podman stderr is hidden, and image-exists passes it through (#252)" {
     make_podman_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
     _tool_answers "x" 0
     run --separate-stderr current_agent_image_sha
     [ "${stderr}" = "" ]
@@ -140,39 +128,59 @@ image-exists
     [ "${stderr}" = "" ]
     run --separate-stderr agent_container_running c
     [ "${stderr}" = "" ]
+    run --separate-stderr container_exists c
+    [ "${stderr}" = "" ]
     run --separate-stderr agent_image_cached img
     [ "${stderr}" = "tool stderr" ]
 }
 
-@test "a query answers in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+@test "a query returns 2 (unknown), with a warning and no podman run, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
     make_podman_cmd_stub
-    make_bash_podman_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
+    make_logging_podman_stub
     ORCHESTRATOR_IMAGE=img:latest
     local exit_code
     for exit_code in 2 3 125 128 130 143; do
         _tool_answers "wrong" "${exit_code}"
         run --separate-stderr current_agent_image_sha
-        [ "${status}" -eq 0 ]
-        [ "${output}" = bash-sha ]
-        [[ "${stderr}" == *"fake-orchestrator podman image-sha failed (exit ${exit_code}); running podman in bash instead"* ]]
-        run --separate-stderr agent_container_exists orchestrator-org
-        [ "${status}" -eq 0 ]
-        [[ "${stderr}" == *"podman container-exists failed (exit ${exit_code})"* ]]
-        run --separate-stderr agent_container_running orchestrator-org
-        [ "${status}" -eq 1 ]
-        run --separate-stderr agent_image_cached img:latest
-        [ "${status}" -eq 0 ]
+        [ "${status}" -eq 2 ]
         [ "${output}" = "" ]
-        [[ "${stderr}" == *"podman image-exists failed (exit ${exit_code}); running podman in bash instead"*"podman stderr"* ]]
+        [[ "${stderr}" == *"fake-orchestrator podman image-sha failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [[ "${stderr}" != *"in bash instead"* ]]
+        run --separate-stderr agent_container_exists orchestrator-org
+        [ "${status}" -eq 2 ]
+        [[ "${stderr}" == *"podman container-exists failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        run --separate-stderr agent_container_running orchestrator-org
+        [ "${status}" -eq 2 ]
+        [[ "${stderr}" == *"podman container-running failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        run --separate-stderr agent_image_cached img:latest
+        [ "${status}" -eq 2 ]
+        [ "${output}" = "" ]
+        [[ "${stderr}" == *"podman image-exists failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        run --separate-stderr container_exists orchestrator-org
+        [ "${status}" -eq 2 ]
+        [ -z "${output}" ]
+        [[ "${stderr}" == *"podman has-container failed (exit ${exit_code}); taking its answer as unknown"* ]]
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr agent_container_running orchestrator-org
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"no-such-tool podman container-running failed (exit 127); running podman in bash instead"* ]]
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"no-such-tool podman container-running failed (exit 127); taking its answer as unknown"* ]]
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "ensure_agent_container_ready takes the tool's container answers when switched on (#252)" {
+@test "current_agent_image_sha returns 1 when the tool finds no SHA, and 2 for an empty answer it cannot take for one (#252)" {
+    make_podman_cmd_stub
+    _tool_answers "" 1
+    run --separate-stderr current_agent_image_sha
+    [ "${status}" -eq 1 ]
+    [ "${output}" = "" ]
+    _tool_answers "" 0
+    run --separate-stderr current_agent_image_sha
+    [ "${status}" -eq 2 ]
+    [ "${output}" = "" ]
+}
+
+@test "ensure_agent_container_ready takes the tool's container answers (#252)" {
     make_podman_cmd_stub
     make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"; exit 0'
     cleanup_dangling_images() { return 0; }
@@ -180,7 +188,6 @@ image-exists
     prune_codegraph_indexes() { return 0; }
     pull_agent_image_once() { return 0; }
     notify_discord_claude_error() { return 0; }
-    ORCHESTRATOR_DOTNET_PODMAN=1
     # The tool says there is no such container, so nothing is removed
     _tool_answers "" 1
     ensure_agent_container_ready orchestrator-org Issue 7 2> /dev/null
@@ -195,11 +202,54 @@ image-exists
     [ "$(grep -c '^container-running$' "${TEST_TMP}/cmd_args")" -eq 1 ]
 }
 
-@test "pull_agent_image_once asks the tool whether the image is cached when a pull fails and switched on (#252)" {
+@test "ensure_agent_container_ready notifies and dies, removing nothing, when the tool cannot say whether the container exists (#252)" {
+    make_podman_cmd_stub
+    make_logging_podman_stub
+    local pulled="${TEST_TMP}/pulled"
+    cleanup_dangling_images() { return 0; }
+    prune_transcripts() { return 0; }
+    prune_codegraph_indexes() { return 0; }
+    pull_agent_image_once() { touch "${pulled}"; }
+    notify_discord_claude_error() { printf '%s\n' "$3" >> "${TEST_TMP}/notified"; }
+    remove_container() { printf '%s\n' "$*" >> "${TEST_TMP}/removed"; }
+    _tool_answers "" 3
+    run --separate-stderr ensure_agent_container_ready orchestrator-org Issue 7
+    [ "${status}" -ne 0 ]
+    [[ "${stderr}" == *"podman container-exists failed (exit 3); taking its answer as unknown"* ]]
+    [[ "${stderr}" == *"Could not tell whether container orchestrator-org already exists"* ]]
+    [ "$(cat "${TEST_TMP}/notified")" = "Could not tell whether container orchestrator-org already exists — not launching" ]
+    [ "$(grep -c '^container-running$' "${TEST_TMP}/cmd_args")" -eq 0 ]
+    [ ! -f "${TEST_TMP}/removed" ]
+    [ ! -f "${pulled}" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "ensure_agent_container_ready treats a container whose running state the tool cannot read as running: notifies and dies, removing nothing (#252)" {
+    make_podman_cmd_stub
+    make_logging_podman_stub
+    cleanup_dangling_images() { return 0; }
+    prune_transcripts() { return 0; }
+    prune_codegraph_indexes() { return 0; }
+    pull_agent_image_once() { return 0; }
+    notify_discord_claude_error() { printf '%s\n' "$3" >> "${TEST_TMP}/notified"; }
+    remove_container() { printf '%s\n' "$*" >> "${TEST_TMP}/removed"; }
+    # container-exists answers 0 (it exists), container-running gives no answer
+    make_stub_multiline fake-orchestrator \
+        '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
+        '[ "$2" = container-running ] && exit 125' \
+        'exit 0'
+    run --separate-stderr ensure_agent_container_ready orchestrator-org Issue 7
+    [ "${status}" -ne 0 ]
+    [[ "${stderr}" == *"podman container-running failed (exit 125); taking its answer as unknown"* ]]
+    [ "$(cat "${TEST_TMP}/notified")" = "Container orchestrator-org already exists and whether it is running could not be read — not removing it" ]
+    [ ! -f "${TEST_TMP}/removed" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "pull_agent_image_once asks the tool whether the image is cached when a pull fails, and counts no answer as no image (#252)" {
     make_podman_cmd_stub
     make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"; exit 1'
     notify_discord_pull_failed() { return 0; }
-    ORCHESTRATOR_DOTNET_PODMAN=1
     ORCHESTRATOR_IMAGE=img:latest
     ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=0
     _tool_answers "" 0
@@ -211,6 +261,12 @@ image-exists
     run --separate-stderr pull_agent_image_once Issue 7
     [ "${status}" -ne 0 ]
     [[ "${stderr}" == *"no cached local image is available"* ]]
+    _tool_answers "" 3
+    run --separate-stderr pull_agent_image_once Issue 7
+    [ "${status}" -ne 0 ]
+    [[ "${stderr}" == *"podman image-exists failed (exit 3); taking its answer as unknown"* ]]
+    [[ "${stderr}" == *"no cached local image is available"* ]]
+    [[ "${stderr}" != *"falling back to the cached local image"* ]]
 }
 
 # A Claude JSON result with one Bash denial, which the bash jq summarises as "- Bash: git status" and names as "git"
@@ -334,27 +390,16 @@ _text_call_args() {
     tr '\0' '\n' < "${TEST_TMP}/text_args_$1"
 }
 
-@test "the text heuristics never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN is off (#252)" {
-    make_text_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=0
-    claude_result_indicates_background_stall "I'll continue automatically"
-    claude_result_indicates_diagnostic_refusal "git push is denied"
-    claude_result_indicates_tool_denied_quit "Bash is denied, so I cannot continue."
-    [ "$(review_result_marker "REVIEW RESULT: CLEAN")" = CLEAN ]
-    claude_result_indicates_clean_review "Code review: no findings."
-    [ ! -f "${TEST_TMP}/text_calls" ]
-}
-
 @test "each text heuristic hands its query, the locale, its patterns and the message to ORCHESTRATOR_CMD podman (#252)" {
     make_text_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
+    ORCHESTRATOR_DOTNET_PODMAN=0
     _tool_answers "" 1
     local stall_args
     LC_ALL=C.UTF-8
     claude_result_indicates_background_stall $'a message\n' || true
     claude_result_indicates_diagnostic_refusal "short" || true
     claude_result_indicates_tool_denied_quit "quit?" || true
-    review_result_marker "marker?" > /dev/null
+    review_result_marker "marker?" > /dev/null || true
     claude_result_indicates_clean_review "clean?" || true
     [ "$(cat "${TEST_TMP}/text_calls")" = 5 ]
     stall_args=$(_text_call_args 1)
@@ -381,7 +426,6 @@ C.UTF-8" ]
 
 @test "the text heuristics pass the shell's effective LC_CTYPE and LC_COLLATE, exported or not (#252)" {
     make_text_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
     _tool_answers "" 1
     (
         unset LC_ALL LC_CTYPE LC_COLLATE
@@ -403,7 +447,6 @@ C.UTF-8" ]
 
 @test "a text heuristic takes the tool's answer, exit 0 or 1, and hides its stderr (#252)" {
     make_text_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
     _tool_answers "" 0
     run --separate-stderr claude_result_indicates_background_stall "no stall here"
     [ "${status}" -eq 0 ]
@@ -422,46 +465,66 @@ C.UTF-8" ]
     [ "${stderr}" = "" ]
 }
 
-@test "a text heuristic matches in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+@test "a text heuristic returns 2 (unknown), with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
     make_text_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
     local exit_code
     for exit_code in 2 3 125 130 143; do
-        _tool_answers "wrong" "${exit_code}"
+        _tool_answers "CLEAN" "${exit_code}"
         run --separate-stderr claude_result_indicates_background_stall "I'll continue automatically once it completes"
-        [ "${status}" -eq 0 ]
-        [[ "${stderr}" == *"fake-orchestrator podman background-stall failed (exit ${exit_code}); matching it in bash instead"* ]]
-        run --separate-stderr claude_result_indicates_diagnostic_refusal "done"
-        [ "${status}" -eq 1 ]
-        [[ "${stderr}" == *"podman diagnostic-refusal failed (exit ${exit_code}); matching it in bash instead"* ]]
+        [ "${status}" -eq 2 ]
+        [[ "${stderr}" == *"fake-orchestrator podman background-stall failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [[ "${stderr}" != *"in bash instead"* ]]
+        run --separate-stderr claude_result_indicates_diagnostic_refusal "git push is denied"
+        [ "${status}" -eq 2 ]
+        [[ "${stderr}" == *"podman diagnostic-refusal failed (exit ${exit_code}); taking its answer as unknown"* ]]
         run --separate-stderr claude_result_indicates_tool_denied_quit "Bash is denied, so I cannot continue."
-        [ "${status}" -eq 0 ]
-        [[ "${stderr}" == *"podman tool-denied-quit failed (exit ${exit_code}); matching it in bash instead"* ]]
+        [ "${status}" -eq 2 ]
+        [[ "${stderr}" == *"podman tool-denied-quit failed (exit ${exit_code}); taking its answer as unknown"* ]]
         run --separate-stderr review_result_marker $'done\nREVIEW RESULT: CLEAN'
-        [ "${output}" = CLEAN ]
-        [[ "${stderr}" == *"podman review-result-marker failed (exit ${exit_code}); matching it in bash instead"* ]]
-        run --separate-stderr claude_result_indicates_clean_review "Code review: no findings."
-        [ "${status}" -eq 0 ]
-        [[ "${stderr}" == *"podman clean-review failed (exit ${exit_code}); matching it in bash instead"* ]]
+        [ "${status}" -eq 2 ]
+        [ "${output}" = "" ]
+        [[ "${stderr}" == *"podman review-result-marker failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        run --separate-stderr claude_result_indicates_clean_review $'Code review: no findings.\nREVIEW RESULT: CLEAN'
+        [ "${status}" -eq 2 ]
+        [[ "${stderr}" == *"podman clean-review failed (exit ${exit_code}); taking its answer as unknown"* ]]
     done
+    [ "$(cat "${TEST_TMP}/text_calls")" = 25 ]
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr claude_result_indicates_tool_denied_quit "Bash is denied, so I cannot continue."
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"no-such-tool podman tool-denied-quit failed (exit 127); matching it in bash instead"* ]]
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"no-such-tool podman tool-denied-quit failed (exit 127); taking its answer as unknown"* ]]
 }
 
-@test "review_result_marker reads the line in bash when the tool exits 1, which it never answers with (#252)" {
+@test "every caller takes a text heuristic the tool gives no answer for as no match (#252)" {
     make_text_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
+    _tool_answers "" 3
+    claude_result_denied_command_names() { printf 'git'; }
+    save_last_diagnostic() { printf 'save %s\n' "$3" >> "${TEST_TMP}/diagnostic"; }
+    clear_last_diagnostic() { printf 'clear\n' >> "${TEST_TMP}/diagnostic"; }
+    capture_session_outcome "${TEST_TMP}/result.json" "" "Bash is denied, so I cannot continue." 2> /dev/null
+    [ "${SESSION_TOOL_DENIED_QUIT}" = 0 ]
+    record_last_session_diagnostic Issue 7 "git push is denied" "" 2> /dev/null
+    [ "$(cat "${TEST_TMP}/diagnostic")" = clear ]
+    _WF_PROJECT_ID=project
+    run --separate-stderr pr_clean_review_board_advance "AI Review" "AI Review" $'No findings.\nREVIEW RESULT: CLEAN'
+    [ "${status}" -eq 1 ]
+    [ "${output}" = "" ]
+    [[ "${stderr}" == *"podman clean-review failed (exit 3)"* ]]
+    # The background-stall marker invoke_claude writes: an unknown answer clears it, as "not a stall" does
+    declare -f invoke_claude | grep -A4 'if claude_result_indicates_background_stall "${result_text}"; then' \
+        | grep -q 'clear_background_stall_marker'
+}
+
+@test "review_result_marker returns 2, printing nothing, when the tool exits 1, which it never answers with (#252)" {
+    make_text_cmd_stub
     _tool_answers "FINDINGS" 1
     run --separate-stderr review_result_marker "REVIEW RESULT: CLEAN"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = CLEAN ]
+    [ "${status}" -eq 2 ]
+    [ "${output}" = "" ]
 }
 
 @test "the diagnostic refusal's length cap and the clean review's empty test are decided before the tool is asked (#252)" {
     make_text_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
     _tool_answers "" 0
     local long
     printf -v long '%501s' "is denied"
@@ -472,100 +535,20 @@ C.UTF-8" ]
     [ ! -f "${TEST_TMP}/text_calls" ]
 }
 
-@test "a clean review the tool refuses reads its result line in bash, without asking the tool again (#252)" {
-    make_text_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    _tool_answers "" 3
-    run --separate-stderr claude_result_indicates_clean_review $'I fixed it.\nREVIEW RESULT: CLEAN'
-    [ "${status}" -eq 0 ]
-    [ "$(cat "${TEST_TMP}/text_calls")" = 1 ]
-    [ "$(grep -c 'matching it in bash instead' <<< "${stderr}")" -eq 1 ]
-}
-
-# A podman for container_exists: podman container exists says orchestrator-org is there and anything else is not,
-# writing "podman stdout" and "podman stderr" and logging each call to ${TEST_TMP}/podman_args
-make_container_exists_podman_stub() {
-    make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"
-        printf "podman stdout\n"
-        printf "podman stderr\n" >&2
-        [ "$*" = "container exists orchestrator-org" ]'
-}
-
-@test "container_exists runs podman container exists, output hidden, while ORCHESTRATOR_DOTNET_PODMAN is off (#252)" {
+@test "the podman queries and text heuristics ask the tool whatever its capability list names (#252)" {
     make_podman_cmd_stub
-    make_container_exists_podman_stub
-    ORCHESTRATOR_DOTNET_PODMAN=0
-    run --separate-stderr container_exists orchestrator-org
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-    [ -z "${stderr}" ]
-    run --separate-stderr container_exists orchestrator-gone
-    [ "${status}" -eq 1 ]
-    [ -z "${output}" ]
-    [ -z "${stderr}" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "container exists orchestrator-org
-container exists orchestrator-gone" ]
-}
-
-@test "container_exists asks ORCHESTRATOR_CMD podman has-container when switched on, and takes its status (#252)" {
-    make_podman_cmd_stub
-    make_container_exists_podman_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    local exit_code
-    for exit_code in 0 1; do
-        _tool_answers "" "${exit_code}"
-        run --separate-stderr container_exists "a name"
-        [ "${status}" -eq "${exit_code}" ]
-        [ -z "${output}" ]
-        [ -z "${stderr}" ]
-    done
-    [ "$(cat "${TEST_TMP}/cmd_args")" = "podman
-has-container
---name
-a name
----
-podman
-has-container
---name
-a name
----" ]
-    [ ! -f "${TEST_TMP}/podman_args" ]
-}
-
-@test "container_exists runs podman in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
-    make_podman_cmd_stub
-    make_container_exists_podman_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    local exit_code
-    for exit_code in 2 3 125 130; do
-        _tool_answers "" "${exit_code}"
-        run --separate-stderr container_exists orchestrator-org
-        [ "${status}" -eq 0 ]
-        [ -z "${output}" ]
-        [[ "${stderr}" == *"fake-orchestrator podman has-container failed (exit ${exit_code}); running podman in bash instead"* ]]
-        [[ "${stderr}" != *"podman stderr"* ]]
-    done
-    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
-    run --separate-stderr container_exists orchestrator-gone
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"no-such-tool podman has-container failed (exit 127); running podman in bash instead"* ]]
-    [ "$(grep -c '^container exists ' "${TEST_TMP}/podman_args")" -eq 5 ]
-}
-
-@test "container_exists asks the tool only when its capability list names has-container (#252)" {
-    make_podman_cmd_stub
-    make_container_exists_podman_stub
-    ORCHESTRATOR_DOTNET_PODMAN=1
     ORCHESTRATOR_CMD_CHECKED=1
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman container-exists'$'\n'
-    run --separate-stderr container_exists orchestrator-org
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman has-container'$'\n'
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman result-text'$'\n'
     _tool_answers "" 1
     run --separate-stderr container_exists orchestrator-org
     [ "${status}" -eq 1 ]
+    [ -z "${stderr}" ]
+    run --separate-stderr agent_container_exists orchestrator-org
+    [ "${status}" -eq 1 ]
+    run --separate-stderr claude_result_indicates_background_stall "x"
+    [ "${status}" -eq 1 ]
+    [ -z "${stderr}" ]
     [ "$(grep -c '^has-container$' "${TEST_TMP}/cmd_args")" -eq 1 ]
+    [ "$(grep -c '^container-exists$' "${TEST_TMP}/cmd_args")" -eq 1 ]
+    [ "$(grep -c '^background-stall$' "${TEST_TMP}/cmd_args")" -eq 1 ]
 }

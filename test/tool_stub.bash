@@ -94,6 +94,20 @@
 #                                          autostashes-beyond-keep. --ctype and --collate are ignored (the stub
 #                                          matches in its own locale). The reads themselves are tested in C#
 #                                          (test/fixtures/git-parity.json)
+#   podman background-stall, diagnostic-refusal, tool-denied-quit, review-result-marker and clean-review
+#                                          judge the message on stdin (less the one newline the here-string adds)
+#                                          with the patterns and markers given, as bash regexes matched in any case,
+#                                          the way lib/podman matched them before the tool did, exit 0 or 1
+#                                          (review-result-marker prints CLEAN, FINDINGS or nothing, exit 0). --ctype
+#                                          and --collate are ignored (the stub matches in its own locale). The
+#                                          heuristics themselves are tested in C# (test/fixtures/podman-text-parity.json)
+#   podman container-exists, has-container, container-running, image-exists and image-sha
+#                                          run the podman commands lib/podman ran before the tool did (podman inspect,
+#                                          podman container exists, the .State.Running inspect, podman image exists
+#                                          with its output and stderr passed through, and the IMAGE_SHA_DEVELOPMENT_AGENT
+#                                          line of the image's environment, printed with no newline), so a test's podman
+#                                          stub answers them, exit 0 or 1. The queries themselves are tested in C#
+#                                          (test/fixtures/podman-parity.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -656,6 +670,93 @@ case "$1 ${2:-}" in
         ;;
     "agent stop-ssh-agent") exit 0 ;;
     "agent ssh-key-state") exit 0 ;;
+    "podman background-stall" | "podman diagnostic-refusal" | "podman tool-denied-quit" \
+        | "podman review-result-marker" | "podman clean-review")
+        # The session-outcome heuristics as lib/podman matched them before the tool did, so main-loop tests keep their
+        # answers; the heuristics themselves are tested in C# (SessionTextParityTests, test/fixtures/podman-text-parity.json)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        text=$(
+            cat "${stdin_file}"
+            printf x
+        )
+        text=${text%x}
+        text=${text%$'\n'}
+        shopt -s nocasematch
+        _stub_marker() {
+            local line trimmed seen_clean=0
+            while IFS= read -r line || [ -n "${line}" ]; do
+                trimmed="${line,,}"
+                trimmed="${trimmed#"${trimmed%%[![:space:]]*}"}"
+                trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+                if [ "${trimmed}" = "${opt[findings-marker],,}" ]; then
+                    printf 'FINDINGS'
+                    return 0
+                fi
+                [ "${trimmed}" != "${opt[clean-marker],,}" ] || seen_clean=1
+            done <<< "$1"
+            [ "${seen_clean}" -eq 0 ] || printf 'CLEAN'
+        }
+        _stub_without_negated() {
+            local rest="${1,,}"
+            while [[ "${rest}" =~ ${opt[negated]} ]]; do
+                rest="${rest/"${BASH_REMATCH[0]}"/ }"
+            done
+            printf '%s' "${rest}"
+        }
+        case "$2" in
+            background-stall | diagnostic-refusal)
+                [[ "${text}" =~ ${opt[pattern]} ]] || exit 1
+                exit 0
+                ;;
+            tool-denied-quit)
+                [[ "${text}" =~ ${opt[mention]} ]] && [[ "${text}" =~ ${opt[give-up]} ]] || exit 1
+                rest=$(_stub_without_negated "${text}")
+                [[ "${rest}" =~ ${opt[workaround]} ]] && exit 1
+                exit 0
+                ;;
+            review-result-marker)
+                _stub_marker "${text}"
+                exit 0
+                ;;
+            clean-review)
+                case "$(_stub_marker "${text}")" in
+                    CLEAN) exit 0 ;;
+                    FINDINGS) exit 1 ;;
+                esac
+                [[ "${text}" =~ ${opt[clean]} ]] || exit 1
+                rest=$(_stub_without_negated "${text}")
+                [[ "${rest}" =~ ${opt[findings]} ]] && exit 1
+                exit 0
+                ;;
+        esac
+        ;;
+    "podman container-exists" | "podman has-container" | "podman container-running" | "podman image-exists" \
+        | "podman image-sha")
+        # The podman commands lib/podman ran before the tool answered its reads, so a test's podman stub answers them;
+        # the queries themselves are tested in C# (PodmanParityTests, test/fixtures/podman-parity.json)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        case "$2" in
+            container-exists) podman inspect "${opt[name]:-}" > /dev/null 2>&1 || exit 1 ;;
+            has-container) podman container exists "${opt[name]:-}" > /dev/null 2>&1 || exit 1 ;;
+            container-running)
+                [ "$(podman inspect --format '{{.State.Running}}' "${opt[name]:-}" 2> /dev/null)" = true ] || exit 1
+                ;;
+            image-exists) podman image exists "${opt[image]:-}" < /dev/null || exit 1 ;;
+            image-sha)
+                sha=$(podman inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "${opt[image]:-}" 2> /dev/null \
+                    | sed -n 's/^IMAGE_SHA_DEVELOPMENT_AGENT=//p')
+                [ -n "${sha}" ] || exit 1
+                printf '%s' "${sha}"
+                ;;
+        esac
+        exit 0
+        ;;
     git\ *)
         # The git commands lib/git ran before the tool answered its reads, as a minimal tool runs them, so tests with a
         # real checkout keep working; the reads themselves are tested in C# (GitParityTests, test/fixtures/git-parity.json)
