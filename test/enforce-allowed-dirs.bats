@@ -431,6 +431,16 @@ assert_blocked() {
     assert_blocked "mv ${ROOT} ${ROOT}-old"
 }
 
+# enforce-git-policy refuses git rm and git mv and names this route instead, so the route
+# itself must pass here for a tracked file in a real work tree.
+@test "the plain rm or mv then git add -A route for a tracked file in a work tree is allowed" {
+    git init -q "${ROOT}"
+    printf '%s\n' tracked > "${ROOT}/sub/a.txt"
+    git -C "${ROOT}" add sub/a.txt
+    assert_allowed "rm sub/a.txt && git -C ${ROOT} add -A sub/a.txt"
+    assert_allowed "mv sub/a.txt sub/b.txt && git -C ${ROOT} add -A sub/a.txt sub/b.txt"
+}
+
 @test "cp within the root is allowed, to outside is blocked, and copying a root itself is allowed" {
     assert_allowed "cp a.txt sub/b.txt"
     assert_blocked "cp a.txt /tmp/b.txt"
