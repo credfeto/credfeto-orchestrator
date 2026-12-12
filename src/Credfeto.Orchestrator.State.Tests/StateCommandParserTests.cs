@@ -14,6 +14,24 @@ public sealed class StateCommandParserTests : TestBase
         "7"
     )]
     [InlineData("state|invocations|--id|9|--type|Issue|--session-dir|/s", StateQuery.INVOCATIONS, "type", "Issue")]
+    [InlineData(
+        "state|invocations|--ctype|en_US.UTF-8|--id|9|--type|Issue|--session-dir|/s|--collate|C",
+        StateQuery.INVOCATIONS,
+        "collate",
+        "C"
+    )]
+    [InlineData(
+        "state|infra-failures|--session-dir|/s|--type|PullRequest|--id|7|--ctype||--collate|",
+        StateQuery.INFRA_FAILURES,
+        "ctype",
+        ""
+    )]
+    [InlineData(
+        "state|env-unblock-attempts|--session-dir|/s|--id|7|--collate|en_GB.UTF-8",
+        StateQuery.ENV_UNBLOCK_ATTEMPTS,
+        "collate",
+        "en_GB.UTF-8"
+    )]
     [InlineData("state|env-unblock-attempts|--session-dir||--id|7", StateQuery.ENV_UNBLOCK_ATTEMPTS, "session-dir", "")]
     [InlineData(
         "state|marker|--session-dir|/s|--type|Issue|--id|5|--kind|plan-block",
@@ -158,6 +176,24 @@ public sealed class StateCommandParserTests : TestBase
     )]
     [InlineData("state|save-rate-limit|--state-dir|/t|--owner|o", "state save-rate-limit needs --state-dir <value>")]
     [InlineData("state|rate-limit", "state rate-limit needs --state-dir <value> --owner <value>, each once")]
+    [InlineData(
+        "state|infra-failures|--session-dir|/s|--type|Issue|--ctype|C|--collate|C",
+        "state infra-failures needs --session-dir <value> --type <value> --id <value>, optionally --ctype <value>"
+            + " --collate <value>, each once"
+    )]
+    [InlineData(
+        "state|env-unblock-attempts|--session-dir|/s|--id|7|--ctype|C|--ctype|C",
+        "state env-unblock-attempts needs --session-dir <value> --id <value>, optionally"
+    )]
+    [InlineData(
+        "state|env-unblock-attempts|--session-dir|/s|--id|7|--ctype",
+        "state env-unblock-attempts needs --session-dir <value> --id <value>, optionally"
+    )]
+    [InlineData("state|rate-limit|--state-dir|/t|--owner|o|--ctype|C", "state rate-limit needs --state-dir <value>")]
+    [InlineData(
+        "state|last-diagnostic|--session-dir|/s|--type|Issue|--id|7|--collate|C",
+        "state last-diagnostic needs --session-dir <value> --type <value> --id <value>, each once"
+    )]
     [InlineData("state|rate-limit|--state-dir|/t", "state rate-limit needs --state-dir <value> --owner <value>")]
     [InlineData("state|rate-limit|--state-dir|/t|--owner", "state rate-limit needs --state-dir <value>")]
     [InlineData("state|rate-limit|--state-dir|/t|--state-dir|/u", "state rate-limit needs --state-dir <value>")]

@@ -215,3 +215,38 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     [ "${status}" -eq 1 ]
     [ "$(sed -n 5p "${TEST_TMP}/podman_args")" = "image exists img" ]
 }
+
+@test "the stub's default state reads read the item's file under --session-dir as bash did (#252)" {
+    local dir="${TEST_TMP}/session"
+    mkdir -p "${dir}"
+    printf '3\n' > "${dir}/PullRequest_7.infra-failures"
+    printf 'x3\n' > "${dir}/Issue_7.infra-failures"
+    printf '2\n' > "${dir}/PullRequest_7.env-unblocks"
+    printf '5 2\n' > "${dir}/PullRequest_7.invocations"
+    printf '4\n' > "${dir}/PullRequest_8.invocations"
+    printf '4 junk\n' > "${dir}/Issue_8.invocations"
+    : > "${dir}/Issue_9.plan-block"
+    run "${ORCHESTRATOR_CMD}" state infra-failures --session-dir "${dir}" --type PullRequest --id 7 --ctype C --collate C
+    [ "${status}" -eq 0 ]
+    [ "${output}" = 3 ]
+    run "${ORCHESTRATOR_CMD}" state infra-failures --session-dir "${dir}" --type Issue --id 7 --ctype C --collate C
+    [ "${output}" = 0 ]
+    run "${ORCHESTRATOR_CMD}" state env-unblock-attempts --session-dir "${dir}" --id 7 --ctype C --collate C
+    [ "${output}" = 2 ]
+    run "${ORCHESTRATOR_CMD}" state env-unblock-attempts --session-dir "${dir}" --id 8 --ctype C --collate C
+    [ "${output}" = 0 ]
+    run "${ORCHESTRATOR_CMD}" state invocations --session-dir "${dir}" --type PullRequest --id 7 --ctype C --collate C
+    [ "${output}" = "5 2" ]
+    run "${ORCHESTRATOR_CMD}" state invocations --session-dir "${dir}" --type PullRequest --id 8 --ctype C --collate C
+    [ "${output}" = "0 0" ]
+    run "${ORCHESTRATOR_CMD}" state invocations --session-dir "${dir}" --type Issue --id 8 --ctype C --collate C
+    [ "${output}" = "4 0" ]
+    run "${ORCHESTRATOR_CMD}" state invocations --session-dir "${dir}" --type Issue --id 9 --ctype C --collate C
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "0 0" ]
+    run "${ORCHESTRATOR_CMD}" state marker --session-dir "${dir}" --type Issue --id 9 --kind plan-block
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    run "${ORCHESTRATOR_CMD}" state marker --session-dir "${dir}" --type Issue --id 9 --kind blocked-replan
+    [ "${status}" -eq 1 ]
+}

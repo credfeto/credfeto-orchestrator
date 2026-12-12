@@ -15,15 +15,46 @@ internal static class StateParityFixture
 {
     private const string RESOURCE_NAME = "state-parity.json";
 
-    public static async Task<TheoryData<int, string>> CaseNamesAsync()
+    // The lib/state functions whose read the tool now answers for every file, in the caller's locale
+    public static IReadOnlyList<string> LocaleFunctions { get; } =
+    [
+        "load_infra_failure_count",
+        "load_env_unblock_attempts",
+        "load_pr_invocation_counts",
+        "load_issue_invocation_counts",
+    ];
+
+    // The lib/state functions the tool answers for every input: the fixture's "tool" field is not used for them
+    public static IReadOnlyList<string> AlwaysAnsweredFunctions { get; } =
+    [
+        .. LocaleFunctions,
+        "issue_plan_block_marked",
+        "issue_blocked_replan_marked",
+        "background_stall_marked",
+        "runaway_blocked_marked",
+    ];
+
+    // The locales a case of LocaleFunctions without a locale of its own runs in (each must hold the case's answer)
+    public static IReadOnlyList<string> UnlocalisedLocales { get; } =
+    ["C", "POSIX", "C.UTF-8", "en_US.UTF-8", "en_GB.UTF-8"];
+
+    // Each case with the locale it runs in: its own, or each of UnlocalisedLocales for a function in LocaleFunctions,
+    // or none (empty) for a function that takes no locale
+    public static async Task<TheoryData<int, string, string>> CaseNamesAsync()
     {
         using JsonDocument document = await LoadAsync(CancellationToken.None);
-        TheoryData<int, string> cases = [];
+        TheoryData<int, string, string> cases = [];
         int index = 0;
 
         foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
         {
-            cases.Add(p1: index, p2: Text(item: item, name: "name"));
+            string name = Text(item: item, name: "name");
+
+            foreach (string locale in Locales(item))
+            {
+                cases.Add(p1: index, p2: name, p3: locale);
+            }
+
             index++;
         }
 
@@ -45,6 +76,18 @@ internal static class StateParityFixture
             Status: item.GetProperty("status").GetInt32(),
             Remaining: [.. item.GetProperty("remaining").EnumerateArray().Select(Text)]
         );
+    }
+
+    private static IReadOnlyList<string> Locales(JsonElement item)
+    {
+        if (item.TryGetProperty(propertyName: "locale", value: out JsonElement locale))
+        {
+            return [Text(locale)];
+        }
+
+        return LocaleFunctions.Contains(value: Text(item: item, name: "function"), comparer: StringComparer.Ordinal)
+            ? UnlocalisedLocales
+            : [string.Empty];
     }
 
     private static StateParityFile ParseFile(JsonElement file)

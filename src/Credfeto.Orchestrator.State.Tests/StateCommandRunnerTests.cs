@@ -74,6 +74,57 @@ public sealed class StateCommandRunnerTests : TestBase
     }
 
     [Fact]
+    public async Task ANulByteIsDroppedWithAWarningAsync()
+    {
+        DirectoryInfo session = Directory.CreateTempSubdirectory("state-runner-");
+
+        try
+        {
+            await File.WriteAllBytesAsync(
+                path: session.FullName + "/PullRequest_7.env-unblocks",
+                bytes: "\u00b2\0\n"u8.ToArray(),
+                cancellationToken: this.CancellationToken()
+            );
+            await using StringWriter error = new(CultureInfo.InvariantCulture);
+            await using MemoryStream output = new();
+
+            int status = await Runner()
+                .RunAsync(
+                    args:
+                    [
+                        "state",
+                        "env-unblock-attempts",
+                        "--session-dir",
+                        session.FullName,
+                        "--id",
+                        "7",
+                        "--ctype",
+                        "en_US.UTF-8",
+                        "--collate",
+                        "en_US.UTF-8",
+                    ],
+                    output: output,
+                    error: error,
+                    cancellationToken: this.CancellationToken()
+                );
+
+            Assert.Equal(expected: StateQueries.Answered, actual: status);
+            Assert.Equal(expected: "\u00b2"u8.ToArray(), actual: output.ToArray());
+            Assert.Equal(
+                expected: "credfeto-orchestrator: state: warning: ignored a NUL byte in "
+                    + session.FullName
+                    + "/PullRequest_7.env-unblocks, as bash's command substitution does"
+                    + Environment.NewLine,
+                actual: error.ToString()
+            );
+        }
+        finally
+        {
+            session.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task AnAnswerThatCannotBeWrittenFailsAsync()
     {
         await using StringWriter error = new(CultureInfo.InvariantCulture);

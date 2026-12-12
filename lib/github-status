@@ -864,10 +864,11 @@ pr_should_advance_unchanged() {
 # reached the cap. Loads the PR's counters (load_pr_invocation_counts), so PR_INVOCATION_IDLE and
 # PR_INVOCATION_TOTAL are set for the caller's post-session accounting. Shared by
 # pr_should_advance_unchanged and the unchanged BEHIND/DIRTY re-run in oneshot (#1654), so the cap
-# is tested in one place.
+# is tested in one place. Returns 2 (unknown) when the counters cannot be read: neither re-run nor
+# block, so oneshot skips the PR this tick.
 pr_within_idle_budget() {
     local item_id="$1"
-    load_pr_invocation_counts "${item_id}"
+    load_pr_invocation_counts "${item_id}" || return 2
     [ "${PR_INVOCATION_IDLE}" -lt "${MAX_PR_IDLE_INVOCATIONS}" ]
 }
 
@@ -1021,11 +1022,12 @@ plan_unchanged_pr_reinvocation() {
 # change (e.g. only a status-update comment, no PR opened) gets periodically re-poked the same way.
 # Both arguments are mandatory: oneshot's single call site always has both already computed and
 # passes them explicitly; a default would exist only to justify its own existence, not serve a
-# real caller.
+# real caller. Returns 2 (unknown) when the Issue's counters cannot be read, so oneshot neither
+# re-invokes nor blocks it this tick.
 issue_should_advance_unchanged() {
     local item_id="$1" plan_approved="$2" has_plan_comment="$3"
     [ "${plan_approved}" = "true" ] || [ "${has_plan_comment}" != "true" ] || return 1
-    load_issue_invocation_counts "${item_id}"
+    load_issue_invocation_counts "${item_id}" || return 2
     [ "${ISSUE_INVOCATION_IDLE}" -lt "${MAX_ISSUE_IDLE_INVOCATIONS}" ]
 }
 
@@ -1033,13 +1035,17 @@ issue_should_advance_unchanged() {
 # skipped: no plan comment, a board card still at "Not Started" or "Planning", no recovery yet in
 # this Blocked spell, and invocation budget left. A Blocked Issue with a plan is left for its human
 # approval. The budget check also excludes the orchestrator's own idle-exhausted block, which would
-# otherwise be undone on the next tick. Cheap local checks run before the board lookup.
+# otherwise be undone on the next tick. Cheap local checks run before the board lookup. A marker or
+# counter the tool cannot read (unknown) means no re-plan: the Issue stays Blocked and skipped,
+# rather than be re-planned (and its humans notified) on every tick.
 issue_blocked_without_plan_needs_replan() {
-    local item_id="$1" issue_json="$2" board_status
-    issue_blocked_replan_marked "${item_id}" && return 1
+    local item_id="$1" issue_json="$2" board_status replan_status=0 runaway_status=0
+    issue_blocked_replan_marked "${item_id}" || replan_status=$?
+    [ "${replan_status}" -eq 1 ] || return 1
     issue_json_has_plan_comment "${issue_json}" && return 1
-    [ -f "$(runaway_blocked_marker_file_path "Issue" "${item_id}")" ] && return 1
-    load_issue_invocation_counts "${item_id}"
+    runaway_blocked_marked "Issue" "${item_id}" || runaway_status=$?
+    [ "${runaway_status}" -eq 1 ] || return 1
+    load_issue_invocation_counts "${item_id}" || return 1
     [ "${ISSUE_INVOCATION_TOTAL}" -lt "${MAX_ISSUE_TOTAL_INVOCATIONS}" ] || return 1
     [ "${ISSUE_INVOCATION_IDLE}" -lt "${MAX_ISSUE_IDLE_INVOCATIONS}" ] || return 1
     board_status=$(board_substatus_for_item "${item_id}")

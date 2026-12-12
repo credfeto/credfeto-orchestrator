@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -8,7 +9,8 @@ namespace Credfeto.Orchestrator.State;
 // >>, mkdir, chmod, rmdir and ln -s make that .NET has no API for: setting a file's times to now without following a
 // link, removing a name, appending through O_APPEND, making a directory with the umask's mode, setting permission
 // bits, removing an empty directory and making a symbolic link, each returning 0 or the errno it failed with, and the
-// effective user and access checks. One class, so the generated LibraryImport source holds one type.
+// effective user and access checks, and stat(2) and read(2) for [ -f ] and cat. One class, so the generated
+// LibraryImport source holds one type.
 [SupportedOSPlatform("linux")]
 public static partial class UnixFiles
 {
@@ -17,6 +19,12 @@ public static partial class UnixFiles
 
     // STATX_TYPE, STATX_MODE, STATX_NLINK, STATX_UID and STATX_GID
     private const uint WANTED = 0x1F;
+
+    // STATX_TYPE
+    private const uint WANTED_TYPE = 0x1;
+
+    // statx with no flags follows a link at the path, as stat(2) does
+    private const int FOLLOW_LINKS = 0;
 
     private const int NOT_FOUND = 2;
     private const int NOT_A_DIRECTORY = 20;
@@ -35,6 +43,12 @@ public static partial class UnixFiles
     private const int NEW_FILE_MODE = 0x1B6;
 
     private const int INTERRUPTED = 4;
+
+    // O_RDONLY | O_NONBLOCK | O_CLOEXEC: O_NONBLOCK changes nothing for a regular file, and keeps a FIFO put in its
+    // place after the caller looked from blocking the open or a read
+    private const int READ_FLAGS = 0x0 | 0x800 | 0x80000;
+
+    private const int READ_CHUNK = 65536;
 
     // 0777, as mkdir makes a directory: the umask takes away from it
     private const uint NEW_DIRECTORY_MODE = 0x1FF;
@@ -77,6 +91,62 @@ public static partial class UnixFiles
         return error == NOT_FOUND || notADirectoryIsMissing && error == NOT_A_DIRECTORY
             ? null
             : throw new StateRefusedException($"cannot look at {path}: {Marshal.GetPInvokeErrorMessage(error)}");
+    }
+
+    // stat(2), which follows links, as bash's [ -f path ] asks it: whether the path ends at a regular file. Any
+    // failure (nothing there, a dangling link or a loop of links, a directory on the way that cannot be searched or a
+    // part that is not a directory) is no, as it is for [ -f ]
+    public static bool IsRegularFileFollowingLinks(string path)
+    {
+        Span<byte> buffer = stackalloc byte[BUFFER_SIZE];
+
+        return Statx(directory: CURRENT_DIRECTORY, path: path, flags: FOLLOW_LINKS, mask: WANTED_TYPE, buffer: buffer)
+                == 0
+            && new UnixFileStatus(
+                Mode: MemoryMarshal.Read<ushort>(buffer[MODE_OFFSET..]),
+                Links: 0,
+                Owner: 0,
+                Group: 0
+            ).IsRegularFile;
+    }
+
+    // What cat path 2>/dev/null prints: every byte read before the end of the file or the first read error, or
+    // nothing when the file cannot be opened (no permission, gone)
+    public static byte[] ReadAsCat(string path)
+    {
+        int descriptor = Open(path: path, flags: READ_FLAGS, mode: 0);
+
+        if (descriptor < 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            ArrayBufferWriter<byte> content = new();
+
+            while (true)
+            {
+                Span<byte> chunk = content.GetSpan(READ_CHUNK);
+                nint count = Read(descriptor: descriptor, buffer: chunk, length: chunk.Length);
+
+                if (count < 0 && Marshal.GetLastPInvokeError() == INTERRUPTED)
+                {
+                    continue;
+                }
+
+                if (count <= 0)
+                {
+                    return content.WrittenSpan.ToArray();
+                }
+
+                content.Advance((int)count);
+            }
+        }
+        finally
+        {
+            _ = Close(descriptor);
+        }
     }
 
     // utimensat(AT_FDCWD, path, NULL, AT_SYMLINK_NOFOLLOW): both times now, as touch sets them
@@ -197,6 +267,10 @@ public static partial class UnixFiles
     [LibraryImport("libc", EntryPoint = "open", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial int Open(string path, int flags, int mode);
+
+    [LibraryImport("libc", EntryPoint = "read", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial nint Read(int descriptor, Span<byte> buffer, nint length);
 
     [LibraryImport("libc", EntryPoint = "write", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

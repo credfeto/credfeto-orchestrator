@@ -8,29 +8,28 @@ namespace Credfeto.Orchestrator.State;
 // How lib/state looks at a state file: [ -f ] and reading it whole
 public static class StateFile
 {
-    // bash [ -f path ]: a regular file, or a link that ends at one
+    // bash [ -f path ]: stat(2), so a regular file or a link that ends at one; a directory, FIFO, device or dangling
+    // link is not, nor is anything behind a directory that cannot be searched
     public static bool IsRegularFile(string path)
     {
-        try
+        if (!OperatingSystem.IsLinux())
         {
-            FileInfo info = new(path);
+            throw new StateRefusedException("the state files are only read on Linux");
+        }
 
-            if (info.LinkTarget is null)
-            {
-                return info.Exists;
-            }
+        return UnixFiles.IsRegularFileFollowingLinks(path);
+    }
 
-            return info.ResolveLinkTarget(returnFinalTarget: true) is { Exists: true } target
-                && (target.Attributes & FileAttributes.Directory) != FileAttributes.Directory;
-        }
-        catch (IOException)
+    // $(cat path 2>/dev/null): what cat printed, which is nothing for a file that cannot be read or has gone, and
+    // what was read before a read error
+    public static byte[] ReadAsCat(string path)
+    {
+        if (!OperatingSystem.IsLinux())
         {
-            return false;
+            throw new StateRefusedException("the state files are only read on Linux");
         }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
+
+        return UnixFiles.ReadAsCat(path);
     }
 
     // A file bash could not read (or that went away) is refused: bash then gives its own answer and message

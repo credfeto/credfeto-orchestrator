@@ -30,6 +30,46 @@ _state_tool_answers() {
     return 1
 }
 
+# Asks ORCHESTRATOR_CMD state <query> (#252) for one of the per-item reads that always ask the tool, since slice 82 of
+# ~101 deleted their switch and bash fallback: the infra-failure, invocation and env-unblock counters and the
+# runaway-blocked, plan-block, blocked-replan and background-stall markers. Passes the remaining arguments. Returns 0
+# when the tool answered, with its exit status in state_tool_status and what it printed, byte for byte, in
+# state_tool_output (both locals of the caller): exit 0 with the counter or the "<total> <idle>" pair (nothing for a
+# marker that is present), or exit 1 for a marker that is absent, for any file and any content. Any other status (2 a
+# usage error, 3 a refusal, 125 the answer could not be written, 126 or 127 the tool is missing, 130 and above a
+# signal) is no answer: this warns, naming the query and the exit status, and returns 1, and the caller returns 2
+# (unknown); nothing reads the file in bash instead. Every installed tool has these reads, so --capabilities is not
+# asked. The tool's stderr passes through.
+_state_tool_read() {
+    local query="$1" text status
+    shift
+    # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
+    text=$(
+        "${ORCHESTRATOR_CMD}" state "${query}" "$@" < /dev/null
+        printf '.%s' "$?"
+    )
+    status=${text##*.}
+    case "${status}" in
+        0 | 1)
+            state_tool_output=${text%.*}
+            state_tool_status=${status}
+            return 0
+            ;;
+    esac
+    warn "${ORCHESTRATOR_CMD} state ${query} failed (exit ${status}); taking its answer as unknown"
+    return 1
+}
+
+# Asks the tool whether the item's <type>_<id>.<kind> marker is present (state marker, through _state_tool_read):
+# returns 0 when it is, 1 when it is not, and 2 (unknown) when the tool gives no answer. Shared by
+# runaway_blocked_marked, issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked.
+_state_marker_present() {
+    local item_type="$1" item_id="$2" kind="$3" state_tool_output state_tool_status
+    _state_tool_read marker --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
+        --kind "${kind}" || return 2
+    return "${state_tool_status}"
+}
+
 # Asks ORCHESTRATOR_CMD state <write> to write a lib/state file (ORCHESTRATOR_DOTNET_STATE=1, #252), passing the
 # remaining arguments; stdin passes through, and only save-last-diagnostic reads it. Returns 0 when the tool wrote the
 # file (exit 0). Otherwise (the tool refused, failed or is missing) warns and returns 1, and the caller writes the file
@@ -95,23 +135,17 @@ infra_failure_guard_file_path() {
     printf '%s/%s_%s.infra-failures' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
 }
 
-# Reads the saved consecutive-infra-failure count, defaulting a missing/corrupt value to 0.
-# Sets global INFRA_FAILURE_COUNT (declared in lib/globals). With ORCHESTRATOR_DOTNET_STATE=1 the tool
-# reads it (_state_tool_answers).
+# Reads the saved consecutive-infra-failure count, a missing/corrupt value counting as 0, into the global
+# INFRA_FAILURE_COUNT (declared in lib/globals), as the tool reads it (state infra-failures, through _state_tool_read),
+# given the shell's effective LC_CTYPE and LC_COLLATE. Returns 2 (unknown), with the count left at 0, when the tool
+# gives no answer: the caller must not take that 0 for the item's count.
 load_infra_failure_count() {
-    local item_type="$1" item_id="$2" guard_file value state_tool_output state_tool_status
+    local item_type="$1" item_id="$2" state_tool_output state_tool_status
     INFRA_FAILURE_COUNT=0
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers infra-failures \
-        --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}"; then
-        INFRA_FAILURE_COUNT="${state_tool_output}"
-        return 0
-    fi
-    guard_file=$(infra_failure_guard_file_path "${item_type}" "${item_id}")
-    [ -f "${guard_file}" ] || return 0
-    value=$(cat "${guard_file}" 2>/dev/null)
+    _state_tool_read infra-failures --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
+        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 2
     # shellcheck disable=SC2034  # read by oneshot after sourcing
-    [[ "${value}" =~ ^[0-9]+$ ]] && INFRA_FAILURE_COUNT="${value}"
-    return 0
+    INFRA_FAILURE_COUNT="${state_tool_output}"
 }
 
 # Persists the consecutive-infra-failure count for an item. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes it
@@ -243,43 +277,29 @@ pr_invocation_guard_file_path() {
     invocation_guard_file_path "PullRequest" "${item_id}"
 }
 
-# Parses a "<total> <idle>" counter-guard-file line into _PARSED_COUNT_TOTAL/_PARSED_COUNT_IDLE
-# (both reset to 0 first, declared in lib/globals), returning 1 with both left at 0 if the line
-# doesn't match. Shared by load_pr_invocation_counts and load_issue_invocation_counts: matching
-# both tokens from the WHOLE line at once — rather than extracting total/idle independently via
-# ${line%% *}/${line##* *} — is what stops a corrupt single-token file ("7") aliasing into BOTH
-# counters, letting a bogus total silently exhaust the idle budget (#1103); keeping that one
-# piece of logic in a single place instead of copy-pasted is what actually matters here.
-parse_two_token_counters() {
-    local line="$1"
-    _PARSED_COUNT_TOTAL=0
-    _PARSED_COUNT_IDLE=0
-    [[ "${line}" =~ ^([0-9]+)\ ([0-9]+)$ ]] || return 1
-    _PARSED_COUNT_TOTAL="${BASH_REMATCH[1]}"
-    _PARSED_COUNT_IDLE="${BASH_REMATCH[2]}"
+# Asks the tool for an item's saved "<total> <idle>" invocation counters (state invocations, through
+# _state_tool_read), given the shell's effective LC_CTYPE and LC_COLLATE, and sets the globals named by $3 and $4 to
+# them. Both are set to 0 first, and stay 0 with a return of 2 (unknown) when the tool gives no answer. The tool
+# matches both tokens from the whole line at once, so a corrupt single-token file ("7") never aliases into both
+# counters, letting a bogus total exhaust the idle budget (#1103); missing or corrupt counters read as "0 0", except
+# that an Issue's file with a leading number alone (a pre-#1264 single-token file) keeps that total, idle 0. Shared by
+# load_pr_invocation_counts and load_issue_invocation_counts.
+_load_invocation_counts() {
+    local item_type="$1" item_id="$2" total_var="$3" idle_var="$4" state_tool_output state_tool_status
+    printf -v "${total_var}" '%s' 0
+    printf -v "${idle_var}" '%s' 0
+    _state_tool_read invocations --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
+        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 2
+    printf -v "${total_var}" '%s' "${state_tool_output% *}"
+    printf -v "${idle_var}" '%s' "${state_tool_output#* }"
 }
 
-# Reads the saved "<total> <idle>" counters for a PR, defaulting missing/corrupt values to 0.
-# Sets globals PR_INVOCATION_TOTAL and PR_INVOCATION_IDLE (declared in lib/globals). With
-# ORCHESTRATOR_DOTNET_STATE=1 the tool reads them (_state_tool_answers), as "<total> <idle>".
+# Reads the saved "<total> <idle>" counters for a PR, missing/corrupt values counting as 0, into the globals
+# PR_INVOCATION_TOTAL and PR_INVOCATION_IDLE (declared in lib/globals), as the tool reads them
+# (_load_invocation_counts). Returns 2 (unknown), with both left at 0, when the tool gives no answer: every caller
+# then fails closed rather than start the runaway or idle budget from zero.
 load_pr_invocation_counts() {
-    local item_id="$1" guard_file line state_tool_output state_tool_status
-    PR_INVOCATION_TOTAL=0
-    PR_INVOCATION_IDLE=0
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers invocations \
-        --session-dir "${SESSION_BASE_DIR}" --type PullRequest --id "${item_id}"; then
-        PR_INVOCATION_TOTAL="${state_tool_output% *}"
-        PR_INVOCATION_IDLE="${state_tool_output#* }"
-        return 0
-    fi
-    guard_file=$(pr_invocation_guard_file_path "${item_id}")
-    [ -f "${guard_file}" ] || return 0
-    line=$(cat "${guard_file}" 2>/dev/null)
-    if parse_two_token_counters "${line}"; then
-        PR_INVOCATION_TOTAL="${_PARSED_COUNT_TOTAL}"
-        PR_INVOCATION_IDLE="${_PARSED_COUNT_IDLE}"
-    fi
-    return 0
+    _load_invocation_counts PullRequest "$1" PR_INVOCATION_TOTAL PR_INVOCATION_IDLE
 }
 
 # Persists the "<total> <idle>" counters for a PR. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes them
@@ -334,16 +354,24 @@ runaway_blocked_marker_file_path() {
 # when given, since a PR/Issue number alone is ambiguous across the many repos oneshot orchestrates.
 mark_capped_block_for_forgiveness() {
     local item_type="$1" item_id="$2" item_repo="${3:-}" total total_cap idle idle_cap
+    # Counters the tool could not read (unknown) leave the marker unwritten: a marker for an item that is not at a cap
+    # would hand it a fresh budget once a human clears Blocked, and writing nothing changes nothing.
     case "${item_type}" in
         PullRequest)
-            load_pr_invocation_counts "${item_id}"
+            if ! load_pr_invocation_counts "${item_id}"; then
+                warn "Could not read the invocation counters of ${item_type} #${item_id}${item_repo:+ in ${item_repo}}: the runaway-blocked marker is not written this time"
+                return 0
+            fi
             total="${PR_INVOCATION_TOTAL}"
             total_cap="${MAX_PR_TOTAL_INVOCATIONS}"
             idle="${PR_INVOCATION_IDLE}"
             idle_cap="${MAX_PR_IDLE_INVOCATIONS}"
             ;;
         Issue)
-            load_issue_invocation_counts "${item_id}"
+            if ! load_issue_invocation_counts "${item_id}"; then
+                warn "Could not read the invocation counters of ${item_type} #${item_id}${item_repo:+ in ${item_repo}}: the runaway-blocked marker is not written this time"
+                return 0
+            fi
             total="${ISSUE_INVOCATION_TOTAL}"
             total_cap="${MAX_ISSUE_TOTAL_INVOCATIONS}"
             idle="${ISSUE_INVOCATION_IDLE}"
@@ -381,12 +409,20 @@ mark_capped_block_for_forgiveness() {
 # returns 1 when the live re-check confirms the item is still actually Blocked, so the caller
 # must treat this tick as blocked instead — see the 4 oneshot call sites, each of which folds this
 # return into the same condition as their own pr_json_has_blocked_label check.
+# Returns 2 (unknown) when the tool cannot say whether the marker is present (runaway_blocked_marked): nothing is
+# reset or cleared, and every caller skips the item for this tick, as neither answer can be trusted: taking it for
+# un-blocked could re-block a capped item a human just un-blocked, and taking it for blocked would notify and count it.
 # Shared body for reset_pr_invocation_counts_if_capped/reset_issue_invocation_counts_if_capped
 # below — identical for both item types except which save_*_invocation_counts to call once the
 # reset is confirmed.
 _reset_invocation_counts_if_capped() {
-    local item_type="$1" item_id="$2" item_repo="$3"
-    runaway_blocked_marked "${item_type}" "${item_id}" || return 0
+    local item_type="$1" item_id="$2" item_repo="$3" marker_status=0
+    runaway_blocked_marked "${item_type}" "${item_id}" || marker_status=$?
+    case "${marker_status}" in
+        0) ;;
+        1) return 0 ;;
+        *) return 2 ;;
+    esac
     item_confirmed_not_blocked_live "${item_type}" "${item_id}" "${item_repo}" || return 1
     case "${item_type}" in
         PullRequest) save_pr_invocation_counts "${item_id}" 0 0 ;;
@@ -395,15 +431,11 @@ _reset_invocation_counts_if_capped() {
     clear_runaway_blocked_marker "${item_type}" "${item_id}"
 }
 
-# Returns 0 (true) when the item's runaway-blocked marker (runaway_blocked_marker_file_path) is present. With
-# ORCHESTRATOR_DOTNET_STATE=1 the tool looks (_state_tool_answers), as for the other markers.
+# Returns 0 (true) when the item's runaway-blocked marker (runaway_blocked_marker_file_path) is present, 1 when it is
+# not, and 2 (unknown) when the tool gives no answer, as the tool looks (state marker --kind runaway-blocked, through
+# _state_marker_present).
 runaway_blocked_marked() {
-    local item_type="$1" item_id="$2" state_tool_output state_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers marker --session-dir "${SESSION_BASE_DIR}" \
-        --type "${item_type}" --id "${item_id}" --kind runaway-blocked; then
-        return "${state_tool_status}"
-    fi
-    [ -f "$(runaway_blocked_marker_file_path "${item_type}" "${item_id}")" ]
+    _state_marker_present "$1" "$2" runaway-blocked
 }
 
 # Removes the item's runaway-blocked marker (runaway_blocked_marker_file_path).
@@ -431,21 +463,15 @@ env_unblock_cap_notice_marker_file_path() {
 }
 
 # Reads how many times oneshot has already auto-cleared Blocked on this PR for an environment
-# diagnosis. Sets global ENV_UNBLOCK_ATTEMPTS (declared in lib/globals), defaulting to 0 for a
-# missing/corrupt guard file. With ORCHESTRATOR_DOTNET_STATE=1 the tool reads it (_state_tool_answers).
+# diagnosis into the global ENV_UNBLOCK_ATTEMPTS (declared in lib/globals), a missing/corrupt guard
+# file counting as 0, as the tool reads it (state env-unblock-attempts, through _state_tool_read), given the shell's
+# effective LC_CTYPE and LC_COLLATE. Returns 2 (unknown), with the count left at 0, when the tool gives no answer.
 load_env_unblock_attempts() {
-    local item_id="$1" guard_file total state_tool_output state_tool_status
+    local item_id="$1" state_tool_output state_tool_status
     ENV_UNBLOCK_ATTEMPTS=0
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers env-unblock-attempts \
-        --session-dir "${SESSION_BASE_DIR}" --id "${item_id}"; then
-        ENV_UNBLOCK_ATTEMPTS="${state_tool_output}"
-        return 0
-    fi
-    guard_file=$(env_unblock_attempts_file_path "${item_id}")
-    [ -f "${guard_file}" ] || return 0
-    total=$(cat "${guard_file}" 2>/dev/null)
-    [[ "${total}" =~ ^[0-9]+$ ]] && ENV_UNBLOCK_ATTEMPTS="${total}"
-    return 0
+    _state_tool_read env-unblock-attempts --session-dir "${SESSION_BASE_DIR}" --id "${item_id}" \
+        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 2
+    ENV_UNBLOCK_ATTEMPTS="${state_tool_output}"
 }
 
 # Persists how many times Blocked was auto-cleared on this PR. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes it
@@ -502,7 +528,12 @@ try_auto_unblock_env_diagnosed_pr() {
     current_sha=$(current_agent_image_sha) || return 1
     [ "${current_sha}" != "${blocked_sha}" ] || return 1
 
-    load_env_unblock_attempts "${item_id}"
+    # Attempts the tool could not read (unknown) leave the PR Blocked: counting them from zero could unblock it past
+    # MAX_PR_ENV_AUTO_UNBLOCKS, again and again
+    if ! load_env_unblock_attempts "${item_id}"; then
+        warn "PR #${item_id} in ${item_repo}: could not read how many times Blocked was auto-cleared — leaving it Blocked this tick"
+        return 1
+    fi
     if [ "${ENV_UNBLOCK_ATTEMPTS}" -ge "${MAX_PR_ENV_AUTO_UNBLOCKS}" ]; then
         cap_notice_marker=$(env_unblock_cap_notice_marker_file_path "${item_id}")
         if [ ! -f "${cap_notice_marker}" ]; then
@@ -540,42 +571,22 @@ COMMENT
 #           marked Blocked for a human (#1264) instead of silently sitting at "unchanged -
 #           skipping" forever; an Issue whose plan was posted and is awaiting a human decision
 #           never touches this counter at all.
-# A legacy guard file predating #1264 holds only "<total>" — load_issue_invocation_counts falls
-# back to parsing just that token when parse_two_token_counters doesn't match, defaulting idle to
-# 0, so no migration is needed.
+# A legacy guard file predating #1264 holds only "<total>" — the tool's read for an Issue
+# (_load_invocation_counts) falls back to just that token when the line is not a "<total> <idle>"
+# pair, idle then 0, so no migration is needed.
 issue_invocation_guard_file_path() {
     local item_id="$1"
     invocation_guard_file_path "Issue" "${item_id}"
 }
 
-# Reads the saved "<total> <idle>" counters for an Issue, defaulting missing/corrupt values to 0.
-# Sets globals ISSUE_INVOCATION_TOTAL and ISSUE_INVOCATION_IDLE (declared in lib/globals). With
-# ORCHESTRATOR_DOTNET_STATE=1 the tool reads them (_state_tool_answers), as "<total> <idle>".
+# Reads the saved "<total> <idle>" counters for an Issue, missing/corrupt values counting as 0, into the globals
+# ISSUE_INVOCATION_TOTAL and ISSUE_INVOCATION_IDLE (declared in lib/globals), as the tool reads them
+# (_load_invocation_counts). A line that is not a clean two-token pair but starts with a number (a legacy pre-#1264
+# single-token file, or a torn write with trailing junk after a numeric total) keeps that total, idle 0: deriving only
+# the total this way never reintroduces the #1103 aliasing, and a recoverable total is never silently zeroed. Returns 2
+# (unknown), with both left at 0, when the tool gives no answer: every caller then fails closed.
 load_issue_invocation_counts() {
-    local item_id="$1" guard_file line state_tool_output state_tool_status
-    ISSUE_INVOCATION_TOTAL=0
-    ISSUE_INVOCATION_IDLE=0
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers invocations \
-        --session-dir "${SESSION_BASE_DIR}" --type Issue --id "${item_id}"; then
-        ISSUE_INVOCATION_TOTAL="${state_tool_output% *}"
-        ISSUE_INVOCATION_IDLE="${state_tool_output#* }"
-        return 0
-    fi
-    guard_file=$(issue_invocation_guard_file_path "${item_id}")
-    [ -f "${guard_file}" ] || return 0
-    line=$(cat "${guard_file}" 2>/dev/null)
-    if parse_two_token_counters "${line}"; then
-        ISSUE_INVOCATION_TOTAL="${_PARSED_COUNT_TOTAL}"
-        ISSUE_INVOCATION_IDLE="${_PARSED_COUNT_IDLE}"
-    elif [[ "${line%% *}" =~ ^[0-9]+$ ]]; then
-        # Recovers total from the leading token alone (idle stays 0) for any line that isn't a
-        # clean two-token pair — a legacy pre-#1264 single-token file, or a torn/corrupted write
-        # with trailing junk after a numeric total. Deriving ONLY total this way, never idle, does
-        # not reintroduce the #1103 aliasing bug (which came from extracting both ends of a lone
-        # token independently) - it only prevents a recoverable total from being silently zeroed.
-        ISSUE_INVOCATION_TOTAL="${line%% *}"
-    fi
-    return 0
+    _load_invocation_counts Issue "$1" ISSUE_INVOCATION_TOTAL ISSUE_INVOCATION_IDLE
 }
 
 # Persists the "<total> <idle>" counters for an Issue. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes them
@@ -864,15 +875,11 @@ issue_plan_block_marker_file_path() {
     printf '%s/Issue_%s.plan-block' "${SESSION_BASE_DIR}" "${item_id}"
 }
 
-# Returns 0 (true) if the self-heal marker above is present for this Issue. With ORCHESTRATOR_DOTNET_STATE=1
-# the tool looks (_state_tool_answers), as for the other markers below.
+# Returns 0 (true) if the self-heal marker above is present for this Issue, 1 if it is not, and 2 (unknown) when the
+# tool gives no answer, as the tool looks (state marker --kind plan-block, through _state_marker_present), as for the
+# other markers below.
 issue_plan_block_marked() {
-    local state_tool_output state_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers marker \
-        --session-dir "${SESSION_BASE_DIR}" --type Issue --id "$1" --kind plan-block; then
-        return "${state_tool_status}"
-    fi
-    [ -f "$(issue_plan_block_marker_file_path "$1")" ]
+    _state_marker_present Issue "$1" plan-block
 }
 
 # Writes the self-heal marker. Best-effort: a failure to write only means a future human-cleared
@@ -902,14 +909,10 @@ issue_blocked_replan_marker_file_path() {
     printf '%s/Issue_%s.blocked-replan' "${SESSION_BASE_DIR}" "${item_id}"
 }
 
-# Returns 0 (true) if the recovery marker above is present for this Issue.
+# Returns 0 (true) if the recovery marker above is present for this Issue, 1 if it is not, and 2 (unknown) when the
+# tool gives no answer (state marker --kind blocked-replan, through _state_marker_present).
 issue_blocked_replan_marked() {
-    local state_tool_output state_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers marker \
-        --session-dir "${SESSION_BASE_DIR}" --type Issue --id "$1" --kind blocked-replan; then
-        return "${state_tool_status}"
-    fi
-    [ -f "$(issue_blocked_replan_marker_file_path "$1")" ]
+    _state_marker_present Issue "$1" blocked-replan
 }
 
 # Writes the recovery marker. Best-effort: a failed write only allows one more recovery attempt.
@@ -946,14 +949,10 @@ background_stall_marker_file_path() {
 }
 
 # Returns 0 (true) if the immediately preceding session on this item ended with the
-# background-stall pattern described above.
+# background-stall pattern described above, 1 if it did not, and 2 (unknown) when the tool gives no
+# answer (state marker --kind background-stall, through _state_marker_present).
 background_stall_marked() {
-    local state_tool_output state_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers marker \
-        --session-dir "${SESSION_BASE_DIR}" --type "$1" --id "$2" --kind background-stall; then
-        return "${state_tool_status}"
-    fi
-    [ -f "$(background_stall_marker_file_path "$1" "$2")" ]
+    _state_marker_present "$1" "$2" background-stall
 }
 
 # Marks the background-stall pattern for this item. Best-effort: a failure to write only means

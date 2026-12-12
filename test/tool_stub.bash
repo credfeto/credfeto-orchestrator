@@ -114,6 +114,14 @@
 #                                          did (/usr/bin/jq, so a test's jq stub is not asked), printing its stdout, exit
 #                                          0 where jq exits 0 and 1 where it fails, as the tool answers. The reads
 #                                          themselves are tested in C# (test/fixtures/podman-result-parity.json)
+#   state infra-failures, env-unblock-attempts, invocations and marker
+#                                          read the item's file under --session-dir as lib/state read it in bash before
+#                                          the tool did (ASCII only): the count, or 0 when the file is missing or holds
+#                                          anything but digits, printed with no newline; for invocations the
+#                                          "<total> <idle>" pair, else for an Issue a leading number as "<total> 0", else
+#                                          "0 0"; exit 0. marker exits 0 when <type>_<id>.<kind> is a file, else 1.
+#                                          --ctype and --collate are ignored. The reads themselves are tested in C#
+#                                          (test/fixtures/state-parity.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -840,6 +848,40 @@ case "$1 ${2:-}" in
         result_file=""
         [ "${3:-}" != --result ] || result_file="${4:-}"
         /usr/bin/jq -r "${program}" "${result_file}" 2> /dev/null || exit 1
+        exit 0
+        ;;
+    "state infra-failures" | "state env-unblock-attempts" | "state invocations" | "state marker")
+        # The per-item counter and marker reads as lib/state ran them in bash before the tool did (slice 82), over the
+        # file under --session-dir, so main-loop tests keep their answers; the reads themselves are tested in C#
+        # (StateParityTests, test/fixtures/state-parity.json)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        item_file="${opt[session-dir]:-}/${opt[type]:-PullRequest}_${opt[id]:-}"
+        case "$2" in
+            marker) [ -f "${item_file}.${opt[kind]:-}" ] || exit 1 ;;
+            infra-failures | env-unblock-attempts)
+                if [ "$2" = infra-failures ]; then
+                    item_file="${item_file}.infra-failures"
+                else
+                    item_file="${item_file}.env-unblocks"
+                fi
+                value=$(cat "${item_file}" 2> /dev/null)
+                [[ "${value}" =~ ^[0-9]+$ ]] || value=0
+                printf '%s' "${value}"
+                ;;
+            invocations)
+                counters=$(cat "${item_file}.invocations" 2> /dev/null)
+                if [[ "${counters}" =~ ^[0-9]+\ [0-9]+$ ]]; then
+                    printf '%s' "${counters}"
+                elif [ "${opt[type]:-}" = Issue ] && [[ "${counters%% *}" =~ ^[0-9]+$ ]]; then
+                    printf '%s 0' "${counters%% *}"
+                else
+                    printf '0 0'
+                fi
+                ;;
+        esac
         exit 0
         ;;
     git\ *)

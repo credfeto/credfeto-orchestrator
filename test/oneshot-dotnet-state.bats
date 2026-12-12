@@ -2,10 +2,17 @@
 # shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable modifications are intentionally scoped
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
+# shellcheck disable=SC2329  # functions overridden in @test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found; when on, the read-only lib/state queries ask ORCHESTRATOR_CMD
-# state, take its answer when it gives one (exit 0 or 1, or 4 from rate-limit) and run their bash version, with a
-# warning, when it does not. test/oneshot-state-parity.bats checks what both sides print and return.
+# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found; when on, the read-only lib/state queries it
+# still switches (the last diagnostic, the pre-check cache, the pull-duration baseline, the rate-limit check and the
+# session-denials summary) ask ORCHESTRATOR_CMD state, take its answer when it gives one (exit 0 or 1, or 4 from
+# rate-limit) and run their bash version, with a warning, when it does not. The per-item counter and marker reads
+# (load_infra_failure_count, load_pr_invocation_counts, load_issue_invocation_counts, load_env_unblock_attempts,
+# runaway_blocked_marked, issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked) always ask
+# the tool, since slice 82 of ~105 deleted their switch and bash: a non-answer warns and returns 2 (unknown), and each
+# caller fails closed, which the last tests here check. test/oneshot-state-parity.bats checks what both sides print
+# and return.
 
 bats_require_minimum_version 1.5.0
 
@@ -52,22 +59,9 @@ make_bash_state() {
     printf 'ts\towner/repo\tIssue\t9\t1\t0\t0\tcat\n' > "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24"
 }
 
-# Runs every query once, printing one line each: what it printed or set, then its status
+# Runs every query ORCHESTRATOR_DOTNET_STATE still switches once, printing one line each: what it printed, then its
+# status
 run_every_state_query() {
-    load_infra_failure_count PullRequest 7
-    printf 'infra %s %s\n' "${INFRA_FAILURE_COUNT}" "$?"
-    load_pr_invocation_counts 7
-    printf 'pr %s/%s %s\n' "${PR_INVOCATION_TOTAL}" "${PR_INVOCATION_IDLE}" "$?"
-    load_issue_invocation_counts 9
-    printf 'issue %s/%s %s\n' "${ISSUE_INVOCATION_TOTAL}" "${ISSUE_INVOCATION_IDLE}" "$?"
-    load_env_unblock_attempts 7
-    printf 'env %s %s\n' "${ENV_UNBLOCK_ATTEMPTS}" "$?"
-    issue_plan_block_marked 9
-    printf 'plan-block %s\n' "$?"
-    issue_blocked_replan_marked 9
-    printf 'blocked-replan %s\n' "$?"
-    background_stall_marked PullRequest 7
-    printf 'background-stall %s\n' "$?"
     printf 'diagnostic [%s] %s\n' "$(load_last_diagnostic PullRequest 7)" "$?"
     printf 'precheck [%s] %s\n' "$(load_precheck_result PullRequest_7 abc)" "$?"
     printf 'baseline [%s] %s\n' "$(pull_duration_baseline)" "$?"
@@ -76,18 +70,50 @@ run_every_state_query() {
     printf 'summary %s %s\n' "$(summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24")" "$?"
 }
 
-BASH_ANSWERS='infra 2 0
-pr 5/3 0
-issue 6/0 0
-env 1 0
-plan-block 0
-blocked-replan 1
-background-stall 0
-diagnostic [bash diagnostic] 0
+BASH_ANSWERS='diagnostic [bash diagnostic] 0
 precheck [pass] 0
 baseline [30] 0
 rate-limited 0
 summary {"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]} 0'
+
+# Runs each per-item read that always asks the tool once (the status of each runs with set -e off), printing one line
+# each: what it set, then its status
+run_item_state_reads() {
+    local status
+    status=0
+    load_infra_failure_count PullRequest 7 || status=$?
+    printf 'infra %s %s\n' "${INFRA_FAILURE_COUNT}" "${status}"
+    status=0
+    load_pr_invocation_counts 7 || status=$?
+    printf 'pr %s/%s %s\n' "${PR_INVOCATION_TOTAL}" "${PR_INVOCATION_IDLE}" "${status}"
+    status=0
+    load_issue_invocation_counts 9 || status=$?
+    printf 'issue %s/%s %s\n' "${ISSUE_INVOCATION_TOTAL}" "${ISSUE_INVOCATION_IDLE}" "${status}"
+    status=0
+    load_env_unblock_attempts 7 || status=$?
+    printf 'env %s %s\n' "${ENV_UNBLOCK_ATTEMPTS}" "${status}"
+    status=0
+    runaway_blocked_marked PullRequest 7 || status=$?
+    printf 'runaway-blocked %s\n' "${status}"
+    status=0
+    issue_plan_block_marked 9 || status=$?
+    printf 'plan-block %s\n' "${status}"
+    status=0
+    issue_blocked_replan_marked 9 || status=$?
+    printf 'blocked-replan %s\n' "${status}"
+    status=0
+    background_stall_marked PullRequest 7 || status=$?
+    printf 'background-stall %s\n' "${status}"
+}
+
+# The tool calls of the four counter reads, as the tool stub logs them, for the locale the caller set
+_counter_read_calls() {
+    load_infra_failure_count PullRequest 7
+    load_pr_invocation_counts 7
+    load_issue_invocation_counts 9
+    load_env_unblock_attempts 7
+    tool_stub_calls
+}
 
 @test "ORCHESTRATOR_DOTNET_STATE is off where no tool is found (#252)" {
     run env -u ORCHESTRATOR_DOTNET_STATE -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_STATE}"'
@@ -95,7 +121,7 @@ summary {"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/
     [ "${output}" = "0" ]
 }
 
-@test "the lib/state queries never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
+@test "the switched lib/state queries never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
     make_state_cmd_stub
     make_bash_state
     ORCHESTRATOR_DOTNET_STATE=0
@@ -106,7 +132,7 @@ summary {"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/
     [ ! -f "${TEST_TMP}/cmd_args" ]
 }
 
-@test "each lib/state query hands its query and options to ORCHESTRATOR_CMD state when switched on (#252)" {
+@test "each switched lib/state query hands its query and options to ORCHESTRATOR_CMD state when switched on (#252)" {
     make_state_cmd_stub
     make_bash_state
     _tool_answers "" 1
@@ -115,73 +141,6 @@ summary {"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/
     run run_every_state_query
     local s="${SESSION_BASE_DIR}" o="${ORCHESTRATOR_STATE_DIR}"
     [ "$(cat "${TEST_TMP}/cmd_args")" = "state
-infra-failures
---session-dir
-${s}
---type
-PullRequest
---id
-7
----
-state
-invocations
---session-dir
-${s}
---type
-PullRequest
---id
-7
----
-state
-invocations
---session-dir
-${s}
---type
-Issue
---id
-9
----
-state
-env-unblock-attempts
---session-dir
-${s}
---id
-7
----
-state
-marker
---session-dir
-${s}
---type
-Issue
---id
-9
---kind
-plan-block
----
-state
-marker
---session-dir
-${s}
---type
-Issue
---id
-9
---kind
-blocked-replan
----
-state
-marker
---session-dir
-${s}
---type
-PullRequest
---id
-7
---kind
-background-stall
----
-state
 last-diagnostic
 --session-dir
 ${s}
@@ -220,6 +179,99 @@ session-denials-summary
 --file
 ${o}/owner/session-denials.2026-11-24
 ---" ]
+}
+
+@test "each per-item read asks ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check (#252)" {
+    local switch
+    make_bash_state
+    ORCHESTRATOR_CMD_CHECKED=1
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state rate-limit'$'\n'
+    LC_ALL=C.UTF-8
+    for switch in 0 1; do
+        : > "${TOOL_STUB_DIR}/calls"
+        ORCHESTRATOR_DOTNET_STATE=${switch}
+        run --separate-stderr run_item_state_reads
+        [ "${status}" -eq 0 ]
+        [ "${stderr}" = "" ]
+        # The stub's stand-ins read the files make_bash_state wrote
+        [ "${output}" = "infra 2 0
+pr 5/3 0
+issue 6/0 0
+env 1 0
+runaway-blocked 1
+plan-block 0
+blocked-replan 1
+background-stall 0" ]
+        [ "$(tool_stub_calls)" = "state infra-failures --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --ctype C.UTF-8 --collate C.UTF-8
+state invocations --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --ctype C.UTF-8 --collate C.UTF-8
+state invocations --session-dir ${SESSION_BASE_DIR} --type Issue --id 9 --ctype C.UTF-8 --collate C.UTF-8
+state env-unblock-attempts --session-dir ${SESSION_BASE_DIR} --id 7 --ctype C.UTF-8 --collate C.UTF-8
+state marker --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --kind runaway-blocked
+state marker --session-dir ${SESSION_BASE_DIR} --type Issue --id 9 --kind plan-block
+state marker --session-dir ${SESSION_BASE_DIR} --type Issue --id 9 --kind blocked-replan
+state marker --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --kind background-stall" ]
+    done
+}
+
+@test "the counter reads pass the shell's effective LC_CTYPE and LC_COLLATE as --ctype and --collate (#252)" {
+    local s
+    make_bash_state
+    s="--session-dir ${SESSION_BASE_DIR}"
+    unset LC_ALL LC_CTYPE LC_COLLATE
+    LC_CTYPE=C.UTF-8
+    LANG=C
+    [ "$(_counter_read_calls)" = "state infra-failures ${s} --type PullRequest --id 7 --ctype C.UTF-8 --collate C
+state invocations ${s} --type PullRequest --id 7 --ctype C.UTF-8 --collate C
+state invocations ${s} --type Issue --id 9 --ctype C.UTF-8 --collate C
+state env-unblock-attempts ${s} --id 7 --ctype C.UTF-8 --collate C" ]
+    : > "${TOOL_STUB_DIR}/calls"
+    unset LC_CTYPE
+    LC_COLLATE=POSIX
+    LANG=C.UTF-8
+    [ "$(_counter_read_calls | head -n 1)" = "state infra-failures ${s} --type PullRequest --id 7 --ctype C.UTF-8 --collate POSIX" ]
+    : > "${TOOL_STUB_DIR}/calls"
+    LC_ALL=C
+    LC_CTYPE=C.UTF-8
+    [ "$(_counter_read_calls | head -n 1)" = "state infra-failures ${s} --type PullRequest --id 7 --ctype C --collate C" ]
+    : > "${TOOL_STUB_DIR}/calls"
+    unset LC_ALL LC_CTYPE LC_COLLATE LANG
+    [ "$(_counter_read_calls | head -n 1)" = "state infra-failures ${s} --type PullRequest --id 7 --ctype  --collate " ]
+}
+
+@test "a per-item read warns and returns 2 with its globals at 0, reading nothing in bash, when ORCHESTRATOR_CMD gives no answer (#252)" {
+    local exit_code
+    make_bash_state
+    : > "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked"
+    for exit_code in 2 3 5 125 130 143; do
+        tool_stub_answer "${exit_code}" "9 9" state
+        run --separate-stderr run_item_state_reads
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "infra 0 2
+pr 0/0 2
+issue 0/0 2
+env 0 2
+runaway-blocked 2
+plan-block 2
+blocked-replan 2
+background-stall 2" ]
+        [[ "${stderr}" == *"orchestrator-tool-stub state infra-failures failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [[ "${stderr}" == *"orchestrator-tool-stub state env-unblock-attempts failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [ "$(grep -c "state invocations failed (exit ${exit_code}); taking its answer as unknown" <<< "${stderr}")" -eq 2 ]
+        [ "$(grep -c "state marker failed (exit ${exit_code}); taking its answer as unknown" <<< "${stderr}")" -eq 4 ]
+        [ "$(grep -c '^! ' <<< "${stderr}")" -eq 8 ]
+    done
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr run_item_state_reads
+    [ "${output}" = "infra 0 2
+pr 0/0 2
+issue 0/0 2
+env 0 2
+runaway-blocked 2
+plan-block 2
+blocked-replan 2
+background-stall 2" ]
+    [[ "${stderr}" == *"no-such-tool state marker failed (exit 127); taking its answer as unknown"* ]]
+    [[ "${stderr}" != *"in bash instead"* ]]
 }
 
 @test "the queries take the tool's answer: its text byte for byte, trailing newlines kept, and its status (#252)" {
@@ -300,7 +352,7 @@ owner" ]
     [ ! -e "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
 }
 
-@test "a query answers in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+@test "a switched query answers in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
     make_state_cmd_stub
     make_bash_state
     ORCHESTRATOR_DOTNET_STATE=1
@@ -310,9 +362,9 @@ owner" ]
         run --separate-stderr run_every_state_query
         [ "${status}" -eq 0 ]
         [ "${output}" = "${BASH_ANSWERS}" ]
-        [[ "${stderr}" == *"tool stderr"*"fake-orchestrator state infra-failures failed (exit ${exit_code}); answering in bash instead"* ]]
+        [[ "${stderr}" == *"tool stderr"*"fake-orchestrator state last-diagnostic failed (exit ${exit_code}); answering in bash instead"* ]]
         [[ "${stderr}" == *"fake-orchestrator state session-denials-summary failed (exit ${exit_code}); answering in bash instead"* ]]
-        [ "$(grep -c 'answering in bash instead' <<< "${stderr}")" -eq 12 ]
+        [ "$(grep -c 'answering in bash instead' <<< "${stderr}")" -eq 5 ]
         [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
@@ -325,6 +377,7 @@ owner" ]
     make_state_cmd_stub
     make_bash_state
     ORCHESTRATOR_DOTNET_STATE=1
+    LC_ALL=C.UTF-8
     PULL_DURATION_THRESHOLD_MULTIPLIER=3
     _tool_answers $'10\n' 0
     [ "$(pull_duration_exceeds_baseline 31)" = 10 ]
@@ -339,22 +392,16 @@ owner" ]
     [ "$(tail -n 2 "${TEST_TMP}/cmd_args")" = $'runaway-blocked\n---' ]
     _tool_answers "1 4" 0
     mark_capped_block_for_forgiveness PullRequest 8 owner/repo
-    [ "$(tail -n 2 "${TEST_TMP}/cmd_args")" = $'8\n---' ]
+    [ "$(tail -n 6 "${TEST_TMP}/cmd_args")" = $'8\n--ctype\nC.UTF-8\n--collate\nC.UTF-8\n---' ]
     [ "$(grep -c '^runaway-blocked$' "${TEST_TMP}/cmd_args")" -eq 1 ]
     [ ! -e "${SESSION_BASE_DIR}/PullRequest_8.runaway-blocked" ]
 }
 
-@test "runaway_blocked_marked asks ORCHESTRATOR_CMD state marker when switched on, and the capped reset follows its answer (#252)" {
+@test "the capped reset follows the tool's runaway-blocked answer, and resets nothing when it gives none (#252)" {
     make_state_cmd_stub
     make_bash_state
     ORCHESTRATOR_DOTNET_STATE=0
-    run runaway_blocked_marked PullRequest 7
-    [ "${status}" -eq 1 ]
     : > "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked"
-    run runaway_blocked_marked PullRequest 7
-    [ "${status}" -eq 0 ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    ORCHESTRATOR_DOTNET_STATE=1
     _tool_answers "" 1
     run --separate-stderr runaway_blocked_marked PullRequest 7
     [ "${status}" -eq 1 ]
@@ -376,8 +423,302 @@ runaway-blocked
     [ "${status}" -eq 0 ]
     [ "${output}" = "" ]
     [ "$(cat "${SESSION_BASE_DIR}/PullRequest_7.invocations")" = "5 3" ]
+    # No answer: unknown, so nothing is re-checked, reset or cleared, and the caller skips the item
     _tool_answers "" 3
-    run --separate-stderr runaway_blocked_marked PullRequest 7
+    run --separate-stderr reset_pr_invocation_counts_if_capped 7 owner/repo
+    [ "${status}" -eq 2 ]
+    [ "${output}" = "" ]
+    [[ "${stderr}" == *"fake-orchestrator state marker failed (exit 3); taking its answer as unknown"* ]]
+    [ "$(cat "${SESSION_BASE_DIR}/PullRequest_7.invocations")" = "5 3" ]
+    [ -f "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked" ]
+    [ "$(grep -c '^clear$' "${TEST_TMP}/cmd_args")" -eq 0 ]
+    run --separate-stderr reset_issue_invocation_counts_if_capped 9 owner/repo
+    [ "${status}" -eq 2 ]
+    [ "$(cat "${SESSION_BASE_DIR}/Issue_9.invocations")" = "6" ]
+}
+
+# --- the callers of the per-item reads fail closed on an unknown answer (#252) ---
+
+@test "pr_within_idle_budget, pr_should_advance_unchanged and issue_should_advance_unchanged return 2 for counters the tool cannot read (#252)" {
+    tool_stub_answer 3 "" state invocations
+    run --separate-stderr pr_within_idle_budget 5
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"state invocations failed (exit 3); taking its answer as unknown"* ]]
+    run --separate-stderr pr_should_advance_unchanged 5 '{"state":"OPEN","labels":[]}' false
+    [ "${status}" -eq 2 ]
+    run --separate-stderr issue_should_advance_unchanged 10 true true
+    [ "${status}" -eq 2 ]
+    run --separate-stderr issue_should_advance_unchanged 10 false false
+    [ "${status}" -eq 2 ]
+    # A posted plan awaiting approval reads nothing
+    : > "${TOOL_STUB_DIR}/calls"
+    run --separate-stderr issue_should_advance_unchanged 10 false true
+    [ "${status}" -eq 1 ]
+    [ -z "$(tool_stub_calls)" ]
+}
+
+@test "issue_blocked_without_plan_needs_replan does not re-plan when a marker or the counters cannot be read (#252)" {
+    issue_json_has_plan_comment() { return 1; }
+    board_substatus_for_item() { printf 'Not Started'; }
+    run --separate-stderr issue_blocked_without_plan_needs_replan 10 '{}'
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator state marker failed (exit 3); answering in bash instead"* ]]
+    tool_stub_answer_run '[[ " $* " == *" --kind blocked-replan "* ]] && exit 3; exit 1' state marker
+    run --separate-stderr issue_blocked_without_plan_needs_replan 10 '{}'
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"state marker failed (exit 3); taking its answer as unknown"* ]]
+    tool_stub_answer_run '[[ " $* " == *" --kind runaway-blocked "* ]] && exit 3; exit 1' state marker
+    run --separate-stderr issue_blocked_without_plan_needs_replan 10 '{}'
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"state marker failed (exit 3); taking its answer as unknown"* ]]
+    tool_stub_answer 1 "" state marker
+    tool_stub_answer 3 "" state invocations
+    run --separate-stderr issue_blocked_without_plan_needs_replan 10 '{}'
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"state invocations failed (exit 3); taking its answer as unknown"* ]]
+}
+
+@test "mark_capped_block_for_forgiveness writes no marker for counters the tool cannot read (#252)" {
+    make_bash_state
+    MAX_PR_TOTAL_INVOCATIONS=1
+    MAX_ISSUE_TOTAL_INVOCATIONS=1
+    tool_stub_answer 3 "" state invocations
+    run --separate-stderr mark_capped_block_for_forgiveness PullRequest 7 owner/repo
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"Could not read the invocation counters of PullRequest #7 in owner/repo: the runaway-blocked marker is not written this time"* ]]
+    run --separate-stderr mark_capped_block_for_forgiveness Issue 9
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"Could not read the invocation counters of Issue #9: the runaway-blocked marker is not written this time"* ]]
+    [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked" ]
+    [ ! -e "${SESSION_BASE_DIR}/Issue_9.runaway-blocked" ]
+    [ "$(tool_stub_call_count state mark)" = 0 ]
+}
+
+@test "try_auto_unblock_env_diagnosed_pr leaves the PR Blocked when the tool cannot read its unblock attempts (#252)" {
+    make_bash_state
+    pr_json_env_block_image_sha() { printf 'old-sha'; }
+    current_agent_image_sha() { printf 'new-sha'; }
+    export GH_CALL_LOG="${TEST_TMP}/gh_calls"
+    make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; exit 0'
+    MAX_PR_ENV_AUTO_UNBLOCKS=3
+    tool_stub_answer 3 "" state env-unblock-attempts
+    run --separate-stderr try_auto_unblock_env_diagnosed_pr 7 owner/repo '{}'
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"PR #7 in owner/repo: could not read how many times Blocked was auto-cleared — leaving it Blocked this tick"* ]]
+    [ ! -e "${GH_CALL_LOG}" ]
+    [ "$(cat "${SESSION_BASE_DIR}/PullRequest_7.env-unblocks")" = 1 ]
+}
+
+# A PR's JSON for the main tests: open, not Blocked, in merge state $1
+_main_pr_json() {
+    printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"%s"}\n' "$1"
+}
+
+# main mocks for PR 5 in org/repo, then Issue 10 in the same repository; invoke_claude logs the item it is given
+_main_pr_then_issue_mocks() {
+    setup_main_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]'
+    }
+    fetch_pr_json() { _main_pr_json CLEAN; }
+    pr_json_has_blocked_label() { return 1; }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    issue_json_has_blocked_label() { return 1; }
+    invoke_claude() { printf '%s #%s\n' "$2" "$3" >> "${TEST_TMP}/claude_log"; return 0; }
+    export GH_CALL_LOG="${TEST_TMP}/gh_calls"
+    make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; exit 0'
+}
+
+@test "main skips a PR whose runaway-blocked marker the tool cannot read, and the rest of its repository (#252)" {
+    _main_pr_then_issue_mocks
+    tool_stub_answer 3 "" state marker
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Skipping PR #5 in org/repo: could not read its runaway-blocked marker — retrying next tick"* ]]
+    [[ "${output}" != *"is blocked"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+    [ ! -e "${GH_CALL_LOG}" ]
+}
+
+@test "main skips an Issue whose runaway-blocked marker the tool cannot read, neither resetting nor taking it for blocked (#252)" {
+    _main_pr_then_issue_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    notify_discord_blocked_item() { printf 'notified blocked\n'; }
+    tool_stub_answer 3 "" state marker
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read its runaway-blocked marker — retrying next tick"* ]]
+    [[ "${output}" != *"is blocked"* ]]
+    [[ "${output}" != *"notified blocked"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+}
+
+@test "main skips a pivot whose Issue's or PR's runaway-blocked marker the tool cannot read (#252)" {
+    local type
+    for type in Issue PullRequest; do
+        setup_main_pivot_mocks
+        fetch_pr_json() { _main_pr_json CLEAN; }
+        pr_json_has_blocked_label() { return 1; }
+        invoke_claude() { printf '%s #%s\n' "$2" "$3" >> "${TEST_TMP}/claude_log"; return 0; }
+        tool_stub_answer_run "[[ \" \$* \" == *\" --type ${type} \"*\" --kind runaway-blocked \"* ]] && exit 3; exit 1" \
+            state marker
+
+        run main
+        [ "${status}" -eq 0 ]
+        if [ "${type}" = Issue ]; then
+            [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read its runaway-blocked marker — retrying next tick"* ]]
+        else
+            [[ "${output}" == *"Skipping PR #99 in org/repo: could not read its runaway-blocked marker — retrying next tick"* ]]
+        fi
+        [[ "${output}" == *"errors: 1"* ]]
+        [ ! -e "${TEST_TMP}/claude_log" ]
+    done
+}
+
+@test "main skips an item whose invocation counters the tool cannot read, before notifying or launching anything (#252)" {
+    _main_pr_then_issue_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    notify_discord_work_item() { printf 'notified %s\n' "$1"; }
+    tool_stub_answer 3 "" state invocations
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read its invocation counters — retrying next tick"* ]]
+    [[ "${output}" != *"notified start"* ]]
+    [[ "${output}" != *"agent invocations without converging"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+    [ ! -e "${SESSION_BASE_DIR}/Issue_10.invocations" ]
+}
+
+@test "main neither re-runs nor blocks an unchanged PR whose idle budget the tool cannot read (#252)" {
+    local merge_state
+    for merge_state in DIRTY CLEAN; do
+        _main_pr_then_issue_mocks
+        fetch_all_priorities() {
+            printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+        }
+        eval "fetch_pr_json() { _main_pr_json ${merge_state}; }"
+        fingerprint_pr_json() { printf 'fp-same\n'; }
+        load_pr_fingerprint() { printf 'fp-same\n'; }
+        try_nonagentic_rebase() { printf 'rebase\n' >> "${TEST_TMP}/rebase_log"; return 1; }
+        tool_stub_answer 3 "" state invocations
+
+        run main
+        [ "${status}" -eq 0 ]
+        [[ "${output}" == *"Skipping PR #5 in org/repo: could not read its invocation counters — retrying next tick"* ]]
+        [[ "${output}" != *"idle budget exhausted"* ]]
+        [[ "${output}" != *"re-running"* ]]
+        [[ "${output}" != *"re-invoking"* ]]
+        [[ "${output}" == *"errors: 1"* ]]
+        [ ! -e "${TEST_TMP}/claude_log" ]
+        [ ! -e "${TEST_TMP}/rebase_log" ]
+        [ ! -e "${GH_CALL_LOG}" ]
+    done
+}
+
+@test "main neither re-invokes nor blocks an unchanged Issue whose idle budget the tool cannot read (#252)" {
+    _main_pr_then_issue_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    fingerprint_issue_json() { printf 'same-fp\n'; }
+    load_issue_fingerprint() { printf 'same-fp\n'; }
+    block_issue_for_idle_exhausted_no_plan() { printf 'blocked no plan\n'; }
+    tool_stub_answer 3 "" state invocations
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read its invocation counters — retrying next tick"* ]]
+    [[ "${output}" != *"blocked no plan"* ]]
+    [[ "${output}" != *"re-invoking"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+}
+
+@test "main applies no plan self-heal Blocked when the tool cannot read the plan-block marker (#252)" {
+    _main_pr_then_issue_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    fingerprint_issue_json() { printf 'same-fp\n'; }
+    load_issue_fingerprint() { printf 'same-fp\n'; }
+    issue_json_has_plan_comment() { return 0; }
+    issue_plan_awaiting_human_approval() { return 0; }
+    block_issue_for_unapplied_plan_approval() { printf 'self-heal blocked\n'; }
+    tool_stub_answer_run '[[ " $* " == *" --kind plan-block "* ]] && exit 3; exit 1' state marker
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"state marker failed (exit 3); taking its answer as unknown"* ]]
+    [[ "${output}" != *"self-heal"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo unchanged — skipping"* ]]
+}
+
+@test "main keeps the invocation counters when the tool cannot read them after a non-agentic rebase (#252)" {
+    _main_pr_then_issue_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    fetch_pr_json() { _main_pr_json BEHIND; }
+    try_nonagentic_rebase() { return 0; }
+    save_pr_invocation_counts 5 3 3
+    tool_stub_answer 3 "" state invocations
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Could not read the invocation counters of PR #5 in org/repo — its idle budget is not reset this time"* ]]
+    [[ "${output}" != *"idle budget reset"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ "$(cat "${SESSION_BASE_DIR}/PullRequest_5.invocations")" = "3 3" ]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+}
+
+@test "main records nothing for a container failure whose infra-failure count the tool cannot read (#252)" {
+    local kind
+    for kind in name-conflict entrypoint; do
+        _main_pr_then_issue_mocks
+        fetch_all_priorities() {
+            printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+        }
+        eval "invoke_claude() { PREFLIGHT_FAILURE_KIND=${kind}; return 2; }"
+        record_preflight_failure() { printf 'recorded pre-flight\n'; }
+        apply_blocked_label() { printf 'BLOCKED %s #%s\n' "$1" "$2"; return 0; }
+        save_infra_failure_count Issue 10 "$((MAX_CONSECUTIVE_INFRA_FAILURES - 1))"
+        tool_stub_answer 3 "" state infra-failures
+
+        run main
+        [ "${status}" -eq 1 ]
+        [[ "${output}" == *"Issue #10 in org/repo: agent container failed before Claude started, and its infra-failure count could not be read — nothing recorded, retrying next tick"* ]]
+        [[ "${output}" != *"BLOCKED"* ]]
+        [[ "${output}" != *"recorded pre-flight"* ]]
+        [[ "${output}" == *"errors: 1"* ]]
+        [ "$(cat "${SESSION_BASE_DIR}/Issue_10.infra-failures")" = "$((MAX_CONSECUTIVE_INFRA_FAILURES - 1))" ]
+    done
+}
+
+@test "main still runs the session when the tool cannot read the background-stall marker, without the stall warning (#252)" {
+    _main_pr_then_issue_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    build_issue_claude_md() {
+        printf 'background_stall=%s\n' "$8" >> "${TEST_TMP}/prompt_log"
+        printf 'mock-issue-claude-md\n'
+    }
+    tool_stub_answer_run '[[ " $* " == *" --kind background-stall "* ]] && exit 3; exit 1' state marker
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"state marker failed (exit 3); taking its answer as unknown"* ]]
+    [ "$(cat "${TEST_TMP}/claude_log")" = "Issue #10" ]
+    [ "$(cat "${TEST_TMP}/prompt_log")" = "background_stall=false" ]
 }

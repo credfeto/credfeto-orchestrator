@@ -84,6 +84,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): git reads answer in the caller's locale; their GIT switch and git fallback go
 - .NET rewrite (#252): text heuristics answer non-ASCII; they and podman reads lose bash fallbacks
 - .NET rewrite (#252): Claude result reads answer any file jq reads; jq fallback and PODMAN switch go
+- .NET rewrite (#252): item counter and marker state reads answer any file; their bash fallback goes
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
