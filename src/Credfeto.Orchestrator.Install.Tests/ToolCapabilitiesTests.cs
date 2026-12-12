@@ -43,7 +43,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     }
 
     [Fact]
-    public static void TheLinesAreSortedUniqueVerbAndCommandWords()
+    public static void TheLinesAreSortedUniqueVerbAndCommandWordsWithAnOptionAfterSome()
     {
         IReadOnlyList<string> lines = ToolCapabilities.Lines;
 
@@ -109,6 +109,48 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     public static void ACommandFromEachOfAVerbsParsersIsListed(string line)
     {
         Assert.Contains(expected: line, collection: ToolCapabilities.Lines, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public static void TheOptionLinesAreTheOptionsTheStateReadsTookAfterTheyShipped()
+    {
+        string[] expected =
+        [
+            "state env-unblock-attempts --collate",
+            "state env-unblock-attempts --ctype",
+            "state infra-failures --collate",
+            "state infra-failures --ctype",
+            "state invocations --collate",
+            "state invocations --ctype",
+            "state precheck-result --collate",
+            "state precheck-result --ctype",
+            "state rate-limit --collate",
+            "state rate-limit --ctype",
+        ];
+
+        Assert.Equal(
+            expected: expected,
+            actual: ToolCapabilities.Lines.Where(line =>
+                line.Contains(value: " --", comparisonType: StringComparison.Ordinal)
+            ),
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public static void EveryOptionLinesCommandIsListedOnItsOwn()
+    {
+        Assert.All(
+            collection: ToolCapabilities.Lines.Where(line =>
+                line.Contains(value: " --", comparisonType: StringComparison.Ordinal)
+            ),
+            action: line =>
+                Assert.Contains(
+                    expected: line[..line.IndexOf(value: " --", comparisonType: StringComparison.Ordinal)],
+                    collection: ToolCapabilities.Lines,
+                    comparer: StringComparer.Ordinal
+                )
+        );
     }
 
     [Theory]
@@ -239,7 +281,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     }
 
     [GeneratedRegex(
-        pattern: "^[a-z]+( [a-z0-9]+(-[a-z0-9]+)*){1,2}$",
+        pattern: "^[a-z]+( [a-z0-9]+(-[a-z0-9]+)*){1,2}( --[a-z0-9]+(-[a-z0-9]+)*)?$",
         options: RegexOptions.ExplicitCapture,
         matchTimeoutMilliseconds: 1000
     )]

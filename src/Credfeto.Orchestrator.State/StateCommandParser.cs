@@ -148,6 +148,17 @@ public static class StateCommandParser
     // Every query; the tool's --capabilities lists them
     public static IReadOnlyList<string> Names { get; } = [.. Queries.Keys.Order(StringComparer.Ordinal)];
 
+    // "<query> --<option>" for each optional option of each query (#252): the options a query took after it shipped
+    // (--ctype and --collate). The tool's --capabilities lists them after the queries, so oneshot leaves an option out
+    // of its calls to an installed binary built before the query took it, which would refuse the whole call as a usage
+    // error; asked without it, that binary answers as it did before
+    public static IReadOnlyList<string> OptionNames { get; } =
+    [
+        .. Queries
+            .SelectMany(query => query.Value.OptionalOptions.Select(option => query.Key + " " + OPTION_PREFIX + option))
+            .Order(StringComparer.Ordinal),
+    ];
+
     public static bool IsVerb(IReadOnlyList<string> args)
     {
         return args.Count > 0 && StringComparer.Ordinal.Equals(x: args[0], y: Verb);
