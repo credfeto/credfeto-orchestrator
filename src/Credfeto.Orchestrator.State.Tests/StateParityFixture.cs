@@ -9,19 +9,22 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// test/fixtures/state-parity.json, embedded: the golden cases test/oneshot-state-parity.bats checks the shell version
-// against
+// test/fixtures/state-parity.json and state-reads-parity.json, embedded: the golden cases
+// test/oneshot-state-parity.bats checks the shell version against. The second one is embedded only when it is there.
 internal static class StateParityFixture
 {
-    private const string RESOURCE_NAME = "state-parity.json";
+    private static readonly string[] ResourceNames = ["state-parity.json", "state-reads-parity.json"];
 
-    // The lib/state functions whose read the tool now answers for every file, in the caller's locale
+    // The lib/state functions whose read the tool now answers for every file, in the caller's locale (precheck's read
+    // -r takes only LC_CTYPE)
     public static IReadOnlyList<string> LocaleFunctions { get; } =
     [
         "load_infra_failure_count",
         "load_env_unblock_attempts",
         "load_pr_invocation_counts",
         "load_issue_invocation_counts",
+        "is_owner_rate_limited",
+        "load_precheck_result",
     ];
 
     // The lib/state functions the tool answers for every input: the fixture's "tool" field is not used for them
@@ -32,38 +35,48 @@ internal static class StateParityFixture
         "issue_blocked_replan_marked",
         "background_stall_marked",
         "runaway_blocked_marked",
+        "pull_duration_baseline",
+        "load_last_diagnostic",
+        "load_precheck_result",
     ];
 
     // The locales a case of LocaleFunctions without a locale of its own runs in (each must hold the case's answer)
     public static IReadOnlyList<string> UnlocalisedLocales { get; } =
     ["C", "POSIX", "C.UTF-8", "en_US.UTF-8", "en_GB.UTF-8"];
 
-    // Each case with the locale it runs in: its own, or each of UnlocalisedLocales for a function in LocaleFunctions,
-    // or none (empty) for a function that takes no locale
-    public static async Task<TheoryData<int, string, string>> CaseNamesAsync()
+    // Each case of each fixture with the locale it runs in: its own, or each of UnlocalisedLocales for a function in
+    // LocaleFunctions, or none (empty) for a function that takes no locale
+    public static async Task<TheoryData<string, int, string, string>> CaseNamesAsync()
     {
-        using JsonDocument document = await LoadAsync(CancellationToken.None);
-        TheoryData<int, string, string> cases = [];
-        int index = 0;
+        TheoryData<string, int, string, string> cases = [];
 
-        foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
+        foreach (string resource in EmbeddedResources())
         {
-            string name = Text(item: item, name: "name");
+            using JsonDocument document = await LoadAsync(
+                resource: resource,
+                cancellationToken: CancellationToken.None
+            );
+            int index = 0;
 
-            foreach (string locale in Locales(item))
+            foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
             {
-                cases.Add(p1: index, p2: name, p3: locale);
-            }
+                string name = Text(item: item, name: "name");
 
-            index++;
+                foreach (string locale in Locales(item))
+                {
+                    cases.Add(p1: resource, p2: index, p3: name, p4: locale);
+                }
+
+                index++;
+            }
         }
 
         return cases;
     }
 
-    public static async Task<StateParityCase> CaseAsync(int index, CancellationToken cancellationToken)
+    public static async Task<StateParityCase> CaseAsync(string resource, int index, CancellationToken cancellationToken)
     {
-        using JsonDocument document = await LoadAsync(cancellationToken);
+        using JsonDocument document = await LoadAsync(resource: resource, cancellationToken: cancellationToken);
         JsonElement item = document.RootElement.GetProperty("cases")[index];
 
         return new(
@@ -128,10 +141,17 @@ internal static class StateParityFixture
         return value.GetString() ?? string.Empty;
     }
 
-    private static async Task<JsonDocument> LoadAsync(CancellationToken cancellationToken)
+    private static IEnumerable<string> EmbeddedResources()
     {
-        await using Stream stream = typeof(StateParityFixture).Assembly.GetManifestResourceStream(RESOURCE_NAME)
-            ?? throw new InvalidOperationException("Missing embedded resource " + RESOURCE_NAME);
+        string[] embedded = typeof(StateParityFixture).Assembly.GetManifestResourceNames();
+
+        return ResourceNames.Where(name => embedded.Contains(value: name, comparer: StringComparer.Ordinal));
+    }
+
+    private static async Task<JsonDocument> LoadAsync(string resource, CancellationToken cancellationToken)
+    {
+        await using Stream stream = typeof(StateParityFixture).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException("Missing embedded resource " + resource);
 
         return await JsonDocument.ParseAsync(utf8Json: stream, cancellationToken: cancellationToken);
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
@@ -53,14 +54,133 @@ public sealed class StateQueriesTests : TestBase, IDisposable
         long reset = Now.ToUnixTimeSeconds() + secondsAhead;
         await this.WriteAsync(path: "owner/rate-limit", content: reset.ToString(CultureInfo.InvariantCulture) + "\n");
 
-        StateResult result = await new StateQueries(this._timeProvider).RateLimitAsync(
-            stateDirectory: this.State,
-            owner: "owner",
-            cancellationToken: this.CancellationToken()
-        );
+        StateResult result = this.RateLimit(GitTextLocale.UTF8_ENGLISH);
 
         Assert.Equal(expected: expected, actual: result.ExitCode);
         Assert.True(condition: result.Output.IsEmpty, userMessage: "rate-limit prints nothing");
+    }
+
+    [Theory]
+    [InlineData("39323233333732303336383534373735383037", "C", StateQueries.Answered)]
+    [InlineData("39323233333732303336383534373735383038", "C", StateQueries.Answered)]
+    [InlineData("393939393939393939393939393939393939393939390A", "C", StateQueries.Answered)]
+    [InlineData("3030303030303030303030303030303030303030303030310A", "C", StateQueries.Stale)]
+    [InlineData("C2B20A", "en_US.UTF-8", StateQueries.Answered)]
+    [InlineData("31D9A30A", "en_GB.UTF-8", StateQueries.Answered)]
+    [InlineData("C2B20A", "C.UTF-8", StateQueries.Stale)]
+    [InlineData("C2B20A", "C", StateQueries.Stale)]
+    [InlineData("31FF0A", "en_US.UTF-8", StateQueries.Stale)]
+    [InlineData("2031300A", "C", StateQueries.Stale)]
+    [InlineData("2D350A", "C", StateQueries.Stale)]
+    [InlineData("310D0A", "C", StateQueries.Stale)]
+    [InlineData("", "C", StateQueries.Stale)]
+    [InlineData("0A0A", "C", StateQueries.Stale)]
+    [InlineData("31300A0A0A", "C", StateQueries.Stale)]
+    [InlineData("39393939393939393939390A31", "C", StateQueries.Stale)]
+    public async Task TheRateLimitFileIsReadAsBashReadsItAsync(string hex, string locale, int expected)
+    {
+        // A reset [[ =~ ^[0-9]+$ ]] takes but [ -ge ] cannot read (a non-ASCII digit, past 2^63-1) makes [ fail,
+        // which is_owner_rate_limited takes as "still rate-limited"
+        await this.WriteBytesAsync(path: "owner/rate-limit", hex: hex);
+
+        StateResult result = this.RateLimit(StateTextLocales.From(ctype: locale, collate: locale));
+
+        Assert.Equal(expected: expected, actual: result.ExitCode);
+        Assert.Null(result.Warning);
+    }
+
+    [Theory]
+    [InlineData("C2B2")]
+    [InlineData("39FF")]
+    public async Task ANonAsciiRateLimitInALocaleTheToolDoesNotKnowIsRefusedAsync(string hex)
+    {
+        await this.WriteBytesAsync(path: "owner/rate-limit", hex: hex);
+
+        Assert.Throws<StateRefusedException>(() => this.RateLimit(null));
+        Assert.Equal(expected: StateQueries.Stale, actual: this.RateLimit(GitTextLocale.UTF8).ExitCode);
+    }
+
+    [Theory]
+    [InlineData("3939393939393939393939000A", StateQueries.Answered)]
+    [InlineData("31000A", StateQueries.Stale)]
+    [InlineData("000A", StateQueries.Stale)]
+    public async Task ARateLimitNulByteIsDroppedWithAWarningAsync(string hex, int expected)
+    {
+        await this.WriteBytesAsync(path: "owner/rate-limit", hex: hex);
+
+        StateResult result = this.RateLimit(GitTextLocale.UTF8);
+
+        Assert.Equal(expected: expected, actual: result.ExitCode);
+        Assert.StartsWith(
+            expectedStartString: "warning: ignored a NUL byte in ",
+            actualString: result.Warning,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task ARateLimitThatIsNotAFileOrCannotBeReadIsNotRateLimitedAsync()
+    {
+        Directory.CreateDirectory(this.State + "/owner/rate-limit");
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.RateLimit(GitTextLocale.UTF8).ExitCode);
+        Directory.Delete(this.State + "/owner/rate-limit");
+
+        NativeMethods.Fifo(this.State + "/owner/rate-limit");
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.RateLimit(GitTextLocale.UTF8).ExitCode);
+        File.Delete(this.State + "/owner/rate-limit");
+
+        string path = await this.WriteAsync(path: "owner/rate-limit", content: "x\n");
+        File.SetUnixFileMode(path: path, mode: UnixFileMode.None);
+
+        if (await CanReadAsync(path))
+        {
+            // Running as root: every file can be read
+            return;
+        }
+
+        // value=$(cat file 2>/dev/null) || return 1: cat failed, so the file stays and nothing is rate-limited
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.RateLimit(GitTextLocale.UTF8).ExitCode);
+    }
+
+    [Theory]
+    [InlineData("5", true, 5L)]
+    [InlineData(" 5", true, 5L)]
+    [InlineData("+5", true, 5L)]
+    [InlineData("-5", true, -5L)]
+    [InlineData("5 ", true, 5L)]
+    [InlineData("08", true, 8L)]
+    [InlineData("\t\n\v\f\r 7\t\n\v\f\r ", true, 7L)]
+    [InlineData(" +5", true, 5L)]
+    [InlineData("-0", true, 0L)]
+    [InlineData("000000000000000000000000000009", true, 9L)]
+    [InlineData("9223372036854775807", true, long.MaxValue)]
+    [InlineData("0009223372036854775807", true, long.MaxValue)]
+    [InlineData("-9223372036854775808", true, long.MinValue)]
+    [InlineData("9223372036854775808", false, 0L)]
+    [InlineData("-9223372036854775809", false, 0L)]
+    [InlineData("99999999999999999999", false, 0L)]
+    [InlineData("", false, 0L)]
+    [InlineData(" ", false, 0L)]
+    [InlineData("+", false, 0L)]
+    [InlineData("-", false, 0L)]
+    [InlineData("--5", false, 0L)]
+    [InlineData("+-5", false, 0L)]
+    [InlineData("+ 5", false, 0L)]
+    [InlineData("5 5", false, 0L)]
+    [InlineData("0x5", false, 0L)]
+    [InlineData("1e3", false, 0L)]
+    [InlineData("\u00b2", false, 0L)]
+    [InlineData("\u0663", false, 0L)]
+    [InlineData("\uff15", false, 0L)]
+    [InlineData("\u00a05", false, 0L)]
+    [InlineData("5\u00a0", false, 0L)]
+    [InlineData("\u30005", false, 0L)]
+    [InlineData("\u001c5", false, 0L)]
+    [InlineData("5\u0085", false, 0L)]
+    public static void ANumberIsWhatTestReadsAsOne(string text, bool legal, long expected)
+    {
+        Assert.Equal(expected: legal, actual: StateText.TryLegalNumber(text: text, value: out long value));
+        Assert.Equal(expected: expected, actual: value);
     }
 
     [Fact]
@@ -256,6 +376,21 @@ public sealed class StateQueriesTests : TestBase, IDisposable
     }
 
     [Theory]
+    [InlineData("", false)]
+    [InlineData("C", false)]
+    [InlineData("POSIX", false)]
+    [InlineData("C.UTF-8", true)]
+    [InlineData("C.utf8", true)]
+    [InlineData("en_US.UTF-8", true)]
+    [InlineData("en_GB.utf8", true)]
+    [InlineData("de_DE.UTF-8", null)]
+    [InlineData(null, null)]
+    public static void TheCtypeSaysWhetherReadTakesCharacters(string? ctype, bool? expected)
+    {
+        Assert.Equal(expected: expected, actual: StateTextLocales.IsUtf8(ctype));
+    }
+
+    [Theory]
     [InlineData("de_DE.UTF-8", "C")]
     [InlineData("C", "de_DE.UTF-8")]
     [InlineData("en_AU.UTF-8", "en_AU.UTF-8")]
@@ -301,59 +436,376 @@ public sealed class StateQueriesTests : TestBase, IDisposable
     [InlineData("10\n30\n20\n", "3", "20\n", StateQueries.Answered)]
     [InlineData("10\n30\n", "3", "", StateQueries.NotFound)]
     [InlineData("7\n07\n007\n", "3", "07\n", StateQueries.Answered)]
+    [InlineData("5\n0005\n005\n0000005\n5\n", "1", "005\n", StateQueries.Answered)]
+    [InlineData("10\n9\n0010\n010\n0009\n", "1", "0010\n", StateQueries.Answered)]
+    [InlineData("0\n00\n000\n", "1", "00\n", StateQueries.Answered)]
     [InlineData("99999999999999999999999\n1\n2\n", "1", "2\n", StateQueries.Answered)]
+    [InlineData(
+        "123456789012345678901234567891\n123456789012345678901234567890\n",
+        "2",
+        "123456789012345678901234567890\n",
+        StateQueries.Answered
+    )]
+    [InlineData("1\n2\n3\n4\n", "4", "2\n", StateQueries.Answered)]
+    [InlineData("4\nx\n 5\n6 \n\n7\r\n+8\n-9\n10", "1", "4\n", StateQueries.Answered)]
+    [InlineData("4\n\u00b2\n\u0663\n\uff15\n3", "3", "", StateQueries.NotFound)]
+    [InlineData("4\n\u00b2\n\u0663\n\uff15\n3", "2", "3\n", StateQueries.Answered)]
+    [InlineData("1\n2\n3\n", "abc", "", StateQueries.NotFound)]
+    [InlineData("1\n2\n3\n", "", "", StateQueries.NotFound)]
+    [InlineData("1\n2\n3\n", "0x1", "", StateQueries.NotFound)]
+    [InlineData("1\n2\n3\n", "9223372036854775808", "", StateQueries.NotFound)]
+    [InlineData("1\n2\n3\n", "\u00b2", "", StateQueries.NotFound)]
+    [InlineData("1\n2\n3\n", " 3", "2\n", StateQueries.Answered)]
+    [InlineData("1\n2\n3\n", "+3\n", "2\n", StateQueries.Answered)]
+    [InlineData("1\n2\n3\n", "03", "2\n", StateQueries.Answered)]
+    [InlineData("1\n2\n3\n", "-5", "2\n", StateQueries.Answered)]
+    [InlineData("1\n2\n3\n", "-9223372036854775808", "2\n", StateQueries.Answered)]
+    [InlineData("1\n2\n3\n", "4", "", StateQueries.NotFound)]
+    [InlineData("x\n", "-5", "", StateQueries.NotFound)]
+    [InlineData("", "0", "", StateQueries.NotFound)]
     public async Task TheBaselineIsTheMedianAsync(string content, string minSamples, string expected, int status)
     {
         await this.WriteAsync(path: "owner/pull-durations", content: content);
 
-        StateResult result = await StateQueries.PullDurationBaselineAsync(
-            stateDirectory: this.State,
-            owner: "owner",
-            minSamples: minSamples,
-            cancellationToken: this.CancellationToken()
-        );
+        StateResult result = this.Baseline(minSamples);
 
         Assert.Equal(expected: status, actual: result.ExitCode);
         Assert.Equal(expected: expected, actual: Encoding.ASCII.GetString(result.Output.Span));
+        Assert.Null(result.Warning);
     }
 
     [Theory]
-    [InlineData("abc")]
-    [InlineData("")]
-    [InlineData("-1")]
-    [InlineData("1234567890123456789")]
-    public async Task AMinimumBashMayReadDifferentlyIsRefusedAsync(string minSamples)
+    [InlineData("310A32FF0A330A", "1\n")]
+    [InlineData("310AC30A330A340A", "3\n")]
+    [InlineData("31000A320A", "")]
+    [InlineData("310A3200", "")]
+    [InlineData("010A310A7F0A", "1\n")]
+    public async Task BaselineLinesAreTheOnesGrepPrintsAsync(string hex, string expected)
     {
-        await this.WriteAsync(path: "owner/pull-durations", content: "1\n");
+        await this.WriteBytesAsync(path: "owner/pull-durations", hex: hex);
 
-        await Assert.ThrowsAsync<StateRefusedException>(async () =>
-            await StateQueries.PullDurationBaselineAsync(
-                stateDirectory: this.State,
-                owner: "owner",
-                minSamples: minSamples,
-                cancellationToken: this.CancellationToken()
-            )
+        Assert.Equal(expected: expected, actual: Encoding.ASCII.GetString(this.Baseline("1").Output.Span));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(StateGrep.Chunk - 1, 0)]
+    [InlineData(StateGrep.Chunk, StateGrep.Chunk / 2)]
+    [InlineData(StateGrep.Chunk + 1, StateGrep.Chunk / 2)]
+    [InlineData(2 * StateGrep.Chunk - 1, StateGrep.Chunk / 2)]
+    [InlineData(2 * StateGrep.Chunk, StateGrep.Chunk)]
+    [InlineData(5 * StateGrep.Chunk + 7, 5 * StateGrep.Chunk / 2)]
+    public static void NoLineIsPrintedFromTheReadThatBringsTheFirstNulOn(int nul, int printed)
+    {
+        // "1\n" lines: a NUL in place of a 1 or a newline
+        byte[] content = new byte[6 * StateGrep.Chunk];
+
+        for (int index = 0; index < content.Length; index += 2)
+        {
+            content[index] = (byte)'1';
+            content[index + 1] = (byte)'\n';
+        }
+
+        content[nul] = 0;
+
+        Assert.Equal(
+            expected: printed,
+            actual: StateGrep.DigitLines(content: content, failed: false, hole: false).Count
         );
+    }
+
+    [Theory]
+    [InlineData(StateGrep.Chunk - 1, 1)]
+    [InlineData(StateGrep.Chunk, 0)]
+    [InlineData(StateGrep.Chunk + 1, 0)]
+    public static void ALineBelongsToTheReadThatBringsItsNewline(int newline, int printed)
+    {
+        // One long line of digits ending at newline, then a line of 2s with a NUL in the second read
+        byte[] content = new byte[2 * StateGrep.Chunk + 10];
+        content.AsSpan(start: 0, length: newline).Fill((byte)'7');
+        content[newline] = (byte)'\n';
+        content.AsSpan(newline + 1).Fill((byte)'2');
+        content[^1] = (byte)'\n';
+        content[StateGrep.Chunk + 5] = 0;
+
+        Assert.Equal(
+            expected: printed,
+            actual: StateGrep.DigitLines(content: content, failed: false, hole: false).Count
+        );
+    }
+
+    [Theory]
+    [InlineData("310A320A33", false, false, 3)]
+    [InlineData("310A320A33", true, false, 2)]
+    [InlineData("310A320A", true, false, 2)]
+    [InlineData("310A320A33", false, true, 0)]
+    public static void AFailedReadOrAHoleEndsTheLines(string hex, bool failed, bool hole, int printed)
+    {
+        Assert.Equal(
+            expected: printed,
+            actual: StateGrep.DigitLines(content: Convert.FromHexString(hex), failed: failed, hole: hole).Count
+        );
+    }
+
+    [Fact]
+    public async Task AFileWithAHoleAfterTheFirstReadIsBinaryAsync()
+    {
+        // A first read of "1\n" lines, whose lines grep would print were the rest of the file NUL bytes it reads
+        string path = await this.WriteAsync(
+            path: "owner/pull-durations",
+            content: string.Concat(Enumerable.Repeat(element: "1\n", count: StateGrep.Chunk / 2 + 1))
+        );
+
+        await using (FileStream stream = new(path: path, mode: FileMode.Open, access: FileAccess.Write))
+        {
+            // Extending a file leaves a hole on the file systems the state lives on (tmpfs, xfs, ext4, btrfs)
+            stream.SetLength(4 * StateGrep.Chunk);
+            stream.Seek(offset: 0, origin: SeekOrigin.End);
+            await stream.WriteAsync("4\n"u8.ToArray(), this.CancellationToken());
+        }
+
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.Baseline("1").ExitCode);
+
+        // The same bytes written out: the first read's lines are printed
+        byte[] dense = await File.ReadAllBytesAsync(path: path, cancellationToken: this.CancellationToken());
+        File.Delete(path);
+        await File.WriteAllBytesAsync(path: path, bytes: dense, cancellationToken: this.CancellationToken());
+        Assert.Equal(expected: "1\n"u8.ToArray(), actual: this.Baseline("1").Output.ToArray());
+    }
+
+    [Fact]
+    public async Task ABaselineFileThatIsNotAFileOrCannotBeReadIsNoBaselineAsync()
+    {
+        Directory.CreateDirectory(this.State + "/owner/pull-durations");
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.Baseline("0").ExitCode);
+        Directory.Delete(this.State + "/owner/pull-durations");
+
+        NativeMethods.Fifo(this.State + "/owner/pull-durations");
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.Baseline("0").ExitCode);
+        File.Delete(this.State + "/owner/pull-durations");
+
+        string path = await this.WriteAsync(path: "owner/pull-durations", content: "5\n");
+        File.SetUnixFileMode(path: path, mode: UnixFileMode.None);
+
+        if (await CanReadAsync(path))
+        {
+            // Running as root: every file can be read
+            return;
+        }
+
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.Baseline("0").ExitCode);
     }
 
     [Fact]
     public async Task ALastDiagnosticIsPrintedByteForByteAsync()
     {
-        byte[] content = [0xff, (byte)'\n', (byte)'\n'];
+        byte[] content = [0xff, 0x01, 0x7f, (byte)'\r', (byte)'\n', (byte)'\n'];
         await File.WriteAllBytesAsync(
             path: this.Session + "/PullRequest_7.last-diagnostic",
             bytes: content,
             cancellationToken: this.CancellationToken()
         );
 
-        StateResult result = await StateQueries.LastDiagnosticAsync(
-            sessionDirectory: this.Session,
-            itemType: "PullRequest",
-            itemId: "7",
+        StateResult result = this.LastDiagnostic();
+
+        Assert.Equal(expected: content, actual: result.Output.ToArray());
+        Assert.Null(result.Warning);
+    }
+
+    [Fact]
+    public async Task ALastDiagnosticLosesItsNulBytesWithAWarningAsync()
+    {
+        await this.WriteBytesAsync(path: "owner/repo/PullRequest_7.last-diagnostic", hex: "00610062000A00");
+
+        StateResult result = this.LastDiagnostic();
+
+        Assert.Equal(expected: "ab\n"u8.ToArray(), actual: result.Output.ToArray());
+        Assert.StartsWith(
+            expectedStartString: "warning: ignored a NUL byte in ",
+            actualString: result.Warning,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task ALastDiagnosticThatIsNotAFileOrCannotBeReadIsEmptyAsync()
+    {
+        string path = this.Session + "/PullRequest_7.last-diagnostic";
+        Assert.True(condition: this.LastDiagnostic().Output.IsEmpty, userMessage: "missing");
+
+        Directory.CreateDirectory(path);
+        Assert.True(condition: this.LastDiagnostic().Output.IsEmpty, userMessage: "directory");
+        Directory.Delete(path);
+
+        // cat would wait for a writer; the tool never opens it
+        NativeMethods.Fifo(path);
+        Assert.True(condition: this.LastDiagnostic().Output.IsEmpty, userMessage: "FIFO");
+        File.Delete(path);
+
+        await this.WriteAsync(path: "owner/repo/PullRequest_7.last-diagnostic", content: "text\n");
+        File.SetUnixFileMode(path: path, mode: UnixFileMode.None);
+
+        if (await CanReadAsync(path))
+        {
+            // Running as root: every file can be read
+            return;
+        }
+
+        StateResult result = this.LastDiagnostic();
+        Assert.Equal(expected: StateQueries.Answered, actual: result.ExitCode);
+        Assert.True(condition: result.Output.IsEmpty, userMessage: "unreadable");
+    }
+
+    [Theory]
+    [InlineData("6162630A706173730A", "abc", "pass", StateQueries.Answered)]
+    [InlineData("6162630A6661696C0A78", "abc", "fail", StateQueries.Answered)]
+    [InlineData("6162630A74696D656F75740A", "abc", "timeout", StateQueries.Answered)]
+    [InlineData("6162630A70617373", "abc", "", StateQueries.NotFound)]
+    [InlineData("6162630A706173730D0A", "abc", "", StateQueries.NotFound)]
+    [InlineData("6162630D0A706173730A", "abc", "", StateQueries.NotFound)]
+    [InlineData("6162630A50617373 0A", "abc", "", StateQueries.NotFound)]
+    [InlineData("6162630A706173730A", "", "", StateQueries.NotFound)]
+    [InlineData("6162630A706173730A", "ab", "", StateQueries.NotFound)]
+    [InlineData("0A706173730A", "", "", StateQueries.NotFound)]
+    [InlineData("61006263000A70610073730A", "abc", "pass", StateQueries.Answered)]
+    [InlineData("6162630A70610073000A", "abc", "", StateQueries.NotFound)]
+    [InlineData("00000A706173730A", "", "", StateQueries.NotFound)]
+    [InlineData("61016263 0A706173730A", "a\u0001bc", "pass", StateQueries.Answered)]
+    [InlineData("617F62630A706173730A", "a\u007fbc", "pass", StateQueries.Answered)]
+    [InlineData("617F62630A706173730A", "abc", "", StateQueries.NotFound)]
+    [InlineData("6162630A7061737301 0A", "abc", "", StateQueries.NotFound)]
+    [InlineData("C3A90A706173730A", "\u00e9", "pass", StateQueries.Answered)]
+    [InlineData("FF0A706173730A", "\u00ff", "", StateQueries.NotFound)]
+    public async Task APrecheckRecordIsReadAsReadReadsItAsync(string hex, string sha, string expected, int status)
+    {
+        string path = StatePaths.Precheck(sessionDirectory: this.Session, key: "main");
+        await File.WriteAllBytesAsync(
+            path: path,
+            bytes: Convert.FromHexString(hex.Replace(" ", string.Empty, StringComparison.Ordinal)),
             cancellationToken: this.CancellationToken()
         );
 
-        Assert.Equal(expected: content, actual: result.Output.ToArray());
+        // Without a NUL or 0x01 byte after a lead byte, every locale reads the record alike
+        StateResult result = StateQueries.PrecheckResult(
+            sessionDirectory: this.Session,
+            key: "main",
+            sha: sha,
+            utf8: null
+        );
+
+        Assert.Equal(expected: status, actual: result.ExitCode);
+        Assert.Equal(expected: expected, actual: Encoding.UTF8.GetString(result.Output.Span));
+        Assert.Null(result.Warning);
+    }
+
+    [Fact]
+    public async Task APrecheckRecordThatIsNotAFileOrCannotBeReadIsNoAnswerAsync()
+    {
+        string path = StatePaths.Precheck(sessionDirectory: this.Session, key: "main");
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.Precheck());
+
+        Directory.CreateDirectory(path);
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.Precheck());
+        Directory.Delete(path);
+
+        NativeMethods.Fifo(path);
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.Precheck());
+        File.Delete(path);
+
+        await File.WriteAllTextAsync(path: path, contents: "abc\npass\n", cancellationToken: this.CancellationToken());
+        Assert.Equal(expected: StateQueries.Answered, actual: this.Precheck());
+        File.SetUnixFileMode(path: path, mode: UnixFileMode.None);
+
+        if (await CanReadAsync(path))
+        {
+            // Running as root: every file can be read
+            return;
+        }
+
+        Assert.Equal(expected: StateQueries.NotFound, actual: this.Precheck());
+    }
+
+    [Theory]
+    [InlineData("C3A9000A", "C3A9", "C3A9")]
+    [InlineData("00C3A90A", "C3A9", "C3A9")]
+    [InlineData("C300A90A", "C3A9", "C3")]
+    [InlineData("C30000A90A", "C3A9", "C3")]
+    [InlineData("E20082AC0A", "E282AC", "E2")]
+    [InlineData("E28200AC0A", "E282AC", "E282")]
+    [InlineData("F09F0098800A", "F09F9880", "F09F")]
+    [InlineData("C30061620A", "C36162", "C3")]
+    [InlineData("C3C300A90A", "C3C3A9", "C3C3A9")]
+    [InlineData("C300C3A90A", "C3C3A9", "C3")]
+    [InlineData("FF00A90A", "FFA9", "FFA9")]
+    [InlineData("C000A90A", "C0A9", "C0A9")]
+    [InlineData("A900C30A", "A9C3", "A9C3")]
+    [InlineData("C30A0A", "C3", "C3")]
+    [InlineData("E2820A0A", "E282", "E282")]
+    [InlineData("010A0A", "01", "01")]
+    [InlineData("7F0A0A", "7F", "7F")]
+    [InlineData("0101017F7F0A0A", "0101017F7F", "0101017F7F")]
+    [InlineData("C301610A0A", "C30161", "C30161")]
+    [InlineData("C301617F0A0A", "C301617F", "C3617F")]
+    [InlineData("617F62C3010A0A", "617F62C301", "617F62C301")]
+    [InlineData("FC0101010A0A", "FC010101", "FC010101")]
+    [InlineData("0D610D0A0A", "0D610D", "0D610D")]
+    public static void AReadLineIsWhatBashBindsInEachLocale(string hex, string bytes, string utf8)
+    {
+        byte[] content = Convert.FromHexString(hex);
+        int position = 0;
+
+        bool ended = StateRead.TryReadLine(content: content, position: ref position, utf8: false, value: out byte[] c);
+        Assert.True(condition: ended, userMessage: "C: the line ends");
+        Assert.Equal(expected: bytes, actual: Convert.ToHexString(c));
+        int afterLine = position;
+        position = 0;
+        ended = StateRead.TryReadLine(content: content, position: ref position, utf8: true, value: out byte[] u);
+        Assert.True(condition: ended, userMessage: "UTF-8: the line ends");
+        Assert.Equal(expected: utf8, actual: Convert.ToHexString(u));
+        Assert.Equal(expected: afterLine, actual: position);
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("61", false)]
+    [InlineData("6100", false)]
+    [InlineData("C3", false)]
+    [InlineData("C30A", true)]
+    public static void ALineEndsOnlyAtANewline(string hex, bool ended)
+    {
+        int position = 0;
+
+        Assert.Equal(
+            expected: ended,
+            actual: StateRead.TryReadLine(
+                content: Convert.FromHexString(hex),
+                position: ref position,
+                utf8: true,
+                value: out _
+            )
+        );
+    }
+
+    [Theory]
+    [InlineData("C300A90A706173730A", "\u00e9", false, StateQueries.Answered)]
+    [InlineData("C300A90A706173730A", "\u00e9", true, StateQueries.NotFound)]
+    public async Task APrecheckRecordIsReadInTheCallersLocaleAsync(string hex, string sha, bool utf8, int status)
+    {
+        await File.WriteAllBytesAsync(
+            path: StatePaths.Precheck(sessionDirectory: this.Session, key: "main"),
+            bytes: Convert.FromHexString(hex),
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(
+            expected: status,
+            actual: StateQueries
+                .PrecheckResult(sessionDirectory: this.Session, key: "main", sha: sha, utf8: utf8)
+                .ExitCode
+        );
+        Assert.Throws<StateRefusedException>(() =>
+            StateQueries.PrecheckResult(sessionDirectory: this.Session, key: "main", sha: sha, utf8: null)
+        );
     }
 
     private static async ValueTask<bool> CanReadAsync(string path)
@@ -411,8 +863,36 @@ public sealed class StateQueriesTests : TestBase, IDisposable
         return Encoding.Latin1.GetString(result.Output.Span);
     }
 
+    private StateResult RateLimit(GitTextLocale? locale)
+    {
+        return new StateQueries(this._timeProvider).RateLimit(
+            stateDirectory: this.State,
+            owner: "owner",
+            locale: locale
+        );
+    }
+
+    private StateResult Baseline(string minSamples)
+    {
+        return StateQueries.PullDurationBaseline(stateDirectory: this.State, owner: "owner", minSamples: minSamples);
+    }
+
+    private StateResult LastDiagnostic()
+    {
+        return StateQueries.LastDiagnostic(sessionDirectory: this.Session, itemType: "PullRequest", itemId: "7");
+    }
+
+    private int Precheck()
+    {
+        return StateQueries
+            .PrecheckResult(sessionDirectory: this.Session, key: "main", sha: "abc", utf8: true)
+            .ExitCode;
+    }
+
     private Task WriteBytesAsync(string path, string hex)
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(this.State + "/" + path) ?? this.State);
+
         return File.WriteAllBytesAsync(
             path: this.State + "/" + path,
             bytes: Convert.FromHexString(hex),
