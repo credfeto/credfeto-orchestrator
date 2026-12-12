@@ -4,48 +4,22 @@
 # rate limiting, blocked/closed-issue notification markers, and the per-day session-denials
 # record with its daily digest rollover.
 
-# Asks ORCHESTRATOR_CMD state <query> for a read-only lib/state answer that ORCHESTRATOR_DOTNET_STATE still switches
-# (#252: only the project cache, lib/workflow-board's load_project_cache, since slice 84 of ~107), passing the remaining
-# arguments. When the tool gives one (exit 0 or 1; a 4 is handed on too, which project-cache's caller takes for no
-# answer), sets state_tool_output to what it printed, byte for byte and trailing newlines kept, and state_tool_status
-# to its status, both locals of the caller, and returns 0. Otherwise (the tool refused, failed or is missing) warns and
-# returns 1, and the caller answers in bash: every query only reads, so answering again in bash is always safe.
-_state_tool_answers() {
-    local query="$1" text status
-    shift
-    orchestrator_cmd_supports state "${query}" || return 1
-    # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
-    text=$(
-        "${ORCHESTRATOR_CMD}" state "${query}" "$@" < /dev/null
-        printf '.%s' "$?"
-    )
-    status=${text##*.}
-    case "${status}" in
-        0 | 1 | 4)
-            state_tool_output=${text%.*}
-            state_tool_status=${status}
-            return 0
-            ;;
-    esac
-    warn "${ORCHESTRATOR_CMD} state ${query} failed (exit ${status}); answering in bash instead"
-    return 1
-}
-
 # Asks ORCHESTRATOR_CMD state <query> (#252) for one of the reads that always ask the tool: the per-item reads since
 # slice 82 of ~105 deleted their switch and bash fallback (the infra-failure, invocation and env-unblock counters and
 # the runaway-blocked, plan-block, blocked-replan and background-stall markers), the last diagnostic, the pre-check
 # result, the pull-duration baseline and the rate-limit check since slice 83 of ~106, and the session-denials summary
-# and the daily digest's first day due since slice 84 of ~107. Passes the remaining arguments. Returns 0 when the tool
-# answered, with its exit status in state_tool_status and what it printed, byte for byte, in state_tool_output (both
-# locals of the caller): exit 0 with the counter, the "<total> <idle>" pair, the diagnostic text, the cached status,
-# the baseline, the summary or the first day due (nothing for a marker that is present, an owner that is rate-limited
-# or a digest that is not due), or exit 1 (a marker that is absent, no cached result, no baseline, an owner that is not
-# rate-limited, a session-denials file jq could not read, a day before today that cannot be worked out), and from
-# rate-limit exit 4 (not rate-limited, the file stale), for any file and any content. Any other status (2 a usage
-# error, 3 a refusal, 125 the answer could not be written, 126 or 127 the tool is missing, 130 and above a signal) is
-# no answer: this warns, naming the query and the exit status, and returns 1, and the caller returns 2 (unknown);
-# nothing reads the file in bash instead. Every installed tool has these reads, so --capabilities is not asked. The
-# tool's stderr passes through.
+# and the daily digest's first day due since slice 84 of ~107, and lib/workflow-board's Workflow project cache since
+# slice 85 of ~107. Passes the remaining arguments. Returns 0 when the tool answered, with its exit status in
+# state_tool_status and what it printed, byte for byte, in state_tool_output (both locals of the caller): exit 0 with
+# the counter, the "<total> <idle>" pair, the diagnostic text, the cached status, the baseline, the summary, the first
+# day due or the cached project ids and options (nothing for a marker that is present, an owner that is rate-limited or
+# a digest that is not due), or exit 1 (a marker that is absent, no cached result, no baseline, an owner that is not
+# rate-limited, a session-denials file jq could not read, a day before today that cannot be worked out, no usable
+# project cache entry), and from rate-limit exit 4 (not rate-limited, the file stale), for any file and any content. Any
+# other status (2 a usage error, 3 a refusal, 125 the answer could not be written, 126 or 127 the tool is missing, 130
+# and above a signal) is no answer: this warns, naming the query and the exit status, and returns 1, and the caller
+# returns 2 (unknown); nothing reads the file in bash instead. Every installed tool has these reads, so --capabilities
+# is not asked. The tool's stderr passes through.
 _state_tool_read() {
     local query="$1" text status
     shift

@@ -181,9 +181,9 @@ ORCHESTRATOR_DOTNET_PREDICATES="${ORCHESTRATOR_DOTNET_PREDICATES:-1}"
 # bash): the counters, the rate-limit reset, the pre-check record, the last diagnostic, the markers, the removals,
 # the pull-duration history, the session-denials line and the pre-flight record, and the daily digest's marker write
 # and session-denials prune; the digest lock, the per-day loop and the sends stay in bash. Also the per-item
-# transcript and CodeGraph index directories: making one, and linking a pivoted PR's to its Issue's. And the Workflow
-# board's disk cache in lib/workflow-board: reading project-cache.json (load_project_cache) and writing it
-# (save_project_cache).
+# transcript and CodeGraph index directories: making one, and linking a pivoted PR's to its Issue's. And the write of
+# the Workflow board's disk cache in lib/workflow-board, project-cache.json (save_project_cache); reading it
+# (load_project_cache) always asks the tool since slice 85 of ~107 deleted its bash.
 # shellcheck disable=SC2034  # read by lib/state and lib/workflow-board after sourcing
 ORCHESTRATOR_DOTNET_STATE="${ORCHESTRATOR_DOTNET_STATE:-1}"
 # shellcheck disable=SC2034  # read by lib/github after sourcing

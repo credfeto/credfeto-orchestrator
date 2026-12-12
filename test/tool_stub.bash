@@ -146,6 +146,14 @@
 #                                          own locale and works in the TZ it was given; --ctype and --collate are
 #                                          ignored. The reads themselves are tested in C# (test/fixtures/state-parity.json,
 #                                          state-writes-parity.json, state-digest-parity.json, state-summary-parity.json)
+#   state project-cache                    reads project-cache.json under --session-dir as lib/workflow-board read it in
+#                                          bash before the tool did (slice 85; /usr/bin/jq, so a test's jq stub is not
+#                                          asked): exit 1 when it is not a regular file, is empty, is not --repo's or
+#                                          --cache-version's, was cached more than --ttl seconds before --now or lacks
+#                                          an id; else exit 0 with the tool's hit: an empty line, the project and Status
+#                                          field ids (each \ doubled and each newline written \n), then each option's
+#                                          name and id on lines of their own. The read itself is tested in C#
+#                                          (test/fixtures/project-cache-parity.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -995,6 +1003,43 @@ case "$1 ${2:-}" in
             exit 0
         fi
         printf '%s\n' "${day}"
+        exit 0
+        ;;
+    "state project-cache")
+        # The Workflow project cache read as lib/workflow-board ran it in bash before the tool did (slice 85), over
+        # project-cache.json under --session-dir, answered as the tool answers a hit, so the board and main-loop tests
+        # keep their answers; the read itself is tested in C# (ProjectCacheParityTests,
+        # test/fixtures/project-cache-parity.json)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        cache_file="${opt[session-dir]:-}/project-cache.json"
+        [ -f "${cache_file}" ] || exit 1
+        cached_json=$(cat "${cache_file}" 2> /dev/null) || exit 1
+        [ -n "${cached_json}" ] || exit 1
+        _cache_field() { printf '%s' "${cached_json}" | /usr/bin/jq -r --arg k "$1" '.[$k] // empty' 2> /dev/null; }
+        _escaped() {
+            local value="${1//\\/\\\\}"
+            printf '%s\n' "${value//$'\n'/\\n}"
+        }
+        cached_at=$(_cache_field cached_at)
+        [[ "${cached_at}" =~ ^[0-9]+$ ]] || exit 1
+        [ "$(_cache_field repo)" = "${opt[repo]:-}" ] || exit 1
+        [ "$(_cache_field cache_version)" = "${opt[cache-version]:-}" ] || exit 1
+        (( ${opt[now]:-0} - cached_at <= ${opt[ttl]:-0} )) || exit 1
+        project_id=$(_cache_field project_id)
+        [ -n "${project_id}" ] || exit 1
+        status_field_id=$(_cache_field status_field_id)
+        [ -n "${status_field_id}" ] || exit 1
+        printf '\n'
+        _escaped "${project_id}"
+        _escaped "${status_field_id}"
+        while IFS=$'\t' read -r name id; do
+            [ -z "${name}" ] && continue
+            printf '%s\n%s\n' "${name}" "${id}"
+        done < <(printf '%s' "${cached_json}" \
+            | /usr/bin/jq -r '.option_ids // {} | to_entries[] | "\(.key)\t\(.value)"' 2> /dev/null)
         exit 0
         ;;
     git\ *)

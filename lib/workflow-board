@@ -36,18 +36,6 @@ _wf_assoc_to_json() {
     done | jq -s 'add // {}'
 }
 
-# Fills the associative array named by $1 from the JSON object at key $3 of the JSON in $2.
-# shellcheck disable=SC2178  # the nameref is an array named by the caller
-_wf_assoc_from_json() {
-    local -n _wf_arr="$1"
-    local json="$2" key="$3" name id
-    _wf_arr=()
-    while IFS=$'\t' read -r name id; do
-        [ -z "${name}" ] && continue
-        _wf_arr["${name}"]="${id}"
-    done < <(printf '%s' "${json}" | jq -r --arg k "${key}" '.[$k] // {} | to_entries[] | "\(.key)\t\(.value)"' 2>/dev/null)
-}
-
 # Stores the associative array named by $2 in _WF_CACHE for the current repo: one
 # "<repo>:<prefix>:<name>" entry per option and the newline-delimited "<repo>:<prefix>_names" index.
 # Arguments: prefix, array name.
@@ -87,87 +75,69 @@ _wf_cache_forget_assoc() {
     done
 }
 
-# Attempts to populate _WF_PROJECT_ID, _WF_STATUS_FIELD_ID, _WF_OPTION_IDS and _WF_CACHED_REPO
-# from the on-disk project cache for the current repo, without making any network call. Returns 0
-# (hit) when a fresh (within PROJECT_CACHE_TTL seconds) cache entry was found and loaded; returns 1
-# (miss) when the file is absent, unparseable, incomplete, stale, or written by a different
-# PROJECT_CACHE_VERSION, leaving the caller to perform a live discovery. The version check is what
-# stops an entry written before #1519, whose status_field_id is the old Workflow Status field,
-# being served for up to an hour after the board has been converted.
+# Attempts to populate _WF_PROJECT_ID, _WF_STATUS_FIELD_ID, _WF_OPTION_IDS and _WF_CACHED_REPO from the on-disk project
+# cache for the current repo, without making any network call, by asking ORCHESTRATOR_CMD state project-cache (#252;
+# always, with no switch, capability check or bash read since slice 85 of ~107). The tool reads project-cache.json
+# under SESSION_BASE_DIR with the checks bash made: a hit needs an entry for REPO_FULL written by this
+# PROJECT_CACHE_VERSION within PROJECT_CACHE_TTL seconds, holding both ids. The version check is what stops an entry
+# written before #1519, whose status_field_id is the old Workflow Status field, being served for up to an hour after
+# the board has been converted.
+#
+# The clock and the TTL are worked out here first, with bash's own arithmetic, as bash's age check evaluated them
+# (PROJECT_CACHE_TTL is any text from the environment: an expression, a leading 0 read as octal, an unset name read as
+# 0), and passed as plain decimal integers, so the tool never evaluates shell arithmetic. A TTL bash cannot evaluate
+# failed the age check, so it is a miss without asking the tool. The other locals are declared after it, so the TTL
+# text sees only now and ttl.
+#
+# Returns 0 (hit) with the globals set, the options replacing the old ones and _WF_CREATION_FAILED and
+# _WF_CONVERSION_FAILED cleared; 1 (miss: no usable entry, or a TTL bash cannot evaluate); 2 (unknown: the tool gave no
+# answer, or one this cannot read, which has been warned about). 1 and 2 leave the globals as they were, and the caller
+# takes both as no cache and discovers the project live: nothing is read from the file in bash.
+#
+# The tool's hit starts with an empty line, then the project id and the Status field id, each with every \ doubled and
+# every newline written \n (printf %b decodes them), then each option's name and id on lines of their own, in the order
+# bash's read of the file assigned them, so a repeated name's last id wins. An older installed tool's hit has no empty
+# first line: the two ids as they are, then a "<name>\t<id>" line per option, read as bash read them.
 load_project_cache() {
-    local cache_file cached_json cached_at now_unix tool_status
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ]; then
-        tool_status=0
-        _wf_load_project_cache_with_tool || tool_status=$?
-        [ "${tool_status}" = 2 ] || return "${tool_status}"
+    local now ttl
+    now=$(date +%s)
+    # (( )) returns 1 on an expression it cannot evaluate, as the age check did; $(( )) would abort the shell
+    (( now = now, ttl = PROJECT_CACHE_TTL, 1 )) || return 1
+    local state_tool_output state_tool_status project_id="" status_field_id="" name id i readable=1
+    local -a lines=() option_names=() option_ids=()
+    _state_tool_read project-cache --session-dir "${SESSION_BASE_DIR}" --repo "${REPO_FULL}" \
+        --cache-version "${PROJECT_CACHE_VERSION}" --ttl "${ttl}" --now "${now}" || return 2
+    [ "${state_tool_status}" = 0 ] || return 1
+    # Every answer ends with a newline; mapfile then gives one element per line, empty lines kept
+    if [[ "${state_tool_output}" == *$'\n' ]]; then
+        mapfile -t lines <<< "${state_tool_output%$'\n'}"
     fi
-    cache_file=$(project_cache_file_path)
-    [ -f "${cache_file}" ] || return 1
-
-    cached_json=$(cat "${cache_file}" 2>/dev/null) || return 1
-    [ -n "${cached_json}" ] || return 1
-
-    cached_at=$(printf '%s' "${cached_json}" | jq -r '.cached_at // empty' 2>/dev/null)
-    [[ "${cached_at}" =~ ^[0-9]+$ ]] || return 1
-
-    # Defensive check: SESSION_BASE_DIR is expected to already be repo-scoped (set by
-    # set_repo_context), so this should always match, but validating the stored repo
-    # guards against ever serving one repo's cached IDs for another if that assumption
-    # is ever violated (e.g. a future change to SESSION_BASE_DIR's derivation).
-    local cached_repo
-    cached_repo=$(printf '%s' "${cached_json}" | jq -r '.repo // empty' 2>/dev/null)
-    [ "${cached_repo}" = "${REPO_FULL}" ] || return 1
-
-    [ "$(printf '%s' "${cached_json}" | jq -r '.cache_version // empty' 2>/dev/null)" = "${PROJECT_CACHE_VERSION}" ] || return 1
-
-    now_unix=$(date +%s)
-    (( now_unix - cached_at <= PROJECT_CACHE_TTL )) || return 1
-
-    local project_id status_field_id
-    project_id=$(printf '%s' "${cached_json}" | jq -r '.project_id // empty' 2>/dev/null)
-    [ -n "${project_id}" ] || return 1
-    status_field_id=$(printf '%s' "${cached_json}" | jq -r '.status_field_id // empty' 2>/dev/null)
-    [ -n "${status_field_id}" ] || return 1
-
-    _wf_assoc_from_json _WF_OPTION_IDS "${cached_json}" option_ids
-
-    _WF_PROJECT_ID="${project_id}"
-    _WF_STATUS_FIELD_ID="${status_field_id}"
-    _WF_CACHED_REPO="${REPO_FULL}"
-    _WF_CREATION_FAILED=""
-    _WF_CONVERSION_FAILED=""
-    return 0
-}
-
-# load_project_cache through the tool (ORCHESTRATOR_DOTNET_STATE=1, #252): ORCHESTRATOR_CMD state project-cache reads
-# the same file with the same checks. Returns 0 on a hit, with the globals set as load_project_cache sets them, 1 on a
-# miss, leaving them alone, and 2 when the tool refused, failed or gave an answer this cannot read (lib/state has
-# warned), so load_project_cache answers in bash.
-_wf_load_project_cache_with_tool() {
-    local state_tool_output state_tool_status project_id="" status_field_id="" name id
-    _state_tool_answers project-cache --session-dir "${SESSION_BASE_DIR}" --repo "${REPO_FULL}" \
-        --cache-version "${PROJECT_CACHE_VERSION}" --ttl "${PROJECT_CACHE_TTL}" --now "$(date +%s)" || return 2
-    case "${state_tool_status}" in
-        0) ;;
-        1) return 1 ;;
-        *)
-            warn "${ORCHESTRATOR_CMD} state project-cache answered with exit ${state_tool_status}; answering in bash instead"
-            return 2
-            ;;
-    esac
-    {
-        IFS= read -r project_id
-        IFS= read -r status_field_id
-    } <<< "${state_tool_output}"
-    if [ -z "${project_id}" ] || [ -z "${status_field_id}" ]; then
-        warn "${ORCHESTRATOR_CMD} state project-cache answered without the project and Status field ids; answering in bash instead"
+    if [ "${#lines[@]}" -ge 3 ] && [ -z "${lines[0]}" ] && (( ${#lines[@]} % 2 == 1 )); then
+        printf -v project_id '%b' "${lines[1]}"
+        printf -v status_field_id '%b' "${lines[2]}"
+        for (( i = 3; i < ${#lines[@]}; i += 2 )); do
+            [ -n "${lines[i]}" ] || readable=0
+            option_names+=("${lines[i]}")
+            option_ids+=("${lines[i + 1]}")
+        done
+    elif [ "${#lines[@]}" -ge 2 ] && [ -n "${lines[0]}" ]; then
+        project_id=${lines[0]}
+        status_field_id=${lines[1]}
+        for (( i = 2; i < ${#lines[@]}; i++ )); do
+            IFS=$'\t' read -r name id <<< "${lines[i]}"
+            [ -z "${name}" ] && continue
+            option_names+=("${name}")
+            option_ids+=("${id}")
+        done
+    fi
+    if [ "${readable}" = 0 ] || [ -z "${project_id}" ] || [ -z "${status_field_id}" ]; then
+        warn "${ORCHESTRATOR_CMD} state project-cache answered a hit this cannot read; taking its answer as unknown"
         return 2
     fi
     _WF_OPTION_IDS=()
-    while IFS=$'\t' read -r name id; do
-        [ -z "${name}" ] && continue
-        _WF_OPTION_IDS["${name}"]="${id}"
-    done < <(printf '%s' "${state_tool_output}" | tail -n +3)
+    for i in "${!option_names[@]}"; do
+        _WF_OPTION_IDS["${option_names[i]}"]="${option_ids[i]}"
+    done
     _WF_PROJECT_ID="${project_id}"
     _WF_STATUS_FIELD_ID="${status_field_id}"
     _WF_CACHED_REPO="${REPO_FULL}"

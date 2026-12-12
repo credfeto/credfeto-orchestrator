@@ -4,10 +4,12 @@
 # shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# ORCHESTRATOR_DOTNET_STATE (#252) and the Workflow project cache: when on, load_project_cache asks ORCHESTRATOR_CMD
-# state project-cache and save_project_cache has ORCHESTRATOR_CMD state save-project-cache write the file, each
-# running its bash version, with a warning, when the tool does not answer or write.
-# test/oneshot-project-cache-parity.bats checks what both sides return, set and write.
+# The Workflow project cache and the .NET tool (#252). load_project_cache always asks ORCHESTRATOR_CMD state
+# project-cache (since slice 85 of ~107: no switch, capability check or bash read), passing the clock and the TTL as
+# bash's own arithmetic works them out; a non-answer, or an answer it cannot read, warns and returns 2 (unknown), which
+# discover_or_create_workflow_project takes as no cache. With ORCHESTRATOR_DOTNET_STATE on, save_project_cache has
+# ORCHESTRATOR_CMD state save-project-cache write the file, writing it in bash, with a warning, when the tool does not.
+# test/oneshot-project-cache-parity.bats checks what the tool answers and what both sides write.
 
 bats_require_minimum_version 1.5.0
 
@@ -34,7 +36,7 @@ _tool_answers() {
     printf '%s' "$2" > "${TEST_TMP}/status"
 }
 
-# A cache file bash answers a hit from, and date fixed at its time
+# A cache file the bash before slice 85 answered a hit from (PVT_bash), and date fixed at its time
 make_bash_cache() {
     REPO_FULL=owner/repo
     PROJECT_CACHE_VERSION=2
@@ -57,81 +59,195 @@ run_load() {
     done | LC_ALL=C sort | tr -d '\n'
 }
 
-@test "load_project_cache hands its options and the clock to ORCHESTRATOR_CMD state project-cache when switched on (#252)" {
-    make_project_cache_cmd_stub
-    make_bash_cache
-    ORCHESTRATOR_DOTNET_STATE=1
-    _tool_answers $'PVT_tool\nPVTSSF_tool\n' 1
-    run_load > /dev/null
-    [ "$(cat "${TEST_TMP}/cmd_args")" = "state
-project-cache
---session-dir
-${SESSION_BASE_DIR}
---repo
-owner/repo
---cache-version
-2
---ttl
-3600
---now
-1700000100
----" ]
+# The project cache read's arguments, as the stand-in logged them, one a line, for the given --ttl and --now
+_expected_args() {
+    printf '%s\n' state project-cache --session-dir "${SESSION_BASE_DIR}" --repo owner/repo --cache-version 2 \
+        --ttl "$1" --now "$2" ---
 }
 
-@test "load_project_cache takes the tool's hit, its options replacing the old ones, without reading the file (#252)" {
+@test "load_project_cache asks ORCHESTRATOR_CMD state project-cache whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check (#252)" {
+    local switch
     make_project_cache_cmd_stub
     make_bash_cache
-    ORCHESTRATOR_DOTNET_STATE=1
-    _tool_answers $'PVT_tool\nPVTSSF\ttab\n  In Progress \topt 2\nDone\t\nback\\slash\topt\\3\n' 0
-    run --separate-stderr run_load
-    [ "${output}" = "0 PVT_tool PVTSSF	tab owner/repo [  In Progress ]=opt 2 [Done]= [back\\slash]=opt\\3" ]
-    [ "${stderr}" = "" ]
-    _tool_answers $'PVT_tool\nPVTSSF_tool\n' 0
+    # A binary that lists only the cache write: the read is asked all the same
+    ORCHESTRATOR_CMD_CHECKED=1
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state save-project-cache'$'\n'
+    _tool_answers "" 1
+    for switch in 0 1; do
+        rm -f "${TEST_TMP}/cmd_args"
+        ORCHESTRATOR_DOTNET_STATE=${switch}
+        run --separate-stderr run_load
+        [ "${output}" = "1 PVT_before PVTSSF_before  [Before]=opt_before" ]
+        [ "${stderr}" = "" ]
+        [ "$(cat "${TEST_TMP}/cmd_args")" = "$(_expected_args 3600 1700000100)" ]
+    done
+}
+
+@test "load_project_cache passes PROJECT_CACHE_TTL and the clock as bash's arithmetic works them out (#252)" {
+    local ttl expected
+    make_project_cache_cmd_stub
+    make_bash_cache
+    _tool_answers "" 1
+    unset NO_SUCH_TTL_VARIABLE
+    for ttl in '3600=3600' '7200/2=3600' '010=8' '0x10=16' '-5=-5' ' 42 =42' 'NO_SUCH_TTL_VARIABLE=0' '=0' \
+        '99999999999999999999=7766279631452241919'; do
+        rm -f "${TEST_TMP}/cmd_args"
+        PROJECT_CACHE_TTL=${ttl%%=*}
+        expected=${ttl#*=}
+        load_project_cache || true
+        [ "$(cat "${TEST_TMP}/cmd_args")" = "$(_expected_args "${expected}" 1700000100)" ]
+    done
+    # The clock as date printed it, read as bash reads an integer: nothing is 0
+    PROJECT_CACHE_TTL=3600
+    rm -f "${TEST_TMP}/cmd_args"
+    date() { printf '\n'; }
+    load_project_cache || true
+    [ "$(cat "${TEST_TMP}/cmd_args")" = "$(_expected_args 3600 0)" ]
+}
+
+@test "load_project_cache takes a TTL bash cannot evaluate for a miss, without asking the tool (#252)" {
+    local ttl
+    make_project_cache_cmd_stub
+    make_bash_cache
+    _tool_answers $'\nPVT_tool\nPVTSSF_tool\n' 0
+    for ttl in 'bad bad' '1/0' '09' '(' ; do
+        PROJECT_CACHE_TTL=${ttl}
+        run --separate-stderr run_load
+        [ "${output}" = "1 PVT_before PVTSSF_before  [Before]=opt_before" ]
+        [ ! -e "${TEST_TMP}/cmd_args" ]
+    done
+}
+
+@test "load_project_cache reads the tool's hit: the escaped ids, then each option's name and id, in order, the last of a repeated name winning (#252)" {
+    local key
+    make_project_cache_cmd_stub
+    make_bash_cache
+    _WF_PROJECT_ID=PVT_before
+    _WF_OPTION_IDS=(["Before"]=opt_before)
+    _WF_CACHED_REPO=""
+    _WF_CREATION_FAILED=1
+    _WF_CONVERSION_FAILED=1
+    # Each id with every \ doubled and every newline written \n; option names and ids raw, a tab kept in either
+    printf '%s\n' '' 'PVT\\x\ny\\n' "SF\\\\\\\\" 'Planning' 'opt\1' $'Tab\tName' $'id\twith\ttabs' 'Planning' 'opt_last' \
+        '@' 'at_id' '*' 'star_id' 'Done' '' '  In Progress ' ' opt 2 ' '\c' '\n' > "${TEST_TMP}/answer"
+    load_project_cache
+    [ "${_WF_PROJECT_ID}" = $'PVT\\x\ny\\n' ]
+    [ "${_WF_STATUS_FIELD_ID}" = "SF\\\\" ]
+    [ "${_WF_CACHED_REPO}" = owner/repo ]
+    [ -z "${_WF_CREATION_FAILED}" ]
+    [ -z "${_WF_CONVERSION_FAILED}" ]
+    [ "${#_WF_OPTION_IDS[@]}" -eq 7 ]
+    [ "${_WF_OPTION_IDS[Planning]}" = opt_last ]
+    key=$'Tab\tName'
+    [ "${_WF_OPTION_IDS[${key}]}" = $'id\twith\ttabs' ]
+    key='@'
+    [ "${_WF_OPTION_IDS[${key}]}" = at_id ]
+    key='*'
+    [ "${_WF_OPTION_IDS[${key}]}" = star_id ]
+    [ "${_WF_OPTION_IDS[Done]+set}" = set ]
+    [ -z "${_WF_OPTION_IDS[Done]}" ]
+    key='  In Progress '
+    [ "${_WF_OPTION_IDS[${key}]}" = ' opt 2 ' ]
+    key='\c'
+    [ "${_WF_OPTION_IDS[${key}]}" = '\n' ]
+    [ -z "${_WF_OPTION_IDS[Before]+set}" ]
+    # A hit with no options empties them
+    _tool_answers $'\nPVT_tool\nPVTSSF_tool\n' 0
     run --separate-stderr run_load
     [ "${output}" = "0 PVT_tool PVTSSF_tool owner/repo" ]
+    [ "${stderr}" = "" ]
 }
 
-@test "load_project_cache takes the tool's miss, leaving the globals as they were, though bash would hit (#252)" {
+@test "load_project_cache still reads an older tool's hit: the two ids, then a <name>\\t<id> line per option (#252)" {
     make_project_cache_cmd_stub
     make_bash_cache
-    ORCHESTRATOR_DOTNET_STATE=1
+    _tool_answers $'PVT_old\nPVTSSF\ttab\n  In Progress \topt 2\n\nDone\t\nback\\slash\topt\\3\nDone\tagain\n' 0
+    run --separate-stderr run_load
+    [ "${output}" = "0 PVT_old PVTSSF	tab owner/repo [  In Progress ]=opt 2 [Done]=again [back\\slash]=opt\\3" ]
+    [ "${stderr}" = "" ]
+    _tool_answers $'PVT_old\nPVTSSF_old\n' 0
+    run --separate-stderr run_load
+    [ "${output}" = "0 PVT_old PVTSSF_old owner/repo" ]
+}
+
+@test "load_project_cache takes the tool's miss, leaving the globals as they were, though the file holds a hit (#252)" {
+    make_project_cache_cmd_stub
+    make_bash_cache
     _tool_answers "" 1
     run --separate-stderr run_load
     [ "${output}" = "1 PVT_before PVTSSF_before  [Before]=opt_before" ]
     [ "${stderr}" = "" ]
 }
 
-@test "load_project_cache answers in bash, with a warning, when the tool refuses, fails, is missing or answers no ids (#252)" {
-    make_project_cache_cmd_stub
-    make_bash_cache
-    ORCHESTRATOR_DOTNET_STATE=1
+@test "load_project_cache returns 2 (unknown), with a warning, when the tool refuses, fails or is missing, reading nothing in bash (#252)" {
     local exit_code
-    for exit_code in 2 3 4 125; do
-        # 4 is an answer to the state queries, but not one project-cache gives
-        _tool_answers $'PVT_tool\nPVTSSF_tool\n' "${exit_code}"
+    make_project_cache_cmd_stub
+    # A file the bash before slice 85 would have answered a hit from: nothing reads it now
+    make_bash_cache
+    for exit_code in 2 3 4 125 126 130; do
+        # 4 is an answer to the rate-limit read only
+        _tool_answers $'\nPVT_tool\nPVTSSF_tool\n' "${exit_code}"
         run --separate-stderr run_load
-        [ "${output}" = "0 PVT_bash PVTSSF_bash owner/repo [Planning]=opt_bash" ]
-        [[ "${stderr}" == *"answering in bash instead"* ]]
-    done
-    for answer in "" $'PVT_tool\n' $'\nPVTSSF_tool\n' $'PVT_tool\n\nPlanning\topt\n'; do
-        _tool_answers "${answer}" 0
-        run --separate-stderr run_load
-        [ "${output}" = "0 PVT_bash PVTSSF_bash owner/repo [Planning]=opt_bash" ]
-        [[ "${stderr}" == *"answering in bash instead"* ]]
+        [ "${output}" = "2 PVT_before PVTSSF_before  [Before]=opt_before" ]
+        [[ "${stderr}" == *"fake-orchestrator state project-cache failed (exit ${exit_code}); taking its answer as unknown"* ]]
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr run_load
-    [ "${output}" = "0 PVT_bash PVTSSF_bash owner/repo [Planning]=opt_bash" ]
-    [[ "${stderr}" == *"no-such-tool state project-cache failed (exit 127); answering in bash instead"* ]]
+    [ "${output}" = "2 PVT_before PVTSSF_before  [Before]=opt_before" ]
+    [[ "${stderr}" == *"no-such-tool state project-cache failed (exit 127); taking its answer as unknown"* ]]
 }
 
-@test "the project cache never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
+@test "load_project_cache returns 2 (unknown), with a warning, for a hit it cannot read, leaving the globals as they were (#252)" {
+    local answer
     make_project_cache_cmd_stub
     make_bash_cache
+    for answer in "" $'\n' $'PVT_tool\n' $'PVT_tool\nPVTSSF_tool' $'\nPVT_tool\nPVTSSF_tool' $'\nPVT_tool\nPVTSSF_tool\nPlanning\n' \
+        $'\n\nPVTSSF_tool\n' $'\nPVT_tool\n\n' $'PVT_tool\n\nPlanning\topt\n' $'\nPVT_tool\nPVTSSF_tool\n\nopt\n' \
+        $'\nPVT_tool\nPVTSSF_tool\nPlanning\nopt\nDone\n'; do
+        _tool_answers "${answer}" 0
+        run --separate-stderr run_load
+        [ "${output}" = "2 PVT_before PVTSSF_before  [Before]=opt_before" ]
+        [[ "${stderr}" == *"fake-orchestrator state project-cache answered a hit this cannot read; taking its answer as unknown"* ]]
+    done
+}
+
+@test "discover_or_create_workflow_project discovers the board live when the project cache read is unknown or a miss, and not when it is a hit (#252)" {
+    local exit_code
+    make_project_cache_cmd_stub
+    make_bash_cache
+    make_stub gh 'printf "%s\n" "$*" >> "${TEST_TMP}/gh_calls"; exit 1'
+    for exit_code in 3 1; do
+        rm -f "${TEST_TMP}/gh_calls"
+        _tool_answers $'\nPVT_tool\nPVTSSF_tool\n' "${exit_code}"
+        _WF_PROJECT_ID=PVT_before
+        _WF_CACHED_REPO=""
+        _WF_CACHE=()
+        discover_or_create_workflow_project 2> "${TEST_TMP}/stderr"
+        # Live discovery reset the globals and asked GitHub, which failed here: no id is served
+        [ -s "${TEST_TMP}/gh_calls" ]
+        grep -q '^api graphql ' "${TEST_TMP}/gh_calls"
+        [ -z "${_WF_PROJECT_ID}" ]
+        [ -z "${_WF_CACHED_REPO}" ]
+        [ -z "${_WF_CACHE["owner/repo:discovered"]:-}" ]
+    done
+    grep -q 'GraphQL query failed' "${TEST_TMP}/stderr"
+    rm -f "${TEST_TMP}/gh_calls"
+    _tool_answers $'\nPVT_tool\nPVTSSF_tool\nPlanning\nopt_tool\n' 0
+    _WF_CACHE=()
+    discover_or_create_workflow_project
+    [ ! -e "${TEST_TMP}/gh_calls" ]
+    [ "${_WF_PROJECT_ID}" = PVT_tool ]
+    [ "${_WF_CACHED_REPO}" = owner/repo ]
+    [ "${_WF_CACHE["owner/repo:discovered"]}" = 1 ]
+    [ "${_WF_CACHE["owner/repo:opt:Planning"]}" = opt_tool ]
+}
+
+@test "save_project_cache never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
+    make_project_cache_cmd_stub
+    REPO_FULL=owner/repo
     ORCHESTRATOR_DOTNET_STATE=0
-    run --separate-stderr run_load
-    [ "${output}" = "0 PVT_bash PVTSSF_bash owner/repo [Planning]=opt_bash" ]
     _WF_PROJECT_ID=PVT_saved
+    _WF_STATUS_FIELD_ID=PVTSSF_saved
     _WF_OPTION_IDS=(["Planning"]=opt1)
     save_project_cache
     [ "$(jq -r .project_id "$(project_cache_file_path)")" = PVT_saved ]

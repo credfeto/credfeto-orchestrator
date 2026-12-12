@@ -5,8 +5,9 @@
 # shellcheck disable=SC2329  # functions overridden in @test bodies are called by the functions under test
 
 # ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found, it switches only the lib/state writes
-# (test/oneshot-dotnet-state-writes.bats) and the project cache (test/oneshot-dotnet-project-cache.bats); every
-# read-only lib/state query asks ORCHESTRATOR_CMD state whatever it says. The per-item counter and marker reads
+# (test/oneshot-dotnet-state-writes.bats) and the project cache write (test/oneshot-dotnet-project-cache.bats, which
+# also covers the project cache read, asking the tool since slice 85 of ~107); every read-only lib/state query asks
+# ORCHESTRATOR_CMD state whatever it says. The per-item counter and marker reads
 # (load_infra_failure_count, load_pr_invocation_counts, load_issue_invocation_counts, load_env_unblock_attempts,
 # runaway_blocked_marked, issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked) have done
 # so since slice 82 of ~105 deleted their switch and bash, load_last_diagnostic, load_precheck_result,
@@ -133,7 +134,7 @@ _counter_read_calls() {
     local switch o="${ORCHESTRATOR_STATE_DIR}"
     make_bash_state
     ORCHESTRATOR_CMD_CHECKED=1
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state project-cache'$'\n'
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state save-project-cache'$'\n'
     LC_ALL=C.UTF-8
     for switch in 0 1; do
         : > "${TOOL_STUB_DIR}/calls"
@@ -440,7 +441,7 @@ due [] 2" ]
     local switch
     make_bash_state
     ORCHESTRATOR_CMD_CHECKED=1
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state project-cache'$'\n'
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state save-project-cache'$'\n'
     PULL_DURATION_MIN_SAMPLES=4
     LC_ALL=C.UTF-8
     for switch in 0 1; do
