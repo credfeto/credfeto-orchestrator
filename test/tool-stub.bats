@@ -335,3 +335,30 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
 }
+
+@test "the stub's default project cache read reads project-cache.json as bash did and answers as the tool does (#252)" {
+    local session="${TEST_TMP}/session"
+    local -a o=(--repo owner/repo --cache-version 2 --ttl 3600)
+    mkdir -p "${session}"
+    run "${ORCHESTRATOR_CMD}" state project-cache --session-dir "${session}" "${o[@]}" --now 1700000100
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    jq -n '{repo: "owner/repo", project_id: "PVT\\x\ny", status_field_id: "SF",
+        option_ids: {"Planning": "o1", "": "skipped", "In Progress": "o\t2"}, cache_version: "2", cached_at: 1700000000}' \
+        > "${session}/project-cache.json"
+    "${ORCHESTRATOR_CMD}" state project-cache --session-dir "${session}" "${o[@]}" --now 1700003600 > "${TEST_TMP}/out"
+    # An empty name's line starts with a tab, which read drops, so its id is read as the name
+    cmp "${TEST_TMP}/out" <(printf '%s\n' '' 'PVT\\x\ny' SF Planning o1 skipped '' 'In Progress' $'o\t2')
+    run "${ORCHESTRATOR_CMD}" state project-cache --session-dir "${session}" "${o[@]}" --now 1700003601
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" state project-cache --session-dir "${session}" --repo owner/other --cache-version 2 \
+        --ttl 3600 --now 1700000100
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" state project-cache --session-dir "${session}" --repo owner/repo --cache-version 1 \
+        --ttl 3600 --now 1700000100
+    [ "${status}" -eq 1 ]
+    jq -n '{repo: "owner/repo", project_id: "PVT", status_field_id: "", cache_version: "2", cached_at: 1700000000}' \
+        > "${session}/project-cache.json"
+    run "${ORCHESTRATOR_CMD}" state project-cache --session-dir "${session}" "${o[@]}" --now 1700000100
+    [ "${status}" -eq 1 ]
+}
