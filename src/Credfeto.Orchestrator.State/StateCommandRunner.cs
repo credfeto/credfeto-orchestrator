@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Orchestrator.Git;
 
 namespace Credfeto.Orchestrator.State;
 
@@ -26,9 +27,11 @@ public sealed class StateCommandRunner
     private const string PROGRAM = "credfeto-orchestrator";
 
     private const string USAGE = """
-        Usage: credfeto-orchestrator state infra-failures|invocations|last-diagnostic --session-dir <dir>
-                   --type <type> --id <id>
+        Usage: credfeto-orchestrator state infra-failures|invocations --session-dir <dir> --type <type> --id <id>
+                   [--ctype <locale> --collate <locale>]
+               credfeto-orchestrator state last-diagnostic --session-dir <dir> --type <type> --id <id>
                credfeto-orchestrator state env-unblock-attempts --session-dir <dir> --id <id>
+                   [--ctype <locale> --collate <locale>]
                credfeto-orchestrator state marker --session-dir <dir> --type <type> --id <id> --kind <kind>
                credfeto-orchestrator state precheck-result --session-dir <dir> --key <key> --sha <sha>
                credfeto-orchestrator state pull-duration-baseline --state-dir <dir> --owner <owner> --min-samples <n>
@@ -70,7 +73,11 @@ public sealed class StateCommandRunner
         (--kind plan-block, blocked-replan, background-stall or runaway-blocked) issue_plan_block_marked,
         issue_blocked_replan_marked, background_stall_marked or runaway_blocked_marked, last-diagnostic
         load_last_diagnostic, precheck-result load_precheck_result, pull-duration-baseline pull_duration_baseline,
-        rate-limit is_owner_rate_limited and session-denials-summary summarise_session_denials_day.
+        rate-limit is_owner_rate_limited and session-denials-summary summarise_session_denials_day. infra-failures,
+        invocations and env-unblock-attempts answer every file: --ctype and --collate are the caller's effective
+        LC_CTYPE and LC_COLLATE (${LC_ALL:-${LC_CTYPE:-${LANG:-}}} and the same for LC_COLLATE), which decide what
+        [0-9] takes; NUL bytes are dropped with a warning, as $(...) drops them, and a file that cannot be read is
+        what cat prints for it, nothing.
 
         Each save- command writes the file its lib/state function writes, with the same bytes, and leaves it with the
         mode, owner and group that function's write leaves: save-infra-failures save_infra_failure_count,
@@ -106,7 +113,9 @@ public sealed class StateCommandRunner
 
         Exit codes: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is stale, so the caller
         removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an argument that is not
-        UTF-8, a file that cannot be read or holds a NUL byte, or text bash reads by the locale's rules), so lib/state
+        UTF-8, a file that cannot be read or holds a NUL byte, or text bash reads by the locale's rules, which for
+        infra-failures, invocations and env-unblock-attempts is only non-ASCII text in a locale the tool does not know
+        or with no --ctype and --collate), so lib/state
         answers it, or a write a rename would leave differently from bash's (no directory yet, a link, a directory, a
         file with more than one link or that cannot be written, another owner or group, or a part of the file name
         holding a slash), or a marker, removal or append the shell command would make differently, so lib/state
@@ -180,6 +189,12 @@ public sealed class StateCommandRunner
             }
 
             StateResult answer = await this.AnswerAsync(command: command, cancellationToken: cancellationToken);
+
+            if (answer.Warning is not null)
+            {
+                await error.WriteLineAsync($"{PROGRAM}: state: {answer.Warning}".AsMemory(), cancellationToken);
+            }
+
             await output.WriteAsync(answer.Output, cancellationToken);
             await output.FlushAsync(cancellationToken);
 
@@ -278,10 +293,12 @@ public sealed class StateCommandRunner
                 command: command,
                 cancellationToken: cancellationToken
             ),
-            StateQuery.ENV_UNBLOCK_ATTEMPTS => StateQueries.EnvUnblockAttemptsAsync(
-                sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
-                itemId: command.Option(StateCommandParser.ItemId),
-                cancellationToken: cancellationToken
+            StateQuery.ENV_UNBLOCK_ATTEMPTS => ValueTask.FromResult(
+                StateQueries.EnvUnblockAttempts(
+                    sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
+                    itemId: command.Option(StateCommandParser.ItemId),
+                    locale: TextLocale(command)
+                )
             ),
             StateQuery.MARKER => ValueTask.FromResult(
                 StateQueries.Marker(
@@ -332,20 +349,24 @@ public sealed class StateCommandRunner
 
         if (command.Query == StateQuery.INFRA_FAILURES)
         {
-            return StateQueries.InfraFailuresAsync(
-                sessionDirectory: session,
-                itemType: type,
-                itemId: id,
-                cancellationToken: cancellationToken
+            return ValueTask.FromResult(
+                StateQueries.InfraFailures(
+                    sessionDirectory: session,
+                    itemType: type,
+                    itemId: id,
+                    locale: TextLocale(command)
+                )
             );
         }
 
         return command.Query == StateQuery.INVOCATIONS
-            ? StateQueries.InvocationsAsync(
-                sessionDirectory: session,
-                itemType: type,
-                itemId: id,
-                cancellationToken: cancellationToken
+            ? ValueTask.FromResult(
+                StateQueries.Invocations(
+                    sessionDirectory: session,
+                    itemType: type,
+                    itemId: id,
+                    locale: TextLocale(command)
+                )
             )
             : StateQueries.LastDiagnosticAsync(
                 sessionDirectory: session,
@@ -353,6 +374,15 @@ public sealed class StateCommandRunner
                 itemId: id,
                 cancellationToken: cancellationToken
             );
+    }
+
+    // The caller's locale for [[ =~ ^[0-9]+$ ]] (--ctype and --collate), null when not given or not one the tool knows
+    private static GitTextLocale? TextLocale(StateCommand command)
+    {
+        return StateTextLocales.From(
+            ctype: command.OptionalOption(StateCommandParser.Ctype),
+            collate: command.OptionalOption(StateCommandParser.Collate)
+        );
     }
 
     private static async ValueTask<int> FailAsync(

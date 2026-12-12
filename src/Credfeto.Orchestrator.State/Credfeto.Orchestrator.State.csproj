@@ -39,6 +39,7 @@
     <WarningsAsErrors />
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Credfeto.Orchestrator.Git/Credfeto.Orchestrator.Git.csproj" />
     <ProjectReference Include="../Credfeto.Orchestrator.Jq/Credfeto.Orchestrator.Jq.csproj" />
   </ItemGroup>
   <ItemGroup>
