@@ -7,8 +7,9 @@
 # asks the installed binary for --capabilities once a run, and orchestrator_cmd_supports sends a call to it only when
 # it lists the command; any other call runs in bash, as with its area off, and the run logs one line at most. Discord
 # (since slice 68 of ~70), the git reads (since slice 79 of ~100), the podman queries and session-outcome text
-# heuristics (since slice 80 of ~101) and the Claude result reads (since slice 81 of ~101) have no bash to run instead,
-# so the binary is asked for them whatever it lists. The
+# heuristics (since slice 80 of ~101), the Claude result reads (since slice 81 of ~101) and the per-item state counter
+# and marker reads (since slice 82 of ~105) have no bash to run instead, so the binary is asked for them whatever it
+# lists. The
 # stand-in binaries here print a full usage text to stderr for any command they lack, as the real tool does, so a
 # test sees it if one is ever asked.
 
@@ -190,13 +191,16 @@ _warnings() {
     [ "$(grep -cx "podman result-type-check --result ${file}" "${TEST_TMP}/calls")" -eq 1 ]
 }
 
-# Writes the state files the lib/state reads are run over: PR 1 with two infra failures, "5 2" invocations, a
-# runaway-blocked marker and three environment unblocks, and PR 2 with none of them
+# Writes the state files the switched lib/state reads are run over: PR 1 with a last diagnostic and a pre-check record of
+# abc that passed, PR 2 with neither, and the owner's five pull durations (median 30) and a rate limit that has not
+# reset yet
 _write_state_files() {
-    printf '2\n' > "${SESSION_BASE_DIR}/PullRequest_1.infra-failures"
-    printf '5 2\n' > "${SESSION_BASE_DIR}/PullRequest_1.invocations"
-    : > "${SESSION_BASE_DIR}/PullRequest_1.runaway-blocked"
-    printf '3\n' > "${SESSION_BASE_DIR}/PullRequest_1.env-unblocks"
+    OWNER=owner
+    mkdir -p "${SESSION_BASE_DIR}" "${ORCHESTRATOR_STATE_DIR}/owner"
+    printf 'diagnostic' > "${SESSION_BASE_DIR}/PullRequest_1.last-diagnostic"
+    printf 'abc\npass\n' > "${SESSION_BASE_DIR}/PullRequest_1.precheck"
+    printf '10\n20\n30\n40\n50\n' > "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations"
+    printf '99999999999\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
 }
 
 # Prints 1 when the command in its arguments succeeds, 0 when it fails
@@ -204,21 +208,19 @@ _answer() {
     if "$@"; then printf '1'; else printf '0'; fi
 }
 
-# One run's worth of the read-only lib/state queries, which ORCHESTRATOR_DOTNET_STATE still switches and which check
-# the binary's capabilities (orchestrator_cmd_supports state <query>), answering in bash for a query it lacks: the
-# once-a-run check, then each read of each PR, each in a subshell as the callers do, printing one line of answers per
-# PR
+# One run's worth of the read-only lib/state queries that ORCHESTRATOR_DOTNET_STATE still switches and that check the
+# binary's capabilities (orchestrator_cmd_supports state <query>), answering in bash for a query it lacks: the
+# once-a-run check, then for each PR its last diagnostic, its pre-check result, the owner's pull-duration baseline and
+# rate limit, each in a subshell as the callers do, printing one line of answers per PR
 _run_state_cycle() {
     local id answers
     check_orchestrator_cmd_capabilities
     for id in 1 2; do
         answers=$(
-            load_infra_failure_count PullRequest "${id}"
-            load_pr_invocation_counts "${id}"
-            load_env_unblock_attempts "${id}"
-            printf '%s|%s %s|%s|' "${INFRA_FAILURE_COUNT}" "${PR_INVOCATION_TOTAL}" "${PR_INVOCATION_IDLE}" \
-                "${ENV_UNBLOCK_ATTEMPTS}"
-            _answer runaway_blocked_marked PullRequest "${id}"
+            printf '%s|' "$(load_last_diagnostic PullRequest "${id}")"
+            printf '%s|' "$(load_precheck_result "PullRequest_${id}" abc)"
+            printf '%s|' "$(pull_duration_baseline)"
+            _answer is_owner_rate_limited
         )
         printf '%s\n' "${answers}"
     done
@@ -228,20 +230,20 @@ _run_state_cycle() {
     local expected lines
     ORCHESTRATOR_DOTNET_STATE=1
     _write_state_files
-    printf 'state %s\n' env-unblock-attempts infra-failures invocations marker > "${TEST_TMP}/lacks"
+    printf 'state %s\n' last-diagnostic precheck-result pull-duration-baseline rate-limit > "${TEST_TMP}/lacks"
     _install_stand_in
     expected=$(ORCHESTRATOR_DOTNET_STATE=0 _run_state_cycle)
     mapfile -t lines <<< "${expected}"
     [ "${#lines[@]}" -eq 2 ]
-    [ "${lines[0]}" = "2|5 2|3|1" ]
-    [ "${lines[1]}" = "0|0 0|0|0" ]
+    [ "${lines[0]}" = "diagnostic|pass|30|1" ]
+    [ "${lines[1]}" = "||30|1" ]
 
     run --separate-stderr _run_state_cycle
 
     [ "${status}" -eq 0 ]
     [ "${output}" = "${expected}" ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks state env-unblock-attempts, state infra-failures, state invocations, state marker, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks state last-diagnostic, state precheck-result, state pull-duration-baseline, state rate-limit, so those run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [[ "${stderr}" != *expected:* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
@@ -275,7 +277,7 @@ _run_state_cycle() {
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
-    for query in infra-failures invocations env-unblock-attempts marker; do
+    for query in last-diagnostic precheck-result pull-duration-baseline rate-limit; do
         [ "$(grep -c "^state ${query} " "${TEST_TMP}/calls")" -eq 2 ]
     done
 }
@@ -283,7 +285,7 @@ _run_state_cycle() {
 @test "an ORCHESTRATOR_CMD the environment set is never probed and is asked as before (#2095)" {
     ORCHESTRATOR_DOTNET_STATE=1
     _write_state_files
-    printf 'state infra-failures\n' > "${TEST_TMP}/lacks"
+    printf 'state last-diagnostic\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
 
@@ -291,7 +293,7 @@ _run_state_cycle() {
 
     [ "${status}" -eq 0 ]
     [ "$(grep -c -- '--capabilities' "${TEST_TMP}/calls")" -eq 0 ]
-    [ "$(grep -c '^state infra-failures ' "${TEST_TMP}/calls")" -eq 2 ]
+    [ "$(grep -c '^state last-diagnostic ' "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "with every ORCHESTRATOR_DOTNET area off the installed binary is never run (#2095)" {

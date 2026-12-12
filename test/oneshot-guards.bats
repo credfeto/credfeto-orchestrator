@@ -8,30 +8,10 @@ bats_require_minimum_version 1.5.0
 load test_helper
 load oneshot_helper
 
-# --- parse_two_token_counters (shared by load_pr_invocation_counts / load_issue_invocation_counts, #1264) ---
-
-@test "parse_two_token_counters extracts both tokens from a matching line" {
-    parse_two_token_counters "7 3"
-    [ "${_PARSED_COUNT_TOTAL}" -eq 7 ]
-    [ "${_PARSED_COUNT_IDLE}" -eq 3 ]
-}
-
-@test "parse_two_token_counters fails and zeroes both outputs for a single-token line" {
-    _PARSED_COUNT_TOTAL=9
-    _PARSED_COUNT_IDLE=9
-    local parse_rc=0
-    parse_two_token_counters "7" || parse_rc=$?
-    [ "${parse_rc}" -ne 0 ]
-    [ "${_PARSED_COUNT_TOTAL}" -eq 0 ]
-    [ "${_PARSED_COUNT_IDLE}" -eq 0 ]
-}
-
-@test "parse_two_token_counters fails for garbage input" {
-    run parse_two_token_counters "garbage not numbers"
-    [ "${status}" -ne 0 ]
-}
-
 # --- per-PR invocation guard -----------------------------------------------
+# The counter and marker reads always ask the tool (slice 82 of ~105): these tests answer them with the tool stub's
+# stand-ins (test/tool_stub.bash); how the tool reads a corrupt, single-token or legacy file is tested in C#
+# (test/fixtures/state-parity.json).
 
 @test "load_pr_invocation_counts defaults to 0/0 when no guard file exists" {
     load_pr_invocation_counts 42
@@ -47,25 +27,6 @@ load oneshot_helper
     [ "${PR_INVOCATION_IDLE}" -eq 3 ]
 }
 
-@test "load_pr_invocation_counts treats a corrupt guard file as 0/0" {
-    mkdir -p "${SESSION_BASE_DIR}"
-    printf 'garbage not numbers\n' > "${SESSION_BASE_DIR}/PullRequest_42.invocations"
-    load_pr_invocation_counts 42
-    [ "${PR_INVOCATION_TOTAL}" -eq 0 ]
-    [ "${PR_INVOCATION_IDLE}" -eq 0 ]
-}
-
-@test "load_pr_invocation_counts treats a single-token guard file as 0/0, not aliased into both counters (#1103)" {
-    mkdir -p "${SESSION_BASE_DIR}"
-    # A single lone token used to alias into BOTH total and idle via independent
-    # ${line%% *}/${line##* *} extraction — total=7 idle=7 would instantly exhaust a 5-idle
-    # budget for a PR that was never actually invoked 7 times.
-    printf '7\n' > "${SESSION_BASE_DIR}/PullRequest_42.invocations"
-    load_pr_invocation_counts 42
-    [ "${PR_INVOCATION_TOTAL}" -eq 0 ]
-    [ "${PR_INVOCATION_IDLE}" -eq 0 ]
-}
-
 # --- consecutive infra-failure guard (#1133 review) -----------------------------
 
 @test "load_infra_failure_count defaults to 0 when no guard file exists" {
@@ -78,13 +39,6 @@ load oneshot_helper
     [ -f "${SESSION_BASE_DIR}/Issue_42.infra-failures" ]
     load_infra_failure_count "Issue" 42
     [ "${INFRA_FAILURE_COUNT}" -eq 3 ]
-}
-
-@test "load_infra_failure_count treats a corrupt guard file as 0" {
-    mkdir -p "${SESSION_BASE_DIR}"
-    printf 'garbage\n' > "${SESSION_BASE_DIR}/PullRequest_42.infra-failures"
-    load_infra_failure_count "PullRequest" 42
-    [ "${INFRA_FAILURE_COUNT}" -eq 0 ]
 }
 
 @test "clear_infra_failure_count removes the guard file" {
@@ -179,37 +133,6 @@ load oneshot_helper
     load_issue_invocation_counts 99
     [ "${ISSUE_INVOCATION_TOTAL}" -eq 4 ]
     [ "${ISSUE_INVOCATION_IDLE}" -eq 2 ]
-}
-
-@test "load_issue_invocation_counts treats a corrupt guard file as 0/0" {
-    mkdir -p "${SESSION_BASE_DIR}"
-    printf 'garbage not numbers\n' > "${SESSION_BASE_DIR}/Issue_99.invocations"
-    load_issue_invocation_counts 99
-    [ "${ISSUE_INVOCATION_TOTAL}" -eq 0 ]
-    [ "${ISSUE_INVOCATION_IDLE}" -eq 0 ]
-}
-
-@test "load_issue_invocation_counts treats a legacy single-token guard file as total-only, idle 0 (#1264)" {
-    # Pre-#1264 guard files hold only "<total>" (Issues had no idle counter until #1264 added
-    # one) — must parse the total correctly and default idle to 0, not treat the whole file as
-    # corrupt (that would silently discard real invocation history on every repo already running
-    # before this change).
-    mkdir -p "${SESSION_BASE_DIR}"
-    printf '7\n' > "${SESSION_BASE_DIR}/Issue_99.invocations"
-    load_issue_invocation_counts 99
-    [ "${ISSUE_INVOCATION_TOTAL}" -eq 7 ]
-    [ "${ISSUE_INVOCATION_IDLE}" -eq 0 ]
-}
-
-@test "load_issue_invocation_counts recovers total from a torn/corrupted line with trailing junk after a numeric total" {
-    # A partial/torn write (crash mid-write, disk full) can leave a numeric total followed by
-    # garbage rather than a clean second token. Recovering total here (idle defaults to 0) does
-    # not reintroduce the #1103 aliasing bug, since idle is never derived from the trailing junk.
-    mkdir -p "${SESSION_BASE_DIR}"
-    printf '7 gar\n' > "${SESSION_BASE_DIR}/Issue_99.invocations"
-    load_issue_invocation_counts 99
-    [ "${ISSUE_INVOCATION_TOTAL}" -eq 7 ]
-    [ "${ISSUE_INVOCATION_IDLE}" -eq 0 ]
 }
 
 @test "reset_issue_invocation_counts_if_capped resets both counters and clears the marker when the runaway-blocked marker is present and a live re-check confirms unblocked (#1310)" {

@@ -13,7 +13,9 @@ using Xunit;
 namespace Credfeto.Orchestrator.State.Tests;
 
 // Every fixture case, asked through the state command line over the same state files: the query must print, return
-// and leave behind what the shell function did, or refuse the cases marked "refuses"
+// and leave behind what the shell function did, or refuse the cases marked "refuses". The counter reads and markers
+// (StateParityFixture.AlwaysAnsweredFunctions) must answer every case whatever it is marked, in the case's locale
+// (--ctype and --collate), apart from an argument that is not UTF-8, which .NET's argv cannot hold.
 [SupportedOSPlatform("linux")]
 public sealed class StateParityTests : TestBase
 {
@@ -24,14 +26,17 @@ public sealed class StateParityTests : TestBase
     // PULL_DURATION_MIN_SAMPLES's lib/globals default, for a case that does not set it
     private const string DEFAULT_MIN_SAMPLES = "5";
 
-    public static Task<TheoryData<int, string>> CasesAsync()
+    // The only stderr a query may write: the warning for a NUL byte bash's command substitution drops, as bash warns
+    private const string NUL_WARNING = "credfeto-orchestrator: state: warning: ignored a NUL byte in ";
+
+    public static Task<TheoryData<int, string, string>> CasesAsync()
     {
         return StateParityFixture.CaseNamesAsync();
     }
 
     [Theory]
     [MemberData(nameof(CasesAsync))]
-    public async Task TheQueryMatchesTheShellFunctionAsync(int index, string name)
+    public async Task TheQueryMatchesTheShellFunctionAsync(int index, string name, string locale)
     {
         CancellationToken cancellationToken = this.CancellationToken();
         StateParityCase parity = await StateParityFixture.CaseAsync(index: index, cancellationToken: cancellationToken);
@@ -48,13 +53,13 @@ public sealed class StateParityTests : TestBase
             int status = await StateCommandRunner
                 .CreateDefault()
                 .RunAsync(
-                    args: Arguments(state: state, parity: parity),
+                    args: Arguments(state: state, parity: parity, locale: locale),
                     output: output,
                     error: error,
                     cancellationToken: cancellationToken
                 );
 
-            if (StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses"))
+            if (ExpectsRefusal(parity))
             {
                 Assert.Equal(expected: $"{name}: {StateCommandRunner.Refused}", actual: $"{name}: {status}");
 
@@ -73,12 +78,43 @@ public sealed class StateParityTests : TestBase
                 actual: Describe(name: name, status: status, stdout: output.ToArray())
             );
             Assert.Equal(expected: parity.Remaining, actual: Remaining(state));
-            Assert.Equal(expected: string.Empty, actual: error.ToString());
+            AssertOnlyNulWarnings(name: name, parity: parity, error: error.ToString());
         }
         finally
         {
             root.Delete(recursive: true);
         }
+    }
+
+    private static bool ExpectsRefusal(StateParityCase parity)
+    {
+        if (
+            !StateParityFixture.AlwaysAnsweredFunctions.Contains(
+                value: parity.Function,
+                comparer: StringComparer.Ordinal
+            )
+        )
+        {
+            return StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses");
+        }
+
+        // The one refusal left: .NET hands Main an argument that is not UTF-8 with U+FFFD in place of the bad bytes
+        return parity.Arguments.Any(argument => Decoded(argument).Contains('\uFFFD', StringComparison.Ordinal));
+    }
+
+    // Nothing on stderr, or one NUL warning when a file the case starts with holds a NUL byte
+    private static void AssertOnlyNulWarnings(string name, StateParityCase parity, string error)
+    {
+        bool holdsNul = parity.Files.Any(file =>
+            file.Link is null && PrintfEscapes.Decode(file.Content).Contains((byte)0)
+        );
+        string[] lines = error.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        bool onlyWarning =
+            holdsNul
+            && lines.Length == 1
+            && lines[0].StartsWith(value: NUL_WARNING, comparisonType: StringComparison.Ordinal);
+
+        Assert.True(condition: lines.Length == 0 || onlyWarning, userMessage: $"{name}: unexpected stderr {error}");
     }
 
     private static string Describe(string name, int status, ReadOnlySpan<byte> stdout)
@@ -124,7 +160,17 @@ public sealed class StateParityTests : TestBase
     }
 
     // What _state_tool_answers passes for each lib/state function
-    private static IReadOnlyList<string> Arguments(string state, StateParityCase parity)
+    private static IReadOnlyList<string> Arguments(string state, StateParityCase parity, string locale)
+    {
+        IReadOnlyList<string> query = QueryArguments(state: state, parity: parity);
+
+        // As lib/state passes ${LC_ALL:-...}: the case's locale for both categories
+        return StateParityFixture.LocaleFunctions.Contains(value: parity.Function, comparer: StringComparer.Ordinal)
+            ? [.. query, "--ctype", locale, "--collate", locale]
+            : query;
+    }
+
+    private static IReadOnlyList<string> QueryArguments(string state, StateParityCase parity)
     {
         string session = state + "/" + OWNER + "/repo";
         IReadOnlyList<string> args = [.. parity.Arguments.Select(Decoded)];
