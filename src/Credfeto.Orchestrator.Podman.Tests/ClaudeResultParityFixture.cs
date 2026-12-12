@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -5,45 +8,63 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Podman.Tests;
 
-// test/fixtures/podman-result-parity.json, embedded: the golden cases test/oneshot-podman-result-parity.bats checks the
-// shell version against
+// Every test/fixtures/podman-result*-parity.json file, copied to fixtures/ next to the tests: the golden cases of the
+// Claude result reads, recorded from the shell functions running jq
 internal static class ClaudeResultParityFixture
 {
-    private const string RESOURCE_NAME = "podman-result-parity.json";
+    private const string PATTERN = "podman-result*-parity.json";
 
-    public static async Task<TheoryData<int, string>> CaseNamesAsync()
+    private static readonly string Directory = Path.Combine(path1: AppContext.BaseDirectory, path2: "fixtures");
+
+    public static async Task<TheoryData<string, int, string>> CaseNamesAsync()
     {
-        using JsonDocument document = await EmbeddedFixture.LoadAsync(
-            resourceName: RESOURCE_NAME,
-            cancellationToken: CancellationToken.None
-        );
-        TheoryData<int, string> cases = [];
-        int index = 0;
+        TheoryData<string, int, string> cases = [];
+        string[] files = System.IO.Directory.GetFiles(path: Directory, searchPattern: PATTERN);
 
-        foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
+        Assert.NotEmpty(files);
+
+        foreach (string file in files.Order(StringComparer.Ordinal))
         {
-            cases.Add(p1: index, p2: Text(item: item, name: "function") + ": " + Text(item: item, name: "name"));
-            index++;
+            string name = Path.GetFileName(file);
+            using JsonDocument document = await LoadAsync(fixture: name, cancellationToken: CancellationToken.None);
+            int index = 0;
+
+            foreach (JsonElement item in document.RootElement.GetProperty("cases").EnumerateArray())
+            {
+                cases.Add(
+                    p1: name,
+                    p2: index,
+                    p3: Text(item: item, name: "function") + ": " + Text(item: item, name: "name")
+                );
+                index++;
+            }
         }
 
         return cases;
     }
 
-    public static async Task<ClaudeResultParityCase> CaseAsync(int index, CancellationToken cancellationToken)
+    public static async Task<ClaudeResultParityCase> CaseAsync(
+        string fixture,
+        int index,
+        CancellationToken cancellationToken
+    )
     {
-        using JsonDocument document = await EmbeddedFixture.LoadAsync(
-            resourceName: RESOURCE_NAME,
-            cancellationToken: cancellationToken
-        );
+        using JsonDocument document = await LoadAsync(fixture: fixture, cancellationToken: cancellationToken);
         JsonElement item = document.RootElement.GetProperty("cases")[index];
 
         return new(
             Function: Text(item: item, name: "function"),
             Result: Text(item: item, name: "result"),
-            Tool: Text(item: item, name: "tool"),
             Stdout: Text(item: item, name: "stdout"),
             Status: item.GetProperty("status").GetInt32()
         );
+    }
+
+    private static async Task<JsonDocument> LoadAsync(string fixture, CancellationToken cancellationToken)
+    {
+        await using Stream stream = File.OpenRead(Path.Combine(path1: Directory, path2: fixture));
+
+        return await JsonDocument.ParseAsync(utf8Json: stream, cancellationToken: cancellationToken);
     }
 
     private static string Text(JsonElement item, string name)

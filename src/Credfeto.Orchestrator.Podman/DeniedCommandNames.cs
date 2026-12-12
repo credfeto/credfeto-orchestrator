@@ -5,23 +5,19 @@ using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.Podman;
 
-// The jq program of claude_result_denied_command_names (lib/podman), run over the parsed result: the name of each
-// object entry of .permission_denials (when it is an array), sorted, de-duplicated and comma-joined, then the newline
-// jq -r prints. A Bash entry names the program its command runs (ShellProgramWord); any other entry its tool name as
-// text. A name that is not a plain short one is "(other)".
+// The jq program of claude_result_denied_command_names (lib/podman), run over one JSON text of the result: the name
+// of each object entry of .permission_denials (when it is an array), sorted, de-duplicated and comma-joined, then the
+// newline jq -r prints. A Bash entry names the program its command runs (ShellProgramWord); any other entry its tool
+// name as text. A name that is not a plain short one is "(other)".
 internal static class DeniedCommandNames
 {
     private const int MAXIMUM_PROGRAM_TAIL = 39;
     private const int MAXIMUM_TOOL_TAIL = 59;
     private const string OTHER = "(other)";
 
-    public static string Read(JqValue? result)
+    // .permission_denials fails on a text that is not an object or null
+    public static void Read(JqValue result, ICollection<string> output)
     {
-        if (result is null)
-        {
-            return string.Empty;
-        }
-
         JqValue denials = JqOps.Alternative(
             value: JqOps.Field(value: result, name: "permission_denials"),
             fallback: JqValue.EmptyArray
@@ -34,7 +30,7 @@ internal static class DeniedCommandNames
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal);
 
-        return string.Join(separator: ',', values: names) + "\n";
+        output.Add(string.Join(separator: ',', values: names) + "\n");
     }
 
     private static string Name(JqValue entry)
