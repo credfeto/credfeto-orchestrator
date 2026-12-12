@@ -7,13 +7,13 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.Podman;
 
 // credfeto-orchestrator podman ...: answers a read-only lib/podman query by running the same podman command, or for a
-// read of a Claude JSON result the same jq program, printing what the shell function prints, byte for byte, and
-// exiting with the status it returns
+// read of a Claude JSON result the same jq program (ClaudeResultQueries, exiting 0 or 1 as jq succeeds or fails),
+// printing what the shell function prints, byte for byte, and exiting with the status it returns
 public sealed class PodmanCommandRunner
 {
     public const int Usage = 2;
 
-    // The query cannot be answered exactly as bash would answer it, so lib/podman answers it in bash
+    // The query cannot be answered exactly as bash would answer it
     public const int Refused = 3;
 
     // podman could not be run, or the answer could not be written
@@ -50,7 +50,10 @@ public sealed class PodmanCommandRunner
         invoke_claude), each as jq -r prints it: result-text .result // "", result-error-text
         .result // "Unknown error", result-terminal-reason .terminal_reason // "", result-api-error-status
         .api_error_status // "", result-is-error .is_error // false, result-type-check .type == "result" and
-        result-object-check type == "object" and (has("result") or has("is_error")).
+        result-object-check type == "object" and (has("result") or has("is_error")). Each result read prints every
+        byte jq -r '<program>' <file> prints, NUL bytes included, for any file, and exits 0 where jq exits 0 and 1
+        where it does not: a file jq cannot read or parse (after the texts before the error), or a program error
+        on the file's last JSON text.
         The text queries read a session's final message on stdin, sent as a here-string, and answer as their
         lib/podman function does with the patterns, markers and effective LC_CTYPE and LC_COLLATE it passes:
         background-stall claude_result_indicates_background_stall, diagnostic-refusal
@@ -58,13 +61,12 @@ public sealed class PodmanCommandRunner
         claude_result_indicates_tool_denied_quit, clean-review claude_result_indicates_clean_review (past its empty
         test) and review-result-marker review_result_marker, which prints CLEAN, FINDINGS or nothing.
 
-        Exit codes: 0 or 1 the answer (the result reads and review-result-marker answer only with 0); 2 a usage
-        error; 3 the query cannot be answered exactly as bash would (an argument or podman output that is not UTF-8,
-        or output holding a NUL byte; for a result read, a file jq could read differently or would fail on; for a
-        text query, a locale other than C, POSIX, C.UTF-8 or en_*.UTF-8, a message that is not ASCII outside the C
-        locale, or a pattern outside the subset of POSIX extended regular expressions the tool matches), so
-        lib/podman answers it; 125 podman could not be run, stdin could not be read or the answer could not be
-        written.
+        Exit codes: 0 or 1 the answer (review-result-marker answers only with 0, a result read with 1 where jq
+        fails); 2 a usage error; 3 the query cannot be answered exactly as bash would (an argument or podman output
+        that is not UTF-8, or output holding a NUL byte; for a result read, only a --result name that is not UTF-8;
+        for a text query, a locale other than C, POSIX, C.UTF-8 or en_*.UTF-8, a message that is not ASCII outside
+        the C locale, or a pattern outside the subset of POSIX extended regular expressions the tool matches); 125
+        podman could not be run, stdin could not be read or the answer could not be written.
         """;
 
     private readonly IPodmanQueries _queries;

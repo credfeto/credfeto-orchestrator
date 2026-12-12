@@ -190,7 +190,7 @@ public sealed class PodmanCommandRunnerTests : TestBase
     }
 
     [Fact]
-    public async Task ASessionResultReadOfAnObjectJqWouldIndentExitsThreeAsync()
+    public async Task ASessionResultReadPrintsAnObjectAsIndentedJsonAsync()
     {
         using ResultFiles files = new();
         string resultFile = await files.WriteAsync(
@@ -203,21 +203,15 @@ public sealed class PodmanCommandRunnerTests : TestBase
             args: "podman|result-text|--result|" + resultFile
         );
 
-        Assert.Equal(expected: PodmanCommandRunner.Refused, actual: status);
-        Assert.Equal(expected: string.Empty, actual: output);
-        Assert.StartsWith(
-            expectedStartString: "credfeto-orchestrator: podman: jq -r would print the object as indented JSON",
-            actualString: error,
-            comparisonType: System.StringComparison.Ordinal
-        );
+        Assert.Equal(expected: (0, "{\n  \"a\": 1\n}\n", ""), actual: (status, output, error));
     }
 
     [Fact]
-    public async Task AResultReadJqWouldFailOnExitsThreeAsync()
+    public async Task AResultReadJqFailsOnExitsOneAsync()
     {
         using ResultFiles files = new();
         string resultFile = await files.WriteAsync(
-            content: "[]"u8.ToArray(),
+            content: """{"permission_denials":[]} []"""u8.ToArray(),
             cancellationToken: this.CancellationToken()
         );
 
@@ -226,11 +220,38 @@ public sealed class PodmanCommandRunnerTests : TestBase
             args: "podman|denied-command-names|--result|" + resultFile
         );
 
-        Assert.Equal(expected: PodmanCommandRunner.Refused, actual: status);
-        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: (1, "\n", ""), actual: (status, output, error));
+    }
+
+    [Fact]
+    public async Task AResultReadOfAFileThatIsNotThereExitsOneAsync()
+    {
+        using ResultFiles files = new();
+
+        (int status, string output, string error) = await this.RunAsync(
+            podman: new(),
+            args: "podman|result-is-error|--result|" + Path.Combine(path1: files.Directory, path2: "missing.json")
+        );
+
+        Assert.Equal(expected: (1, "", ""), actual: (status, output, error));
+    }
+
+    [Fact]
+    public async Task AResultReadOfANameThatIsNotUtf8ExitsThreeAsync()
+    {
+        (int status, string output, string error) = await this.RunAsync(
+            podman: new(),
+            args: "podman|result-text|--result|result\uFFFD.json"
+        );
+
         Assert.Equal(
-            expected: "credfeto-orchestrator: podman: jq cannot index array with \"permission_denials\"\n",
-            actual: error
+            expected: (
+                PodmanCommandRunner.Refused,
+                "",
+                "credfeto-orchestrator: podman: the result file name is not valid UTF-8, so the tool cannot open the "
+                    + "file bash would\n"
+            ),
+            actual: (status, output, error)
         );
     }
 

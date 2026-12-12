@@ -36,8 +36,6 @@
   <ItemGroup>
     <!-- The golden cases test/oneshot-podman-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/podman-parity.json" LogicalName="podman-parity.json" />
-    <!-- The golden cases test/oneshot-podman-result-parity.bats checks the shell version against -->
-    <EmbeddedResource Include="../../test/fixtures/podman-result-parity.json" LogicalName="podman-result-parity.json" />
     <!-- The golden cases test/oneshot-podman-run-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/podman-run-parity.json" LogicalName="podman-run-parity.json" />
     <!-- The golden cases of the session-text heuristics, recorded from the shell functions -->
@@ -49,6 +47,14 @@
     />
     <!-- The golden cases test/oneshot-podman-writes-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/podman-writes-parity.json" LogicalName="podman-writes-parity.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The golden cases of the Claude result reads, recorded from the shell functions running jq: every file is read -->
+    <None
+      Include="../../test/fixtures/podman-result*-parity.json"
+      LinkBase="fixtures"
+      CopyToOutputDirectory="PreserveNewest"
+    />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Credfeto.Orchestrator.Podman/Credfeto.Orchestrator.Podman.csproj" />
