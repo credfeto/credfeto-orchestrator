@@ -128,7 +128,7 @@ public static class StateCommandParser
             StateQuery.RECORD_PREFLIGHT_FAILURE,
             [SessionDirectory, ItemType, ItemId, Image, Head]
         ),
-        ["digest-due"] = new(StateQuery.DIGEST_DUE, [StateDirectory, Owner, Today, RetentionDays]),
+        ["digest-due"] = new(StateQuery.DIGEST_DUE, [StateDirectory, Owner, Today, RetentionDays], TextLocaleOptions),
         ["save-digest-marker"] = new(StateQuery.SAVE_DIGEST_MARKER, [StateDirectory, Owner, Day]),
         ["prune-session-denials"] = new(
             StateQuery.PRUNE_SESSION_DENIALS,

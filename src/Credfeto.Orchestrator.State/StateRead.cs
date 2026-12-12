@@ -22,8 +22,117 @@ public static class StateRead
     // at the end of the file before one (status 1). position moves past the newline.
     public static bool TryReadLine(ReadOnlySpan<byte> content, ref int position, bool utf8, out byte[] value)
     {
-        List<byte> stored = [];
-        bool sawEscape = false;
+        bool ended = ReadStored(
+            content: content,
+            position: ref position,
+            utf8: utf8,
+            stored: out List<byte> stored,
+            sawEscape: out bool sawEscape
+        );
+        value = Bound(text: CString(stored), sawEscape: sawEscape);
+
+        return ended;
+    }
+
+    // read -r of the first line with the default IFS (space, tab and newline) into one variable: as TryReadLine, but
+    // the blanks (spaces and tabs) at either end are dropped. bash takes the first word as the variable's text when
+    // only blanks follow it, else it drops the blanks at the end of the line, together with a quoted 0x01 or 0x7f
+    // right before one when the line had an escape (strip_trailing_ifs_whitespace); a raw 0x01 that read_mbchar stored
+    // quotes the byte after it, so a blank there does not end the word.
+    public static byte[] ReadFirstLineSplit(ReadOnlySpan<byte> content, bool utf8)
+    {
+        int position = 0;
+        ReadStored(
+            content: content,
+            position: ref position,
+            utf8: utf8,
+            stored: out List<byte> stored,
+            sawEscape: out bool sawEscape
+        );
+        byte[] line = CString(stored);
+        int start = 0;
+
+        while (start < line.Length && IsBlank(line[start]))
+        {
+            start++;
+        }
+
+        ReadOnlySpan<byte> rest = line.AsSpan(start);
+        int wordEnd = WordEnd(rest);
+        int next = wordEnd < rest.Length ? wordEnd + 1 : wordEnd;
+
+        while (next < rest.Length && IsBlank(rest[next]))
+        {
+            next++;
+        }
+
+        byte[] text =
+            next >= rest.Length ? rest[..wordEnd].ToArray() : StripTrailingBlanks(text: rest, sawEscape: sawEscape);
+
+        return Bound(text: text, sawEscape: sawEscape);
+    }
+
+    private static bool IsBlank(byte value)
+    {
+        return value is (byte)' ' or (byte)'\t';
+    }
+
+    // string_extract_verbatim with the default IFS: up to the first blank, a CTLESC quoting the byte after it
+    private static int WordEnd(ReadOnlySpan<byte> text)
+    {
+        int index = 0;
+
+        while (index < text.Length)
+        {
+            if (text[index] == CTLESC)
+            {
+                index += 2;
+
+                continue;
+            }
+
+            if (IsBlank(text[index]))
+            {
+                return index;
+            }
+
+            index++;
+        }
+
+        return text.Length;
+    }
+
+    // strip_trailing_ifs_whitespace: blanks at the end (never the first byte), and with an escape seen a CTLESC
+    // followed by a blank
+    private static byte[] StripTrailingBlanks(ReadOnlySpan<byte> text, bool sawEscape)
+    {
+        int last = text.Length - 1;
+
+        while (last > 0 && (IsBlank(text[last]) || sawEscape && IsEscapedBlank(text: text, index: last)))
+        {
+            last--;
+        }
+
+        return text[..(last + 1)].ToArray();
+    }
+
+    private static bool IsEscapedBlank(ReadOnlySpan<byte> text, int index)
+    {
+        return text[index] == CTLESC && index + 1 < text.Length && IsBlank(text[index + 1]);
+    }
+
+    // The read loop: the bytes stored for the line (escapes included) and whether an escape was added; true when a
+    // newline ended the line
+    private static bool ReadStored(
+        ReadOnlySpan<byte> content,
+        ref int position,
+        bool utf8,
+        out List<byte> stored,
+        out bool sawEscape
+    )
+    {
+        stored = [];
+        sawEscape = false;
 
         while (position < content.Length)
         {
@@ -37,8 +146,6 @@ public static class StateRead
 
             if (next == NEWLINE)
             {
-                value = Bound(stored: stored, sawEscape: sawEscape);
-
                 return true;
             }
 
@@ -55,8 +162,6 @@ public static class StateRead
                 position = ReadRestOfCharacter(content: content, position: position, lead: next, stored: stored);
             }
         }
-
-        value = Bound(stored: stored, sawEscape: sawEscape);
 
         return false;
     }
@@ -98,12 +203,18 @@ public static class StateRead
         };
     }
 
-    // The text bound to the variable: up to the first stored NUL byte, then dequote_string when an escape was seen
-    private static byte[] Bound(List<byte> stored, bool sawEscape)
+    // The stored bytes as the C string bash goes on with: up to the first NUL byte
+    private static byte[] CString(List<byte> stored)
     {
         int end = stored.IndexOf(0);
-        byte[] text = [.. end < 0 ? stored : stored.GetRange(index: 0, count: end)];
 
+        return [.. end < 0 ? stored : stored.GetRange(index: 0, count: end)];
+    }
+
+    // The text bound to the variable: dequote_string when an escape was seen (a CTLESC quotes the byte after it; a
+    // last one with nothing after it stays)
+    private static byte[] Bound(byte[] text, bool sawEscape)
+    {
         if (!sawEscape || text.Length == 0)
         {
             return text;
@@ -114,7 +225,6 @@ public static class StateRead
 
         while (index < text.Length)
         {
-            // A CTLESC quotes the byte after it; a last one with nothing after it stays
             if (text[index] == CTLESC && index + 1 < text.Length)
             {
                 index++;

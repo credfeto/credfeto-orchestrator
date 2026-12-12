@@ -17,6 +17,9 @@ public sealed class StateQueries
 
     public const int NotFound = 1;
 
+    // session-denials-summary: jq failed (it exits 2; lib's caller only asks whether the status is 0)
+    public const int JqFailed = 1;
+
     // rate-limit: not rate-limited, and the file is stale (expired or not a number), so bash removes it
     public const int Stale = 4;
 
@@ -264,22 +267,31 @@ public sealed class StateQueries
         return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: status, Warning: warning);
     }
 
-    // summarise_session_denials_day: null with no file, else the day's compact JSON summary and a newline
-    public static async ValueTask<StateResult> SessionDenialsSummaryAsync(
-        string file,
-        CancellationToken cancellationToken
-    )
+    // summarise_session_denials_day: [ ! -f file ] prints null (a FIFO is never opened); else jq -R -s -c's output
+    // for what it read, and jq's failure as status 1 with a jq-style message: a file that cannot be opened (or has gone
+    // since [ -f ]) is summarised as no text, as jq runs its program over the empty input it slurped, and a read that
+    // fails keeps what was read before it. A FIFO put in the file's place after [ -f ] is read without waiting for a
+    // writer (jq would wait).
+    public static ValueTask<StateResult> SessionDenialsSummaryAsync(string file, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (!StateFile.IsRegularFile(file))
         {
-            return new(Output: Null, ExitCode: Answered);
+            return ValueTask.FromResult(new StateResult(Output: Null, ExitCode: Answered));
         }
 
-        byte[] content = await StateFile.ReadAsync(path: file, cancellationToken: cancellationToken);
-        StateText.RefuseNul(content: content, path: file);
-        string text = SessionDenialsSummary.DecodeUtf8(content: content, path: file);
+        byte[] content = StateFile.ReadAsJq(path: file, error: out string? error, opened: out bool opened);
+        byte[] summary = SessionDenialsSummary.SummariseRawInput(content);
 
-        return new(Output: Encoding.UTF8.GetBytes(SessionDenialsSummary.Summarise(text) + "\n"), ExitCode: Answered);
+        if (error is null)
+        {
+            return ValueTask.FromResult(new StateResult(Output: summary, ExitCode: Answered));
+        }
+
+        string message = opened ? "jq: error: " + error : "jq: error: Could not open file " + file + ": " + error;
+
+        return ValueTask.FromResult(new StateResult(Output: summary, ExitCode: JqFailed, Warning: message));
     }
 
     // load_infra_failure_count / load_env_unblock_attempts: [ -f ] || 0, then value=$(cat file 2>/dev/null) and the

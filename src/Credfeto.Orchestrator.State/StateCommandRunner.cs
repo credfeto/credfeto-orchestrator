@@ -57,8 +57,10 @@ public sealed class StateCommandRunner
                    --quit <flag> --commands <names>
                credfeto-orchestrator state record-preflight-failure --session-dir <dir> --type <type> --id <id>
                    --image <sha> --head <sha>
-               credfeto-orchestrator state digest-due|prune-session-denials --state-dir <dir> --owner <owner>
-                   --today <day> --retention-days <n>
+               credfeto-orchestrator state digest-due --state-dir <dir> --owner <owner> --today <day>
+                   --retention-days <n> [--ctype <locale> --collate <locale>]
+               credfeto-orchestrator state prune-session-denials --state-dir <dir> --owner <owner> --today <day>
+                   --retention-days <n>
                credfeto-orchestrator state save-digest-marker --state-dir <dir> --owner <owner> --day <day>
                credfeto-orchestrator state ensure-item-dir --dir <dir>
                credfeto-orchestrator state link-pivot-dir --issue-dir <dir> --pr-dir <path> --activity <path>
@@ -106,9 +108,17 @@ public sealed class StateCommandRunner
         prints "<image> <failures>" as it does.
 
         digest-due prints daily_digest_first_due_day's answer from the digest marker (nothing, or the first day the
-        daily digest is due for and, when the retention period moved it forward, "catch-up <marker date>"),
-        save-digest-marker writes save_daily_digest_marker's marker and prune-session-denials removes the files
-        prune_session_denials_files removes; the days are date's whole-day arithmetic in the time zone TZ gives.
+        daily digest is due for and, when the retention period moved it forward, "catch-up <marker date>"), or exits 1
+        when date cannot work out the day before --today; it reads the marker's first line as read -r does (the blanks
+        at either end dropped), tests its shape with [[ =~ ]] and compares it with [[ < ]] (strcoll) in the caller's
+        locale (--ctype and --collate as for the counters; without them a marker read differently by locale is
+        refused, and with a locale the tool does not know one with a non-ASCII first line), and works out the days as
+        GNU date 9.12 and glibc 2.44 do in the time zone TZ and TZDIR give: a zone file, /etc/localtime when TZ is
+        unset, UTC when it is empty or names nothing, or a POSIX TZ string, with a day whose midnight the zone skips
+        failing as date fails on it and a result on one moved as mktime moves it. save-digest-marker writes
+        save_daily_digest_marker's marker and prune-session-denials removes the files prune_session_denials_files
+        removes, its cutoff worked out the same way, but only in a TZ that names a zone file and for a midnight it
+        keeps.
 
         ensure-item-dir makes the directory, as mkdir -p does, and restricts it and its parent to the owner, as
         ensure_item_state_dir does; link-pivot-dir takes link_pivot_pr_item_dir's steps: the Issue's directory made
@@ -131,14 +141,17 @@ public sealed class StateCommandRunner
         a rename would leave differently from bash's (no directory yet, a link, a directory, a
         file with more than one link or that cannot be written, another owner or group, or a part of the file name
         holding a slash), or a marker, removal or append the shell command would make differently, so lib/state
-        writes it, or a date date would reject or move (not a real date, a year outside 1000-9999, a midnight the
-        time zone skips, a TZ naming no zone, a day count that is not a plain number), or a directory step mkdir -p,
+        writes it, or a digest-due --today that is not shaped as date +%Y-%m-%d prints it, a day count that is not
+        a plain number or a TZ rule whose month glibc reads out of bounds (M0, or M13 and above), or a prune
+        cutoff date would reject or move (not a real date, a year outside 1000-9999, a midnight the time zone skips,
+        a TZ naming no zone file), or a directory step mkdir -p,
         chmod, touch or find would take differently (a link on the way, a parent not there yet, another owner, a
         directory it cannot read); 125 the answer or the file could not be written, and a file is as it was, apart
         from an append, a prune or a directory step that stopped part-way, which bash can take again.
         """;
 
     private const string TIME_ZONE = "TZ";
+    private const string TIME_ZONE_DIRECTORY = "TZDIR";
 
     private readonly Func<string, string?> _environment;
     private readonly Func<Stream> _input;
@@ -151,7 +164,8 @@ public sealed class StateCommandRunner
     public StateCommandRunner(StateQueries queries, Func<Stream> input)
         : this(queries: queries, input: input, environment: Environment.GetEnvironmentVariable) { }
 
-    // environment reads the variables the tool takes from bash's environment, which is only TZ, for the digest's days
+    // environment reads the variables the tool takes from bash's environment, which are only TZ and TZDIR, for the
+    // digest's days
     public StateCommandRunner(StateQueries queries, Func<Stream> input, Func<string, string?> environment)
     {
         this._queries = queries;
@@ -253,15 +267,16 @@ public sealed class StateCommandRunner
             throw new StateRefusedException("the digest state is only kept on Linux");
         }
 
-        ReadOnlyMemory<byte> printed = await StateDigest.RunAsync(
+        StateResult answer = await StateDigest.RunAsync(
             command: command,
             timeZone: this._environment(TIME_ZONE),
+            directory: this._environment(TIME_ZONE_DIRECTORY),
             cancellationToken: cancellationToken
         );
-        await output.WriteAsync(printed, cancellationToken);
+        await output.WriteAsync(answer.Output, cancellationToken);
         await output.FlushAsync(cancellationToken);
 
-        return StateQueries.Answered;
+        return answer.ExitCode;
     }
 
     // The per-item state directories (StateDirectories)

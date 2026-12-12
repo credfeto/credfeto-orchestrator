@@ -23,6 +23,9 @@ public static partial class UnixFiles
     // STATX_TYPE
     private const uint WANTED_TYPE = 0x1;
 
+    // STATX_MODE
+    private const uint WANTED_MODE = 0x2;
+
     // statx with no flags follows a link at the path, as stat(2) does
     private const int FOLLOW_LINKS = 0;
 
@@ -116,6 +119,23 @@ public static partial class UnixFiles
             ).IsRegularFile;
     }
 
+    // stat(2), following links: the file's type and permission bits, null when it cannot be looked at (nothing there,
+    // a dangling link or a loop of links, a directory on the way that cannot be searched)
+    public static uint? ModeFollowingLinks(string path)
+    {
+        Span<byte> buffer = stackalloc byte[BUFFER_SIZE];
+
+        int result = Statx(
+            directory: CURRENT_DIRECTORY,
+            path: path,
+            flags: FOLLOW_LINKS,
+            mask: WANTED_TYPE | WANTED_MODE,
+            buffer: buffer
+        );
+
+        return result == 0 ? MemoryMarshal.Read<ushort>(buffer[MODE_OFFSET..]) : null;
+    }
+
     // What cat path 2>/dev/null prints: every byte read before the end of the file or the first read error, or
     // nothing when the file cannot be opened (no permission, gone)
     public static byte[] ReadAsCat(string path)
@@ -137,7 +157,45 @@ public static partial class UnixFiles
         return ReadWhole(path: path, chunk: GREP_CHUNK, failed: out failed, holeAfter: GREP_CHUNK, hole: out hole);
     }
 
+    // What jq reads of a file through fopen and fgets: every byte read before the end of the file or the first read
+    // error. error is the errno open(2) (opened false) or read(2) failed with, 0 when neither failed.
+    public static byte[] ReadAsJq(string path, out int error, out bool opened)
+    {
+        byte[] content = ReadWhole(
+            path: path,
+            chunk: READ_CHUNK,
+            failed: out _,
+            holeAfter: -1,
+            hole: out _,
+            error: out error,
+            opened: out opened
+        );
+
+        return content;
+    }
+
     private static byte[] ReadWhole(string path, int chunk, out bool failed, long holeAfter, out bool hole)
+    {
+        return ReadWhole(
+            path: path,
+            chunk: chunk,
+            failed: out failed,
+            holeAfter: holeAfter,
+            hole: out hole,
+            error: out _,
+            opened: out _
+        );
+    }
+
+    private static byte[] ReadWhole(
+        string path,
+        int chunk,
+        out bool failed,
+        long holeAfter,
+        out bool hole,
+        out int error,
+        out bool opened
+    )
     {
         hole = false;
         int descriptor = Open(path: path, flags: READ_FLAGS, mode: 0);
@@ -145,9 +203,13 @@ public static partial class UnixFiles
         if (descriptor < 0)
         {
             failed = true;
+            error = Marshal.GetLastPInvokeError();
+            opened = false;
 
             return [];
         }
+
+        opened = true;
 
         try
         {
@@ -166,6 +228,7 @@ public static partial class UnixFiles
                 if (count <= 0)
                 {
                     failed = count < 0;
+                    error = failed ? Marshal.GetLastPInvokeError() : 0;
                     hole = holeAfter >= 0 && HasHoleAfter(descriptor: descriptor, offset: holeAfter, size: content);
 
                     return content.WrittenSpan.ToArray();

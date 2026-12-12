@@ -57,4 +57,14 @@ public sealed class JqUtf8Tests : TestBase
     {
         Assert.Equal(expected: expected, actual: JqUtf8.DecodeRawInput(Convert.FromHexString(hex)));
     }
+
+    // jq -R keeps NUL bytes (as U+0000), in a line and in a last line without a newline
+    [Theory]
+    [InlineData("00", "\0")]
+    [InlineData("41000a4200", "A\0\nB\0")]
+    [InlineData("e2000a", "\uFFFD\0\n")]
+    public static void RawInputKeepsNul(string hex, string expected)
+    {
+        Assert.Equal(expected: expected, actual: JqUtf8.DecodeRawInput(Convert.FromHexString(hex)));
+    }
 }
