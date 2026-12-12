@@ -87,6 +87,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): item counter and marker state reads answer any file; their bash fallback goes
 - .NET rewrite (#252): rate-limit, pull baseline, diagnostic and pre-check reads lose bash fallback
 - .NET rewrite (#252): session-denials summary and digest first-day-due reads lose bash fallback
+- .NET rewrite (#252): the Workflow project cache read answers any file; its bash fallback goes
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
