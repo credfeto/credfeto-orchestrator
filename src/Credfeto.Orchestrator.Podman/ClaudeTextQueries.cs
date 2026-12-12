@@ -4,15 +4,21 @@ using System.Text;
 namespace Credfeto.Orchestrator.Podman;
 
 // Answers a session-outcome text query over the message on stdin, which lib/podman sends as a here-string, so it
-// ends with the one newline the here-string adds. The heuristics answer with exit 0 (true) or 1 (false); the marker
-// read prints CLEAN, FINDINGS or nothing with exit 0. Refused: input without that newline or holding a NUL (bash
-// cannot hold one), a locale SessionTextLocale does not accept, a byte of 0x80 or more outside the C locale, and a
-// pattern or marker that is not printable ASCII or that EreParser refuses.
+// ends with the one newline the here-string adds, as bash answers it in the caller's locale (SessionTextLocale: any
+// byte with LC_CTYPE C, any message in C.UTF-8, en_US.UTF-8 and en_GB.UTF-8, bytes glibc cannot decode included). The
+// heuristics answer with exit 0 (true) or 1 (false); the marker read prints CLEAN, FINDINGS or nothing with exit 0.
+// Refused: input without that newline or holding a NUL (bash cannot hold one), a locale SessionTextLocales does not
+// know, a byte of 0x80 or more in another en_XX locale, a pattern or marker that is not printable ASCII or that
+// EreParser refuses, a bracket range other than a-z, 0-9 or 1-9 tested against a character that is not ASCII, a
+// negated pattern that matches an empty string or a lone space, and, in a UTF-8 locale, a text to match that holds
+// one of the 33 characters whose upper case has another UTF-8 length (U+017F, U+0131 ...: EreProgram), on which
+// glibc's case-blind matching misses matches in a way the tool does not reproduce.
 public static class ClaudeTextQueries
 {
     public static PodmanResult Answer(PodmanTextCommand command, ReadOnlySpan<byte> input)
     {
-        ReadOnlySpan<byte> text = Message(command: command, input: input);
+        SessionTextLocale locale = Locale(command);
+        ReadOnlySpan<byte> text = Message(input: input, locale: locale);
 
         return command.Query switch
         {
@@ -22,7 +28,8 @@ public static class ClaudeTextQueries
                     mention: command.Option(PodmanTextCommandParser.MENTION),
                     giveUp: command.Option(PodmanTextCommandParser.GIVE_UP),
                     workaround: command.Option(PodmanTextCommandParser.WORKAROUND),
-                    negated: command.Option(PodmanTextCommandParser.NEGATED)
+                    negated: command.Option(PodmanTextCommandParser.NEGATED),
+                    locale: locale
                 )
             ),
             PodmanTextQuery.REVIEW_RESULT_MARKER => new(
@@ -31,26 +38,34 @@ public static class ClaudeTextQueries
                     SessionTextHeuristics.ReviewResultMarker(
                         text: text,
                         cleanMarker: Marker(command: command, name: PodmanTextCommandParser.CLEAN_MARKER),
-                        findingsMarker: Marker(command: command, name: PodmanTextCommandParser.FINDINGS_MARKER)
+                        findingsMarker: Marker(command: command, name: PodmanTextCommandParser.FINDINGS_MARKER),
+                        locale: locale
                     )
                 )
             ),
             PodmanTextQuery.CLEAN_REVIEW => Status(
-                SessionTextHeuristics.CleanReview(text: text, patterns: Patterns(command))
+                SessionTextHeuristics.CleanReview(text: text, patterns: Patterns(command), locale: locale)
             ),
             _ => Status(
-                SessionTextHeuristics.Matches(text: text, pattern: command.Option(PodmanTextCommandParser.PATTERN))
+                SessionTextHeuristics.Matches(
+                    text: text,
+                    pattern: command.Option(PodmanTextCommandParser.PATTERN),
+                    locale: locale
+                )
             ),
         };
     }
 
-    private static ReadOnlySpan<byte> Message(PodmanTextCommand command, ReadOnlySpan<byte> input)
+    private static SessionTextLocale Locale(PodmanTextCommand command)
     {
-        SessionTextLocale locale = SessionTextLocales.From(
+        return SessionTextLocales.From(
             ctype: command.Option(PodmanTextCommandParser.CTYPE),
             collate: command.Option(PodmanTextCommandParser.COLLATE)
         ) ?? throw new PodmanRefusedException("the locale is not one whose matching the tool knows");
+    }
 
+    private static ReadOnlySpan<byte> Message(ReadOnlySpan<byte> input, SessionTextLocale locale)
+    {
         if (input.IsEmpty || input[^1] != (byte)'\n')
         {
             throw new PodmanRefusedException("stdin does not end with the newline a here-string adds");
@@ -69,7 +84,7 @@ public static class ClaudeTextQueries
         )
         {
             throw new PodmanRefusedException(
-                "the message is not ASCII, and outside the C locale its matching depends on the locale data"
+                "the message is not ASCII, and in this locale its matching depends on locale data the tool lacks"
             );
         }
 
