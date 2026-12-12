@@ -222,7 +222,9 @@ main() {
     # surfacing it short of manually reading journalctl (#1298). A confirmed positive count here
     # means this checkout is definitely stale; refuse to run this tick on stale code rather than
     # silently continuing. An inconclusive result (git_commits_behind returns 1 — e.g. origin/main
-    # doesn't exist yet because a fetch has never succeeded) must never block a run. Checked here,
+    # doesn't exist yet because a fetch has never succeeded, or the .NET tool gave no answer: this runs
+    # before the self-install below, so on a host with no tool installed yet it warns and is
+    # inconclusive, #252) must never block a run. Checked here,
     # right after load_env_config (the only earlier dependency — notify_discord_self_update_stale
     # needs DISCORD_WEBHOOK_URL), rather than later: a stale checkout should refuse before paying
     # for the gpg keyring probe, ssh-agent preload, cgroup setup, and disk-space check below, only
@@ -1493,7 +1495,8 @@ main() {
             item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "failed to bring the repo up to date - skipping this item for now")")
             continue
         elif [ "${ensure_repo_current_status}" -eq 3 ]; then
-            # The checkout could not be put back on main or rebased: local state, not the item,
+            # The checkout could not be put back on main or rebased, or its branch or changes could
+            # not be read (ensure_repo_current has warned which): local state, not the item,
             # so skip it this tick (no agent, no Blocked, no budget) and try again next tick.
             warn "Skipping ${item_type} #${item_id} in ${item_repo}: the checkout could not be returned to main and rebased — retrying next tick"
             count_error=$((count_error + 1))

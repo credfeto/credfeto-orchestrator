@@ -7,9 +7,10 @@ namespace Credfeto.Orchestrator.Commands;
 // git head-sha|current-branch|uncommitted-changes|porcelain-status|changed-file-count|stash-head --repo <dir>
 // git origin-branch-exists --repo <dir> --branch <branch>
 // git commits-behind --repo <dir> --ref <ref> --upstream <ref>
-// git stale-issue-branch --repo <dir> --issue <number>
-// git autostashes-beyond-keep --repo <dir> --prefix <prefix> --keep <count>
-// Every option is required and may be empty, as the lib/git function's argument may be
+// git stale-issue-branch --repo <dir> --issue <number> [--ctype <locale> [--collate <locale>]]
+// git autostashes-beyond-keep --repo <dir> --prefix <prefix> --keep <count> [--ctype <locale> [--collate <locale>]]
+// Every other option is required and may be empty, as the lib/git function's argument may be. --ctype (and
+// --collate, which needs it) name the caller's LC_CTYPE (and LC_COLLATE) locale, which bash's regex matches in
 public static class GitCommandParser
 {
     public const string Verb = "git";
@@ -21,6 +22,8 @@ public static class GitCommandParser
     private const string ISSUE = "--issue";
     private const string PREFIX = "--prefix";
     private const string KEEP = "--keep";
+    private const string CTYPE = "--ctype";
+    private const string COLLATE = "--collate";
 
     private const string QUERIES =
         "head-sha, current-branch, uncommitted-changes, origin-branch-exists, commits-behind, stale-issue-branch, "
@@ -69,7 +72,11 @@ public static class GitCommandParser
         }
 
         IReadOnlyList<string> required = RequiredOptions(query.Value);
-        Dictionary<string, string>? options = ParseOptions(args: args, allowed: required, error: out error);
+        Dictionary<string, string>? options = ParseOptions(
+            args: args,
+            allowed: [.. required, .. OptionalOptions(query.Value)],
+            error: out error
+        );
 
         if (options is null)
         {
@@ -81,6 +88,13 @@ public static class GitCommandParser
         if (missing is not null)
         {
             error = $"git {args[1]} needs {missing}";
+
+            return null;
+        }
+
+        if (options.ContainsKey(COLLATE) && !options.ContainsKey(CTYPE))
+        {
+            error = $"git {args[1]} needs {CTYPE} with {COLLATE}";
 
             return null;
         }
@@ -103,6 +117,11 @@ public static class GitCommandParser
             GitQuery.AUTOSTASHES_BEYOND_KEEP => [REPO, PREFIX, KEEP],
             _ => [REPO],
         };
+    }
+
+    private static IReadOnlyList<string> OptionalOptions(GitQuery query)
+    {
+        return query is GitQuery.STALE_ISSUE_BRANCH or GitQuery.AUTOSTASHES_BEYOND_KEEP ? [CTYPE, COLLATE] : [];
     }
 
     private static Dictionary<string, string>? ParseOptions(
@@ -152,14 +171,27 @@ public static class GitCommandParser
                 Name: options[REF],
                 Upstream: options[UPSTREAM]
             ),
-            GitQuery.STALE_ISSUE_BRANCH => new(Query: query, Repository: repository, Name: options[ISSUE]),
+            GitQuery.STALE_ISSUE_BRANCH => new(
+                Query: query,
+                Repository: repository,
+                Name: options[ISSUE],
+                Ctype: Optional(options: options, name: CTYPE),
+                Collate: Optional(options: options, name: COLLATE)
+            ),
             GitQuery.AUTOSTASHES_BEYOND_KEEP => new(
                 Query: query,
                 Repository: repository,
                 Name: options[PREFIX],
-                Keep: options[KEEP]
+                Keep: options[KEEP],
+                Ctype: Optional(options: options, name: CTYPE),
+                Collate: Optional(options: options, name: COLLATE)
             ),
             _ => new(Query: query, Repository: repository),
         };
+    }
+
+    private static string? Optional(Dictionary<string, string> options, string name)
+    {
+        return options.TryGetValue(key: name, value: out string? value) ? value : null;
     }
 }

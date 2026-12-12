@@ -3,11 +3,12 @@
 # container path mapping, and the git operations that keep the local checkout current.
 # The read-only checkout queries (current branch, uncommitted changes, origin branch, head commit,
 # commits behind, stale issue branch, porcelain status, changed file count, stash head, autostashes
-# beyond the keep) can be handed to Credfeto.Orchestrator.Cmd with ORCHESTRATOR_DOTNET_GIT=1 (#252), and the
+# beyond the keep) always ask Credfeto.Orchestrator.Cmd (#252, no switch and no git fallback since slice 79 of
+# ~100): a query the tool does not answer is a failed read, and each caller fails closed. The
 # writes that keep the checkout current (the origin remote reset, fetch --prune, branch switches, the rebase
 # onto origin/main, the tracking checkout of a PR branch), the push after a non-agentic rebase, the stash writes, the
-# clones and the rules checkout's update, the clean after each session and the pre-check's checkout and restore with
-# ORCHESTRATOR_DOTNET_GIT_WRITES=1.
+# clones and the rules checkout's update, the clean after each session and the pre-check's checkout and restore are
+# handed to it with ORCHESTRATOR_DOTNET_GIT_WRITES=1.
 
 # Maps a host file path to its container-internal equivalent.
 # Paths under REPO_WORK_DIR map to CONTAINER_REPO_PATH; paths under RULES_DIR
@@ -115,19 +116,18 @@ clean_local_git_url_rewrites() {
         | grep -iE '\.(insteadof|pushinsteadof)$' || true)
 }
 
-# Runs one read-only git query through Credfeto.Orchestrator.Cmd (ORCHESTRATOR_DOTNET_GIT=1, #252) and
-# returns 0 when the tool answered, leaving what it printed in git_tool_output and the status the shell
-# function returns in git_tool_status (the caller declares both local). The tool runs the same git
-# commands and exits with the function's own status: 0, 1, 128 or 129. Any other status (2 a usage
-# error, 3 an input it cannot answer exactly as bash would, 125 git could not be run, 126 or 127 the
-# tool is missing, 130 and above a signal) is no answer: this warns and returns 1, and the caller runs
-# its bash version. Every query only reads, so running it again in bash is safe, and gives the caller
-# exactly the bash answer. With "quiet" first, the tool's stderr, and so git's, goes to /dev/null, as
-# the bash version's git stderr does; with "stderr", git's stderr reaches the caller's.
+# Runs one read-only git query through Credfeto.Orchestrator.Cmd (#252) and returns 0 when the tool answered, leaving
+# what it printed in git_tool_output and the status the query returns in git_tool_status (the caller declares both
+# local). The tool runs the git commands the bash version ran before slice 79 of ~100 and exits with the query's own
+# status: 0, 1, 128 or 129. Any other status (2 a usage error, 3 an input it cannot answer exactly as git and bash
+# would, 125 git could not be run, 126 or 127 the tool is missing, 130 and above a signal) is no answer: this warns,
+# naming the query and the exit status, and returns 1, and the caller returns its own "no answer" result, which every
+# caller treats as "could not be read" (fail closed); nothing runs git in bash instead. Every installed tool has these
+# queries (since P5), so --capabilities is not asked. With "quiet" first, the tool's stderr, and so git's, goes to
+# /dev/null; with "stderr", git's stderr reaches the caller's.
 _git_tool_answers() {
     local stderr_mode="$1" query="$2" text status
     shift 2
-    orchestrator_cmd_supports git "${query}" || return 1
     # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
     if [ "${stderr_mode}" = quiet ]; then
         text=$(
@@ -148,7 +148,7 @@ _git_tool_answers() {
             return 0
             ;;
     esac
-    warn "${ORCHESTRATOR_CMD} git ${query} failed (exit ${status}); running git in bash instead"
+    warn "${ORCHESTRATOR_CMD} git ${query} gave no answer (exit ${status}); treating it as unreadable"
     return 1
 }
 
@@ -449,104 +449,77 @@ restore_checkout() {
     git -C "${REPO_WORK_DIR}" checkout -q "${ref}" 2> /dev/null
 }
 
-# Outputs the branch the checkout is on (git branch --show-current: nothing for a detached HEAD) and
-# returns git's status. With ORCHESTRATOR_DOTNET_GIT=1 the tool runs it (_git_tool_answers).
+# Outputs the branch the checkout is on (git branch --show-current: nothing for a detached HEAD) and returns git's
+# status (128 when the checkout cannot be read), as the tool answers it (_git_tool_answers; git's stderr passed
+# through). Returns 2 with no output when the tool gives no answer: a caller must not take that for a detached HEAD.
 checkout_current_branch() {
     local git_tool_output git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT}" = 1 ] \
-        && _git_tool_answers stderr current-branch --repo "${REPO_WORK_DIR}"; then
-        printf '%s' "${git_tool_output}"
-        return "${git_tool_status}"
-    fi
-    git -C "${REPO_WORK_DIR}" branch --show-current
+    _git_tool_answers stderr current-branch --repo "${REPO_WORK_DIR}" || return 2
+    printf '%s' "${git_tool_output}"
+    return "${git_tool_status}"
 }
 
-# Returns 0 when the checkout has uncommitted changes to tracked files, staged or not (untracked files
-# do not count), and 1 when it has none. A git error counts as changes, so a checkout git cannot read
-# is never taken for a clean one. With ORCHESTRATOR_DOTNET_GIT=1 the tool runs it (_git_tool_answers).
+# Returns 0 when the checkout has uncommitted changes to tracked files, staged or not (untracked files do not count),
+# and 1 when it has none, as the tool answers it (_git_tool_answers; a git error counts as changes, so a checkout git
+# cannot read is never taken for a clean one). Returns 2 when the tool gives no answer: unknown, neither dirty nor
+# clean.
 checkout_has_uncommitted_changes() {
     local git_tool_output git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT}" = 1 ] \
-        && _git_tool_answers stderr uncommitted-changes --repo "${REPO_WORK_DIR}"; then
-        return "${git_tool_status}"
-    fi
-    ! git -C "${REPO_WORK_DIR}" diff --quiet || ! git -C "${REPO_WORK_DIR}" diff --cached --quiet
+    _git_tool_answers stderr uncommitted-changes --repo "${REPO_WORK_DIR}" || return 2
+    return "${git_tool_status}"
 }
 
-# Returns 0 when origin has the branch named in $1 as of the last fetch (refs/remotes/origin/<branch>),
-# and git's status otherwise (1 when it does not, 128 when the checkout cannot be read). Prints nothing.
-# With ORCHESTRATOR_DOTNET_GIT=1 the tool runs it (_git_tool_answers).
+# Returns 0 when origin has the branch named in $1 as of the last fetch (refs/remotes/origin/<branch>), and git's
+# status otherwise (1 when it does not, 128 when the checkout cannot be read), as the tool answers it
+# (_git_tool_answers). Prints nothing. Returns 2 when the tool gives no answer: only 1 means the branch is gone.
 origin_branch_exists() {
     local branch="$1" git_tool_output git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT}" = 1 ] \
-        && _git_tool_answers quiet origin-branch-exists --repo "${REPO_WORK_DIR}" --branch "${branch}"; then
-        return "${git_tool_status}"
-    fi
-    git -C "${REPO_WORK_DIR}" rev-parse --verify -q "refs/remotes/origin/${branch}" > /dev/null 2>&1
+    _git_tool_answers quiet origin-branch-exists --repo "${REPO_WORK_DIR}" --branch "${branch}" || return 2
+    return "${git_tool_status}"
 }
 
-# Outputs git status --porcelain for the checkout, untracked files listed as git lists them by default (a
-# directory of new files is one entry), and returns git's status; git's stderr is hidden. With
-# ORCHESTRATOR_DOTNET_GIT=1 the tool runs it (_git_tool_answers).
+# Outputs git status --porcelain for the checkout, untracked files listed as git lists them by default (a directory of
+# new files is one entry), and returns git's status, as the tool answers it (_git_tool_answers); git's stderr is
+# hidden. Returns 2 with no output when the tool gives no answer: an empty listing then is not a clean checkout.
 checkout_porcelain_status() {
     local git_tool_output git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT}" = 1 ] \
-        && _git_tool_answers quiet porcelain-status --repo "${REPO_WORK_DIR}"; then
-        printf '%s' "${git_tool_output}"
-        return "${git_tool_status}"
-    fi
-    git -C "${REPO_WORK_DIR}" status --porcelain --untracked-files=normal 2> /dev/null
+    _git_tool_answers quiet porcelain-status --repo "${REPO_WORK_DIR}" || return 2
+    printf '%s' "${git_tool_output}"
+    return "${git_tool_status}"
 }
 
-# Outputs, as wc -l prints it, the number of entries git status --porcelain lists for the checkout with each
-# untracked file counted on its own (a rename is one entry), whatever git's status: 0 for a checkout git
-# cannot read. With ORCHESTRATOR_DOTNET_GIT=1 the tool counts (_git_tool_answers).
+# Outputs, as wc -l prints it, the number of entries git status --porcelain lists for the checkout with each untracked
+# file counted on its own (a rename is one entry), whatever git's status (0 for a checkout git cannot read), as the
+# tool counts (_git_tool_answers). Returns 1 with no output when the tool gives no answer.
 checkout_changed_file_count() {
     local git_tool_output git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT}" = 1 ] \
-        && _git_tool_answers quiet changed-file-count --repo "${REPO_WORK_DIR}"; then
-        printf '%s' "${git_tool_output}"
-        return "${git_tool_status}"
-    fi
-    git -C "${REPO_WORK_DIR}" status --porcelain --untracked-files=all 2> /dev/null | wc -l
+    _git_tool_answers quiet changed-file-count --repo "${REPO_WORK_DIR}" || return 1
+    printf '%s' "${git_tool_output}"
+    return "${git_tool_status}"
 }
 
-# Outputs the commit refs/stash points at (the newest stash) and returns 0, or returns 1 with no output when
-# the checkout has no stash (128 when it cannot be read). With ORCHESTRATOR_DOTNET_GIT=1 the tool reads it
-# (_git_tool_answers).
+# Outputs the commit refs/stash points at (the newest stash) and returns 0, or returns 1 with no output when the
+# checkout has no stash (128 when it cannot be read), as the tool reads it (_git_tool_answers). Returns 2 with no
+# output when the tool gives no answer.
 checkout_stash_head() {
     local git_tool_output git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT}" = 1 ] && _git_tool_answers quiet stash-head --repo "${REPO_WORK_DIR}"; then
-        printf '%s' "${git_tool_output}"
-        return "${git_tool_status}"
-    fi
-    git -C "${REPO_WORK_DIR}" rev-parse --verify -q refs/stash 2> /dev/null
+    _git_tool_answers quiet stash-head --repo "${REPO_WORK_DIR}" || return 2
+    printf '%s' "${git_tool_output}"
+    return "${git_tool_status}"
 }
 
 # Outputs the autostashes (stashes whose message starts with the prefix in $1) beyond the newest $2, one
-# "<ref><tab><subject>" line each, highest index first, which is the order prune_autostashes drops them in.
-# Stashes without the prefix do not count. With ORCHESTRATOR_DOTNET_GIT=1 the tool lists them
-# (_git_tool_answers), refusing a prefix that is not plain letters, digits, '-' and '_', a keep that is not a
-# decimal number, and a stash list that is not UTF-8 (bash then matches it by the locale), which bash then
-# answers.
+# "<ref><tab><subject>" line each, highest index first, which is the order prune_autostashes drops them in, as the
+# tool lists them (_git_tool_answers). Stashes without the prefix do not count. The caller's locale goes with --ctype
+# (LC_ALL, else LC_CTYPE, else LANG: how bytes decode) and --collate (LC_ALL, else LC_COLLATE, else LANG: what a
+# bracket range takes), so the tool matches a stash subject that is not ASCII as bash would in it.
+# Returns 1 with no output when the tool gives no answer, so nothing is dropped.
 autostashes_beyond_keep() {
     local prefix="$1" keep="$2" git_tool_output git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT}" = 1 ] \
-        && _git_tool_answers quiet autostashes-beyond-keep --repo "${REPO_WORK_DIR}" --prefix "${prefix}" --keep "${keep}"; then
-        printf '%s' "${git_tool_output}"
-        return "${git_tool_status}"
-    fi
-    local pattern="^On [^:]*: ${prefix} "
-    local ref subject seen=0 i
-    local -a excess=()
-    while IFS=$'\t' read -r ref subject; do
-        [[ "${subject}" =~ ${pattern} ]] || continue
-        seen=$((seen + 1))
-        [ "${seen}" -gt "${keep}" ] && excess+=("${ref}"$'\t'"${subject}")
-    done < <(git -C "${REPO_WORK_DIR}" stash list --format='%gd%x09%gs' 2> /dev/null)
-    for ((i = ${#excess[@]} - 1; i >= 0; i--)); do
-        printf '%s\n' "${excess[i]}"
-    done
+    _git_tool_answers quiet autostashes-beyond-keep --repo "${REPO_WORK_DIR}" --prefix "${prefix}" --keep "${keep}" \
+        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 1
+    printf '%s' "${git_tool_output}"
+    return "${git_tool_status}"
 }
 
 # Returns 0 on success. Returns 1 for a dirty working tree — the existing "hand off to agent to
@@ -555,8 +528,9 @@ autostashes_beyond_keep() {
 # a dirty tree, there is nothing for the agent to recover from a network blip, so the caller must
 # skip the item entirely rather than burning an agent invocation on stale local state (#1090).
 # Returns 3 when a clean checkout cannot be put back on main or rebased onto origin/main (an
-# interrupted rebase is aborted first): the caller skips the item for this tick, and the next
-# tick tries again, rather than ending the whole run.
+# interrupted rebase is aborted first), or when the branch it is on or whether it has uncommitted
+# changes cannot be read (the tool gave no answer, or git failed on the branch): the caller skips
+# the item for this tick, and the next tick tries again, rather than ending the whole run.
 # A clean checkout on any branch other than main (a previous session's branch, still live on
 # origin or deleted, or a detached HEAD) is switched back to main and rebased on origin/main
 # before every item (#1909). The agent checks out the item's own branch inside its session, but
@@ -573,14 +547,27 @@ ensure_repo_current() {
             return 2
         fi
 
-        local current_branch
-        current_branch=$(checkout_current_branch)
-        if checkout_has_uncommitted_changes; then
-            # shellcheck disable=SC2034  # read by oneshot after sourcing
-            DIRTY_BRANCH="${current_branch}"
-            warn "Working tree has uncommitted changes on '${current_branch}' for ${REPO_FULL} — handing off to agent to recover"
-            return 1
+        local current_branch changes_status=0
+        # A branch that cannot be read is not a detached HEAD, and changes that cannot be read are neither
+        # dirty (an autostash) nor clean (a checkout over them): skip the item this tick
+        if ! current_branch=$(checkout_current_branch); then
+            warn "Could not read which branch the checkout for ${REPO_FULL} is on — skipping it this tick"
+            return 3
         fi
+        checkout_has_uncommitted_changes || changes_status=$?
+        case "${changes_status}" in
+            0)
+                # shellcheck disable=SC2034  # read by oneshot after sourcing
+                DIRTY_BRANCH="${current_branch}"
+                warn "Working tree has uncommitted changes on '${current_branch}' for ${REPO_FULL} — handing off to agent to recover"
+                return 1
+                ;;
+            1) ;;
+            *)
+                warn "Could not read whether the checkout for ${REPO_FULL} has uncommitted changes — skipping it this tick"
+                return 3
+                ;;
+        esac
         if [ "${current_branch}" != "main" ]; then
             local left_on="${current_branch:-a detached HEAD}"
             if [ -n "${current_branch}" ] && origin_branch_exists "${current_branch}"; then
@@ -612,8 +599,8 @@ ensure_repo_current() {
 # branch's files: main for an Issue or a pull request from a fork, and the PR's own head branch
 # otherwise. The local branch is created, or reset, to track origin/<branch>: the agent pushes
 # its work, so a local copy is never ahead of what the session needs. Returns 1 when the head
-# branch is not on origin or the checkout fails; the checkout is then returned to main (best
-# effort) and the caller skips the item for this tick.
+# branch is not on origin, whether it is cannot be read, or the checkout fails; the checkout is
+# then returned to main (best effort) and the caller skips the item for this tick.
 checkout_item_branch() {
     local target_branch="$1"
     [ -n "${target_branch}" ] || return 1
@@ -622,24 +609,30 @@ checkout_item_branch() {
         checkout_branch main
         return
     fi
-    if ! origin_branch_exists "${target_branch}"; then
-        warn "Branch '${target_branch}' does not exist on origin for ${REPO_FULL}"
-        return 1
-    fi
+    local exists_status=0
+    origin_branch_exists "${target_branch}" || exists_status=$?
+    case "${exists_status}" in
+        0) ;;
+        1)
+            warn "Branch '${target_branch}' does not exist on origin for ${REPO_FULL}"
+            return 1
+            ;;
+        *)
+            warn "Could not read whether branch '${target_branch}' exists on origin for ${REPO_FULL}"
+            return 1
+            ;;
+    esac
     info "Checking out '${target_branch}' (tracking origin/${target_branch}) for ${REPO_FULL}..."
     checkout_tracking_branch "${target_branch}"
 }
 
-# Outputs the commit the checkout is on, for the pre-flight failure record (lib/state). Returns 1
-# with no output when it cannot be read.
-# With ORCHESTRATOR_DOTNET_GIT=1 the tool reads it (_git_tool_answers).
+# Outputs the commit the checkout is on, for the pre-flight failure record (lib/state), as the tool reads it
+# (_git_tool_answers). Returns 1 with no output when it cannot be read or the tool gives no answer.
 checkout_head_sha() {
     local git_tool_output git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT}" = 1 ] && _git_tool_answers quiet head-sha --repo "${REPO_WORK_DIR}"; then
-        printf '%s' "${git_tool_output}"
-        return "${git_tool_status}"
-    fi
-    git -C "${REPO_WORK_DIR}" rev-parse --verify -q HEAD 2> /dev/null
+    _git_tool_answers quiet head-sha --repo "${REPO_WORK_DIR}" || return 1
+    printf '%s' "${git_tool_output}"
+    return "${git_tool_status}"
 }
 
 # Returns 0 when a dirty checkout's branch (DIRTY_BRANCH from ensure_repo_current) is the item's
@@ -666,16 +659,23 @@ dirty_branch_belongs_to_item() {
 # skipped on every tick. Nothing is dropped: the stash stays in the clone for a human or a later
 # session to recover, under a message naming the branch, the UTC time and the reason. Logs one
 # warning with the stash ref and the number of files, then prunes old autostashes
-# (prune_autostashes). Returns 1, with a warning, when the stash fails or saves nothing; the
-# caller then skips the item as before.
+# (prune_autostashes). Returns 1, with a warning, when the stash fails or saves nothing, or when
+# the newest stash cannot be read before it (nothing is stashed then); the caller then skips the
+# item as before.
 autostash_dirty_checkout() {
     local dirty_branch="$1"
     local label="${dirty_branch:-detached}" shown="${dirty_branch:-a detached HEAD}"
-    local file_count stamp message before after
-    file_count=$(checkout_changed_file_count)
+    local file_count stamp message before after before_status=0
+    file_count=$(checkout_changed_file_count) || file_count="an unknown number of"
     stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     message="${AUTOSTASH_MESSAGE_PREFIX} ${label} ${stamp}: dirty tree on unowned branch"
-    before=$(checkout_stash_head)
+    # The stash head before the push is what tells a stash that saved something from one that did not: with it
+    # unread, nothing is stashed
+    before=$(checkout_stash_head) || before_status=$?
+    if [ "${before_status}" -ne 0 ] && [ "${before_status}" -ne 1 ]; then
+        warn "Could not read the stash of the checkout for ${REPO_FULL}, so the uncommitted changes on '${shown}' are not stashed"
+        return 1
+    fi
     if ! stash_push_checkout "${message}"; then
         warn "Failed to stash the uncommitted changes on '${shown}' for ${REPO_FULL}"
         return 1
@@ -714,7 +714,8 @@ prune_autostashes() {
 
 # Returns 0 if the repo was on a branch that no longer exists on origin AND has been
 # reset to main; returns 1 in all other cases (repo absent, already on main, branch still
-# live on remote, or any git failure).  Performs its own fetch --prune because it is
+# live on remote, or any git failure or read the tool gives no answer to, with a warning where
+# a read of origin's branch or the checkout's changes fails).  Performs its own fetch --prune because it is
 # called before ensure_repo_current in the fingerprint-skip path.
 recover_orphaned_branch() {
     [ -d "${REPO_WORK_DIR}/.git" ] || return 1
@@ -725,12 +726,27 @@ recover_orphaned_branch() {
 
     fetch_origin_prune quiet || return 1
 
-    origin_branch_exists "${current_branch}" && return 1
+    # Only a definite "not on origin" (1) is orphaned: git's 128 or no answer from the tool must never lead to the
+    # forced checkout below, which discards local work
+    local exists_status=0
+    origin_branch_exists "${current_branch}" || exists_status=$?
+    case "${exists_status}" in
+        0) return 1 ;;
+        1) ;;
+        *)
+            warn "Could not read whether branch '${current_branch}' for ${REPO_FULL} still exists on origin — leaving the checkout as it is"
+            return 1
+            ;;
+    esac
 
     # checkout -f below has no dirty-tree check of its own — warn first so a discarded branch's
-    # work leaves a trace a human could search for (#1281).
+    # work leaves a trace a human could search for (#1281). A listing that cannot be read leaves
+    # the checkout alone: nothing is discarded that could not be listed.
     local dirty_status
-    dirty_status=$(checkout_porcelain_status)
+    if ! dirty_status=$(checkout_porcelain_status); then
+        warn "Could not list the uncommitted changes on orphaned branch '${current_branch}' for ${REPO_FULL} — leaving the checkout as it is"
+        return 1
+    fi
     if [ -n "${dirty_status}" ]; then
         warn "Branch '${current_branch}' for ${REPO_FULL} is orphaned (no longer exists on origin) AND has uncommitted changes that are about to be discarded by the recovery below — this usually means a prior session's commit never landed (e.g. its backgrounding attempt was denied by a container hook and misread as still running, #1281). Files affected:
 $(printf '%s' "${dirty_status}" | head -20)"
@@ -745,12 +761,12 @@ $(printf '%s' "${dirty_status}" | head -20)"
 }
 
 # Outputs the boundary-safe regex matching this repo's issue-branch naming convention
-# (<type>/<issue-number>, optionally followed by "-<slug>") for the given issue number. Single
-# source of truth shared by find_stale_issue_branch below (matched in bash against local git
-# refs) and find_human_taken_over_pr_for_issue (lib/github, matched via jq against a PR's
-# headRefName) so the convention has exactly one definition instead of two that can silently
-# drift (#1262 review). "([^0-9]|$)" requires a non-digit or end-of-string right after the issue
-# number, so neither a shorter number embedded inside a longer one (issue 439 vs branch
+# (<type>/<issue-number>, optionally followed by "-<slug>") for the given issue number. Used in
+# bash by dirty_branch_belongs_to_item above; find_stale_issue_branch below and the stand-off
+# candidates find_human_taken_over_pr_for_issue reads (lib/github) are matched by the tool
+# (Credfeto.Orchestrator.Git IssueBranchPattern, and discovery standoff-candidates), which ports
+# this same convention, so it is written down once on each side (#1262 review). "([^0-9]|$)"
+# requires a non-digit or end-of-string right after the issue number, so neither a shorter number embedded inside a longer one (issue 439 vs branch
 # chore/4390-foo) nor a longer number with extra leading digits (issue 439 vs branch
 # chore/1439-foo) can match.
 issue_branch_regex() {
@@ -767,34 +783,18 @@ issue_branch_regex() {
 # "#1262 review" comment for why the second call exists.
 # Outputs the branch name (without the "origin/" prefix) and returns 0 when found; returns 1
 # when the repo has never been cloned locally, no branch matches the convention, or the only
-# match has no commits ahead of origin/main. With ORCHESTRATOR_DOTNET_GIT=1 the tool answers
-# (_git_tool_answers), refusing an issue id that is not all digits and a branch name whose match bash
-# decides by the locale (a non-ASCII character where the regex looks), which bash then answers.
+# match has no commits ahead of origin/main, as the tool answers it (_git_tool_answers). The caller's locale goes with
+# --ctype and --collate (as for autostashes_beyond_keep), so the tool matches a branch name that is not ASCII as bash
+# would in it. Also returns 1, with no output, when the tool gives no answer: no stale branch is resumed on a read that failed.
 find_stale_issue_branch() {
     local issue_id="$1"
     [ -d "${REPO_WORK_DIR}/.git" ] || return 1
 
     local git_tool_output git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT}" = 1 ] \
-        && _git_tool_answers quiet stale-issue-branch --repo "${REPO_WORK_DIR}" --issue "${issue_id}"; then
-        printf '%s' "${git_tool_output}"
-        return "${git_tool_status}"
-    fi
-
-    local branch_regex full_branch candidate ahead
-    branch_regex=$(issue_branch_regex "${issue_id}")
-
-    while IFS= read -r full_branch; do
-        [ -n "${full_branch}" ] || continue
-        candidate="${full_branch#origin/}"
-        [[ "${candidate}" =~ ${branch_regex} ]] || continue
-        ahead=$(git -C "${REPO_WORK_DIR}" rev-list --count "origin/main..${full_branch}" 2>/dev/null) || continue
-        [ "${ahead}" -gt 0 ] || continue
-        printf '%s' "${candidate}"
-        return 0
-    done < <(git -C "${REPO_WORK_DIR}" branch -r --format='%(refname:short)' 2>/dev/null)
-
-    return 1
+    _git_tool_answers quiet stale-issue-branch --repo "${REPO_WORK_DIR}" --issue "${issue_id}" \
+        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 1
+    printf '%s' "${git_tool_output}"
+    return "${git_tool_status}"
 }
 
 # Attempts a non-agentic rebase of branch_name onto origin/main.
@@ -851,16 +851,12 @@ find_ai_instructions() {
 # it. Returns 1 with no output if the count could not be determined — e.g. `upstream` doesn't
 # exist because a fetch has never succeeded — callers must treat that as INCONCLUSIVE, never as
 # "definitely stale", so a checkout that has simply never fetched yet is not wrongly refused.
-# With ORCHESTRATOR_DOTNET_GIT=1 the tool counts (_git_tool_answers).
+# The tool counts (_git_tool_answers); when it gives no answer (none installed yet, say) this also returns 1 with no
+# output: inconclusive.
 git_commits_behind() {
     local repo_dir="$1" ref="$2" upstream="$3"
-    local count git_tool_output git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT}" = 1 ] \
-        && _git_tool_answers quiet commits-behind --repo "${repo_dir}" --ref "${ref}" --upstream "${upstream}"; then
-        printf '%s' "${git_tool_output}"
-        return "${git_tool_status}"
-    fi
-    count=$(git -C "${repo_dir}" rev-list --count "${ref}..${upstream}" 2>/dev/null) || return 1
-    [[ "${count}" =~ ^[0-9]+$ ]] || return 1
-    printf '%s' "${count}"
+    local git_tool_output git_tool_status
+    _git_tool_answers quiet commits-behind --repo "${repo_dir}" --ref "${ref}" --upstream "${upstream}" || return 1
+    printf '%s' "${git_tool_output}"
+    return "${git_tool_status}"
 }

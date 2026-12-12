@@ -1,5 +1,5 @@
 {
-  "description": "Golden cases for the read-only lib/git queries (#252), checked by test/oneshot-git-parity.bats (the shell) and Credfeto.Orchestrator.Git.Tests (the tool). Each scenario's setup runs in an empty directory of the scenario's name, after the prelude, in the environment below with the variables under unset removed; the prelude pins the identity and dates, so the commit ids are the same on every machine. Each case runs its function from that directory, in the same environment, with REPO_WORK_DIR set to <directory>/<repo> (empty when repo is empty) and @ROOT@ in an argument replaced by the directory, and records what the function prints (stdout) and returns (status). tool: answers (the tool must print and return the same), refuses (the tool must exit 3, so bash answers) or not-called (bash returns before it asks the tool). test/oneshot-git-parity.bats regenerates stdout and status when GIT_PARITY_REGENERATE is set",
+  "description": "Golden cases for the read-only lib/git queries (#252), recorded from the lib/git shell functions by test/oneshot-git-parity.bats, deleted with them in slice 79, and checked by Credfeto.Orchestrator.Git.Tests (the tool). Each scenario's setup runs in an empty directory of the scenario's name, after the prelude, in the environment below with the variables under unset removed; the prelude pins the identity and dates, so the commit ids are the same on every machine. Each case runs its function from that directory, in the same environment, with REPO_WORK_DIR set to <directory>/<repo> (empty when repo is empty) and @ROOT@ in an argument replaced by the directory, and records what the function prints (stdout) and returns (status). tool: answers (the tool must print and return the same), refuses (the tool must exit 3, so bash answers) or not-called (bash returns before it asks the tool). That bats file (at the commit before slice 79) rewrote stdout and status when GIT_PARITY_REGENERATE was set. A case may name a locale: bash ran its function with LC_ALL set to it, and the tool is asked in it (as lib/git's --ctype asks it); a case without one ran in the environment's C.UTF-8 and the tool is asked with no locale, as a shell that passes no --ctype asks it, so it refuses where the locale decides. A case whose output is not UTF-8 (none recorded before slice 79) also has stdout_bytes, the exact output as printf %b text (\\\\, \\n, \\t and \\xHH), which is compared instead of stdout (stdout is jq's reading of it, with U+FFFD for each byte that is not UTF-8). The locale cases were recorded with bash 5.3 and glibc 2.44, in C, C.UTF-8, en_US.UTF-8 and en_GB.UTF-8",
   "environment": {
     "GIT_CONFIG_NOSYSTEM": "1",
     "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -24,6 +24,10 @@
     {
       "name": "worktrees",
       "setup": "git init -q --bare -b main origin.git\ngit clone -q origin.git seed 2> /dev/null\nprintf 'one\\n' > seed/file.txt\nprintf 'two\\n' > seed/other.txt\nprintf '*.log\\n' > seed/.gitignore\ngit -C seed add file.txt other.txt .gitignore\ncommit seed initial\ngit -C seed push -q origin main\ngit -C seed push -q origin main:feat/1-x\nfor name in clean modified staged both untracked newdir deleted renamed spaced accented ignored conflicted detached \\\n    stashes badstash; do\n    git clone -q origin.git \"${name}\"\ndone\ngit init -q -b main unborn\ngit init -q -b main unbornstaged\nprintf 'one\\n' > unbornstaged/file.txt\ngit -C unbornstaged add file.txt\nmkdir plain\nprintf 'changed\\n' > modified/file.txt\nprintf 'changed\\n' > staged/file.txt\ngit -C staged add file.txt\nprintf 'changed\\n' > both/file.txt\ngit -C both add file.txt\nprintf 'again\\n' > both/file.txt\nprintf 'new\\n' > untracked/new.txt\nmkdir -p newdir/dir/sub\nprintf 'a\\n' > newdir/dir/a.txt\nprintf 'b\\n' > newdir/dir/b.txt\nprintf 'c\\n' > newdir/dir/sub/c.txt\nprintf 'd\\n' > newdir/top.txt\nrm deleted/file.txt\ngit -C deleted rm -q other.txt\ngit -C renamed mv file.txt moved.txt\nprintf 'changed\\n' > renamed/other.txt\nprintf 's\\n' > 'spaced/a b.txt'\nprintf 't\\n' > \"spaced/tab$(printf '\\t')here.txt\"\nprintf 'q\\n' > 'spaced/quote\"d.txt'\nprintf 'n\\n' > spaced/new\nprintf 'x\\n' > accented/café.txt\nprintf 'changed\\n' > accented/other.txt\nprintf 'x\\n' > ignored/build.log\ngit -C conflicted checkout -q -b side\nprintf 'side\\n' > conflicted/file.txt\ncommit_all conflicted side\ngit -C conflicted checkout -q main\nprintf 'main\\n' > conflicted/file.txt\ncommit_all conflicted \"main side\"\ngit -C conflicted merge -q side > /dev/null 2>&1 || true\nprintf 'new\\n' > conflicted/extra.txt\ngit -C detached checkout -q --detach HEAD\nprintf 'changed\\n' > detached/file.txt\nstash_with() {\n    local repo=\"$1\" message=\"$2\"\n    printf '%s\\n' \"${message}\" >> \"${repo}/file.txt\"\n    if [ -n \"${message}\" ]; then\n        git -C \"${repo}\" stash push -q -m \"${message}\"\n    else\n        git -C \"${repo}\" stash push -q\n    fi\n}\nauto=\"orchestrator-autostash\"\nstash_with stashes \"${auto} main 2026-01-01T00:00:01Z: dirty tree on unowned branch\"\nstash_with stashes \"\"\nstash_with stashes \"keep me\"\ngit -C stashes checkout -q -b feat/1-x --track origin/feat/1-x\nstash_with stashes \"${auto} feat/1-x 2026-01-01T00:00:02Z: dirty tree on unowned branch\"\ngit -C stashes checkout -q --detach\nstash_with stashes \"${auto} detached 2026-01-01T00:00:03Z: dirty tree on unowned branch\"\ngit -C stashes checkout -q main\nstash_with stashes \"${auto}x not one\"\nstash_with stashes \"${auto}\"\nstash_with stashes \"note: ${auto} not one either\"\nstash_with stashes \"${AUTO_UPPER:-ORCHESTRATOR-AUTOSTASH} other case\"\ngit -C stashes checkout -q -b feat/77-café\nstash_with stashes \"${auto} feat/77-café 2026-01-01T00:00:04Z: dirty tree on unowned branch\"\ngit -C stashes checkout -q main\nstash_with stashes \"${auto} main 2026-01-01T00:00:05Z: dirty tree on unowned branch\"\nstash_with badstash \"${auto} main 2026-01-01T00:00:06Z: dirty tree on unowned branch\"\ngit -C badstash checkout -q -b \"bad$(printf '\\377')name\"\nstash_with badstash \"${auto} bad 2026-01-01T00:00:07Z: dirty tree on unowned branch\"\ngit -C badstash checkout -q main\n# The branch is deleted again (its stash keeps the name): .NET cannot delete a file whose name is not UTF-8\ngit -C badstash branch -q -D \"bad$(printf '\\377')name\"\nstash_with badstash \"${auto} main 2026-01-01T00:00:08Z: dirty tree on unowned branch\"\ngit -C badstash stash list > /dev/null"
+    },
+    {
+      "name": "locales",
+      "setup": "git init -q -b main seed\ncommit seed one\ngit init -q --bare -b main names.git\ngit -C seed push -q \"${PWD}/names.git\" main\n# Pushes a branch <count> commits ahead of main straight to names.git, with no local branch in seed, so no file in\n# seed is named after it\nref_ahead() {\n    local name=\"$1\" count=\"$2\" i\n    git -C seed checkout -q --detach main\n    for ((i = 1; i <= count; i++)); do commit seed \"ahead ${i}\"; done\n    git -C seed push -q \"${PWD}/names.git\" \"HEAD:refs/heads/${name}\"\n    git -C seed checkout -q main\n}\nref_ahead 'f\u00e9/201-x' 1\nref_ahead '\u00aab/202' 1\nref_ahead '\u03b1\u03b2/203-x' 1\nref_ahead '\u6f22\u5b57/204' 1\nref_ahead 'x\u00b2/205' 1\nref_ahead 'feat/206\u00b2' 1\nref_ahead 'feat/207\u0663' 1\nref_ahead 'feat/208\u00e9' 1\nref_ahead 'feat/209\u00bd' 1\nref_ahead \"f$(printf '\\377')/210-x\" 1\nref_ahead \"f\u00e9$(printf '\\377')/211\" 1\nref_ahead \"feat/212$(printf '\\377')\" 1\nref_ahead \"feat/213-$(printf '\\377')\" 2\nref_ahead \"feat/214$(printf '\\303')\" 1\nref_ahead \"feat/215$(printf '\\300\\200')\" 1\nref_ahead \"feat/216$(printf '\\355\\240\\200')\" 1\nref_ahead \"feat/217$(printf '\\364\\220\\200\\200')\" 1\nref_ahead \"feat/218$(printf '\\370\\210\\200\\200\\200')\" 1\nref_ahead \"f$(printf '\\301\\201')/219\" 1\nref_ahead \"f$(printf '\\370\\210\\200\\200\\200')/220\" 1\nref_ahead '\u00bax/221-y' 1\nref_ahead 'a\u00e9/222' 1\nref_ahead 'feat/222-z' 1\nref_ahead \"feat/223-$(printf '\\377')\" 0\nref_ahead \"feat/224$(printf '\\342\\202')\" 1\nref_ahead \"f\u00e9/225-$(printf '\\377')\" 1\nref_ahead 'feat/226\u0669' 1\nref_ahead '\u03a9mega/227' 1\nref_ahead \"feat/228$(printf '\\303')x\" 1\n# The loose refs of names that are not UTF-8 are packed: .NET cannot delete a file whose name is not UTF-8\ngit -C names.git pack-refs --all\ngit clone -q names.git names\n# Stashes stored with the subject as given, each on a stash commit of its own\nstash_as() {\n    local subject=\"$1\" commit\n    printf '%s\\n' \"${subject}\" >> subjects/file.txt\n    git -C subjects add file.txt\n    commit=$(git -C subjects stash create)\n    git -C subjects stash store -m \"${subject}\" \"${commit}\"\n    git -C subjects reset -q --hard\n}\ngit clone -q names.git subjects\nauto=\"orchestrator-autostash\"\nstash_as \"On main: ${auto} a\"\nstash_as \"On caf\u00e9: ${auto} b\"\nstash_as \"On x$(printf '\\377')y: ${auto} c\"\nstash_as \"On main: ${auto} d$(printf '\\377')\"\nstash_as \"On $(printf '\\303'): ${auto} e\"\nstash_as \"On $(printf '\\300\\200'): ${auto} f\"\nstash_as \"On $(printf '\\355\\240\\200'): ${auto} g\"\nstash_as \"On $(printf '\\364\\220\\200\\200'): ${auto} h\"\nstash_as \"On $(printf '\\370\\210\\200\\200\\200'): ${auto} i\"\nstash_as \"On \u6f22\u5b57\u00b2: ${auto} j\"\nstash_as \"On x: ${auto} k \u00e9$(printf '\\377')\"\nstash_as \"On a$(printf '\\377'): note: ${auto} l\"\nstash_as \"On $(printf '\\342\\202')x: ${auto} m\"\nstash_as \"On ok: ${auto} n\"\n"
     }
   ],
   "cases": [
@@ -1735,6 +1739,1871 @@
       "tool": "answers",
       "stdout": "",
       "status": 0
+    },
+    {
+      "name": "stale issue branch (C): an accented letter in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "201"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a feminine ordinal in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "202"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a Greek type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "203"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a CJK type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "204"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a superscript two in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "205"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a superscript two right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "206"
+      ],
+      "tool": "answers",
+      "stdout": "feat/206\u00b2",
+      "status": 0,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): an Arabic-Indic three right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "207"
+      ],
+      "tool": "answers",
+      "stdout": "feat/207\u0663",
+      "status": 0,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): an accented letter right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "208"
+      ],
+      "tool": "answers",
+      "stdout": "feat/208\u00e9",
+      "status": 0,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a vulgar half right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "209"
+      ],
+      "tool": "answers",
+      "stdout": "feat/209\u00bd",
+      "status": 0,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a byte that is not UTF-8 in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "210"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): an accented letter then a byte that is not UTF-8 in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "211"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a byte that is not UTF-8 right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "212"
+      ],
+      "tool": "answers",
+      "stdout": "feat/212\ufffd",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "feat/212\\xff"
+    },
+    {
+      "name": "stale issue branch (C): a byte that is not UTF-8 after the deciding hyphen, two commits ahead (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "213"
+      ],
+      "tool": "answers",
+      "stdout": "feat/213-\ufffd",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "feat/213-\\xff"
+    },
+    {
+      "name": "stale issue branch (C): a two-byte sequence cut short after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "214"
+      ],
+      "tool": "answers",
+      "stdout": "feat/214\ufffd",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "feat/214\\xc3"
+    },
+    {
+      "name": "stale issue branch (C): an overlong NUL after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "215"
+      ],
+      "tool": "answers",
+      "stdout": "feat/215\ufffd\ufffd",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "feat/215\\xc0\\x80"
+    },
+    {
+      "name": "stale issue branch (C): a surrogate after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "216"
+      ],
+      "tool": "answers",
+      "stdout": "feat/216\ufffd",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "feat/216\\xed\\xa0\\x80"
+    },
+    {
+      "name": "stale issue branch (C): a sequence above U+10FFFF (glibc decodes it) after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "217"
+      ],
+      "tool": "answers",
+      "stdout": "feat/217\ufffd",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "feat/217\\xf4\\x90\\x80\\x80"
+    },
+    {
+      "name": "stale issue branch (C): a five-byte sequence (glibc decodes it) after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "218"
+      ],
+      "tool": "answers",
+      "stdout": "feat/218\ufffd\ufffd\ufffd\ufffd\ufffd",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "feat/218\\xf8\\x88\\x80\\x80\\x80"
+    },
+    {
+      "name": "stale issue branch (C): an overlong letter in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "219"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a five-byte sequence in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "220"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a masculine ordinal in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "221"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): an accented type before an ASCII one in ref order (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "222"
+      ],
+      "tool": "answers",
+      "stdout": "feat/222-z",
+      "status": 0,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a name that is not UTF-8 with no commits ahead (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "223"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a three-byte sequence cut short after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "224"
+      ],
+      "tool": "answers",
+      "stdout": "feat/224\ufffd",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "feat/224\\xe2\\x82"
+    },
+    {
+      "name": "stale issue branch (C): an accented type and a byte that is not UTF-8 after the hyphen (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "225"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): an Arabic-Indic nine right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "226"
+      ],
+      "tool": "answers",
+      "stdout": "feat/226\u0669",
+      "status": 0,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a Greek capital in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "227"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a lead byte then an ASCII letter after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "228"
+      ],
+      "tool": "answers",
+      "stdout": "feat/228\ufffdx",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "feat/228\\xc3x"
+    },
+    {
+      "name": "stale issue branch (C): a non-ASCII type, matched by the locale (accents)",
+      "scenario": "checkouts",
+      "function": "find_stale_issue_branch",
+      "repo": "accents",
+      "args": [
+        "88"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C): a non-ASCII character right after the number, matched by the locale (accents)",
+      "scenario": "checkouts",
+      "function": "find_stale_issue_branch",
+      "repo": "accents",
+      "args": [
+        "89"
+      ],
+      "tool": "answers",
+      "stdout": "feat/89\u00e9",
+      "status": 0,
+      "locale": "C"
+    },
+    {
+      "name": "autostashes beyond keep (C): subjects with non-ASCII and invalid bytes, keep 0",
+      "scenario": "locales",
+      "function": "autostashes_beyond_keep",
+      "repo": "subjects",
+      "args": [
+        "orchestrator-autostash",
+        "0"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{13}\tOn main: orchestrator-autostash a\nstash@{12}\tOn caf\u00e9: orchestrator-autostash b\nstash@{11}\tOn x\ufffdy: orchestrator-autostash c\nstash@{10}\tOn main: orchestrator-autostash d\ufffd\nstash@{9}\tOn \ufffd: orchestrator-autostash e\nstash@{8}\tOn \ufffd\ufffd: orchestrator-autostash f\nstash@{7}\tOn \ufffd: orchestrator-autostash g\nstash@{6}\tOn \ufffd: orchestrator-autostash h\nstash@{5}\tOn \ufffd\ufffd\ufffd\ufffd\ufffd: orchestrator-autostash i\nstash@{4}\tOn \u6f22\u5b57\u00b2: orchestrator-autostash j\nstash@{3}\tOn x: orchestrator-autostash k \u00e9\ufffd\nstash@{1}\tOn \ufffdx: orchestrator-autostash m\nstash@{0}\tOn ok: orchestrator-autostash n\n",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "stash@{13}\\tOn main: orchestrator-autostash a\\nstash@{12}\\tOn caf\\xc3\\xa9: orchestrator-autostash b\\nstash@{11}\\tOn x\\xffy: orchestrator-autostash c\\nstash@{10}\\tOn main: orchestrator-autostash d\\xff\\nstash@{9}\\tOn \\xc3: orchestrator-autostash e\\nstash@{8}\\tOn \\xc0\\x80: orchestrator-autostash f\\nstash@{7}\\tOn \\xed\\xa0\\x80: orchestrator-autostash g\\nstash@{6}\\tOn \\xf4\\x90\\x80\\x80: orchestrator-autostash h\\nstash@{5}\\tOn \\xf8\\x88\\x80\\x80\\x80: orchestrator-autostash i\\nstash@{4}\\tOn \\xe6\\xbc\\xa2\\xe5\\xad\\x97\\xc2\\xb2: orchestrator-autostash j\\nstash@{3}\\tOn x: orchestrator-autostash k \\xc3\\xa9\\xff\\nstash@{1}\\tOn \\xe2\\x82x: orchestrator-autostash m\\nstash@{0}\\tOn ok: orchestrator-autostash n\\n"
+    },
+    {
+      "name": "autostashes beyond keep (C): subjects with non-ASCII and invalid bytes, keep 3",
+      "scenario": "locales",
+      "function": "autostashes_beyond_keep",
+      "repo": "subjects",
+      "args": [
+        "orchestrator-autostash",
+        "3"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{13}\tOn main: orchestrator-autostash a\nstash@{12}\tOn caf\u00e9: orchestrator-autostash b\nstash@{11}\tOn x\ufffdy: orchestrator-autostash c\nstash@{10}\tOn main: orchestrator-autostash d\ufffd\nstash@{9}\tOn \ufffd: orchestrator-autostash e\nstash@{8}\tOn \ufffd\ufffd: orchestrator-autostash f\nstash@{7}\tOn \ufffd: orchestrator-autostash g\nstash@{6}\tOn \ufffd: orchestrator-autostash h\nstash@{5}\tOn \ufffd\ufffd\ufffd\ufffd\ufffd: orchestrator-autostash i\nstash@{4}\tOn \u6f22\u5b57\u00b2: orchestrator-autostash j\n",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "stash@{13}\\tOn main: orchestrator-autostash a\\nstash@{12}\\tOn caf\\xc3\\xa9: orchestrator-autostash b\\nstash@{11}\\tOn x\\xffy: orchestrator-autostash c\\nstash@{10}\\tOn main: orchestrator-autostash d\\xff\\nstash@{9}\\tOn \\xc3: orchestrator-autostash e\\nstash@{8}\\tOn \\xc0\\x80: orchestrator-autostash f\\nstash@{7}\\tOn \\xed\\xa0\\x80: orchestrator-autostash g\\nstash@{6}\\tOn \\xf4\\x90\\x80\\x80: orchestrator-autostash h\\nstash@{5}\\tOn \\xf8\\x88\\x80\\x80\\x80: orchestrator-autostash i\\nstash@{4}\\tOn \\xe6\\xbc\\xa2\\xe5\\xad\\x97\\xc2\\xb2: orchestrator-autostash j\\n"
+    },
+    {
+      "name": "autostashes beyond keep (C): a stash list that is not UTF-8, keep 0 (badstash)",
+      "scenario": "worktrees",
+      "function": "autostashes_beyond_keep",
+      "repo": "badstash",
+      "args": [
+        "orchestrator-autostash",
+        "0"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{2}\tOn main: orchestrator-autostash main 2026-01-01T00:00:06Z: dirty tree on unowned branch\nstash@{1}\tOn bad\ufffdname: orchestrator-autostash bad 2026-01-01T00:00:07Z: dirty tree on unowned branch\nstash@{0}\tOn main: orchestrator-autostash main 2026-01-01T00:00:08Z: dirty tree on unowned branch\n",
+      "status": 0,
+      "locale": "C",
+      "stdout_bytes": "stash@{2}\\tOn main: orchestrator-autostash main 2026-01-01T00:00:06Z: dirty tree on unowned branch\\nstash@{1}\\tOn bad\\xffname: orchestrator-autostash bad 2026-01-01T00:00:07Z: dirty tree on unowned branch\\nstash@{0}\\tOn main: orchestrator-autostash main 2026-01-01T00:00:08Z: dirty tree on unowned branch\\n"
+    },
+    {
+      "name": "autostashes beyond keep (C): a stash list that is not UTF-8, keep 20 (badstash)",
+      "scenario": "worktrees",
+      "function": "autostashes_beyond_keep",
+      "repo": "badstash",
+      "args": [
+        "orchestrator-autostash",
+        "20"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "locale": "C"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): an accented letter in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "201"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a feminine ordinal in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "202"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a Greek type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "203"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a CJK type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "204"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a superscript two in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "205"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a superscript two right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "206"
+      ],
+      "tool": "answers",
+      "stdout": "feat/206\u00b2",
+      "status": 0,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): an Arabic-Indic three right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "207"
+      ],
+      "tool": "answers",
+      "stdout": "feat/207\u0663",
+      "status": 0,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): an accented letter right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "208"
+      ],
+      "tool": "answers",
+      "stdout": "feat/208\u00e9",
+      "status": 0,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a vulgar half right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "209"
+      ],
+      "tool": "answers",
+      "stdout": "feat/209\u00bd",
+      "status": 0,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a byte that is not UTF-8 in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "210"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): an accented letter then a byte that is not UTF-8 in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "211"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a byte that is not UTF-8 right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "212"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a byte that is not UTF-8 after the deciding hyphen, two commits ahead (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "213"
+      ],
+      "tool": "answers",
+      "stdout": "feat/213-\ufffd",
+      "status": 0,
+      "locale": "C.UTF-8",
+      "stdout_bytes": "feat/213-\\xff"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a two-byte sequence cut short after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "214"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): an overlong NUL after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "215"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a surrogate after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "216"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a sequence above U+10FFFF (glibc decodes it) after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "217"
+      ],
+      "tool": "answers",
+      "stdout": "feat/217\ufffd",
+      "status": 0,
+      "locale": "C.UTF-8",
+      "stdout_bytes": "feat/217\\xf4\\x90\\x80\\x80"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a five-byte sequence (glibc decodes it) after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "218"
+      ],
+      "tool": "answers",
+      "stdout": "feat/218\ufffd\ufffd\ufffd\ufffd\ufffd",
+      "status": 0,
+      "locale": "C.UTF-8",
+      "stdout_bytes": "feat/218\\xf8\\x88\\x80\\x80\\x80"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): an overlong letter in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "219"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a five-byte sequence in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "220"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a masculine ordinal in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "221"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): an accented type before an ASCII one in ref order (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "222"
+      ],
+      "tool": "answers",
+      "stdout": "feat/222-z",
+      "status": 0,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a name that is not UTF-8 with no commits ahead (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "223"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a three-byte sequence cut short after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "224"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): an accented type and a byte that is not UTF-8 after the hyphen (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "225"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): an Arabic-Indic nine right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "226"
+      ],
+      "tool": "answers",
+      "stdout": "feat/226\u0669",
+      "status": 0,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a Greek capital in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "227"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a lead byte then an ASCII letter after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "228"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a non-ASCII type, matched by the locale (accents)",
+      "scenario": "checkouts",
+      "function": "find_stale_issue_branch",
+      "repo": "accents",
+      "args": [
+        "88"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (C.UTF-8): a non-ASCII character right after the number, matched by the locale (accents)",
+      "scenario": "checkouts",
+      "function": "find_stale_issue_branch",
+      "repo": "accents",
+      "args": [
+        "89"
+      ],
+      "tool": "answers",
+      "stdout": "feat/89\u00e9",
+      "status": 0,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "autostashes beyond keep (C.UTF-8): subjects with non-ASCII and invalid bytes, keep 0",
+      "scenario": "locales",
+      "function": "autostashes_beyond_keep",
+      "repo": "subjects",
+      "args": [
+        "orchestrator-autostash",
+        "0"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{13}\tOn main: orchestrator-autostash a\nstash@{12}\tOn caf\u00e9: orchestrator-autostash b\nstash@{10}\tOn main: orchestrator-autostash d\ufffd\nstash@{6}\tOn \ufffd: orchestrator-autostash h\nstash@{5}\tOn \ufffd\ufffd\ufffd\ufffd\ufffd: orchestrator-autostash i\nstash@{4}\tOn \u6f22\u5b57\u00b2: orchestrator-autostash j\nstash@{3}\tOn x: orchestrator-autostash k \u00e9\ufffd\nstash@{0}\tOn ok: orchestrator-autostash n\n",
+      "status": 0,
+      "locale": "C.UTF-8",
+      "stdout_bytes": "stash@{13}\\tOn main: orchestrator-autostash a\\nstash@{12}\\tOn caf\\xc3\\xa9: orchestrator-autostash b\\nstash@{10}\\tOn main: orchestrator-autostash d\\xff\\nstash@{6}\\tOn \\xf4\\x90\\x80\\x80: orchestrator-autostash h\\nstash@{5}\\tOn \\xf8\\x88\\x80\\x80\\x80: orchestrator-autostash i\\nstash@{4}\\tOn \\xe6\\xbc\\xa2\\xe5\\xad\\x97\\xc2\\xb2: orchestrator-autostash j\\nstash@{3}\\tOn x: orchestrator-autostash k \\xc3\\xa9\\xff\\nstash@{0}\\tOn ok: orchestrator-autostash n\\n"
+    },
+    {
+      "name": "autostashes beyond keep (C.UTF-8): subjects with non-ASCII and invalid bytes, keep 3",
+      "scenario": "locales",
+      "function": "autostashes_beyond_keep",
+      "repo": "subjects",
+      "args": [
+        "orchestrator-autostash",
+        "3"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{13}\tOn main: orchestrator-autostash a\nstash@{12}\tOn caf\u00e9: orchestrator-autostash b\nstash@{10}\tOn main: orchestrator-autostash d\ufffd\nstash@{6}\tOn \ufffd: orchestrator-autostash h\nstash@{5}\tOn \ufffd\ufffd\ufffd\ufffd\ufffd: orchestrator-autostash i\n",
+      "status": 0,
+      "locale": "C.UTF-8",
+      "stdout_bytes": "stash@{13}\\tOn main: orchestrator-autostash a\\nstash@{12}\\tOn caf\\xc3\\xa9: orchestrator-autostash b\\nstash@{10}\\tOn main: orchestrator-autostash d\\xff\\nstash@{6}\\tOn \\xf4\\x90\\x80\\x80: orchestrator-autostash h\\nstash@{5}\\tOn \\xf8\\x88\\x80\\x80\\x80: orchestrator-autostash i\\n"
+    },
+    {
+      "name": "autostashes beyond keep (C.UTF-8): a stash list that is not UTF-8, keep 0 (badstash)",
+      "scenario": "worktrees",
+      "function": "autostashes_beyond_keep",
+      "repo": "badstash",
+      "args": [
+        "orchestrator-autostash",
+        "0"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{2}\tOn main: orchestrator-autostash main 2026-01-01T00:00:06Z: dirty tree on unowned branch\nstash@{0}\tOn main: orchestrator-autostash main 2026-01-01T00:00:08Z: dirty tree on unowned branch\n",
+      "status": 0,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "autostashes beyond keep (C.UTF-8): a stash list that is not UTF-8, keep 20 (badstash)",
+      "scenario": "worktrees",
+      "function": "autostashes_beyond_keep",
+      "repo": "badstash",
+      "args": [
+        "orchestrator-autostash",
+        "20"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "locale": "C.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): an accented letter in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "201"
+      ],
+      "tool": "answers",
+      "stdout": "f\u00e9/201-x",
+      "status": 0,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a feminine ordinal in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "202"
+      ],
+      "tool": "answers",
+      "stdout": "\u00aab/202",
+      "status": 0,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a Greek type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "203"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a CJK type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "204"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a superscript two in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "205"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a superscript two right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "206"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): an Arabic-Indic three right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "207"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): an accented letter right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "208"
+      ],
+      "tool": "answers",
+      "stdout": "feat/208\u00e9",
+      "status": 0,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a vulgar half right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "209"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a byte that is not UTF-8 in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "210"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): an accented letter then a byte that is not UTF-8 in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "211"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a byte that is not UTF-8 right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "212"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a byte that is not UTF-8 after the deciding hyphen, two commits ahead (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "213"
+      ],
+      "tool": "answers",
+      "stdout": "feat/213-\ufffd",
+      "status": 0,
+      "locale": "en_US.UTF-8",
+      "stdout_bytes": "feat/213-\\xff"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a two-byte sequence cut short after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "214"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): an overlong NUL after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "215"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a surrogate after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "216"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a sequence above U+10FFFF (glibc decodes it) after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "217"
+      ],
+      "tool": "answers",
+      "stdout": "feat/217\ufffd",
+      "status": 0,
+      "locale": "en_US.UTF-8",
+      "stdout_bytes": "feat/217\\xf4\\x90\\x80\\x80"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a five-byte sequence (glibc decodes it) after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "218"
+      ],
+      "tool": "answers",
+      "stdout": "feat/218\ufffd\ufffd\ufffd\ufffd\ufffd",
+      "status": 0,
+      "locale": "en_US.UTF-8",
+      "stdout_bytes": "feat/218\\xf8\\x88\\x80\\x80\\x80"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): an overlong letter in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "219"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a five-byte sequence in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "220"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a masculine ordinal in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "221"
+      ],
+      "tool": "answers",
+      "stdout": "\u00bax/221-y",
+      "status": 0,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): an accented type before an ASCII one in ref order (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "222"
+      ],
+      "tool": "answers",
+      "stdout": "a\u00e9/222",
+      "status": 0,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a name that is not UTF-8 with no commits ahead (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "223"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a three-byte sequence cut short after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "224"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): an accented type and a byte that is not UTF-8 after the hyphen (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "225"
+      ],
+      "tool": "answers",
+      "stdout": "f\u00e9/225-\ufffd",
+      "status": 0,
+      "locale": "en_US.UTF-8",
+      "stdout_bytes": "f\\xc3\\xa9/225-\\xff"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): an Arabic-Indic nine right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "226"
+      ],
+      "tool": "answers",
+      "stdout": "feat/226\u0669",
+      "status": 0,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a Greek capital in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "227"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a lead byte then an ASCII letter after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "228"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a non-ASCII type, matched by the locale (accents)",
+      "scenario": "checkouts",
+      "function": "find_stale_issue_branch",
+      "repo": "accents",
+      "args": [
+        "88"
+      ],
+      "tool": "answers",
+      "stdout": "f\u00e9/88-x",
+      "status": 0,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_US.UTF-8): a non-ASCII character right after the number, matched by the locale (accents)",
+      "scenario": "checkouts",
+      "function": "find_stale_issue_branch",
+      "repo": "accents",
+      "args": [
+        "89"
+      ],
+      "tool": "answers",
+      "stdout": "feat/89\u00e9",
+      "status": 0,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "autostashes beyond keep (en_US.UTF-8): subjects with non-ASCII and invalid bytes, keep 0",
+      "scenario": "locales",
+      "function": "autostashes_beyond_keep",
+      "repo": "subjects",
+      "args": [
+        "orchestrator-autostash",
+        "0"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{13}\tOn main: orchestrator-autostash a\nstash@{12}\tOn caf\u00e9: orchestrator-autostash b\nstash@{10}\tOn main: orchestrator-autostash d\ufffd\nstash@{6}\tOn \ufffd: orchestrator-autostash h\nstash@{5}\tOn \ufffd\ufffd\ufffd\ufffd\ufffd: orchestrator-autostash i\nstash@{4}\tOn \u6f22\u5b57\u00b2: orchestrator-autostash j\nstash@{3}\tOn x: orchestrator-autostash k \u00e9\ufffd\nstash@{0}\tOn ok: orchestrator-autostash n\n",
+      "status": 0,
+      "locale": "en_US.UTF-8",
+      "stdout_bytes": "stash@{13}\\tOn main: orchestrator-autostash a\\nstash@{12}\\tOn caf\\xc3\\xa9: orchestrator-autostash b\\nstash@{10}\\tOn main: orchestrator-autostash d\\xff\\nstash@{6}\\tOn \\xf4\\x90\\x80\\x80: orchestrator-autostash h\\nstash@{5}\\tOn \\xf8\\x88\\x80\\x80\\x80: orchestrator-autostash i\\nstash@{4}\\tOn \\xe6\\xbc\\xa2\\xe5\\xad\\x97\\xc2\\xb2: orchestrator-autostash j\\nstash@{3}\\tOn x: orchestrator-autostash k \\xc3\\xa9\\xff\\nstash@{0}\\tOn ok: orchestrator-autostash n\\n"
+    },
+    {
+      "name": "autostashes beyond keep (en_US.UTF-8): subjects with non-ASCII and invalid bytes, keep 3",
+      "scenario": "locales",
+      "function": "autostashes_beyond_keep",
+      "repo": "subjects",
+      "args": [
+        "orchestrator-autostash",
+        "3"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{13}\tOn main: orchestrator-autostash a\nstash@{12}\tOn caf\u00e9: orchestrator-autostash b\nstash@{10}\tOn main: orchestrator-autostash d\ufffd\nstash@{6}\tOn \ufffd: orchestrator-autostash h\nstash@{5}\tOn \ufffd\ufffd\ufffd\ufffd\ufffd: orchestrator-autostash i\n",
+      "status": 0,
+      "locale": "en_US.UTF-8",
+      "stdout_bytes": "stash@{13}\\tOn main: orchestrator-autostash a\\nstash@{12}\\tOn caf\\xc3\\xa9: orchestrator-autostash b\\nstash@{10}\\tOn main: orchestrator-autostash d\\xff\\nstash@{6}\\tOn \\xf4\\x90\\x80\\x80: orchestrator-autostash h\\nstash@{5}\\tOn \\xf8\\x88\\x80\\x80\\x80: orchestrator-autostash i\\n"
+    },
+    {
+      "name": "autostashes beyond keep (en_US.UTF-8): a stash list that is not UTF-8, keep 0 (badstash)",
+      "scenario": "worktrees",
+      "function": "autostashes_beyond_keep",
+      "repo": "badstash",
+      "args": [
+        "orchestrator-autostash",
+        "0"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{2}\tOn main: orchestrator-autostash main 2026-01-01T00:00:06Z: dirty tree on unowned branch\nstash@{0}\tOn main: orchestrator-autostash main 2026-01-01T00:00:08Z: dirty tree on unowned branch\n",
+      "status": 0,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "autostashes beyond keep (en_US.UTF-8): a stash list that is not UTF-8, keep 20 (badstash)",
+      "scenario": "worktrees",
+      "function": "autostashes_beyond_keep",
+      "repo": "badstash",
+      "args": [
+        "orchestrator-autostash",
+        "20"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "locale": "en_US.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): an accented letter in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "201"
+      ],
+      "tool": "answers",
+      "stdout": "f\u00e9/201-x",
+      "status": 0,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a feminine ordinal in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "202"
+      ],
+      "tool": "answers",
+      "stdout": "\u00aab/202",
+      "status": 0,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a Greek type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "203"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a CJK type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "204"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a superscript two in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "205"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a superscript two right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "206"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): an Arabic-Indic three right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "207"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): an accented letter right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "208"
+      ],
+      "tool": "answers",
+      "stdout": "feat/208\u00e9",
+      "status": 0,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a vulgar half right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "209"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a byte that is not UTF-8 in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "210"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): an accented letter then a byte that is not UTF-8 in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "211"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a byte that is not UTF-8 right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "212"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a byte that is not UTF-8 after the deciding hyphen, two commits ahead (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "213"
+      ],
+      "tool": "answers",
+      "stdout": "feat/213-\ufffd",
+      "status": 0,
+      "locale": "en_GB.UTF-8",
+      "stdout_bytes": "feat/213-\\xff"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a two-byte sequence cut short after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "214"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): an overlong NUL after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "215"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a surrogate after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "216"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a sequence above U+10FFFF (glibc decodes it) after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "217"
+      ],
+      "tool": "answers",
+      "stdout": "feat/217\ufffd",
+      "status": 0,
+      "locale": "en_GB.UTF-8",
+      "stdout_bytes": "feat/217\\xf4\\x90\\x80\\x80"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a five-byte sequence (glibc decodes it) after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "218"
+      ],
+      "tool": "answers",
+      "stdout": "feat/218\ufffd\ufffd\ufffd\ufffd\ufffd",
+      "status": 0,
+      "locale": "en_GB.UTF-8",
+      "stdout_bytes": "feat/218\\xf8\\x88\\x80\\x80\\x80"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): an overlong letter in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "219"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a five-byte sequence in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "220"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a masculine ordinal in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "221"
+      ],
+      "tool": "answers",
+      "stdout": "\u00bax/221-y",
+      "status": 0,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): an accented type before an ASCII one in ref order (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "222"
+      ],
+      "tool": "answers",
+      "stdout": "a\u00e9/222",
+      "status": 0,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a name that is not UTF-8 with no commits ahead (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "223"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a three-byte sequence cut short after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "224"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): an accented type and a byte that is not UTF-8 after the hyphen (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "225"
+      ],
+      "tool": "answers",
+      "stdout": "f\u00e9/225-\ufffd",
+      "status": 0,
+      "locale": "en_GB.UTF-8",
+      "stdout_bytes": "f\\xc3\\xa9/225-\\xff"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): an Arabic-Indic nine right after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "226"
+      ],
+      "tool": "answers",
+      "stdout": "feat/226\u0669",
+      "status": 0,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a Greek capital in the type (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "227"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a lead byte then an ASCII letter after the number (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "228"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 1,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a non-ASCII type, matched by the locale (accents)",
+      "scenario": "checkouts",
+      "function": "find_stale_issue_branch",
+      "repo": "accents",
+      "args": [
+        "88"
+      ],
+      "tool": "answers",
+      "stdout": "f\u00e9/88-x",
+      "status": 0,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch (en_GB.UTF-8): a non-ASCII character right after the number, matched by the locale (accents)",
+      "scenario": "checkouts",
+      "function": "find_stale_issue_branch",
+      "repo": "accents",
+      "args": [
+        "89"
+      ],
+      "tool": "answers",
+      "stdout": "feat/89\u00e9",
+      "status": 0,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "autostashes beyond keep (en_GB.UTF-8): subjects with non-ASCII and invalid bytes, keep 0",
+      "scenario": "locales",
+      "function": "autostashes_beyond_keep",
+      "repo": "subjects",
+      "args": [
+        "orchestrator-autostash",
+        "0"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{13}\tOn main: orchestrator-autostash a\nstash@{12}\tOn caf\u00e9: orchestrator-autostash b\nstash@{10}\tOn main: orchestrator-autostash d\ufffd\nstash@{6}\tOn \ufffd: orchestrator-autostash h\nstash@{5}\tOn \ufffd\ufffd\ufffd\ufffd\ufffd: orchestrator-autostash i\nstash@{4}\tOn \u6f22\u5b57\u00b2: orchestrator-autostash j\nstash@{3}\tOn x: orchestrator-autostash k \u00e9\ufffd\nstash@{0}\tOn ok: orchestrator-autostash n\n",
+      "status": 0,
+      "locale": "en_GB.UTF-8",
+      "stdout_bytes": "stash@{13}\\tOn main: orchestrator-autostash a\\nstash@{12}\\tOn caf\\xc3\\xa9: orchestrator-autostash b\\nstash@{10}\\tOn main: orchestrator-autostash d\\xff\\nstash@{6}\\tOn \\xf4\\x90\\x80\\x80: orchestrator-autostash h\\nstash@{5}\\tOn \\xf8\\x88\\x80\\x80\\x80: orchestrator-autostash i\\nstash@{4}\\tOn \\xe6\\xbc\\xa2\\xe5\\xad\\x97\\xc2\\xb2: orchestrator-autostash j\\nstash@{3}\\tOn x: orchestrator-autostash k \\xc3\\xa9\\xff\\nstash@{0}\\tOn ok: orchestrator-autostash n\\n"
+    },
+    {
+      "name": "autostashes beyond keep (en_GB.UTF-8): subjects with non-ASCII and invalid bytes, keep 3",
+      "scenario": "locales",
+      "function": "autostashes_beyond_keep",
+      "repo": "subjects",
+      "args": [
+        "orchestrator-autostash",
+        "3"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{13}\tOn main: orchestrator-autostash a\nstash@{12}\tOn caf\u00e9: orchestrator-autostash b\nstash@{10}\tOn main: orchestrator-autostash d\ufffd\nstash@{6}\tOn \ufffd: orchestrator-autostash h\nstash@{5}\tOn \ufffd\ufffd\ufffd\ufffd\ufffd: orchestrator-autostash i\n",
+      "status": 0,
+      "locale": "en_GB.UTF-8",
+      "stdout_bytes": "stash@{13}\\tOn main: orchestrator-autostash a\\nstash@{12}\\tOn caf\\xc3\\xa9: orchestrator-autostash b\\nstash@{10}\\tOn main: orchestrator-autostash d\\xff\\nstash@{6}\\tOn \\xf4\\x90\\x80\\x80: orchestrator-autostash h\\nstash@{5}\\tOn \\xf8\\x88\\x80\\x80\\x80: orchestrator-autostash i\\n"
+    },
+    {
+      "name": "autostashes beyond keep (en_GB.UTF-8): a stash list that is not UTF-8, keep 0 (badstash)",
+      "scenario": "worktrees",
+      "function": "autostashes_beyond_keep",
+      "repo": "badstash",
+      "args": [
+        "orchestrator-autostash",
+        "0"
+      ],
+      "tool": "answers",
+      "stdout": "stash@{2}\tOn main: orchestrator-autostash main 2026-01-01T00:00:06Z: dirty tree on unowned branch\nstash@{0}\tOn main: orchestrator-autostash main 2026-01-01T00:00:08Z: dirty tree on unowned branch\n",
+      "status": 0,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "autostashes beyond keep (en_GB.UTF-8): a stash list that is not UTF-8, keep 20 (badstash)",
+      "scenario": "worktrees",
+      "function": "autostashes_beyond_keep",
+      "repo": "badstash",
+      "args": [
+        "orchestrator-autostash",
+        "20"
+      ],
+      "tool": "answers",
+      "stdout": "",
+      "status": 0,
+      "locale": "en_GB.UTF-8"
+    },
+    {
+      "name": "stale issue branch: a byte that is not UTF-8 right after the number (refused without a locale) (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "212"
+      ],
+      "tool": "refuses",
+      "stdout": "",
+      "status": 1
+    },
+    {
+      "name": "stale issue branch: a matching name that is not UTF-8 (refused without a locale) (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "213"
+      ],
+      "tool": "refuses",
+      "stdout": "feat/213-\ufffd",
+      "status": 0,
+      "stdout_bytes": "feat/213-\\xff"
+    },
+    {
+      "name": "stale issue branch: a sequence above U+10FFFF after the number (refused without a locale) (names)",
+      "scenario": "locales",
+      "function": "find_stale_issue_branch",
+      "repo": "names",
+      "args": [
+        "217"
+      ],
+      "tool": "refuses",
+      "stdout": "feat/217\ufffd",
+      "status": 0,
+      "stdout_bytes": "feat/217\\xf4\\x90\\x80\\x80"
+    },
+    {
+      "name": "autostashes beyond keep: subjects with bytes that are not UTF-8 (refused without a locale)",
+      "scenario": "locales",
+      "function": "autostashes_beyond_keep",
+      "repo": "subjects",
+      "args": [
+        "orchestrator-autostash",
+        "0"
+      ],
+      "tool": "refuses",
+      "stdout": "stash@{13}\tOn main: orchestrator-autostash a\nstash@{12}\tOn caf\u00e9: orchestrator-autostash b\nstash@{10}\tOn main: orchestrator-autostash d\ufffd\nstash@{6}\tOn \ufffd: orchestrator-autostash h\nstash@{5}\tOn \ufffd\ufffd\ufffd\ufffd\ufffd: orchestrator-autostash i\nstash@{4}\tOn \u6f22\u5b57\u00b2: orchestrator-autostash j\nstash@{3}\tOn x: orchestrator-autostash k \u00e9\ufffd\nstash@{0}\tOn ok: orchestrator-autostash n\n",
+      "status": 0,
+      "stdout_bytes": "stash@{13}\\tOn main: orchestrator-autostash a\\nstash@{12}\\tOn caf\\xc3\\xa9: orchestrator-autostash b\\nstash@{10}\\tOn main: orchestrator-autostash d\\xff\\nstash@{6}\\tOn \\xf4\\x90\\x80\\x80: orchestrator-autostash h\\nstash@{5}\\tOn \\xf8\\x88\\x80\\x80\\x80: orchestrator-autostash i\\nstash@{4}\\tOn \\xe6\\xbc\\xa2\\xe5\\xad\\x97\\xc2\\xb2: orchestrator-autostash j\\nstash@{3}\\tOn x: orchestrator-autostash k \\xc3\\xa9\\xff\\nstash@{0}\\tOn ok: orchestrator-autostash n\\n"
     }
   ]
 }

@@ -59,10 +59,11 @@ internal sealed class FakeGitQueries : IGitQueries
     public ValueTask<GitResult> StaleIssueBranchAsync(
         string repository,
         string issue,
+        GitTextLocale? locale,
         CancellationToken cancellationToken
     )
     {
-        return this.AnswerAsync($"stale-issue-branch {repository} {issue}");
+        return this.AnswerAsync($"stale-issue-branch {repository} {issue}{Describe(locale)}");
     }
 
     public ValueTask<GitResult> PorcelainStatusAsync(string repository, CancellationToken cancellationToken)
@@ -84,10 +85,23 @@ internal sealed class FakeGitQueries : IGitQueries
         string repository,
         string prefix,
         string keep,
+        GitTextLocale? locale,
         CancellationToken cancellationToken
     )
     {
-        return this.AnswerAsync($"autostashes-beyond-keep {repository} {prefix} {keep}");
+        return this.AnswerAsync($"autostashes-beyond-keep {repository} {prefix} {keep}{Describe(locale)}");
+    }
+
+    // Nothing for no locale, so the queries asked without one read as before
+    private static string Describe(GitTextLocale? locale)
+    {
+        return locale switch
+        {
+            null => string.Empty,
+            GitTextLocale.BYTES => " in BYTES",
+            GitTextLocale.UTF8 => " in UTF8",
+            _ => " in UTF8_ENGLISH",
+        };
     }
 
     private ValueTask<GitResult> AnswerAsync(string asked)
