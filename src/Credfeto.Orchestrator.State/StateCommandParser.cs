@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 
 namespace Credfeto.Orchestrator.State;
@@ -223,8 +224,47 @@ public static class StateCommandParser
             StateQuery.MARKER => CheckKind(name: "marker", kinds: MarkerKinds, kind: options[Kind]),
             StateQuery.MARK => CheckKind(name: "mark", kinds: MarkKinds, kind: options[Kind]),
             StateQuery.CLEAR => CheckKind(name: "clear", kinds: ClearKinds, kind: options[Kind]),
+            StateQuery.PROJECT_CACHE => CheckBashIntegers(options),
             _ => string.Empty,
         };
+    }
+
+    // An integer as bash prints one (0, or an optional minus and digits without a leading zero) in 64 bits
+    public static long BashInteger(string text)
+    {
+        return TryBashInteger(text: text, value: out long value)
+            ? value
+            : throw new FormatException("not an integer as bash prints one: " + text);
+    }
+
+    private static string CheckBashIntegers(IReadOnlyDictionary<string, string> options)
+    {
+        return TryBashInteger(text: options[Ttl], value: out _) && TryBashInteger(text: options[Now], value: out _)
+            ? string.Empty
+            : "state project-cache --ttl and --now must be integers as bash prints them (0|-?[1-9][0-9]*, 64 bits)";
+    }
+
+    private static bool TryBashInteger(string text, out long value)
+    {
+        value = 0;
+        ReadOnlySpan<char> digits = text.Length > 0 && text[0] == '-' ? text.AsSpan(1) : text.AsSpan();
+
+        if (digits.IsEmpty || digits.ContainsAnyExceptInRange(lowInclusive: '0', highInclusive: '9'))
+        {
+            return false;
+        }
+
+        if (digits[0] == '0' && (digits.Length != 1 || digits.Length != text.Length))
+        {
+            return false;
+        }
+
+        return long.TryParse(
+            s: text,
+            style: NumberStyles.AllowLeadingSign,
+            provider: CultureInfo.InvariantCulture,
+            result: out value
+        );
     }
 
     private static string CheckKind(string name, IReadOnlyList<string> kinds, string kind)

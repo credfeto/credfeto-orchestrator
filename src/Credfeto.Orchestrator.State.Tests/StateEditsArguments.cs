@@ -5,7 +5,7 @@ using System.Runtime.Versioning;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// The commands lib/state runs the tool with (_state_tool_wrote, _state_tool_removed, _state_tool_answers) for each
+// The commands lib/state runs the tool with (_state_tool_wrote, _state_tool_removed, _state_tool_read) for each
 // function of the third and fourth slices in test/fixtures/state-writes-parity.json; null for any other function
 [SupportedOSPlatform("linux")]
 internal static class StateEditsArguments

@@ -260,6 +260,18 @@ public sealed class StateCommandParserTests : TestBase
         "state|save-project-cache|--session-dir|/s|--repo|o/r|--project-id|P|--status-field-id|F|--cache-version|2",
         "state save-project-cache needs --session-dir <value> --repo <value> --project-id <value>"
     )]
+    [InlineData(
+        "state|project-cache|--session-dir|/s|--repo|o/r|--cache-version|2|--ttl|010|--now|1",
+        "state project-cache --ttl and --now must be integers as bash prints them"
+    )]
+    [InlineData(
+        "state|project-cache|--session-dir|/s|--repo|o/r|--cache-version|2|--ttl|1|--now|-0",
+        "state project-cache --ttl and --now must be integers as bash prints them"
+    )]
+    [InlineData(
+        "state|project-cache|--session-dir|/s|--repo|o/r|--cache-version|2|--ttl|1|--now|9223372036854775808",
+        "state project-cache --ttl and --now must be integers as bash prints them"
+    )]
     public static void AnythingElseIsAUsageError(string args, string expected)
     {
         StateCommand? command = StateCommandParser.Parse(args: args.Split('|'), error: out string error);

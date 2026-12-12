@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,9 +9,21 @@ using Credfeto.Orchestrator.Jq;
 namespace Credfeto.Orchestrator.State;
 
 // lib/workflow-board's disk-persisted Workflow project cache, <SESSION_BASE_DIR>/project-cache.json: load_project_cache
-// reads it back and save_project_cache writes it. The load answers with the project id, the Status field id and the
-// option ids it would leave in its globals; the save gives the bytes jq -n writes. Anything the tool cannot be sure to
-// read or write as bash would is refused, and bash does it.
+// reads it back and save_project_cache writes it. The load answers every file with what the function (bash 5.3, jq
+// 1.8.2) would leave in its globals and return; the save gives the bytes jq -n writes, and refuses what it cannot be
+// sure to write as bash would, so bash writes it.
+//
+// The load follows the function step by step: a test that the path is a regular file (following links), a command
+// substitution of cat over it (a file cat cannot read is a miss), a test that it is not empty, then one jq -r run for
+// each of cached_at, repo, cache_version, project_id and status_field_id ('.<field> // empty'), each checked in its
+// turn ([[ =~ ^[0-9]+$ ]], [ = ] against REPO_FULL and PROJECT_CACHE_VERSION, the (( )) age check, [ -n ]), and
+// the read loop (_wf_assoc_from_json before slice 85) over the lines of
+// '.option_ids // {} | to_entries[] | "\(.key)\t\(.value)"'.
+// jq's input is the file's text as $(cat) left it (NUL bytes dropped, the trailing newlines cut), read as jq reads
+// stdin (JqFileInput: a byte order mark skipped, every JSON text in turn, a parse error part-way keeping the output of
+// the texts before it); each program runs once a text (JqRun), and what it prints is cut by $(...) again (NUL bytes
+// dropped, trailing newlines cut). jq prints only valid UTF-8, so [[ =~ ]], [ = ] and read work on it alike in every
+// locale: a cached_at that is not all ASCII digits never passes (( )), even where [0-9] takes other digits.
 public static class ProjectCache
 {
     private const string FILE_NAME = "project-cache.json";
@@ -21,10 +31,12 @@ public static class ProjectCache
     private const char NEWLINE = '\n';
     private const char TAB = '\t';
     private const char NUL = '\0';
-    private const char REPLACEMENT = '�';
+    private const char BACKSLASH = '\\';
 
-    // (( now_unix - cached_at <= PROJECT_CACHE_TTL )) takes a longer number as more than bash's 64 bits hold, and jq
-    // prints a longer integer differently
+    private const int OCTAL = 8;
+    private const int DECIMAL = 10;
+
+    // save_project_cache's --cached-at: longer numbers are refused, as jq prints a longer integer differently
     private const int LONGEST_SAFE_NUMBER = 15;
 
     private static readonly UTF8Encoding StrictUtf8 = new(
@@ -32,140 +44,295 @@ public static class ProjectCache
         throwOnInvalidBytes: true
     );
 
-    private static readonly byte[] ByteOrderMark = [0xEF, 0xBB, 0xBF];
-
     // project_cache_file_path
     public static string FilePath(string sessionDirectory)
     {
         return sessionDirectory + "/" + FILE_NAME;
     }
 
-    // load_project_cache: on a hit (0) "<project id>\n<status field id>\n" and then "<option name>\t<option id>\n" for
-    // each option in the file's order; on a miss (1) nothing
+    // load_project_cache, given the clock (date +%s) and PROJECT_CACHE_TTL as bash's arithmetic evaluated them. On a
+    // hit (0) it prints an empty line, then the project id and the Status field id, each on a line with every
+    // backslash doubled and every newline written \n (printf %b gives them back), then for each line of the options
+    // jq printed that read assigns (a name that is not empty), in jq's order and repeats included, the name on a line
+    // and the id on the next (neither holds a newline or a NUL, the name no tab). On a miss (1) it prints nothing.
+    // The warnings are bash's: a NUL byte a command substitution dropped, and (( )) failing on a cached_at with an 8
+    // or a 9 after a leading 0.
     public static async ValueTask<StateResult> LoadAsync(
         string sessionDirectory,
         string repository,
         string cacheVersion,
-        string ttl,
-        string now,
+        long ttl,
+        long now,
         CancellationToken cancellationToken
     )
     {
-        long nowSeconds = PlainNumber(value: now, name: "--" + StateCommandParser.Now);
-        long ttlSeconds = PlainNumber(value: ttl, name: "--" + StateCommandParser.Ttl);
         string path = FilePath(sessionDirectory);
 
         // [ -f "${cache_file}" ] || return 1
         if (!StateFile.IsRegularFile(path))
         {
-            return Miss();
+            return Miss(warnings: []);
         }
 
-        byte[] content = await StateFile.ReadAsync(path: path, cancellationToken: cancellationToken);
-        StateText.RefuseNul(content: content, path: path);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        // cached_json=$(cat "${cache_file}"); [ -n "${cached_json}" ] || return 1
-        ReadOnlySpan<byte> json = StateText.CommandSubstitution(content);
+        // The command substitution of cat over the file (a file cat cannot read is a miss), then the test that
+        // it gave text
+        byte[] content = StateFile.ReadAsCat(path: path, failed: out bool failed);
+        byte[] json = StateText.CommandSubstitutionDroppingNul(content: content, droppedNul: out bool droppedNul);
+        List<string> warnings = droppedNul ? [IgnoredNul(path)] : [];
 
-        if (json.IsEmpty)
+        if (failed || json.Length == 0)
         {
-            return Miss();
+            return Miss(warnings);
         }
 
-        return Answer(
-            root: ParseObject(json: json, path: path),
-            repository: repository,
-            cacheVersion: cacheVersion,
-            ttlSeconds: ttlSeconds,
-            nowSeconds: nowSeconds
+        ProjectCacheQuery query = new(Repository: repository, CacheVersion: cacheVersion, Ttl: ttl, Now: now);
+
+        return await JqDeepThread.RunAsync(() =>
+            Answer(texts: JqFileInput.Read(json), query: query, warnings: warnings)
         );
     }
 
-    // load_project_cache's checks of the stamp, the repository, the cache version and the age, in its order
-    private static bool IsFresh(JqValue root, string repository, string cacheVersion, long ttlSeconds, long nowSeconds)
+    // load_project_cache's checks after the read, in its order
+    private static StateResult Answer(JqInput texts, ProjectCacheQuery query, List<string> warnings)
     {
-        // [[ "${cached_at}" =~ ^[0-9]+$ ]] || return 1
-        string cachedAt = Field(root: root, name: "cached_at", numberAllowed: true);
-
-        if (cachedAt.Any(character => character > '\u007f'))
+        if (!IsFresh(texts: texts, query: query, warnings: warnings))
         {
-            throw new StateRefusedException(
-                "cached_at holds a non-ASCII character, which bash matches by the locale's rules"
-            );
+            return Miss(warnings);
         }
 
-        if (!StateText.IsDigits(cachedAt.AsSpan()))
+        // project_id=$(... jq -r '.project_id // empty'); [ -n "${project_id}" ] || return 1, and the Status field's
+        string projectId = Field(texts: texts, name: "project_id", warnings: warnings);
+
+        if (projectId.Length == 0)
+        {
+            return Miss(warnings);
+        }
+
+        string statusFieldId = Field(texts: texts, name: "status_field_id", warnings: warnings);
+
+        if (statusFieldId.Length == 0)
+        {
+            return Miss(warnings);
+        }
+
+        StringBuilder answer = new();
+        answer.Append(NEWLINE);
+        AppendEscaped(builder: answer, text: projectId);
+        AppendEscaped(builder: answer, text: statusFieldId);
+
+        foreach ((string name, string id) in Options(texts))
+        {
+            answer.Append(name).Append(NEWLINE).Append(id).Append(NEWLINE);
+        }
+
+        return new(
+            Output: Encoding.UTF8.GetBytes(answer.ToString()),
+            ExitCode: StateQueries.Answered,
+            Warning: Warning(warnings)
+        );
+    }
+
+    // The checks of the stamp, the repository, the cache version and the age, in the function's order
+    private static bool IsFresh(JqInput texts, ProjectCacheQuery query, List<string> warnings)
+    {
+        // cached_at=$(... jq -r '.cached_at // empty'); [[ "${cached_at}" =~ ^[0-9]+$ ]] || return 1
+        string cachedAt = Field(texts: texts, name: "cached_at", warnings: warnings);
+
+        if (cachedAt.Length == 0 || !IsAsciiDigits(cachedAt))
         {
             return false;
         }
 
-        long cachedSeconds = PlainNumber(value: cachedAt, name: "cached_at");
+        // [ "${cached_repo}" = "${REPO_FULL}" ] || return 1, and the same for the cache version
+        string repository = Field(texts: texts, name: "repo", warnings: warnings);
 
-        // [ "${cached_repo}" = "${REPO_FULL}" ] || return 1
-        if (!StringComparer.Ordinal.Equals(x: Field(root: root, name: "repo", numberAllowed: false), y: repository))
+        if (!StringComparer.Ordinal.Equals(x: repository, y: query.Repository))
         {
             return false;
         }
 
-        if (
-            !StringComparer.Ordinal.Equals(
-                x: Field(root: root, name: "cache_version", numberAllowed: false),
-                y: cacheVersion
-            )
-        )
+        string version = Field(texts: texts, name: "cache_version", warnings: warnings);
+
+        if (!StringComparer.Ordinal.Equals(x: version, y: query.CacheVersion))
         {
             return false;
         }
 
         // (( now_unix - cached_at <= PROJECT_CACHE_TTL )) || return 1
-        return nowSeconds - cachedSeconds <= ttlSeconds;
+        if (!TryBashInteger(digits: cachedAt, value: out long cachedSeconds))
+        {
+            warnings.Add($"((: {cachedAt}: value too great for base (error token is \"{cachedAt}\")");
+
+            return false;
+        }
+
+        return unchecked(query.Now - cachedSeconds) <= query.Ttl;
     }
 
-    // load_project_cache's checks after the read, in its order
-    private static StateResult Answer(
-        JqValue root,
-        string repository,
-        string cacheVersion,
-        long ttlSeconds,
-        long nowSeconds
-    )
+    // x=$(printf '%s' "${cached_json}" | jq -r '.<name> // empty' 2>/dev/null): what jq printed over every text, its
+    // NUL bytes dropped (bash warns) and its trailing newlines cut
+    private static string Field(JqInput texts, string name, List<string> warnings)
     {
-        if (
-            !IsFresh(
-                root: root,
-                repository: repository,
-                cacheVersion: cacheVersion,
-                ttlSeconds: ttlSeconds,
-                nowSeconds: nowSeconds
-            )
-        )
+        JqRunResult run = JqRun.EachText(texts: texts, program: (input, output) =>
         {
-            return Miss();
+            JqValue value = JqOps.Field(value: input, name: name);
+
+            if (value.IsTruthy)
+            {
+                output.Add(JqRun.Raw(value));
+            }
+        });
+
+        string printed = run.Output;
+
+        if (printed.Contains(NUL, StringComparison.Ordinal))
+        {
+            warnings.Add($"warning: ignored a NUL byte in what jq printed for .{name}, as bash's $(...) does");
+            printed = WithoutNul(printed);
         }
 
-        string projectId = Field(root: root, name: "project_id", numberAllowed: false);
+        return printed.TrimEnd(NEWLINE);
+    }
 
-        if (projectId.Length == 0)
+    // The pre-slice-85 read loop: each line jq printed for .option_ids // {} | to_entries[] (an object's keys, or an
+    // array's indexes, with each value as \(.value) gives it), read by IFS=$'\t' read -r name id: NUL bytes dropped,
+    // the tabs at the start skipped, the name up to the next tab, the tabs after it skipped, and the id the rest
+    // without the tabs at its end; a line whose name is empty is skipped
+    private static List<(string Name, string Id)> Options(JqInput texts)
+    {
+        JqRunResult run = JqRun.EachText(texts: texts, program: OptionLines);
+        List<(string Name, string Id)> options = [];
+        string printed = WithoutNul(run.Output);
+        int start = 0;
+
+        while (start < printed.Length)
         {
-            return Miss();
+            int length = printed.AsSpan(start).IndexOf(NEWLINE);
+
+            if (length < 0)
+            {
+                // read fails on a last line with no newline, so the loop does not take it (jq ends each with one)
+                break;
+            }
+
+            string line = printed.Substring(startIndex: start, length: length);
+            start += length + 1;
+            string fields = line.TrimStart(TAB);
+            int tab = fields.IndexOf(TAB, StringComparison.Ordinal);
+
+            if (fields.Length == 0)
+            {
+                continue;
+            }
+
+            options.Add(
+                tab < 0 ? (fields, string.Empty) : (fields[..tab], fields[(tab + 1)..].TrimStart(TAB).TrimEnd(TAB))
+            );
         }
 
-        string statusFieldId = Field(root: root, name: "status_field_id", numberAllowed: false);
+        return options;
+    }
 
-        if (statusFieldId.Length == 0)
+    // jq -r '.option_ids // {} | to_entries[] | "\(.key)\t\(.value)"' over one text
+    private static void OptionLines(JqValue input, ICollection<string> output)
+    {
+        JqValue options = JqOps.Field(value: input, name: "option_ids");
+
+        if (!options.IsTruthy)
         {
-            return Miss();
+            return;
         }
 
-        StringBuilder answer = new();
-        answer.Append(projectId).Append(NEWLINE).Append(statusFieldId).Append(NEWLINE);
-
-        foreach ((string name, string id) in Options(root))
+        switch (options.Kind)
         {
-            answer.Append(name).Append(TAB).Append(id).Append(NEWLINE);
+            case JqKind.DICTIONARY:
+                foreach (JqProperty option in options.Properties)
+                {
+                    output.Add(option.Name + TAB + JqFormatter.Raw(option.Value) + NEWLINE);
+                }
+
+                return;
+            case JqKind.ARRAY:
+                for (int index = 0; index < options.Items.Count; index++)
+                {
+                    string key = index.ToString(CultureInfo.InvariantCulture);
+                    output.Add(key + TAB + JqFormatter.Raw(options.Items[index]) + NEWLINE);
+                }
+
+                return;
+            default:
+                throw new JqException($"{options.TypeName()} has no keys");
+        }
+    }
+
+    // A line of the answer: the text with each backslash doubled and each newline written \n
+    private static void AppendEscaped(StringBuilder builder, string text)
+    {
+        foreach (char character in text)
+        {
+            _ = character switch
+            {
+                BACKSLASH => builder.Append(BACKSLASH).Append(BACKSLASH),
+                NEWLINE => builder.Append(BACKSLASH).Append('n'),
+                _ => builder.Append(character),
+            };
         }
 
-        return new(Output: Encoding.UTF8.GetBytes(answer.ToString()), ExitCode: StateQueries.Answered);
+        builder.Append(NEWLINE);
+    }
+
+    private static bool IsAsciiDigits(string text)
+    {
+        return !text.AsSpan().ContainsAnyExceptInRange(lowInclusive: '0', highInclusive: '9');
+    }
+
+    // ASCII digits as bash's arithmetic reads them: octal after a leading 0, else decimal, wrapping modulo 2^64; false
+    // for an 8 or a 9 in an octal number ("value too great for base")
+    private static bool TryBashInteger(string digits, out long value)
+    {
+        int radix = digits.Length > 1 && digits[0] == '0' ? OCTAL : DECIMAL;
+        ulong result = 0;
+        value = 0;
+
+        foreach (char character in digits)
+        {
+            int digit = character - '0';
+
+            if (digit >= radix)
+            {
+                return false;
+            }
+
+            result = unchecked(result * (ulong)radix + (ulong)digit);
+        }
+
+        value = unchecked((long)result);
+
+        return true;
+    }
+
+    private static string WithoutNul(string text)
+    {
+        return text.Replace(oldValue: "\0", newValue: string.Empty, comparisonType: StringComparison.Ordinal);
+    }
+
+    private static string IgnoredNul(string path)
+    {
+        return "warning: ignored a NUL byte in " + path + ", as bash's command substitution does";
+    }
+
+    private static string? Warning(List<string> warnings)
+    {
+        return warnings.Count == 0
+            ? null
+            : string.Join(separator: NEWLINE + StateCommandRunner.WARNING_PREFIX, values: warnings);
+    }
+
+    private static StateResult Miss(List<string> warnings)
+    {
+        return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: StateQueries.NotFound, Warning: Warning(warnings));
     }
 
     // save_project_cache: what jq -n writes for the project, its Status field and its options, given on stdin as
@@ -239,143 +406,6 @@ public static class ProjectCache
         return properties;
     }
 
-    private static JqValue ParseObject(ReadOnlySpan<byte> json, string path)
-    {
-        if (json.StartsWith(ByteOrderMark))
-        {
-            throw new StateRefusedException(path + " starts with a byte order mark");
-        }
-
-        JqValue root;
-
-        try
-        {
-            root = JqParser.Parse(Decode(bytes: json, what: path));
-        }
-        catch (JqException exception)
-        {
-            throw new StateRefusedException(
-                message: path + " is not one JSON text: " + exception.Message,
-                innerException: exception
-            );
-        }
-
-        if (root.Kind != JqKind.DICTIONARY)
-        {
-            throw new StateRefusedException(path + " does not hold a JSON object");
-        }
-
-        return root;
-    }
-
-    // jq -r '.<name> // empty', its trailing newlines dropped by $(...): a missing, null or false field is empty, and a
-    // string is its text; a number (where allowed) prints as jq prints it. Anything else, or text bash would not hold
-    // as jq printed it, is refused.
-    private static string Field(JqValue root, string name, bool numberAllowed)
-    {
-        JqValue? value = Property(root: root, name: name);
-
-        if (value is null || !value.IsTruthy)
-        {
-            return string.Empty;
-        }
-
-        if (value.Kind == JqKind.NUMBER && numberAllowed)
-        {
-            return value.Text;
-        }
-
-        if (value.Kind != JqKind.TEXT)
-        {
-            throw new StateRefusedException($"{name} is a {value.TypeName()}, not a string");
-        }
-
-        RefuseUnsafeText(text: value.Text, what: name, tabAllowed: true);
-
-        return value.Text;
-    }
-
-    // _wf_assoc_from_json's .option_ids // {} | to_entries[] lines, read back with IFS=$'\t' read -r name id: only an
-    // object of string ids whose names and ids hold no tab or newline is answered
-    private static IEnumerable<(string Name, string Id)> Options(JqValue root)
-    {
-        JqValue? options = Property(root: root, name: "option_ids");
-
-        if (options is null || !options.IsTruthy)
-        {
-            return [];
-        }
-
-        if (options.Kind != JqKind.DICTIONARY)
-        {
-            throw new StateRefusedException($"option_ids is a {options.TypeName()}, not an object");
-        }
-
-        List<(string Name, string Id)> entries = [];
-
-        foreach (JqProperty option in options.Properties)
-        {
-            if (option.Name.Length == 0)
-            {
-                throw new StateRefusedException("option_ids has an empty name, which read takes the id for");
-            }
-
-            if (option.Value.Kind != JqKind.TEXT)
-            {
-                throw new StateRefusedException($"option {option.Name} is a {option.Value.TypeName()}, not a string");
-            }
-
-            RefuseUnsafeText(text: option.Name, what: "an option name", tabAllowed: false);
-            RefuseUnsafeText(text: option.Value.Text, what: "an option id", tabAllowed: false);
-            entries.Add((option.Name, option.Value.Text));
-        }
-
-        return entries;
-    }
-
-    private static JqValue? Property(JqValue root, string name)
-    {
-        return root
-            .Properties.Where(property => StringComparer.Ordinal.Equals(x: property.Name, y: name))
-            .Select(property => property.Value)
-            .FirstOrDefault();
-    }
-
-    // A NUL is dropped by bash, a newline splits the lines read back (and $(...) drops trailing ones), a tab splits a
-    // read, and U+FFFD or a lone surrogate is a character jq does not print as it was given
-    private static void RefuseUnsafeText(string text, string what, bool tabAllowed)
-    {
-        for (int index = 0; index < text.Length; index++)
-        {
-            if (IsUnsafe(text: text, index: index, tabAllowed: tabAllowed))
-            {
-                throw new StateRefusedException(what + " holds a character bash would not keep as jq prints it");
-            }
-        }
-    }
-
-    private static bool IsUnsafe(string text, int index, bool tabAllowed)
-    {
-        char character = text[index];
-
-        if (character is NUL or NEWLINE or REPLACEMENT)
-        {
-            return true;
-        }
-
-        if (character == TAB)
-        {
-            return !tabAllowed;
-        }
-
-        if (char.IsHighSurrogate(character))
-        {
-            return index + 1 == text.Length || !char.IsLowSurrogate(text[index + 1]);
-        }
-
-        return char.IsLowSurrogate(character) && (index == 0 || !char.IsHighSurrogate(text[index - 1]));
-    }
-
     private static string Decode(ReadOnlySpan<byte> bytes, string what)
     {
         try
@@ -388,23 +418,11 @@ public static class ProjectCache
         }
     }
 
-    private static long PlainNumber(string value, string name)
-    {
-        return IsPlainNumber(value)
-            ? long.Parse(s: value, style: NumberStyles.None, provider: CultureInfo.InvariantCulture)
-            : throw new StateRefusedException($"{name} is not a plain number bash reads as decimal");
-    }
-
     // Digits only, without a leading zero bash would read as octal, and short enough for 64 bits
     private static bool IsPlainNumber(string value)
     {
         return StateText.IsDigits(value.AsSpan())
             && value.Length <= LONGEST_SAFE_NUMBER
             && (value.Length == 1 || value[0] != '0');
-    }
-
-    private static StateResult Miss()
-    {
-        return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: StateQueries.NotFound);
     }
 }

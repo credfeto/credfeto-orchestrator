@@ -26,6 +26,9 @@ public sealed class StateCommandRunner
 
     private const string PROGRAM = "credfeto-orchestrator";
 
+    // What starts each warning line of a query's answer
+    internal const string WARNING_PREFIX = PROGRAM + ": state: ";
+
     private const string USAGE = """
         Usage: credfeto-orchestrator state infra-failures|invocations --session-dir <dir> --type <type> --id <id>
                    [--ctype <locale> --collate <locale>]
@@ -126,18 +129,21 @@ public sealed class StateCommandRunner
         unless it is a link, something other than a directory or a directory that is not empty, made a relative link
         to the Issue's directory; it prints "kept" when it kept the PR's own directory.
 
-        project-cache answers load_project_cache from lib/workflow-board's project-cache.json: on a hit (0) the project
-        id, the Status field id and one "<name>\t<id>" line for each option, which the function leaves in its globals;
-        a miss (1) prints nothing. save-project-cache writes save_project_cache's file, the bytes jq -n writes, with the
-        options from stdin in the order given.
+        project-cache answers load_project_cache from lib/workflow-board's project-cache.json, whatever the file holds,
+        as the function's jq and bash would, with --ttl and --now the TTL and the clock as bash's arithmetic evaluated
+        them (integers as bash prints them): on a hit (0) an empty line, the project id and the Status field id (each
+        on a line, every backslash doubled and every newline written \n, as printf %b gives them back), then the name
+        and the id of each option the function's read loop assigns, in its order and repeats included, each on a line
+        of its own; a miss (1) prints nothing. save-project-cache writes save_project_cache's file, the bytes jq -n
+        writes, with the options from stdin in the order given.
 
         Exit codes: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is stale, so the caller
         removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an argument that is not
         UTF-8, a file that cannot be read or holds a NUL byte, or text bash reads by the locale's rules, which for
         infra-failures, invocations, env-unblock-attempts and rate-limit is only non-ASCII text in a locale the tool
         does not know or with no --ctype and --collate, and for precheck-result only a record read differently in C
-        and UTF-8 locales without a --ctype it knows; the marker, last-diagnostic and pull-duration-baseline reads
-        refuse only an argument that is not UTF-8), so lib/state answers it, or a write
+        and UTF-8 locales without a --ctype it knows; the marker, last-diagnostic, pull-duration-baseline and
+        project-cache reads refuse only an argument that is not UTF-8), so lib/state answers it, or a write
         a rename would leave differently from bash's (no directory yet, a link, a directory, a
         file with more than one link or that cannot be written, another owner or group, or a part of the file name
         holding a slash), or a marker, removal or append the shell command would make differently, so lib/state
@@ -218,7 +224,7 @@ public sealed class StateCommandRunner
 
             if (answer.Warning is not null)
             {
-                await error.WriteLineAsync($"{PROGRAM}: state: {answer.Warning}".AsMemory(), cancellationToken);
+                await error.WriteLineAsync((WARNING_PREFIX + answer.Warning).AsMemory(), cancellationToken);
             }
 
             await output.WriteAsync(answer.Output, cancellationToken);
@@ -353,8 +359,8 @@ public sealed class StateCommandRunner
                 sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
                 repository: command.Option(StateCommandParser.Repository),
                 cacheVersion: command.Option(StateCommandParser.CacheVersion),
-                ttl: command.Option(StateCommandParser.Ttl),
-                now: command.Option(StateCommandParser.Now),
+                ttl: StateCommandParser.BashInteger(command.Option(StateCommandParser.Ttl)),
+                now: StateCommandParser.BashInteger(command.Option(StateCommandParser.Now)),
                 cancellationToken: cancellationToken
             ),
             StateQuery.RATE_LIMIT => ValueTask.FromResult(
