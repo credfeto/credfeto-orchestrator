@@ -13,9 +13,10 @@ using Xunit;
 namespace Credfeto.Orchestrator.State.Tests;
 
 // Every fixture case, asked through the state command line over the same state files: the query must print, return
-// and leave behind what the shell function did, or refuse the cases marked "refuses". The counter reads and markers
-// (StateParityFixture.AlwaysAnsweredFunctions) must answer every case whatever it is marked, in the case's locale
-// (--ctype and --collate), apart from an argument that is not UTF-8, which .NET's argv cannot hold.
+// and leave behind what the shell function did, or refuse the cases marked "refuses". The reads whose bash fallback
+// is gone (StateParityFixture.AlwaysAnsweredFunctions) must answer every case whatever it is marked, the counter and
+// rate-limit reads in the case's locale (--ctype and --collate), apart from an argument that is not UTF-8, which
+// .NET's argv cannot hold.
 [SupportedOSPlatform("linux")]
 public sealed class StateParityTests : TestBase
 {
@@ -27,19 +28,24 @@ public sealed class StateParityTests : TestBase
     private const string DEFAULT_MIN_SAMPLES = "5";
 
     // The only stderr a query may write: the warning for a NUL byte bash's command substitution drops, as bash warns
+    // (grep's "binary file matches" and read's silent drop give none)
     private const string NUL_WARNING = "credfeto-orchestrator: state: warning: ignored a NUL byte in ";
 
-    public static Task<TheoryData<int, string, string>> CasesAsync()
+    public static Task<TheoryData<string, int, string, string>> CasesAsync()
     {
         return StateParityFixture.CaseNamesAsync();
     }
 
     [Theory]
     [MemberData(nameof(CasesAsync))]
-    public async Task TheQueryMatchesTheShellFunctionAsync(int index, string name, string locale)
+    public async Task TheQueryMatchesTheShellFunctionAsync(string fixture, int index, string name, string locale)
     {
         CancellationToken cancellationToken = this.CancellationToken();
-        StateParityCase parity = await StateParityFixture.CaseAsync(index: index, cancellationToken: cancellationToken);
+        StateParityCase parity = await StateParityFixture.CaseAsync(
+            resource: fixture,
+            index: index,
+            cancellationToken: cancellationToken
+        );
         DirectoryInfo root = Directory.CreateTempSubdirectory("state-parity-");
 
         try

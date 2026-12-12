@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -21,8 +20,7 @@ public sealed class StateQueries
     // rate-limit: not rate-limited, and the file is stale (expired or not a number), so bash removes it
     public const int Stale = 4;
 
-    // [ "${count}" -ge "${PULL_DURATION_MIN_SAMPLES}" ] and [ "${now}" -ge "${reset}" ] fail on a number bash cannot
-    // hold in 64 bits, so a longer one is refused
+    // A number past this many significant digits may not fit in 64 bits, so SafeNumber refuses it
     private const int LONGEST_SAFE_NUMBER = 18;
 
     private static readonly byte[] Zero = "0"u8.ToArray();
@@ -132,13 +130,10 @@ public sealed class StateQueries
         return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: StateFile.IsRegularFile(path) ? Answered : NotFound);
     }
 
-    // load_last_diagnostic: cat <file> 2>/dev/null || true, so nothing at all when it cannot be read
-    public static async ValueTask<StateResult> LastDiagnosticAsync(
-        string sessionDirectory,
-        string itemType,
-        string itemId,
-        CancellationToken cancellationToken
-    )
+    // load_last_diagnostic: cat <file> 2>/dev/null || true, whose output the caller takes through $(...): the file's
+    // bytes with every NUL byte dropped (with a warning, as bash's command substitution warns), and nothing when it
+    // cannot be read, or is not a regular file (a FIFO is never opened: cat would wait for a writer there)
+    public static StateResult LastDiagnostic(string sessionDirectory, string itemType, string itemId)
     {
         string path = StatePaths.ItemFile(
             sessionDirectory: sessionDirectory,
@@ -147,70 +142,56 @@ public sealed class StateQueries
             suffix: "last-diagnostic"
         );
 
-        if (Directory.Exists(path) || !File.Exists(path))
+        if (!StateFile.IsRegularFile(path))
         {
             return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: Answered);
         }
 
-        byte[] content;
+        byte[] content = StateText.DroppingNul(content: StateFile.ReadAsCat(path), droppedNul: out bool droppedNul);
 
-        try
-        {
-            content = await File.ReadAllBytesAsync(path: path, cancellationToken: cancellationToken);
-        }
-        catch (FileNotFoundException)
-        {
-            return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: Answered);
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: Answered);
-        }
-        catch (IOException exception)
-        {
-            throw new StateRefusedException(message: "cannot read " + path, innerException: exception);
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            throw new StateRefusedException(message: "cannot read " + path, innerException: exception);
-        }
-
-        StateText.RefuseNul(content: content, path: path);
-
-        return new(Output: content, ExitCode: Answered);
+        return new(Output: content, ExitCode: Answered, Warning: droppedNul ? IgnoredNul(path) : null);
     }
 
     // load_precheck_result: the status (pass, fail or timeout) when the record's first line is exactly sha, read as
-    // IFS= read -r reads two lines, each ended by a newline
-    public static async ValueTask<StateResult> PrecheckResultAsync(
-        string sessionDirectory,
-        string key,
-        string sha,
-        CancellationToken cancellationToken
-    )
+    // { IFS= read -r sha && IFS= read -r status; } < file reads two lines, each ended by a newline (StateRead), which
+    // with a UTF-8 LC_CTYPE (utf8 true) differs only where a NUL or 0x01 byte follows a character's lead byte. With an
+    // unknown LC_CTYPE (null) a file both ways read alike is answered, any other is refused. A file that cannot be
+    // read, or ends before the second newline, is no answer.
+    public static StateResult PrecheckResult(string sessionDirectory, string key, string sha, bool? utf8)
     {
         string path = StatePaths.Precheck(sessionDirectory: sessionDirectory, key: key);
 
-        if (!StateFile.IsRegularFile(path))
+        if (sha.Length == 0 || !StateFile.IsRegularFile(path))
         {
             return NoAnswer();
         }
 
-        byte[] content = await StateFile.ReadAsync(path: path, cancellationToken: cancellationToken);
-        StateText.RefuseNul(content: content, path: path);
-        int firstEnd = Array.IndexOf(array: content, value: (byte)'\n');
-        int secondEnd = firstEnd < 0 ? -1 : Array.IndexOf(array: content, value: (byte)'\n', startIndex: firstEnd + 1);
+        byte[] content = StateFile.ReadAsCat(path);
 
-        if (secondEnd < 0 || sha.Length == 0)
+        if (utf8 is bool known)
         {
-            return NoAnswer();
+            return PrecheckStatus(content: content, sha: sha, utf8: known);
         }
 
-        ReadOnlyMemory<byte> status = content.AsMemory(start: firstEnd + 1, length: secondEnd - firstEnd - 1);
+        StateResult bytes = PrecheckStatus(content: content, sha: sha, utf8: false);
+        StateResult characters = PrecheckStatus(content: content, sha: sha, utf8: true);
+
+        return bytes.ExitCode == characters.ExitCode && bytes.Output.Span.SequenceEqual(characters.Output.Span)
+            ? bytes
+            : throw new StateRefusedException(
+                "the read of " + path + " depends on the locale, and the tool was not told the caller's LC_CTYPE"
+            );
+    }
+
+    private static StateResult PrecheckStatus(byte[] content, string sha, bool utf8)
+    {
+        int position = 0;
 
         if (
-            !content.AsSpan(start: 0, length: firstEnd).SequenceEqual(Encoding.UTF8.GetBytes(sha))
-            || !PrecheckStatuses.Any(known => status.Span.SequenceEqual(Encoding.UTF8.GetBytes(known)))
+            !StateRead.TryReadLine(content: content, position: ref position, utf8: utf8, value: out byte[] cached)
+            || !StateRead.TryReadLine(content: content, position: ref position, utf8: utf8, value: out byte[] status)
+            || !cached.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(sha))
+            || !PrecheckStatuses.Any(known => status.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(known)))
         )
         {
             return NoAnswer();
@@ -219,49 +200,37 @@ public sealed class StateQueries
         return new(Output: status, ExitCode: Answered);
     }
 
-    // pull_duration_baseline: the median of the owner's recorded pull durations (the lines that are only digits), or
-    // nothing and status 1 with fewer than minSamples of them
-    public static async ValueTask<StateResult> PullDurationBaselineAsync(
-        string stateDirectory,
-        string owner,
-        string minSamples,
-        CancellationToken cancellationToken
-    )
+    // pull_duration_baseline: the median of the lines grep -E '^[0-9]+$' prints from the owner's pull durations
+    // (StateGrep), or nothing and status 1 with none, or when [ "${count}" -ge "${minSamples}" ] does not hold: fewer
+    // than minSamples of them, or a minSamples [ cannot read as a number (StateText.TryLegalNumber), which it fails
+    public static StateResult PullDurationBaseline(string stateDirectory, string owner, string minSamples)
     {
-        long minimum = SafeNumber(text: minSamples, what: "the minimum sample count");
         string path = StatePaths.PullDurations(stateDirectory: stateDirectory, owner: owner);
+        List<byte[]> samples = StateFile.IsRegularFile(path) ? StateFile.GrepDigitLines(path) : [];
 
-        if (!StateFile.IsRegularFile(path))
+        if (
+            samples.Count == 0
+            || !StateText.TryLegalNumber(text: minSamples, value: out long minimum)
+            || samples.Count < minimum
+        )
         {
             return NoAnswer();
         }
 
-        byte[] content = await StateFile.ReadAsync(path: path, cancellationToken: cancellationToken);
-        StateText.RefuseNonAscii(content: content, path: path);
-        List<string> samples =
-        [
-            .. Encoding.ASCII.GetString(content).Split('\n').Where(line => StateText.IsDigits(line.AsSpan())),
-        ];
-
-        if (samples.Count == 0 || samples.Count < minimum)
-        {
-            return NoAnswer();
-        }
-
-        // sort -n, equal numbers in byte order (as the locale orders digits), then awk's a[int((NR+1)/2)]
+        // sort -n (by value, however long; equal values in byte order, which every locale's collation gives digit
+        // strings), then awk's a[int((NR+1)/2)], printed as written
         samples.Sort(NumericOrder);
-        string median = samples[(samples.Count + 1) / 2 - 1];
+        byte[] median = samples[(samples.Count + 1) / 2 - 1];
 
-        return new(Output: Encoding.ASCII.GetBytes(median + "\n"), ExitCode: Answered);
+        return new(Output: (byte[])[.. median, (byte)'\n'], ExitCode: Answered);
     }
 
-    // is_owner_rate_limited: 0 while the owner's reset time is still ahead, 1 with no rate-limit file, and Stale when
-    // it has passed or the file is not a number (bash then removes it)
-    public async ValueTask<StateResult> RateLimitAsync(
-        string stateDirectory,
-        string owner,
-        CancellationToken cancellationToken
-    )
+    // is_owner_rate_limited: 1 with no rate-limit file or one cat cannot read, else reset=$(cat file) (NUL bytes
+    // dropped with a warning) and Stale (bash removes the file and returns 1) when [[ $reset =~ ^[0-9]+$ ]] fails in
+    // the caller's locale (StateTextLocales; null when unknown, where only ASCII text is answered) or the reset second
+    // has come ([ now -ge reset ]); 0 (rate-limited) while it is ahead, and also when [ cannot read reset as a number
+    // (an English-collation digit that is not ASCII, or past 2^63-1), as its failure takes the "not yet" branch
+    public StateResult RateLimit(string stateDirectory, string owner, GitTextLocale? locale)
     {
         string path = StatePaths.RateLimit(stateDirectory: stateDirectory, owner: owner);
 
@@ -270,19 +239,29 @@ public sealed class StateQueries
             return NoAnswer();
         }
 
-        byte[] content = await StateFile.ReadAsync(path: path, cancellationToken: cancellationToken);
-        StateText.RefuseNonAscii(content: content, path: path);
-        string value = Encoding.ASCII.GetString(StateText.CommandSubstitution(content));
+        byte[] value = StateText.CommandSubstitutionDroppingNul(
+            content: StateFile.ReadAsCat(path: path, failed: out bool failed),
+            droppedNul: out bool droppedNul
+        );
+        string? warning = droppedNul ? IgnoredNul(path) : null;
 
-        if (!StateText.IsDigits(value.AsSpan()))
+        if (failed)
         {
-            return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: Stale);
+            return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: NotFound, Warning: warning);
         }
 
-        long reset = SafeNumber(text: value, what: "the rate-limit reset time");
-        long now = this._timeProvider.GetUtcNow().ToUnixTimeSeconds();
+        if (!StateText.IsDigits(text: value, locale: locale, path: path))
+        {
+            return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: Stale, Warning: warning);
+        }
 
-        return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: now >= reset ? Stale : Answered);
+        int status =
+            StateText.TryLegalNumber(text: value, value: out long reset)
+            && this._timeProvider.GetUtcNow().ToUnixTimeSeconds() >= reset
+                ? Stale
+                : Answered;
+
+        return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: status, Warning: warning);
     }
 
     // summarise_session_denials_day: null with no file, else the day's compact JSON summary and a newline
@@ -347,17 +326,17 @@ public sealed class StateQueries
         return significant.Length == 0 ? 0 : long.Parse(s: significant, provider: CultureInfo.InvariantCulture);
     }
 
-    private static int NumericOrder(string left, string right)
+    private static int NumericOrder(byte[] left, byte[] right)
     {
-        string leftValue = left.TrimStart('0');
-        string rightValue = right.TrimStart('0');
+        ReadOnlySpan<byte> leftValue = left.AsSpan().TrimStart((byte)'0');
+        ReadOnlySpan<byte> rightValue = right.AsSpan().TrimStart((byte)'0');
         int compared = leftValue.Length.CompareTo(rightValue.Length);
 
         if (compared == 0)
         {
-            compared = string.CompareOrdinal(strA: leftValue, strB: rightValue);
+            compared = leftValue.SequenceCompareTo(rightValue);
         }
 
-        return compared != 0 ? compared : string.CompareOrdinal(strA: left, strB: right);
+        return compared != 0 ? compared : left.AsSpan().SequenceCompareTo(right);
     }
 }

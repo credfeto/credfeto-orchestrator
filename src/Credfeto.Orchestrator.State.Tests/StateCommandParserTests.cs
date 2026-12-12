@@ -42,12 +42,25 @@ public sealed class StateCommandParserTests : TestBase
     [InlineData("state|last-diagnostic|--session-dir|/s|--type|a b|--id|7", StateQuery.LAST_DIAGNOSTIC, "type", "a b")]
     [InlineData("state|precheck-result|--session-dir|/s|--key|main|--sha|", StateQuery.PRECHECK_RESULT, "sha", "")]
     [InlineData(
+        "state|precheck-result|--session-dir|/s|--key|main|--sha|x|--ctype|en_US.UTF-8|--collate|en_US.UTF-8",
+        StateQuery.PRECHECK_RESULT,
+        "ctype",
+        "en_US.UTF-8"
+    )]
+    [InlineData(
         "state|pull-duration-baseline|--state-dir|/t|--owner|o|--min-samples|abc",
         StateQuery.PULL_DURATION_BASELINE,
         "min-samples",
         "abc"
     )]
     [InlineData("state|rate-limit|--state-dir|/t|--owner|--owner", StateQuery.RATE_LIMIT, "owner", "--owner")]
+    [InlineData(
+        "state|rate-limit|--collate|en_US.UTF-8|--state-dir|/t|--owner|o|--ctype|C.UTF-8",
+        StateQuery.RATE_LIMIT,
+        "ctype",
+        "C.UTF-8"
+    )]
+    [InlineData("state|rate-limit|--state-dir|/t|--owner|o|--ctype|C", StateQuery.RATE_LIMIT, "ctype", "C")]
     [InlineData("state|session-denials-summary|--file|/t/f", StateQuery.SESSION_DENIALS_SUMMARY, "file", "/t/f")]
     [InlineData(
         "state|save-infra-failures|--session-dir|/s|--type|Issue|--id|7|--count|",
@@ -175,7 +188,10 @@ public sealed class StateCommandParserTests : TestBase
         "state save-invocations --type must be PullRequest or Issue"
     )]
     [InlineData("state|save-rate-limit|--state-dir|/t|--owner|o", "state save-rate-limit needs --state-dir <value>")]
-    [InlineData("state|rate-limit", "state rate-limit needs --state-dir <value> --owner <value>, each once")]
+    [InlineData(
+        "state|rate-limit",
+        "state rate-limit needs --state-dir <value> --owner <value>, optionally --ctype <value> --collate <value>, each"
+    )]
     [InlineData(
         "state|infra-failures|--session-dir|/s|--type|Issue|--ctype|C|--collate|C",
         "state infra-failures needs --session-dir <value> --type <value> --id <value>, optionally --ctype <value>"
@@ -189,7 +205,10 @@ public sealed class StateCommandParserTests : TestBase
         "state|env-unblock-attempts|--session-dir|/s|--id|7|--ctype",
         "state env-unblock-attempts needs --session-dir <value> --id <value>, optionally"
     )]
-    [InlineData("state|rate-limit|--state-dir|/t|--owner|o|--ctype|C", "state rate-limit needs --state-dir <value>")]
+    [InlineData(
+        "state|rate-limit|--state-dir|/t|--owner|o|--ctype|C|--ctype|C",
+        "state rate-limit needs --state-dir <value> --owner <value>, optionally --ctype <value> --collate <value>"
+    )]
     [InlineData(
         "state|last-diagnostic|--session-dir|/s|--type|Issue|--id|7|--collate|C",
         "state last-diagnostic needs --session-dir <value> --type <value> --id <value>, each once"

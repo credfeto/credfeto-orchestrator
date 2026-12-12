@@ -9,8 +9,8 @@ namespace Credfeto.Orchestrator.State;
 // >>, mkdir, chmod, rmdir and ln -s make that .NET has no API for: setting a file's times to now without following a
 // link, removing a name, appending through O_APPEND, making a directory with the umask's mode, setting permission
 // bits, removing an empty directory and making a symbolic link, each returning 0 or the errno it failed with, and the
-// effective user and access checks, and stat(2) and read(2) for [ -f ] and cat. One class, so the generated
-// LibraryImport source holds one type.
+// effective user and access checks, and stat(2), read(2) and lseek(2) for [ -f ], cat and grep. One class, so the
+// generated LibraryImport source holds one type.
 [SupportedOSPlatform("linux")]
 public static partial class UnixFiles
 {
@@ -49,6 +49,12 @@ public static partial class UnixFiles
     private const int READ_FLAGS = 0x0 | 0x800 | 0x80000;
 
     private const int READ_CHUNK = 65536;
+
+    // GNU grep 3.12 reads a file 96 KiB at a time (probed with an LD_PRELOAD read(2) logger on tmpfs and xfs)
+    private const int GREP_CHUNK = 98304;
+
+    // lseek's SEEK_HOLE
+    private const int SEEK_HOLE = 4;
 
     // 0777, as mkdir makes a directory: the umask takes away from it
     private const uint NEW_DIRECTORY_MODE = 0x1FF;
@@ -114,10 +120,32 @@ public static partial class UnixFiles
     // nothing when the file cannot be opened (no permission, gone)
     public static byte[] ReadAsCat(string path)
     {
+        return ReadAsCat(path: path, failed: out _);
+    }
+
+    // As ReadAsCat; failed says whether cat would have failed (the file could not be opened, or a read failed)
+    public static byte[] ReadAsCat(string path, out bool failed)
+    {
+        return ReadWhole(path: path, chunk: READ_CHUNK, failed: out failed, holeAfter: -1, hole: out _);
+    }
+
+    // What grep reads of a file: every byte read, in GREP_CHUNK reads, before the end of the file or the first read
+    // error (failed), or nothing when it cannot be opened (failed too). hole says whether, as grep looks after its
+    // first read of a file longer than that read, lseek(SEEK_HOLE) finds a hole in the file after GREP_CHUNK bytes.
+    public static byte[] ReadAsGrep(string path, out bool failed, out bool hole)
+    {
+        return ReadWhole(path: path, chunk: GREP_CHUNK, failed: out failed, holeAfter: GREP_CHUNK, hole: out hole);
+    }
+
+    private static byte[] ReadWhole(string path, int chunk, out bool failed, long holeAfter, out bool hole)
+    {
+        hole = false;
         int descriptor = Open(path: path, flags: READ_FLAGS, mode: 0);
 
         if (descriptor < 0)
         {
+            failed = true;
+
             return [];
         }
 
@@ -127,8 +155,8 @@ public static partial class UnixFiles
 
             while (true)
             {
-                Span<byte> chunk = content.GetSpan(READ_CHUNK);
-                nint count = Read(descriptor: descriptor, buffer: chunk, length: chunk.Length);
+                Span<byte> buffer = content.GetSpan(chunk)[..chunk];
+                nint count = Read(descriptor: descriptor, buffer: buffer, length: buffer.Length);
 
                 if (count < 0 && Marshal.GetLastPInvokeError() == INTERRUPTED)
                 {
@@ -137,6 +165,9 @@ public static partial class UnixFiles
 
                 if (count <= 0)
                 {
+                    failed = count < 0;
+                    hole = holeAfter >= 0 && HasHoleAfter(descriptor: descriptor, offset: holeAfter, size: content);
+
                     return content.WrittenSpan.ToArray();
                 }
 
@@ -147,6 +178,19 @@ public static partial class UnixFiles
         {
             _ = Close(descriptor);
         }
+    }
+
+    // grep's file_must_have_nulls: a file longer than offset whose next hole from offset starts before its end
+    private static bool HasHoleAfter(int descriptor, long offset, ArrayBufferWriter<byte> size)
+    {
+        if (size.WrittenCount <= offset)
+        {
+            return false;
+        }
+
+        long start = Seek(descriptor: descriptor, offset: offset, whence: SEEK_HOLE);
+
+        return start >= 0 && start < size.WrittenCount;
     }
 
     // utimensat(AT_FDCWD, path, NULL, AT_SYMLINK_NOFOLLOW): both times now, as touch sets them
@@ -271,6 +315,10 @@ public static partial class UnixFiles
     [LibraryImport("libc", EntryPoint = "read", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial nint Read(int descriptor, Span<byte> buffer, nint length);
+
+    [LibraryImport("libc", EntryPoint = "lseek", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial long Seek(int descriptor, long offset, int whence);
 
     [LibraryImport("libc", EntryPoint = "write", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
