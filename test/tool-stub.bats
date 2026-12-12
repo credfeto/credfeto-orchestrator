@@ -298,3 +298,40 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     run "${ORCHESTRATOR_CMD}" state precheck-result --session-dir "${session}" --key Issue_1 --sha abc
     [ "${status}" -eq 1 ]
 }
+
+@test "the stub's default session-denials summary and digest-due reads answer as bash did (#252)" {
+    local state="${TEST_TMP}/state"
+    local -a o
+    mkdir -p "${state}/owner" "${state}/sent" "${state}/old" "${state}/junk"
+    printf 'ts\towner/a\tIssue\t1\t2\t1\t0\tgit,gh\nnot a line\n' > "${state}/owner/session-denials.2026-11-27"
+    mkdir "${state}/owner/session-denials.2026-11-26"
+    printf '2026-11-25\n' > "${state}/owner/last-digest-sent"
+    printf '2026-11-28\n' > "${state}/sent/last-digest-sent"
+    printf '2026-01-01\n' > "${state}/old/last-digest-sent"
+    printf 'soon\n' > "${state}/junk/last-digest-sent"
+    run "${ORCHESTRATOR_CMD}" state session-denials-summary --file "${state}/owner/session-denials.2026-11-27"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = '{"sessions":1,"denials":2,"stalled":1,"quits":0,"repos":[{"repo":"owner/a","sessions":1,"denials":2,"stalled":1}],"top_commands":[{"name":"gh","count":1},{"name":"git","count":1}]}' ]
+    run "${ORCHESTRATOR_CMD}" state session-denials-summary --file "${state}/owner/session-denials.2026-11-26"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = null ]
+    run "${ORCHESTRATOR_CMD}" state session-denials-summary --file "${state}/owner/no-such-file"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = null ]
+    o=(--today 2026-11-28 --retention-days 30 --ctype C --collate C)
+    run "${ORCHESTRATOR_CMD}" state digest-due --state-dir "${state}" --owner owner "${o[@]}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = 2026-11-25 ]
+    run "${ORCHESTRATOR_CMD}" state digest-due --state-dir "${state}" --owner sent "${o[@]}"
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    run "${ORCHESTRATOR_CMD}" state digest-due --state-dir "${state}" --owner old "${o[@]}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'2026-10-29\ncatch-up 2026-01-01' ]
+    run "${ORCHESTRATOR_CMD}" state digest-due --state-dir "${state}" --owner junk "${o[@]}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = 2026-11-27 ]
+    run --separate-stderr "${ORCHESTRATOR_CMD}" state digest-due --state-dir "${state}" --owner none --today 2026-13-45 --retention-days 30
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+}
