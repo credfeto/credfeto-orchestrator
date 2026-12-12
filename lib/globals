@@ -150,6 +150,10 @@ ORCHESTRATOR_CMD_CAPABILITIES_FILE="${ONESHOT_DIR}/src/Credfeto.Orchestrator.Ins
 ORCHESTRATOR_CMD_CHECKED=0
 # shellcheck disable=SC2034  # set and read by lib/self-install
 ORCHESTRATOR_CMD_CAPABILITIES=""
+# The options of commands the self-installed binary does not list (#252), "<verb> <command> --<option>" a line: set by
+# check_orchestrator_cmd_capabilities, read by orchestrator_cmd_listed_options (lib/self-install)
+# shellcheck disable=SC2034  # set and read by lib/self-install
+ORCHESTRATOR_CMD_UNLISTED_OPTIONS=""
 # The .NET test bed (#2164): for an owner in ORCHESTRATOR_DOTNET_TESTBED_OWNERS, apply_dotnet_test_bed_defaults
 # (lib/self-install, called once --owner is known) sets each switch in ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS to its
 # listed value, so every merged slice judged safe runs on that owner's live work without a per-switch unit edit. A

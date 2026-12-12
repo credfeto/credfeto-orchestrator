@@ -402,44 +402,59 @@ _orchestrator_cmd_area_on() {
 # Checks, once a run, which commands the self-installed binary has (#2095). The bash checkout updates itself within
 # minutes of a merge, but the binary only once a newer package is on the feed and the version cache has expired, so
 # for a while this checkout can ask for a command, or a payload kind, the binary does not have yet. When
-# ORCHESTRATOR_CMD is the self-installed binary (not one the environment set) and any ORCHESTRATOR_DOTNET_<AREA> is
-# on, this asks it for --capabilities, its one line per command, and keeps them in ORCHESTRATOR_CMD_CAPABILITIES for
-# orchestrator_cmd_supports. It logs one line at most: the commands of the areas that are on which this checkout's
-# own build lists (ORCHESTRATOR_CMD_CAPABILITIES_FILE) and the binary lacks, or, for a binary that lists none (one
-# built before --capabilities), the areas that run in bash this run. Its stderr is thrown away, so an older binary's
-# usage text never reaches the journal. Always returns 0.
+# ORCHESTRATOR_CMD is the self-installed binary (not one the environment set), this asks it for --capabilities, its one
+# line per command, and keeps them in ORCHESTRATOR_CMD_CAPABILITIES for orchestrator_cmd_supports. It asks even with
+# every ORCHESTRATOR_DOTNET_<AREA> off, since the areas whose switch is gone always ask the binary. A line naming
+# options after the command ("state rate-limit --ctype --collate", #252) says the command takes options that came after
+# it: each such line this checkout's own build lists (ORCHESTRATOR_CMD_CAPABILITIES_FILE) and the binary does not goes
+# into ORCHESTRATOR_CMD_UNLISTED_OPTIONS, one "<verb> <command> --<option>" a line, and
+# orchestrator_cmd_listed_options leaves those options out of the command's calls, since a binary built before them
+# would refuse the whole call as a usage error. It logs one line at most: the commands of the areas that are on which
+# this checkout's build lists and the binary lacks, or, for a binary that lists none (one built before
+# --capabilities), the areas that run in bash this run. Its stderr is thrown away, so an older binary's usage text
+# never reaches the journal. Always returns 0.
 check_orchestrator_cmd_capabilities() {
     ORCHESTRATOR_CMD_CHECKED=0
     ORCHESTRATOR_CMD_CAPABILITIES=""
+    ORCHESTRATOR_CMD_UNLISTED_OPTIONS=""
     if [ "${ORCHESTRATOR_CMD_FROM_ENVIRONMENT}" = 1 ] \
         || [ "${ORCHESTRATOR_CMD}" != "${ORCHESTRATOR_CMD_INSTALL_DIR}/current/${ORCHESTRATOR_CMD_BINARY}" ]; then
         return 0
     fi
-    local verb text status=0 line version joined
-    local -a areas=() missing=()
+    local verb text status=0 line version joined option listed=0
+    local -a areas=() missing=() options=()
     for verb in agent checks discord discovery fingerprint git github podman predicate prompt state; do
         _orchestrator_cmd_area_on "${verb}" && areas+=("${verb}")
     done
-    [ "${#areas[@]}" -gt 0 ] || return 0
 
     ORCHESTRATOR_CMD_CHECKED=1
     version=$(_self_install_current_version "${ORCHESTRATOR_CMD_INSTALL_DIR}")
     text=$("${ORCHESTRATOR_CMD}" --capabilities < /dev/null 2> /dev/null) || status=$?
-    if [ "${status}" -ne 0 ] || [ "${text%%$'\n'*}" != "${_ORCHESTRATOR_CMD_CAPABILITIES_HEADER}" ]; then
+    if [ "${status}" -eq 0 ] && [ "${text%%$'\n'*}" = "${_ORCHESTRATOR_CMD_CAPABILITIES_HEADER}" ]; then
+        listed=1
+        case "${text}" in
+            *$'\n'*) ORCHESTRATOR_CMD_CAPABILITIES=$'\n'"${text#*$'\n'}"$'\n' ;;
+        esac
+    elif [ "${#areas[@]}" -gt 0 ]; then
         printf -v joined '%s, ' "${areas[@]}"
         warn "${ORCHESTRATOR_CMD_BINARY} ${version:-(unknown version)} does not list its capabilities (it is older than this checkout), so ${joined%, } run in bash this run"
-        return 0
     fi
-    case "${text}" in
-        *$'\n'*) ORCHESTRATOR_CMD_CAPABILITIES=$'\n'"${text#*$'\n'}"$'\n' ;;
-    esac
 
     if [ -f "${ORCHESTRATOR_CMD_CAPABILITIES_FILE}" ]; then
         while IFS= read -r line || [ -n "${line}" ]; do
-            if [ -n "${line}" ] && [ "${line}" != "${_ORCHESTRATOR_CMD_CAPABILITIES_HEADER}" ] \
-                && _orchestrator_cmd_area_on "${line%% *}" && ! orchestrator_cmd_supports "${line}"; then
-                missing+=("${line}")
+            if [ -z "${line}" ] || [ "${line}" = "${_ORCHESTRATOR_CMD_CAPABILITIES_HEADER}" ] \
+                || orchestrator_cmd_supports "${line}"; then
+                continue
             fi
+            case "${line}" in
+                *" --"*)
+                    read -r -a options <<< "${line#"${line%%" --"*}"}"
+                    for option in "${options[@]}"; do
+                        ORCHESTRATOR_CMD_UNLISTED_OPTIONS+="${line%%" --"*} ${option}"$'\n'
+                    done
+                    ;;
+                *) [ "${listed}" = 0 ] || ! _orchestrator_cmd_area_on "${line%% *}" || missing+=("${line}") ;;
+            esac
         done < "${ORCHESTRATOR_CMD_CAPABILITIES_FILE}"
     fi
     if [ "${#missing[@]}" -gt 0 ]; then
@@ -456,4 +471,22 @@ check_orchestrator_cmd_capabilities() {
 orchestrator_cmd_supports() {
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"$*"$'\n'* ]]
+}
+
+# Sets the caller's orchestrator_cmd_args array to the "--<option> <value>" pairs after "<verb> <command>" ($1 and $2),
+# less each pair whose option check_orchestrator_cmd_capabilities found the checked binary does not list for that
+# command (ORCHESTRATOR_CMD_UNLISTED_OPTIONS, #252), in the order given. Every pair is kept until a binary was checked.
+# The command is then asked the way a binary built before the option took it, which that binary answers as it did
+# then, rather than refusing the whole call as a usage error (exit 2). Only for commands whose options all take a
+# value, as every state command's do. Prints nothing and returns 0.
+orchestrator_cmd_listed_options() {
+    local command="$1 $2"
+    shift 2
+    orchestrator_cmd_args=()
+    while [ "$#" -gt 1 ]; do
+        [[ $'\n'"${ORCHESTRATOR_CMD_UNLISTED_OPTIONS}" == *$'\n'"${command} $1"$'\n'* ]] \
+            || orchestrator_cmd_args+=("$1" "$2")
+        shift 2
+    done
+    [ "$#" -eq 0 ] || orchestrator_cmd_args+=("$1")
 }

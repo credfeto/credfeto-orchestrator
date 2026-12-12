@@ -1,0 +1,32 @@
+# The state commands of the oldest published tool this checkout must still work with, credfeto.orchestrator.cmd
+# 0.0.10.4219-main (#252), each with the options it accepts, from its usage text; any other option makes it refuse the
+# whole call (exit 2). test/tool_stub.bash refuses an option not listed here unless capabilities.txt has its
+# "state <query> --<option>" line, which oneshot leaves out of its calls to a binary that does not list it.
+state infra-failures --session-dir --type --id
+state invocations --session-dir --type --id
+state last-diagnostic --session-dir --type --id
+state env-unblock-attempts --session-dir --id
+state marker --session-dir --type --id --kind
+state precheck-result --session-dir --key --sha
+state pull-duration-baseline --state-dir --owner --min-samples
+state rate-limit --state-dir --owner
+state session-denials-summary --file
+state save-infra-failures --session-dir --type --id --count
+state save-invocations --session-dir --type --id --total --idle
+state save-env-unblock-attempts --session-dir --id --total
+state save-rate-limit --state-dir --owner --reset
+state save-precheck-result --session-dir --key --sha --status
+state save-last-diagnostic --session-dir --type --id
+state mark --session-dir --type --id --kind
+state clear --session-dir --type --id --kind
+state clear-rate-limit --state-dir --owner
+state record-pull-duration --state-dir --owner --duration --history-size
+state append-session-denials --state-dir --owner --day --time --repo --type --id --denials --stalled --quit --commands
+state record-preflight-failure --session-dir --type --id --image --head
+state digest-due --state-dir --owner --today --retention-days
+state prune-session-denials --state-dir --owner --today --retention-days
+state save-digest-marker --state-dir --owner --day
+state ensure-item-dir --dir
+state link-pivot-dir --issue-dir --pr-dir --activity
+state project-cache --session-dir --repo --cache-version --ttl --now
+state save-project-cache --session-dir --repo --project-id --status-field-id --cache-version --cached-at

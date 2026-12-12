@@ -225,6 +225,7 @@ _run_state_cycle() {
     printf 'state %s\n' digest-due session-denials-summary > "${TEST_TMP}/lacks"
     _install_stand_in
     expected=$(ORCHESTRATOR_DOTNET_STATE=0 _run_state_cycle)
+    rm -f "${TEST_TMP}/calls"
     mapfile -t lines <<< "${expected}"
     [ "${#lines[@]}" -eq 2 ]
     [ "${lines[0]}" = '{"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]}|2026-11-20|' ]
@@ -247,6 +248,7 @@ _run_state_cycle() {
     _write_state_files
     _install_stand_in old
     expected=$(ORCHESTRATOR_DOTNET_STATE=0 _run_state_cycle)
+    rm -f "${TEST_TMP}/calls"
 
     run --separate-stderr _run_state_cycle
 
@@ -288,7 +290,7 @@ _run_state_cycle() {
     [ "$(grep -c '^state session-denials-summary ' "${TEST_TMP}/calls")" -eq 2 ]
 }
 
-@test "with every ORCHESTRATOR_DOTNET area off the installed binary is never run (#2095)" {
+@test "with every ORCHESTRATOR_DOTNET area off the installed binary is still asked for its capabilities, logging nothing (#252)" {
     _write_state_files
     _install_stand_in
 
@@ -296,6 +298,40 @@ _run_state_cycle() {
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
-    [ ! -e "${TEST_TMP}/calls" ]
-    [ "${ORCHESTRATOR_CMD_CHECKED}" = 0 ]
+    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
+}
+
+@test "with every ORCHESTRATOR_DOTNET area off a binary that predates --capabilities logs nothing, and gets no option line (#252)" {
+    _install_stand_in old
+
+    run --separate-stderr check_orchestrator_cmd_capabilities
+
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    check_orchestrator_cmd_capabilities 2> /dev/null
+    [ "${ORCHESTRATOR_CMD_CHECKED}" = 1 ]
+    [[ "${ORCHESTRATOR_CMD_UNLISTED_OPTIONS}" == *$'\n'"state rate-limit --ctype"$'\n'* ]]
+}
+
+@test "the option lines a binary lacks are never named in the missing-commands line (#252)" {
+    ORCHESTRATOR_DOTNET_STATE=1
+    grep -e ' --' "${CAPABILITIES_FILE}" > "${TEST_TMP}/lacks"
+    _install_stand_in
+
+    run --separate-stderr check_orchestrator_cmd_capabilities
+
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+}
+
+@test "orchestrator_cmd_listed_options drops only the option pairs the checked binary does not list (#252)" {
+    local orchestrator_cmd_args
+    ORCHESTRATOR_CMD_UNLISTED_OPTIONS=$'state rate-limit --ctype\nstate rate-limit --collate\n'
+    orchestrator_cmd_listed_options state rate-limit --state-dir --ctype --ctype C --owner o --collate ''
+    [ "${orchestrator_cmd_args[*]}" = "--state-dir --ctype --owner o" ]
+    orchestrator_cmd_listed_options state precheck-result --ctype C
+    [ "${orchestrator_cmd_args[*]}" = "--ctype C" ]
+    ORCHESTRATOR_CMD_UNLISTED_OPTIONS=""
+    orchestrator_cmd_listed_options state rate-limit --ctype C --collate ''
+    [ "${#orchestrator_cmd_args[@]}" -eq 4 ]
 }

@@ -134,6 +134,14 @@
 #                                          exit 0, else exits 1. --ctype and --collate are ignored. The reads themselves
 #                                          are tested in C# (test/fixtures/state-parity.json, state-reads-parity.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
+#
+# Before any answer, every state call is checked against the oldest published tool this checkout must still work with
+# (test/fixtures/published-tool-state-options.txt, #252): an option that tool does not accept fails the call (exit 2,
+# with a message on stderr) unless src/Credfeto.Orchestrator.Install/capabilities.txt lists it as a
+# "state <query> --<option>" line, which oneshot leaves out of its calls to a binary that does not list it. So a call
+# that passes an existing read a new option without such a line fails every test that makes it. tool_stub_as_published
+# makes the stub that published tool: --capabilities prints this checkout's list less its option lines, and an option
+# it does not accept fails the call with a usage error (exit 2), as that tool fails it.
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
 setup_tool_stub() {
@@ -145,6 +153,8 @@ setup_tool_stub() {
     {
         printf '#!/usr/bin/env bash\n'
         printf 'TOOL_STUB_DIR=%q\n' "${TOOL_STUB_DIR}"
+        printf 'TOOL_STUB_PUBLISHED_OPTIONS=%q\n' "${REPO_ROOT}/test/fixtures/published-tool-state-options.txt"
+        printf 'TOOL_STUB_CAPABILITIES=%q\n' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt"
         cat << 'STUB'
 n=$(($(cat "${TOOL_STUB_DIR}/count") + 1))
 printf '%s\n' "${n}" > "${TOOL_STUB_DIR}/count"
@@ -162,6 +172,29 @@ for ((i = 0; i + 1 < ${#args[@]}; i++)); do
         --*-file) cat -- "${args[i + 1]}" > "${TOOL_STUB_DIR}/file.${n}.${args[i]#--}" 2> /dev/null ;;
     esac
 done
+# The published tool's state options (see the header)
+if [ "$1" = --capabilities ] && [ -f "${TOOL_STUB_DIR}/published" ]; then
+    grep -v -e ' --' "${TOOL_STUB_CAPABILITIES}"
+    exit 0
+fi
+if [ "$1" = state ] && [ "$(($# % 2))" = 0 ]; then
+    accepted=$(awk -v q="${2:-}" '$1 == "state" && $2 == q' "${TOOL_STUB_PUBLISHED_OPTIONS}")
+    for ((i = 2; i < ${#args[@]}; i += 2)); do
+        if [ -z "${accepted}" ] || [[ "${accepted} " == *" ${args[i]} "* ]]; then
+            continue
+        fi
+        if [ -f "${TOOL_STUB_DIR}/published" ]; then
+            printf 'credfeto-orchestrator: state %s needs%s, each once, and nothing else\nUsage: credfeto-orchestrator state ...\n' \
+                "$2" "${accepted#"state $2"}" >&2
+            exit 2
+        fi
+        if ! grep -qxF -- "state $2 ${args[i]}" "${TOOL_STUB_CAPABILITIES}"; then
+            printf 'tool stub: the published tool refuses state %s %s, and capabilities.txt has no "state %s %s" line\n' \
+                "$2" "${args[i]}" "$2" "${args[i]}" >&2
+            exit 2
+        fi
+    done
+fi
 # Answers given once come first, oldest first, each used by one call; then the newest standing answer
 _answer() {
     local answer="$1"
@@ -1040,6 +1073,12 @@ tool_stub_answer_run() {
     _tool_stub_new_answer
     printf '%s' "$*" > "${TOOL_STUB_ANSWER}/words"
     printf '%s\n' "${body}" > "${TOOL_STUB_ANSWER}/run"
+}
+
+# Makes the stub the oldest published tool this checkout must still work with (see the header): it lists no option
+# line in --capabilities and refuses, with a usage error (exit 2), any state option that tool does not accept.
+tool_stub_as_published() {
+    : > "${TOOL_STUB_DIR}/published"
 }
 
 # Prints every call made so far, one line of space-joined arguments each (a newline in an argument as \n).

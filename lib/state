@@ -12,11 +12,13 @@
 # returns 1, and the caller answers in bash: every query only reads, so answering again in bash is always safe.
 _state_tool_answers() {
     local query="$1" text status
+    local -a orchestrator_cmd_args=()
     shift
     orchestrator_cmd_supports state "${query}" || return 1
+    orchestrator_cmd_listed_options state "${query}" "$@"
     # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
     text=$(
-        "${ORCHESTRATOR_CMD}" state "${query}" "$@" < /dev/null
+        "${ORCHESTRATOR_CMD}" state "${query}" ${orchestrator_cmd_args[@]+"${orchestrator_cmd_args[@]}"} < /dev/null
         printf '.%s' "$?"
     )
     status=${text##*.}
@@ -42,14 +44,20 @@ _state_tool_answers() {
 # rate-limit exit 4 (not rate-limited, the file stale), for any file and any content. Any other status (2 a usage
 # error, 3 a refusal, 125 the answer could not be written, 126 or 127 the tool is missing, 130 and above a signal) is
 # no answer: this warns, naming the query and the exit status, and returns 1, and the caller returns 2 (unknown);
-# nothing reads the file in bash instead. Every installed tool has these reads, so --capabilities is not asked. The
-# tool's stderr passes through.
+# nothing reads the file in bash instead. Every installed tool has these reads, so --capabilities is not asked about
+# the read itself; but an option the read took after the installed tool was built (--ctype and --collate, which the
+# counters took in slice 82 and the rate-limit and pre-check reads in slice 83) is left out when the tool does not list
+# it (orchestrator_cmd_listed_options), since that tool would refuse the whole call as a usage error. Asked without
+# them, an older tool answers as it did before: the same answer for every file whose text is ASCII, and a refusal
+# (exit 3, no answer) only for text whose answer depends on the locale. The tool's stderr passes through.
 _state_tool_read() {
     local query="$1" text status
+    local -a orchestrator_cmd_args=()
     shift
+    orchestrator_cmd_listed_options state "${query}" "$@"
     # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
     text=$(
-        "${ORCHESTRATOR_CMD}" state "${query}" "$@" < /dev/null
+        "${ORCHESTRATOR_CMD}" state "${query}" ${orchestrator_cmd_args[@]+"${orchestrator_cmd_args[@]}"} < /dev/null
         printf '.%s' "$?"
     )
     status=${text##*.}
@@ -94,9 +102,11 @@ _state_tool_removed() {
 # fallback, and returns 1.
 _state_tool_changed() {
     local fallback="$1" command="$2" status
+    local -a orchestrator_cmd_args=()
     shift 2
     orchestrator_cmd_supports state "${command}" || return 1
-    "${ORCHESTRATOR_CMD}" state "${command}" "$@"
+    orchestrator_cmd_listed_options state "${command}" "$@"
+    "${ORCHESTRATOR_CMD}" state "${command}" ${orchestrator_cmd_args[@]+"${orchestrator_cmd_args[@]}"}
     status=$?
     [ "${status}" = 0 ] && return 0
     warn "${ORCHESTRATOR_CMD} state ${command} failed (exit ${status}); ${fallback}"

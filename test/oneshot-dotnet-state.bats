@@ -863,3 +863,121 @@ _main_pr_then_issue_mocks() {
     [[ "${output}" != *"notified Issue #1"* ]]
     [ "$(cat "${TEST_TMP}/claude_log")" = "Issue #2" ]
 }
+
+# Installs the tool stub as the self-installed binary (lib/globals' ORCHESTRATOR_CMD), behaving as the oldest published
+# tool this checkout must still work with (tool_stub_as_published, #252): it lists no "state <query> --<option>" line
+# and refuses with a usage error (exit 2) any option it does not accept, such as the --ctype and --collate the
+# counters took in slice 82 and the rate-limit and pre-check reads in slice 83
+_published_tool_self_installed() {
+    local dir="${STUB_BIN}/install"
+    mkdir -p "${dir}/0.0.10.4219-main"
+    ln -s "${STUB_BIN}/orchestrator-tool-stub" "${dir}/0.0.10.4219-main/Credfeto.Orchestrator.Cmd"
+    ln -sfn 0.0.10.4219-main "${dir}/current"
+    tool_stub_as_published
+    ORCHESTRATOR_CMD_INSTALL_DIR="${dir}"
+    ORCHESTRATOR_CMD_FROM_ENVIRONMENT=0
+    ORCHESTRATOR_CMD="${dir}/current/Credfeto.Orchestrator.Cmd"
+}
+
+# Every read that always asks the tool, once each
+_every_tool_read() {
+    run_item_state_reads
+    run_other_tool_reads
+}
+
+@test "a self-installed binary built before the reads took --ctype and --collate is asked them without, and answers (#252)" {
+    local expected
+    make_bash_state
+    expected=$(_every_tool_read)
+    [[ "$(tool_stub_calls)" == *" --ctype "* ]]
+    : > "${TOOL_STUB_DIR}/calls"
+    _published_tool_self_installed
+    check_orchestrator_cmd_capabilities
+    [ "${ORCHESTRATOR_CMD_CHECKED}" = 1 ]
+    [ "${ORCHESTRATOR_CMD_UNLISTED_OPTIONS}" = "$(grep -e ' --' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt")"$'\n' ]
+
+    run --separate-stderr _every_tool_read
+
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "${expected}" ]
+    [ -z "${stderr}" ]
+    [ "$(tool_stub_call_count --capabilities)" -eq 1 ]
+    [ "$(tool_stub_call_count state)" -eq 12 ]
+    [[ "$(tool_stub_calls)" != *--ctype* ]]
+    [[ "$(tool_stub_calls)" != *--collate* ]]
+}
+
+@test "the same binary refuses those reads as a usage error when the options it lacks are passed, so no answer comes (#252)" {
+    make_bash_state
+    _published_tool_self_installed
+
+    # Not checked this run, so every option is passed, as the shell did before the check covered options
+    run --separate-stderr _every_tool_read
+
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"infra 0 2"* ]]
+    [[ "${output}" == *"rate-limited 2"* ]]
+    [[ "${output}" == *"precheck [] 2"* ]]
+    [[ "${stderr}" == *"state invocations failed (exit 2); taking its answer as unknown"* ]]
+    [[ "${stderr}" == *"Usage: credfeto-orchestrator state"* ]]
+}
+
+@test "main skips no item for a self-installed binary built before the reads took --ctype and --collate (#252)" {
+    _main_pr_then_issue_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    _published_tool_self_installed
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" != *"taking its answer as unknown"* ]]
+    [[ "${output}" != *Skipping* ]]
+    [[ "${output}" != *Usage* ]]
+    [ "$(cat "${TEST_TMP}/claude_log")" = "Issue #10" ]
+    [ "$(tool_stub_call_count state invocations)" -ge 1 ]
+    [[ "$(tool_stub_calls)" != *--ctype* ]]
+
+    # The same tick with that binary taken from the environment, so never checked, passes the options and skips it
+    rm -f "${TEST_TMP}/claude_log"
+    ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"failed (exit 2); taking its answer as unknown"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo"* ]]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+}
+
+@test "the tool stub fails a state option the published tool lacks unless capabilities.txt lists it (#252)" {
+    local s="--session-dir ${TEST_TMP}"
+    # shellcheck disable=SC2086  # the options split into words
+    run --separate-stderr "${ORCHESTRATOR_CMD}" state last-diagnostic ${s} --type Issue --id 1 --ctype C
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *'the published tool refuses state last-diagnostic --ctype, and capabilities.txt has no "state last-diagnostic --ctype" line'* ]]
+
+    # shellcheck disable=SC2086
+    run --separate-stderr "${ORCHESTRATOR_CMD}" state invocations ${s} --type Issue --id 1 --ctype C --collate C
+    [ "${status}" -eq 0 ]
+
+    tool_stub_as_published
+    # shellcheck disable=SC2086
+    run --separate-stderr "${ORCHESTRATOR_CMD}" state invocations ${s} --type Issue --id 1 --ctype C --collate C
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"state invocations needs --session-dir --type --id, each once, and nothing else"* ]]
+    # shellcheck disable=SC2086
+    run --separate-stderr "${ORCHESTRATOR_CMD}" state invocations ${s} --type Issue --id 1
+    [ "${status}" -eq 0 ]
+}
+
+@test "each option line in the capability list is an option the published tool's read lacks (#252)" {
+    local line query option count=0
+    while IFS= read -r line; do
+        query=${line#state }
+        query=${query%% *}
+        option=${line##* }
+        grep -q "^state ${query} " "${REPO_ROOT}/test/fixtures/published-tool-state-options.txt"
+        ! grep -q "^state ${query} .*${option}\( \|$\)" "${REPO_ROOT}/test/fixtures/published-tool-state-options.txt"
+        count=$((count + 1))
+    done < <(grep -e ' --' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt")
+    [ "${count}" -ge 10 ]
+}
