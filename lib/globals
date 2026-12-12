@@ -161,8 +161,8 @@ ORCHESTRATOR_CMD_CAPABILITIES=""
 # PODMAN_WRITES, with their area dry runs off, in slice 66 of ~70; SELF_INSTALL and FINGERPRINTS are gone since
 # slice 67 of ~70, DISCORD since slice 68 of ~70, GITHUB since slice 69 of ~95, CHECKS since slice 70 of ~95, PROMPTS
 # since slice 71 of ~95, DISCOVERY since slice 75 of ~98, AGENTS since slice 78 of ~100, GIT since slice 79 of
-# ~100). The list is empty until a new switch joins it; the per-action dry runs that default to 1 (push, clean,
-# container and secret removal, prune, container run) stay at 1 for every owner.
+# ~100, PODMAN since slice 81 of ~101). The list is empty until a new switch joins it; the per-action dry runs that
+# default to 1 (push, clean, container and secret removal, prune, container run) stay at 1 for every owner.
 # See docs/development/dotnet-test-bed.md.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_SET_IN_ENV=" $(compgen -v ORCHESTRATOR_DOTNET_ | tr '\n' ' ')"
@@ -219,12 +219,6 @@ ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN:-
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN:-1}"
 
-# ORCHESTRATOR_DOTNET_PODMAN: the reads of a Claude JSON result (the two reads of its permission denials, the summary
-# and the denied command names, and the result's fields and type checks), which the tool answers by running the same
-# jq programs itself. The read-only podman queries and the session-outcome text heuristics always ask the tool
-# (lib/podman), and writes are ORCHESTRATOR_DOTNET_PODMAN_WRITES's.
-# shellcheck disable=SC2034  # read by lib/podman after sourcing
-ORCHESTRATOR_DOTNET_PODMAN="${ORCHESTRATOR_DOTNET_PODMAN:-1}"
 # ORCHESTRATOR_DOTNET_PODMAN_WRITES: the lib/podman writes (so far remove_container: the podman rm -f of a leftover
 # agent container, of a failed pre-check's container and of a timed-out agent container; pull_image: the podman pull
 # of the agent image; cleanup_dangling_images: the podman image prune --force; remove_podman_secrets: the podman
@@ -274,13 +268,12 @@ ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN
 # pre-release tag); ORCHESTRATOR_CMD_VERSION pins a version instead. The resolved version is cached for
 # ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES, and a version that failed its checks is retried after the same time.
 # Switch-on (#252): PREDICATES, STATE,
-# PODMAN, GIT_WRITES and PODMAN_WRITES default to 1, but only where there is a tool to call. With no
+# GIT_WRITES and PODMAN_WRITES default to 1, but only where there is a tool to call. With no
 # ORCHESTRATOR_CMD on the PATH or installed (a host before its first self-install, or a test), each of them that took
 # its default goes back to 0, so bash answers as before; one the environment set is left alone. The run after the
 # self-install finds the installed binary and keeps them on.
 if ! command -v "${ORCHESTRATOR_CMD}" > /dev/null 2>&1; then
-    for _dotnet_switch in PREDICATES STATE PODMAN \
-        GIT_WRITES PODMAN_WRITES; do
+    for _dotnet_switch in PREDICATES STATE GIT_WRITES PODMAN_WRITES; do
         case "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" in
             *" ORCHESTRATOR_DOTNET_${_dotnet_switch} "*) ;;
             *) printf -v "ORCHESTRATOR_DOTNET_${_dotnet_switch}" '%s' 0 ;;

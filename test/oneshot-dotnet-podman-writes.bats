@@ -253,7 +253,6 @@ rm -f orchestrator-org" ]
 }
 
 @test "the capability check runs when only ORCHESTRATOR_DOTNET_PODMAN_WRITES or ORCHESTRATOR_DOTNET_GIT_WRITES is on (#252)" {
-    ORCHESTRATOR_DOTNET_PODMAN=0
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_DOTNET_GIT_WRITES=0
     _orchestrator_cmd_area_on podman
@@ -264,8 +263,6 @@ rm -f orchestrator-org" ]
     _orchestrator_cmd_area_on git
     run _orchestrator_cmd_area_on podman
     [ "${status}" -eq 1 ]
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    _orchestrator_cmd_area_on podman
 }
 
 @test "ensure_agent_container_ready removes a leftover container through the tool when switched on (#252)" {
