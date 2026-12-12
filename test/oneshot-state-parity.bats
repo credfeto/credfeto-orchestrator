@@ -109,11 +109,16 @@ _state_parity_files() {
 # Runs case $2's lib/state function over its state files, built afresh in directory $1. Prints what the function
 # printed (or the global it sets), then a dot and its status; its stderr goes to $3.
 _state_parity_call() {
-    local root="$1" index="$2" stderr_file="$3" function count arg args=() name value
+    local root="$1" index="$2" stderr_file="$3" function count arg args=() name value decoded
     function=$(_state_case "${index}" '.function')
     count=$(_state_case "${index}" '.args | length')
     for ((arg = 0; arg < count; arg++)); do
-        args+=("$(_state_decode "$(_state_case "${index}" ".args[${arg}]")")")
+        # The x keeps an argument's trailing newlines, which the command substitution would drop
+        decoded=$(
+            _state_decode "$(_state_case "${index}" ".args[${arg}]")"
+            printf x
+        )
+        args+=("${decoded%x}")
     done
     rm -rf "${root}"
     mkdir -p "${root}/state/owner/repo"

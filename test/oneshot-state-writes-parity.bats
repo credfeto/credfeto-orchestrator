@@ -439,7 +439,7 @@ _digest_rollover_run() {
 # The scenarios _digest_rollover_run builds, each with whether the tool does all of its digest state (answers) or
 # leaves some of it to bash (refuses)
 DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers failed-send:answers sent-today:answers
-    prune:answers marker-in-the-way:refuses skipped-midnight:refuses)
+    prune:answers marker-in-the-way:refuses skipped-midnight:answers)
 
 @test "the daily digest rollover prints, sends and leaves the same switched on through ORCHESTRATOR_CMD (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
