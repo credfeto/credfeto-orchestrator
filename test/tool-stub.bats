@@ -170,3 +170,48 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     [ "${status}" -eq 3 ]
     [ "${output}" = "3" ]
 }
+
+@test "the stub's default podman text answers match the given patterns in any case (#252)" {
+    run "${ORCHESTRATOR_CMD}" podman background-stall --ctype C --collate C --pattern 'continue AUTOMATICALLY' \
+        <<< "I'll continue automatically."
+    [ "${status}" -eq 0 ]
+    run "${ORCHESTRATOR_CMD}" podman diagnostic-refusal --ctype C --collate C --pattern 'is denied' <<< "done"
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" podman tool-denied-quit --ctype C --collate C --mention denied --give-up 'cannot continue' \
+        --workaround pushed --negated 'nothing was pushed' <<< "Bash is denied, so I cannot continue. Nothing was pushed."
+    [ "${status}" -eq 0 ]
+    run "${ORCHESTRATOR_CMD}" podman review-result-marker --ctype C --collate C --clean-marker 'REVIEW RESULT: CLEAN' \
+        --findings-marker 'REVIEW RESULT: FINDINGS' <<< $'done\n  review result: clean \nREVIEW RESULT: FINDINGS'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = FINDINGS ]
+    run "${ORCHESTRATOR_CMD}" podman clean-review --ctype C --collate C --clean-marker 'REVIEW RESULT: CLEAN' \
+        --findings-marker 'REVIEW RESULT: FINDINGS' --clean 'no findings' --findings 'fixed' --negated 'nothing was fixed' \
+        <<< "No findings; nothing was fixed."
+    [ "${status}" -eq 0 ]
+}
+
+@test "the stub's default podman reads run the podman commands bash ran before the tool (#252)" {
+    make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"
+        case "$*" in
+            "inspect --format {{range .Config.Env}}{{println .}}{{end}} img") printf "PATH=/bin\nIMAGE_SHA_DEVELOPMENT_AGENT=abc\n" ;;
+            "inspect c") printf "[{}]\n" ;;
+            "inspect --format {{.State.Running}} c") printf "true\n" ;;
+            "container exists c") exit 0 ;;
+            *) exit 1 ;;
+        esac'
+    run "${ORCHESTRATOR_CMD}" podman image-sha --image img < /dev/null
+    [ "${status}" -eq 0 ]
+    [ "${output}" = abc ]
+    run "${ORCHESTRATOR_CMD}" podman container-exists --name c < /dev/null
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    run "${ORCHESTRATOR_CMD}" podman container-running --name c < /dev/null
+    [ "${status}" -eq 0 ]
+    run "${ORCHESTRATOR_CMD}" podman has-container --name c < /dev/null
+    [ "${status}" -eq 0 ]
+    run "${ORCHESTRATOR_CMD}" podman image-exists --image img < /dev/null
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" podman container-exists --name other < /dev/null
+    [ "${status}" -eq 1 ]
+    [ "$(sed -n 5p "${TEST_TMP}/podman_args")" = "image exists img" ]
+}
