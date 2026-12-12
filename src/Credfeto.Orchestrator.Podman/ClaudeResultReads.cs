@@ -1,22 +1,18 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.Podman;
 
-// The session result reads of lib/podman (run_claude_fresh, handle_claude_is_error, invoke_claude), each a jq -r program
-// over the parsed result: what jq -r prints, a string as itself and true, false or a plain integer as its JSON, each
-// followed by a newline, and nothing for a file that holds no JSON text. An array or object would print as indented
-// JSON and a number other than a plain integer from its literal, so those are refused and bash runs jq.
+// The session result reads of lib/podman (run_claude_fresh, handle_claude_is_error, invoke_claude), each a jq -r
+// program run over one JSON text of the result: what jq -r prints, a string as itself and anything else as indented
+// JSON, then a newline. .name fails on a text that is not an object or null (JqOps.Field), and the object check's and
+// skips its has tests for a text that is not an object.
 internal static class ClaudeResultReads
 {
-    public static string Read(PodmanQuery query, JqValue? result)
+    public static void Read(PodmanQuery query, JqValue result, ICollection<string> output)
     {
-        if (result is null)
-        {
-            return string.Empty;
-        }
-
         JqValue answer = query switch
         {
             // .result // ""
@@ -62,7 +58,7 @@ internal static class ClaudeResultReads
             _ => throw new ArgumentOutOfRangeException(nameof(query), actualValue: query, message: "Not a result read"),
         };
 
-        return Print(answer) + "\n";
+        output.Add(JqRun.Raw(answer));
     }
 
     public static bool IsRead(PodmanQuery query)
@@ -80,17 +76,5 @@ internal static class ClaudeResultReads
     private static bool Has(JqValue value, string name)
     {
         return value.Properties.Any(property => StringComparer.Ordinal.Equals(x: property.Name, y: name));
-    }
-
-    private static string Print(JqValue value)
-    {
-        return value.Kind switch
-        {
-            JqKind.TEXT => value.Text,
-            JqKind.TRUE or JqKind.FALSE or JqKind.NULL or JqKind.NUMBER => ClaudeResultJson.ToText(value),
-            _ => throw new PodmanRefusedException(
-                $"jq -r would print the {value.TypeName()} as indented JSON, which the tool does not claim to print as jq does"
-            ),
-        };
     }
 }

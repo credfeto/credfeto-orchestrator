@@ -3,8 +3,8 @@ using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Podman;
 
-// The reads of the permission denials in a Claude JSON result: each result is what the shell function's jq program
-// prints, with status 0, as the tool answers only where jq would succeed
+// The reads of a Claude JSON result: each result is what the shell function's jq -r program prints over the file,
+// byte for byte, with status 0 where jq exits 0 and 1 where it does not (ClaudeResultQueries)
 public interface IClaudeResultQueries
 {
     // claude_result_permission_denials_summary

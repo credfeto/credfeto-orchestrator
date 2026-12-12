@@ -7,9 +7,8 @@
 # The lib/podman reads of the .NET rewrite (#252). The read-only podman queries and the session-outcome text heuristics
 # always ask ORCHESTRATOR_CMD podman (since slice 80 of ~101): they take its answer when it gives one (exit 0 or 1) and,
 # when it does not, warn and return 2 (unknown), which each caller treats fail closed; nothing runs in bash instead.
-# Their logic is tested in C# (test/fixtures/podman-parity.json, podman-text-parity.json). ORCHESTRATOR_DOTNET_PODMAN
-# (on by default where the tool is found) still switches the Claude result reads: when on, they ask the tool, take its
-# answer when it gives one and run their jq, with a warning, when it does not.
+# Their logic is tested in C# (test/fixtures/podman-parity.json, podman-text-parity.json). The Claude result reads
+# (always asked since slice 81 of ~101) are covered in oneshot-dotnet-podman-result.bats.
 
 bats_require_minimum_version 1.5.0
 
@@ -38,17 +37,10 @@ make_logging_podman_stub() {
     make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"'
 }
 
-@test "ORCHESTRATOR_DOTNET_PODMAN is off where no tool is found (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_PODMAN -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PODMAN}"'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "0" ]
-}
-
-@test "each lib/podman query hands its query and option to ORCHESTRATOR_CMD podman, whatever ORCHESTRATOR_DOTNET_PODMAN says (#252)" {
+@test "each lib/podman query hands its query and option to ORCHESTRATOR_CMD podman (#252)" {
     make_podman_cmd_stub
     make_logging_podman_stub
     _tool_answers "" 1
-    ORCHESTRATOR_DOTNET_PODMAN=0
     ORCHESTRATOR_IMAGE="img:latest"
     current_agent_image_sha 2> /dev/null || true
     agent_container_exists "orchestrator-org" 2> /dev/null || true
@@ -269,94 +261,6 @@ orchestrator-org
     [[ "${stderr}" != *"falling back to the cached local image"* ]]
 }
 
-# A Claude JSON result with one Bash denial, which the bash jq summarises as "- Bash: git status" and names as "git"
-_write_denials_result() {
-    printf '%s' '{"result":"done","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"git status"}}]}' \
-        > "${TEST_TMP}/result.json"
-}
-
-@test "the Claude result reads never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN is off (#252)" {
-    make_podman_cmd_stub
-    _write_denials_result
-    ORCHESTRATOR_DOTNET_PODMAN=0
-    [ "$(claude_result_permission_denials_summary "${TEST_TMP}/result.json")" = "- Bash: git status" ]
-    [ "$(claude_result_denied_command_names "${TEST_TMP}/result.json")" = git ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "each Claude result read hands its query and the result file to ORCHESTRATOR_CMD podman when switched on (#252)" {
-    make_podman_cmd_stub
-    _write_denials_result
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    _tool_answers "" 0
-    claude_result_permission_denials_summary "${TEST_TMP}/result.json" > /dev/null
-    claude_result_denied_command_names "a file" > /dev/null
-    [ "$(cat "${TEST_TMP}/cmd_args")" = "podman
-denials-summary
---result
-${TEST_TMP}/result.json
----
-podman
-denied-command-names
---result
-a file
----" ]
-}
-
-@test "a Claude result read prints the tool's answer byte for byte, trailing newlines kept, and hides its stderr (#252)" {
-    make_podman_cmd_stub
-    _write_denials_result
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    local text
-    _tool_answers $'- Tool: answer\n\n' 0
-    text=$(
-        claude_result_permission_denials_summary "${TEST_TMP}/result.json"
-        printf '.%s' "$?"
-    )
-    [ "${text}" = $'- Tool: answer\n\n.0' ]
-    _tool_answers $'tool-name\n' 0
-    run --separate-stderr claude_result_denied_command_names "${TEST_TMP}/result.json"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = tool-name ]
-    [ "${stderr}" = "" ]
-}
-
-@test "a Claude result read runs its jq, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
-    make_podman_cmd_stub
-    _write_denials_result
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    local exit_code
-    for exit_code in 1 2 3 125 130 143; do
-        _tool_answers "wrong" "${exit_code}"
-        run --separate-stderr claude_result_permission_denials_summary "${TEST_TMP}/result.json"
-        [ "${status}" -eq 0 ]
-        [ "${output}" = "- Bash: git status" ]
-        [[ "${stderr}" == *"fake-orchestrator podman denials-summary failed (exit ${exit_code}); running jq in bash instead"* ]]
-        run --separate-stderr claude_result_denied_command_names "${TEST_TMP}/result.json"
-        [ "${status}" -eq 0 ]
-        [ "${output}" = git ]
-        [[ "${stderr}" == *"fake-orchestrator podman denied-command-names failed (exit ${exit_code}); running jq in bash instead"* ]]
-    done
-    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
-    run --separate-stderr claude_result_denied_command_names "${TEST_TMP}/result.json"
-    [ "${output}" = git ]
-    [[ "${stderr}" == *"no-such-tool podman denied-command-names failed (exit 127); running jq in bash instead"* ]]
-}
-
-@test "handle_claude_permission_denials logs, counts and notifies the tool's summary when switched on (#252)" {
-    make_podman_cmd_stub
-    _write_denials_result
-    local notify_log="${TEST_TMP}/notify.log"
-    notify_discord_permission_denials() { printf '%s\n' "$*" >> "${notify_log}"; }
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    _tool_answers $'- Tool: one\n- Tool: two\n' 0
-    run --separate-stderr handle_claude_permission_denials "${TEST_TMP}/result.json" Issue 42
-    [ "${status}" -eq 0 ]
-    [ "${output}" = $'- Tool: one\n- Tool: two' ]
-    [[ "${stderr}" == *"Claude reported 2 permission denial(s)"* ]]
-    [ "$(cat "${notify_log}")" = $'Issue 42 - Tool: one\n- Tool: two 2' ]
-}
-
 # A stand-in for the tool's text queries: writes its arguments NUL-ended to ${TEST_TMP}/text_args_<n> and its stdin to
 # ${TEST_TMP}/text_stdin_<n> (n counts the calls from 1), prints ${TEST_TMP}/answer and exits with ${TEST_TMP}/status
 make_text_cmd_stub() {
@@ -392,7 +296,6 @@ _text_call_args() {
 
 @test "each text heuristic hands its query, the locale, its patterns and the message to ORCHESTRATOR_CMD podman (#252)" {
     make_text_cmd_stub
-    ORCHESTRATOR_DOTNET_PODMAN=0
     _tool_answers "" 1
     local stall_args
     LC_ALL=C.UTF-8
@@ -538,7 +441,7 @@ C.UTF-8" ]
 @test "the podman queries and text heuristics ask the tool whatever its capability list names (#252)" {
     make_podman_cmd_stub
     ORCHESTRATOR_CMD_CHECKED=1
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman result-text'$'\n'
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman pull-image'$'\n'
     _tool_answers "" 1
     run --separate-stderr container_exists orchestrator-org
     [ "${status}" -eq 1 ]
