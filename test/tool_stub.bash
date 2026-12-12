@@ -108,6 +108,12 @@
 #                                          line of the image's environment, printed with no newline), so a test's podman
 #                                          stub answers them, exit 0 or 1. The queries themselves are tested in C#
 #                                          (test/fixtures/podman-parity.json)
+#   podman result-text, result-error-text, result-terminal-reason, result-api-error-status, result-is-error,
+#   result-type-check, result-object-check, denials-summary and denied-command-names
+#                                          run the jq -r program lib/podman ran over the --result file before the tool
+#                                          did (/usr/bin/jq, so a test's jq stub is not asked), printing its stdout, exit
+#                                          0 where jq exits 0 and 1 where it fails, as the tool answers. The reads
+#                                          themselves are tested in C# (test/fixtures/podman-result-parity.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -755,6 +761,85 @@ case "$1 ${2:-}" in
                 printf '%s' "${sha}"
                 ;;
         esac
+        exit 0
+        ;;
+    "podman result-text" | "podman result-error-text" | "podman result-terminal-reason" \
+        | "podman result-api-error-status" | "podman result-is-error" | "podman result-type-check" \
+        | "podman result-object-check" | "podman denials-summary" | "podman denied-command-names")
+        # The Claude result reads as lib/podman ran them with jq before the tool did, answering as the tool does: jq's
+        # stdout, exit 0 where jq exits 0 and 1 where it fails, so main-loop tests that feed real result JSON keep their
+        # answers; the reads themselves are tested in C# (test/fixtures/podman-result-parity.json)
+        case "$2" in
+            result-text) program='.result // ""' ;;
+            result-error-text) program='.result // "Unknown error"' ;;
+            result-terminal-reason) program='.terminal_reason // ""' ;;
+            result-api-error-status) program='.api_error_status // ""' ;;
+            result-is-error) program='.is_error // false' ;;
+            result-type-check) program='.type == "result"' ;;
+            result-object-check) program='type == "object" and (has("result") or has("is_error"))' ;;
+            denials-summary)
+                program='
+        def to_obj: if type == "object" then . else {tool_name: "malformed-denial-entry", tool_input: {raw: .}} end;
+        def trunc: if (length > 200) then .[0:200] + "...(truncated)" else . end;
+        (.permission_denials // []) as $raw
+        | ($raw | if type == "array" then . else [] end | map(to_obj)) as $d
+        | $d[]
+        | ((.tool_input // {}) as $ti |
+            if ($ti | type) == "object"
+            then ($ti.command // $ti.file_path // ($ti | tostring | trunc))
+            else ($ti | tostring | trunc)
+            end) as $detail
+        | "- \(.tool_name // "unknown"): \($detail)"
+        | gsub("[\r\n]+"; " ")
+        '
+                ;;
+            denied-command-names)
+                program='
+        def options_with_value:
+            {
+                "sudo": ["-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U",
+                         "--user", "--group", "--close-from", "--chdir", "--host", "--prompt", "--role", "--type", "--other-user"],
+                "env": ["-u", "-C", "-S", "--unset", "--chdir", "--split-string"],
+                "xargs": ["-I", "-n", "-d", "-L", "-P", "-s", "-E", "-a",
+                          "--max-args", "--delimiter", "--max-procs", "--max-chars", "--arg-file"],
+                "time": ["-o", "-f", "--output", "--format"]
+            };
+        def skip_wrapper_options($wrapper):
+            if length == 0 then .
+            elif .[0] == "--" then .[1:]
+            elif .[0] | startswith("-")
+            then (if (.[0] | IN(options_with_value[$wrapper] // [] | .[])) | not then .[1:]
+                  elif (.[1] // "") | test("^[\"'\''][^\"'\'']*$") then []
+                  else .[2:]
+                  end)
+                 | skip_wrapper_options($wrapper)
+            else .
+            end;
+        def program_word:
+            if length == 0 then ""
+            elif .[0] | test("^([A-Za-z_][A-Za-z0-9_]*=|[({]+$)")
+            then .[1:] | program_word
+            elif .[0] | IN("env", "sudo", "command", "exec", "nohup", "time", "xargs")
+            then .[0] as $wrapper | .[1:] | skip_wrapper_options($wrapper) | program_word
+            else .[0]
+            end;
+        def plain_name($re): if test($re) then . else "(other)" end;
+        (.permission_denials // []) | if type == "array" then . else [] end
+        | map(select(type == "object")
+            | if .tool_name == "Bash"
+              then ((.tool_input // {}) | if type == "object" then (.command // "") else "" end
+                    | tostring | [splits("\\s+") | select(length > 0)] | program_word
+                    | sub("^[({\"'\'']+"; "") | sub("[\"'\'')}]+$"; "") | split("/") | last // ""
+                    | plain_name("^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$"))
+              else (.tool_name // "") | tostring | plain_name("^[A-Za-z0-9][A-Za-z0-9_.+-]{0,59}$")
+              end)
+        | unique | join(",")
+        '
+                ;;
+        esac
+        result_file=""
+        [ "${3:-}" != --result ] || result_file="${4:-}"
+        /usr/bin/jq -r "${program}" "${result_file}" 2> /dev/null || exit 1
         exit 0
         ;;
     git\ *)

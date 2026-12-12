@@ -20,7 +20,7 @@
 # item's checkout holds (an SDK its global.json asks for that the image lacks, for one).
 run_claude_fresh() {
     local tmpfile="$1" item_type="${2:-}" item_id="${3:-}"
-    local stderrfile podman_exit=0 ssh_auth_failed=0
+    local stderrfile podman_exit=0 ssh_auth_failed=0 result_type_status=0
     PREFLIGHT_GITHUB_SSH_AUTH_FAILED=0
     PREFLIGHT_FAILURE_KIND=""
     stderrfile=$(mktemp --suffix=.stderr) || die "Failed to create temp file for podman stderr"
@@ -87,8 +87,14 @@ run_claude_fresh() {
         # Claude had already written a genuinely successful (is_error:false) result: that
         # completed work would be treated as a pre-flight infra failure — not counted, and
         # silently re-invoked next tick, risking duplicated agent actions (#1133 review).
-        if [ -s "${tmpfile}" ] && claude_result_is_result_type "${tmpfile}"; then
-            return 0
+        # When the tool cannot say whether the file is a result message (2, unknown), this returns 0 as well, so
+        # invoke_claude judges the file and stops the run if it cannot read it either: an unreadable result is never
+        # taken for a pre-flight failure, since that path re-launches the item next tick uncounted.
+        if [ -s "${tmpfile}" ]; then
+            claude_result_is_result_type "${tmpfile}" || result_type_status=$?
+            if [ "${result_type_status}" -ne 1 ]; then
+                return 0
+            fi
         fi
         claude_result_read result-text "${tmpfile}" >&2 || true
         rm -f "${tmpfile}"
@@ -250,109 +256,97 @@ claude_result_indicates_background_stall() {
 }
 
 # Prints the permission denials recorded in the Claude JSON result in $1, one "- <tool>: <detail>" line each, as
-# handle_claude_permission_denials logs them, or nothing when the array is absent, empty or not an array. With
-# ORCHESTRATOR_DOTNET_PODMAN=1 the tool renders it (_claude_result_tool_answers).
+# handle_claude_permission_denials logs them, or nothing when the array is absent, empty or not an array. The tool
+# renders them (credfeto-orchestrator podman denials-summary --result <file>, through _claude_result_tool_answers):
+# each element that is not an object is shown as a "malformed-denial-entry" whose tool_input is the raw element, so
+# one odd entry never hides the rest (#1328); the detail is tool_input's command, else its file_path, else
+# tool_input itself as JSON text cut to 200 characters; and runs of CR and LF collapse to one space, so one denial is
+# always one line. Prints the tool's output and returns its status: 0, or 1 where jq would have failed on the file.
+# Returns 2 (unknown), printing nothing, when the tool gives no answer.
 claude_result_permission_denials_summary() {
-    local tmpfile="$1" podman_tool_output
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] && _claude_result_tool_answers denials-summary "${tmpfile}"; then
-        printf '%s' "${podman_tool_output}"
-        return 0
-    fi
-    # Every permission_denials element is coerced to an object before indexing .tool_name/
-    # .tool_input - indexing a non-object element (e.g. a bare string) is a jq runtime error,
-    # not a null, and aborts the whole $d[] iteration part-way through (code review, #1328);
-    # coercing keeps every entry visible in the summary instead of the iteration dying
-    # silently on the first malformed one. Each rendered line has embedded newlines collapsed
-    # to a single space so one denial is always exactly one summary line, and a tool_input
-    # value with neither .command nor .file_path is truncated so a single odd denial cannot
-    # blow out the log or the Discord field on its own.
-    jq -r '
-        def to_obj: if type == "object" then . else {tool_name: "malformed-denial-entry", tool_input: {raw: .}} end;
-        def trunc: if (length > 200) then .[0:200] + "...(truncated)" else . end;
-        (.permission_denials // []) as $raw
-        | ($raw | if type == "array" then . else [] end | map(to_obj)) as $d
-        | $d[]
-        | ((.tool_input // {}) as $ti |
-            if ($ti | type) == "object"
-            then ($ti.command // $ti.file_path // ($ti | tostring | trunc))
-            else ($ti | tostring | trunc)
-            end) as $detail
-        | "- \(.tool_name // "unknown"): \($detail)"
-        | gsub("[\r\n]+"; " ")
-        ' "${tmpfile}" 2>/dev/null
+    local tmpfile="$1" podman_tool_status podman_tool_output
+    _claude_result_tool_answers denials-summary "${tmpfile}" || return 2
+    printf '%s' "${podman_tool_output}"
+    return "${podman_tool_status}"
 }
 
-# The jq -r program of each session result read (run_claude_fresh, handle_claude_is_error, invoke_claude), by the
-# name of the tool query that runs the same program (#252)
-declare -gA _CLAUDE_RESULT_READS=(
-    [result-text]='.result // ""'
-    [result-error-text]='.result // "Unknown error"'
-    [result-terminal-reason]='.terminal_reason // ""'
-    [result-api-error-status]='.api_error_status // ""'
-    [result-is-error]='.is_error // false'
-    [result-type-check]='.type == "result"'
-    [result-object-check]='type == "object" and (has("result") or has("is_error"))'
-)
+# The session result reads of claude_result_read (run_claude_fresh, handle_claude_is_error, invoke_claude), each the
+# name of the tool query that answers it. The tool prints what jq -r prints for the read's program over the file:
+#   result-text             .result // ""
+#   result-error-text       .result // "Unknown error"
+#   result-terminal-reason  .terminal_reason // ""
+#   result-api-error-status .api_error_status // ""
+#   result-is-error         .is_error // false
+#   result-type-check       .type == "result"
+#   result-object-check     type == "object" and (has("result") or has("is_error"))
+_CLAUDE_RESULT_READS=(result-text result-error-text result-terminal-reason result-api-error-status result-is-error
+    result-type-check result-object-check)
 
-# Prints what jq -r prints for the session result read $1 (a key of _CLAUDE_RESULT_READS) of the Claude JSON result
-# in $2, and returns jq's status; jq's stderr goes to /dev/null. With ORCHESTRATOR_DOTNET_PODMAN=1 the tool runs the
-# same program (_claude_result_tool_answers), answering only where jq would succeed, so the status is then 0.
+# Prints what jq -r prints for the session result read $1 (one of _CLAUDE_RESULT_READS) of the Claude JSON result in
+# $2, as the tool answers it (_claude_result_tool_answers), and returns the tool's status: 0 where jq succeeds, 1
+# where jq fails (a file that is missing or is not JSON, or a program that fails on what it holds).
+# Returns 2 (unknown), printing nothing, for a read name it does not know or when the tool gives no answer; each
+# caller decides what an unknown read means for it, and none takes it for a good result.
 claude_result_read() {
-    local read="$1" tmpfile="$2" podman_tool_output
-    [ -n "${_CLAUDE_RESULT_READS[${read}]:-}" ] || return 2
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] && _claude_result_tool_answers "${read}" "${tmpfile}"; then
-        printf '%s' "${podman_tool_output}"
-        return 0
-    fi
-    jq -r "${_CLAUDE_RESULT_READS[${read}]}" "${tmpfile}" 2> /dev/null
+    local read="$1" tmpfile="$2" podman_tool_status podman_tool_output
+    [[ " ${_CLAUDE_RESULT_READS[*]} " == *" ${read} "* ]] || return 2
+    _claude_result_tool_answers "${read}" "${tmpfile}" || return 2
+    printf '%s' "${podman_tool_output}"
+    return "${podman_tool_status}"
 }
 
-# Returns jq -e's answer for the boolean read $1 of the Claude JSON result in $2, as 0 or 1. With
-# ORCHESTRATOR_DOTNET_PODMAN=1 the tool's answer (what jq prints, as claude_result_read) is true exactly when jq -e
-# would succeed, as the tool answers only for a file holding at most one JSON text that jq reads without failing;
-# otherwise jq -e runs. Shared by claude_result_is_result_type and claude_result_has_result_object.
+# Returns jq -e's verdict on the boolean read $1 of the Claude JSON result in $2, from the tool's answer to the read
+# (what jq -r prints, as claude_result_read): 0 (true) only when the tool exited 0 and the last line it printed is
+# exactly "true", since jq -e judges by its last output; 1 (false) when the read failed (status 1), printed nothing
+# (a file with no JSON text) or ended on anything else (a file of several JSON texts prints one line for each, and the
+# last decides). Returns 2 (unknown) when the tool gives no answer. Shared by claude_result_is_result_type and
+# claude_result_has_result_object.
 _claude_result_check() {
-    local read="$1" tmpfile="$2" podman_tool_output
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] && _claude_result_tool_answers "${read}" "${tmpfile}"; then
-        [ "${podman_tool_output}" = $'true\n' ]
-        return
-    fi
-    jq -e "${_CLAUDE_RESULT_READS[${read}]}" "${tmpfile}" > /dev/null 2>&1 || return 1
+    local read="$1" tmpfile="$2" podman_tool_status podman_tool_output last_line
+    _claude_result_tool_answers "${read}" "${tmpfile}" || return 2
+    [ "${podman_tool_status}" = 0 ] || return 1
+    last_line=${podman_tool_output%$'\n'}
+    last_line=${last_line##*$'\n'}
+    [ "${last_line}" = true ]
 }
 
-# Returns 0 when the Claude JSON result in $1 is a result message (jq -e '.type == "result"')
+# Returns 0 when the Claude JSON result in $1 is a result message (jq -e '.type == "result"'), 1 when it is not, 2
+# when the tool gives no answer (_claude_result_check)
 claude_result_is_result_type() {
     _claude_result_check result-type-check "$1"
 }
 
 # Returns 0 when the Claude JSON result in $1 is an object holding result or is_error, as a finished session writes
-# (jq -e 'type == "object" and (has("result") or has("is_error"))')
+# (jq -e 'type == "object" and (has("result") or has("is_error"))'), 1 when it is not, 2 when the tool gives no
+# answer (_claude_result_check)
 claude_result_has_result_object() {
     _claude_result_check result-object-check "$1"
 }
 
-# Runs one read of a Claude JSON result (the file in $2) through Credfeto.Orchestrator.Cmd
-# (ORCHESTRATOR_DOTNET_PODMAN=1, #252) and returns 0 when the tool answered, leaving what it printed in
-# podman_tool_output (the caller declares it local). The tool runs the same jq program over the file and answers, exit
-# 0, only where it can give exactly jq's output and jq would succeed. Any other status (2 a usage error, 3 a file it
-# will not judge because jq's answer could differ from its own or jq would fail, 125 the answer could not be written,
-# 126 or 127 the tool is missing, 130 and above a signal) is no answer: this warns and returns 1, and the caller runs
-# its jq. The read changes nothing, so running it again in bash is safe. The tool's stderr goes to /dev/null, as jq's
-# does.
+# Runs one read of a Claude JSON result (the file in $2) through Credfeto.Orchestrator.Cmd (#252), which runs the
+# read's jq program itself over the file. Returns 0 when the tool answered, with its exit status in podman_tool_status
+# and what it printed in podman_tool_output (the caller declares both local): exit 0 where jq -r exits 0, printing
+# exactly what jq prints, and exit 1 where jq fails, for any file and any content. Any other status (2 a usage error,
+# 3 a file it refuses, 125 the answer could not be written, 126 or 127 the tool is missing, 130 and above a signal) is
+# no answer: this warns, naming the query and the exit status, and returns 1, and the caller returns 2 (unknown);
+# nothing runs jq in bash instead. Every installed tool has these reads, so --capabilities is not asked. The tool's
+# stderr goes to /dev/null.
 _claude_result_tool_answers() {
     local query="$1" result_file="$2" text status
-    orchestrator_cmd_supports podman "${query}" || return 1
     # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
     text=$(
         "${ORCHESTRATOR_CMD}" podman "${query}" --result "${result_file}" < /dev/null 2> /dev/null
         printf '.%s' "$?"
     )
     status=${text##*.}
-    if [ "${status}" = 0 ]; then
-        podman_tool_output=${text%.*}
-        return 0
-    fi
-    warn "${ORCHESTRATOR_CMD} podman ${query} failed (exit ${status}); running jq in bash instead"
+    case "${status}" in
+        0 | 1)
+            podman_tool_status=${status}
+            podman_tool_output=${text%.*}
+            return 0
+            ;;
+    esac
+    warn "${ORCHESTRATOR_CMD} podman ${query} failed (exit ${status}); taking its answer as unknown"
     return 1
 }
 
@@ -369,12 +363,16 @@ _claude_result_tool_answers() {
 # empty, or not an array.
 # Arguments: tmpfile (the Claude JSON result), item_type, item_id. Prints the rendered summary
 # on stdout (empty when no denials were found) so the caller can capture it directly instead of
-# routing it through a global.
+# routing it through a global. A file the read fails on (status 1, not JSON) shows no denials, as
+# jq showed none; invoke_claude's result-object check stops that run. When the tool gives no answer
+# (2, unknown), this prints nothing, notifies no one and returns 2, so invoke_claude stops the run
+# rather than record a session whose denials it could not read.
 handle_claude_permission_denials() {
     local tmpfile="$1" item_type="$2" item_id="$3"
 
-    local summary
-    summary=$(claude_result_permission_denials_summary "${tmpfile}")
+    local summary summary_status=0
+    summary=$(claude_result_permission_denials_summary "${tmpfile}") || summary_status=$?
+    [ "${summary_status}" -ne 2 ] || return 2
     [ -n "${summary}" ] || return 0
 
     # Counting rendered lines rather than a second independent jq pass means the count can
@@ -480,54 +478,14 @@ claude_result_indicates_clean_review() {
 # leading "(", "{" or quote is then dropped from the word that is left, and only the basename of a
 # path is kept. Anything that is still not a plain short name becomes "(other)" rather than being
 # trimmed into shape, so no secret, path or argument can reach the tab-separated state line or a
-# Discord field. With ORCHESTRATOR_DOTNET_PODMAN=1 the tool reads them (_claude_result_tool_answers).
+# Discord field. The tool reads them (credfeto-orchestrator podman denied-command-names --result <file>, through
+# _claude_result_tool_answers). Prints the tool's output and returns its status: 0, or 1 where jq would have failed on
+# the file. Returns 2 (unknown), printing nothing, when the tool gives no answer.
 claude_result_denied_command_names() {
-    local tmpfile="$1" podman_tool_output
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] && _claude_result_tool_answers denied-command-names "${tmpfile}"; then
-        printf '%s' "${podman_tool_output}"
-        return 0
-    fi
-    jq -r '
-        def options_with_value:
-            {
-                "sudo": ["-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U",
-                         "--user", "--group", "--close-from", "--chdir", "--host", "--prompt", "--role", "--type", "--other-user"],
-                "env": ["-u", "-C", "-S", "--unset", "--chdir", "--split-string"],
-                "xargs": ["-I", "-n", "-d", "-L", "-P", "-s", "-E", "-a",
-                          "--max-args", "--delimiter", "--max-procs", "--max-chars", "--arg-file"],
-                "time": ["-o", "-f", "--output", "--format"]
-            };
-        def skip_wrapper_options($wrapper):
-            if length == 0 then .
-            elif .[0] == "--" then .[1:]
-            elif .[0] | startswith("-")
-            then (if (.[0] | IN(options_with_value[$wrapper] // [] | .[])) | not then .[1:]
-                  elif (.[1] // "") | test("^[\"'\''][^\"'\'']*$") then []
-                  else .[2:]
-                  end)
-                 | skip_wrapper_options($wrapper)
-            else .
-            end;
-        def program_word:
-            if length == 0 then ""
-            elif .[0] | test("^([A-Za-z_][A-Za-z0-9_]*=|[({]+$)")
-            then .[1:] | program_word
-            elif .[0] | IN("env", "sudo", "command", "exec", "nohup", "time", "xargs")
-            then .[0] as $wrapper | .[1:] | skip_wrapper_options($wrapper) | program_word
-            else .[0]
-            end;
-        def plain_name($re): if test($re) then . else "(other)" end;
-        (.permission_denials // []) | if type == "array" then . else [] end
-        | map(select(type == "object")
-            | if .tool_name == "Bash"
-              then ((.tool_input // {}) | if type == "object" then (.command // "") else "" end
-                    | tostring | [splits("\\s+") | select(length > 0)] | program_word
-                    | sub("^[({\"'\'']+"; "") | sub("[\"'\'')}]+$"; "") | split("/") | last // ""
-                    | plain_name("^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$"))
-              else (.tool_name // "") | tostring | plain_name("^[A-Za-z0-9][A-Za-z0-9_.+-]{0,59}$")
-              end)
-        | unique | join(",")
-        ' "${tmpfile}" 2>/dev/null
+    local tmpfile="$1" podman_tool_status podman_tool_output
+    _claude_result_tool_answers denied-command-names "${tmpfile}" || return 2
+    printf '%s' "${podman_tool_output}"
+    return "${podman_tool_status}"
 }
 
 # Clears the SESSION_* outcome globals (lib/globals), so a session that dies before reaching the
@@ -551,7 +509,10 @@ capture_session_outcome() {
     SESSION_RESULT_TEXT="${result_text}"
     if [ -n "${denials_summary}" ]; then
         SESSION_DENIAL_COUNT=$(printf '%s\n' "${denials_summary}" | grep -c '^- ')
-        SESSION_DENIED_COMMANDS=$(claude_result_denied_command_names "${tmpfile}")
+        # The names are informational only (the session-denials line and its Discord field), so a read that fails (1)
+        # or gets no answer from the tool (2, unknown, which the read has already warned about) leaves them empty
+        # rather than stopping a session whose denials were read and counted above.
+        SESSION_DENIED_COMMANDS=$(claude_result_denied_command_names "${tmpfile}") || SESSION_DENIED_COMMANDS=""
     else
         SESSION_DENIAL_COUNT=0
         SESSION_DENIED_COMMANDS=""
@@ -1224,11 +1185,22 @@ invoke_claude() {
     # Parsed before the is_error check below: handle_claude_is_error always dies (and deletes
     # tmpfile) on an errored run, so denials would otherwise never surface on exactly the runs
     # where they are most likely to explain the failure.
-    local denials_summary
-    denials_summary=$(handle_claude_permission_denials "${tmpfile}" "${item_type}" "${item_id}")
+    # A read the tool gives no answer to (2, unknown) stops the run, as a missing result object does below: a session
+    # whose denials or final message cannot be read is never recorded or judged as if it had none. The read of the
+    # message failing (1, not JSON) leaves it empty, as jq did, for the result-object check below to stop.
+    local denials_summary denials_status=0
+    denials_summary=$(handle_claude_permission_denials "${tmpfile}" "${item_type}" "${item_id}") || denials_status=$?
 
-    local result_text
-    result_text=$(claude_result_read result-text "${tmpfile}")
+    local result_text result_text_status=0
+    if [ "${denials_status}" -ne 2 ]; then
+        result_text=$(claude_result_read result-text "${tmpfile}") || result_text_status=$?
+    fi
+    if [ "${denials_status}" -eq 2 ] || [ "${result_text_status}" -eq 2 ]; then
+        record_session_outcome "${item_type}" "${item_id}" 0
+        rm -f "${tmpfile}"
+        cleanup_claude_invocation_tmpfiles
+        die "Claude's result could not be read: ${ORCHESTRATOR_CMD} podman gave no answer"
+    fi
 
     # Persisted here, before handle_claude_is_error's possible die below, so a run that both
     # recorded permission denials and ended in error still gets its diagnostic persisted (#1448)
@@ -1241,8 +1213,16 @@ invoke_claude() {
     # only the quit flag to judge it by.
     capture_session_outcome "${tmpfile}" "${denials_summary}" "${result_text}"
 
-    local is_error
-    is_error=$(claude_result_read result-is-error "${tmpfile}" || printf 'false')
+    # Whether the session ended in error: what the read prints when it answers, false when it fails (1, not JSON, as jq
+    # did; the result-object check below then stops the run), and an error when the tool gives no answer (2, unknown),
+    # since a session that may have failed must never be taken for one that succeeded.
+    local is_error is_error_status=0
+    is_error=$(claude_result_read result-is-error "${tmpfile}") || is_error_status=$?
+    case "${is_error_status}" in
+        0) ;;
+        1) is_error=false ;;
+        *) is_error=true ;;
+    esac
     if [ "${is_error}" = "true" ]; then
         record_session_outcome "${item_type}" "${item_id}" 0
         handle_claude_is_error "${tmpfile}" "${item_type}" "${item_id}"
@@ -1263,6 +1243,7 @@ invoke_claude() {
     # Sanity check that Claude actually produced a JSON result object rather than empty output
     # or a stream fragment — a fresh run that dies before the final result would otherwise be
     # treated as a silent success.
+    # Only a yes (0) lets the run go on: no (1) and no answer from the tool (2, unknown) both stop it.
     claude_result_has_result_object "${tmpfile}" \
         || { record_session_outcome "${item_type}" "${item_id}" 0; rm -f "${tmpfile}"; cleanup_claude_invocation_tmpfiles; die "Claude did not return a result object"; }
     rm -f "${tmpfile}"

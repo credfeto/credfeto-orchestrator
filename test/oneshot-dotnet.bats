@@ -70,23 +70,35 @@ make_orchestrator_cmd_stub() {
     [ "${status}" -eq 1 ]
 }
 
-@test "STATE and PODMAN default to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
+@test "STATE defaults to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
     mkdir -p "${TEST_TMP}/toolbin"
     printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
     chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s" "${ORCHESTRATOR_DOTNET_STATE}" "${ORCHESTRATOR_DOTNET_PODMAN}"'
-    run env -u ORCHESTRATOR_DOTNET_STATE \
-        -u ORCHESTRATOR_DOTNET_PODMAN -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    local read_switch='source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_STATE}"'
+    run env -u ORCHESTRATOR_DOTNET_STATE -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switch}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "11" ]
-    run env -u ORCHESTRATOR_DOTNET_STATE \
-        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PODMAN=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${output}" = "1" ]
+    run env -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_STATE=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switch}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "10" ]
-    run env -u ORCHESTRATOR_DOTNET_STATE \
-        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PODMAN=1 bash -c "${read_switches}"
+    [ "${output}" = "0" ]
+    run env -u ORCHESTRATOR_DOTNET_STATE -u ORCHESTRATOR_CMD bash -c "${read_switch}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "01" ]
+    [ "${output}" = "0" ]
+    run env -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_STATE=1 bash -c "${read_switch}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "1" ]
+}
+
+@test "oneshot has no switch for the podman reads, and nothing in lib/ reads one (#252)" {
+    local switch="ORCHESTRATOR_DOTNET_""PODMAN"
+    run env -u ORCHESTRATOR_CMD -u "${switch}" bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${'"${switch}"'-unset}"'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "unset" ]
+    run grep -rnE "${switch}([^_]|\$)" "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
+    [ "${status}" -eq 1 ]
+    # The Claude result reads run no jq of their own
+    [ "$(declare -f claude_result_read _claude_result_check claude_result_permission_denials_summary \
+        claude_result_denied_command_names _claude_result_tool_answers | grep -cw jq)" = 0 ]
 }
 
 @test "GIT_WRITES and PODMAN_WRITES default to on where ORCHESTRATOR_CMD is found, with their area dry runs off, and the environment wins either way (#252)" {

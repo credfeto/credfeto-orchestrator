@@ -6,8 +6,9 @@
 # The self-installed tool older than the bash checkout (#2095): check_orchestrator_cmd_capabilities (lib/self-install)
 # asks the installed binary for --capabilities once a run, and orchestrator_cmd_supports sends a call to it only when
 # it lists the command; any other call runs in bash, as with its area off, and the run logs one line at most. Discord
-# (since slice 68 of ~70), the git reads (since slice 79 of ~100) and the podman queries and session-outcome text
-# heuristics (since slice 80 of ~101) have no bash to run instead, so the binary is asked for them whatever it lists. The
+# (since slice 68 of ~70), the git reads (since slice 79 of ~100), the podman queries and session-outcome text
+# heuristics (since slice 80 of ~101) and the Claude result reads (since slice 81 of ~101) have no bash to run instead,
+# so the binary is asked for them whatever it lists. The
 # stand-in binaries here print a full usage text to stderr for any command they lack, as the real tool does, so a
 # test sees it if one is ever asked.
 
@@ -72,14 +73,14 @@ _warnings() {
 
 @test "a self-installed binary that predates --capabilities is asked for nothing else, and the run names every area on (#2095)" {
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN=1
+    ORCHESTRATOR_DOTNET_STATE=1
     _install_stand_in old
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "${status}" -eq 0 ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so git, podman run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so git, state run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
@@ -157,9 +158,13 @@ _warnings() {
     [ "${count}" -ge 3 ]
 }
 
-@test "a podman query or text heuristic the self-installed binary lacks is still asked, and with no answer it fails closed (#252)" {
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    printf 'podman background-stall\npodman container-exists\n' > "${TEST_TMP}/lacks"
+@test "a podman query, text heuristic or Claude result read the self-installed binary lacks is still asked, and with no answer it fails closed (#252)" {
+    local file="${TEST_TMP}/result.json"
+    printf '%s' '{"type":"result","result":"Done."}' > "${file}"
+    # The podman writes' switch puts podman among the areas that are on, so the binary's list is read and checked
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    printf 'podman background-stall\npodman container-exists\npodman result-text\npodman result-type-check\n' \
+        > "${TEST_TMP}/lacks"
     _install_stand_in
     check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
 
@@ -171,15 +176,27 @@ _warnings() {
     run --separate-stderr agent_container_exists orchestrator-org
     [ "${status}" -eq 2 ]
     [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman container-exists failed (exit 2); taking its answer as unknown"* ]]
+    run --separate-stderr claude_result_read result-text "${file}"
+    [ "${status}" -eq 2 ]
+    [ "${output}" = "" ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman result-text failed (exit 2); taking its answer as unknown"* ]]
+    run --separate-stderr claude_result_is_result_type "${file}"
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman result-type-check failed (exit 2); taking its answer as unknown"* ]]
+    [[ "${stderr}" != *Usage* ]]
     [ "$(grep -c '^podman background-stall --ctype ' "${TEST_TMP}/calls")" -eq 1 ]
     [ "$(grep -cx 'podman container-exists --name orchestrator-org' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -cx "podman result-text --result ${file}" "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -cx "podman result-type-check --result ${file}" "${TEST_TMP}/calls")" -eq 1 ]
 }
 
-# Writes the Claude JSON results the result reads are run over: a finished session with one Bash denial, and an error
-_write_result_files() {
-    printf '%s' '{"type":"result","result":"Done.","terminal_reason":"completed","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"git push"}}]}' \
-        > "${TEST_TMP}/result-1.json"
-    printf '%s' '{"type":"result","is_error":true,"result":"Failed."}' > "${TEST_TMP}/result-2.json"
+# Writes the state files the lib/state reads are run over: PR 1 with two infra failures, "5 2" invocations, a
+# runaway-blocked marker and three environment unblocks, and PR 2 with none of them
+_write_state_files() {
+    printf '2\n' > "${SESSION_BASE_DIR}/PullRequest_1.infra-failures"
+    printf '5 2\n' > "${SESSION_BASE_DIR}/PullRequest_1.invocations"
+    : > "${SESSION_BASE_DIR}/PullRequest_1.runaway-blocked"
+    printf '3\n' > "${SESSION_BASE_DIR}/PullRequest_1.env-unblocks"
 }
 
 # Prints 1 when the command in its arguments succeeds, 0 when it fails
@@ -187,99 +204,101 @@ _answer() {
     if "$@"; then printf '1'; else printf '0'; fi
 }
 
-# One run's worth of the Claude result reads (lib/podman), which ORCHESTRATOR_DOTNET_PODMAN still switches: the
-# once-a-run check, then each read of each result file, each in a subshell as the callers do, printing one line of
-# answers per file
-_run_result_cycle() {
-    local file answers
+# One run's worth of the read-only lib/state queries, which ORCHESTRATOR_DOTNET_STATE still switches and which check
+# the binary's capabilities (orchestrator_cmd_supports state <query>), answering in bash for a query it lacks: the
+# once-a-run check, then each read of each PR, each in a subshell as the callers do, printing one line of answers per
+# PR
+_run_state_cycle() {
+    local id answers
     check_orchestrator_cmd_capabilities
-    for file in "${TEST_TMP}/result-1.json" "${TEST_TMP}/result-2.json"; do
+    for id in 1 2; do
         answers=$(
-            printf '%s|' "$(claude_result_read result-text "${file}")"
-            printf '%s|' "$(claude_result_read result-terminal-reason "${file}")"
-            _answer claude_result_is_result_type "${file}"
-            printf '|%s|' "$(claude_result_permission_denials_summary "${file}")"
-            printf '%s' "$(claude_result_denied_command_names "${file}")"
+            load_infra_failure_count PullRequest "${id}"
+            load_pr_invocation_counts "${id}"
+            load_env_unblock_attempts "${id}"
+            printf '%s|%s %s|%s|' "${INFRA_FAILURE_COUNT}" "${PR_INVOCATION_TOTAL}" "${PR_INVOCATION_IDLE}" \
+                "${ENV_UNBLOCK_ATTEMPTS}"
+            _answer runaway_blocked_marked PullRequest "${id}"
         )
         printf '%s\n' "${answers}"
     done
 }
 
-@test "a self-installed binary lacking the Claude result reads is never asked them, and the run logs it in one line (#2095)" {
+@test "a self-installed binary lacking the state reads is never asked them, and the run logs it in one line (#2095)" {
     local expected lines
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    _write_result_files
-    printf 'podman %s\n' denials-summary denied-command-names result-terminal-reason result-text result-type-check \
-        > "${TEST_TMP}/lacks"
+    ORCHESTRATOR_DOTNET_STATE=1
+    _write_state_files
+    printf 'state %s\n' env-unblock-attempts infra-failures invocations marker > "${TEST_TMP}/lacks"
     _install_stand_in
-    expected=$(ORCHESTRATOR_DOTNET_PODMAN=0 _run_result_cycle)
+    expected=$(ORCHESTRATOR_DOTNET_STATE=0 _run_state_cycle)
     mapfile -t lines <<< "${expected}"
     [ "${#lines[@]}" -eq 2 ]
-    [ "${lines[0]}" = "Done.|completed|1|- Bash: git push|git" ]
-    [ "${lines[1]}" = "Failed.||1||" ]
+    [ "${lines[0]}" = "2|5 2|3|1" ]
+    [ "${lines[1]}" = "0|0 0|0|0" ]
 
-    run --separate-stderr _run_result_cycle
+    run --separate-stderr _run_state_cycle
 
     [ "${status}" -eq 0 ]
     [ "${output}" = "${expected}" ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks podman denials-summary, podman denied-command-names, podman result-terminal-reason, podman result-text, podman result-type-check, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks state env-unblock-attempts, state infra-failures, state invocations, state marker, so those run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [[ "${stderr}" != *expected:* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
-@test "a self-installed binary that predates --capabilities is never asked a Claude result read (#2095)" {
+@test "a self-installed binary that predates --capabilities is never asked a state read (#2095)" {
     local expected
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    _write_result_files
+    ORCHESTRATOR_DOTNET_STATE=1
+    _write_state_files
     _install_stand_in old
-    expected=$(ORCHESTRATOR_DOTNET_PODMAN=0 _run_result_cycle)
+    expected=$(ORCHESTRATOR_DOTNET_STATE=0 _run_state_cycle)
 
-    run --separate-stderr _run_result_cycle
+    run --separate-stderr _run_state_cycle
 
     [ "${status}" -eq 0 ]
     [ "${output}" = "${expected}" ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so podman run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so state run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
-@test "a self-installed binary that lists the Claude result reads is asked them, and nothing is logged (#2095)" {
+@test "a self-installed binary that lists the state reads is asked them, and nothing is logged (#2095)" {
     local query
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    _write_result_files
+    ORCHESTRATOR_DOTNET_STATE=1
+    _write_state_files
     _install_stand_in
+    printf '1\n' > "${TEST_TMP}/answer"
 
-    run --separate-stderr _run_result_cycle
+    run --separate-stderr _run_state_cycle
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
-    for query in result-text result-terminal-reason result-type-check denials-summary denied-command-names; do
-        [ "$(grep -c "^podman ${query} " "${TEST_TMP}/calls")" -eq 2 ]
+    for query in infra-failures invocations env-unblock-attempts marker; do
+        [ "$(grep -c "^state ${query} " "${TEST_TMP}/calls")" -eq 2 ]
     done
 }
 
 @test "an ORCHESTRATOR_CMD the environment set is never probed and is asked as before (#2095)" {
-    ORCHESTRATOR_DOTNET_PODMAN=1
-    _write_result_files
-    printf 'podman result-text\n' > "${TEST_TMP}/lacks"
+    ORCHESTRATOR_DOTNET_STATE=1
+    _write_state_files
+    printf 'state infra-failures\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
 
-    run --separate-stderr _run_result_cycle
+    run --separate-stderr _run_state_cycle
 
     [ "${status}" -eq 0 ]
     [ "$(grep -c -- '--capabilities' "${TEST_TMP}/calls")" -eq 0 ]
-    [ "$(grep -c '^podman result-text ' "${TEST_TMP}/calls")" -eq 2 ]
+    [ "$(grep -c '^state infra-failures ' "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "with every ORCHESTRATOR_DOTNET area off the installed binary is never run (#2095)" {
-    _write_result_files
+    _write_state_files
     _install_stand_in
 
-    run --separate-stderr _run_result_cycle
+    run --separate-stderr _run_state_cycle
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]

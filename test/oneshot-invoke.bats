@@ -380,15 +380,8 @@ STUBEOF
 
 @test "invoke_claude marks the background-stall marker when the session result matches the pattern (#1326/#1335)" {
     mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}"
-    cat > "${STUB_BIN}/jq" << 'JQEOF'
-#!/usr/bin/env bash
-case "$2" in
-    '.is_error // false')    printf 'false\n' ;;
-    '.result // ""')         printf "I'll pause here and wait for the Monitor notification when it completes.\n" ;;
-    '.session_id // empty')  printf '12345678-1234-1234-1234-123456789abc\n' ;;
-esac
-JQEOF
-    chmod +x "${STUB_BIN}/jq"
+    # The tool reads the session's final message (lib/podman's result-text read)
+    tool_stub_answer 0 $'I\'ll pause here and wait for the Monitor notification when it completes.\n' podman result-text
     cat > "${STUB_BIN}/podman" << 'STUBEOF'
 #!/usr/bin/env bash
 [ "$1" = "pull" ] && exit 0
@@ -404,15 +397,8 @@ STUBEOF
 @test "invoke_claude clears the background-stall marker when the session result does not match the pattern" {
     mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}" "${SESSION_BASE_DIR}"
     touch "${SESSION_BASE_DIR}/Issue_215.background-stall"
-    cat > "${STUB_BIN}/jq" << 'JQEOF'
-#!/usr/bin/env bash
-case "$2" in
-    '.is_error // false')    printf 'false\n' ;;
-    '.result // ""')         printf 'Opened draft PR #284 and moved the board to Development.\n' ;;
-    '.session_id // empty')  printf '12345678-1234-1234-1234-123456789abc\n' ;;
-esac
-JQEOF
-    chmod +x "${STUB_BIN}/jq"
+    # The tool reads the session's final message (lib/podman's result-text read)
+    tool_stub_answer 0 $'Opened draft PR #284 and moved the board to Development.\n' podman result-text
     cat > "${STUB_BIN}/podman" << 'STUBEOF'
 #!/usr/bin/env bash
 [ "$1" = "pull" ] && exit 0

@@ -371,16 +371,17 @@ self_install_orchestrator_cmd() {
 # The line --capabilities prints first; a binary that prints anything else lists nothing
 _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 
-# Returns 0 when the ORCHESTRATOR_DOTNET_<AREA> switch for the tool verb in $1 is on, or for podman its writes' switch
-# (ORCHESTRATOR_DOTNET_PODMAN_WRITES), which asks the same verb; 1 when they are off. git is only its writes' switch,
-# ORCHESTRATOR_DOTNET_GIT_WRITES. predicate is ORCHESTRATOR_DOTNET_PREDICATES, which now covers only the plan-approval
-# predicates. fingerprint (since slice 67 of ~70), discord (since slice 68 of ~70), github (since slice 69 of ~95),
-# checks (since slice 70 of ~95), prompt (since slice 71 of ~95), discovery (since slice 75 of ~98), agent (since slice
-# 78 of ~100) and the git reads (since slice 79 of ~100) have no switch and every installed binary has them, so they
-# are never checked: always 1 (git itself is on only while its writes are). The
+# Returns 0 when the ORCHESTRATOR_DOTNET_<AREA> switch for the tool verb in $1 is on; 1 when it is off. git and podman
+# are only their writes' switches, ORCHESTRATOR_DOTNET_GIT_WRITES and ORCHESTRATOR_DOTNET_PODMAN_WRITES. predicate is
+# ORCHESTRATOR_DOTNET_PREDICATES, which now covers only the plan-approval predicates. fingerprint (since slice 67 of
+# ~70), discord (since slice 68 of ~70), github (since slice 69 of ~95), checks (since slice 70 of ~95), prompt (since
+# slice 71 of ~95), discovery (since slice 75 of ~98), agent (since slice 78 of ~100), the git reads (since slice 79 of
+# ~100) and the podman reads (the container queries and text heuristics since slice 80 of ~101, the Claude result
+# reads since slice 81 of ~101) have no switch and every installed binary has them, so they are never checked: always
+# 1 (git and podman themselves are on only while their writes are). The
 # self-install's feed reads check the binary's --capabilities themselves (_self_install_feed_read), since they run before this check
 _orchestrator_cmd_area_on() {
-    local switch writes=""
+    local switch
     case "$1" in
         agent) return 1 ;;
         checks) return 1 ;;
@@ -389,14 +390,13 @@ _orchestrator_cmd_area_on() {
         fingerprint) return 1 ;;
         git) switch=ORCHESTRATOR_DOTNET_GIT_WRITES ;;
         github) return 1 ;;
-        podman) switch=ORCHESTRATOR_DOTNET_PODMAN writes=ORCHESTRATOR_DOTNET_PODMAN_WRITES ;;
+        podman) switch=ORCHESTRATOR_DOTNET_PODMAN_WRITES ;;
         predicate) switch=ORCHESTRATOR_DOTNET_PREDICATES ;;
         prompt) return 1 ;;
         state) switch=ORCHESTRATOR_DOTNET_STATE ;;
         *) return 1 ;;
     esac
-    [ "${!switch:-0}" = 1 ] && return 0
-    [ -n "${writes}" ] && [ "${!writes:-0}" = 1 ]
+    [ "${!switch:-0}" = 1 ]
 }
 
 # Checks, once a run, which commands the self-installed binary has (#2095). The bash checkout updates itself within
