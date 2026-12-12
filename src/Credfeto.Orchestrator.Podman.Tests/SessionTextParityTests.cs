@@ -7,21 +7,22 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Podman.Tests;
 
-// Every fixture case, in each of its locales, the message sent as lib/podman sends it (a here-string): the tool must
-// return and print what the shell function did, or refuse the cases marked "refuses". A "not-called" case is one bash
-// answers before asking the tool, so the tool's answer to it is not checked.
+// Every case of both fixtures, in each of its locales, the message sent as lib/podman sends it (a here-string): the
+// tool must return and print what the shell function did, or refuse the cases marked "refuses". A "not-called" case
+// is one bash answers before asking the tool, so the tool's answer to it is not checked.
 public sealed class SessionTextParityTests : TestBase
 {
-    public static Task<TheoryData<int, string>> CasesAsync()
+    public static Task<TheoryData<string, int, string>> CasesAsync()
     {
         return SessionTextParityFixture.CaseNamesAsync();
     }
 
     [Theory]
     [MemberData(nameof(CasesAsync))]
-    public async Task TheHeuristicMatchesTheShellFunctionAsync(int index, string name)
+    public async Task TheHeuristicMatchesTheShellFunctionAsync(string fixture, int index, string name)
     {
         SessionTextParityCase parity = await SessionTextParityFixture.CaseAsync(
+            resourceName: fixture,
             index: index,
             cancellationToken: this.CancellationToken()
         );

@@ -66,6 +66,82 @@ public sealed class EreProgramTests : TestBase
         Assert.False(condition: EreProgram.Compile("[a-z]|[0-9]|e").IsMatch([0xE9]), userMessage: pattern);
     }
 
+    // Each answer was given by bash 5.3's [[ =~ ]] under nocasematch over glibc 2.44 (the locale's LC_CTYPE and
+    // LC_COLLATE noted after each case)
+    [Theory]
+    [InlineData("[a-z]", "C3A9", SessionTextLocale.UTF8_ENGLISH, true)] // en_US.UTF-8
+    [InlineData("[a-z]", "C3A9", SessionTextLocale.UTF8, false)] // C.UTF-8
+    [InlineData("[^a-z]", "C3A9", SessionTextLocale.UTF8, true)] // C.UTF-8
+    [InlineData("[^a-z]", "C3A9", SessionTextLocale.UTF8_ENGLISH, false)] // en_US.UTF-8
+    [InlineData("[^a-z]", "C3A9", SessionTextLocale.BYTES, true)] // C
+    [InlineData("don[^a-z ]t", "646F6EE2809974", SessionTextLocale.UTF8, true)] // C.UTF-8 and C collation
+    [InlineData("don[^a-z ]t", "646F6EE2809974", SessionTextLocale.BYTES, false)] // C
+    [InlineData("don[^a-z ]{3}t", "646F6EE2809974", SessionTextLocale.BYTES, true)] // C
+    [InlineData("don[^a-z ]{3}t", "646F6EE2809974", SessionTextLocale.UTF8, false)] // en_US.UTF-8 and C collation
+    [InlineData("a.b", "61FF62", SessionTextLocale.UTF8, false)] // C.UTF-8
+    [InlineData("a.b", "61FF62", SessionTextLocale.BYTES, true)] // C
+    [InlineData("a[^.]b", "61FF62", SessionTextLocale.UTF8_ENGLISH, false)] // en_GB.UTF-8
+    [InlineData("a.b", "61F88880808062", SessionTextLocale.UTF8, true)] // C.UTF-8
+    [InlineData("k", "E284AA", SessionTextLocale.UTF8, false)] // C.UTF-8
+    [InlineData("[a-z]", "E284AA", SessionTextLocale.UTF8_ENGLISH, true)] // en_US.UTF-8, and C.UTF-8 with en_US
+    [InlineData("[a-z]", "E284AA", SessionTextLocale.UTF8, false)] // en_US.UTF-8 and C collation
+    [InlineData("i", "C4B0", SessionTextLocale.UTF8_ENGLISH, false)] // en_US.UTF-8
+    [InlineData("[1-9]", "D9A3", SessionTextLocale.UTF8_ENGLISH, true)] // en_US.UTF-8
+    [InlineData("[1-9]", "D9A0", SessionTextLocale.UTF8_ENGLISH, false)] // en_US.UTF-8
+    [InlineData("[0-9]", "D9A0", SessionTextLocale.UTF8_ENGLISH, true)] // en_US.UTF-8
+    [InlineData("[0-9]", "D9A0", SessionTextLocale.UTF8, false)] // C.UTF-8
+    [InlineData("[0-9]", "D9A0", SessionTextLocale.BYTES, false)] // C and en_US collation
+    [InlineData("x$", "78E282", SessionTextLocale.UTF8, false)] // C.UTF-8
+    public static void ALocaleMatchesCharactersAsGlibcDoes(
+        string pattern,
+        string text,
+        SessionTextLocale locale,
+        bool expected
+    )
+    {
+        Assert.Equal(
+            expected: expected,
+            actual: EreProgram.Compile(pattern: pattern, locale: locale).IsMatch(Convert.FromHexString(text))
+        );
+    }
+
+    [Fact]
+    public static void AMatchInAUtf8LocaleIsWholeCharactersAtByteOffsets()
+    {
+        byte[] text = Convert.FromHexString("78E28099707573686564");
+
+        Assert.Equal(
+            expected: (1, 9),
+            actual: EreProgram
+                .Compile(pattern: "(^|[^a-z])pushed", locale: SessionTextLocale.UTF8)
+                .FindLeftmostLongest(text)
+        );
+    }
+
+    [Theory]
+    [InlineData("s", "C5BF")]
+    [InlineData("abc", "C99061626364")]
+    [InlineData("x", "78E2B1A5")]
+    public static void ATextWithACharacterWhoseUpperCaseChangesLengthIsRefused(string pattern, string text)
+    {
+        EreProgram program = EreProgram.Compile(pattern: pattern, locale: SessionTextLocale.UTF8_ENGLISH);
+
+        Assert.Throws<PodmanRefusedException>(() => program.IsMatch(Convert.FromHexString(text)));
+        Assert.False(
+            condition: EreProgram.Compile(pattern).IsMatch(Convert.FromHexString("C5BF")),
+            userMessage: pattern
+        );
+    }
+
+    [Fact]
+    public static void AnotherRangeIsRefusedOnlyForACharacterThatIsNotAscii()
+    {
+        EreProgram program = EreProgram.Compile(pattern: "[b-y]", locale: SessionTextLocale.UTF8);
+
+        Assert.True(condition: program.IsMatch("x"u8), userMessage: "an ASCII character");
+        Assert.Throws<PodmanRefusedException>(() => program.IsMatch(Convert.FromHexString("C3A9")));
+    }
+
     [Fact]
     public static void NoMatchIsNull()
     {

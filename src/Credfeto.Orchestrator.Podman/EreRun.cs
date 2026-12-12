@@ -3,15 +3,17 @@ using System.Collections.Generic;
 
 namespace Credfeto.Orchestrator.Podman;
 
-// One search of an EreProgram over a text: a new thread is started at each position until a match is found; each
-// state holds the earliest start that reached it at the current position. A match is kept when it starts earlier
-// than the one found so far, or at the same start and ends later; once one is found, threads that started after it
-// are dropped and the search ends when no thread is left.
+// One search of an EreProgram over a text: a new thread is started at each character's position until a match is
+// found; each state holds the earliest start that reached it at the current position. A match is kept when it starts
+// earlier than the one found so far, or at the same start and ends later; once one is found, threads that started
+// after it are dropped and the search ends when no thread is left. Positions are byte offsets: glibc reports the
+// match in the text's own bytes, also where its upper-casing changed a character's length (U+017F to S).
 internal sealed class EreRun
 {
     private readonly IReadOnlyList<EreState> _states;
     private readonly int _entry;
     private readonly int _textLength;
+    private readonly SessionTextLocale _locale;
     private readonly Stack<int> _pending = new();
     private EreThreadList _current;
     private EreThreadList _next;
@@ -23,6 +25,7 @@ internal sealed class EreRun
         this._states = program.States;
         this._entry = program.Entry;
         this._textLength = textLength;
+        this._locale = program.Locale;
         this._current = new(program.States.Count);
         this._next = new(program.States.Count);
     }
@@ -45,8 +48,13 @@ internal sealed class EreRun
                 break;
             }
 
-            this.Step(value: text[position], position: position);
-            position++;
+            int length = GlibcCharacters.Next(
+                text: text[position..],
+                locale: this._locale,
+                codePoint: out int codePoint
+            );
+            this.Step(codePoint: codePoint, next: position + length);
+            position += length;
 
             if (this.Found && this._current.Count == 0)
             {
@@ -57,7 +65,8 @@ internal sealed class EreRun
         return this.Found ? (this._matchStart, this._matchEnd - this._matchStart) : null;
     }
 
-    private void Step(byte value, int position)
+    // Steps every thread over the character at the current position, which ends at next
+    private void Step(int codePoint, int next)
     {
         this._next.Clear();
 
@@ -73,9 +82,9 @@ internal sealed class EreRun
 
             EreState current = this._states[state];
 
-            if (current.Characters!.Matches(value))
+            if (current.Characters!.Matches(codePoint: codePoint, locale: this._locale))
             {
-                this.AddThread(list: this._next, state: current.Next, start: start, position: position + 1);
+                this.AddThread(list: this._next, state: current.Next, start: start, position: next);
             }
         }
 

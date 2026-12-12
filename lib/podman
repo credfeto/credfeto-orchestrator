@@ -172,35 +172,18 @@ handle_claude_is_error() {
     die "Claude invocation failed: ${result_text}"
 }
 
-# Case-insensitively matches text against an extended regex, saving and restoring the shell's
-# nocasematch option around the match so callers never need to worry about leaking it into
-# unrelated code that runs after them. Shared by every "does this free-form text look like X"
-# heuristic below, each of which supplies its own regex and cares only about the match result.
-match_nocase() {
-    local text="$1" re="$2"
-    local was_set=1
-    shopt -q nocasematch && was_set=0
-    shopt -s nocasematch
-    [[ "${text}" =~ ${re} ]]
-    local match_rc=$?
-    [ "${was_set}" -eq 0 ] || shopt -u nocasematch
-    return "${match_rc}"
-}
-
-# Asks Credfeto.Orchestrator.Cmd (ORCHESTRATOR_DOTNET_PODMAN=1, #252) one of the session-outcome text heuristics below
-# about the message in $2, passing the rest of the arguments (its patterns and markers) and the shell's effective
-# LC_CTYPE and LC_COLLATE, since the answer depends on them and a shell variable need not be exported. The message
-# goes on stdin as a here-string; the tool drops the one newline that adds. Returns 0 when the tool answered, with its
-# exit status (0 or 1, the heuristic's answer) in podman_tool_status and what it printed in podman_tool_output (the
-# caller declares both local). The tool answers only where it gives exactly bash's answer: a message that is ASCII, or
-# any message in the C locale, and patterns in the subset of extended regular expressions it matches, with POSIX's
-# leftmost-longest match for the negated-phrase removal. Any other status (2 a usage error, 3 a message, locale or
-# pattern it will not judge, 125 stdin or the answer could not be handled, 126 or 127 the tool is missing, 130 and
-# above a signal) is no answer: this warns and returns 1, and the caller matches in bash. Nothing is changed, so
-# matching again in bash is safe. The tool's stderr goes to /dev/null.
+# Asks Credfeto.Orchestrator.Cmd (#252) one of the session-outcome text heuristics below about the message in $2,
+# passing the rest of the arguments (its patterns and markers) and the shell's effective LC_CTYPE and LC_COLLATE, since
+# the answer depends on them and a shell variable need not be exported. The message goes on stdin as a here-string;
+# the tool drops the one newline that adds. Returns 0 when the tool answered, with its exit status (0 or 1, the
+# heuristic's answer) in podman_tool_status and what it printed in podman_tool_output (the caller declares both local).
+# Any other status (2 a usage error, 3 a message, locale or pattern it will not judge, 125 stdin or the answer could
+# not be handled, 126 or 127 the tool is missing, 130 and above a signal) is no answer: this warns, naming the query
+# and the exit status, and returns 1, and the caller returns 2 (unknown), which every caller takes for "no" (not a
+# stall, not a refusal, not a quit, not clean); nothing matches in bash instead. Every installed tool has these
+# queries, so --capabilities is not asked. The tool's stderr goes to /dev/null.
 _claude_text_tool_answers() {
     local query="$1" result_text="$2" text status
-    orchestrator_cmd_supports podman "${query}" || return 1
     shift 2
     # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
     text=$(
@@ -216,7 +199,7 @@ _claude_text_tool_answers() {
             return 0
             ;;
     esac
-    warn "${ORCHESTRATOR_CMD} podman ${query} failed (exit ${status}); matching it in bash instead"
+    warn "${ORCHESTRATOR_CMD} podman ${query} failed (exit ${status}); taking its answer as unknown"
     return 1
 }
 
@@ -236,9 +219,8 @@ _claude_text_tool_answers() {
 # invocations and is explicitly allowed by the Container-vs-GitHub rule.
 # Takes the already-extracted result TEXT (not a tmpfile) — the caller already runs the one
 # canonical `jq -r '.result // ""'` query for logging; reusing that string here, matched with a
-# plain bash regex, avoids a second jq invocation entirely (and, in tests, avoids depending on a
-# jq stub recognising a filter it was never written to expect). With ORCHESTRATOR_DOTNET_PODMAN=1 the tool matches
-# it (_claude_text_tool_answers).
+# case-insensitive extended regex, avoids a second jq invocation entirely. The tool matches it
+# (_claude_text_tool_answers); returns 2 when the tool gives no answer, which every caller takes for "not a stall".
 claude_result_indicates_background_stall() {
     local result_text="$1" podman_tool_status podman_tool_output
     local stall_re='background.*(wait|still running|pause here)'
@@ -263,11 +245,8 @@ claude_result_indicates_background_stall() {
     # will pick up once CI settles" case or an unrelated "I'll resume ... once ..." sentence.
     stall_re+='|I.ll (pick (this|it) up|resume|continue this)[^.]*(background|monitor|notification)'
     stall_re+='|(background|monitor|notification)[^.]*I.ll (pick (this|it) up|resume|continue this)'
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] &&
-        _claude_text_tool_answers background-stall "${result_text}" --pattern "${stall_re}"; then
-        return "${podman_tool_status}"
-    fi
-    match_nocase "${result_text}" "${stall_re}"
+    _claude_text_tool_answers background-stall "${result_text}" --pattern "${stall_re}" || return 2
+    return "${podman_tool_status}"
 }
 
 # Prints the permission denials recorded in the Claude JSON result in $1, one "- <tool>: <detail>" line each, as
@@ -419,8 +398,8 @@ ${summary}"
 # positive concern as claude_result_indicates_background_stall above. Gated to a fixed length cap
 # so a normal multi-paragraph implementation summary can never match regardless of wording, since
 # a genuine diagnostic refusal is always short (the session gave up almost immediately). The cap is tested in bash
-# (${#} counts characters or bytes by locale); with ORCHESTRATOR_DOTNET_PODMAN=1 the tool matches the rest
-# (_claude_text_tool_answers).
+# (${#} counts characters or bytes by locale); the tool matches the rest (_claude_text_tool_answers). Returns 2 when
+# the tool gives no answer, which the caller takes for "no refusal".
 claude_result_indicates_diagnostic_refusal() {
     local result_text="$1" podman_tool_status podman_tool_output
     [ "${#result_text}" -le 500 ] || return 1
@@ -430,11 +409,8 @@ claude_result_indicates_diagnostic_refusal() {
     refusal_re+='|is denied'
     refusal_re+='|need you to [^.]*(confirm|allowlist)'
 
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] &&
-        _claude_text_tool_answers diagnostic-refusal "${result_text}" --pattern "${refusal_re}"; then
-        return "${podman_tool_status}"
-    fi
-    match_nocase "${result_text}" "${refusal_re}"
+    _claude_text_tool_answers diagnostic-refusal "${result_text}" --pattern "${refusal_re}" || return 2
+    return "${podman_tool_status}"
 }
 
 # Returns 0 (true) if the session's final message says it stopped because it believed a tool was
@@ -443,58 +419,31 @@ claude_result_indicates_diagnostic_refusal() {
 # lib/globals). Negated workaround phrases ("Nothing was pushed") are removed, leftmost first and
 # each replaced by a space, before the workaround test, so they do not hide a quit. Kept separate
 # from claude_result_indicates_diagnostic_refusal so the .last-diagnostic marker it feeds keeps
-# its own, narrower rules. With ORCHESTRATOR_DOTNET_PODMAN=1 the tool judges it (_claude_text_tool_answers).
+# its own, narrower rules. The tool judges it (_claude_text_tool_answers); returns 2 when the tool gives no answer,
+# which the caller takes for "not a quit".
 claude_result_indicates_tool_denied_quit() {
-    local result_text="$1" mention_re give_up_re workaround_re negated_re without_negated podman_tool_status
-    local podman_tool_output
+    local result_text="$1" mention_re give_up_re workaround_re negated_re podman_tool_status podman_tool_output
     mention_re=$(IFS='|'; printf '%s' "${TOOL_DENIAL_MENTION_PATTERNS[*]}")
     give_up_re=$(IFS='|'; printf '%s' "${TOOL_DENIED_GIVE_UP_PATTERNS[*]}")
     workaround_re=$(IFS='|'; printf '%s' "${TOOL_DENIED_WORKAROUND_PATTERNS[*]}")
     negated_re=$(IFS='|'; printf '%s' "${TOOL_DENIED_NEGATED_WORKAROUND_PATTERNS[*]}")
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] &&
-        _claude_text_tool_answers tool-denied-quit "${result_text}" --mention "${mention_re}" \
-            --give-up "${give_up_re}" --workaround "${workaround_re}" --negated "${negated_re}"; then
-        return "${podman_tool_status}"
-    fi
-    if ! match_nocase "${result_text}" "${mention_re}" || ! match_nocase "${result_text}" "${give_up_re}"; then
-        return 1
-    fi
-    # Lower-cased first so the removal below does not depend on nocasematch; the healthcheck awk
-    # lower-cases the same way.
-    without_negated="${result_text,,}"
-    while match_nocase "${without_negated}" "${negated_re}"; do
-        without_negated="${without_negated/"${BASH_REMATCH[0]}"/ }"
-    done
-    ! match_nocase "${without_negated}" "${workaround_re}"
+    _claude_text_tool_answers tool-denied-quit "${result_text}" --mention "${mention_re}" \
+        --give-up "${give_up_re}" --workaround "${workaround_re}" --negated "${negated_re}" || return 2
+    return "${podman_tool_status}"
 }
 
 # Prints CLEAN or FINDINGS when the session's final message has a line that is exactly
 # REVIEW_RESULT_CLEAN_MARKER or REVIEW_RESULT_FINDINGS_MARKER (lib/globals), ignoring surrounding
 # whitespace (a trailing CR included) and case, or nothing when it has neither (#1749). A marker
-# inside a sentence is not a marker line. FINDINGS wins over CLEAN when both appear. With ORCHESTRATOR_DOTNET_PODMAN=1
-# the tool reads it (_claude_text_tool_answers).
+# inside a sentence is not a marker line. FINDINGS wins over CLEAN when both appear. The tool reads it
+# (_claude_text_tool_answers) and always answers with exit 0. Returns 2, printing nothing, when the tool gives no
+# answer or exits 1, which it never answers with: a caller must not take that for "no marker line".
 review_result_marker() {
-    local result_text="$1" line trimmed clean_line findings_line seen_clean=0 podman_tool_status podman_tool_output
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] &&
-        _claude_text_tool_answers review-result-marker "${result_text}" \
-            --clean-marker "${REVIEW_RESULT_CLEAN_MARKER}" --findings-marker "${REVIEW_RESULT_FINDINGS_MARKER}" &&
-        [ "${podman_tool_status}" = 0 ]; then
-        printf '%s' "${podman_tool_output}"
-        return 0
-    fi
-    clean_line="${REVIEW_RESULT_CLEAN_MARKER,,}"
-    findings_line="${REVIEW_RESULT_FINDINGS_MARKER,,}"
-    while IFS= read -r line || [ -n "${line}" ]; do
-        trimmed="${line,,}"
-        trimmed="${trimmed#"${trimmed%%[![:space:]]*}"}"
-        trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
-        if [ "${trimmed}" = "${findings_line}" ]; then
-            printf 'FINDINGS'
-            return 0
-        fi
-        [ "${trimmed}" != "${clean_line}" ] || seen_clean=1
-    done <<< "${result_text}"
-    [ "${seen_clean}" -eq 0 ] || printf 'CLEAN'
+    local result_text="$1" podman_tool_status podman_tool_output
+    _claude_text_tool_answers review-result-marker "${result_text}" \
+        --clean-marker "${REVIEW_RESULT_CLEAN_MARKER}" --findings-marker "${REVIEW_RESULT_FINDINGS_MARKER}" || return 2
+    [ "${podman_tool_status}" = 0 ] || return 2
+    printf '%s' "${podman_tool_output}"
 }
 
 # Returns 0 (true) if the session's final message reports a clean review. A result line
@@ -505,33 +454,19 @@ review_result_marker() {
 # ("nothing was fixed") are removed, leftmost first and each replaced by a space, as
 # claude_result_indicates_tool_denied_quit does. Conservative by design: an empty message, or any
 # doubt, is not clean. Used only to advance a review board the session left unchanged
-# (pr_clean_review_board_advance, lib/github-status). With ORCHESTRATOR_DOTNET_PODMAN=1 the tool judges a message
-# that is not empty, result line included (_claude_text_tool_answers).
+# (pr_clean_review_board_advance, lib/github-status). The tool judges a message that is not empty, result line
+# included (_claude_text_tool_answers); returns 2 when the tool gives no answer, which the caller takes for "not
+# clean".
 claude_result_indicates_clean_review() {
-    local result_text="$1" clean_re findings_re negated_re without_negated marker podman_tool_status
-    local podman_tool_output
+    local result_text="$1" clean_re findings_re negated_re podman_tool_status podman_tool_output
     [ -n "${result_text}" ] || return 1
     clean_re=$(IFS='|'; printf '%s' "${CLEAN_REVIEW_PATTERNS[*]}")
     findings_re=$(IFS='|'; printf '%s' "${REVIEW_FINDINGS_PATTERNS[*]}")
     negated_re=$(IFS='|'; printf '%s' "${REVIEW_FINDINGS_NEGATED_PATTERNS[*]}")
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] &&
-        _claude_text_tool_answers clean-review "${result_text}" --clean-marker "${REVIEW_RESULT_CLEAN_MARKER}" \
-            --findings-marker "${REVIEW_RESULT_FINDINGS_MARKER}" --clean "${clean_re}" --findings "${findings_re}" \
-            --negated "${negated_re}"; then
-        return "${podman_tool_status}"
-    fi
-    # Switched on, the tool has just declined this message, so the result line is read in bash, not asked again
-    marker=$(ORCHESTRATOR_DOTNET_PODMAN=0 review_result_marker "${result_text}")
-    case "${marker}" in
-        CLEAN) return 0 ;;
-        FINDINGS) return 1 ;;
-    esac
-    match_nocase "${result_text}" "${clean_re}" || return 1
-    without_negated="${result_text,,}"
-    while match_nocase "${without_negated}" "${negated_re}"; do
-        without_negated="${without_negated/"${BASH_REMATCH[0]}"/ }"
-    done
-    ! match_nocase "${without_negated}" "${findings_re}"
+    _claude_text_tool_answers clean-review "${result_text}" --clean-marker "${REVIEW_RESULT_CLEAN_MARKER}" \
+        --findings-marker "${REVIEW_RESULT_FINDINGS_MARKER}" --clean "${clean_re}" --findings "${findings_re}" \
+        --negated "${negated_re}" || return 2
+    return "${podman_tool_status}"
 }
 
 # Prints the names of the tool calls denied in a Claude JSON result, comma-separated and
@@ -1433,7 +1368,7 @@ precheck_log_tail() {
 # log), pass (exit 0) or fail.
 run_precommit_precheck() {
     local item_type="$1" item_id="$2" log_file="$3"
-    local container_name="orchestrator-${OWNER}" owner_token podman_exit=0
+    local container_name="orchestrator-${OWNER}" owner_token podman_exit=0 exists_status=0
 
     PRECHECK_STATUS=""
     PRECHECK_ERROR=""
@@ -1473,9 +1408,16 @@ run_precommit_precheck() {
         exit "${run_exit}"
     ) || podman_exit=$?
 
-    if [ "${podman_exit}" -ne 0 ] && container_exists "${container_name}"; then
-        remove_container "${container_name}" quiet \
-            || warn "Failed to remove the pre-check container ${container_name} (pre-check exit ${podman_exit}); the agent launch may find it still there"
+    if [ "${podman_exit}" -ne 0 ]; then
+        container_exists "${container_name}" || exists_status=$?
+        case "${exists_status}" in
+            0)
+                remove_container "${container_name}" quiet \
+                    || warn "Failed to remove the pre-check container ${container_name} (pre-check exit ${podman_exit}); the agent launch may find it still there"
+                ;;
+            1) ;;
+            *) warn "Could not tell whether the pre-check container ${container_name} is still there (pre-check exit ${podman_exit}); leaving it alone" ;;
+        esac
     fi
 
     if [ "${podman_exit}" -eq 124 ] || [ "${podman_exit}" -eq 137 ]; then
@@ -1595,19 +1537,33 @@ prepare_precheck_section() {
 # Pre-flight for an agent container launch (invoke_claude): removes a leftover non-running
 # container holding container_name, dies if a running one holds it, prunes dangling images and
 # idle transcripts and CodeGraph indexes, and pulls ORCHESTRATOR_IMAGE (once per process).
-# item_type and item_id only feed the Discord error notifications.
+# item_type and item_id only feed the Discord error notifications. When the tool cannot say
+# whether a container holds the name, or whether that container runs, it notifies and dies: a
+# container that may be in use is never removed, and the launch cannot take a name that may be held.
 ensure_agent_container_ready() {
-    local container_name="$1" item_type="$2" item_id="$3"
+    local container_name="$1" item_type="$2" item_id="$3" exists_status=0 running_status=0
 
-    if agent_container_exists "${container_name}"; then
+    agent_container_exists "${container_name}" || exists_status=$?
+    if [ "${exists_status}" -ne 0 ] && [ "${exists_status}" -ne 1 ]; then
+        notify_discord_claude_error "${item_type}" "${item_id}" \
+            "Could not tell whether container ${container_name} already exists — not launching"
+        die "Could not tell whether container ${container_name} already exists — not launching"
+    fi
+    if [ "${exists_status}" -eq 0 ]; then
         # A container left behind by a hard host crash (despite --rm) previously made every
         # subsequent run die permanently until a human removed it manually (#1090). If it is not
         # actively running, it is safe to assume it is such a leftover and remove it ourselves;
-        # only die if it is genuinely running, which means something else is actively using it.
-        if agent_container_running "${container_name}"; then
+        # only die if it is genuinely running, which means something else is actively using it,
+        # or if the tool cannot say whether it runs.
+        agent_container_running "${container_name}" || running_status=$?
+        if [ "${running_status}" -eq 0 ]; then
             notify_discord_claude_error "${item_type}" "${item_id}" \
                 "Container ${container_name} already exists and is running — remove it manually before running"
             die "Container ${container_name} already exists and is running — remove it manually before running"
+        elif [ "${running_status}" -ne 1 ]; then
+            notify_discord_claude_error "${item_type}" "${item_id}" \
+                "Container ${container_name} already exists and whether it is running could not be read — not removing it"
+            die "Container ${container_name} already exists and whether it is running could not be read — not removing it"
         fi
         warn "Removing leftover (non-running) container ${container_name} from a previous run"
         remove_container "${container_name}" \
@@ -1904,18 +1860,18 @@ prepare_claude_container_args() {
 # pr_json_has_pending_ci_checks, block_pr_for_ci_timeout, pr_json_has_blocked_label, and
 # pr_json_env_block_image_sha are declared in lib/github-status.
 
-# Runs one read-only podman query through Credfeto.Orchestrator.Cmd (ORCHESTRATOR_DOTNET_PODMAN=1, #252) and returns 0
-# when the tool answered, leaving what it printed in podman_tool_output and the status the shell function returns in
-# podman_tool_status (the caller declares both local). The tool runs the same podman command and exits with the
-# function's own status, 0 or 1. Any other status (2 a usage error, 3 an answer it cannot give exactly as bash would,
-# 125 podman could not be run, 126 or 127 the tool is missing, 130 and above a signal) is no answer: this warns and
-# returns 1, and the caller runs its bash version. Every query only reads, so running it again in bash is safe, and
-# gives the caller exactly the bash answer. With "quiet" first, the tool's stderr, and so podman's, goes to /dev/null,
-# as the bash version's podman stderr does; with "stderr", podman's stderr reaches the caller's.
+# Runs one read-only podman query through Credfeto.Orchestrator.Cmd (#252) and returns 0 when the tool answered,
+# leaving what it printed in podman_tool_output and the status the shell function returns in podman_tool_status (the
+# caller declares both local). The tool runs the podman command the bash version ran before slice 80 of ~101 and exits
+# with the function's own status, 0 or 1. Any other status (2 a usage error, 3 an answer it cannot give exactly as
+# bash would, 125 podman could not be run, 126 or 127 the tool is missing, 130 and above a signal) is no answer: this
+# warns, naming the query and the exit status, and returns 1, and the caller returns 2 (unknown), which every caller
+# treats fail closed; nothing runs podman in bash instead. Every installed tool has these queries, so --capabilities
+# is not asked. With "quiet" first, the tool's stderr, and so podman's, goes to /dev/null; with "stderr", podman's
+# stderr reaches the caller's.
 _podman_tool_answers() {
     local stderr_mode="$1" query="$2" text status
     shift 2
-    orchestrator_cmd_supports podman "${query}" || return 1
     # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
     if [ "${stderr_mode}" = quiet ]; then
         text=$(
@@ -1936,7 +1892,7 @@ _podman_tool_answers() {
             return 0
             ;;
     esac
-    warn "${ORCHESTRATOR_CMD} podman ${query} failed (exit ${status}); running podman in bash instead"
+    warn "${ORCHESTRATOR_CMD} podman ${query} failed (exit ${status}); taking its answer as unknown"
     return 1
 }
 
@@ -2124,71 +2080,58 @@ run_container_with_timeout() {
 }
 
 # Returns 0 when podman can inspect the name in $1 (podman inspect: a container, or any other object of that name) and
-# 1 when it cannot, printing nothing. ensure_agent_container_ready asks it about the agent container's name.
-# With ORCHESTRATOR_DOTNET_PODMAN=1 the tool runs it (_podman_tool_answers).
+# 1 when it cannot, printing nothing, as the tool answers it (_podman_tool_answers). ensure_agent_container_ready asks
+# it about the agent container's name. Returns 2 when the tool gives no answer: unknown, so the caller must neither
+# reuse nor remove the name.
 agent_container_exists() {
     local name="$1" podman_tool_output podman_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] \
-        && _podman_tool_answers quiet container-exists --name "${name}"; then
-        return "${podman_tool_status}"
-    fi
-    podman inspect "${name}" > /dev/null 2>&1 || return 1
+    _podman_tool_answers quiet container-exists --name "${name}" || return 2
+    return "${podman_tool_status}"
 }
 
 # Returns 0 when podman has a container named in $1 (podman container exists, which, unlike agent_container_exists'
-# podman inspect, matches only a container) and 1 when it has not or podman fails, printing nothing.
-# run_precommit_precheck asks it about a failed pre-check's container. With ORCHESTRATOR_DOTNET_PODMAN=1 the tool runs
-# it (_podman_tool_answers).
+# podman inspect, matches only a container) and 1 when it has not or podman fails, printing nothing, as the tool answers
+# it (has-container, _podman_tool_answers). run_precommit_precheck asks it about a failed pre-check's container.
+# Returns 2 when the tool gives no answer: unknown, so the caller leaves the container alone.
 container_exists() {
     local name="$1" podman_tool_output podman_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] \
-        && _podman_tool_answers quiet has-container --name "${name}"; then
-        return "${podman_tool_status}"
-    fi
-    podman container exists "${name}" > /dev/null 2>&1 || return 1
+    _podman_tool_answers quiet has-container --name "${name}" || return 2
+    return "${podman_tool_status}"
 }
 
 # Returns 0 when podman reports the container named in $1 as running (its .State.Running is exactly true, trailing
-# newlines aside) and 1 otherwise, printing nothing. With ORCHESTRATOR_DOTNET_PODMAN=1 the tool runs it
-# (_podman_tool_answers).
+# newlines aside) and 1 otherwise, printing nothing, as the tool answers it (_podman_tool_answers). Returns 2 when the
+# tool gives no answer: unknown, which ensure_agent_container_ready treats as running, so a container that may be in
+# use is never removed.
 agent_container_running() {
     local name="$1" podman_tool_output podman_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] \
-        && _podman_tool_answers quiet container-running --name "${name}"; then
-        return "${podman_tool_status}"
-    fi
-    [ "$(podman inspect --format '{{.State.Running}}' "${name}" 2> /dev/null)" = "true" ]
+    _podman_tool_answers quiet container-running --name "${name}" || return 2
+    return "${podman_tool_status}"
 }
 
-# Returns 0 when the image named in $1 is in local storage (podman image exists) and 1 otherwise; podman's output
-# and stderr pass through. pull_agent_image_once asks it when a pull fails. With ORCHESTRATOR_DOTNET_PODMAN=1 the
-# tool runs it (_podman_tool_answers).
+# Returns 0 when the image named in $1 is in local storage (podman image exists) and 1 otherwise, as the tool answers
+# it (_podman_tool_answers); podman's output and stderr pass through. pull_agent_image_once asks it when a pull fails.
+# Returns 2 when the tool gives no answer, which the caller treats as no cached image.
 agent_image_cached() {
     local image="$1" podman_tool_output podman_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] \
-        && _podman_tool_answers stderr image-exists --image "${image}"; then
-        printf '%s' "${podman_tool_output}"
-        return "${podman_tool_status}"
-    fi
-    podman image exists "${image}" || return 1
+    _podman_tool_answers stderr image-exists --image "${image}" || return 2
+    printf '%s' "${podman_tool_output}"
+    return "${podman_tool_status}"
 }
 
-# Reads the git SHA baked into the agent image's IMAGE_SHA_DEVELOPMENT_AGENT env var (set at build
-# time — see containers/agent/Dockerfile) directly off the image config, without running a
-# container (#1118). Assumes invoke_claude has already pulled ${ORCHESTRATOR_IMAGE} at least once
+# Prints the git SHA baked into the agent image's IMAGE_SHA_DEVELOPMENT_AGENT env var (set at build
+# time — see containers/agent/Dockerfile), read directly off the image config without running a
+# container (#1118), as the tool reads it (_podman_tool_answers: podman inspect of the image's
+# environment). Assumes invoke_claude has already pulled ${ORCHESTRATOR_IMAGE} at least once
 # so far this run (ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=1) — not necessarily on this specific call.
-# Best-effort: prints nothing and returns non-zero on any inspect failure — a failure here
-# only means the auto-unblock check below is skipped for this tick, never that anything breaks.
-# With ORCHESTRATOR_DOTNET_PODMAN=1 the tool reads it (_podman_tool_answers).
+# Returns 1, printing nothing, when the image has no such SHA or podman cannot inspect it, and 2,
+# printing nothing, when the tool gives no answer or answers with an empty SHA; every caller
+# (lib/state) takes either for "the image SHA cannot be read" and changes nothing it would change
+# for a new image.
 current_agent_image_sha() {
-    local sha podman_tool_output podman_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN}" = 1 ] \
-        && _podman_tool_answers quiet image-sha --image "${ORCHESTRATOR_IMAGE}"; then
-        printf '%s' "${podman_tool_output}"
-        return "${podman_tool_status}"
-    fi
-    sha=$(podman inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "${ORCHESTRATOR_IMAGE}" 2>/dev/null \
-        | sed -n 's/^IMAGE_SHA_DEVELOPMENT_AGENT=//p')
-    [ -n "${sha}" ] || return 1
-    printf '%s' "${sha}"
+    local podman_tool_output podman_tool_status
+    _podman_tool_answers quiet image-sha --image "${ORCHESTRATOR_IMAGE}" || return 2
+    [ "${podman_tool_status}" = 0 ] || return 1
+    [ -n "${podman_tool_output}" ] || return 2
+    printf '%s' "${podman_tool_output}"
 }

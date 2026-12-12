@@ -2,17 +2,19 @@ using System;
 
 namespace Credfeto.Orchestrator.Podman;
 
-// The session-outcome text heuristics of lib/podman over a message the tool accepts (see SessionTextLocale), each
-// with the patterns lib/podman passes: match_nocase is EreProgram.IsMatch, and the negated-phrase removal is bash's
-// loop: lower-case the message (${text,,}), then while the negated pattern matches, replace the first literal
-// occurrence of the whole match (BASH_REMATCH[0]) with a space.
+// The session-outcome text heuristics of lib/podman over a message the tool accepts, in the SessionTextLocale bash
+// runs them in, each with the patterns lib/podman passes: match_nocase is EreProgram.IsMatch, and the negated-phrase
+// removal is bash's loop: lower-case the message (${text,,}, ShellText.ToLower), then while the negated pattern
+// matches, replace the first occurrence of the whole match (BASH_REMATCH[0]) with a space. The match is made of whole
+// characters glibc decodes (no atom takes a byte it cannot), so its first occurrence by byte is also its first by
+// character, which is what bash's ${t/"$m"/ } finds whether it compares characters (a text that decodes) or bytes.
 internal static class SessionTextHeuristics
 {
     // claude_result_indicates_background_stall and claude_result_indicates_diagnostic_refusal (whose 500-character
     // cap stays in bash)
-    public static bool Matches(ReadOnlySpan<byte> text, string pattern)
+    public static bool Matches(ReadOnlySpan<byte> text, string pattern, SessionTextLocale locale)
     {
-        return EreProgram.Compile(pattern).IsMatch(text);
+        return EreProgram.Compile(pattern: pattern, locale: locale).IsMatch(text);
     }
 
     // claude_result_indicates_tool_denied_quit
@@ -21,26 +23,33 @@ internal static class SessionTextHeuristics
         string mention,
         string giveUp,
         string workaround,
-        string negated
+        string negated,
+        SessionTextLocale locale
     )
     {
-        EreProgram mentionProgram = EreProgram.Compile(mention);
-        EreProgram giveUpProgram = EreProgram.Compile(giveUp);
-        EreProgram workaroundProgram = EreProgram.Compile(workaround);
-        EreProgram negatedProgram = EreProgram.Compile(negated);
+        EreProgram mentionProgram = EreProgram.Compile(pattern: mention, locale: locale);
+        EreProgram giveUpProgram = EreProgram.Compile(pattern: giveUp, locale: locale);
+        EreProgram workaroundProgram = EreProgram.Compile(pattern: workaround, locale: locale);
+        EreProgram negatedProgram = EreProgram.Compile(pattern: negated, locale: locale);
 
         if (!mentionProgram.IsMatch(text) || !giveUpProgram.IsMatch(text))
         {
             return false;
         }
 
-        return !workaroundProgram.IsMatch(WithoutNegated(text: text, negated: negatedProgram));
+        return !workaroundProgram.IsMatch(WithoutNegated(text: text, negated: negatedProgram, locale: locale));
     }
 
     // review_result_marker: CLEAN, FINDINGS or nothing. The lines are what read -r gives for a here-string of the
-    // text (the text split at each newline, its last line included); each is lower-cased and trimmed of
-    // [[:space:]], then compared with the lower-cased marker. FINDINGS wins as soon as it is seen.
-    public static string ReviewResultMarker(ReadOnlySpan<byte> text, string cleanMarker, string findingsMarker)
+    // text (the text split at each newline byte in every locale, its last line included); each is lower-cased and
+    // trimmed of [[:space:]] (ShellText), then compared with the lower-cased marker. FINDINGS wins as soon as it is
+    // seen.
+    public static string ReviewResultMarker(
+        ReadOnlySpan<byte> text,
+        string cleanMarker,
+        string findingsMarker,
+        SessionTextLocale locale
+    )
     {
         byte[] cleanLine = MarkerLine(cleanMarker);
         byte[] findingsLine = MarkerLine(findingsMarker);
@@ -51,14 +60,14 @@ internal static class SessionTextHeuristics
         {
             int newline = rest.IndexOf((byte)'\n');
             ReadOnlySpan<byte> line = newline < 0 ? rest : rest[..newline];
-            ReadOnlySpan<byte> trimmed = ShellText.Trim(ShellText.ToLowerAscii(line));
+            byte[]? trimmed = ShellText.Trim(text: ShellText.ToLower(text: line, locale: locale), locale: locale);
 
-            if (trimmed.SequenceEqual(findingsLine))
+            if (trimmed is not null && trimmed.AsSpan().SequenceEqual(findingsLine))
             {
                 return "FINDINGS";
             }
 
-            seenClean |= trimmed.SequenceEqual(cleanLine);
+            seenClean |= trimmed is not null && trimmed.AsSpan().SequenceEqual(cleanLine);
 
             if (newline < 0)
             {
@@ -70,15 +79,16 @@ internal static class SessionTextHeuristics
     }
 
     // claude_result_indicates_clean_review
-    public static bool CleanReview(ReadOnlySpan<byte> text, SessionTextPatterns patterns)
+    public static bool CleanReview(ReadOnlySpan<byte> text, SessionTextPatterns patterns, SessionTextLocale locale)
     {
-        EreProgram cleanProgram = EreProgram.Compile(patterns.Clean);
-        EreProgram findingsProgram = EreProgram.Compile(patterns.Findings);
-        EreProgram negatedProgram = EreProgram.Compile(patterns.Negated);
+        EreProgram cleanProgram = EreProgram.Compile(pattern: patterns.Clean, locale: locale);
+        EreProgram findingsProgram = EreProgram.Compile(pattern: patterns.Findings, locale: locale);
+        EreProgram negatedProgram = EreProgram.Compile(pattern: patterns.Negated, locale: locale);
         string marker = ReviewResultMarker(
             text: text,
             cleanMarker: patterns.CleanMarker,
-            findingsMarker: patterns.FindingsMarker
+            findingsMarker: patterns.FindingsMarker,
+            locale: locale
         );
 
         if (text.IsEmpty || StringComparer.Ordinal.Equals(x: marker, y: "FINDINGS"))
@@ -92,14 +102,14 @@ internal static class SessionTextHeuristics
         }
 
         return cleanProgram.IsMatch(text)
-            && !findingsProgram.IsMatch(WithoutNegated(text: text, negated: negatedProgram));
+            && !findingsProgram.IsMatch(WithoutNegated(text: text, negated: negatedProgram, locale: locale));
     }
 
     // ${text,,}, then each match of negated in turn replaced by a space. A match that is empty or a lone space would
     // make bash's loop run for ever, so it is refused.
-    private static byte[] WithoutNegated(ReadOnlySpan<byte> text, EreProgram negated)
+    private static byte[] WithoutNegated(ReadOnlySpan<byte> text, EreProgram negated, SessionTextLocale locale)
     {
-        byte[] lowered = ShellText.ToLowerAscii(text);
+        byte[] lowered = ShellText.ToLower(text: text, locale: locale);
         int limit = lowered.Length + 1;
 
         int round = 0;

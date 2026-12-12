@@ -69,13 +69,48 @@ public sealed class ClaudeTextQueriesTests : TestBase
     [InlineData("C.UTF-8")]
     [InlineData("en_GB.UTF-8")]
     [InlineData("en_US.utf8")]
-    public static void AMessageThatIsNotAsciiIsRefusedOutsideTheCLocale(string locale)
+    public static void AMessageThatIsNotAsciiIsAnsweredInAUtf8Locale(string locale)
     {
-        byte[] input = [.. "can\u2019t continue\n"u8];
+        byte[] input = [.. "Bash is denied \u2014 I cannot continue \u2019 nothing was pushed\n"u8];
+
+        Assert.Equal(
+            expected: 0,
+            actual: ClaudeTextQueries.Answer(command: Quit(locale: locale), input: input).ExitCode
+        );
+    }
+
+    [Theory]
+    [InlineData("en_AU.UTF-8")]
+    [InlineData("en_IE.utf8")]
+    public static void AMessageThatIsNotAsciiIsRefusedInAnotherEnglishLocale(string locale)
+    {
+        byte[] input = [.. "Bash is denied \u2014 I cannot continue\n"u8];
 
         Assert.Throws<PodmanRefusedException>(() =>
             ClaudeTextQueries.Answer(command: Quit(locale: locale), input: input)
         );
+        PodmanResult ascii = ClaudeTextQueries.Answer(
+            command: Quit(locale: locale),
+            input: "Bash is denied, I cannot continue\n"u8
+        );
+
+        Assert.Equal(expected: 0, actual: ascii.ExitCode);
+    }
+
+    [Theory]
+    [InlineData("\u3000REVIEW RESULT: CLEAN\u00a0", "")]
+    [InlineData("\u3000REVIEW RESULT: CLEAN\u2003", "CLEAN")]
+    [InlineData("REV\u0130EW RESULT: FINDINGS", "FINDINGS")]
+    [InlineData("REVIEW RESULT: CLEAN \u00ff", "")]
+    public static void AMarkerLineIsLowerCasedAndTrimmedAsBashDoesInAUtf8Locale(string message, string expected)
+    {
+        PodmanResult result = ClaudeTextQueries.Answer(
+            command: Marker(locale: "en_US.UTF-8"),
+            input: Encoding.UTF8.GetBytes(message + "\n")
+        );
+
+        Assert.Equal(expected: 0, actual: result.ExitCode);
+        Assert.Equal(expected: expected, actual: Encoding.ASCII.GetString(result.Output.Span));
     }
 
     [Theory]

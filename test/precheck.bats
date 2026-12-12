@@ -50,6 +50,14 @@ STUBEOF
     chmod +x "${STUB_BIN}/podman"
 }
 
+# A line for a fake tool's script that passes the podman reads on to the tool stub (test/tool_stub.bash), whose stand-ins
+# run them against the podman stub, so the fake sees only the writes
+_podman_reads_to_tool_stub() {
+    # shellcheck disable=SC2016  # the line is a script for the stub, expanded when it runs
+    printf '[ "$1" != podman ] || case "$2" in container-exists | has-container | container-running | image-exists | image-sha) exec %q "$@" ;; esac' \
+        "${STUB_BIN}/orchestrator-tool-stub"
+}
+
 # What the stubbed "podman run" does, as a bash script body.
 write_run_body() {
     printf '%s\n' "$@" > "${TEST_TMP}/run_body.sh"
@@ -454,6 +462,7 @@ setup_full_agent_environment() {
 make_podman_run_tool_stub() {
     # shellcheck disable=SC2016  # the lines are a script for the stub, expanded when it runs
     make_stub_multiline fake-orchestrator \
+        "$(_podman_reads_to_tool_stub)" \
         'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_args"' \
         '[ "$2" = run-container ] || exit 0' \
         'cat > "${TEST_TMP}/tool_stdin"' \
@@ -550,12 +559,27 @@ write_marker_run_body() {
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
 }
 
+@test "a failed pre-check whose container the tool cannot see is left alone, with a warning (#252)" {
+    setup_precheck_repo
+    stub_precheck_podman
+    write_failing_run_body
+    tool_stub_answer 3 "" podman has-container
+
+    ensure_precheck_result "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> "${TEST_TMP}/stderr"
+
+    [ "${PRECHECK_STATUS}" = "fail" ]
+    [ ! -f "${TEST_TMP}/podman_rm" ]
+    grep -qF "podman has-container failed (exit 3); taking its answer as unknown" "${TEST_TMP}/stderr"
+    grep -qF "! Could not tell whether the pre-check container orchestrator-${OWNER} is still there (pre-check exit 1); leaving it alone" "${TEST_TMP}/stderr"
+    [ "$(tool_stub_call_count podman has-container)" = 1 ]
+}
+
 @test "a failed pre-check's launch prunes, pulls, sweeps its secrets and removes its container through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on (#252)" {
     setup_precheck_repo
     stub_precheck_podman
     write_marker_run_body 137
     # shellcheck disable=SC2016  # the body is a script for the stub, expanded when it runs
-    make_stub fake-orchestrator 'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_args"; exit 0'
+    make_stub_multiline fake-orchestrator "$(_podman_reads_to_tool_stub)" 'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_args"; exit 0'
     ORCHESTRATOR_CMD=fake-orchestrator
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0

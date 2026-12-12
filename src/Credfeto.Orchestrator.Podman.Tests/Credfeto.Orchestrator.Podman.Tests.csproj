@@ -40,8 +40,13 @@
     <EmbeddedResource Include="../../test/fixtures/podman-result-parity.json" LogicalName="podman-result-parity.json" />
     <!-- The golden cases test/oneshot-podman-run-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/podman-run-parity.json" LogicalName="podman-run-parity.json" />
-    <!-- The golden cases test/oneshot-podman-text-parity.bats checks the shell version against -->
+    <!-- The golden cases of the session-text heuristics, recorded from the shell functions -->
     <EmbeddedResource Include="../../test/fixtures/podman-text-parity.json" LogicalName="podman-text-parity.json" />
+    <!-- More of them, each in its own locale, over messages that are not ASCII in UTF-8 locales -->
+    <EmbeddedResource
+      Include="../../test/fixtures/podman-text-utf8-parity.json"
+      LogicalName="podman-text-utf8-parity.json"
+    />
     <!-- The golden cases test/oneshot-podman-writes-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/podman-writes-parity.json" LogicalName="podman-writes-parity.json" />
   </ItemGroup>

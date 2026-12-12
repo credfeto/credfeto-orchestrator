@@ -219,15 +219,10 @@ ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN:-
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN:-1}"
 
-# ORCHESTRATOR_DOTNET_PODMAN: the read-only lib/podman queries (the agent image's IMAGE_SHA, whether the
-# agent container exists or runs, whether the pre-check's container is still there, whether the image is cached),
-# which the tool answers by running the same podman commands (removing a container, pulling the image, pruning
-# dangling images, the secrets and running a container are ORCHESTRATOR_DOTNET_PODMAN_WRITES's), and the two reads of
-# the
-# permission denials in a Claude JSON result (the summary and the denied command names), which it
-# answers by running the same jq programs itself, and the session-outcome text heuristics over a
-# final message (background stall, diagnostic refusal, tool-denied quit, review result line, clean
-# review), which it answers with the same patterns where it can match exactly as bash does.
+# ORCHESTRATOR_DOTNET_PODMAN: the reads of a Claude JSON result (the two reads of its permission denials, the summary
+# and the denied command names, and the result's fields and type checks), which the tool answers by running the same
+# jq programs itself. The read-only podman queries and the session-outcome text heuristics always ask the tool
+# (lib/podman), and writes are ORCHESTRATOR_DOTNET_PODMAN_WRITES's.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN="${ORCHESTRATOR_DOTNET_PODMAN:-1}"
 # ORCHESTRATOR_DOTNET_PODMAN_WRITES: the lib/podman writes (so far remove_container: the podman rm -f of a leftover
