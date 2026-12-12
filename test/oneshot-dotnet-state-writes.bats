@@ -389,16 +389,17 @@ recorded_state_changes() {
     MAX_PR_TOTAL_INVOCATIONS=5
     MAX_PR_IDLE_INVOCATIONS=3
     ORCHESTRATOR_DOTNET_STATE=1
+    LC_ALL=C.UTF-8
     printf '4 2' > "${TEST_TMP}/stdout-invocations"
     run --separate-stderr mark_capped_block_for_forgiveness PullRequest 7 owner/repo
     [ "${status}" -eq 0 ]
-    [ "$(recorded_state_changes)" = "state invocations --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7" ]
+    [ "$(recorded_state_changes)" = "state invocations --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --ctype C.UTF-8 --collate C.UTF-8" ]
     rm "${TEST_TMP}/cmd_args"
     printf '5 0' > "${TEST_TMP}/stdout-invocations"
     run --separate-stderr mark_capped_block_for_forgiveness PullRequest 7 owner/repo
     [ "${status}" -eq 0 ]
     [ "${stderr}" = "" ]
-    [ "$(recorded_state_changes)" = "state invocations --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7
+    [ "$(recorded_state_changes)" = "state invocations --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --ctype C.UTF-8 --collate C.UTF-8
 state mark --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --kind runaway-blocked" ]
     [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked" ]
 }

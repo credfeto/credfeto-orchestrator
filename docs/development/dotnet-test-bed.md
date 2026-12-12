@@ -14,7 +14,7 @@ Switch-on (#252) moves a switch out of the test bed once it has run cleanly ther
 | Switch | Default | Notes |
 | --- | --- | --- |
 | `ORCHESTRATOR_DOTNET_PREDICATES` | 1 | Now only the two plan-approval predicates; the other predicates always use the tool. |
-| `ORCHESTRATOR_DOTNET_STATE` | 1 | Reads and writes of the local state files, with file-level parity: every path left under the state directory is compared. The files are local, and setting the switch to `0` hands them straight back to bash. |
+| `ORCHESTRATOR_DOTNET_STATE` | 1 | Reads and writes of the local state files, with file-level parity: every path left under the state directory is compared. The files are local, and setting the switch to `0` hands them straight back to bash, except the per-item counter and marker reads, which always ask the tool since slice 82 of ~105. |
 | `ORCHESTRATOR_DOTNET_GIT_WRITES` | 1 | The checkout writes, run by the tool with the same git commands. Its area dry run (`ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN`) defaults to `0`; the push and the clean keep their own dry runs. |
 | `ORCHESTRATOR_DOTNET_PODMAN_WRITES` | 1 | The podman writes, run by the tool with the same podman commands. Its area dry run (`ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN`) defaults to `0`; container removal, the prune, secret removal and the container run keep their own dry runs. |
 
