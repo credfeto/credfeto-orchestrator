@@ -37,7 +37,7 @@ public sealed class RealStopTests : TestBase
         try
         {
             int status = await AgentCommandRunner
-                .CreateDefault()
+                .CreateDefault(rawArguments: static () => null)
                 .RunAsync(
                     args: ["agent", "stop-ssh-agent", "--socket", socket, "--user", Environment.UserName],
                     error: error,

@@ -106,7 +106,7 @@ public static class Program
         if (AgentCommandParser.IsVerb(args))
         {
             return AgentCommandRunner
-                .CreateDefault()
+                .CreateDefault(rawArguments: ProcessArguments.ReadOwn)
                 .RunAsync(args: args, error: Console.Error, cancellationToken: cancellationToken)
                 .AsTask();
         }

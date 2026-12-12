@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using FunFair.Test.Common;
@@ -58,7 +59,7 @@ public sealed class SshAgentKeyStateTests : TestBase
     }
 
     [Fact]
-    public async Task AnAgentHoldingACertificateFromACaTheToolDoesNotCheckIsRefusedAsync()
+    public async Task AnAgentHoldingACertificateWithAGarbageSecurityKeySignatureHasNoKeysAsync()
     {
         byte[] authority = [.. SshWire.Ed25519(type: "sk-ssh-ed25519@openssh.com"), .. SshWire.Str("ssh:")];
         byte[] certificate = new SshTestCertificate(authority).Blob(SshWire.Str("sk-ssh-ed25519@openssh.com"));
@@ -68,9 +69,9 @@ public sealed class SshAgentKeyStateTests : TestBase
             reply: Framed(SshWire.Answer(1, SshWire.Entry(certificate)))
         );
 
-        await Assert.ThrowsAsync<AgentRefusedException>(() =>
-            AskAsync(agent: agent, cancellationToken: this.CancellationToken())
-        );
+        SshKeyState state = await AskAsync(agent: agent, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: SshKeyState.NO_KEYS, actual: state);
     }
 
     [Theory]
@@ -143,33 +144,23 @@ public sealed class SshAgentKeyStateTests : TestBase
                 break;
         }
 
-        SshKeyState state = await new SshAgentKeyState().KeyStateAsync(
-            socket: socket,
-            cancellationToken: this.CancellationToken()
-        );
+        SshKeyState state = await AskAsync(socket: socket, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: SshKeyState.UNREACHABLE, actual: state);
     }
 
     [Theory]
     [InlineData("")]
-    [InlineData("@abstract")]
-    [InlineData("/tmp/not-utf8-�")]
-    public Task APathItLeavesToSshAddIsRefusedAsync(string socket)
+    [InlineData("00")]
+    [InlineData("002f746d70")]
+    public async Task AnEmptyPathIsUnreachableAsync(string hex)
     {
-        return Assert.ThrowsAsync<AgentRefusedException>(() =>
-            new SshAgentKeyState().KeyStateAsync(socket: socket, cancellationToken: this.CancellationToken()).AsTask()
+        SshKeyState state = await new SshAgentKeyState().KeyStateAsync(
+            socket: Convert.FromHexString(hex),
+            cancellationToken: this.CancellationToken()
         );
-    }
 
-    [Fact]
-    public Task APathLongerThanASocketAddressIsRefusedAsync()
-    {
-        string socket = "/tmp/" + new string(c: 'x', count: 103);
-
-        return Assert.ThrowsAsync<AgentRefusedException>(() =>
-            new SshAgentKeyState().KeyStateAsync(socket: socket, cancellationToken: this.CancellationToken()).AsTask()
-        );
+        Assert.Equal(expected: SshKeyState.UNREACHABLE, actual: state);
     }
 
     [Fact]
@@ -177,12 +168,79 @@ public sealed class SshAgentKeyStateTests : TestBase
     {
         string socket = "/tmp/" + new string(c: 'x', count: 102);
 
-        SshKeyState state = await new SshAgentKeyState().KeyStateAsync(
-            socket: socket,
+        SshKeyState state = await AskAsync(socket: socket, cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: SshKeyState.UNREACHABLE, actual: state);
+    }
+
+    // ssh-add copies only 107 bytes of the path into the socket address, so a longer path reaches the agent there
+    [Fact]
+    public async Task APathLongerThanASocketAddressReachesTheAgentAtItsFirst107BytesAsync()
+    {
+        using TestDirectory directory = new();
+        string prefix = Path.Combine(
+            path1: directory.Path,
+            path2: new string(c: 'x', count: SshAgentSocketEndPoint.MaxPathBytes - directory.Path.Length - 1)
+        );
+        using FakeSshAgent agent = FakeSshAgent.StartAt(
+            path: prefix,
+            reply: Framed(SshWire.Answer(1, SshWire.Entry(SshWire.Ed25519())))
+        );
+
+        SshKeyState state = await agent.WhileServingAsync(
+            client: () => AskAsync(socket: prefix + "yyyyyyyyyyyyy", cancellationToken: this.CancellationToken()),
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: SshKeyState.KEYS, actual: state);
+        Assert.Equal(expected: ["000000010b"], actual: agent.Requests.ToArray());
+    }
+
+    // A leading @ makes UnixDomainSocketEndPoint name an abstract socket; for ssh-add it is a file in the current
+    // directory, so the agent is put there for the test (under a name no other test uses) and removed after
+    [Fact]
+    public async Task APathStartingWithAtIsAFileInTheCurrentDirectoryAsync()
+    {
+        string name = "@agent-" + Guid.NewGuid().ToString("N") + ".sock";
+        string path = Path.Combine(path1: Environment.CurrentDirectory, path2: name);
+
+        try
+        {
+            using FakeSshAgent agent = FakeSshAgent.StartAsSshAddConnects(
+                path: name,
+                reply: Framed(SshWire.Answer(1, SshWire.Entry(SshWire.Ed25519())))
+            );
+
+            SshKeyState state = await agent.WhileServingAsync(
+                client: () => AskAsync(socket: name, cancellationToken: this.CancellationToken()),
+                cancellationToken: this.CancellationToken()
+            );
+
+            Assert.Equal(expected: SshKeyState.KEYS, actual: state);
+            Assert.True(File.Exists(path), userMessage: "The agent's socket should be a file");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task APathStartingWithAtNeverReachesAnAbstractSocketAsync()
+    {
+        string name = "agent-" + Guid.NewGuid().ToString("N");
+        using FakeSshAgent agent = FakeSshAgent.StartAbstract(
+            name: name,
+            reply: Framed(SshWire.Answer(1, SshWire.Entry(SshWire.Ed25519())))
+        );
+
+        SshKeyState state = await agent.WhileServingAsync(
+            client: () => AskAsync(socket: "@" + name, cancellationToken: this.CancellationToken()),
             cancellationToken: this.CancellationToken()
         );
 
         Assert.Equal(expected: SshKeyState.UNREACHABLE, actual: state);
+        Assert.Empty(agent.Requests);
     }
 
     [Fact]
@@ -201,8 +259,15 @@ public sealed class SshAgentKeyStateTests : TestBase
     private static Task<SshKeyState> AskAsync(FakeSshAgent agent, CancellationToken cancellationToken)
     {
         return agent.WhileServingAsync(
-            client: async () =>
-                await new SshAgentKeyState().KeyStateAsync(socket: agent.Path, cancellationToken: cancellationToken),
+            client: () => AskAsync(socket: agent.Path, cancellationToken: cancellationToken),
+            cancellationToken: cancellationToken
+        );
+    }
+
+    private static async Task<SshKeyState> AskAsync(string socket, CancellationToken cancellationToken)
+    {
+        return await new SshAgentKeyState().KeyStateAsync(
+            socket: Encoding.UTF8.GetBytes(socket),
             cancellationToken: cancellationToken
         );
     }

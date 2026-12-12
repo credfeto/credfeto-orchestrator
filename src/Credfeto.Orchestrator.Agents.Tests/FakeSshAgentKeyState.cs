@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,12 +13,16 @@ internal sealed class FakeSshAgentKeyState : ISshAgentKeyState
 
     public Exception? Failure { get; init; }
 
+    // Each socket path asked about, decoded as UTF-8, and its bytes as hex
     public List<string> Asked { get; } = [];
 
-    public ValueTask<SshKeyState> KeyStateAsync(string socket, CancellationToken cancellationToken)
+    public List<string> AskedBytes { get; } = [];
+
+    public ValueTask<SshKeyState> KeyStateAsync(ReadOnlyMemory<byte> socket, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        this.Asked.Add(socket);
+        this.Asked.Add(Encoding.UTF8.GetString(socket.Span));
+        this.AskedBytes.Add(Convert.ToHexStringLower(socket.Span));
 
         return this.Failure is null
             ? ValueTask.FromResult(this.State)

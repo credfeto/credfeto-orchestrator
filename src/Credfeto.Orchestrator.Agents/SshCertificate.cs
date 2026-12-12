@@ -9,8 +9,9 @@ namespace Credfeto.Orchestrator.Agents;
 // (each a string holding (string, string) pairs and nothing else), a reserved string (ignored), the CA key (a string
 // holding a plain key, SshCertificateAuthority), then the signature (a string that starts with a C string, its type)
 // and nothing after it. The signature must verify with the CA key over the blob from its first byte up to the
-// signature's length field. Any failure makes the blob INVALID; a CA whose signatures the tool does not verify makes
-// a blob that passes every other check UNJUDGED_CERTIFICATE.
+// signature's length field (SshCertificateAuthority.Verify). Any failure makes the blob INVALID; a signature that
+// cannot be checked here (ML-DSA-44 with no ML-DSA on the platform) makes a blob that passes every other check
+// UNJUDGED_CERTIFICATE.
 internal static class SshCertificate
 {
     private const uint USER_CERTIFICATE = 1;

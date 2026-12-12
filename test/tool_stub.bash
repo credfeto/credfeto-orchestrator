@@ -80,6 +80,8 @@
 #                                          values given (the text itself is tested in C#, test/fixtures/prompts-*)
 #   agent stop-ssh-agent                   prints nothing, exit 0 (stopped whatever matched; which processes those
 #                                          are is tested in C#, test/fixtures/agents-stop-parity.json)
+#   agent ssh-key-state                    prints nothing, exit 0 (the agent holds a key, so preload_ssh_keys loads
+#                                          nothing; how a reply is judged is tested in C#, test/fixtures/agents-*.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -641,6 +643,7 @@ case "$1 ${2:-}" in
         exit 0
         ;;
     "agent stop-ssh-agent") exit 0 ;;
+    "agent ssh-key-state") exit 0 ;;
 esac
 printf 'tool stub: no answer for %s\n' "$*" >&2
 exit 125

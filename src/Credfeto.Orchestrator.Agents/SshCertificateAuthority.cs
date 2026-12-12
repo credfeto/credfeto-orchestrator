@@ -5,8 +5,10 @@ namespace Credfeto.Orchestrator.Agents;
 // A certificate's CA key as cert_parse reads it (sshkey_from_blob_internal with certificates not allowed): a C string
 // naming a plain key type (a certificate type or an unknown name fails), that type's key fields, and nothing after
 // them. Its signature over the certificate is checked as sshkey_verify checks it, with no algorithm asked for: an
-// ed25519 CA by SshEd25519Signature, an ECDSA CA by SshEcdsaSignature, an RSA CA by SshRsaSignature. The tool does
-// not verify signatures from security key or ML-DSA-44 with ed25519 CAs.
+// ed25519 CA by SshEd25519Signature, a security key ed25519 CA by SshEd25519SkSignature, an ML-DSA-44 with ed25519 CA
+// by SshMlDsaEd25519Signature, an ECDSA CA by SshEcdsaSignature, a security key ECDSA CA (sk- or webauthn-sk-) by
+// SshEcdsaSkSignature, an RSA CA by SshRsaSignature. Only an ML-DSA-44 with ed25519 signature on a platform without
+// ML-DSA can be left unjudged.
 internal static class SshCertificateAuthority
 {
     // The type and the key's fields, after the type name
@@ -38,14 +40,25 @@ internal static class SshCertificateAuthority
         bool? verified = type switch
         {
             SshKeyType.ED25519 => SshEd25519Signature.Verify(key: key, signature: signature, signed: signed),
+            SshKeyType.ED25519_SK => SshEd25519SkSignature.Verify(key: key, signature: signature, signed: signed),
+            SshKeyType.MLDSA44_ED25519 => SshMlDsaEd25519Signature.Verify(
+                key: key,
+                signature: signature,
+                signed: signed
+            ),
             SshKeyType.ECDSA_P256 or SshKeyType.ECDSA_P384 or SshKeyType.ECDSA_P521 => SshEcdsaSignature.Verify(
                 curve: Curve(type),
                 key: key,
                 signature: signature,
                 signed: signed
             ),
+            SshKeyType.ECDSA_SK_P256 => SshEcdsaSkSignature.Verify(key: key, signature: signature, signed: signed),
             SshKeyType.RSA => SshRsaSignature.Verify(key: key, signature: signature, signed: signed),
-            _ => null,
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(type),
+                actualValue: type,
+                message: "Not a plain key type"
+            ),
         };
 
         return verified switch

@@ -1,30 +1,35 @@
 using System;
 using System.Buffers.Binary;
 using System.Net.Sockets;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Agents;
 
 // Asks the ssh-agent at a socket for its keys as ssh-add -l does: connect, send one identities request, read the reply,
-// and judge it (SshIdentitiesAnswer: every plain key and certificate, verifying each certificate's signature, but for a
-// certificate from a CA type it does not check, which is refused). Nothing but that one listing is ever sent. A failed
-// connect is UNREACHABLE whatever the reason, as it is for ssh-add (exit 2); any failure after it (the agent closing, a
-// short reply, a reply over the size limit) is NO_KEYS, as ssh-add's "communication with agent failed" is (exit 1).
+// and judge it (SshIdentitiesAnswer: every plain key and certificate, verifying each certificate's signature). Nothing
+// but that one listing is ever sent. The socket is the path's bytes as SSH_AUTH_SOCK would hold them: an empty one is
+// UNREACHABLE without connecting (ssh_get_authentication_socket's AGENT_NOT_PRESENT, exit 2); any other is connected
+// to as ssh-add connects (SshAgentSocketEndPoint: cut to 107 bytes, a leading '@' a filesystem name). A failed
+// connect is UNREACHABLE whatever the reason, as it is for ssh-add (exit 2); any failure after it (the agent closing,
+// a short reply, a reply over the size limit) is NO_KEYS, as ssh-add's "communication with agent failed" is (exit 1).
 // There is no timeout: an agent that never answers keeps ssh-add waiting too.
 public sealed class SshAgentKeyState : ISshAgentKeyState
 {
-    // A socket address holds 107 bytes of path: ssh-add cuts a longer path and connects to what is left
-    private const int MAX_SOCKET_PATH_BYTES = 107;
-
     private static readonly byte[] Request = [0, 0, 0, 1, SshIdentitiesAnswer.RequestIdentities];
 
-    public async ValueTask<SshKeyState> KeyStateAsync(string socket, CancellationToken cancellationToken)
+    public async ValueTask<SshKeyState> KeyStateAsync(ReadOnlyMemory<byte> socket, CancellationToken cancellationToken)
     {
-        CheckPath(socket);
+        // getenv gives a C string, so a path is empty when its first byte is NUL
+        if (socket.IsEmpty || socket.Span[0] == 0)
+        {
+            return SshKeyState.UNREACHABLE;
+        }
 
-        using Socket? agent = await ConnectAsync(socket: socket, cancellationToken: cancellationToken);
+        using Socket? agent = await ConnectAsync(
+            address: new SshAgentSocketEndPoint(socket.Span),
+            cancellationToken: cancellationToken
+        );
 
         if (agent is null)
         {
@@ -36,22 +41,10 @@ public sealed class SshAgentKeyState : ISshAgentKeyState
         return reply is null ? SshKeyState.NO_KEYS : SshIdentitiesAnswer.Judge(reply);
     }
 
-    // An empty path, a path that was not UTF-8 on the command line, one that names an abstract socket in .NET, and one
-    // ssh-add would cut short are left to ssh-add
-    private static void CheckPath(string socket)
-    {
-        if (
-            socket.Length == 0
-            || socket[0] is '@' or '\0'
-            || socket.Contains('�', StringComparison.Ordinal)
-            || Encoding.UTF8.GetByteCount(socket) > MAX_SOCKET_PATH_BYTES
-        )
-        {
-            throw new AgentRefusedException("the socket path is not one the tool connects to as ssh-add would");
-        }
-    }
-
-    private static async ValueTask<Socket?> ConnectAsync(string socket, CancellationToken cancellationToken)
+    private static async ValueTask<Socket?> ConnectAsync(
+        SshAgentSocketEndPoint address,
+        CancellationToken cancellationToken
+    )
     {
         Socket? agent = null;
 
@@ -62,10 +55,7 @@ public sealed class SshAgentKeyState : ISshAgentKeyState
                 socketType: SocketType.Stream,
                 protocolType: ProtocolType.Unspecified
             );
-            await agent.ConnectAsync(
-                remoteEP: new UnixDomainSocketEndPoint(socket),
-                cancellationToken: cancellationToken
-            );
+            await agent.ConnectAsync(remoteEP: address, cancellationToken: cancellationToken);
 
             Socket connected = agent;
             agent = null;
