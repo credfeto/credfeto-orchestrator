@@ -4,11 +4,12 @@
 # rate limiting, blocked/closed-issue notification markers, and the per-day session-denials
 # record with its daily digest rollover.
 
-# Asks ORCHESTRATOR_CMD state <query> for a read-only lib/state answer (ORCHESTRATOR_DOTNET_STATE=1, #252), passing
-# the remaining arguments. When the tool gives one (exit 0 or 1, or 4 from rate-limit), sets state_tool_output to what it
-# printed, byte for byte and trailing newlines kept, and state_tool_status to its status, both locals of the caller, and
-# returns 0. Otherwise (the tool refused, failed or is missing) warns and returns 1, and the caller answers in bash:
-# every query only reads, so answering again in bash is always safe.
+# Asks ORCHESTRATOR_CMD state <query> for a read-only lib/state answer that ORCHESTRATOR_DOTNET_STATE still switches
+# (#252: the session-denials summary, the digest's first day due and the project cache), passing the remaining
+# arguments. When the tool gives one (exit 0 or 1; a 4 is handed on too, which project-cache's caller takes for no
+# answer), sets state_tool_output to what it printed, byte for byte and trailing newlines kept, and state_tool_status
+# to its status, both locals of the caller, and returns 0. Otherwise (the tool refused, failed or is missing) warns and
+# returns 1, and the caller answers in bash: every query only reads, so answering again in bash is always safe.
 _state_tool_answers() {
     local query="$1" text status
     shift
@@ -30,16 +31,19 @@ _state_tool_answers() {
     return 1
 }
 
-# Asks ORCHESTRATOR_CMD state <query> (#252) for one of the per-item reads that always ask the tool, since slice 82 of
-# ~101 deleted their switch and bash fallback: the infra-failure, invocation and env-unblock counters and the
-# runaway-blocked, plan-block, blocked-replan and background-stall markers. Passes the remaining arguments. Returns 0
-# when the tool answered, with its exit status in state_tool_status and what it printed, byte for byte, in
-# state_tool_output (both locals of the caller): exit 0 with the counter or the "<total> <idle>" pair (nothing for a
-# marker that is present), or exit 1 for a marker that is absent, for any file and any content. Any other status (2 a
-# usage error, 3 a refusal, 125 the answer could not be written, 126 or 127 the tool is missing, 130 and above a
-# signal) is no answer: this warns, naming the query and the exit status, and returns 1, and the caller returns 2
-# (unknown); nothing reads the file in bash instead. Every installed tool has these reads, so --capabilities is not
-# asked. The tool's stderr passes through.
+# Asks ORCHESTRATOR_CMD state <query> (#252) for one of the reads that always ask the tool: the per-item reads since
+# slice 82 of ~105 deleted their switch and bash fallback (the infra-failure, invocation and env-unblock counters and
+# the runaway-blocked, plan-block, blocked-replan and background-stall markers), and the last diagnostic, the pre-check
+# result, the pull-duration baseline and the rate-limit check since slice 83 of ~106. Passes the remaining arguments.
+# Returns 0 when the tool answered, with its exit status in state_tool_status and what it printed, byte for byte, in
+# state_tool_output (both locals of the caller): exit 0 with the counter, the "<total> <idle>" pair, the diagnostic
+# text, the cached status or the baseline (nothing for a marker that is present or an owner that is rate-limited), or
+# exit 1 (a marker that is absent, no cached result, no baseline, an owner that is not rate-limited), and from
+# rate-limit exit 4 (not rate-limited, the file stale), for any file and any content. Any other status (2 a usage
+# error, 3 a refusal, 125 the answer could not be written, 126 or 127 the tool is missing, 130 and above a signal) is
+# no answer: this warns, naming the query and the exit status, and returns 1, and the caller returns 2 (unknown);
+# nothing reads the file in bash instead. Every installed tool has these reads, so --capabilities is not asked. The
+# tool's stderr passes through.
 _state_tool_read() {
     local query="$1" text status
     shift
@@ -49,8 +53,8 @@ _state_tool_read() {
         printf '.%s' "$?"
     )
     status=${text##*.}
-    case "${status}" in
-        0 | 1)
+    case "${query} ${status}" in
+        *" 0" | *" 1" | "rate-limit 4")
             state_tool_output=${text%.*}
             state_tool_status=${status}
             return 0
@@ -627,10 +631,10 @@ pull_duration_state_file_path() {
 }
 
 # Internal: prints the current owner's recorded pull durations (one per line, oldest first),
-# filtering out anything not a bare non-negative integer. Single point of truth for "what counts
-# as a valid recorded duration", shared by record_pull_duration and pull_duration_baseline below
-# so the state file is only ever read/filtered once per call rather than each reimplementing the
-# same grep. Empty output (not an error) when the state file doesn't exist yet.
+# filtering out anything not a bare non-negative integer: what counts as a valid recorded
+# duration for record_pull_duration's bash write below (pull_duration_baseline asks the tool,
+# which applies the same filter, since slice 83 of ~106). Empty output (not an error) when the
+# state file doesn't exist yet.
 _pull_duration_samples() {
     local state_file
     state_file=$(pull_duration_state_file_path)
@@ -661,23 +665,18 @@ record_pull_duration() {
     fi
 }
 
-# Returns the median of the current owner's recorded pull durations on stdout, or nothing (and
-# a non-zero exit) when fewer than PULL_DURATION_MIN_SAMPLES samples are recorded yet - the
-# caller must skip the slow-pull check entirely in that case rather than compare against a
-# baseline built from too little history to be meaningful. With ORCHESTRATOR_DOTNET_STATE=1 the tool
-# works it out (_state_tool_answers).
+# Prints the median of the current owner's recorded pull durations, as the tool works it out (state
+# pull-duration-baseline, through _state_tool_read), and returns 0; returns 1 with nothing printed
+# when fewer than PULL_DURATION_MIN_SAMPLES samples are recorded yet - the caller must skip the
+# slow-pull check entirely in that case rather than compare against a baseline built from too
+# little history to be meaningful - and 2 (unknown), nothing printed, when the tool gives no
+# answer, which the caller treats the same way.
 pull_duration_baseline() {
-    local samples count state_tool_output state_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers pull-duration-baseline \
-        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" --min-samples "${PULL_DURATION_MIN_SAMPLES}"; then
-        printf '%s' "${state_tool_output}"
-        return "${state_tool_status}"
-    fi
-    samples=$(_pull_duration_samples)
-    [ -n "${samples}" ] || return 1
-    count=$(printf '%s\n' "${samples}" | wc -l)
-    [ "${count}" -ge "${PULL_DURATION_MIN_SAMPLES}" ] || return 1
-    printf '%s\n' "${samples}" | sort -n | awk '{a[NR]=$1} END{print a[int((NR+1)/2)]}'
+    local state_tool_output state_tool_status
+    _state_tool_read pull-duration-baseline --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" \
+        --min-samples "${PULL_DURATION_MIN_SAMPLES}" || return 2
+    printf '%s' "${state_tool_output}"
+    return "${state_tool_status}"
 }
 
 # Policy decision (#1400 review): is this pull disproportionately slower than the owner's own
@@ -688,7 +687,9 @@ pull_duration_baseline() {
 # caller needs it for the notification); on failure (no trusted baseline yet, not slow enough, or
 # a zero-second baseline - date +%s's 1-second resolution means an owner whose recent pulls all
 # rounded to 0s would otherwise see every single nonzero-duration pull flagged as "disproportion-
-# ately slower than 0", which is not a meaningful signal - #1400 review) nothing is echoed.
+# ately slower than 0", which is not a meaningful signal - #1400 review) nothing is echoed. A
+# baseline the tool could not work out (pull_duration_baseline's 2, unknown) is no baseline: no
+# slow-pull notice, which only reports and changes nothing.
 pull_duration_exceeds_baseline() {
     local duration_secs="$1" baseline_secs
     baseline_secs=$(pull_duration_baseline) || return 1
@@ -713,27 +714,18 @@ save_rate_limit() {
         || die "Failed to write rate-limit file: ${rate_limit_file}"
 }
 
-# Returns 0 (true) if the current owner is still rate-limited.
-# Clears the rate-limit file when the reset time has passed. With ORCHESTRATOR_DOTNET_STATE=1 the tool
-# reads it (_state_tool_answers), and its status 4 (not rate-limited, the file stale) has it removed here.
+# Returns 0 (true) if the current owner is still rate-limited, 1 if not, as the tool reads the owner's
+# rate-limit file (state rate-limit, through _state_tool_read), given the shell's effective LC_CTYPE and
+# LC_COLLATE; its status 4 (not rate-limited, the file stale: the reset time has passed or it holds no
+# reset time) has the file removed here (clear_owner_rate_limit). Returns 2 (unknown), removing nothing,
+# when the tool gives no answer: the caller must take that for neither rate-limited nor free.
 is_owner_rate_limited() {
-    local rate_limit_file reset_unix now_unix state_tool_output state_tool_status
-    rate_limit_file=$(owner_rate_limit_file)
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers rate-limit \
-        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}"; then
-        [ "${state_tool_status}" = 4 ] || return "${state_tool_status}"
-        clear_owner_rate_limit
-        return 1
-    fi
-    [ -f "${rate_limit_file}" ] || return 1
-    reset_unix=$(cat "${rate_limit_file}" 2>/dev/null) || return 1
-    [[ "${reset_unix}" =~ ^[0-9]+$ ]] || { clear_owner_rate_limit; return 1; }
-    now_unix=$(date +%s)
-    if [ "${now_unix}" -ge "${reset_unix}" ]; then
-        clear_owner_rate_limit
-        return 1
-    fi
-    return 0
+    local state_tool_output state_tool_status
+    _state_tool_read rate-limit --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" \
+        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 2
+    [ "${state_tool_status}" = 4 ] || return "${state_tool_status}"
+    clear_owner_rate_limit
+    return 1
 }
 
 # Removes the current owner's rate-limit file, once it is stale. With ORCHESTRATOR_DOTNET_STATE=1 the tool removes it
@@ -999,16 +991,14 @@ save_last_diagnostic() {
         || warn "Failed to write last-diagnostic marker for ${item_type} #${item_id} — a later Blocked comment will not include it"
 }
 
-# Echoes the stored diagnostic text for this item, or empty if no marker file exists. With
-# ORCHESTRATOR_DOTNET_STATE=1 the tool reads it (_state_tool_answers).
+# Echoes the stored diagnostic text for this item, or empty if no marker file exists or it cannot be
+# read, as the tool reads it (state last-diagnostic, through _state_tool_read), and returns 0. Returns 2
+# (unknown), nothing printed, when the tool gives no answer: the caller then has no diagnostic to add.
 load_last_diagnostic() {
     local item_type="$1" item_id="$2" state_tool_output state_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers last-diagnostic \
-        --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}"; then
-        printf '%s' "${state_tool_output}"
-        return 0
-    fi
-    cat "$(last_diagnostic_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null || true
+    _state_tool_read last-diagnostic --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
+        || return 2
+    printf '%s' "${state_tool_output}"
 }
 
 # Clears the last-diagnostic marker - called on every invocation whose result recorded neither a
@@ -1031,24 +1021,17 @@ precheck_cache_file_path() {
     printf '%s/%s.precheck' "${SESSION_BASE_DIR}" "${key}"
 }
 
-# Prints the cached status for key when it was recorded for exactly this sha; returns 1 (nothing
-# printed) when there is no record, the record is for another SHA, or it is unreadable. With
-# ORCHESTRATOR_DOTNET_STATE=1 the tool reads it (_state_tool_answers).
+# Prints the cached status for key when it was recorded for exactly this sha (pass, fail or timeout),
+# as the tool reads it (state precheck-result, through _state_tool_read); returns 1 (nothing printed)
+# when there is no record, the record is for another SHA, or it is unreadable, and 2 (unknown, nothing
+# printed) when the tool gives no answer. The shell's effective LC_CTYPE goes as --ctype (and LC_COLLATE as
+# --collate, as for the counters), since read -r reads a NUL after a UTF-8 lead byte differently in a UTF-8 locale.
 load_precheck_result() {
-    local key="$1" sha="$2" file cached_sha cached_status state_tool_output state_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers precheck-result \
-        --session-dir "${SESSION_BASE_DIR}" --key "${key}" --sha "${sha}"; then
-        printf '%s' "${state_tool_output}"
-        return "${state_tool_status}"
-    fi
-    file=$(precheck_cache_file_path "${key}")
-    [ -f "${file}" ] || return 1
-    { IFS= read -r cached_sha && IFS= read -r cached_status; } < "${file}" 2> /dev/null || return 1
-    [ -n "${sha}" ] && [ "${cached_sha}" = "${sha}" ] || return 1
-    case "${cached_status}" in
-        pass | fail | timeout) printf '%s' "${cached_status}" ;;
-        *) return 1 ;;
-    esac
+    local key="$1" sha="$2" state_tool_output state_tool_status
+    _state_tool_read precheck-result --session-dir "${SESSION_BASE_DIR}" --key "${key}" --sha "${sha}" \
+        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 2
+    printf '%s' "${state_tool_output}"
+    return "${state_tool_status}"
 }
 
 # Records sha's status for key. Written to a temporary file and renamed, so a reader never sees

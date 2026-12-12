@@ -7,8 +7,9 @@
 # asks the installed binary for --capabilities once a run, and orchestrator_cmd_supports sends a call to it only when
 # it lists the command; any other call runs in bash, as with its area off, and the run logs one line at most. Discord
 # (since slice 68 of ~70), the git reads (since slice 79 of ~100), the podman queries and session-outcome text
-# heuristics (since slice 80 of ~101), the Claude result reads (since slice 81 of ~101) and the per-item state counter
-# and marker reads (since slice 82 of ~105) have no bash to run instead, so the binary is asked for them whatever it
+# heuristics (since slice 80 of ~101), the Claude result reads (since slice 81 of ~101), the per-item state counter
+# and marker reads (since slice 82 of ~105) and the last diagnostic, pre-check result, pull-duration baseline and
+# rate-limit reads (since slice 83 of ~106) have no bash to run instead, so the binary is asked for them whatever it
 # lists. The
 # stand-in binaries here print a full usage text to stderr for any command they lack, as the real tool does, so a
 # test sees it if one is ever asked.
@@ -191,36 +192,27 @@ _warnings() {
     [ "$(grep -cx "podman result-type-check --result ${file}" "${TEST_TMP}/calls")" -eq 1 ]
 }
 
-# Writes the state files the switched lib/state reads are run over: PR 1 with a last diagnostic and a pre-check record of
-# abc that passed, PR 2 with neither, and the owner's five pull durations (median 30) and a rate limit that has not
-# reset yet
+# Writes the state files the switched lib/state reads are run over: the owner's session-denials record of 2026-11-21
+# (one session with one denied cat) and none of 2026-11-22, and a digest marker saying the digest last went out on
+# 2026-11-20
 _write_state_files() {
     OWNER=owner
     mkdir -p "${SESSION_BASE_DIR}" "${ORCHESTRATOR_STATE_DIR}/owner"
-    printf 'diagnostic' > "${SESSION_BASE_DIR}/PullRequest_1.last-diagnostic"
-    printf 'abc\npass\n' > "${SESSION_BASE_DIR}/PullRequest_1.precheck"
-    printf '10\n20\n30\n40\n50\n' > "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations"
-    printf '99999999999\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
-}
-
-# Prints 1 when the command in its arguments succeeds, 0 when it fails
-_answer() {
-    if "$@"; then printf '1'; else printf '0'; fi
+    printf 'ts\towner/repo\tIssue\t9\t1\t0\t0\tcat\n' > "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-21"
+    printf '2026-11-20\n' > "${ORCHESTRATOR_STATE_DIR}/owner/last-digest-sent"
 }
 
 # One run's worth of the read-only lib/state queries that ORCHESTRATOR_DOTNET_STATE still switches and that check the
 # binary's capabilities (orchestrator_cmd_supports state <query>), answering in bash for a query it lacks: the
-# once-a-run check, then for each PR its last diagnostic, its pre-check result, the owner's pull-duration baseline and
-# rate limit, each in a subshell as the callers do, printing one line of answers per PR
+# once-a-run check, then for each of 2026-11-21 and 2026-11-22 the owner's session-denials summary of that day and the
+# first day its digest is due on that day, each in a subshell as the callers do, printing one line of answers per day
 _run_state_cycle() {
-    local id answers
+    local day answers
     check_orchestrator_cmd_capabilities
-    for id in 1 2; do
+    for day in 2026-11-21 2026-11-22; do
         answers=$(
-            printf '%s|' "$(load_last_diagnostic PullRequest "${id}")"
-            printf '%s|' "$(load_precheck_result "PullRequest_${id}" abc)"
-            printf '%s|' "$(pull_duration_baseline)"
-            _answer is_owner_rate_limited
+            printf '%s|' "$(summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.${day}")"
+            printf '%s|' "$(daily_digest_first_due_day owner "${day}")"
         )
         printf '%s\n' "${answers}"
     done
@@ -230,20 +222,20 @@ _run_state_cycle() {
     local expected lines
     ORCHESTRATOR_DOTNET_STATE=1
     _write_state_files
-    printf 'state %s\n' last-diagnostic precheck-result pull-duration-baseline rate-limit > "${TEST_TMP}/lacks"
+    printf 'state %s\n' digest-due session-denials-summary > "${TEST_TMP}/lacks"
     _install_stand_in
     expected=$(ORCHESTRATOR_DOTNET_STATE=0 _run_state_cycle)
     mapfile -t lines <<< "${expected}"
     [ "${#lines[@]}" -eq 2 ]
-    [ "${lines[0]}" = "diagnostic|pass|30|1" ]
-    [ "${lines[1]}" = "||30|1" ]
+    [ "${lines[0]}" = '{"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]}|2026-11-20|' ]
+    [ "${lines[1]}" = "null|2026-11-20|" ]
 
     run --separate-stderr _run_state_cycle
 
     [ "${status}" -eq 0 ]
     [ "${output}" = "${expected}" ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks state last-diagnostic, state precheck-result, state pull-duration-baseline, state rate-limit, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks state digest-due, state session-denials-summary, so those run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [[ "${stderr}" != *expected:* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
@@ -277,7 +269,7 @@ _run_state_cycle() {
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
-    for query in last-diagnostic precheck-result pull-duration-baseline rate-limit; do
+    for query in session-denials-summary digest-due; do
         [ "$(grep -c "^state ${query} " "${TEST_TMP}/calls")" -eq 2 ]
     done
 }
@@ -285,7 +277,7 @@ _run_state_cycle() {
 @test "an ORCHESTRATOR_CMD the environment set is never probed and is asked as before (#2095)" {
     ORCHESTRATOR_DOTNET_STATE=1
     _write_state_files
-    printf 'state last-diagnostic\n' > "${TEST_TMP}/lacks"
+    printf 'state session-denials-summary\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
 
@@ -293,7 +285,7 @@ _run_state_cycle() {
 
     [ "${status}" -eq 0 ]
     [ "$(grep -c -- '--capabilities' "${TEST_TMP}/calls")" -eq 0 ]
-    [ "$(grep -c '^state last-diagnostic ' "${TEST_TMP}/calls")" -eq 2 ]
+    [ "$(grep -c '^state session-denials-summary ' "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "with every ORCHESTRATOR_DOTNET area off the installed binary is never run (#2095)" {

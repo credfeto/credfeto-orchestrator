@@ -250,3 +250,51 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     run "${ORCHESTRATOR_CMD}" state marker --session-dir "${dir}" --type Issue --id 9 --kind blocked-replan
     [ "${status}" -eq 1 ]
 }
+
+@test "the stub's default rate-limit, pull-duration, last-diagnostic and pre-check reads read the files as bash did (#252)" {
+    local state="${TEST_TMP}/state" session="${TEST_TMP}/state/owner/repo"
+    mkdir -p "${session}" "${state}/other" "${state}/stale" "${state}/junk"
+    printf '99999999999\n' > "${state}/owner/rate-limit"
+    printf '1\n' > "${state}/stale/rate-limit"
+    printf 'soon\n' > "${state}/junk/rate-limit"
+    printf '30\n10\nx\n20\n' > "${state}/owner/pull-durations"
+    printf 'diagnostic\n\n' > "${session}/PullRequest_7.last-diagnostic"
+    printf 'abc\nfail\n' > "${session}/PullRequest_7.precheck"
+    printf 'abc\nbroken\n' > "${session}/main.precheck"
+    run "${ORCHESTRATOR_CMD}" state rate-limit --state-dir "${state}" --owner owner --ctype C --collate C
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    run "${ORCHESTRATOR_CMD}" state rate-limit --state-dir "${state}" --owner other --ctype C --collate C
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" state rate-limit --state-dir "${state}" --owner stale --ctype C --collate C
+    [ "${status}" -eq 4 ]
+    run "${ORCHESTRATOR_CMD}" state rate-limit --state-dir "${state}" --owner junk --ctype C --collate C
+    [ "${status}" -eq 4 ]
+    # The stub removes nothing: lib/state has the stale file removed
+    [ -f "${state}/stale/rate-limit" ]
+    run "${ORCHESTRATOR_CMD}" state pull-duration-baseline --state-dir "${state}" --owner owner --min-samples 3
+    [ "${status}" -eq 0 ]
+    [ "${output}" = 20 ]
+    run "${ORCHESTRATOR_CMD}" state pull-duration-baseline --state-dir "${state}" --owner owner --min-samples 4
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    run "${ORCHESTRATOR_CMD}" state pull-duration-baseline --state-dir "${state}" --owner other --min-samples 1
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" state pull-duration-baseline --state-dir "${state}" --owner owner --min-samples x
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" state last-diagnostic --session-dir "${session}" --type PullRequest --id 7
+    [ "${status}" -eq 0 ]
+    [ "${output}" = diagnostic ]
+    run "${ORCHESTRATOR_CMD}" state last-diagnostic --session-dir "${session}" --type Issue --id 7
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    run "${ORCHESTRATOR_CMD}" state precheck-result --session-dir "${session}" --key PullRequest_7 --sha abc
+    [ "${status}" -eq 0 ]
+    [ "${output}" = fail ]
+    run "${ORCHESTRATOR_CMD}" state precheck-result --session-dir "${session}" --key PullRequest_7 --sha def
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" state precheck-result --session-dir "${session}" --key main --sha abc
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" state precheck-result --session-dir "${session}" --key Issue_1 --sha abc
+    [ "${status}" -eq 1 ]
+}

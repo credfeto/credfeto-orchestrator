@@ -122,6 +122,17 @@
 #                                          "0 0"; exit 0. marker exits 0 when <type>_<id>.<kind> is a file, else 1.
 #                                          --ctype and --collate are ignored. The reads themselves are tested in C#
 #                                          (test/fixtures/state-parity.json)
+#   state rate-limit, pull-duration-baseline, last-diagnostic and precheck-result
+#                                          read the owner's file under --state-dir or the item's under --session-dir as
+#                                          lib/state read them in bash before the tool did: rate-limit exits 1 with no
+#                                          file, 4 when it holds anything but digits or its time has come (date +%s), else
+#                                          0, removing nothing; pull-duration-baseline prints the median of the file's
+#                                          all-digit lines and a newline, exit 0, or exits 1 with fewer than
+#                                          --min-samples of them; last-diagnostic prints <type>_<id>.last-diagnostic as it
+#                                          is (nothing when it is not a file), exit 0; precheck-result prints the status
+#                                          line of <key>.precheck (pass, fail or timeout) when its first line is --sha,
+#                                          exit 0, else exits 1. --ctype and --collate are ignored. The reads themselves
+#                                          are tested in C# (test/fixtures/state-parity.json, state-reads-parity.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -880,6 +891,48 @@ case "$1 ${2:-}" in
                 else
                     printf '0 0'
                 fi
+                ;;
+        esac
+        exit 0
+        ;;
+    "state rate-limit" | "state pull-duration-baseline" | "state last-diagnostic" | "state precheck-result")
+        # The rate-limit check, pull-duration baseline, last diagnostic and pre-check result as lib/state read them in
+        # bash before the tool did (slice 83), over the files under --state-dir and --session-dir, so main-loop tests
+        # keep their answers; the reads themselves are tested in C# (StateParityTests, test/fixtures/state-parity.json
+        # and state-reads-parity.json)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        case "$2" in
+            rate-limit)
+                state_file="${opt[state-dir]:-}/${opt[owner]:-}/rate-limit"
+                [ -f "${state_file}" ] || exit 1
+                reset_unix=$(cat "${state_file}" 2> /dev/null) || exit 1
+                [[ "${reset_unix}" =~ ^[0-9]+$ ]] || exit 4
+                [ "$(date +%s)" -lt "${reset_unix}" ] || exit 4
+                ;;
+            pull-duration-baseline)
+                state_file="${opt[state-dir]:-}/${opt[owner]:-}/pull-durations"
+                samples=""
+                [ ! -f "${state_file}" ] || samples=$(grep -E '^[0-9]+$' "${state_file}")
+                [ -n "${samples}" ] || exit 1
+                [ "$(printf '%s\n' "${samples}" | wc -l)" -ge "${opt[min-samples]:-}" ] 2> /dev/null || exit 1
+                printf '%s\n' "${samples}" | sort -n | awk '{a[NR]=$1} END{print a[int((NR+1)/2)]}'
+                ;;
+            last-diagnostic)
+                state_file="${opt[session-dir]:-}/${opt[type]:-}_${opt[id]:-}.last-diagnostic"
+                [ ! -f "${state_file}" ] || cat "${state_file}" 2> /dev/null
+                ;;
+            precheck-result)
+                state_file="${opt[session-dir]:-}/${opt[key]:-}.precheck"
+                [ -f "${state_file}" ] || exit 1
+                { IFS= read -r cached_sha && IFS= read -r cached_status; } < "${state_file}" 2> /dev/null || exit 1
+                [ -n "${opt[sha]:-}" ] && [ "${cached_sha}" = "${opt[sha]}" ] || exit 1
+                case "${cached_status}" in
+                    pass | fail | timeout) printf '%s' "${cached_status}" ;;
+                    *) exit 1 ;;
+                esac
                 ;;
         esac
         exit 0
