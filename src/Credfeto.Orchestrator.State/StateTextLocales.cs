@@ -51,6 +51,23 @@ public static class StateTextLocales
         };
     }
 
+    // Whether [[ < ]]'s strcoll orders by en_US's (and en_GB's) collation in the caller's effective LC_COLLATE: false
+    // for C, POSIX and C.UTF-8 (byte order), true for en_US and en_GB, null for a locale the tool does not know or none
+    public static bool? IsEnglishCollation(string? collate)
+    {
+        if (collate is null)
+        {
+            return null;
+        }
+
+        return KindOf(collate) switch
+        {
+            Kind.C or Kind.C_UTF8 => false,
+            Kind.ENGLISH => true,
+            _ => null,
+        };
+    }
+
     private static Kind KindOf(string name)
     {
         if (name.Length == 0 || IsOneOf(name: name, first: "C", second: "POSIX"))

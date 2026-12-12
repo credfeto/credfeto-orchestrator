@@ -45,6 +45,21 @@ public static class StateFile
         return UnixFiles.ReadAsCat(path: path, failed: out failed);
     }
 
+    // What jq -R reads of path (UnixFiles.ReadAsJq): error is strerror's text for the open or read that failed, null
+    // when none did
+    public static byte[] ReadAsJq(string path, out string? error, out bool opened)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            throw new StateRefusedException("the state files are only read on Linux");
+        }
+
+        byte[] content = UnixFiles.ReadAsJq(path: path, error: out int errno, opened: out opened);
+        error = errno == 0 ? null : UnixFiles.Describe(errno);
+
+        return content;
+    }
+
     // grep's lines of path (StateGrep): nothing for a file it cannot open
     public static List<byte[]> GrepDigitLines(string path)
     {

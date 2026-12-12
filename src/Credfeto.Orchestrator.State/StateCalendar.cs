@@ -1,25 +1,22 @@
 using System;
 using System.Globalization;
+using System.Runtime.Versioning;
 
 namespace Credfeto.Orchestrator.State;
 
-// date -d "<day> -<n> day" +%Y-%m-%d, as date_days_before runs it: GNU date reads the day as its midnight in the local
-// time zone, moves it by whole calendar days and prints the date it lands on. The tool works that out on the calendar
-// and refuses whatever date could read or print differently: a day that is not a real date, a year outside 1000-9999
-// (date prints those in another shape), a midnight the time zone skips (date calls such a day invalid, or lands on
-// another one), and a TZ that names no zone file (glibc reads a POSIX rule there, or falls back to UTC).
+// date -d "<day> -<n> day" +%Y-%m-%d, as date_days_before runs it, worked out as GNU date and glibc do it (GnuDate) in
+// the time zone TZ and TZDIR give. The day lib/state passes is date +%Y-%m-%d output and the day count a plain number
+// (the constant SESSION_DENIALS_RETENTION_DAYS, or 1), so the tool refuses any other shape of either.
+[SupportedOSPlatform("linux")]
 public static class StateCalendar
 {
-    private const string DATE_FORMAT = "yyyy-MM-dd";
     private const int DATE_LENGTH = 10;
     private const int FIRST_HYPHEN = 4;
     private const int SECOND_HYPHEN = 7;
+    private const int FIRST_YEAR = 1000;
 
-    // A day count of more digits would land before the year 1000 from any day the tool takes
+    // A day count of more digits would land before the year 0 from any day the tool takes
     private const int LONGEST_DAY_COUNT = 7;
-
-    private static readonly int FirstDay = new DateOnly(year: 1000, month: 1, day: 1).DayNumber;
-    private static readonly int LastDay = DateOnly.MaxValue.DayNumber;
 
     // [[ =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] over ASCII text
     public static bool IsDateShape(string text)
@@ -42,90 +39,68 @@ public static class StateCalendar
         return true;
     }
 
-    // The zone glibc takes from TZ: the host's when TZ is not set, UTC when it is empty, otherwise the zone file it
-    // names, a leading colon dropped
-    public static TimeZoneInfo Zone(string? timeZone)
+    // date_days_before day days: what date prints, or null when date fails (a day that is not a real date, or whose
+    // midnight the time zone skips)
+    public static string? DaysBefore(string day, string days, string? timeZone, string? directory)
     {
-        if (timeZone is null)
-        {
-            return TimeZoneInfo.Local;
-        }
+        return Run(day: day, days: days, timeZone: timeZone, directory: directory).Printed;
+    }
 
-        if (timeZone.Length == 0)
-        {
-            return TimeZoneInfo.Utc;
-        }
+    // As DaysBefore, for the prune of the session-denials files (still answered in bash when the tool refuses): only
+    // a TZ that names a zone file (or none, or an empty one), real dates from the years 1000 to 9999, and midnights the
+    // zone keeps are taken, as before glibc's own reading of TZ was worked out
+    public static string DaysBeforeStrictly(string day, string days, string? timeZone, string? directory)
+    {
+        RequireZoneName(timeZone);
+        GnuDateResult result = Run(day: day, days: days, timeZone: timeZone, directory: directory);
 
-        string name = timeZone[0] == ':' ? timeZone[1..] : timeZone;
-
-        if (name.Length == 0 || name[0] == '/' || name.Contains("..", StringComparison.Ordinal))
+        if (timeZone is { Length: > 0 } && !result.ZoneFromFile)
         {
             throw new StateRefusedException("TZ does not name a zone in the zone database");
         }
 
-        try
+        if (result.Printed is not { } printed || result.Moved)
         {
-            return TimeZoneInfo.FindSystemTimeZoneById(name);
+            throw new StateRefusedException($"date fails on {days} days before {day}, or moves the day it lands on");
         }
-        catch (TimeZoneNotFoundException exception)
-        {
-            throw new StateRefusedException(
-                message: "TZ does not name a zone in the zone database, so date may read it another way",
-                innerException: exception
-            );
-        }
-        catch (InvalidTimeZoneException exception)
-        {
-            throw new StateRefusedException(
-                message: "TZ names a zone file that cannot be read",
-                innerException: exception
-            );
-        }
+
+        int year = int.Parse(s: printed.AsSpan(start: 0, length: 4), provider: CultureInfo.InvariantCulture);
+
+        return year >= FIRST_YEAR && Year(day) >= FIRST_YEAR
+            ? printed
+            : throw new StateRefusedException($"{days} days before {day} is outside the years 1000 to 9999");
     }
 
-    // date_days_before day days: the date days calendar days before day
-    public static string DaysBefore(string day, string days, TimeZoneInfo zone)
+    private static GnuDateResult Run(string day, string days, string? timeZone, string? directory)
     {
-        DateOnly start = Date(day: day, zone: zone);
-        long count = DayCount(days);
-        long number = start.DayNumber - count;
-
-        if (number < FirstDay || number > LastDay)
+        if (!IsDateShape(day))
         {
-            throw new StateRefusedException($"{days} days before {day} is outside the years 1000 to 9999");
+            throw new StateRefusedException($"'{day}' does not have the shape of the date date +%Y-%m-%d prints");
         }
 
-        DateOnly end = DateOnly.FromDayNumber((int)number);
-        RequireMidnight(date: end, zone: zone);
+        if (timeZone is not null && timeZone.Contains('�', StringComparison.Ordinal))
+        {
+            throw new StateRefusedException("TZ is not UTF-8");
+        }
 
-        return end.ToString(format: DATE_FORMAT, provider: CultureInfo.InvariantCulture);
+        return GnuDate.DaysBefore(
+            year: Year(day),
+            month: int.Parse(s: day.AsSpan(start: 5, length: 2), provider: CultureInfo.InvariantCulture),
+            day: int.Parse(s: day.AsSpan(start: 8, length: 2), provider: CultureInfo.InvariantCulture),
+            days: DayCount(days),
+            timeZone: timeZone,
+            directory: directory
+        );
     }
 
-    private static DateOnly Date(string day, TimeZoneInfo zone)
+    private static int Year(string day)
     {
-        if (
-            !IsDateShape(day)
-            || !DateOnly.TryParseExact(
-                s: day,
-                format: DATE_FORMAT,
-                provider: CultureInfo.InvariantCulture,
-                style: DateTimeStyles.None,
-                result: out DateOnly date
-            )
-            || date.DayNumber < FirstDay
-        )
-        {
-            throw new StateRefusedException($"{day} is not a date from the years 1000 to 9999, which date fails on");
-        }
-
-        RequireMidnight(date: date, zone: zone);
-
-        return date;
+        return int.Parse(s: day.AsSpan(start: 0, length: 4), provider: CultureInfo.InvariantCulture);
     }
 
     // date -d reads a number of days as decimal whatever leading zeros it has, and a sign or a space before it changes
     // its meaning, so only a plain number is taken
-    private static long DayCount(string days)
+    private static int DayCount(string days)
     {
         bool plain =
             days.Length is > 0 and <= LONGEST_DAY_COUNT
@@ -133,21 +108,26 @@ public static class StateCalendar
             && (days.Length == 1 || days[0] != '0');
 
         return plain
-            ? long.Parse(s: days, style: NumberStyles.None, provider: CultureInfo.InvariantCulture)
+            ? int.Parse(s: days, style: NumberStyles.None, provider: CultureInfo.InvariantCulture)
             : throw new StateRefusedException(
                 $"the day count '{days}' is not a plain number, which date reads its own way"
             );
     }
 
-    private static void RequireMidnight(DateOnly date, TimeZoneInfo zone)
+    // The zone names the prune takes: unset, empty, or a relative name under the zone directory (a leading colon
+    // dropped)
+    private static void RequireZoneName(string? timeZone)
     {
-        DateTime midnight = date.ToDateTime(time: TimeOnly.MinValue, kind: DateTimeKind.Unspecified);
-
-        if (zone.IsInvalidTime(midnight))
+        if (timeZone is not { Length: > 0 })
         {
-            string text = date.ToString(format: DATE_FORMAT, provider: CultureInfo.InvariantCulture);
+            return;
+        }
 
-            throw new StateRefusedException($"the time zone skips midnight on {text}, where date fails or moves it");
+        string name = timeZone[0] == ':' ? timeZone[1..] : timeZone;
+
+        if (name.Length == 0 || name[0] == '/' || name.Contains("..", StringComparison.Ordinal))
+        {
+            throw new StateRefusedException("TZ does not name a zone in the zone database");
         }
     }
 }

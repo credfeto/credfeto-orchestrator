@@ -34,7 +34,8 @@ public static class JqUtf8
 
     // jq -R's input (as jq -Rs reads it): jq reads raw input a line or RawReadLength bytes at a time, reads on to the
     // end of a character a read cut, and turns each read into a string by itself, so a sequence that is not UTF-8 at
-    // the end of a read is cut there. The input must not hold NUL, as no bash variable does
+    // the end of a read is cut there. A NUL byte is kept as U+0000 (jq finds a read's end by its newline, or at the
+    // end of the input by the NUL fgets wrote after the bytes, in a buffer it filled with 0xFF first)
     public static string DecodeRawInput(ReadOnlySpan<byte> bytes)
     {
         StringBuilder text = new(bytes.Length);
