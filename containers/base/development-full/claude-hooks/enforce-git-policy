@@ -33,7 +33,14 @@
 #   * Subcommand allowlist (#1387): whatever git subcommand follows -C (or
 #     the bare git token, before any -C auto-correction below) must be in
 #     GIT_ALLOWED_SUBCOMMANDS below. A missing subcommand or one not on the
-#     list blocks outright, regardless of whether -C is present or would be
+#     list blocks outright (rm and mv instead name their plain rm/mv plus
+#     git add -A route to retry in, except when an argument before the
+#     first -- is --cached (rm), -n/--dry-run, or one this hook cannot
+#     resolve - $VAR, $(...), an escaped $'...' or an unquoted brace
+#     expansion - which still stop outright; a -- straight after rm
+#     --pathspec-from-file given without = is that option's file name, not
+#     the end of the options - see
+#     block_disallowed_subcommand), regardless of whether -C is present or would be
 #     auto-corrected - this runs before the config/clone/auto-correct
 #     handling below, so a disallowed subcommand is never rewritten into an
 #     allowed-looking call. `config` and `clone` still need their own listed
@@ -125,7 +132,8 @@ export LC_ALL=C
 # Two denial classes (#1538). block: no permitted form exists, so the agent stops and reports
 # the message verbatim rather than reaching the same outcome another way. block_retry: the
 # reason names the exact form to retry in (git -C <dir>, run_in_background: true, a literal or
-# absolute path, a named replacement tool), and only that form may be retried.
+# absolute path, a named replacement tool, the plain rm/mv route for git rm/mv), and only that
+# form may be retried.
 block() {
   printf 'Blocked outright (command did not run - stop and report this message verbatim, do not wait for it; do not reach the same outcome by another tool, language, container or file rewrite): %s\n' "$1" >&2
   exit 2
@@ -172,7 +180,8 @@ GIT_SUBCOMMANDS_BESPOKE_POLICY=(config)
 #   - GIT_SUBCOMMANDS_REQUIRE_C: the default case - must be preceded by -C.
 #     cherry-pick added back (#1411) after a confirmed live need; the other subcommands #1394
 #     dropped as having no confirmed use (am, mv, remote, restore, revert, rm, tag) stay blocked -
-#     see test/enforce-git-policy.bats's pinned-blocked cases for those.
+#     see test/enforce-git-policy.bats's pinned-blocked cases for those. mv and rm stay off this
+#     list too: block_disallowed_subcommand names their plain rm/mv route instead.
 GIT_SUBCOMMANDS_REQUIRE_C=(add branch checkout cherry-pick commit diff fetch log ls-files ls-remote ls-tree merge pull push rebase reset rev-list rev-parse show stash status switch worktree)
 
 # Combined allowlist derived from the three lists above - single source of
@@ -245,6 +254,25 @@ ANSI_C_ESCAPE_MARKER=$'\x02'
 # value) and must never collide.
 OPAQUE_MARKER=$'\x01'
 
+# Sentinel for a resolved argument whose unquoted text may hold a brace expansion, the
+# has_brace_expansion rule enforce-allowed-dirs applies to its own flag r. shfmt keeps
+# --c{ached,} as one literal, but bash passes --cached and --c to git, so the literal is not
+# the argument git sees. The rule scans brace_scan_text: the word's unquoted Lit parts
+# joined, with a , in place of each unquoted non-literal part (extglob, substitution,
+# expansion, ...) and nothing for a quoted part. So '{a,b}' and "{$x}" are literal, while
+# {a,'b'} still expands, and {@(a,--no-verify,b)}, which shfmt splits into {, an extglob and
+# }, is flagged, since with extglob on bash may brace-split it. The rule is deliberately
+# fail-safe rather than an emulation of bash's brace parser (which pair a } closes depends on
+# whether a comma came first, so {x},--no-verify} expands to x} and --no-verify): it flags a
+# word with a {, a later , and a later } in that order anywhere, ignoring nesting, or a bash
+# sequence expression ({1..3}, {a..c}, {-1..2..1}). A backslash-escaped character counts as
+# none of these. This over-flags words such as {x},{y} or HEAD@{$n}, which quoting fixes, but
+# never flags a word with no comma, no non-literal part inside a brace and no sequence
+# (HEAD@{1}, stash@{0}, HEAD@{2}..HEAD@{1}, ../d/{x}.txt), nor an unclosed {a,b, which
+# bash leaves literal. Codepoint 3, built and kept distinct from the two markers above the
+# same way.
+BRACE_EXPANSION_MARKER=$'\x03'
+
 input=$(cat)
 raw_cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // .command // ""')
 
@@ -284,7 +312,8 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # the checks below), then the offsets line (each word's raw_cmd byte offset one past its
 # end - shfmt's own End.Offset - used by the auto-correction rewrite below to know
 # exactly where to splice "-C <dir>" in after a bare git token), then the resolved line
-# (#1399 - used only by check_hook_bypass_flags below, never for command-name/-C/subcommand
+# (#1399 - used only by check_hook_bypass_flags and git_rm_mv_leaves_work_tree below, and the
+# empty -C argument check, never for command-name/-C/subcommand
 # identification: a word built entirely from Lit/SglQuoted/DblQuoted-of-only-those pieces is
 # concatenated to its real literal value even when quoted - "--no-verify" or '--no-verify' is
 # indistinguishable from --no-verify to git itself, since the shell already stripped the
@@ -312,10 +341,17 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # (ANSI_C_ESCAPE_MARKER, a different codepoint from the opaque marker so the two can never
 # collide, computed once above) rather than being silently resolved to raw, undecoded escape
 # syntax or folded into the opaque marker itself - check_hook_bypass_flags fails closed on it
-# explicitly rather than either. Kept as a separate line rather than
-# widening the words line's own resolution: the "an obfuscated git name is opaque to this
-# hook" test relies on the words line staying conservative for the command-name/-C gate,
-# which must keep treating adjacent-quoted-literal splicing as opaque and deferring to
+# explicitly rather than either. A word whose unquoted parts hold a brace expansion gets a
+# third sentinel (BRACE_EXPANSION_MARKER, see its definition above) for the same reason:
+# bash turns it into other words before git sees them. The brace test runs before the
+# ANSI-C one and before the opaque fallthrough, so a word holding a brace and an escaped
+# $'...' ({$'\x61',--no-verify}) or a non-literal part ({@(a,--no-verify,b)}) gets the brace
+# sentinel: only that one is blocked as a -m/-F/-c/-C value, which bash would otherwise split
+# into a flag.
+# Kept as a separate line rather than widening the words line's own resolution: the "an
+# obfuscated git name is opaque to this hook" test relies on the words line staying
+# conservative for the command-name/-C gate, which must keep treating
+# adjacent-quoted-literal splicing as opaque and deferring to
 # reject-obfuscated-commands upstream - only the hook-bypass argument scan benefits from the
 # richer resolution). A fourth quoting form - a bare backslash in an unquoted word, e.g.
 # --no-\verify - is decoded too (#1399 code review round 3): outside any quoting, bash's own
@@ -342,6 +378,17 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # its own words line. The jq program is guarded like the ast=$(...) assignment above: a jq
 # error would otherwise leave $calls empty and the hook would silently allow the command.
 calls=$(printf '%s' "$ast" | jq -r '
+  def has_brace_expansion:
+    gsub("\\\\[\\s\\S]"; "_") as $s
+    | ($s | test("\\{[\\s\\S]*,[\\s\\S]*\\}"))
+      or ($s | test("\\{([-+]?[0-9]+|[A-Za-z])\\.\\.([-+]?[0-9]+|[A-Za-z])(\\.\\.[-+]?[0-9]+)?\\}"));
+  def brace_scan_text:
+    [(.Parts // [])[]
+     | if .Type == "Lit" then .Value
+       elif .Type == "SglQuoted" or .Type == "DblQuoted" then ""
+       else ","
+       end
+    ] | join("");
   def resolve_parts(unquoted):
     if length == 0 then ""
     else
@@ -365,7 +412,9 @@ calls=$(printf '%s' "$ast" | jq -r '
   ] | join("\t")),
   ([ .Args[] | (.End.Offset | tostring) ] | join("\t")),
   ([ .Args[] |
-     if (.Parts | any(.Type == "SglQuoted" and (.Dollar // false) and ((.Value // "") | test("\\\\")))) then
+     if (brace_scan_text | has_brace_expansion) then
+       ([3] | implode)
+     elif (.Parts | any(.Type == "SglQuoted" and (.Dollar // false) and ((.Value // "") | test("\\\\")))) then
        ([2] | implode)
      else
        (.Parts | resolve_parts(true)) as $r |
@@ -484,6 +533,21 @@ check_config_call() {
   return 0
 }
 
+# Blocks a hook-bypass-checked call whose argument holds an unquoted brace expansion: bash
+# turns --no-verif{y,} into --no-verify --no-verif before git sees it, so the literal text
+# cannot show whether a bypass flag is there. Reads sub.
+block_brace_expansion_argument() {
+  block_retry "git ${sub}: an argument containing an unquoted brace expansion ({a,b} or {1..3}) cannot be checked for a hook-bypass flag - write each argument out in full instead, or quote it ('{a,b}') to keep the brace literal"
+}
+
+# Blocks when resolved[$1], the value word of a value-consuming option, is an unquoted brace
+# expansion: {x,--no-verify} is not one value but x then --no-verify, which git reads as a
+# flag. Reads resolved and sub; changes no caller state.
+block_brace_expansion_option_value() {
+  [ "${resolved[$1]:-}" = "$BRACE_EXPANSION_MARKER" ] && block_brace_expansion_argument
+  return 0
+}
+
 # Blocks the git-hook-bypass flag (#1399) on subcommands whose hooks it
 # actually skips (GIT_SUBCOMMANDS_HOOK_BYPASS_CHECK above). Reads the
 # surrounding loop's state: resolved (per-word values, quoted literals
@@ -517,11 +581,17 @@ check_hook_bypass_flags() {
       "$OPAQUE_MARKER")
         block_retry "git ${sub}: an argument containing a dynamic expansion (\$VAR, \$(...), etc.) cannot be checked for a hook-bypass flag - spell it out plainly instead"
         ;;
+      "$BRACE_EXPANSION_MARKER")
+        block_brace_expansion_argument
+        ;;
       --no-verify | --no-v | --no-ve | --no-ver | --no-veri | --no-verif)
         block "git ${sub} --no-verify is not permitted - hook bypass is blocked"
         ;;
       -m | -F | -c | -C)
-        letter_consumes_value "${tk#-}" "$sub" && k=$((k + 1))
+        if letter_consumes_value "${tk#-}" "$sub"; then
+          k=$((k + 1))
+          block_brace_expansion_option_value "$k"
+        fi
         ;;
       -m* | -F* | -c* | -C*) : ;;
       -[!-]*)
@@ -545,7 +615,10 @@ check_hook_bypass_flags() {
               [ "$sub" = "commit" ] && block 'git commit -n is not permitted - hook bypass is blocked'
               ;;
             F | c | C | m)
-              letter_consumes_value "$bc" "$sub" && [ "$((pos + 1))" -eq "${#bundle}" ] && k=$((k + 1))
+              if letter_consumes_value "$bc" "$sub" && [ "$((pos + 1))" -eq "${#bundle}" ]; then
+                k=$((k + 1))
+                block_brace_expansion_option_value "$k"
+              fi
               break
               ;;
           esac
@@ -555,6 +628,64 @@ check_hook_bypass_flags() {
     esac
     k=$((k + 1))
   done
+}
+
+# Whether the git rm or git mv call names an option that leaves the work tree untouched
+# before its first --: --cached, or -n/--dry-run. Abbreviations follow git's documented
+# options: --c is unique among rm's, and --d among both rm's and mv's, to --dry-run; none of
+# either command's short options takes a value, so an n anywhere in a single-dash bundle
+# (-rn) is -n. mv has no --cached, so git rejects it there anyway. Reads the surrounding
+# loop's state: resolved, j. A dynamic or undecoded argument counts too, since it could
+# expand to one of them, and so does an unquoted brace expansion (--c{ached,}), which bash
+# expands into several words before git sees them.
+#
+# rm's --pathspec-from-file, given without =, takes the next word as its file even when that
+# word is --: git's parse-options takes a required value from the next argv without checking
+# it, so in `git rm --pathspec-from-file -- --cached` the -- is the file name and --cached is
+# still an option. Its unambiguous abbreviations start at --pathspec-fr, as --pathspec-f is
+# shared with --pathspec-file-nul. Only a following -- is stepped over: any other value word
+# is then tested like an option, which can only stop the call outright.
+git_rm_mv_leaves_work_tree() {
+  local k=$((j + 1)) tk
+  while [ "$k" -lt "${#resolved[@]}" ]; do
+    tk="${resolved[$k]}"
+    case "$tk" in
+      --) return 1 ;;
+      --c | --ca | --cac | --cach | --cache | --cached) return 0 ;;
+      "$OPAQUE_MARKER" | "$ANSI_C_ESCAPE_MARKER" | "$BRACE_EXPANSION_MARKER") return 0 ;;
+      --pathspec-fr | --pathspec-fro | --pathspec-from | --pathspec-from- | --pathspec-from-f | --pathspec-from-fi | --pathspec-from-fil | --pathspec-from-file)
+        [ "${resolved[$((k + 1))]:-}" = -- ] && k=$((k + 1))
+        ;;
+      --d | --dr | --dry | --dry- | --dry-r | --dry-ru | --dry-run) return 0 ;;
+      --*) ;;
+      -*n*) return 0 ;;
+    esac
+    k=$((k + 1))
+  done
+  return 1
+}
+
+# Blocks a subcommand that is not on GIT_ALLOWED_SUBCOMMANDS. git rm and git mv have a
+# permitted route: the plain rm or mv, which enforce-allowed-dirs checks against the
+# allowed directories, then git add -A to stage the result. git rm --cached keeps the file
+# on disk and a dry run changes nothing, which that route cannot do, so they have no
+# permitted form and stop outright. So does an argument this hook cannot resolve ($VAR,
+# $(...), an escaped $'...', or an unquoted brace expansion such as --c{ached,}), since it
+# could expand to either. Each counts only before the first --, except that a -- straight
+# after rm --pathspec-from-file is that option's file name, so the scan carries on past it
+# (see git_rm_mv_leaves_work_tree).
+block_disallowed_subcommand() {
+  case "$sub" in
+    rm)
+      git_rm_mv_leaves_work_tree ||
+        block_retry "git rm is not permitted - delete the file with rm <path> inside the work tree, then stage the deletion with git -C <dir> add -A <path>"
+      ;;
+    mv)
+      git_rm_mv_leaves_work_tree ||
+        block_retry "git mv is not permitted - move the file with mv <old> <new> inside the work tree, then stage both paths with git -C <dir> add -A <old> <new>"
+      ;;
+  esac
+  block "git subcommand '${sub}' is not permitted"
 }
 
 while IFS= read -r words_line && IFS= read -r ends_line && IFS= read -r resolved_line; do
@@ -624,7 +755,7 @@ while IFS= read -r words_line && IFS= read -r ends_line && IFS= read -r resolved
       if [ -z "$sub" ]; then
         block "git commands must include a subcommand"
       elif ! is_allowed_subcommand "$sub"; then
-        block "git subcommand '${sub}' is not permitted"
+        block_disallowed_subcommand
       fi
 
       in_list "$sub" "${GIT_SUBCOMMANDS_HOOK_BYPASS_CHECK[@]}" && check_hook_bypass_flags

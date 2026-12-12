@@ -128,15 +128,17 @@ make_writable_repo() {
 
 # The following have no confirmed use in this repo's own instructions, unlike every entry
 # actually on GIT_ALLOWED_SUBCOMMANDS - pinned as blocked so a future edit can't silently
-# widen the list back to them without a deliberate, reviewed change.
+# widen the list back to them without a deliberate, reviewed change. git rm and git mv are
+# fix-and-retry blocks naming the plain rm/mv plus git add -A route; the rest stop outright.
 @test "git am is blocked - no confirmed use in this repo" {
     run_hook_in_dir "git -C . am some.patch"
     [ "${status}" -eq 2 ]
 }
 
-@test "git mv is blocked - no confirmed use in this repo" {
+@test "git mv is blocked with a retry naming the plain mv then git add -A route" {
     run_hook_in_dir "git -C . mv old new"
-    [ "${status}" -eq 2 ]
+    assert_retry_block
+    [[ "${output}" == *'mv <old> <new> inside the work tree, then stage both paths with git -C <dir> add -A <old> <new>'* ]]
 }
 
 @test "git remote is blocked - actively moved away from in favour of git config --local" {
@@ -154,14 +156,196 @@ make_writable_repo() {
     [ "${status}" -eq 2 ]
 }
 
-@test "git rm is blocked - no confirmed use in this repo" {
+@test "git rm is blocked with a retry naming the plain rm then git add -A route" {
     run_hook_in_dir "git -C . rm file"
-    [ "${status}" -eq 2 ]
+    assert_retry_block
+    [[ "${output}" == *'rm <path> inside the work tree, then stage the deletion with git -C <dir> add -A <path>'* ]]
 }
 
-@test "git tag is blocked - no confirmed use in this repo" {
+@test "git rm without -C still gets the route, not an auto-correct rewrite" {
+    local repo
+    repo=$(make_writable_repo)
+    run_hook_in_dir "git rm file" "${repo}"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir> add -A <path>'* ]]
+}
+
+@test "git rm --cached is blocked outright, since the rm route would delete the file it keeps" {
+    run_hook_in_dir "git -C . rm --cached file"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+}
+
+@test "git rm with an abbreviated or quoted --cached is blocked outright" {
+    run_hook_in_dir "git -C . rm -r --cach file"
+    assert_outright_block
+    run_hook_in_dir "git -C . rm '--cached' file"
+    assert_outright_block
+}
+
+@test "git rm with a dynamic argument is blocked outright, since it could expand to --cached" {
+    # shellcheck disable=SC2016  # literal $FLAG - must reach the hook unexpanded
+    run_hook_in_dir 'git -C . rm $FLAG file'
+    assert_outright_block
+}
+
+# $'...' with no escape resolves like any other quoting, so only an escape reaches the
+# undecoded ANSI-C marker.
+@test "git rm with an ANSI-C quoted escaped argument is blocked outright, since it could decode to --cached" {
+    run_hook_in_dir "git -C . rm \$'\x2d\x2dcached' file"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+}
+
+@test "git rm of a file literally named --cached after -- still gets the route" {
+    run_hook_in_dir "git -C . rm -- --cached"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir> add -A <path>'* ]]
+}
+
+@test "git rm dry run is blocked outright, since the rm route would make a real deletion" {
+    run_hook_in_dir "git -C . rm -n f"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+    run_hook_in_dir "git -C . rm -rn f"
+    assert_outright_block
+    run_hook_in_dir "git -C . rm --dry-run f"
+    assert_outright_block
+    run_hook_in_dir "git -C . rm --dry f"
+    assert_outright_block
+}
+
+@test "git rm with a short-option bundle without n still gets the route" {
+    run_hook_in_dir "git -C . rm -rf f"
+    assert_retry_block
+}
+
+@test "git rm and git mv with a non-dry-run long option still get the route, even one containing n" {
+    run_hook_in_dir "git -C . rm --ignore-unmatch f"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir> add -A <path>'* ]]
+    run_hook_in_dir "git -C . mv --verbose a b"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir> add -A <old> <new>'* ]]
+}
+
+@test "git mv dry run is blocked outright, since the mv route would make a real move" {
+    run_hook_in_dir "git -C . mv -n a b"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'mv' is not permitted"* ]]
+    run_hook_in_dir "git -C . mv --dry-run a b"
+    assert_outright_block
+}
+
+@test "git mv with a dynamic argument is blocked outright, since it could expand to --dry-run" {
+    # shellcheck disable=SC2016  # literal $FLAG - must reach the hook unexpanded
+    run_hook_in_dir 'git -C . mv $FLAG a b'
+    assert_outright_block
+}
+
+@test "git mv of a file literally named -n after -- still gets the route" {
+    run_hook_in_dir "git -C . mv -- -n b"
+    assert_retry_block
+}
+
+# shfmt keeps an unquoted brace expansion as one literal, but bash expands it before git
+# sees it: --c{ached,} reaches git as --cached --c. Quoting keeps a brace literal.
+@test "git rm with an unquoted brace expansion that yields --cached is blocked outright" {
+    run_hook_in_dir "git -C . rm --c{ached,} f"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+}
+
+@test "git rm with an unquoted brace expansion that yields -n is blocked outright" {
+    run_hook_in_dir "git -C . rm {-n,} f"
+    assert_outright_block
+}
+
+@test "git mv with an unquoted brace expansion that yields --dry-run is blocked outright" {
+    run_hook_in_dir "git -C . mv {--dry-run,} a b"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'mv' is not permitted"* ]]
+}
+
+@test "git rm with a brace expansion that is only partly quoted is blocked outright, since bash still expands it" {
+    run_hook_in_dir "git -C . rm {--cached,'f'}"
+    assert_outright_block
+}
+
+@test "git rm of a single-quoted brace path still gets the route, since quoting keeps it literal" {
+    run_hook_in_dir "git -C . rm '{a,b}'"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir> add -A <path>'* ]]
+}
+
+@test "git rm of a path with a brace but no comma or .. still gets the route, since bash does not expand it" {
+    run_hook_in_dir "git -C . rm f@{1}"
+    assert_retry_block
+}
+
+@test "git rm with an unquoted brace expansion after -- still gets the route, since it can only name paths" {
+    run_hook_in_dir "git -C . rm -- {a,b}"
+    assert_retry_block
+}
+
+@test "git rm of a path with a .. outside its only brace pair still gets the route, since bash does not expand it" {
+    run_hook_in_dir "git -C . rm ../d/{x}.txt"
+    assert_retry_block
+    [[ "${output}" == *'git -C <dir> add -A <path>'* ]]
+}
+
+@test "git rm with an unquoted {1..3} sequence expansion is blocked outright" {
+    run_hook_in_dir "git -C . rm f{1..3}"
+    assert_outright_block
+}
+
+# A backslash-escaped } is literal to bash, so the comma after it is still inside the
+# outer pair: {f\},--cached} reaches git as f} --cached.
+@test "git rm with a brace expansion whose comma follows an escaped } is blocked outright" {
+    run_hook_in_dir 'git -C . rm {f\},--cached} x'
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+}
+
+# A comma after an inner pair still counts: bash expands {{x},--cached} to {x} --cached,
+# so a check of the innermost pair alone would miss it.
+@test "git rm with a nested brace expansion whose comma follows an inner pair is blocked outright" {
+    run_hook_in_dir "git -C . rm {{x},--cached} f"
+    assert_outright_block
+}
+
+# bash treats a } that comes before any comma as text and keeps the pair open, so
+# {x},--cached} reaches git as x} --cached.
+@test "git rm with a brace expansion whose comma follows an unpaired } is blocked outright" {
+    run_hook_in_dir "git -C . rm {x},--cached} f"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'rm' is not permitted"* ]]
+}
+
+@test "git mv with a brace expansion whose comma follows an unpaired } is blocked outright" {
+    run_hook_in_dir "git -C . mv {x},--dry-run} a b"
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'mv' is not permitted"* ]]
+}
+
+# rm's --pathspec-from-file takes the next word as its file even when that word is --, so
+# the -- does not end the options and a later --cached is still an option.
+@test "git rm --pathspec-from-file followed by -- still blocks a later --cached outright" {
+    run_hook_in_dir "git -C . rm --pathspec-from-file -- --cached"
+    assert_outright_block
+    run_hook_in_dir "git -C . rm --pathspec-from -- --cached"
+    assert_outright_block
+}
+
+@test "git rm --pathspec-from-file=<file> before -- still gets the route for a path named --cached" {
+    run_hook_in_dir "git -C . rm --pathspec-from-file=list -- --cached"
+    assert_retry_block
+}
+
+@test "git tag is blocked outright - no confirmed use in this repo" {
     run_hook_in_dir "git -C . tag v1.0.0"
-    [ "${status}" -eq 2 ]
+    assert_outright_block
+    [[ "${output}" == *"subcommand 'tag' is not permitted"* ]]
 }
 
 @test "a disallowed subcommand is blocked outright when -C is missing, not offered an auto-correct rewrite (#1387)" {
@@ -1147,6 +1331,175 @@ line two" && git -C . push'
     run_hook_in_dir 'git -C . push --no-${x}verify'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'cannot be checked for a hook-bypass flag'* ]]
+}
+
+# shfmt keeps an unquoted brace expansion as one literal, but bash passes
+# --no-verif{y,} to git as --no-verify --no-verif, so the literal cannot be checked.
+
+@test "an unquoted brace expansion that yields --no-verify is blocked" {
+    run_hook_in_dir 'git -C . commit --no-verif{y,} -m "wip"'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "an unquoted brace expansion as a -m value is blocked, since bash splits it into a further flag" {
+    run_hook_in_dir 'git -C . commit -m {wip,--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "an unquoted brace expansion as a bundle-trailing -F value is blocked" {
+    run_hook_in_dir 'git -C . commit -aF {notes.txt,--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+# A word holding an escaped $'...' as well as a brace expansion still splits: bash turns
+# -m {$'\x61',--no-verify} into -m a --no-verify. The brace test has to win over the
+# ANSI-C one, since an escaped -m value on its own is skipped as a message.
+@test "a brace expansion holding an escaped ANSI-C part as a -m value is blocked, since bash splits it into a further flag" {
+    run_hook_in_dir "git -C . commit -m {\$'\x61',--no-verify}"
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a brace expansion holding an escaped ANSI-C part as a bundle-trailing -F value is blocked" {
+    run_hook_in_dir "git -C . commit -aF {\$'\x61',--no-verify}"
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "an escaped ANSI-C -m value with no brace is still skipped as a message, not blocked" {
+    run_hook_in_dir "git -C . commit -m \$'line\n'"
+    [ "${status}" -eq 0 ]
+}
+
+@test "a quoted brace and a brace with no comma (HEAD@{1}) are not falsely blocked" {
+    run_hook_in_dir "git -C . commit -m wip '{a,b}'"
+    [ "${status}" -eq 0 ]
+    run_hook_in_dir 'git -C . rebase HEAD@{1}'
+    [ "${status}" -eq 0 ]
+}
+
+@test "a reflog range with .. between two brace pairs (HEAD@{2}..HEAD@{1}) is not falsely blocked" {
+    run_hook_in_dir 'git -C . cherry-pick HEAD@{2}..HEAD@{1}'
+    [ "${status}" -eq 0 ]
+}
+
+@test "an unquoted {1..3} sequence expansion is blocked, and the message says quoting keeps the brace literal" {
+    run_hook_in_dir 'git -C . commit -m wip f{1..3}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+    [[ "${output}" == *'to keep the brace literal'* ]]
+}
+
+@test "a nested brace expansion whose comma follows an inner pair is blocked, since bash still yields --no-verify" {
+    run_hook_in_dir 'git -C . commit -m wip {{x},--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+# bash expands }{x,--no-verify} to }x }--no-verify: a } before the first { does not stop
+# the later { , } from counting.
+@test "a brace expansion after a stray leading } is blocked, since bash still yields --no-verify" {
+    run_hook_in_dir 'git -C . commit -m wip }{x,--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+# bash treats a } that comes before any comma as text and keeps the pair open, so
+# {x},--no-verify} reaches git as x} --no-verify. The check ignores pairing and flags any
+# {, later , and later } in that order.
+@test "a brace expansion whose comma follows an unpaired } is blocked, since bash still yields --no-verify" {
+    run_hook_in_dir 'git -C . commit -m {x},--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a brace expansion whose comma follows a nested unpaired } is blocked, since bash still yields --no-verify" {
+    run_hook_in_dir 'git -C . commit -m wip {a{b}c}d,--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "an unquoted letter sequence expansion (f{a..c}) is blocked" {
+    run_hook_in_dir 'git -C . commit -m wip f{a..c}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+# bash expands a comma form only with a later } and leaves an unclosed {a,b literal, so
+# the check does not flag it.
+@test "an unclosed brace followed by a comma is not blocked, since bash does not expand it" {
+    run_hook_in_dir 'git -C . commit -m wip {a,b'
+    [ "${status}" -eq 0 ]
+}
+
+@test "a brace expansion with a single dot before its comma is blocked" {
+    run_hook_in_dir 'git -C . commit -m wip {a.b,c}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+# bash treats a backslash-escaped brace or comma as literal: {x\},--no-verify} is one
+# pair holding x} and --no-verify, so it reaches git as x} --no-verify.
+@test "a brace expansion whose comma follows an escaped } is blocked, since bash still yields --no-verify" {
+    run_hook_in_dir 'git -C . commit -m wip {x\},--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a brace expansion with an escaped } as a -m value is blocked, since bash splits it into a further flag" {
+    run_hook_in_dir 'git -C . commit -m {x\},--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a word whose braces are all escaped (f\{a,b\}) is not falsely blocked, since bash does not expand it" {
+    run_hook_in_dir "git -C . commit -m 'x' f\\{a,b\\}"
+    [ "${status}" -eq 0 ]
+}
+
+@test "an escaped comma ({a\,b}) or an escaped dot before a dot ({a\..b}) is not falsely blocked, since bash does not expand either" {
+    run_hook_in_dir 'git -C . commit -m wip {a\,b} {a\..b}'
+    [ "${status}" -eq 0 ]
+}
+
+# shfmt splits {@(a,--no-verify,b)} into a { literal, an extglob and a } literal, so its
+# commas are in no literal part, but with extglob on bash may still brace-split it into a
+# separate --no-verify. Each unquoted non-literal part counts as a comma for the check.
+@test "a brace holding an extglob as a -m value is blocked, since bash may split it into a further flag" {
+    run_hook_in_dir 'git -C . commit -m {@(a,--no-verify,b)}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a brace expansion holding a command substitution is blocked, since bash still yields --no-verify" {
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
+    run_hook_in_dir 'git -C . commit -m wip {$(echo a),--no-verify}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a brace whose only content is a command substitution is blocked as a -m value, since a non-literal part counts as a comma" {
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
+    run_hook_in_dir 'git -C . commit -m {$(echo a)}'
+    assert_retry_block
+    [[ "${output}" == *'unquoted brace expansion'* ]]
+}
+
+@test "a non-literal part with no brace after it, or a brace with no comma or non-literal part, is not falsely blocked" {
+    # shellcheck disable=SC2016  # literal $(...) and $x - must reach the hook unexpanded
+    run_hook_in_dir 'git -C . commit -m wip$(echo x)'
+    [ "${status}" -eq 0 ]
+    # shellcheck disable=SC2016
+    run_hook_in_dir 'git -C . commit -m $x{a}'
+    [ "${status}" -eq 0 ]
+    # shellcheck disable=SC2016
+    run_hook_in_dir 'git -C . commit -m "{$x}" {x}'
+    [ "${status}" -eq 0 ]
+    run_hook_in_dir 'git -C . stash show stash@{0}'
+    [ "${status}" -eq 0 ]
 }
 
 # git's own end-of-options marker (#1399 code review round 8): every argument after the

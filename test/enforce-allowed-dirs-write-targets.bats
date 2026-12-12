@@ -1240,6 +1240,21 @@ assert_protected_git_path() {
     assert_each 0 '' "touch '{a,b}.txt'" "python3 tool.py '{\"a\": 1}'"
 }
 
+# The brace check is deliberately fail-safe rather than an emulation of bash: it flags any
+# {, later , and later }, ignoring pairing, so {x},/etc/y} (which bash expands to x} and
+# /etc/y) is caught. That over-flags {x},{y}, which bash leaves literal; quoting fixes it.
+@test "a write target is blocked for a {1..3}, nested or unpaired brace expansion, but not for a .. with no sequence" {
+    assert_each 2 'brace' "touch f{1..3}.txt" "touch {{x},y}.txt" "touch }{a,b}.txt" "touch {x},/etc/y}" "touch {x},{y}"
+    assert_each 0 '' "touch a@{2}..b@{1}" "touch '{x},{y}'"
+}
+
+# shfmt splits {@(a,/etc/y)} into a { literal, an extglob and a } literal. The word is
+# non-literal, so it already blocks, but the message names the brace, since with extglob on
+# bash may brace-split it into /etc/y.
+@test "a write target with a brace holding an extglob is blocked as a brace expansion" {
+    assert_each 2 'brace' "touch {@(a,/etc/y)}"
+}
+
 @test "ordinary writes, reads of config and non-write redirections are allowed" {
     assert_each 0 '' \
         "echo hi > out.txt" \
