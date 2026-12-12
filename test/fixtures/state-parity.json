@@ -5038,7 +5038,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t1e2\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":1,\"denials\":1E+2,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/a\",\"sessions\":1,\"denials\":1E+2,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [
@@ -5059,7 +5059,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t1.5\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":1,\"denials\":1.5,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/a\",\"sessions\":1,\"denials\":1.5,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [
@@ -5080,7 +5080,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\tnan\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":1,\"denials\":null,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/a\",\"sessions\":1,\"denials\":null,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [
@@ -5101,7 +5101,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\tInfinity\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":1,\"denials\":1.7976931348623157e+308,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/a\",\"sessions\":1,\"denials\":1.7976931348623157e+308,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [
@@ -5122,7 +5122,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t 5\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":1,\"denials\":5,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/a\",\"sessions\":1,\"denials\":5,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [
@@ -5143,7 +5143,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t+5\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":1,\"denials\":5,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/a\",\"sessions\":1,\"denials\":5,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [
@@ -5164,7 +5164,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t-5\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":1,\"denials\":-5,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/a\",\"sessions\":1,\"denials\":-5,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [
@@ -5185,7 +5185,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t1234567890123456\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":1,\"denials\":1234567890123456,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/a\",\"sessions\":1,\"denials\":1234567890123456,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [
@@ -5227,7 +5227,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t999999999999999\\t0\\t0\\t-\\n2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t999999999999999\\t0\\t0\\t-\\n2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t999999999999999\\t0\\t0\\t-\\n2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t999999999999999\\t0\\t0\\t-\\n2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t999999999999999\\t0\\t0\\t-\\n2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t999999999999999\\t0\\t0\\t-\\n2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t999999999999999\\t0\\t0\\t-\\n2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t999999999999999\\t0\\t0\\t-\\n2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t999999999999999\\t0\\t0\\t-\\n2026-11-24T10:00:00+00:00\\to/a\\tIssue\\t1\\t999999999999999\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":10,\"denials\":9999999999999990,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/a\",\"sessions\":10,\"denials\":9999999999999990,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [
@@ -5332,7 +5332,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/\\xff\\tIssue\\t1\\t1\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":1,\"denials\":1,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/\\xef\\xbf\\xbd\",\"sessions\":1,\"denials\":1,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [
@@ -5353,7 +5353,7 @@
           "content": "2026-11-24T10:00:00+00:00\\to/a\\x00\\tIssue\\t1\\t1\\t0\\t0\\t-\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "stdout": "{\"sessions\":1,\"denials\":1,\"stalled\":0,\"quits\":0,\"repos\":[{\"repo\":\"o/a\\\\u0000\",\"sessions\":1,\"denials\":1,\"stalled\":0}],\"top_commands\":[]}\\n",
       "status": 0,
       "remaining": [

@@ -8,9 +8,9 @@
 # it lists the command; any other call runs in bash, as with its area off, and the run logs one line at most. Discord
 # (since slice 68 of ~70), the git reads (since slice 79 of ~100), the podman queries and session-outcome text
 # heuristics (since slice 80 of ~101), the Claude result reads (since slice 81 of ~101), the per-item state counter
-# and marker reads (since slice 82 of ~105) and the last diagnostic, pre-check result, pull-duration baseline and
-# rate-limit reads (since slice 83 of ~106) have no bash to run instead, so the binary is asked for them whatever it
-# lists. The
+# and marker reads (since slice 82 of ~105), the last diagnostic, pre-check result, pull-duration baseline and
+# rate-limit reads (since slice 83 of ~106) and the daily digest's session-denials summary and first-day-due reads
+# (since slice 84 of ~107) have no bash to run instead, so the binary is asked for them whatever it lists. The
 # stand-in binaries here print a full usage text to stderr for any command they lack, as the real tool does, so a
 # test sees it if one is ever asked.
 
@@ -192,27 +192,36 @@ _warnings() {
     [ "$(grep -cx "podman result-type-check --result ${file}" "${TEST_TMP}/calls")" -eq 1 ]
 }
 
-# Writes the state files the switched lib/state reads are run over: the owner's session-denials record of 2026-11-21
-# (one session with one denied cat) and none of 2026-11-22, and a digest marker saying the digest last went out on
-# 2026-11-20
+# Writes the state file the switched state read is run over: owner/repo's Workflow project cache, written just now
 _write_state_files() {
     OWNER=owner
-    mkdir -p "${SESSION_BASE_DIR}" "${ORCHESTRATOR_STATE_DIR}/owner"
-    printf 'ts\towner/repo\tIssue\t9\t1\t0\t0\tcat\n' > "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-21"
-    printf '2026-11-20\n' > "${ORCHESTRATOR_STATE_DIR}/owner/last-digest-sent"
+    REPO_FULL=owner/repo
+    mkdir -p "${SESSION_BASE_DIR}"
+    jq -n --argjson now "$(date +%s)" '{repo: "owner/repo", project_id: "PVT_bash", status_field_id: "PVTSSF_bash",
+        option_ids: {"Planning": "opt_bash"}, cache_version: "2", cached_at: $now}' > "$(project_cache_file_path)"
 }
 
-# One run's worth of the read-only lib/state queries that ORCHESTRATOR_DOTNET_STATE still switches and that check the
-# binary's capabilities (orchestrator_cmd_supports state <query>), answering in bash for a query it lacks: the
-# once-a-run check, then for each of 2026-11-21 and 2026-11-22 the owner's session-denials summary of that day and the
-# first day its digest is due on that day, each in a subshell as the callers do, printing one line of answers per day
+# The tool's hit for the same cache, as state project-cache prints it
+_tool_project_cache_hit() {
+    printf 'PVT_tool\nPVTSSF_tool\nPlanning\topt_tool\n' > "${TEST_TMP}/answer"
+}
+
+# One run's worth of the read-only state query that ORCHESTRATOR_DOTNET_STATE still switches and that checks the
+# binary's capabilities (orchestrator_cmd_supports state project-cache), answering in bash when it lacks it: the
+# once-a-run check, then load_project_cache for owner/repo (a hit in bash) and for owner/other (a miss: the cache is
+# owner/repo's), each in a subshell as the callers do, printing one line of answers per repository: the status, the
+# project id and the Planning option's id
 _run_state_cycle() {
-    local day answers
+    local repo answers
     check_orchestrator_cmd_capabilities
-    for day in 2026-11-21 2026-11-22; do
+    for repo in owner/repo owner/other; do
         answers=$(
-            printf '%s|' "$(summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.${day}")"
-            printf '%s|' "$(daily_digest_first_due_day owner "${day}")"
+            REPO_FULL=${repo}
+            _WF_PROJECT_ID=""
+            _WF_OPTION_IDS=()
+            status=0
+            load_project_cache || status=$?
+            printf '%s|%s|%s|' "${status}" "${_WF_PROJECT_ID}" "${_WF_OPTION_IDS[Planning]:-}"
         )
         printf '%s\n' "${answers}"
     done
@@ -222,20 +231,20 @@ _run_state_cycle() {
     local expected lines
     ORCHESTRATOR_DOTNET_STATE=1
     _write_state_files
-    printf 'state %s\n' digest-due session-denials-summary > "${TEST_TMP}/lacks"
+    printf 'state project-cache\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     expected=$(ORCHESTRATOR_DOTNET_STATE=0 _run_state_cycle)
     mapfile -t lines <<< "${expected}"
     [ "${#lines[@]}" -eq 2 ]
-    [ "${lines[0]}" = '{"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]}|2026-11-20|' ]
-    [ "${lines[1]}" = "null|2026-11-20|" ]
+    [ "${lines[0]}" = "0|PVT_bash|opt_bash|" ]
+    [ "${lines[1]}" = "1|||" ]
 
     run --separate-stderr _run_state_cycle
 
     [ "${status}" -eq 0 ]
     [ "${output}" = "${expected}" ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks state digest-due, state session-denials-summary, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks state project-cache, so those run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [[ "${stderr}" != *expected:* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
@@ -259,25 +268,25 @@ _run_state_cycle() {
 }
 
 @test "a self-installed binary that lists the state reads is asked them, and nothing is logged (#2095)" {
-    local query
     ORCHESTRATOR_DOTNET_STATE=1
     _write_state_files
     _install_stand_in
-    printf '1\n' > "${TEST_TMP}/answer"
+    _tool_project_cache_hit
 
     run --separate-stderr _run_state_cycle
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
-    for query in session-denials-summary digest-due; do
-        [ "$(grep -c "^state ${query} " "${TEST_TMP}/calls")" -eq 2 ]
-    done
+    # The tool's hit for both, read from its answer, not the file
+    [ "${output}" = "0|PVT_tool|opt_tool|
+0|PVT_tool|opt_tool|" ]
+    [ "$(grep -c "^state project-cache " "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "an ORCHESTRATOR_CMD the environment set is never probed and is asked as before (#2095)" {
     ORCHESTRATOR_DOTNET_STATE=1
     _write_state_files
-    printf 'state session-denials-summary\n' > "${TEST_TMP}/lacks"
+    printf 'state project-cache\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
 
@@ -285,7 +294,7 @@ _run_state_cycle() {
 
     [ "${status}" -eq 0 ]
     [ "$(grep -c -- '--capabilities' "${TEST_TMP}/calls")" -eq 0 ]
-    [ "$(grep -c '^state session-denials-summary ' "${TEST_TMP}/calls")" -eq 2 ]
+    [ "$(grep -c '^state project-cache ' "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "with every ORCHESTRATOR_DOTNET area off the installed binary is never run (#2095)" {

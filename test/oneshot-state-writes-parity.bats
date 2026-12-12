@@ -24,6 +24,11 @@
 # asks the tool's writes and checks them against the same file. A case marked "refuses" is one the tool must refuse
 # (or fail on without touching anything), so bash writes it.
 #
+# daily_digest_first_due_day always asks the tool since slice 84 of ~107 deleted its bash (STATE_WRITES_TOOL_READS):
+# its cases hold what bash printed, returned and left behind before that slice, they run only through the tool (the
+# switched-on test, given ORCHESTRATOR_PARITY_CMD), where the tool must answer each "answers" case and give no answer
+# (the read returns 2, unknown) for any other, and regenerating keeps their recorded results as they are.
+#
 # To regenerate the recorded results after a change to the cases, run the last test with STATE_WRITES_PARITY_REGENERATE
 # set to a directory; it writes each fixture there under its own name, keeping its cases and recording what the shell
 # prints, returns and leaves behind.
@@ -51,6 +56,14 @@ STATE_WRITES_FUNCTIONS=(save_infra_failure_count save_pr_invocation_counts save_
     append_session_denials_line record_preflight_failure daily_digest_first_due_day save_daily_digest_marker
     prune_session_denials_files ensure_item_state_dir link_pivot_pr_item_dir link_pivot_pr_transcripts
     link_pivot_pr_codegraph_index)
+
+# The functions among STATE_WRITES_FUNCTIONS that always ask the tool, with no bash to compare against
+STATE_WRITES_TOOL_READS=(daily_digest_first_due_day)
+
+# Returns 0 when case $1's function is one of STATE_WRITES_TOOL_READS
+_state_writes_tool_read() {
+    [[ " ${STATE_WRITES_TOOL_READS[*]} " == *" $(_state_writes_case "$1" '.function') "* ]]
+}
 
 # Prints field $2 (a jq path) of case $1
 _state_writes_case() {
@@ -218,11 +231,12 @@ _state_writes_left() {
 }
 
 # Runs every case for the locale the caller set in LC_ALL, as the caller has set ORCHESTRATOR_DOTNET_STATE, and prints
-# one line for each whose output, status or files left behind differ from the fixture. Switched on, it also checks
-# that the tool did exactly the "answers" cases (lib/state warns when bash writes, removes or answers instead) and
-# that the stderr matches what the switched-off run left in $1/stderr-0-<case>.
+# one line for each whose output, status or files left behind differ from the fixture. Switched off, it skips the
+# STATE_WRITES_TOOL_READS cases, which have no bash to run. Switched on, it also checks that the tool did exactly the
+# "answers" cases (lib/state warns when bash writes, removes or answers instead, or when it takes a read's answer as
+# unknown) and that the stderr of a write the tool did matches what the switched-off run left in $1/stderr-0-<case>.
 _check_state_writes_cases() {
-    local root="$1" count index name tool result expected expected_status left failures=0 warned
+    local root="$1" count index name tool result expected expected_status left failures=0 warned tool_read
     count=$(jq '.cases | length' "${STATE_WRITES_FIXTURE}")
     [ "${count}" -gt 0 ] || return 1
     for ((index = 0; index < count; index++)); do
@@ -231,12 +245,36 @@ _check_state_writes_cases() {
         if _state_writes_date_differs "${index}"; then
             continue
         fi
+        tool_read=0
+        if _state_writes_tool_read "${index}"; then
+            tool_read=1
+            [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] || continue
+        fi
         expected=$(
             printf '%b' "$(_state_writes_case "${index}" '.stdout')"
             printf x
         )
         expected_status=$(_state_writes_case "${index}" '.status')
         result=$(_state_writes_call "${root}/case" "${index}" "${root}/stderr-${ORCHESTRATOR_DOTNET_STATE}-${index}")
+        if [ "${tool_read}" = 1 ]; then
+            warned=answers
+            if grep -q 'taking its answer as unknown' "${root}/stderr-1-${index}"; then
+                warned=refuses
+            fi
+            if [ "${warned}" != "${tool}" ]; then
+                printf 'case %d (%s): the tool %s it, not %s\n' "${index}" "${name}" "${warned}" "${tool}"
+                failures=$((failures + 1))
+            fi
+            # A read the tool gives no answer for returns 2 (unknown), whatever bash answered
+            if [ "${warned}" = refuses ]; then
+                if [ "${result##*.}" != 2 ] || [ -n "${result%.*}" ]; then
+                    printf 'case %d (%s): printed [%s] status %s with no answer, expected nothing and status 2\n' \
+                        "${index}" "${name}" "$(printf '%s' "${result%.*}" | _state_writes_escape)" "${result##*.}"
+                    failures=$((failures + 1))
+                fi
+                continue
+            fi
+        fi
         if [ "${result%.*}x" != "${expected}" ] || [ "${result##*.}" != "${expected_status}" ]; then
             printf 'case %d (%s): printed [%s] status %s, expected [%s] status %s\n' "${index}" "${name}" \
                 "$(printf '%s' "${result%.*}" | _state_writes_escape)" "${result##*.}" \
@@ -249,7 +287,7 @@ _check_state_writes_cases() {
                 "$(_state_writes_case "${index}" '.left | tojson')"
             failures=$((failures + 1))
         fi
-        if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ]; then
+        if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && [ "${tool_read}" = 0 ]; then
             warned=answers
             if grep -qE '((writing|removing) it|answering) in bash instead' "${root}/stderr-1-${index}"; then
                 warned=refuses
@@ -412,7 +450,9 @@ DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers fa
             scenario=${entry%%:*}
             tool=${entry#*:}
             mkdir -p "${root}/off" "${root}/on"
-            ORCHESTRATOR_DOTNET_STATE=0 LC_ALL="${locale}" _digest_rollover_run "${root}/run" "${scenario}" "${root}/off"
+            # The first day due always comes from the tool, so both runs ask the same one for it
+            ORCHESTRATOR_DOTNET_STATE=0 ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" LC_ALL="${locale}" \
+                _digest_rollover_run "${root}/run" "${scenario}" "${root}/off"
             ORCHESTRATOR_DOTNET_STATE=1 ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" LC_ALL="${locale}" \
                 _digest_rollover_run "${root}/run" "${scenario}" "${root}/on"
             for file in stdout left; do
@@ -425,6 +465,10 @@ DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers fa
             if ! cmp -s <(grep -v '^$' "${root}/off/stderr") \
                 <(grep -v -e '^$' -e ' in bash instead$' -e '^credfeto-orchestrator: state: ' "${root}/on/stderr"); then
                 printf '%s %s: stderr differs\n' "${locale}" "${scenario}"
+                failures=$((failures + 1))
+            fi
+            if grep -q 'taking its answer as unknown' "${root}/off/stderr" "${root}/on/stderr"; then
+                printf '%s %s: the tool gave no first day due\n' "${locale}" "${scenario}"
                 failures=$((failures + 1))
             fi
             refused=answers
@@ -444,13 +488,16 @@ DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers fa
     local function
     for function in "${STATE_WRITES_FUNCTIONS[@]}"; do
         [ "$(jq -s --arg f "${function}" '[.[].cases[] | select(.function == $f and .tool == "answers")] | length' "${STATE_WRITES_FIXTURES[@]}")" -gt 0 ]
+        # A read that always asks the tool need not have a case it refuses
+        [[ " ${STATE_WRITES_TOOL_READS[*]} " != *" ${function} "* ]] || continue
         [ "$(jq -s --arg f "${function}" '[.[].cases[] | select(.function == $f and .tool == "refuses")] | length' "${STATE_WRITES_FIXTURES[@]}")" -gt 0 ]
     done
     [ "$(jq -s '[.[].cases[] | select(.stdout == null or .status == null or .left == null)] | length' "${STATE_WRITES_FIXTURES[@]}")" -eq 0 ]
 }
 
 # Rewrites the fixtures' recorded results from the shell functions: STATE_WRITES_PARITY_REGENERATE names the directory
-# each is written to, under its own name.
+# each is written to, under its own name. The STATE_WRITES_TOOL_READS cases keep their recorded results, which only a
+# tree from before slice 84 of ~107 (191f6a3f or earlier) can record.
 @test "regenerate the state writes parity fixture when STATE_WRITES_PARITY_REGENERATE is set (#252)" {
     [ -n "${STATE_WRITES_PARITY_REGENERATE:-}" ] || skip "STATE_WRITES_PARITY_REGENERATE is not set"
     _state_writes_skip_root
@@ -461,6 +508,10 @@ DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers fa
         count=$(jq '.cases | length' "${STATE_WRITES_FIXTURE}")
         : > "${results}"
         for ((index = 0; index < count; index++)); do
+            if _state_writes_tool_read "${index}"; then
+                jq -c --argjson i "${index}" '.cases[$i] | {stdout, status, left}' "${STATE_WRITES_FIXTURE}" >> "${results}"
+                continue
+            fi
             result=$(LC_ALL=C.UTF-8 _state_writes_call "${root}/case" "${index}" /dev/null)
             jq -n -c --arg stdout "$(printf '%s' "${result%.*}" | _state_writes_escape)" --argjson status "${result##*.}" \
                 --argjson left "$(_state_writes_left "${root}/case/state")" \

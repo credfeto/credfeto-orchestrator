@@ -5,7 +5,7 @@
 # record with its daily digest rollover.
 
 # Asks ORCHESTRATOR_CMD state <query> for a read-only lib/state answer that ORCHESTRATOR_DOTNET_STATE still switches
-# (#252: the session-denials summary, the digest's first day due and the project cache), passing the remaining
+# (#252: only the project cache, lib/workflow-board's load_project_cache, since slice 84 of ~107), passing the remaining
 # arguments. When the tool gives one (exit 0 or 1; a 4 is handed on too, which project-cache's caller takes for no
 # answer), sets state_tool_output to what it printed, byte for byte and trailing newlines kept, and state_tool_status
 # to its status, both locals of the caller, and returns 0. Otherwise (the tool refused, failed or is missing) warns and
@@ -33,12 +33,14 @@ _state_tool_answers() {
 
 # Asks ORCHESTRATOR_CMD state <query> (#252) for one of the reads that always ask the tool: the per-item reads since
 # slice 82 of ~105 deleted their switch and bash fallback (the infra-failure, invocation and env-unblock counters and
-# the runaway-blocked, plan-block, blocked-replan and background-stall markers), and the last diagnostic, the pre-check
-# result, the pull-duration baseline and the rate-limit check since slice 83 of ~106. Passes the remaining arguments.
-# Returns 0 when the tool answered, with its exit status in state_tool_status and what it printed, byte for byte, in
-# state_tool_output (both locals of the caller): exit 0 with the counter, the "<total> <idle>" pair, the diagnostic
-# text, the cached status or the baseline (nothing for a marker that is present or an owner that is rate-limited), or
-# exit 1 (a marker that is absent, no cached result, no baseline, an owner that is not rate-limited), and from
+# the runaway-blocked, plan-block, blocked-replan and background-stall markers), the last diagnostic, the pre-check
+# result, the pull-duration baseline and the rate-limit check since slice 83 of ~106, and the session-denials summary
+# and the daily digest's first day due since slice 84 of ~107. Passes the remaining arguments. Returns 0 when the tool
+# answered, with its exit status in state_tool_status and what it printed, byte for byte, in state_tool_output (both
+# locals of the caller): exit 0 with the counter, the "<total> <idle>" pair, the diagnostic text, the cached status,
+# the baseline, the summary or the first day due (nothing for a marker that is present, an owner that is rate-limited
+# or a digest that is not due), or exit 1 (a marker that is absent, no cached result, no baseline, an owner that is not
+# rate-limited, a session-denials file jq could not read, a day before today that cannot be worked out), and from
 # rate-limit exit 4 (not rate-limited, the file stale), for any file and any content. Any other status (2 a usage
 # error, 3 a refusal, 125 the answer could not be written, 126 or 127 the tool is missing, 130 and above a signal) is
 # no answer: this warns, naming the query and the exit status, and returns 1, and the caller returns 2 (unknown);
@@ -1359,35 +1361,18 @@ prune_session_denials_files() {
     return 0
 }
 
-# Prints a compact JSON summary of one per-day session-denials file: session, denial, stalled and
-# quit totals, per-repository totals, and the five most often denied command names (counted once
-# per session). Prints null when the file does not exist, so the digest can tell "no record" apart
-# from a recorded day with nothing in it. Malformed lines are skipped. With ORCHESTRATOR_DOTNET_STATE=1 the
-# tool summarises it (_state_tool_answers).
+# Prints a compact JSON summary of one per-day session-denials file, as the tool works it out (state
+# session-denials-summary, through _state_tool_read): session, denial, stalled and quit totals, per-repository totals,
+# and the five most often denied command names (counted once per session), with null for a file that does not exist,
+# so the digest can tell "no record" apart from a recorded day with nothing in it; malformed lines are skipped.
+# Returns 0 with the summary, 1 when the file could not be read (the tool's exit 1, as jq's failure was), and 2
+# (unknown), nothing printed, when the tool gives no answer. The caller takes any non-zero status as a summary it
+# does not have.
 summarise_session_denials_day() {
     local file="$1" state_tool_output state_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers session-denials-summary --file "${file}"; then
-        printf '%s' "${state_tool_output}"
-        return "${state_tool_status}"
-    fi
-    if [ ! -f "${file}" ]; then
-        printf 'null'
-        return 0
-    fi
-    jq -R -s -c '
-        [split("\n")[] | select(length > 0) | split("\t") | select(length >= 8)
-            | {repo: .[1], denials: ((.[4] | sub("^ +"; "") | tonumber?) // 0), stalled: (.[5] == "1"), quit: (.[6] == "1"),
-               commands: (if .[7] == "-" then [] else (.[7] | split(",")) end)}] as $s
-        | {sessions: ($s | length),
-           denials: ([$s[].denials] | add // 0),
-           stalled: ([$s[] | select(.stalled)] | length),
-           quits: ([$s[] | select(.quit)] | length),
-           repos: ($s | group_by(.repo)
-                | map({repo: .[0].repo, sessions: length, denials: ([.[].denials] | add), stalled: ([.[] | select(.stalled)] | length)})
-                | sort_by(-.denials, -.stalled, .repo)),
-           top_commands: ([$s[].commands[]] | group_by(.) | map({name: .[0], count: length})
-                | sort_by(-.count, .name) | .[0:5])}
-        ' "${file}"
+    _state_tool_read session-denials-summary --file "${file}" || return 2
+    printf '%s' "${state_tool_output}"
+    return "${state_tool_status}"
 }
 
 # Holds the date (YYYY-MM-DD) the owner's last daily digest was sent.
@@ -1422,7 +1407,8 @@ send_daily_digest_if_due() {
 # Summarises one day and the day before it and sends the daily digest for that day. Arguments:
 # owner, day, day_file, day_before_file. Returns 1, after warning with the owner and the failing
 # step, when either summary or the send fails, so the caller leaves the marker alone and the
-# digest is retried on the next tick.
+# digest is retried on the next tick. A summary the tool gives no answer for (2, unknown) is a
+# failed summary too: nothing is sent with a summary missing.
 summarise_and_send_daily_digest() {
     local owner="$1" day="$2" day_file="$3" day_before_file="$4" summary previous
     if ! summary=$(summarise_session_denials_day "${day_file}"); then
@@ -1477,34 +1463,20 @@ save_daily_digest_marker() {
 }
 
 # The first day the owner's daily digest is due for, worked out from the digest marker as
-# send_daily_digest_under_lock describes: prints nothing when the digest has gone out for every day before today;
-# otherwise prints that day, followed, when it had to be moved forward to the earliest day still on record
-# (SESSION_DENIALS_RETENTION_DAYS), by a line "catch-up <the marker's date>" (empty after "catch-up " when there was
-# no usable marker). Returns 1 when there is no usable marker and the day before today cannot be worked out. With
-# ORCHESTRATOR_DOTNET_STATE=1 the tool works it out (_state_tool_answers).
+# send_daily_digest_under_lock describes, by the tool (state digest-due, through _state_tool_read), given the shell's
+# effective LC_CTYPE and LC_COLLATE (the marker's date is compared with today as bash's [[ < ]] compares, in
+# LC_COLLATE) and TZ from the environment (the day arithmetic is date -d's): prints nothing when the digest has gone
+# out for every day before today; otherwise prints that day, followed, when it had to be moved forward to the earliest
+# day still on record (SESSION_DENIALS_RETENTION_DAYS), by a line "catch-up <the marker's date>" (empty after
+# "catch-up " when there was no usable marker). Returns 1 when there is no usable marker and the day before today
+# cannot be worked out, and 2 (unknown), nothing printed, when the tool gives no answer.
 daily_digest_first_due_day() {
-    local owner="$1" today="$2" marker last_sent="" earliest day state_tool_output state_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_answers digest-due \
-        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" --today "${today}" \
-        --retention-days "${SESSION_DENIALS_RETENTION_DAYS}"; then
-        printf '%s' "${state_tool_output}"
-        return "${state_tool_status}"
-    fi
-    marker=$(daily_digest_marker_path "${owner}")
-    [ -f "${marker}" ] && read -r last_sent < "${marker}"
-    if [[ "${last_sent}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-        if ! [[ "${last_sent}" < "${today}" ]]; then
-            return 0
-        fi
-        day="${last_sent}"
-    else
-        day=$(date_days_before "${today}" 1) || return 1
-    fi
-    if earliest=$(date_days_before "${today}" "${SESSION_DENIALS_RETENTION_DAYS}") && [[ "${day}" < "${earliest}" ]]; then
-        printf '%s\ncatch-up %s\n' "${earliest}" "${last_sent}"
-        return 0
-    fi
-    printf '%s\n' "${day}"
+    local owner="$1" today="$2" state_tool_output state_tool_status
+    _state_tool_read digest-due --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" --today "${today}" \
+        --retention-days "${SESSION_DENIALS_RETENTION_DAYS}" \
+        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 2
+    printf '%s' "${state_tool_output}"
+    return "${state_tool_status}"
 }
 
 # The body of send_daily_digest_if_due, run with the owner's digest lock held. The marker holds
@@ -1517,16 +1489,27 @@ daily_digest_first_due_day() {
 # an unreadable one) only yesterday is due. The catch-up reaches back at most
 # SESSION_DENIALS_RETENTION_DAYS days, since older per-day files have been pruned. Old per-day
 # files are pruned on every rollover attempt, whatever the send result. The first day due comes from
-# daily_digest_first_due_day.
+# daily_digest_first_due_day; when the tool gives no answer for it (2, unknown), no digest is sent
+# and the marker is left as it is, so the next tick tries again, and the old files are still
+# pruned, since the prune goes by today's date and the retention, not by the marker.
 send_daily_digest_under_lock() {
-    local owner="$1" today marker due day
+    local owner="$1" today marker due day due_status=0
     today=$(orchestrator_today) || { warn "Daily digest for ${owner}: could not work out today's date, skipping the digest"; return 0; }
     marker=$(daily_digest_marker_path "${owner}")
-    if ! due=$(daily_digest_first_due_day "${owner}" "${today}"); then
-        warn "Daily digest for ${owner}: could not work out the day before ${today}, skipping the digest"
-        prune_session_denials_files "${owner}" "${today}"
-        return 0
-    fi
+    due=$(daily_digest_first_due_day "${owner}" "${today}") || due_status=$?
+    case "${due_status}" in
+        0) ;;
+        1)
+            warn "Daily digest for ${owner}: could not work out the day before ${today}, skipping the digest"
+            prune_session_denials_files "${owner}" "${today}"
+            return 0
+            ;;
+        *)
+            warn "Daily digest for ${owner}: could not read the digest state for ${owner}, skipping the digest this tick"
+            prune_session_denials_files "${owner}" "${today}"
+            return 0
+            ;;
+    esac
     [ -n "${due}" ] || return 0
     day=${due%%$'\n'*}
     if [[ "${due}" == *$'\n'"catch-up "* ]]; then

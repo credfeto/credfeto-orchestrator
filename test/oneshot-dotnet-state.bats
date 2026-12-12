@@ -4,15 +4,16 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # functions overridden in @test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found; when on, the read-only lib/state query it
-# still switches here (the session-denials summary) asks ORCHESTRATOR_CMD state, takes its answer when it gives one
-# (exit 0 or 1) and runs its bash version, with a warning, when it does not. The per-item counter and marker reads
+# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found, it switches only the lib/state writes
+# (test/oneshot-dotnet-state-writes.bats) and the project cache (test/oneshot-dotnet-project-cache.bats); every
+# read-only lib/state query asks ORCHESTRATOR_CMD state whatever it says. The per-item counter and marker reads
 # (load_infra_failure_count, load_pr_invocation_counts, load_issue_invocation_counts, load_env_unblock_attempts,
-# runaway_blocked_marked, issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked) always ask
-# the tool, since slice 82 of ~105 deleted their switch and bash, and so do load_last_diagnostic, load_precheck_result,
-# pull_duration_baseline and is_owner_rate_limited, since slice 83 of ~106: a non-answer warns and returns 2
+# runaway_blocked_marked, issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked) have done
+# so since slice 82 of ~105 deleted their switch and bash, load_last_diagnostic, load_precheck_result,
+# pull_duration_baseline and is_owner_rate_limited since slice 83 of ~106, and the daily digest's
+# summarise_session_denials_day and daily_digest_first_due_day since slice 84 of ~107: a non-answer warns and returns 2
 # (unknown), and each caller fails closed, which the last tests here check. test/oneshot-state-parity.bats checks what
-# both sides print and return.
+# the tool prints and returns.
 
 bats_require_minimum_version 1.5.0
 
@@ -57,15 +58,20 @@ make_bash_state() {
     printf '10\n20\n30\n40\n50\n' > "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations"
     printf '99999999999\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
     printf 'ts\towner/repo\tIssue\t9\t1\t0\t0\tcat\n' > "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24"
+    printf '2026-11-20\n' > "${ORCHESTRATOR_STATE_DIR}/owner/last-digest-sent"
 }
 
-# Runs the query ORCHESTRATOR_DOTNET_STATE still switches here once, printing one line: what it printed, then its
-# status
-run_every_state_query() {
-    printf 'summary %s %s\n' "$(summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24")" "$?"
+# Runs the daily digest's two reads once each (the session-denials summary of 2026-11-24 and the first day due on
+# 2026-11-28), printing one line each: what it printed (a newline as |), then its status
+run_digest_reads() {
+    local text status
+    status=0
+    text=$(summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24") || status=$?
+    printf 'summary [%s] %s\n' "${text//$'\n'/|}" "${status}"
+    status=0
+    text=$(daily_digest_first_due_day owner 2026-11-28) || status=$?
+    printf 'due [%s] %s\n' "${text//$'\n'/|}" "${status}"
 }
-
-BASH_ANSWERS='summary {"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]} 0'
 
 # Runs each of the other reads that always ask the tool once (the last diagnostic, the pre-check result, the
 # pull-duration baseline and the rate-limit check), printing one line each: what it printed, then its status
@@ -123,30 +129,55 @@ _counter_read_calls() {
     [ "${output}" = "0" ]
 }
 
-@test "the switched lib/state queries never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
-    make_state_cmd_stub
+@test "the session-denials summary and digest-due reads ask ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check (#252)" {
+    local switch o="${ORCHESTRATOR_STATE_DIR}"
     make_bash_state
-    ORCHESTRATOR_DOTNET_STATE=0
-    run --separate-stderr run_every_state_query
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${BASH_ANSWERS}" ]
-    [ "${stderr}" = "" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
+    ORCHESTRATOR_CMD_CHECKED=1
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state project-cache'$'\n'
+    LC_ALL=C.UTF-8
+    for switch in 0 1; do
+        : > "${TOOL_STUB_DIR}/calls"
+        ORCHESTRATOR_DOTNET_STATE=${switch}
+        run --separate-stderr run_digest_reads
+        [ "${status}" -eq 0 ]
+        [ "${stderr}" = "" ]
+        # The stub's stand-ins read the files make_bash_state wrote
+        [ "${output}" = 'summary [{"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]}] 0
+due [2026-11-20] 0' ]
+        [ "$(tool_stub_calls)" = "state session-denials-summary --file ${o}/owner/session-denials.2026-11-24
+state digest-due --state-dir ${o} --owner owner --today 2026-11-28 --retention-days 30 --ctype C.UTF-8 --collate C.UTF-8" ]
+    done
 }
 
-@test "each switched lib/state query hands its query and options to ORCHESTRATOR_CMD state when switched on (#252)" {
-    make_state_cmd_stub
+@test "the digest-due read passes the shell's effective LC_CTYPE and LC_COLLATE as --ctype and --collate (#252)" {
+    local d none=""
     make_bash_state
-    _tool_answers "" 1
-    ORCHESTRATOR_DOTNET_STATE=1
-    PULL_DURATION_MIN_SAMPLES=4
-    run run_every_state_query
-    local o="${ORCHESTRATOR_STATE_DIR}"
-    [ "$(cat "${TEST_TMP}/cmd_args")" = "state
-session-denials-summary
---file
-${o}/owner/session-denials.2026-11-24
----" ]
+    d="digest-due --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --today 2026-11-28 --retention-days 30"
+    unset LC_ALL LC_CTYPE LC_COLLATE
+    LC_CTYPE=C.UTF-8
+    LANG=C
+    daily_digest_first_due_day owner 2026-11-28 > /dev/null
+    [ "$(tool_stub_calls)" = "state ${d} --ctype C.UTF-8 --collate C" ]
+    : > "${TOOL_STUB_DIR}/calls"
+    unset LC_CTYPE
+    LC_COLLATE=POSIX
+    LANG=C.UTF-8
+    daily_digest_first_due_day owner 2026-11-28 > /dev/null
+    [ "$(tool_stub_calls)" = "state ${d} --ctype C.UTF-8 --collate POSIX" ]
+    : > "${TOOL_STUB_DIR}/calls"
+    LC_ALL=C
+    LC_CTYPE=C.UTF-8
+    daily_digest_first_due_day owner 2026-11-28 > /dev/null
+    [ "$(tool_stub_calls)" = "state ${d} --ctype C --collate C" ]
+    : > "${TOOL_STUB_DIR}/calls"
+    unset LC_ALL LC_CTYPE LC_COLLATE LANG
+    daily_digest_first_due_day owner 2026-11-28 > /dev/null
+    [ "$(tool_stub_calls)" = "state ${d} --ctype  --collate ${none}" ]
+    # SESSION_DENIALS_RETENTION_DAYS goes as --retention-days
+    : > "${TOOL_STUB_DIR}/calls"
+    SESSION_DENIALS_RETENTION_DAYS=7
+    daily_digest_first_due_day owner 2026-11-28 > /dev/null
+    [[ "$(tool_stub_calls)" == "state digest-due "*" --retention-days 7 --ctype "* ]]
 }
 
 @test "each per-item read asks ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check (#252)" {
@@ -286,6 +317,32 @@ background-stall 2" ]
     [ "$(load_precheck_result main abc)" = fail ]
     _tool_answers "null" 0
     [ "$(summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24")" = null ]
+    _tool_answers $'{"sessions":0}\n\n' 0
+    text=$(
+        summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24"
+        printf x
+    )
+    [ "${text}" = $'{"sessions":0}\n\nx' ]
+    _tool_answers "" 1
+    run --separate-stderr summarise_session_denials_day "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-24"
+    [ "${status}" -eq 1 ]
+    [ "${output}" = "" ]
+    [ "${stderr}" = "" ]
+    _tool_answers $'2026-11-21\ncatch-up 2026-01-01\n' 0
+    text=$(
+        daily_digest_first_due_day owner 2026-11-28
+        printf x
+    )
+    [ "${text}" = $'2026-11-21\ncatch-up 2026-01-01\nx' ]
+    _tool_answers "" 0
+    run --separate-stderr daily_digest_first_due_day owner 2026-11-28
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "" ]
+    _tool_answers "" 1
+    run --separate-stderr daily_digest_first_due_day owner 2026-11-28
+    [ "${status}" -eq 1 ]
+    [ "${output}" = "" ]
+    [ "${stderr}" = "" ]
 }
 
 @test "is_owner_rate_limited keeps the rate-limit file on the tool's 0 and 1 and has the tool remove it on its 4 (#252)" {
@@ -320,23 +377,39 @@ owner" ]
     [ ! -e "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
 }
 
-@test "a switched query answers in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
-    make_state_cmd_stub
-    make_bash_state
-    ORCHESTRATOR_DOTNET_STATE=1
+@test "the session-denials summary and digest-due reads warn and return 2, printing nothing, when ORCHESTRATOR_CMD gives no answer (#252)" {
     local exit_code
-    for exit_code in 2 3 5 125 130 143; do
-        _tool_answers "wrong" "${exit_code}"
-        run --separate-stderr run_every_state_query
+    make_bash_state
+    for exit_code in 2 3 4 5 125 126 127 130 143; do
+        tool_stub_answer "${exit_code}" "wrong" state
+        run --separate-stderr run_digest_reads
         [ "${status}" -eq 0 ]
-        [ "${output}" = "${BASH_ANSWERS}" ]
-        [[ "${stderr}" == *"tool stderr"*"fake-orchestrator state session-denials-summary failed (exit ${exit_code}); answering in bash instead"* ]]
-        [ "$(grep -c 'answering in bash instead' <<< "${stderr}")" -eq 1 ]
+        [ "${output}" = "summary [] 2
+due [] 2" ]
+        [[ "${stderr}" == *"orchestrator-tool-stub state session-denials-summary failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [[ "${stderr}" == *"orchestrator-tool-stub state digest-due failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [ "$(grep -c '^! ' <<< "${stderr}")" -eq 2 ]
     done
+    # A tool killed by a signal
+    tool_stub_answer_run 'kill -TERM $$' state
+    run --separate-stderr run_digest_reads
+    [ "${output}" = "summary [] 2
+due [] 2" ]
+    [[ "${stderr}" == *"state session-denials-summary failed (exit 143); taking its answer as unknown"* ]]
+    [[ "${stderr}" == *"state digest-due failed (exit 143); taking its answer as unknown"* ]]
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
-    run --separate-stderr run_every_state_query
-    [ "${output}" = "${BASH_ANSWERS}" ]
-    [[ "${stderr}" == *"no-such-tool state session-denials-summary failed (exit 127); answering in bash instead"* ]]
+    run --separate-stderr run_digest_reads
+    [ "${output}" = "summary [] 2
+due [] 2" ]
+    [[ "${stderr}" == *"no-such-tool state session-denials-summary failed (exit 127); taking its answer as unknown"* ]]
+    [[ "${stderr}" == *"no-such-tool state digest-due failed (exit 127); taking its answer as unknown"* ]]
+    [[ "${stderr}" != *"in bash instead"* ]]
+    : > "${TEST_TMP}/not-executable"
+    ORCHESTRATOR_CMD="${TEST_TMP}/not-executable"
+    run --separate-stderr run_digest_reads
+    [ "${output}" = "summary [] 2
+due [] 2" ]
+    [[ "${stderr}" == *"not-executable state digest-due failed (exit 126); taking its answer as unknown"* ]]
 }
 
 @test "pull_duration_exceeds_baseline and mark_capped_block_for_forgiveness use the tool's answers (#252)" {
@@ -367,7 +440,7 @@ owner" ]
     local switch
     make_bash_state
     ORCHESTRATOR_CMD_CHECKED=1
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state session-denials-summary'$'\n'
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state project-cache'$'\n'
     PULL_DURATION_MIN_SAMPLES=4
     LC_ALL=C.UTF-8
     for switch in 0 1; do
@@ -862,4 +935,60 @@ _main_pr_then_issue_mocks() {
     [[ "${output}" == *"Skipping Issue #1 in org/repo: could not read whether owner org is rate-limited — retrying next tick"* ]]
     [[ "${output}" != *"notified Issue #1"* ]]
     [ "$(cat "${TEST_TMP}/claude_log")" = "Issue #2" ]
+}
+
+# The daily digest for owner on 2026-11-28, with the Discord send logged to ${TEST_TMP}/sent instead
+_digest_on_2026_11_28() {
+    orchestrator_today() { printf '2026-11-28\n'; }
+    notify_discord_daily_digest() { printf '%s %s\n' "$1" "$2" >> "${TEST_TMP}/sent"; }
+    send_daily_digest_if_due owner
+}
+
+@test "the daily digest skips this tick, leaving the marker, when the tool cannot read the first day due, and still prunes (#252)" {
+    local exit_code dir="${ORCHESTRATOR_STATE_DIR}/owner"
+    make_bash_state
+    for exit_code in 2 3 125 127; do
+        touch "${dir}/session-denials.2020-01-01"
+        tool_stub_answer "${exit_code}" "2026-11-20" state digest-due
+        run --separate-stderr _digest_on_2026_11_28
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"state digest-due failed (exit ${exit_code}); taking its answer as unknown"* ]]
+        [[ "${stderr}" == *"Daily digest for owner: could not read the digest state for owner, skipping the digest this tick"* ]]
+        [[ "${stderr}" != *"could not work out the day before"* ]]
+        [ ! -e "${TEST_TMP}/sent" ]
+        [ "$(cat "${dir}/last-digest-sent")" = 2026-11-20 ]
+        [ "$(tool_stub_call_count state session-denials-summary)" = 0 ]
+        # The prune goes by today's date, not by the marker
+        [ ! -e "${dir}/session-denials.2020-01-01" ]
+        [ -f "${dir}/session-denials.2026-11-24" ]
+    done
+    # The tool's own 1 (the day before today cannot be worked out) keeps its own warning
+    tool_stub_answer 1 "" state digest-due
+    run --separate-stderr _digest_on_2026_11_28
+    [[ "${stderr}" == *"Daily digest for owner: could not work out the day before 2026-11-28, skipping the digest"* ]]
+    [[ "${stderr}" != *"could not read the digest state"* ]]
+    [ ! -e "${TEST_TMP}/sent" ]
+    [ "$(cat "${dir}/last-digest-sent")" = 2026-11-20 ]
+}
+
+@test "the daily digest sends nothing for a day whose summary the tool cannot give, and keeps the marker on that day (#252)" {
+    local exit_code dir="${ORCHESTRATOR_STATE_DIR}/owner"
+    make_bash_state
+    printf '2026-11-24\n' > "${dir}/last-digest-sent"
+    for exit_code in 1 2 3 125; do
+        tool_stub_answer "${exit_code}" "" state session-denials-summary
+        run --separate-stderr _digest_on_2026_11_28
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"Daily digest for owner: failed to summarise ${dir}/session-denials.2026-11-24, will retry on the next tick"* ]]
+        [ ! -e "${TEST_TMP}/sent" ]
+        [ "$(cat "${dir}/last-digest-sent")" = 2026-11-24 ]
+        [ "$(tool_stub_call_count state session-denials-summary)" -gt 0 ]
+    done
+    # Only the day before's summary unknown: still nothing sent
+    tool_stub_answer 0 "null" state session-denials-summary
+    tool_stub_answer 3 "" state session-denials-summary --file "${dir}/session-denials.2026-11-23"
+    run --separate-stderr _digest_on_2026_11_28
+    [[ "${stderr}" == *"Daily digest for owner: failed to summarise ${dir}/session-denials.2026-11-23, will retry on the next tick"* ]]
+    [ ! -e "${TEST_TMP}/sent" ]
+    [ "$(cat "${dir}/last-digest-sent")" = 2026-11-24 ]
 }

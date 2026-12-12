@@ -449,8 +449,8 @@ state clear-rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner" ]
     [ "$(cat "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-28")" = $'2026-11-28T10:00:01+00:00\towner/repo\tIssue\t9\t0\t0\t0\t-' ]
 }
 
-# The daily digest's state (#252): the first day due from the digest marker, the marker write and the prune of the
-# old session-denials files, through make_state_changes_stub
+# The daily digest's state (#252): the first day due from the digest marker (which always asks the tool since slice
+# 84 of ~107), the marker write and the prune of the old session-denials files, through make_state_changes_stub
 make_digest_state_files() {
     mkdir -p "${ORCHESTRATOR_STATE_DIR}/owner"
     printf '2026-11-20\n' > "${ORCHESTRATOR_STATE_DIR}/owner/last-digest-sent"
@@ -470,16 +470,18 @@ run_every_digest_state_change() {
 BASH_DIGEST_CHANGES="owner/last-digest-sent $'2026-11-29\nx'
 owner/session-denials.2026-11-27 x"
 
-@test "the digest state never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
+@test "the digest writes never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off, though the first day due is asked of it (#252)" {
     make_state_changes_stub
     make_write_state
     make_digest_state_files
+    printf '2026-11-20\n' > "${TEST_TMP}/stdout-digest-due"
+    LC_ALL=C.UTF-8
     ORCHESTRATOR_DOTNET_STATE=0
     run --separate-stderr run_every_digest_state_change
     [ "${status}" -eq 0 ]
     [ "${output}" = "[2026-11-20]" ]
     [ "${stderr}" = "" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(recorded_state_changes)" = "state digest-due --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --today 2026-11-28 --retention-days 30 --ctype C.UTF-8 --collate C.UTF-8" ]
     [ "$(print_changed_state)" = "${BASH_DIGEST_CHANGES}" ]
 }
 
@@ -490,18 +492,19 @@ owner/session-denials.2026-11-27 x"
     local before d="${ORCHESTRATOR_STATE_DIR}"
     before=$(print_changed_state)
     printf '2026-11-21\ncatch-up 2026-01-01\n' > "${TEST_TMP}/stdout-digest-due"
+    LC_ALL=C.UTF-8
     ORCHESTRATOR_DOTNET_STATE=1
     run --separate-stderr run_every_digest_state_change
     [ "${status}" -eq 0 ]
     [ "${output}" = "[2026-11-21"$'\n'"catch-up 2026-01-01]" ]
     [ "${stderr}" = "" ]
-    [ "$(recorded_state_changes)" = "state digest-due --state-dir ${d} --owner owner --today 2026-11-28 --retention-days 30
+    [ "$(recorded_state_changes)" = "state digest-due --state-dir ${d} --owner owner --today 2026-11-28 --retention-days 30 --ctype C.UTF-8 --collate C.UTF-8
 state save-digest-marker --state-dir ${d} --owner owner --day 2026-11-29
 state prune-session-denials --state-dir ${d} --owner owner --today 2026-11-28 --retention-days 30" ]
     [ "$(print_changed_state)" = "${before}" ]
 }
 
-@test "the digest state warns and is worked out in bash when the tool does not answer or change it (#252)" {
+@test "the digest writes warn and are done in bash, and the first day due is unknown, when the tool does not answer or change them (#252)" {
     local tool_status
     for tool_status in 2 3 125; do
         rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
@@ -512,23 +515,24 @@ state prune-session-denials --state-dir ${d} --owner owner --today 2026-11-28 --
         ORCHESTRATOR_DOTNET_STATE=1
         run --separate-stderr run_every_digest_state_change
         [ "${status}" -eq 0 ]
-        [ "${output}" = "[2026-11-20]" ]
-        [ "$(grep -c "fake-orchestrator state digest-due failed (exit ${tool_status}); answering in bash instead" <<< "${stderr}")" -eq 1 ]
+        [ "${output}" = "[]" ]
+        [ "$(grep -c "fake-orchestrator state digest-due failed (exit ${tool_status}); taking its answer as unknown" <<< "${stderr}")" -eq 1 ]
         [ "$(grep -c "fake-orchestrator state save-digest-marker failed (exit ${tool_status}); writing it in bash instead" <<< "${stderr}")" -eq 1 ]
         [ "$(grep -c "fake-orchestrator state prune-session-denials failed (exit ${tool_status}); removing it in bash instead" <<< "${stderr}")" -eq 1 ]
         [ "$(print_changed_state)" = "${BASH_DIGEST_CHANGES}" ]
     done
 }
 
-@test "the digest state is worked out in bash, with a warning, when ORCHESTRATOR_CMD is missing (#252)" {
+@test "the digest writes are done in bash, with a warning, and the first day due is unknown, when ORCHESTRATOR_CMD is missing (#252)" {
     make_write_state
     make_digest_state_files
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     ORCHESTRATOR_DOTNET_STATE=1
     run --separate-stderr run_every_digest_state_change
     [ "${status}" -eq 0 ]
-    [ "${output}" = "[2026-11-20]" ]
-    [ "$(grep -c "no-such-tool state [a-z-]* failed (exit 127); [a-z ]* in bash instead" <<< "${stderr}")" -eq 3 ]
+    [ "${output}" = "[]" ]
+    [ "$(grep -c "no-such-tool state digest-due failed (exit 127); taking its answer as unknown" <<< "${stderr}")" -eq 1 ]
+    [ "$(grep -c "no-such-tool state [a-z-]* failed (exit 127); [a-z ]* in bash instead" <<< "${stderr}")" -eq 2 ]
     [ "$(print_changed_state)" = "${BASH_DIGEST_CHANGES}" ]
 }
 
@@ -540,6 +544,7 @@ state prune-session-denials --state-dir ${d} --owner owner --today 2026-11-28 --
     send_daily_digest_for_day() { printf 'day %s\n' "$3"; }
     SESSION_DENIALS_RETENTION_DAYS=2
     ORCHESTRATOR_DOTNET_STATE=1
+    LC_ALL=C.UTF-8
     printf '2026-11-26\ncatch-up 2026-11-01\n' > "${TEST_TMP}/stdout-digest-due"
     run --separate-stderr send_daily_digest_under_lock owner
     [ "${status}" -eq 0 ]
@@ -553,12 +558,22 @@ state prune-session-denials --state-dir ${d} --owner owner --today 2026-11-28 --
     run --separate-stderr send_daily_digest_under_lock owner
     [ "${status}" -eq 0 ]
     [ "${output}" = "" ]
-    [ "$(recorded_state_changes)" = "state digest-due --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --today 2026-11-28 --retention-days 2" ]
+    [ "$(recorded_state_changes)" = "state digest-due --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --today 2026-11-28 --retention-days 2 --ctype C.UTF-8 --collate C.UTF-8" ]
     printf '1' > "${TEST_TMP}/status-digest-due"
     run --separate-stderr send_daily_digest_under_lock owner
     [ "${status}" -eq 0 ]
     [[ "${stderr}" == *"Daily digest for owner: could not work out the day before 2026-11-28, skipping the digest"* ]]
     [ "$(recorded_state_changes | tail -n 1)" = "state prune-session-denials --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --today 2026-11-28 --retention-days 2" ]
+    # No answer (unknown): no day is sent, the marker is not written, and the old files are still pruned
+    printf '3' > "${TEST_TMP}/status-digest-due"
+    rm "${TEST_TMP}/cmd_args"
+    run --separate-stderr send_daily_digest_under_lock owner
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"fake-orchestrator state digest-due failed (exit 3); taking its answer as unknown"* ]]
+    [[ "${stderr}" == *"Daily digest for owner: could not read the digest state for owner, skipping the digest this tick"* ]]
+    [ "$(grep -c '^day ' <<< "${output}")" -eq 0 ]
+    [ "$(recorded_state_changes | cut -d ' ' -f 1-2)" = "state digest-due
+state prune-session-denials" ]
 }
 
 # The per-item state directories (#252): a transcript and a CodeGraph index directory made, then the pivot's links,

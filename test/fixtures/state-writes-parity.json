@@ -15204,7 +15204,7 @@
           "content": "2026-11-25\\x00\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "SESSION_DENIALS_RETENTION_DAYS": "30"
       },
@@ -15242,7 +15242,7 @@
           "content": "\\xc3\\xa92026-11-25\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "SESSION_DENIALS_RETENTION_DAYS": "30"
       },
@@ -15280,7 +15280,7 @@
           "content": "2026-11-25\\xff\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "SESSION_DENIALS_RETENTION_DAYS": "30"
       },
@@ -15319,7 +15319,7 @@
           "mode": "0000"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "SESSION_DENIALS_RETENTION_DAYS": "30"
       },
@@ -15498,7 +15498,7 @@
         "2026-13-01"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "SESSION_DENIALS_RETENTION_DAYS": "30"
       },
@@ -15530,7 +15530,7 @@
           "content": "2026-11-20\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "SESSION_DENIALS_RETENTION_DAYS": "30"
       },
@@ -15639,7 +15639,7 @@
         "2026-11-28"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "SESSION_DENIALS_RETENTION_DAYS": "30",
         "TZ": "Nope/Zone"
@@ -15667,7 +15667,7 @@
         "2026-11-28"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "SESSION_DENIALS_RETENTION_DAYS": "30",
         "TZ": "GMT0BST,M3.5.0/1,M10.5.0"
@@ -15695,7 +15695,7 @@
         "2026-03-08"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "SESSION_DENIALS_RETENTION_DAYS": "30",
         "TZ": "America/Havana"
@@ -15724,7 +15724,7 @@
         "2026-03-09"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
       "globals": {
         "SESSION_DENIALS_RETENTION_DAYS": "30",
         "TZ": "America/Havana"

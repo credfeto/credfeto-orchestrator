@@ -487,27 +487,10 @@ STUBEOF
     [ -f "${dir}/last-digest-sent" ]
 }
 
-@test "summarise_session_denials_day prints null for a missing file" {
-    run summarise_session_denials_day "${TEST_TMP}/does-not-exist"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "null" ]
-}
-
-@test "summarise_session_denials_day totals sessions, denials, stalled and quits per repository and command" {
-    local day_file="${TEST_TMP}/day"
-    printf '%s\n' \
-        "$(printf '2026-10-05T01:00:00+00:00\torg/a\tPullRequest\t1\t3\t1\t0\tgit,gh')" \
-        "$(printf '2026-10-05T02:00:00+00:00\torg/a\tIssue\t2\t0\t0\t0\t-')" \
-        "$(printf '2026-10-05T03:00:00+00:00\torg/b\tIssue\t3\t1\t1\t1\tgit')" \
-        "not a valid line" > "${day_file}"
-
-    run summarise_session_denials_day "${day_file}"
-    [ "${status}" -eq 0 ]
-    [ "$(printf '%s' "${output}" | jq -c '[.sessions, .denials, .stalled, .quits]')" = "[3,4,2,1]" ]
-    [ "$(printf '%s' "${output}" | jq -c '.repos | map([.repo, .sessions, .denials, .stalled])')" = '[["org/a",2,3,1],["org/b",1,1,1]]' ]
-    [ "$(printf '%s' "${output}" | jq -c '.top_commands')" = '[{"name":"git","count":2},{"name":"gh","count":1}]' ]
-}
-
+# The digest's first day due and each day's summary come from the tool since slice 84 of ~107 (state digest-due and
+# session-denials-summary): the digest tests below run on the tool stub's stand-ins for them (test/tool_stub.bash), and
+# the reads themselves are tested in C# (test/fixtures/state-*-parity.json); test/oneshot-dotnet-state.bats covers the
+# wiring.
 @test "send_daily_digest_if_due sends yesterday's digest once per day, not twice" {
     orchestrator_today() { printf '2026-10-05'; }
     local digest_log="${TEST_TMP}/digest.log"

@@ -133,6 +133,19 @@
 #                                          line of <key>.precheck (pass, fail or timeout) when its first line is --sha,
 #                                          exit 0, else exits 1. --ctype and --collate are ignored. The reads themselves
 #                                          are tested in C# (test/fixtures/state-parity.json, state-reads-parity.json)
+#   state session-denials-summary and digest-due
+#                                          answer as lib/state's bash did before the tool did (slice 84): the summary
+#                                          prints null when --file is not a regular file, else the jq -R -s -c summary
+#                                          of it (/usr/bin/jq, so a test's jq stub is not asked), exit 0, or 1 where jq
+#                                          fails; digest-due reads the first line of --owner's last-digest-sent under
+#                                          --state-dir with read -r and prints nothing when that date is not before
+#                                          --today, else the first day due (the marker's date, or the day before --today
+#                                          when it holds no date) and, when that is before the day --retention-days
+#                                          before --today, that day and a "catch-up <marker date>" line instead, exit 0,
+#                                          or 1 when date -d cannot work out the day before --today. It compares in its
+#                                          own locale and works in the TZ it was given; --ctype and --collate are
+#                                          ignored. The reads themselves are tested in C# (test/fixtures/state-parity.json,
+#                                          state-writes-parity.json, state-digest-parity.json, state-summary-parity.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -935,6 +948,53 @@ case "$1 ${2:-}" in
                 esac
                 ;;
         esac
+        exit 0
+        ;;
+    "state session-denials-summary" | "state digest-due")
+        # The daily digest's reads as lib/state answered them in bash before the tool did (slice 84), over the files
+        # --file and --state-dir name, so the digest tests keep their answers; the reads themselves are tested in C#
+        # (StateParityTests, StateWritesParityTests and their fixtures)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        if [ "$2" = session-denials-summary ]; then
+            if [ ! -f "${opt[file]:-}" ]; then
+                printf 'null'
+                exit 0
+            fi
+            /usr/bin/jq -R -s -c '
+                [split("\n")[] | select(length > 0) | split("\t") | select(length >= 8)
+                    | {repo: .[1], denials: ((.[4] | sub("^ +"; "") | tonumber?) // 0), stalled: (.[5] == "1"),
+                       quit: (.[6] == "1"), commands: (if .[7] == "-" then [] else (.[7] | split(",")) end)}] as $s
+                | {sessions: ($s | length),
+                   denials: ([$s[].denials] | add // 0),
+                   stalled: ([$s[] | select(.stalled)] | length),
+                   quits: ([$s[] | select(.quit)] | length),
+                   repos: ($s | group_by(.repo)
+                        | map({repo: .[0].repo, sessions: length, denials: ([.[].denials] | add),
+                            stalled: ([.[] | select(.stalled)] | length)})
+                        | sort_by(-.denials, -.stalled, .repo)),
+                   top_commands: ([$s[].commands[]] | group_by(.) | map({name: .[0], count: length})
+                        | sort_by(-.count, .name) | .[0:5])}
+                ' "${opt[file]}" || exit 1
+            exit 0
+        fi
+        today="${opt[today]:-}"
+        marker="${opt[state-dir]:-}/${opt[owner]:-}/last-digest-sent"
+        last_sent=""
+        [ -f "${marker}" ] && read -r last_sent < "${marker}"
+        if [[ "${last_sent}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            [[ "${last_sent}" < "${today}" ]] || exit 0
+            day="${last_sent}"
+        else
+            day=$(date -d "${today} -1 day" +%Y-%m-%d) || exit 1
+        fi
+        if earliest=$(date -d "${today} -${opt[retention-days]:-} day" +%Y-%m-%d) && [[ "${day}" < "${earliest}" ]]; then
+            printf '%s\ncatch-up %s\n' "${earliest}" "${last_sent}"
+            exit 0
+        fi
+        printf '%s\n' "${day}"
         exit 0
         ;;
     git\ *)
