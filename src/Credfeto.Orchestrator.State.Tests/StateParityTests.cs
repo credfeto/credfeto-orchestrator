@@ -15,8 +15,8 @@ namespace Credfeto.Orchestrator.State.Tests;
 // Every fixture case, asked through the state command line over the same state files: the query must print, return
 // and leave behind what the shell function did, or refuse the cases marked "refuses". The reads whose bash fallback
 // is gone (StateParityFixture.AlwaysAnsweredFunctions) must answer every case whatever it is marked, the counter and
-// rate-limit reads in the case's locale (--ctype and --collate), apart from an argument that is not UTF-8, which
-// .NET's argv cannot hold.
+// rate-limit reads and the digest's first due day in the case's locale (--ctype and --collate) and the digest in its
+// TZ, apart from an argument that is not UTF-8, which .NET's argv cannot hold.
 [SupportedOSPlatform("linux")]
 public sealed class StateParityTests : TestBase
 {
@@ -27,9 +27,15 @@ public sealed class StateParityTests : TestBase
     // PULL_DURATION_MIN_SAMPLES's lib/globals default, for a case that does not set it
     private const string DEFAULT_MIN_SAMPLES = "5";
 
+    // SESSION_DENIALS_RETENTION_DAYS's lib/globals value, for a case that does not set it
+    private const string DEFAULT_RETENTION_DAYS = "30";
+
+    private const string SUMMARY_FUNCTION = "summarise_session_denials_day";
+
     // The only stderr a query may write: the warning for a NUL byte bash's command substitution drops, as bash warns
     // (grep's "binary file matches" and read's silent drop give none)
     private const string NUL_WARNING = "credfeto-orchestrator: state: warning: ignored a NUL byte in ";
+    private const string JQ_ERROR = "credfeto-orchestrator: state: jq: error: ";
 
     public static Task<TheoryData<string, int, string, string>> CasesAsync()
     {
@@ -56,8 +62,7 @@ public sealed class StateParityTests : TestBase
 
             await using StringWriter error = new(CultureInfo.InvariantCulture);
             await using MemoryStream output = new();
-            int status = await StateCommandRunner
-                .CreateDefault()
+            int status = await Runner(parity)
                 .RunAsync(
                     args: Arguments(state: state, parity: parity, locale: locale),
                     output: output,
@@ -80,7 +85,7 @@ public sealed class StateParityTests : TestBase
             }
 
             Assert.Equal(
-                expected: Describe(name: name, status: parity.Status, stdout: PrintfEscapes.Decode(parity.Stdout)),
+                expected: Describe(name: name, status: Status(parity), stdout: PrintfEscapes.Decode(parity.Stdout)),
                 actual: Describe(name: name, status: status, stdout: output.ToArray())
             );
             Assert.Equal(expected: parity.Remaining, actual: Remaining(state));
@@ -90,6 +95,16 @@ public sealed class StateParityTests : TestBase
         {
             root.Delete(recursive: true);
         }
+    }
+
+    // The tool with the case's TZ and TZDIR (unset when the case has none) as its environment
+    private static StateCommandRunner Runner(StateParityCase parity)
+    {
+        return new(
+            queries: new StateQueries(TimeProvider.System),
+            input: () => Stream.Null,
+            environment: name => parity.Globals.TryGetValue(key: name, value: out string? value) ? value : null
+        );
     }
 
     private static bool ExpectsRefusal(StateParityCase parity)
@@ -108,7 +123,8 @@ public sealed class StateParityTests : TestBase
         return parity.Arguments.Any(argument => Decoded(argument).Contains('\uFFFD', StringComparison.Ordinal));
     }
 
-    // Nothing on stderr, or one NUL warning when a file the case starts with holds a NUL byte
+    // Nothing on stderr, or one NUL warning when a file the case starts with holds a NUL byte, or jq's error for a
+    // session-denials file jq could not open or read
     private static void AssertOnlyNulWarnings(string name, StateParityCase parity, string error)
     {
         bool holdsNul = parity.Files.Any(file =>
@@ -120,7 +136,25 @@ public sealed class StateParityTests : TestBase
             && lines.Length == 1
             && lines[0].StartsWith(value: NUL_WARNING, comparisonType: StringComparison.Ordinal);
 
-        Assert.True(condition: lines.Length == 0 || onlyWarning, userMessage: $"{name}: unexpected stderr {error}");
+        bool onlyJqError =
+            Status(parity) != 0
+            && StringComparer.Ordinal.Equals(x: parity.Function, y: SUMMARY_FUNCTION)
+            && lines.Length == 1
+            && lines[0].StartsWith(value: JQ_ERROR, comparisonType: StringComparison.Ordinal);
+
+        Assert.True(
+            condition: lines.Length == 0 || onlyWarning || onlyJqError,
+            userMessage: $"{name}: unexpected stderr {error}"
+        );
+    }
+
+    // The status the tool gives: summarise_session_denials_day returns jq's 2 for a file it cannot open, where the
+    // tool answers 1
+    private static int Status(StateParityCase parity)
+    {
+        return parity.Status != 0 && StringComparer.Ordinal.Equals(x: parity.Function, y: SUMMARY_FUNCTION)
+            ? StateQueries.NotFound
+            : parity.Status;
     }
 
     private static string Describe(string name, int status, ReadOnlySpan<byte> stdout)
@@ -154,6 +188,10 @@ public sealed class StateParityTests : TestBase
             {
                 File.CreateSymbolicLink(path: path, pathToTarget: Decoded(file.Link));
             }
+            else if (file.Fifo)
+            {
+                NativeMethods.Fifo(path);
+            }
             else
             {
                 await File.WriteAllBytesAsync(
@@ -162,6 +200,14 @@ public sealed class StateParityTests : TestBase
                     cancellationToken: cancellationToken
                 );
             }
+        }
+
+        foreach (StateParityFile file in parity.Files.Where(file => file.Mode is not null))
+        {
+            File.SetUnixFileMode(
+                path: state + "/" + Decoded(file.Path),
+                mode: (UnixFileMode)Convert.ToInt32(value: file.Mode, fromBase: 8)
+            );
         }
     }
 
@@ -215,6 +261,22 @@ public sealed class StateParityTests : TestBase
                 parity.Globals.GetValueOrDefault(key: "PULL_DURATION_MIN_SAMPLES", defaultValue: DEFAULT_MIN_SAMPLES),
             ],
             "is_owner_rate_limited" => ["state", "rate-limit", "--state-dir", state, "--owner", OWNER],
+            StateParityFixture.DigestFunction =>
+            [
+                "state",
+                "digest-due",
+                "--state-dir",
+                state,
+                "--owner",
+                args[0],
+                "--today",
+                args[1],
+                "--retention-days",
+                parity.Globals.GetValueOrDefault(
+                    key: "SESSION_DENIALS_RETENTION_DAYS",
+                    defaultValue: DEFAULT_RETENTION_DAYS
+                ),
+            ],
             _ => ["state", "session-denials-summary", "--file", state + "/" + args[0]],
         };
     }

@@ -9,14 +9,23 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// test/fixtures/state-parity.json and state-reads-parity.json, embedded: the golden cases
-// test/oneshot-state-parity.bats checks the shell version against. The second one is embedded only when it is there.
+// test/fixtures/state-parity.json, state-reads-parity.json, state-digest-parity.json and state-summary-parity.json,
+// embedded: the golden cases test/oneshot-state-parity.bats checks the shell version against. All but the first are
+// embedded only when they are there.
 internal static class StateParityFixture
 {
-    private static readonly string[] ResourceNames = ["state-parity.json", "state-reads-parity.json"];
+    private static readonly string[] ResourceNames =
+    [
+        "state-parity.json",
+        "state-reads-parity.json",
+        "state-digest-parity.json",
+        "state-summary-parity.json",
+    ];
+
+    public const string DigestFunction = "daily_digest_first_due_day";
 
     // The lib/state functions whose read the tool now answers for every file, in the caller's locale (precheck's read
-    // -r takes only LC_CTYPE)
+    // -r takes only LC_CTYPE; the digest's first due day also answers for every time zone)
     public static IReadOnlyList<string> LocaleFunctions { get; } =
     [
         "load_infra_failure_count",
@@ -25,12 +34,14 @@ internal static class StateParityFixture
         "load_issue_invocation_counts",
         "is_owner_rate_limited",
         "load_precheck_result",
+        DigestFunction,
     ];
 
-    // The lib/state functions the tool answers for every input: the fixture's "tool" field is not used for them
+    // The lib/state functions the tool answers for every input: the fixture's "tool" field is not used for them (the
+    // digest's first due day still refuses a day count or a today lib/state never passes, which its cases mark)
     public static IReadOnlyList<string> AlwaysAnsweredFunctions { get; } =
     [
-        .. LocaleFunctions,
+        .. LocaleFunctions.Where(function => !StringComparer.Ordinal.Equals(x: function, y: DigestFunction)),
         "issue_plan_block_marked",
         "issue_blocked_replan_marked",
         "background_stall_marked",
@@ -112,7 +123,9 @@ internal static class StateParityFixture
             Link: file.TryGetProperty(propertyName: "link", value: out JsonElement link) ? Text(link) : null,
             Content: file.TryGetProperty(propertyName: "content", value: out JsonElement content)
                 ? Text(content)
-                : string.Empty
+                : string.Empty,
+            Fifo: file.TryGetProperty(propertyName: "fifo", value: out JsonElement fifo) && fifo.GetBoolean(),
+            Mode: file.TryGetProperty(propertyName: "mode", value: out JsonElement mode) ? Text(mode) : null
         );
     }
 

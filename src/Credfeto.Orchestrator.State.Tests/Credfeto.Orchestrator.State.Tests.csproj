@@ -40,6 +40,9 @@
     <EmbeddedResource Include="../../test/fixtures/state-parity.json" LogicalName="state-parity.json" />
     <!-- Its second file, the cases of the reads whose bash fallback is gone, once test/fixtures holds it -->
     <EmbeddedResource Include="../../test/fixtures/state-reads-parity.json" LogicalName="state-reads-parity.json" Condition="Exists('../../test/fixtures/state-reads-parity.json')" />
+    <!-- The cases of the digest's first due day and of the session-denials summary, once test/fixtures holds them -->
+    <EmbeddedResource Include="../../test/fixtures/state-digest-parity.json" LogicalName="state-digest-parity.json" Condition="Exists('../../test/fixtures/state-digest-parity.json')" />
+    <EmbeddedResource Include="../../test/fixtures/state-summary-parity.json" LogicalName="state-summary-parity.json" Condition="Exists('../../test/fixtures/state-summary-parity.json')" />
     <!-- The golden cases test/oneshot-state-writes-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/state-writes-parity.json" LogicalName="state-writes-parity.json" />
     <EmbeddedResource Include="../../test/fixtures/state-dirs-parity.json" LogicalName="state-dirs-parity.json" />

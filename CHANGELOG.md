@@ -70,6 +70,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Images install every dotnet tool with --allow-roll-forward so net8.0 tools like tsqllint start
 - Hooks: skip git's single-token and --key=value global options when finding the subcommand (#1544)
 - .NET rewrite (#252): state reads leave out options an older installed tool lacks, skipping no items
+- .NET rewrite (#252): first-day-due read leaves out --ctype/--collate an older tool lacks
 ### Changed
 - .NET rewrite (#252): SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES are on by default
 - .NET rewrite (#252): GITHUB, PROMPTS, DISCOVERY and CHECKS are on by default
@@ -87,6 +88,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): Claude result reads answer any file jq reads; jq fallback and PODMAN switch go
 - .NET rewrite (#252): item counter and marker state reads answer any file; their bash fallback goes
 - .NET rewrite (#252): rate-limit, pull baseline, diagnostic and pre-check reads lose bash fallback
+- .NET rewrite (#252): session-denials summary and digest first-day-due reads lose bash fallback
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip

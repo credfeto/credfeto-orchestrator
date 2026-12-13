@@ -145,6 +145,8 @@ state append-session-denials
 state clear
 state clear-rate-limit
 state digest-due
+state digest-due --collate
+state digest-due --ctype
 state ensure-item-dir
 state env-unblock-attempts
 state env-unblock-attempts --collate

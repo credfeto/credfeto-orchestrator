@@ -116,6 +116,8 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     {
         string[] expected =
         [
+            "state digest-due --collate",
+            "state digest-due --ctype",
             "state env-unblock-attempts --collate",
             "state env-unblock-attempts --ctype",
             "state infra-failures --collate",
