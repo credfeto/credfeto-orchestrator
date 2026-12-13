@@ -183,10 +183,6 @@ public sealed class StateCommandParserTests : TestBase
     [InlineData("state", "expected: state <query> --<option> <value> ...")]
     [InlineData("git|head-sha", "expected: state <query> --<option> <value> ...")]
     [InlineData("state|save-marker|--owner|o", "unknown state query 'save-marker'")]
-    [InlineData(
-        "state|save-invocations|--session-dir|/s|--type|Workflow|--id|7|--total|1|--idle|0",
-        "state save-invocations --type must be PullRequest or Issue"
-    )]
     [InlineData("state|save-rate-limit|--state-dir|/t|--owner|o", "state save-rate-limit needs --state-dir <value>")]
     [InlineData(
         "state|rate-limit",
@@ -226,14 +222,6 @@ public sealed class StateCommandParserTests : TestBase
     [InlineData(
         "state|marker|--session-dir|/s|--type|Issue|--id|7|--kind|blocked",
         "state marker --kind must be one of plan-block, blocked-replan, background-stall, runaway-blocked"
-    )]
-    [InlineData(
-        "state|mark|--session-dir|/s|--type|Issue|--id|7|--kind|blocked",
-        "state mark --kind must be one of runaway-blocked, env-unblock-cap-notified, plan-block"
-    )]
-    [InlineData(
-        "state|clear|--session-dir|/s|--type|Issue|--id|7|--kind|invocations",
-        "state clear --kind must be one of infra-failures, preflight-failure"
     )]
     [InlineData(
         "state|record-pull-duration|--state-dir|/t|--owner|o|--duration|3",
@@ -278,6 +266,26 @@ public sealed class StateCommandParserTests : TestBase
 
         Assert.Null(command);
         Assert.StartsWith(expectedStartString: expected, actualString: error, comparisonType: StringComparison.Ordinal);
+    }
+
+    // The writes that replaced bash's own steps take any text, as that bash did: a type, a kind or an id is only part
+    // of a path
+    [Theory]
+    [InlineData(
+        "state|save-invocations|--session-dir|/s|--type|Workflow|--id|7|--total|1|--idle|2",
+        "type",
+        "Workflow"
+    )]
+    [InlineData("state|mark|--session-dir|/s|--type|Issue|--id|7|--kind|blocked", "kind", "blocked")]
+    [InlineData("state|clear|--session-dir|/s|--type|Issue|--id|../x|--kind|invocations", "id", "../x")]
+    [InlineData("state|save-infra-failures|--session-dir|/s|--type||--id|-n|--count|x y", "count", "x y")]
+    public static void AWriteTakesAnyText(string args, string option, string expected)
+    {
+        StateCommand? command = StateCommandParser.Parse(args: args.Split('|'), error: out string error);
+
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.NotNull(command);
+        Assert.Equal(expected: expected, actual: command.Options[option]);
     }
 
     [Theory]

@@ -13,7 +13,8 @@ namespace Credfeto.Orchestrator.State.Tests;
 
 // Every fixture case, written through the state command line over the same files: the write must print, return and
 // leave behind what the shell function did, or, for the cases marked "refuses", refuse (or fail) and leave every file
-// as it was
+// as it was; a write with no bash since slice 86 must exit with the case's tool_status, and refuse (exit 3) exactly
+// the cases marked "refuses"
 [SupportedOSPlatform("linux")]
 [Collection(UmaskSerial.Name)]
 public sealed class StateWritesParityTests : TestBase
@@ -23,6 +24,40 @@ public sealed class StateWritesParityTests : TestBase
 
     // The umask test/oneshot-state-writes-parity.bats builds the files under
     private const int BUILD_UMASK = 0x12;
+
+    // The writes that always ask the tool since slice 86, with no bash: the tool runs the steps bash ran, and exits
+    // with the case's tool_status (3, with every file as it was, for a case it refuses)
+    private static readonly HashSet<string> StepWrites = new(
+        [
+            "save_infra_failure_count",
+            "save_pr_invocation_counts",
+            "save_issue_invocation_counts",
+            "save_env_unblock_attempts",
+            "save_rate_limit",
+            "clear_owner_rate_limit",
+            "mark_capped_block_for_forgiveness",
+            "mark_env_unblock_cap_notified",
+            "mark_issue_plan_block",
+            "mark_issue_blocked_replan",
+            "mark_background_stall",
+            "clear_infra_failure_count",
+            "clear_preflight_failure",
+            "clear_runaway_blocked_marker",
+            "reset_env_unblock_attempts",
+            "clear_issue_plan_block_marker",
+            "clear_issue_blocked_replan_marker",
+            "clear_background_stall_marker",
+            "clear_last_diagnostic",
+            "clear_blocked_marker",
+            "rearm_closed_issue_markers",
+            "save_daily_digest_marker",
+            "prune_session_denials_files",
+        ],
+        StringComparer.Ordinal
+    );
+
+    // The locale a case without one of its own runs the tool under (bash recorded it in C.UTF-8 and en_GB.UTF-8)
+    private const string DEFAULT_LOCALE = "C.UTF-8";
 
     public static Task<TheoryData<string, int, string>> CasesAsync()
     {
@@ -57,37 +92,114 @@ public sealed class StateWritesParityTests : TestBase
                 cancellationToken: cancellationToken
             );
 
-            if (StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses"))
+            if (StepWrites.Contains(parity.Function))
             {
-                // A refused write prints nothing: bash then prints what the function prints
-                Assert.Equal(expected: $"{name}: printed ", actual: $"{name}: printed {printed}");
-                Assert.Contains(expected: status, collection: [StateCommandRunner.Refused, StateCommandRunner.Failed]);
-                Assert.Equal(
-                    expected: before,
-                    actual: await StateWritesTree.ListAsync(state: state, cancellationToken: cancellationToken)
+                await CheckStepsAsync(
+                    state: state,
+                    parity: parity,
+                    before: before,
+                    run: (status, printed, error),
+                    cancellationToken: cancellationToken
                 );
 
                 return;
             }
 
-            Assert.Equal(
-                expected: $"{name}: printed {StateDirectoriesArguments.Printed(parity)}",
-                actual: $"{name}: printed {printed}"
+            await CheckShellAsync(
+                name: name,
+                state: state,
+                parity: parity,
+                before: before,
+                run: (status, printed, error),
+                cancellationToken: cancellationToken
             );
-            Assert.Equal(
-                expected: $"{name}: status {StateWritesParityFixture.Invariant(parity.Status)}",
-                actual: $"{name}: status {StateWritesParityFixture.Invariant(status)}"
-            );
-            Assert.Equal(
-                expected: parity.Left,
-                actual: await StateWritesTree.ListAsync(state: state, cancellationToken: cancellationToken)
-            );
-            Assert.Equal(expected: string.Empty, actual: error);
         }
         finally
         {
             NativeMethods.SetUmask(umask);
             StateWritesTree.Remove(root);
+        }
+    }
+
+    // A write that still has its bash: the tool must print, return and leave what bash did, or, for a case marked
+    // "refuses", refuse (or fail) and leave every file as it was
+    private static async Task CheckShellAsync(
+        string name,
+        string state,
+        StateWritesParityCase parity,
+        IReadOnlyList<string> before,
+        (int Status, string Printed, string Error) run,
+        CancellationToken cancellationToken
+    )
+    {
+        if (StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses"))
+        {
+            // A refused write prints nothing: bash then prints what the function prints
+            Assert.Equal(expected: $"{name}: printed ", actual: $"{name}: printed {run.Printed}");
+            Assert.Contains(expected: run.Status, collection: [StateCommandRunner.Refused, StateCommandRunner.Failed]);
+            Assert.Equal(
+                expected: before,
+                actual: await StateWritesTree.ListAsync(state: state, cancellationToken: cancellationToken)
+            );
+
+            return;
+        }
+
+        Assert.Equal(
+            expected: $"{name}: printed {StateDirectoriesArguments.Printed(parity)}",
+            actual: $"{name}: printed {run.Printed}"
+        );
+        Assert.Equal(
+            expected: $"{name}: status {StateWritesParityFixture.Invariant(parity.Status)}",
+            actual: $"{name}: status {StateWritesParityFixture.Invariant(run.Status)}"
+        );
+        Assert.Equal(
+            expected: parity.Left,
+            actual: await StateWritesTree.ListAsync(state: state, cancellationToken: cancellationToken)
+        );
+        Assert.Equal(expected: string.Empty, actual: run.Error);
+    }
+
+    // A write with no bash since slice 86: the tool prints nothing, exits with the case's tool_status, writes one
+    // warning line for each step that failed, and leaves exactly what bash left (every file as it was when it refuses)
+    private static async Task CheckStepsAsync(
+        string state,
+        StateWritesParityCase parity,
+        IReadOnlyList<string> before,
+        (int Status, string Printed, string Error) run,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<string> left = await StateWritesTree.ListAsync(
+            state: state,
+            cancellationToken: cancellationToken
+        );
+        Assert.Equal(expected: string.Empty, actual: run.Printed);
+
+        if (StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses"))
+        {
+            Assert.Equal(expected: StateCommandRunner.Refused, actual: run.Status);
+            Assert.Equal(expected: before, actual: left);
+
+            return;
+        }
+
+        Assert.Equal(expected: parity.ToolStatus ?? StateQueries.Answered, actual: run.Status);
+        Assert.Equal(expected: parity.Left, actual: left);
+
+        if (run.Status == StateQueries.Answered)
+        {
+            Assert.Equal(expected: string.Empty, actual: run.Error);
+        }
+        else
+        {
+            Assert.All(collection: run.Error.Split('\n', StringSplitOptions.RemoveEmptyEntries), action: line =>
+                Assert.StartsWith(
+                    expectedStartString: "credfeto-orchestrator: state: ",
+                    actualString: line,
+                    comparisonType: StringComparison.Ordinal
+                )
+            );
         }
     }
 
@@ -124,7 +236,7 @@ public sealed class StateWritesParityTests : TestBase
                     error: error,
                     cancellationToken: cancellationToken
                 );
-                status = status == StateQueries.Answered ? ran : status;
+                status = Combined(function: parity.Function, status: status, ran: ran);
             }
 
             return (status, PrintfEscapes.Encode(output.ToArray()), error.ToString());
@@ -135,17 +247,45 @@ public sealed class StateWritesParityTests : TestBase
         }
     }
 
-    // A case's TZ global is exported to bash and the tool; any other variable is the test's own
+    // The highest exit for a step write, as lib/state goes on to its next command whatever the first gave; the first
+    // that is not an answer for any other
+    private static int Combined(string function, int status, int ran)
+    {
+        if (StepWrites.Contains(function))
+        {
+            return Math.Max(val1: status, val2: ran);
+        }
+
+        return status == StateQueries.Answered ? ran : status;
+    }
+
+    // A case's TZ global is exported to bash and the tool, and its locale (C.UTF-8 unless it has one) as LC_ALL, with
+    // LC_CTYPE, LC_COLLATE and LANG unset; any other variable is the test's own
     private static string? Variable(StateWritesParityCase parity, string name)
     {
-        return parity.Globals.TryGetValue(key: name, value: out string? value)
-            ? value
-            : Environment.GetEnvironmentVariable(name);
+        if (parity.Globals.TryGetValue(key: name, value: out string? value))
+        {
+            return value;
+        }
+
+        return name switch
+        {
+            "LC_ALL" => parity.Locale ?? DEFAULT_LOCALE,
+            "LC_CTYPE" or "LC_COLLATE" or "LANG" => null,
+            _ => Environment.GetEnvironmentVariable(name),
+        };
     }
 
     // The commands the lib/state function runs the tool with
     private static IReadOnlyList<IReadOnlyList<string>> Commands(string state, StateWritesParityCase parity)
     {
+        // A step write whose function took no step the tool takes (a capped-block mark for an item under its caps)
+        // does not ask the tool
+        if (StepWrites.Contains(parity.Function) && parity.ToolStatus is null)
+        {
+            return [];
+        }
+
         return StateEditsArguments.Commands(state: state, parity: parity)
             ?? StateDirectoriesArguments.Commands(state: state, parity: parity)
             ?? [Arguments(state: state, parity: parity)];

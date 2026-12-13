@@ -13,6 +13,9 @@ namespace Credfeto.Orchestrator.State;
 // state file as its lib/state function writes it, printing nothing
 public sealed class StateCommandRunner
 {
+    // A step of a write failed as the shell command it replaces would have, and the files are as it left them
+    public const int StepFailed = 1;
+
     public const int Usage = 2;
 
     // The query cannot be answered exactly as bash would answer it, so lib/state answers it in bash
@@ -94,21 +97,37 @@ public sealed class StateCommandRunner
         96 KiB read that holds the first NUL byte on, or from a file with a hole) and --min-samples as [ -ge ] reads
         it: one it cannot read as a number gives no baseline.
 
-        Each save- command writes the file its lib/state function writes, with the same bytes, and leaves it with the
-        mode, owner and group that function's write leaves: save-infra-failures save_infra_failure_count,
-        save-invocations save_pr_invocation_counts or save_issue_invocation_counts, save-env-unblock-attempts
-        save_env_unblock_attempts, save-rate-limit save_rate_limit, save-precheck-result save_precheck_result and
-        save-last-diagnostic save_last_diagnostic, whose text is stdin up to the newline a here-string ends it with.
-        The file is replaced by renaming a complete copy over it, so it is never seen half written.
+        save-infra-failures, save-invocations, save-env-unblock-attempts, save-rate-limit, clear-rate-limit, mark,
+        clear, save-digest-marker, prune-session-denials and save-project-cache take the steps the bash they replaced
+        took, with the system calls GNU coreutils 9.12 and bash 5.3 make, on the paths that bash built by joining the
+        arguments as they are (any text: an empty value, a slash, .. or a leading dash included):
+        save-infra-failures (save_infra_failure_count), save-invocations (save_pr_invocation_counts and
+        save_issue_invocation_counts, "<total> <idle>") and save-env-unblock-attempts (save_env_unblock_attempts) run
+        mkdir -p of --session-dir, then > of the value and a newline to <type>_<id>.<file>; save-rate-limit
+        (save_rate_limit) mkdir -p of the dirname of <state-dir>/<owner>/rate-limit, then > of --reset;
+        clear-rate-limit (clear_owner_rate_limit) rm -f of that file; mark (mark_capped_block_for_forgiveness,
+        mark_env_unblock_cap_notified, mark_issue_plan_block, mark_issue_blocked_replan, mark_background_stall) mkdir -p
+        of --session-dir, whose failure is ignored, then touch of <type>_<id>.<kind>; clear (the clear_ functions,
+        reset_env_unblock_attempts and rearm_closed_issue_markers, one call for each file) rm -f of that file;
+        save-digest-marker (save_daily_digest_marker) mkdir -p of <state-dir>/<owner>, its failure ignored, > of --day
+        to last-digest-sent.tmp, then mv of that over last-digest-sent; prune-session-denials
+        (prune_session_denials_files) works out the cutoff as date -d "<today> -<n> day" does in TZ and TZDIR, then
+        for each <state-dir>/<owner>/session-denials.<day> in the glob's order (strcoll) whose name [ -f ] takes, whose
+        day the date regex takes and which [[ < ]] puts before the cutoff, in the caller's locale (LC_ALL, else
+        LC_CTYPE or LC_COLLATE, else LANG, from the environment), rm -f of the file; save-project-cache
+        (save_project_cache) mkdir -p of --session-dir, then > of the bytes jq -n writes to project-cache.json. mkdir -p
+        makes each missing directory under the umask (a parent given the owner's write and search when the umask takes
+        them), > opens with O_CREAT and O_TRUNC (links followed, a file written in place), touch opens without
+        blocking and sets the times by name when it cannot open, rm -f lstats and unlinks (nothing there is success, a
+        directory a failure) and mv renames, moves into a directory, or copies across file systems, as each command
+        does.
 
-        mark (--kind runaway-blocked, env-unblock-cap-notified, plan-block, blocked-replan or background-stall)
-        touches the marker as mark_capped_block_for_forgiveness, mark_env_unblock_cap_notified, mark_issue_plan_block,
-        mark_issue_blocked_replan and mark_background_stall do; clear (--kind infra-failures, preflight-failure,
-        runaway-blocked, env-unblocks, env-unblock-cap-notified, plan-block, blocked-replan, background-stall,
-        last-diagnostic, blocked, closed-takeover-checked or closed-pr-tagged) and clear-rate-limit remove the file as
-        rm -f does; record-pull-duration writes record_pull_duration's history, append-session-denials appends
-        append_session_denials_line's line, and record-preflight-failure updates record_preflight_failure's record and
-        prints "<image> <failures>" as it does.
+        save-precheck-result and save-last-diagnostic write the file save_precheck_result and save_last_diagnostic
+        write (the diagnostic's text is stdin up to the newline a here-string ends it with), with the same bytes, and
+        leave it with the mode, owner and group that function's write leaves; the file is replaced by renaming a
+        complete copy over it, so it is never seen half written. record-pull-duration writes record_pull_duration's
+        history, append-session-denials appends append_session_denials_line's line, and record-preflight-failure
+        updates record_preflight_failure's record and prints "<image> <failures>" as it does.
 
         digest-due prints daily_digest_first_due_day's answer from the digest marker (nothing, or the first day the
         daily digest is due for and, when the retention period moved it forward, "catch-up <marker date>"), or exits 1
@@ -118,10 +137,7 @@ public sealed class StateCommandRunner
         refused, and with a locale the tool does not know one with a non-ASCII first line), and works out the days as
         GNU date 9.12 and glibc 2.44 do in the time zone TZ and TZDIR give: a zone file, /etc/localtime when TZ is
         unset, UTC when it is empty or names nothing, or a POSIX TZ string, with a day whose midnight the zone skips
-        failing as date fails on it and a result on one moved as mktime moves it. save-digest-marker writes
-        save_daily_digest_marker's marker and prune-session-denials removes the files prune_session_denials_files
-        removes, its cutoff worked out the same way, but only in a TZ that names a zone file and for a midnight it
-        keeps.
+        failing as date fails on it and a result on one moved as mktime moves it.
 
         ensure-item-dir makes the directory, as mkdir -p does, and restricts it and its parent to the owner, as
         ensure_item_state_dir does; link-pivot-dir takes link_pivot_pr_item_dir's steps: the Issue's directory made
@@ -134,26 +150,33 @@ public sealed class StateCommandRunner
         them (integers as bash prints them): on a hit (0) an empty line, the project id and the Status field id (each
         on a line, every backslash doubled and every newline written \n, as printf %b gives them back), then the name
         and the id of each option the function's read loop assigns, in its order and repeats included, each on a line
-        of its own; a miss (1) prints nothing. save-project-cache writes save_project_cache's file, the bytes jq -n
-        writes, with the options from stdin in the order given.
+        of its own; a miss (1) prints nothing. save-project-cache's options come from stdin in the order given.
 
-        Exit codes: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is stale, so the caller
-        removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an argument that is not
-        UTF-8, a file that cannot be read or holds a NUL byte, or text bash reads by the locale's rules, which for
-        infra-failures, invocations, env-unblock-attempts and rate-limit is only non-ASCII text in a locale the tool
-        does not know or with no --ctype and --collate, and for precheck-result only a record read differently in C
-        and UTF-8 locales without a --ctype it knows; the marker, last-diagnostic, pull-duration-baseline and
-        project-cache reads refuse only an argument that is not UTF-8), so lib/state answers it, or a write
-        a rename would leave differently from bash's (no directory yet, a link, a directory, a
-        file with more than one link or that cannot be written, another owner or group, or a part of the file name
-        holding a slash), or a marker, removal or append the shell command would make differently, so lib/state
-        writes it, or a digest-due --today that is not shaped as date +%Y-%m-%d prints it, a day count that is not
-        a plain number or a TZ rule whose month glibc reads out of bounds (M0, or M13 and above), or a prune
-        cutoff date would reject or move (not a real date, a year outside 1000-9999, a midnight the time zone skips,
-        a TZ naming no zone file), or a directory step mkdir -p,
-        chmod, touch or find would take differently (a link on the way, a parent not there yet, another owner, a
-        directory it cannot read); 125 the answer or the file could not be written, and a file is as it was, apart
-        from an append, a prune or a directory step that stopped part-way, which bash can take again.
+        Exit codes for the commands that take bash's steps: 0 every step bash would have taken worked; 1 a step failed
+        as the shell command would have (the counters, the rate limit and the project cache: mkdir -p or the write;
+        mark: touch; clear and clear-rate-limit: rm -f; save-digest-marker: the write or mv; prune-session-denials:
+        the cutoff, so nothing is removed, or an rm -f, the rest still tried), with the files left as bash leaves them
+        and one line on stderr for each failed step; 2 a usage error; 3 refused with nothing changed: an argument that
+        is not UTF-8, a > into a FIFO with no reader, where bash would wait for ever, and for prune-session-denials a
+        --today not shaped as date +%Y-%m-%d prints it, a day count that is not a plain number, a TZ rule whose month
+        glibc reads out of bounds (M0, or M13 and above) or, in a locale the tool does not know, a day that is not
+        ASCII or that the known locales read differently; 125 an unexpected failure part-way.
+
+        Exit codes for the other commands: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is
+        stale, so the caller removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an
+        argument that is not UTF-8, a file that cannot be read or holds a NUL byte, or text bash reads by the locale's
+        rules, which for infra-failures, invocations, env-unblock-attempts and rate-limit is only non-ASCII text in a
+        locale the tool does not know or with no --ctype and --collate, and for precheck-result only a record read
+        differently in C and UTF-8 locales without a --ctype it knows; the marker, last-diagnostic,
+        pull-duration-baseline and project-cache reads refuse only an argument that is not UTF-8), so lib/state answers
+        it, or a write a rename would leave differently from bash's (no directory yet, a link, a directory, a file with
+        more than one link or that cannot be written, another owner or group, or a part of the file name holding a
+        slash), or an append the shell command would make differently, so lib/state writes it, or a digest-due --today
+        that is not shaped as date +%Y-%m-%d prints it, a day count that is not a plain number or a TZ rule whose month
+        glibc reads out of bounds (M0, or M13 and above), or a directory step mkdir -p, chmod, touch or find would take
+        differently (a link on the way, a parent not there yet, another owner, a directory it cannot read); 125 the
+        answer or the file could not be written, and a file is as it was, apart from an append or a directory step that
+        stopped part-way, which bash can take again.
         """;
 
     private const string TIME_ZONE = "TZ";
@@ -203,34 +226,16 @@ public sealed class StateCommandRunner
 
         try
         {
-            RefuseReplacedArguments(command);
-
-            if (IsDirectories(command.Query))
-            {
-                return await DirectoriesAsync(command: command, output: output, cancellationToken: cancellationToken);
-            }
-
-            if (IsDigest(command.Query))
-            {
-                return await this.DigestAsync(command: command, output: output, cancellationToken: cancellationToken);
-            }
-
-            if (StateWrites.Handles(command.Query))
-            {
-                return await this.WriteAsync(command: command, output: output, cancellationToken: cancellationToken);
-            }
-
-            StateResult answer = await this.AnswerAsync(command: command, cancellationToken: cancellationToken);
-
-            if (answer.Warning is not null)
-            {
-                await error.WriteLineAsync((WARNING_PREFIX + answer.Warning).AsMemory(), cancellationToken);
-            }
-
-            await output.WriteAsync(answer.Output, cancellationToken);
-            await output.FlushAsync(cancellationToken);
-
-            return answer.ExitCode;
+            return await this.DispatchAsync(
+                command: command,
+                output: output,
+                error: error,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (StateStepFailedException exception)
+        {
+            return await StepsFailedAsync(error: error, failure: exception, cancellationToken: cancellationToken);
         }
         catch (StateRefusedException exception)
         {
@@ -244,6 +249,48 @@ public sealed class StateCommandRunner
         {
             return await FailAsync(error: error, message: exception.Message, status: Failed, cancellationToken);
         }
+    }
+
+    private async ValueTask<int> DispatchAsync(
+        StateCommand command,
+        Stream output,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        RefuseReplacedArguments(command);
+
+        if (IsDirectories(command.Query))
+        {
+            return await DirectoriesAsync(command: command, output: output, cancellationToken: cancellationToken);
+        }
+
+        if (IsShellWrite(command.Query))
+        {
+            return await this.ShellWriteAsync(command: command, cancellationToken: cancellationToken);
+        }
+
+        if (IsDigest(command.Query))
+        {
+            return await this.DigestAsync(command: command, output: output, cancellationToken: cancellationToken);
+        }
+
+        if (StateWrites.Handles(command.Query))
+        {
+            return await this.WriteAsync(command: command, output: output, cancellationToken: cancellationToken);
+        }
+
+        StateResult answer = await this.AnswerAsync(command: command, cancellationToken: cancellationToken);
+
+        if (answer.Warning is not null)
+        {
+            await error.WriteLineAsync((WARNING_PREFIX + answer.Warning).AsMemory(), cancellationToken);
+        }
+
+        await output.WriteAsync(answer.Output, cancellationToken);
+        await output.FlushAsync(cancellationToken);
+
+        return answer.ExitCode;
     }
 
     private async ValueTask<int> WriteAsync(StateCommand command, Stream output, CancellationToken cancellationToken)
@@ -260,10 +307,59 @@ public sealed class StateCommandRunner
         return StateQueries.Answered;
     }
 
-    // The daily digest's state (StateDigest)
+    // The writes that take the shell commands' steps (StateShellWrites), printing nothing
+    private static bool IsShellWrite(StateQuery query)
+    {
+        return query
+            is StateQuery.SAVE_INFRA_FAILURES
+                or StateQuery.SAVE_INVOCATIONS
+                or StateQuery.SAVE_ENV_UNBLOCK_ATTEMPTS
+                or StateQuery.SAVE_RATE_LIMIT
+                or StateQuery.CLEAR_RATE_LIMIT
+                or StateQuery.MARK
+                or StateQuery.CLEAR
+                or StateQuery.SAVE_DIGEST_MARKER
+                or StateQuery.PRUNE_SESSION_DENIALS
+                or StateQuery.SAVE_PROJECT_CACHE;
+    }
+
+    private async ValueTask<int> ShellWriteAsync(StateCommand command, CancellationToken cancellationToken)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            throw new StateRefusedException("the state files are only written on Linux");
+        }
+
+        await using Stream input = this._input();
+        await StateShellWrites.RunAsync(
+            command: command,
+            input: input,
+            environment: this._environment,
+            cancellationToken: cancellationToken
+        );
+
+        return StateQueries.Answered;
+    }
+
+    // One line for each step that failed
+    private static async ValueTask<int> StepsFailedAsync(
+        TextWriter error,
+        StateStepFailedException failure,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (string line in failure.Message.Split('\n'))
+        {
+            await error.WriteLineAsync((WARNING_PREFIX + line).AsMemory(), cancellationToken);
+        }
+
+        return StepFailed;
+    }
+
+    // The daily digest's first day due (StateDigest)
     private static bool IsDigest(StateQuery query)
     {
-        return query is StateQuery.DIGEST_DUE or StateQuery.SAVE_DIGEST_MARKER or StateQuery.PRUNE_SESSION_DENIALS;
+        return query == StateQuery.DIGEST_DUE;
     }
 
     private async ValueTask<int> DigestAsync(StateCommand command, Stream output, CancellationToken cancellationToken)
@@ -273,11 +369,10 @@ public sealed class StateCommandRunner
             throw new StateRefusedException("the digest state is only kept on Linux");
         }
 
-        StateResult answer = await StateDigest.RunAsync(
+        StateResult answer = StateDigest.Run(
             command: command,
             timeZone: this._environment(TIME_ZONE),
-            directory: this._environment(TIME_ZONE_DIRECTORY),
-            cancellationToken: cancellationToken
+            directory: this._environment(TIME_ZONE_DIRECTORY)
         );
         await output.WriteAsync(answer.Output, cancellationToken);
         await output.FlushAsync(cancellationToken);

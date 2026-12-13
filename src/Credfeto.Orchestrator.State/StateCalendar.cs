@@ -13,7 +13,6 @@ public static class StateCalendar
     private const int DATE_LENGTH = 10;
     private const int FIRST_HYPHEN = 4;
     private const int SECOND_HYPHEN = 7;
-    private const int FIRST_YEAR = 1000;
 
     // A day count of more digits would land before the year 0 from any day the tool takes
     private const int LONGEST_DAY_COUNT = 7;
@@ -44,31 +43,6 @@ public static class StateCalendar
     public static string? DaysBefore(string day, string days, string? timeZone, string? directory)
     {
         return Run(day: day, days: days, timeZone: timeZone, directory: directory).Printed;
-    }
-
-    // As DaysBefore, for the prune of the session-denials files (still answered in bash when the tool refuses): only
-    // a TZ that names a zone file (or none, or an empty one), real dates from the years 1000 to 9999, and midnights the
-    // zone keeps are taken, as before glibc's own reading of TZ was worked out
-    public static string DaysBeforeStrictly(string day, string days, string? timeZone, string? directory)
-    {
-        RequireZoneName(timeZone);
-        GnuDateResult result = Run(day: day, days: days, timeZone: timeZone, directory: directory);
-
-        if (timeZone is { Length: > 0 } && !result.ZoneFromFile)
-        {
-            throw new StateRefusedException("TZ does not name a zone in the zone database");
-        }
-
-        if (result.Printed is not { } printed || result.Moved)
-        {
-            throw new StateRefusedException($"date fails on {days} days before {day}, or moves the day it lands on");
-        }
-
-        int year = int.Parse(s: printed.AsSpan(start: 0, length: 4), provider: CultureInfo.InvariantCulture);
-
-        return year >= FIRST_YEAR && Year(day) >= FIRST_YEAR
-            ? printed
-            : throw new StateRefusedException($"{days} days before {day} is outside the years 1000 to 9999");
     }
 
     private static GnuDateResult Run(string day, string days, string? timeZone, string? directory)
@@ -112,22 +86,5 @@ public static class StateCalendar
             : throw new StateRefusedException(
                 $"the day count '{days}' is not a plain number, which date reads its own way"
             );
-    }
-
-    // The zone names the prune takes: unset, empty, or a relative name under the zone directory (a leading colon
-    // dropped)
-    private static void RequireZoneName(string? timeZone)
-    {
-        if (timeZone is not { Length: > 0 })
-        {
-            return;
-        }
-
-        string name = timeZone[0] == ':' ? timeZone[1..] : timeZone;
-
-        if (name.Length == 0 || name[0] == '/' || name.Contains("..", StringComparison.Ordinal))
-        {
-            throw new StateRefusedException("TZ does not name a zone in the zone database");
-        }
     }
 }

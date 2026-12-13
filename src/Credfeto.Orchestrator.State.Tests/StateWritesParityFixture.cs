@@ -10,11 +10,16 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// test/fixtures/state-writes-parity.json and state-dirs-parity.json, embedded: the golden cases
-// test/oneshot-state-writes-parity.bats checks the shell version against
+// test/fixtures/state-writes-parity.json, state-writes-steps-parity.json and state-dirs-parity.json, embedded: the
+// golden cases test/oneshot-state-writes-parity.bats checks the shell version against
 internal static class StateWritesParityFixture
 {
-    private static readonly string[] Fixtures = ["state-writes-parity.json", "state-dirs-parity.json"];
+    private static readonly string[] Fixtures =
+    [
+        "state-writes-parity.json",
+        "state-writes-steps-parity.json",
+        "state-dirs-parity.json",
+    ];
     private const string DEFAULT_UMASK = "022";
     private const int OCTAL = 8;
 
@@ -48,8 +53,13 @@ internal static class StateWritesParityFixture
     )
     {
         using JsonDocument document = await LoadAsync(fixture: fixture, cancellationToken: cancellationToken);
-        JsonElement item = document.RootElement.GetProperty("cases")[index];
 
+        return Parse(document.RootElement.GetProperty("cases")[index]);
+    }
+
+    // A case as the fixtures hold it
+    public static StateWritesParityCase Parse(JsonElement item)
+    {
         return new(
             Function: Text(item: item, name: "function"),
             Arguments: [.. item.GetProperty("args").EnumerateArray().Select(Text)],
@@ -60,6 +70,8 @@ internal static class StateWritesParityFixture
             Files: [.. item.GetProperty("files").EnumerateArray().Select(ParseFile)],
             Globals: Globals(item),
             Tool: Text(item: item, name: "tool"),
+            ToolStatus: ToolStatus(item),
+            Locale: Optional(item: item, name: "locale"),
             Stdout: Text(item: item, name: "stdout"),
             Status: item.GetProperty("status").GetInt32(),
             Left: [.. item.GetProperty("left").EnumerateArray().Select(Entry)]
@@ -90,10 +102,21 @@ internal static class StateWritesParityFixture
             Directory: Flag(item: file, name: "dir"),
             Link: Optional(item: file, name: "link"),
             HardLink: Optional(item: file, name: "hardlink"),
+            Fifo: Flag(item: file, name: "fifo"),
             Content: Optional(item: file, name: "content") ?? string.Empty,
             Mode: Optional(item: file, name: "mode") ?? string.Empty,
             Old: Flag(item: file, name: "old")
         );
+    }
+
+    // A case's tool_status, null when it has none or it is null
+    private static int? ToolStatus(JsonElement item)
+    {
+        return
+            item.TryGetProperty(propertyName: "tool_status", value: out JsonElement value)
+            && value.ValueKind == JsonValueKind.Number
+            ? value.GetInt32()
+            : null;
     }
 
     private static bool Flag(JsonElement item, string name)
