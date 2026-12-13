@@ -3617,6 +3617,740 @@
         ]
       ],
       "stdin": "not-a-real-secret-value\\n"
+    },
+    {
+      "name": "secret create: as precheck calls it, podman succeeds, printing nothing (a 19-byte secret, name claude-oauth-orchestrator-credfeto)",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "claude-secret-token",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "claude-secret-token"
+    },
+    {
+      "name": "secret create: as precheck calls it, podman succeeds, printing nothing (a 15-byte secret, name gh-enterprise-token-orchestrator-credfeto)",
+      "function": "create_secret",
+      "arg": "gh-enterprise-token-orchestrator-credfeto",
+      "input": "gh-secret-token",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create gh-enterprise-token-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "gh-enterprise-token-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "gh-enterprise-token-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "gh-secret-token"
+    },
+    {
+      "name": "pull: as oneshot-dotnet-podman-writes calls it, podman succeeds, printing on stdout and stderr (image ghcr.io/credfeto/agent:latest)",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/agent:latest"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "podman stdout\\npodman stderr\\n",
+      "status": 0,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: as oneshot-dotnet-podman-writes calls it, podman fails with status 1, printing on stdout and stderr (image agent)",
+      "function": "pull_image",
+      "arg": "agent",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull agent",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "agent"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "podman stdout\\npodman stderr\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "agent"
+        ]
+      ]
+    },
+    {
+      "name": "pull: as oneshot-dotnet-podman-writes calls it, podman fails with status 2, printing on stdout and stderr (image agent)",
+      "function": "pull_image",
+      "arg": "agent",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull agent",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "agent"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 2
+        }
+      ],
+      "stdout": "",
+      "stderr": "podman stdout\\npodman stderr\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "agent"
+        ]
+      ]
+    },
+    {
+      "name": "pull: as oneshot-dotnet-podman-writes calls it, podman fails with status 125, printing on stdout and stderr (image agent)",
+      "function": "pull_image",
+      "arg": "agent",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull agent",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "agent"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "",
+      "stderr": "podman stdout\\npodman stderr\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "agent"
+        ]
+      ]
+    },
+    {
+      "name": "pull: as oneshot-dotnet-podman-writes calls it, podman fails with status 137, printing on stdout and stderr (image agent)",
+      "function": "pull_image",
+      "arg": "agent",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull agent",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "agent"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 137
+        }
+      ],
+      "stdout": "",
+      "stderr": "podman stdout\\npodman stderr\\n",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "agent"
+        ]
+      ]
+    },
+    {
+      "name": "pull: as oneshot-dotnet-podman-writes calls it, podman succeeds, printing on stdout and stderr (image agent)",
+      "function": "pull_image",
+      "arg": "agent",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull agent",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "agent"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "podman stdout\\npodman stderr\\n",
+      "status": 0,
+      "calls": [
+        [
+          "pull",
+          "agent"
+        ]
+      ]
+    },
+    {
+      "name": "secret create: as oneshot-dotnet-podman-writes calls it, podman succeeds, printing on stdout and stderr (a 29-byte secret, name claude-oauth-org)",
+      "function": "create_secret",
+      "arg": "claude-oauth-org",
+      "input": "not-a-real\\tsecret\\nsecond line",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-org -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-org",
+            "-"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "podman stdout\\n",
+      "stderr": "podman stderr\\n",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-org",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real\\tsecret\\nsecond line"
+    },
+    {
+      "name": "secret create: as oneshot-dotnet-podman-writes calls it, podman fails with status 1, printing on stdout and stderr (a 29-byte secret, name claude-oauth-org)",
+      "function": "create_secret",
+      "arg": "claude-oauth-org",
+      "input": "not-a-real\\tsecret\\nsecond line",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-org -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-org",
+            "-"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 1
+        }
+      ],
+      "stdout": "podman stdout\\n",
+      "stderr": "podman stderr\\n",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-org",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real\\tsecret\\nsecond line"
+    },
+    {
+      "name": "secret create: as oneshot-dotnet-podman-writes calls it, podman fails with status 2, printing on stdout and stderr (a 29-byte secret, name claude-oauth-org)",
+      "function": "create_secret",
+      "arg": "claude-oauth-org",
+      "input": "not-a-real\\tsecret\\nsecond line",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-org -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-org",
+            "-"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 2
+        }
+      ],
+      "stdout": "podman stdout\\n",
+      "stderr": "podman stderr\\n",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-org",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real\\tsecret\\nsecond line"
+    },
+    {
+      "name": "secret create: as oneshot-dotnet-podman-writes calls it, podman fails with status 125, printing on stdout and stderr (a 29-byte secret, name claude-oauth-org)",
+      "function": "create_secret",
+      "arg": "claude-oauth-org",
+      "input": "not-a-real\\tsecret\\nsecond line",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-org -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-org",
+            "-"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 125
+        }
+      ],
+      "stdout": "podman stdout\\n",
+      "stderr": "podman stderr\\n",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-org",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real\\tsecret\\nsecond line"
+    },
+    {
+      "name": "secret create: as oneshot-dotnet-podman-writes calls it, podman fails with status 137, printing on stdout and stderr (a 29-byte secret, name claude-oauth-org)",
+      "function": "create_secret",
+      "arg": "claude-oauth-org",
+      "input": "not-a-real\\tsecret\\nsecond line",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-org -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-org",
+            "-"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 137
+        }
+      ],
+      "stdout": "podman stdout\\n",
+      "stderr": "podman stderr\\n",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-org",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real\\tsecret\\nsecond line"
+    },
+    {
+      "name": "secret create: as oneshot-dotnet-podman-writes calls it, podman succeeds, printing on stdout and stderr (a 29-byte secret, name claude oauth)",
+      "function": "create_secret",
+      "arg": "claude oauth",
+      "input": "not-a-real\\tsecret\\nsecond line",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create 'claude oauth' -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude oauth",
+            "-"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "podman stdout\\n",
+      "stderr": "podman stderr\\n",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude oauth",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real\\tsecret\\nsecond line"
+    },
+    {
+      "name": "secret create: as oneshot-dotnet-podman-writes calls it, podman succeeds, printing on stdout and stderr (a 16-byte secret, name claude-oauth-org)",
+      "function": "create_secret",
+      "arg": "claude-oauth-org",
+      "input": "not-a-real-token",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-org -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-org",
+            "-"
+          ],
+          "stdout": "podman stdout\\n",
+          "stderr": "podman stderr\\n",
+          "status": 0
+        }
+      ],
+      "stdout": "podman stdout\\n",
+      "stderr": "podman stderr\\n",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-org",
+          "-"
+        ]
+      ],
+      "stdin": "not-a-real-token"
+    },
+    {
+      "name": "pull: as oneshot-dotnet-podman calls it, podman fails with status 1, printing nothing (image img:latest)",
+      "function": "pull_image",
+      "arg": "img:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull img:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "img:latest"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "img:latest"
+        ]
+      ]
+    },
+    {
+      "name": "pull: as oneshot-host calls it, podman fails with status 1, printing nothing (image ghcr.io/credfeto/development-agent:latest)",
+      "function": "pull_image",
+      "arg": "ghcr.io/credfeto/development-agent:latest",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman pull ghcr.io/credfeto/development-agent:latest",
+      "podman": [
+        {
+          "args": [
+            "pull",
+            "ghcr.io/credfeto/development-agent:latest"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "pull",
+          "ghcr.io/credfeto/development-agent:latest"
+        ]
+      ]
+    },
+    {
+      "name": "secret create: as oneshot-invoke calls it, podman succeeds, printing nothing (a 15-byte secret, name claude-oauth-orchestrator-credfeto)",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "my-claude-token",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "my-claude-token"
+    },
+    {
+      "name": "secret create: as oneshot-invoke calls it, podman fails with status 1, printing nothing (a 15-byte secret, name claude-oauth-orchestrator-credfeto)",
+      "function": "create_secret",
+      "arg": "claude-oauth-orchestrator-credfeto",
+      "input": "my-claude-token",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create claude-oauth-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "claude-oauth-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "claude-oauth-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "my-claude-token"
+    },
+    {
+      "name": "secret create: as oneshot-invoke calls it, podman succeeds, printing nothing (a 11-byte secret, name gh-enterprise-token-orchestrator-credfeto)",
+      "function": "create_secret",
+      "arg": "gh-enterprise-token-orchestrator-credfeto",
+      "input": "my-gh-token",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create gh-enterprise-token-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "gh-enterprise-token-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "gh-enterprise-token-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "my-gh-token"
+    },
+    {
+      "name": "secret create: as oneshot-invoke calls it, podman fails with status 1, printing nothing (a 11-byte secret, name gh-enterprise-token-orchestrator-credfeto)",
+      "function": "create_secret",
+      "arg": "gh-enterprise-token-orchestrator-credfeto",
+      "input": "my-gh-token",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create gh-enterprise-token-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "gh-enterprise-token-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "gh-enterprise-token-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "my-gh-token"
+    },
+    {
+      "name": "secret create: as oneshot-invoke calls it, podman succeeds, printing nothing (a 15-byte secret, name kb-mcp-token-orchestrator-credfeto)",
+      "function": "create_secret",
+      "arg": "kb-mcp-token-orchestrator-credfeto",
+      "input": "kb-secret-token",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create kb-mcp-token-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "kb-mcp-token-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 0
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 0,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "kb-mcp-token-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "kb-secret-token"
+    },
+    {
+      "name": "secret create: as oneshot-invoke calls it, podman fails with status 1, printing nothing (a 15-byte secret, name kb-mcp-token-orchestrator-credfeto)",
+      "function": "create_secret",
+      "arg": "kb-mcp-token-orchestrator-credfeto",
+      "input": "kb-secret-token",
+      "mode": "",
+      "tool": "answers",
+      "dry_run": "credfeto-orchestrator: podman: dry run: podman secret create kb-mcp-token-orchestrator-credfeto -",
+      "podman": [
+        {
+          "args": [
+            "secret",
+            "create",
+            "kb-mcp-token-orchestrator-credfeto",
+            "-"
+          ],
+          "stdout": "",
+          "stderr": "",
+          "status": 1
+        }
+      ],
+      "stdout": "",
+      "stderr": "",
+      "status": 1,
+      "calls": [
+        [
+          "secret",
+          "create",
+          "kb-mcp-token-orchestrator-credfeto",
+          "-"
+        ]
+      ],
+      "stdin": "kb-secret-token"
     }
   ]
 }
