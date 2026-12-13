@@ -22,20 +22,6 @@ _wf_reset_assoc() {
     _wf_arr=()
 }
 
-# Prints the associative array named by $1 as a JSON object of name -> id.
-# shellcheck disable=SC2178  # the nameref is an array named by the caller
-_wf_assoc_to_json() {
-    local -n _wf_arr="$1"
-    local k
-    if [ "${#_wf_arr[@]}" -eq 0 ]; then
-        printf '{}'
-        return 0
-    fi
-    for k in "${!_wf_arr[@]}"; do
-        jq -n --arg k "${k}" --arg v "${_wf_arr[${k}]}" '{($k): $v}'
-    done | jq -s 'add // {}'
-}
-
 # Stores the associative array named by $2 in _WF_CACHE for the current repo: one
 # "<repo>:<prefix>:<name>" entry per option and the newline-delimited "<repo>:<prefix>_names" index.
 # Arguments: prefix, array name.
@@ -146,56 +132,51 @@ load_project_cache() {
     return 0
 }
 
-# Prints the associative array named by $1 as "<name>\t<id>" lines, in the order _wf_assoc_to_json adds them, for
-# ORCHESTRATOR_CMD state save-project-cache. Returns 1, printing nothing, when a name or id holds a tab or a newline,
-# which a line cannot carry, so save_project_cache writes the file in bash.
+# Prints the associative array named by $1 as ORCHESTRATOR_CMD state save-project-cache reads its options on stdin, in
+# bash's order of the array's names (the order jq -n added them to the file's option_ids when bash wrote it). When no
+# name or id holds a tab or a newline: a "<name>\t<id>" line per option (nothing for no options), the format every
+# installed tool reads. Otherwise the marked format: an empty first line (which a tool older than slice 86 of ~108
+# refuses, rather than misreading the options), then each option's name and id on lines of their own, each with every
+# \ doubled, every newline written \n and every tab written \t (printf %b decodes them).
 # shellcheck disable=SC2178  # the nameref is an array named by the caller
 _wf_assoc_to_lines() {
     local -n _wf_arr="$1"
-    local k
+    local k v marked=0
     for k in "${!_wf_arr[@]}"; do
         case "${k}${_wf_arr[${k}]}" in
-            *$'\t'* | *$'\n'*) return 1 ;;
+            *$'\t'* | *$'\n'*) marked=1 ;;
         esac
     done
+    if [ "${marked}" = 0 ]; then
+        for k in "${!_wf_arr[@]}"; do
+            printf '%s\t%s\n' "${k}" "${_wf_arr[${k}]}"
+        done
+        return 0
+    fi
+    printf '\n'
     for k in "${!_wf_arr[@]}"; do
-        printf '%s\t%s\n' "${k}" "${_wf_arr[${k}]}"
+        for v in "${k}" "${_wf_arr[${k}]}"; do
+            v=${v//\\/\\\\}
+            v=${v//$'\n'/\\n}
+            printf '%s\n' "${v//$'\t'/\\t}"
+        done
     done
 }
 
 # Persists the current _WF_PROJECT_ID/_WF_STATUS_FIELD_ID/_WF_OPTION_IDS for the current repo to
 # disk, stamped with PROJECT_CACHE_VERSION, so subsequent oneshot invocations can skip live
-# discovery until PROJECT_CACHE_TTL elapses. Best-effort: a failure to write just means every run
-# re-discovers, which is the pre-existing behaviour, so it only warns rather than dying.
+# discovery until PROJECT_CACHE_TTL elapses. The tool writes project-cache.json under SESSION_BASE_DIR as bash wrote it
+# (state save-project-cache, through _state_tool_write; always, since slice 86 of ~108, with no switch, capability
+# check or bash write): mkdir -p of SESSION_BASE_DIR, then what jq -n printed for the object, written with >, given the
+# options on stdin (_wf_assoc_to_lines) and the clock as date +%s gives it. Best-effort: a failure to write just means
+# every run re-discovers, which is the pre-existing behaviour, so it only warns (the tool's warning and this one) and
+# returns 0, rather than dying.
 save_project_cache() {
-    local cache_file option_ids_json
-    cache_file=$(project_cache_file_path)
-    mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null || {
-        warn "Workflow project: failed to create ${SESSION_BASE_DIR} for disk cache"
-        return 0
-    }
-
-    local option_lines
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && option_lines=$(_wf_assoc_to_lines _WF_OPTION_IDS) \
-        && _state_tool_wrote save-project-cache --session-dir "${SESSION_BASE_DIR}" --repo "${REPO_FULL}" \
-            --project-id "${_WF_PROJECT_ID}" --status-field-id "${_WF_STATUS_FIELD_ID}" \
-            --cache-version "${PROJECT_CACHE_VERSION}" --cached-at "$(date +%s)" \
-            < <(printf '%s' "${option_lines}${option_lines:+$'\n'}") > /dev/null; then
-        return 0
-    fi
-
-    option_ids_json=$(_wf_assoc_to_json _WF_OPTION_IDS) || option_ids_json='{}'
-
-    jq -n \
-        --arg repo "${REPO_FULL}" \
-        --arg project_id "${_WF_PROJECT_ID}" \
-        --arg status_field_id "${_WF_STATUS_FIELD_ID}" \
-        --argjson option_ids "${option_ids_json}" \
-        --arg cache_version "${PROJECT_CACHE_VERSION}" \
-        --argjson cached_at "$(date +%s)" \
-        '{repo: $repo, project_id: $project_id, status_field_id: $status_field_id, option_ids: $option_ids, cache_version: $cache_version, cached_at: $cached_at}' \
-        > "${cache_file}" 2>/dev/null \
-        || warn "Workflow project: failed to write disk cache ${cache_file}"
+    _state_tool_write save-project-cache --session-dir "${SESSION_BASE_DIR}" --repo "${REPO_FULL}" \
+        --project-id "${_WF_PROJECT_ID}" --status-field-id "${_WF_STATUS_FIELD_ID}" \
+        --cache-version "${PROJECT_CACHE_VERSION}" --cached-at "$(date +%s)" \
+        < <(_wf_assoc_to_lines _WF_OPTION_IDS) > /dev/null \
+        || warn "Workflow project: failed to write disk cache $(project_cache_file_path)"
 }
 
 # Deletes the on-disk project cache for the current repo and clears the in-memory caches

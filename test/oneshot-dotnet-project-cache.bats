@@ -7,9 +7,10 @@
 # The Workflow project cache and the .NET tool (#252). load_project_cache always asks ORCHESTRATOR_CMD state
 # project-cache (since slice 85 of ~107: no switch, capability check or bash read), passing the clock and the TTL as
 # bash's own arithmetic works them out; a non-answer, or an answer it cannot read, warns and returns 2 (unknown), which
-# discover_or_create_workflow_project takes as no cache. With ORCHESTRATOR_DOTNET_STATE on, save_project_cache has
-# ORCHESTRATOR_CMD state save-project-cache write the file, writing it in bash, with a warning, when the tool does not.
-# test/oneshot-project-cache-parity.bats checks what the tool answers and what both sides write.
+# discover_or_create_workflow_project takes as no cache. save_project_cache always has ORCHESTRATOR_CMD state
+# save-project-cache write the file (since slice 86 of ~108: no switch, capability check or bash write), giving it the
+# options on stdin, and only warns when the tool does not. test/oneshot-project-cache-parity.bats checks what the tool
+# answers and writes.
 
 bats_require_minimum_version 1.5.0
 
@@ -242,32 +243,27 @@ _expected_args() {
     [ "${_WF_CACHE["owner/repo:opt:Planning"]}" = opt_tool ]
 }
 
-@test "save_project_cache never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
-    make_project_cache_cmd_stub
-    REPO_FULL=owner/repo
-    ORCHESTRATOR_DOTNET_STATE=0
-    _WF_PROJECT_ID=PVT_saved
-    _WF_STATUS_FIELD_ID=PVTSSF_saved
-    _WF_OPTION_IDS=(["Planning"]=opt1)
-    save_project_cache
-    [ "$(jq -r .project_id "$(project_cache_file_path)")" = PVT_saved ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "save_project_cache has ORCHESTRATOR_CMD state save-project-cache write it, the options on stdin in bash's order (#252)" {
+@test "save_project_cache asks ORCHESTRATOR_CMD state save-project-cache whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check, mkdir or bash write (#252)" {
+    local switch
     make_project_cache_cmd_stub
     REPO_FULL=owner/repo
     PROJECT_CACHE_VERSION=2
     date() { printf '1700000000\n'; }
-    ORCHESTRATOR_DOTNET_STATE=1
+    orchestrator_cmd_supports() {
+        printf '%s\n' "$*" >> "${TEST_TMP}/supports"
+        return 1
+    }
+    SESSION_BASE_DIR="${TEST_TMP}/new-sessions/owner/repo"
     _WF_PROJECT_ID=PVT_saved
     _WF_STATUS_FIELD_ID=PVTSSF_saved
-    _WF_OPTION_IDS=(["Planning"]=opt1 ["In Progress"]=opt2 ["Done"]="")
-    run --separate-stderr save_project_cache
-    [ "${status}" -eq 0 ]
-    [ "${stderr}" = "" ]
-    [ ! -e "$(project_cache_file_path)" ]
-    [ "$(cat "${TEST_TMP}/cmd_args")" = "state
+    _WF_OPTION_IDS=(["Planning"]=opt1)
+    for switch in 0 1; do
+        rm -f "${TEST_TMP}/cmd_args"
+        ORCHESTRATOR_DOTNET_STATE=${switch}
+        run --separate-stderr save_project_cache
+        [ "${status}" -eq 0 ]
+        [ "${stderr}" = "" ]
+        [ "$(cat "${TEST_TMP}/cmd_args")" = "state
 save-project-cache
 --session-dir
 ${SESSION_BASE_DIR}
@@ -282,6 +278,22 @@ PVTSSF_saved
 --cached-at
 1700000000
 ---" ]
+        # The tool makes the session directory and writes the file; the stand-in does neither, and nor does bash
+        [ ! -e "${TEST_TMP}/new-sessions" ]
+    done
+    [ ! -e "${TEST_TMP}/supports" ]
+}
+
+@test "save_project_cache gives the tool the options on stdin as <name>\\t<id> lines, in bash's order (#252)" {
+    make_project_cache_cmd_stub
+    REPO_FULL=owner/repo
+    PROJECT_CACHE_VERSION=2
+    _WF_PROJECT_ID=PVT_saved
+    _WF_STATUS_FIELD_ID=PVTSSF_saved
+    _WF_OPTION_IDS=(["Planning"]=opt1 ["In Progress"]=opt2 ["Done"]="" ['a\b']='c\d')
+    run --separate-stderr save_project_cache
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "" ]
     local name expected=""
     for name in "${!_WF_OPTION_IDS[@]}"; do
         expected+="${name}"$'\t'"${_WF_OPTION_IDS[${name}]}"$'\n'
@@ -292,32 +304,51 @@ PVTSSF_saved
     [ ! -s "${TEST_TMP}/stdin" ]
 }
 
-@test "save_project_cache writes in bash, with a warning, when the tool refuses or fails, and without asking it for an option holding a tab or a newline (#252)" {
+@test "save_project_cache gives the tool the marked format when an option name or id holds a tab or a newline (#252)" {
     make_project_cache_cmd_stub
     REPO_FULL=owner/repo
     PROJECT_CACHE_VERSION=2
-    ORCHESTRATOR_DOTNET_STATE=1
+    _WF_PROJECT_ID=PVT_saved
+    _WF_STATUS_FIELD_ID=PVTSSF_saved
+    _WF_OPTION_IDS=(["Planning"]=$'opt\t1' [$'In\nProgress']='a\b' ["Done"]="")
+    run --separate-stderr save_project_cache
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "" ]
+    # An empty first line, then each name and id on a line of its own, in bash's order: \ doubled, newline as \n, tab
+    # as \t, which printf %b decodes back to the option
+    local name expected=$'\n' value decoded
+    for name in "${!_WF_OPTION_IDS[@]}"; do
+        for value in "${name}" "${_WF_OPTION_IDS[${name}]}"; do
+            value=${value//\\/\\\\}
+            value=${value//$'\n'/\\n}
+            expected+="${value//$'\t'/\\t}"$'\n'
+        done
+    done
+    cmp "${TEST_TMP}/stdin" <(printf '%s' "${expected}")
+    [ "$(grep -c '' "${TEST_TMP}/stdin")" -eq 7 ]
+    printf -v decoded '%b' "$(sed -n 2p "${TEST_TMP}/stdin")"
+    [ -n "${_WF_OPTION_IDS[${decoded}]+set}" ]
+    grep -qxF 'a\\b' "${TEST_TMP}/stdin"
+    grep -qxF 'opt\t1' "${TEST_TMP}/stdin"
+    grep -qxF 'In\nProgress' "${TEST_TMP}/stdin"
+}
+
+@test "save_project_cache warns, writing nothing in bash, when the tool does not write the cache (#252)" {
+    make_project_cache_cmd_stub
+    REPO_FULL=owner/repo
+    PROJECT_CACHE_VERSION=2
     _WF_PROJECT_ID=PVT_saved
     _WF_STATUS_FIELD_ID=PVTSSF_saved
     _WF_OPTION_IDS=(["Planning"]=opt1)
     local exit_code
-    for exit_code in 2 3 125; do
-        rm -f "$(project_cache_file_path)"
+    for exit_code in 1 2 3 125 127; do
         _tool_answers "" "${exit_code}"
+        [ "${exit_code}" != 127 ] || ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
         run --separate-stderr save_project_cache
         [ "${status}" -eq 0 ]
-        [[ "${stderr}" == *"writing it in bash instead"* ]]
-        [ "$(jq -c .option_ids "$(project_cache_file_path)")" = '{"Planning":"opt1"}' ]
+        [[ "${stderr}" == *"state save-project-cache failed (exit ${exit_code}); taking the state change as not made"* ]]
+        [[ "${stderr}" == *"Workflow project: failed to write disk cache ${SESSION_BASE_DIR}/project-cache.json"* ]]
+        [[ "${stderr}" != *"in bash instead"* ]]
+        [ ! -e "$(project_cache_file_path)" ]
     done
-    rm -f "$(project_cache_file_path)" "${TEST_TMP}/cmd_args"
-    _tool_answers "" 0
-    _WF_OPTION_IDS=(["Planning"]=$'opt\t1')
-    run --separate-stderr save_project_cache
-    [ "${stderr}" = "" ]
-    [ "$(jq -c .option_ids "$(project_cache_file_path)")" = '{"Planning":"opt\t1"}' ]
-    rm -f "$(project_cache_file_path)"
-    _WF_OPTION_IDS=(["Planning"]=opt1 [$'In\nProgress']=opt2)
-    run --separate-stderr save_project_cache
-    [ "$(jq -r '.option_ids | keys | join(",")' "$(project_cache_file_path)")" = $'In\nProgress,Planning' ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
 }

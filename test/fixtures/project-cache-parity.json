@@ -10069,6 +10069,9 @@
       "options": [],
       "now": "1700000000",
       "tool": "answers",
+      "tool_status": 0,
+      "stdin_format": "lines",
+      "stdin": "",
       "lines": "",
       "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {},\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
     },
@@ -10084,6 +10087,9 @@
       ],
       "now": "1700000000",
       "tool": "answers",
+      "tool_status": 0,
+      "stdin_format": "lines",
+      "stdin": "Planning\\topt1\\n",
       "lines": "Planning\\topt1\\n",
       "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"opt1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
     },
@@ -10127,6 +10133,9 @@
       ],
       "now": "1700000000",
       "tool": "answers",
+      "tool_status": 0,
+      "stdin_format": "lines",
+      "stdin": "Approved\\tPVTSSFO_1\\nDone\\tPVTSSFO_6\\nAI Coverage\\tPVTSSFO_4\\nPlanning\\tPVTSSFO_0\\nHuman Review\\tPVTSSFO_5\\nBlocked\\tPVTSSFO_7\\nAI Security Review\\tPVTSSFO_3\\nDevelopment\\tPVTSSFO_2\\n",
       "lines": "Approved\\tPVTSSFO_1\\nDone\\tPVTSSFO_6\\nAI Coverage\\tPVTSSFO_4\\nPlanning\\tPVTSSFO_0\\nHuman Review\\tPVTSSFO_5\\nBlocked\\tPVTSSFO_7\\nAI Security Review\\tPVTSSFO_3\\nDevelopment\\tPVTSSFO_2\\n",
       "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Approved\": \"PVTSSFO_1\",\\n    \"Done\": \"PVTSSFO_6\",\\n    \"AI Coverage\": \"PVTSSFO_4\",\\n    \"Planning\": \"PVTSSFO_0\",\\n    \"Human Review\": \"PVTSSFO_5\",\\n    \"Blocked\": \"PVTSSFO_7\",\\n    \"AI Security Review\": \"PVTSSFO_3\",\\n    \"Development\": \"PVTSSFO_2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
     },
@@ -10142,6 +10151,9 @@
       ],
       "now": "1700000000",
       "tool": "answers",
+      "tool_status": 0,
+      "stdin_format": "lines",
+      "stdin": "Planning\\t\\n",
       "lines": "Planning\\t\\n",
       "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Planning\": \"\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
     },
@@ -10169,6 +10181,9 @@
       ],
       "now": "1700000000",
       "tool": "answers",
+      "tool_status": 0,
+      "stdin_format": "lines",
+      "stdin": "Caf\\xc3\\xa9 \\xe2\\x98\\x95\\to\"1\\nctl\\x01\\t\\x7f\\n\\xf0\\x9f\\x9a\\x80\\to\\r\\nback\\\\slash\\to/2\\n",
       "lines": "Caf\\xc3\\xa9 \\xe2\\x98\\x95\\to\"1\\nctl\\x01\\t\\x7f\\n\\xf0\\x9f\\x9a\\x80\\to\\r\\nback\\\\slash\\to/2\\n",
       "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"Caf\\xc3\\xa9 \\xe2\\x98\\x95\": \"o\\\\\"1\",\\n    \"ctl\\\\u0001\": \"\\\\u007f\",\\n    \"\\xf0\\x9f\\x9a\\x80\": \"o\\\\r\",\\n    \"back\\\\\\\\slash\": \"o/2\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
     },
@@ -10183,7 +10198,10 @@
         ]
       ],
       "now": "1700000000",
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "stdin_format": "marked",
+      "stdin": "\\na\\\\tb\\no1\\n",
       "lines": "",
       "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\\\\tb\": \"o1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
     },
@@ -10198,7 +10216,10 @@
         ]
       ],
       "now": "1700000000",
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "stdin_format": "marked",
+      "stdin": "\\na\\no\\\\n1\\n",
       "lines": "",
       "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"PVT_kwDOA\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\": \"o\\\\n1\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
     },
@@ -10214,6 +10235,9 @@
       ],
       "now": "1700000000",
       "tool": "answers",
+      "tool_status": 0,
+      "stdin_format": "lines",
+      "stdin": "a\\tb\\n",
       "lines": "a\\tb\\n",
       "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"P\\\\\"\\\\\\\\\\\\t\\\\n\\\\u0001x\",\\n  \"status_field_id\": \"F\\xc3\\xa9\",\\n  \"option_ids\": {\\n    \"a\": \"b\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
     },
@@ -10229,6 +10253,9 @@
       ],
       "now": "1700000000",
       "tool": "answers",
+      "tool_status": 0,
+      "stdin_format": "lines",
+      "stdin": "a\\tb\\n",
       "lines": "a\\tb\\n",
       "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"\",\\n  \"status_field_id\": \"\",\\n  \"option_ids\": {\\n    \"a\": \"b\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
     },
@@ -10244,6 +10271,10 @@
       ],
       "now": "1700000000",
       "tool": "refuses",
+      "tool_status": 3,
+      "why": "an argument the tool is given is not UTF-8",
+      "stdin_format": "lines",
+      "stdin": "a\\tb\\n",
       "lines": "a\\tb\\n",
       "file": "{\\n  \"repo\": \"owner/repo\",\\n  \"project_id\": \"P\\xef\\xbf\\xbd\",\\n  \"status_field_id\": \"PVTSSF_lADOA\",\\n  \"option_ids\": {\\n    \"a\": \"b\"\\n  },\\n  \"cache_version\": \"2\",\\n  \"cached_at\": 1700000000\\n}\\n"
     }

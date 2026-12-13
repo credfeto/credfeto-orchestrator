@@ -607,7 +607,7 @@ STUBEOF
     [ "$(cat "${dir}/last-digest-sent")" = "2026-10-03" ]
 }
 
-@test "send_daily_digest_if_due warns when the marker cannot be written, leaves it unmoved, and carries on with the catch-up" {
+@test "send_daily_digest_if_due warns when the marker cannot be written, leaves it unmoved, and stops the catch-up there until the next tick (#252)" {
     orchestrator_today() { printf '2026-10-05'; }
     local digest_log="${TEST_TMP}/digest.log"
     notify_discord_daily_digest() { printf '%s %s\n' "$1" "$2" >> "${digest_log}"; }
@@ -620,8 +620,9 @@ STUBEOF
 
     run send_daily_digest_if_due "org"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to write the daily digest marker ${dir}/last-digest-sent: the digest may be sent again"* ]]
-    [ "$(cat "${digest_log}")" = "$(printf 'org 2026-10-03\norg 2026-10-04')" ]
+    [[ "${output}" == *"Failed to write the daily digest marker ${dir}/last-digest-sent: the digest may be sent again, stopping here until the next tick"* ]]
+    # Since slice 86 of ~108 no later day goes out with the marker behind it
+    [ "$(cat "${digest_log}")" = "org 2026-10-03" ]
     [ "$(cat "${dir}/last-digest-sent")" = "2026-10-03" ]
 }
 
