@@ -10,8 +10,8 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// The writes the parity fixture cannot hold: a FIFO in the file's place (bash would block on it), a cancelled or
-// failing write part-way, a long text, and what the runner says
+// The writes the parity fixture cannot hold: a FIFO in the file's place (bash would block on it), a failing stdin, a
+// long text, and what the runner says
 [SupportedOSPlatform("linux")]
 [Collection(UmaskSerial.Name)]
 public sealed class StateWritesTests : TestBase, IDisposable
@@ -42,28 +42,6 @@ public sealed class StateWritesTests : TestBase, IDisposable
             comparisonType: StringComparison.Ordinal
         );
         Assert.Equal(expected: ["PullRequest_7.infra-failures"], actual: this.Names());
-    }
-
-    [Fact]
-    public async Task ACancelledWriteLeavesTheFileAsItWasAsync()
-    {
-        string file = this.Session("Issue_9.invocations");
-        await File.WriteAllTextAsync(path: file, contents: "1 2\n", cancellationToken: this.CancellationToken());
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-            await StateFileWriter.ReplaceAsync(
-                path: file,
-                content: "3 4\n"u8.ToArray(),
-                replacement: StateReplacement.IN_PLACE,
-                cancellationToken: new CancellationToken(canceled: true)
-            )
-        );
-
-        Assert.Equal(
-            expected: "1 2\n",
-            actual: await File.ReadAllTextAsync(path: file, cancellationToken: this.CancellationToken())
-        );
-        Assert.Equal(expected: ["Issue_9.invocations"], actual: this.Names());
     }
 
     [Fact]

@@ -22,6 +22,10 @@ public static class StateShellWrites
     private const string LOCALE_ALL = "LC_ALL";
     private const string LOCALE_CTYPE = "LC_CTYPE";
     private const string LOCALE_COLLATE = "LC_COLLATE";
+
+    // The categories Locale reads
+    internal const string LocaleCtype = LOCALE_CTYPE;
+    internal const string LocaleCollate = LOCALE_COLLATE;
     private const string LANGUAGE = "LANG";
     private const string TIME_ZONE = "TZ";
     private const string TIME_ZONE_DIRECTORY = "TZDIR";
@@ -295,7 +299,7 @@ public static class StateShellWrites
 
     // The locale a category takes from the environment, as setlocale reads it: LC_ALL, else the category's own, else
     // LANG, an empty one counting as unset; nothing at all is C
-    private static string Locale(Func<string, string?> environment, string category)
+    internal static string Locale(Func<string, string?> environment, string category)
     {
         return new[] { LOCALE_ALL, category, LANGUAGE }
             .Select(environment)

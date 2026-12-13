@@ -82,7 +82,8 @@ public sealed class StateFileEditsTests : TestBase, IDisposable
         ]);
 
         Assert.Equal(expected: StateCommandRunner.Refused, actual: status);
-        Assert.Contains(expectedSubstring: "not a regular file", actualString: error, StringComparison.Ordinal);
+        Assert.Contains(expectedSubstring: "a FIFO with no reader", actualString: error, StringComparison.Ordinal);
+        Assert.Equal(expected: ["session-denials.2026-11-28"], actual: this.Names());
     }
 
     [Fact]

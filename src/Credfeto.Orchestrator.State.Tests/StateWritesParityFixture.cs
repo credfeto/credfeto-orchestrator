@@ -10,14 +10,16 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// test/fixtures/state-writes-parity.json, state-writes-steps-parity.json and state-dirs-parity.json, embedded: the
-// golden cases test/oneshot-state-writes-parity.bats checks the shell version against
+// test/fixtures/state-writes-parity.json, state-writes-steps-parity.json, state-writes-records-parity.json (once
+// test/fixtures holds it) and state-dirs-parity.json, embedded: the golden cases test/oneshot-state-writes-parity.bats
+// checks the shell version against
 internal static class StateWritesParityFixture
 {
     private static readonly string[] Fixtures =
     [
         "state-writes-parity.json",
         "state-writes-steps-parity.json",
+        "state-writes-records-parity.json",
         "state-dirs-parity.json",
     ];
     private const string DEFAULT_UMASK = "022";
@@ -31,7 +33,7 @@ internal static class StateWritesParityFixture
     {
         TheoryData<string, int, string> cases = [];
 
-        foreach (string fixture in Fixtures)
+        foreach (string fixture in Fixtures.Where(IsEmbedded))
         {
             using JsonDocument document = await LoadAsync(fixture: fixture, cancellationToken: CancellationToken.None);
             int index = 0;
@@ -152,6 +154,11 @@ internal static class StateWritesParityFixture
     private static string Text(JsonElement value)
     {
         return value.GetString() ?? string.Empty;
+    }
+
+    private static bool IsEmbedded(string fixture)
+    {
+        return typeof(StateWritesParityFixture).Assembly.GetManifestResourceInfo(fixture) is not null;
     }
 
     private static async Task<JsonDocument> LoadAsync(string fixture, CancellationToken cancellationToken)

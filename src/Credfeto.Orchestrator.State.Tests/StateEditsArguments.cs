@@ -97,7 +97,7 @@ internal static class StateEditsArguments
                     "--duration",
                     args[0],
                     "--history-size",
-                    Global(parity: parity, name: "PULL_DURATION_HISTORY_SIZE", fallback: string.Empty),
+                    Global(parity: parity, name: "PULL_DURATION_HISTORY_SIZE", fallback: "10"),
                 ],
             ],
             "append_session_denials_line" => [SessionDenials(state: state, owner: owner, parity: parity, args: args)],
@@ -185,8 +185,8 @@ internal static class StateEditsArguments
         ];
     }
 
-    // record_preflight_failure: the image SHA current_agent_image_sha prints (printf %b text in the fixture), the head
-    // - when it is empty
+    // record_preflight_failure: the image SHA current_agent_image_sha prints (printf %b text in the fixture) less the
+    // trailing newlines $(...) drops, the head - when it is empty or not given
     private static IReadOnlyList<IReadOnlyList<string>>? Preflight(
         string session,
         StateWritesParityCase parity,
@@ -210,9 +210,11 @@ internal static class StateEditsArguments
                 "--id",
                 args[1],
                 "--image",
-                StateWritesTree.Decoded(Global(parity: parity, name: "PARITY_IMAGE_SHA", fallback: string.Empty)),
+                StateWritesTree
+                    .Decoded(Global(parity: parity, name: "PARITY_IMAGE_SHA", fallback: string.Empty))
+                    .TrimEnd('\n'),
                 "--head",
-                args[2].Length == 0 ? "-" : args[2],
+                args.Count < 3 || args[2].Length == 0 ? "-" : args[2],
             ],
         ];
     }
