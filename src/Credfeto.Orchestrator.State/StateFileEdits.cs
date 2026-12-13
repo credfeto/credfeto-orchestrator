@@ -6,18 +6,16 @@ using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.State;
 
-// The writes of the third slice: the markers lib/state touches, the state files it removes, the pull-duration history,
-// the session-denials line and the pre-flight failure record, each on the file its shell function names
+// The writes of the third slice still answered with bash to fall back on: the pull-duration history, the
+// session-denials line and the pre-flight failure record, each on the file its shell function names (the markers and
+// removals are StateShellWrites')
 [SupportedOSPlatform("linux")]
 public static class StateFileEdits
 {
     public static bool Handles(StateQuery query)
     {
         return query
-            is StateQuery.MARK
-                or StateQuery.CLEAR
-                or StateQuery.CLEAR_RATE_LIMIT
-                or StateQuery.RECORD_PULL_DURATION
+            is StateQuery.RECORD_PULL_DURATION
                 or StateQuery.APPEND_SESSION_DENIALS
                 or StateQuery.RECORD_PREFLIGHT_FAILURE;
     }
@@ -29,18 +27,6 @@ public static class StateFileEdits
     {
         switch (command.Query)
         {
-            case StateQuery.MARK:
-                StateFileChanges.Touch(ItemFile(command));
-
-                break;
-            case StateQuery.CLEAR:
-                StateFileChanges.Remove(ItemFile(command));
-
-                break;
-            case StateQuery.CLEAR_RATE_LIMIT:
-                StateFileChanges.Remove(OwnerFile(command: command, name: "rate-limit"));
-
-                break;
             case StateQuery.APPEND_SESSION_DENIALS:
                 StateFileChanges.Append(path: SessionDenialsFile(command), content: SessionDenialsLine(command));
 
@@ -64,15 +50,6 @@ public static class StateFileEdits
         }
 
         return ReadOnlyMemory<byte>.Empty;
-    }
-
-    // <SESSION_BASE_DIR>/<type>_<id>.<kind>
-    private static string ItemFile(StateCommand command)
-    {
-        return StateWrites.ItemFile(
-            command: command,
-            suffix: StateWrites.PathPart(command: command, name: StateCommandParser.Kind)
-        );
     }
 
     // <ORCHESTRATOR_STATE_DIR>/<owner>/<name>, as owner_rate_limit_file and pull_duration_state_file_path build it

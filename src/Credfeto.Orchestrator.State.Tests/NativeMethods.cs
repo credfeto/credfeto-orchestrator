@@ -5,7 +5,8 @@ using System.Runtime.Versioning;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// What the fixtures need that .NET has no API for: the umask, hard links and FIFOs
+// What the fixtures need that .NET has no API for: the umask, hard links, FIFOs, and modes set on a name that is not
+// UTF-8
 [SupportedOSPlatform("linux")]
 internal static partial class NativeMethods
 {
@@ -31,6 +32,30 @@ internal static partial class NativeMethods
         }
     }
 
+    public static void HardLink(byte[] existing, byte[] path)
+    {
+        if (LinkBytes(existing: [.. existing, 0], path: [.. path, 0]) != 0)
+        {
+            throw new IOException("link " + PrintfEscapes.Encode(path) + " failed: " + Errno());
+        }
+    }
+
+    public static void Fifo(byte[] path)
+    {
+        if (MakeFifoBytes(path: [.. path, 0], mode: 0x1A4) != 0)
+        {
+            throw new IOException("mkfifo " + PrintfEscapes.Encode(path) + " failed: " + Errno());
+        }
+    }
+
+    public static void ChangeMode(byte[] path, int mode)
+    {
+        if (ChangeModeBytes(path: [.. path, 0], mode: mode) != 0)
+        {
+            throw new IOException("chmod " + PrintfEscapes.Encode(path) + " failed: " + Errno());
+        }
+    }
+
     private static string Errno()
     {
         return Marshal.GetLastPInvokeError().ToString(CultureInfo.InvariantCulture);
@@ -47,4 +72,16 @@ internal static partial class NativeMethods
     [LibraryImport("libc", EntryPoint = "mkfifo", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial int MakeFifo(string path, int mode);
+
+    [LibraryImport("libc", EntryPoint = "link", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int LinkBytes(byte[] existing, byte[] path);
+
+    [LibraryImport("libc", EntryPoint = "mkfifo", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int MakeFifoBytes(byte[] path, int mode);
+
+    [LibraryImport("libc", EntryPoint = "chmod", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int ChangeModeBytes(byte[] path, int mode);
 }

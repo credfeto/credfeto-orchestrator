@@ -1,79 +1,42 @@
 using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Runtime.Versioning;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 using Credfeto.Orchestrator.Git;
 
 namespace Credfeto.Orchestrator.State;
 
-// The daily digest's state in the owner's directory: the first day the digest is due for, from the digest marker
-// (daily_digest_first_due_day), the marker write (save_daily_digest_marker) and the prune of the old session-denials
-// files (prune_session_denials_files). The days come from date_days_before's arithmetic (StateCalendar) in the time
-// zone TZ gives; anything the tool cannot be sure to do as bash would is refused before anything changes.
+// The daily digest's first day due, from the digest marker in the owner's directory (daily_digest_first_due_day). The
+// days come from date_days_before's arithmetic (StateCalendar) in the time zone TZ gives. The marker write and the
+// prune of the old session-denials files are StateShellWrites'.
 [SupportedOSPlatform("linux")]
 public static class StateDigest
 {
     // daily_digest_marker_path
     private const string MARKER = "last-digest-sent";
 
-    // session_denials_file_path, without the day
-    private const string SESSION_DENIALS = "session-denials.";
-
     private const string CATCH_UP = "catch-up ";
 
     private const byte NEWLINE = (byte)'\n';
-
-    private const int NOT_FOUND = 2;
 
     private const byte FIRST_NON_ASCII = 0x80;
     private const int DATE_LENGTH = 10;
     private const int FIRST_HYPHEN = 4;
     private const int SECOND_HYPHEN = 7;
 
-    // What the command prints and its status: only digest-due prints anything or returns 1. timeZone and directory are
-    // the caller's TZ and TZDIR (null when unset).
-    public static async ValueTask<StateResult> RunAsync(
-        StateCommand command,
-        string? timeZone,
-        string? directory,
-        CancellationToken cancellationToken
-    )
+    // digest-due's answer and status. timeZone and directory are the caller's TZ and TZDIR (null when unset).
+    public static StateResult Run(StateCommand command, string? timeZone, string? directory)
     {
         string owner =
             command.Option(StateCommandParser.StateDirectory)
             + "/"
             + StateWrites.PathPart(command: command, name: StateCommandParser.Owner);
 
-        switch (command.Query)
-        {
-            case StateQuery.DIGEST_DUE:
-                return FirstDueDay(
-                    marker: owner + "/" + MARKER,
-                    days: Days(command: command, timeZone: timeZone, directory: directory),
-                    ctype: command.OptionalOption(StateCommandParser.Ctype),
-                    collate: command.OptionalOption(StateCommandParser.Collate)
-                );
-            case StateQuery.SAVE_DIGEST_MARKER:
-                // printf '%s\n' "${day}" > marker.tmp && mv marker.tmp marker
-                await StateFileWriter.ReplaceAsync(
-                    path: owner + "/" + MARKER,
-                    content: Encoding.UTF8.GetBytes(command.Option(StateCommandParser.Day) + "\n"),
-                    replacement: StateReplacement.MOVED,
-                    cancellationToken: cancellationToken
-                );
-
-                break;
-            default:
-                Prune(owner: owner, days: Days(command: command, timeZone: timeZone, directory: directory));
-
-                break;
-        }
-
-        return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: StateQueries.Answered);
+        return FirstDueDay(
+            marker: owner + "/" + MARKER,
+            days: Days(command: command, timeZone: timeZone, directory: directory),
+            ctype: command.OptionalOption(StateCommandParser.Ctype),
+            collate: command.OptionalOption(StateCommandParser.Collate)
+        );
     }
 
     private static DigestDays Days(StateCommand command, string? timeZone, string? directory)
@@ -195,7 +158,7 @@ public static class StateDigest
     // [[ "${text}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]: four, two and two characters [0-9] takes in the locale, with
     // ASCII hyphens between; with a UTF-8 LC_CTYPE glibc decodes the text (GlibcUtf8), and a byte it refuses matches
     // nothing
-    private static bool IsDateShaped(ReadOnlySpan<byte> text, GitTextLocale locale)
+    public static bool IsDateShaped(ReadOnlySpan<byte> text, GitTextLocale locale)
     {
         if (locale != GitTextLocale.UTF8_ENGLISH)
         {
@@ -222,99 +185,6 @@ public static class StateDigest
         }
 
         return text.IsEmpty;
-    }
-
-    // prune_session_denials_files: rm -f of every session-denials.<day> that [ -f ] takes and whose day has the date's
-    // shape and comes before the cutoff, the date the retention period before today
-    private static void Prune(string owner, DigestDays days)
-    {
-        RequireDateShape(days.Today);
-        string cutoff = StateCalendar.DaysBeforeStrictly(
-            day: days.Today,
-            days: days.RetentionDays,
-            timeZone: days.TimeZone,
-            directory: days.Directory
-        );
-        IReadOnlyList<string> old = [.. Candidates(owner).Where(file => IsBefore(file: file, cutoff: cutoff))];
-
-        for (int index = 0; index < old.Count; index++)
-        {
-            int error = UnixFiles.Remove(old[index]);
-
-            if (error is 0 or NOT_FOUND)
-            {
-                continue;
-            }
-
-            string problem = $"cannot remove {old[index]}: {UnixFiles.Describe(error)}";
-
-            // Nothing removed yet: bash does it all, with rm's own message
-            throw index == 0
-                ? new StateRefusedException(problem + ", so neither can rm")
-                : new IOException(problem + $", after removing {index} of {old.Count}");
-        }
-    }
-
-    // The files bash's glob <owner>/session-denials.* finds that [ -f ] takes; nothing when the directory cannot be
-    // listed, as the glob then matches nothing
-    private static IEnumerable<string> Candidates(string owner)
-    {
-        List<string> entries;
-
-        try
-        {
-            entries = [.. Directory.EnumerateFileSystemEntries(owner)];
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return [];
-        }
-
-        return entries.Where(path =>
-            Path.GetFileName(path).StartsWith(value: SESSION_DENIALS, comparisonType: StringComparison.Ordinal)
-            && IsRegularFile(path)
-        );
-    }
-
-    // [ -f path ]: a regular file, or a link that ends at one; a FIFO or a device is not, and is never opened
-    private static bool IsRegularFile(string path)
-    {
-        UnixFileStatus? status = UnixFiles.Status(path);
-
-        if (status is not { } file)
-        {
-            return false;
-        }
-
-        if (!file.IsSymbolicLink)
-        {
-            return file.IsRegularFile;
-        }
-
-        try
-        {
-            return File.ResolveLinkTarget(linkPath: path, returnFinalTarget: true) is { } target
-                && UnixFiles.Status(target.FullName) is { IsRegularFile: true };
-        }
-        catch (IOException)
-        {
-            // A loop of links, which [ -f ] also takes as no file
-            return false;
-        }
-    }
-
-    // [[ "${day}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] and [[ "${day}" < "${cutoff}" ]]: the locale decides both for a
-    // name with a non-ASCII character, so the tool leaves those to bash
-    private static bool IsBefore(string file, string cutoff)
-    {
-        string day = Path.GetFileName(file)[SESSION_DENIALS.Length..];
-
-        if (!Ascii.IsValid(day))
-        {
-            throw new StateRefusedException($"{file} has a non-ASCII character in its day, which bash reads by locale");
-        }
-
-        return StateCalendar.IsDateShape(day) && StringComparer.Ordinal.Compare(x: day, y: cutoff) < 0;
     }
 
     // [[ "${last_sent}" < "${today}" ]] compares by the locale, which orders two dates as bytes do

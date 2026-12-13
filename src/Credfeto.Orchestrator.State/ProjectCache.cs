@@ -10,8 +10,7 @@ namespace Credfeto.Orchestrator.State;
 
 // lib/workflow-board's disk-persisted Workflow project cache, <SESSION_BASE_DIR>/project-cache.json: load_project_cache
 // reads it back and save_project_cache writes it. The load answers every file with what the function (bash 5.3, jq
-// 1.8.2) would leave in its globals and return; the save gives the bytes jq -n writes, and refuses what it cannot be
-// sure to write as bash would, so bash writes it.
+// 1.8.2) would leave in its globals and return; the save gives the bytes jq -n wrote for any options bash can hold.
 //
 // The load follows the function step by step: a test that the path is a regular file (following links), a command
 // substitution of cat over it (a file cat cannot read is a miss), a test that it is not empty, then one jq -r run for
@@ -36,13 +35,8 @@ public static class ProjectCache
     private const int OCTAL = 8;
     private const int DECIMAL = 10;
 
-    // save_project_cache's --cached-at: longer numbers are refused, as jq prints a longer integer differently
-    private const int LONGEST_SAFE_NUMBER = 15;
-
-    private static readonly UTF8Encoding StrictUtf8 = new(
-        encoderShouldEmitUTF8Identifier: false,
-        throwOnInvalidBytes: true
-    );
+    // save_project_cache's --cached-at, what date +%s prints: at most the 19 digits of a 64-bit time
+    private const int LONGEST_TIME = 19;
 
     // project_cache_file_path
     public static string FilePath(string sessionDirectory)
@@ -335,13 +329,15 @@ public static class ProjectCache
         return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: StateQueries.NotFound, Warning: Warning(warnings));
     }
 
-    // save_project_cache: what jq -n writes for the project, its Status field and its options, given on stdin as
-    // "<name>\t<id>\n" lines in the order bash's array gives them (the order _wf_assoc_to_json adds them in)
+    // save_project_cache: the bytes jq -n wrote for the project, its Status field and its options (the options in the
+    // order bash's array gave them, as DecodeOptions reads them from stdin). _wf_assoc_to_json printed each option as
+    // an object of its own and jq -s added them, so two names that jq decoded to the same text (bytes that are not
+    // UTF-8 each becoming U+FFFD) make one key, where the first of them stood, holding the last one's id.
     public static byte[] Content(
         string repository,
         string projectId,
         string statusFieldId,
-        string optionLines,
+        IReadOnlyList<KeyValuePair<string, string>> options,
         string cacheVersion,
         string cachedAt
     )
@@ -355,7 +351,7 @@ public static class ProjectCache
             new(Name: "repo", Value: JqValue.FromString(repository)),
             new(Name: "project_id", Value: JqValue.FromString(projectId)),
             new(Name: "status_field_id", Value: JqValue.FromString(statusFieldId)),
-            new(Name: "option_ids", Value: JqValue.FromObject(OptionProperties(optionLines))),
+            new(Name: "option_ids", Value: JqValue.FromObject(OptionProperties(options))),
             new(Name: "cache_version", Value: JqValue.FromString(cacheVersion)),
             new(Name: "cached_at", Value: JqValue.FromNumberLiteral(cachedAt)),
         ]);
@@ -363,66 +359,182 @@ public static class ProjectCache
         return Encoding.UTF8.GetBytes(JqFormatter.ToIndentedJson(document) + NEWLINE);
     }
 
-    // The option lines on stdin: strict UTF-8, each "<name>\t<id>\n" with a name and no further tab, each name once
-    public static string DecodeOptionLines(ReadOnlySpan<byte> input)
+    // The option names and ids on stdin, in bash's order, each decoded as jq's --arg decodes it (JqUtf8). Two formats:
+    // the older one, a "<name>\t<id>\n" line per option (no input at all for none), which the bash sends while no name
+    // or id holds a tab or a newline, and the marked one, an empty first line and then a line for each name and one
+    // for its id, each with every backslash doubled, every newline written \n and every tab written \t. Anything bash
+    // cannot send is refused: a NUL byte, a missing last newline, a line that is not a name, a tab and an id, a name
+    // without its id, another backslash escape or a raw tab in the marked format, an empty name, a name given twice.
+    public static IReadOnlyList<KeyValuePair<string, string>> DecodeOptions(ReadOnlySpan<byte> input)
     {
-        return Decode(bytes: input, what: "the option lines on stdin");
+        if (input.IsEmpty)
+        {
+            return [];
+        }
+
+        if (input.Contains((byte)NUL))
+        {
+            throw new StateRefusedException("the options on stdin hold a NUL byte");
+        }
+
+        if (input[^1] != (byte)NEWLINE)
+        {
+            throw new StateRefusedException("the options on stdin do not end with a newline");
+        }
+
+        List<(byte[] Name, byte[] Id)> options =
+            input[0] == (byte)NEWLINE ? MarkedOptions(input[1..]) : OptionLines(input);
+
+        return Decoded(options);
     }
 
-    private static List<JqProperty> OptionProperties(string optionLines)
+    private static List<(byte[] Name, byte[] Id)> OptionLines(ReadOnlySpan<byte> input)
     {
-        List<JqProperty> properties = [];
-        HashSet<string> names = [with(StringComparer.Ordinal)];
+        List<(byte[] Name, byte[] Id)> options = [];
 
-        if (optionLines.Length == 0)
+        foreach (Range range in input[..^1].Split((byte)NEWLINE))
         {
-            return properties;
-        }
+            ReadOnlySpan<byte> line = input[range];
+            int tab = line.IndexOf((byte)TAB);
 
-        if (optionLines[^1] != NEWLINE)
-        {
-            throw new StateRefusedException("the option lines on stdin do not end with a newline");
-        }
-
-        foreach (string line in optionLines[..^1].Split(NEWLINE))
-        {
-            int tab = line.IndexOf(TAB, StringComparison.Ordinal);
-
-            if (tab <= 0 || line.AsSpan(tab + 1).Contains(TAB))
+            if (tab < 0 || line[(tab + 1)..].Contains((byte)TAB))
             {
                 throw new StateRefusedException("an option line is not \"<name>\\t<id>\"");
             }
 
-            string name = line[..tab];
+            options.Add((line[..tab].ToArray(), line[(tab + 1)..].ToArray()));
+        }
 
-            if (!names.Add(name))
+        return options;
+    }
+
+    // The lines after the marked format's empty first line: a name line and an id line for each option
+    private static List<(byte[] Name, byte[] Id)> MarkedOptions(ReadOnlySpan<byte> lines)
+    {
+        List<(byte[] Name, byte[] Id)> options = [];
+
+        if (lines.IsEmpty)
+        {
+            return options;
+        }
+
+        List<byte[]> texts = [];
+
+        foreach (Range range in lines[..^1].Split((byte)NEWLINE))
+        {
+            texts.Add(Unescaped(lines[range]));
+        }
+
+        if (texts.Count % 2 != 0)
+        {
+            throw new StateRefusedException("the last option name on stdin has no id line");
+        }
+
+        for (int index = 0; index < texts.Count; index += 2)
+        {
+            options.Add((texts[index], texts[index + 1]));
+        }
+
+        return options;
+    }
+
+    // A marked line's text: a doubled backslash is one, a backslash and n a newline, a backslash and t a tab
+    private static byte[] Unescaped(ReadOnlySpan<byte> line)
+    {
+        List<byte> text = [with(line.Length)];
+        int index = 0;
+
+        while (index < line.Length)
+        {
+            byte current = line[index];
+            index++;
+
+            if (current == (byte)TAB)
             {
-                throw new StateRefusedException("an option name is given twice");
+                throw new StateRefusedException("a marked option line holds a tab that is not written \\t");
             }
 
-            properties.Add(new(Name: name, Value: JqValue.FromString(line[(tab + 1)..])));
+            if (current != (byte)BACKSLASH)
+            {
+                text.Add(current);
+
+                continue;
+            }
+
+            byte escaped = index < line.Length ? line[index] : (byte)NUL;
+            index++;
+            text.Add(
+                escaped switch
+                {
+                    (byte)BACKSLASH => (byte)BACKSLASH,
+                    (byte)'n' => (byte)NEWLINE,
+                    (byte)'t' => (byte)TAB,
+                    _ => throw new StateRefusedException("a marked option line holds an escape bash does not write"),
+                }
+            );
+        }
+
+        return [.. text];
+    }
+
+    // Each name and id as jq's --arg reads it, the names being what a bash associative array can hold: none empty and
+    // each (as bytes) once
+    private static List<KeyValuePair<string, string>> Decoded(List<(byte[] Name, byte[] Id)> options)
+    {
+        HashSet<string> names = [with(StringComparer.Ordinal)];
+        List<KeyValuePair<string, string>> decoded = [with(options.Count)];
+
+        foreach ((byte[] name, byte[] id) in options)
+        {
+            if (name.Length == 0)
+            {
+                throw new StateRefusedException("an option name on stdin is empty");
+            }
+
+            if (!names.Add(Encoding.Latin1.GetString(name)))
+            {
+                throw new StateRefusedException("an option name is given twice on stdin");
+            }
+
+            decoded.Add(new(key: JqUtf8.Decode(name), value: JqUtf8.Decode(id)));
+        }
+
+        return decoded;
+    }
+
+    // jq -s 'add' over the one-option objects: a name seen before keeps its place and takes the later id
+    private static List<JqProperty> OptionProperties(IReadOnlyList<KeyValuePair<string, string>> options)
+    {
+        List<JqProperty> properties = [with(options.Count)];
+        Dictionary<string, int> places = [with(StringComparer.Ordinal)];
+
+        foreach ((string name, string id) in options)
+        {
+            JqProperty property = new(Name: name, Value: JqValue.FromString(id));
+
+            if (places.TryGetValue(key: name, value: out int place))
+            {
+                properties[place] = property;
+            }
+            else
+            {
+                places.Add(key: name, value: properties.Count);
+                properties.Add(property);
+            }
         }
 
         return properties;
     }
 
-    private static string Decode(ReadOnlySpan<byte> bytes, string what)
-    {
-        try
-        {
-            return StrictUtf8.GetString(bytes);
-        }
-        catch (DecoderFallbackException exception)
-        {
-            throw new StateRefusedException(message: what + " is not UTF-8", innerException: exception);
-        }
-    }
-
-    // Digits only, without a leading zero bash would read as octal, and short enough for 64 bits
+    // A time as date +%s prints it, which jq --argjson keeps as written: an optional minus sign, then digits without a
+    // leading zero (zero itself unsigned), at most 19 of them
     private static bool IsPlainNumber(string value)
     {
-        return StateText.IsDigits(value.AsSpan())
-            && value.Length <= LONGEST_SAFE_NUMBER
-            && (value.Length == 1 || value[0] != '0');
+        bool negative = value.StartsWith('-', StringComparison.Ordinal);
+        ReadOnlySpan<char> digits = negative ? value.AsSpan(1) : value.AsSpan();
+
+        return StateText.IsDigits(digits)
+            && digits.Length <= LONGEST_TIME
+            && (digits[0] != '0' || digits.Length == 1 && !negative);
     }
 }
