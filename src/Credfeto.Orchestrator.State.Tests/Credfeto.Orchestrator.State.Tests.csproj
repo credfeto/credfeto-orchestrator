@@ -49,6 +49,8 @@
     <!-- The record writes' cases of slice 87, once test/fixtures holds them -->
     <EmbeddedResource Include="../../test/fixtures/state-writes-records-parity.json" LogicalName="state-writes-records-parity.json" Condition="Exists('../../test/fixtures/state-writes-records-parity.json')" />
     <EmbeddedResource Include="../../test/fixtures/state-dirs-parity.json" LogicalName="state-dirs-parity.json" />
+    <!-- The per-item directories' step cases of slice 88, once test/fixtures holds them -->
+    <EmbeddedResource Include="../../test/fixtures/state-dirs-steps-parity.json" LogicalName="state-dirs-steps-parity.json" Condition="Exists('../../test/fixtures/state-dirs-steps-parity.json')" />
     <!-- The golden cases test/oneshot-project-cache-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/project-cache-parity.json" LogicalName="project-cache-parity.json" />
     <!-- The save_project_cache cases of slice 86, once test/fixtures holds them -->

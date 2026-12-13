@@ -44,7 +44,13 @@ public sealed class StateFileEditsTests : TestBase, IDisposable
         Assert.Equal(expected: ["Issue_9.plan-block"], actual: this.Names());
         Assert.NotEqual(expected: OldTime, actual: File.GetLastWriteTimeUtc(marker));
         Assert.True(
-            condition: UnixFiles.Status(marker) is { IsRegularFile: false, IsDirectory: false, IsSymbolicLink: false },
+            condition: UnixFiles.StatusAt(
+                directory: UnixFiles.WorkingDirectory,
+                path: Encoding.UTF8.GetBytes(marker),
+                follow: false,
+                error: out _
+            )
+                is { IsFifo: true },
             userMessage: "the FIFO was replaced"
         );
     }

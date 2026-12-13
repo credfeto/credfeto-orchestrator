@@ -5,8 +5,8 @@ using System.Runtime.Versioning;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// The commands lib/state runs the tool with (_state_tool_wrote) for each function of
-// test/fixtures/state-dirs-parity.json, with @STATE@ in an argument standing for the state directory; null for any
+// The commands lib/state runs the tool with for each function of test/fixtures/state-dirs-parity.json and
+// state-dirs-steps-parity.json, with @STATE@ in an argument standing for the state directory; null for any
 // other function
 [SupportedOSPlatform("linux")]
 internal static class StateDirectoriesArguments
@@ -16,19 +16,13 @@ internal static class StateDirectoriesArguments
     // lib/globals' TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME
     private const string ACTIVITY_FILE = ".orchestrator-last-pivot";
 
-    // link_pivot_pr_item_dir's line for a PR directory it keeps, which bash shows when the tool prints kept
-    private const string KEPT_LINE = "already has ";
-
-    private static readonly string[] PivotFunctions =
-    [
-        "link_pivot_pr_item_dir",
-        "link_pivot_pr_transcripts",
-        "link_pivot_pr_codegraph_index",
-    ];
-
     public static IReadOnlyList<IReadOnlyList<string>>? Commands(string state, StateWritesParityCase parity)
     {
-        string session = state + "/owner/repo";
+        // transcript_dir_path and codegraph_index_dir_path start from SESSION_BASE_DIR, and the command substitution
+        // that takes their path drops its trailing newlines
+        string session = parity.Globals.TryGetValue(key: "SESSION_BASE_DIR", value: out string? global)
+            ? StateWritesTree.Decoded(global).Replace(oldValue: STATE, newValue: state, StringComparison.Ordinal)
+            : state + "/owner/repo";
         IReadOnlyList<string> args =
         [
             .. parity.Arguments.Select(argument =>
@@ -49,8 +43,8 @@ internal static class StateDirectoriesArguments
             "link_pivot_pr_transcripts" =>
             [
                 Pivot(
-                    issue: session + "/transcripts/Issue_" + args[0],
-                    pullRequest: session + "/transcripts/PullRequest_" + args[1],
+                    issue: (session + "/transcripts/Issue_" + args[0]).TrimEnd('\n'),
+                    pullRequest: (session + "/transcripts/PullRequest_" + args[1]).TrimEnd('\n'),
                     directoryCounts: "0",
                     parity: parity
                 ),
@@ -58,28 +52,14 @@ internal static class StateDirectoriesArguments
             "link_pivot_pr_codegraph_index" =>
             [
                 Pivot(
-                    issue: session + "/codegraph/Issue_" + args[0],
-                    pullRequest: session + "/codegraph/PullRequest_" + args[1],
+                    issue: (session + "/codegraph/Issue_" + args[0]).TrimEnd('\n'),
+                    pullRequest: (session + "/codegraph/PullRequest_" + args[1]).TrimEnd('\n'),
                     directoryCounts: "1",
                     parity: parity
                 ),
             ],
             _ => null,
         };
-    }
-
-    // What the tool prints, as printf %b text: the pivot prints kept where bash shows the kept line; the other writes
-    // print what the function prints
-    public static string Printed(StateWritesParityCase parity)
-    {
-        if (!PivotFunctions.Contains(value: parity.Function, comparer: StringComparer.Ordinal))
-        {
-            return parity.Stdout;
-        }
-
-        return parity.Stdout.Contains(value: KEPT_LINE, comparisonType: StringComparison.Ordinal)
-            ? "kept\\n"
-            : string.Empty;
     }
 
     // dir_mtime_counts 1 touches the Issue's directory itself, anything else the activity file in it
