@@ -6,12 +6,10 @@ using System.Runtime.Versioning;
 
 namespace Credfeto.Orchestrator.State;
 
-// lstat(2) through statx(2), whose buffer has the same layout on every architecture, and the system calls touch, rm,
-// >>, mkdir, chmod, rmdir and ln -s make that .NET has no API for: setting a file's times to now without following a
-// link, removing a name, appending through O_APPEND, making a directory with the umask's mode, setting permission
-// bits, removing an empty directory and making a symbolic link, each returning 0 or the errno it failed with, and the
-// effective user and access checks, and stat(2), read(2) and lseek(2) for [ -f ], cat and grep. One class, so the
-// generated LibraryImport source holds one type.
+// The system calls of the shell steps that .NET has no API for (statx(2), whose buffer has the same layout on every
+// architecture, openat, mkdirat, unlinkat, renameat2, fchmodat, rmdir, symlinkat, the times, umask, the working
+// directory and directory reading), each on a byte path and returning 0 or the errno it failed with, and stat(2),
+// read(2) and lseek(2) for [ -f ], cat and grep. One class, so the generated LibraryImport source holds one type.
 [SupportedOSPlatform("linux")]
 public static partial class UnixFiles
 {
@@ -44,9 +42,6 @@ public static partial class UnixFiles
     private const int CURRENT_DIRECTORY = -100;
     private const int DO_NOT_FOLLOW_LINKS = 0x100;
 
-    // STATX_TYPE, STATX_MODE, STATX_NLINK, STATX_UID and STATX_GID
-    private const uint WANTED = 0x1F;
-
     // STATX_TYPE
     private const uint WANTED_TYPE = 0x1;
 
@@ -56,15 +51,17 @@ public static partial class UnixFiles
     // statx with no flags follows a link at the path, as stat(2) does
     private const int FOLLOW_LINKS = 0;
 
-    private const int NOT_FOUND = 2;
-    private const int NOT_A_DIRECTORY = 20;
-
-    // struct statx: stx_nlink at 16, stx_uid at 20, stx_gid at 24 and stx_mode at 28, 256 bytes in all
+    // struct statx: stx_mode at 28, 256 bytes in all
     private const int BUFFER_SIZE = 256;
-    private const int LINKS_OFFSET = 16;
-    private const int OWNER_OFFSET = 20;
-    private const int GROUP_OFFSET = 24;
     private const int MODE_OFFSET = 28;
+
+    // S_IFMT and S_IFREG
+    private const uint TYPE_BITS = 0xF000;
+    private const uint REGULAR_FILE = 0x8000;
+
+    // getcwd's first buffer, doubled while it says ERANGE
+    private const int WORKING_DIRECTORY_START = 4096;
+    private const int RANGE = 34;
 
     // O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC
 
@@ -87,46 +84,6 @@ public static partial class UnixFiles
     // 0777, as mkdir makes a directory: the umask takes away from it
     private const uint NEW_DIRECTORY_MODE = 0x1FF;
 
-    // AT_EACCESS: faccessat checks as the effective user, as the system calls the tool goes on to make do
-    private const int EFFECTIVE_ACCESS = 0x200;
-
-    // null when nothing is at the path (a dangling link is something); refused when the path cannot be looked at (a
-    // directory on the way that cannot be searched, or a part of it that is not a directory)
-    public static UnixFileStatus? Status(string path)
-    {
-        return Status(path: path, notADirectoryIsMissing: false);
-    }
-
-    // As Status, except that a part of the path that is not a directory also means nothing is there, as rm -f takes it
-    public static UnixFileStatus? StatusForRemoval(string path)
-    {
-        return Status(path: path, notADirectoryIsMissing: true);
-    }
-
-    private static UnixFileStatus? Status(string path, bool notADirectoryIsMissing)
-    {
-        Span<byte> buffer = stackalloc byte[BUFFER_SIZE];
-
-        if (
-            Statx(directory: CURRENT_DIRECTORY, path: path, flags: DO_NOT_FOLLOW_LINKS, mask: WANTED, buffer: buffer)
-            == 0
-        )
-        {
-            return new(
-                Mode: MemoryMarshal.Read<ushort>(buffer[MODE_OFFSET..]),
-                Links: MemoryMarshal.Read<uint>(buffer[LINKS_OFFSET..]),
-                Owner: MemoryMarshal.Read<uint>(buffer[OWNER_OFFSET..]),
-                Group: MemoryMarshal.Read<uint>(buffer[GROUP_OFFSET..])
-            );
-        }
-
-        int error = Marshal.GetLastPInvokeError();
-
-        return error == NOT_FOUND || notADirectoryIsMissing && error == NOT_A_DIRECTORY
-            ? null
-            : throw new StateRefusedException($"cannot look at {path}: {Marshal.GetPInvokeErrorMessage(error)}");
-    }
-
     // stat(2), which follows links, as bash's [ -f path ] asks it: whether the path ends at a regular file. Any
     // failure (nothing there, a dangling link or a loop of links, a directory on the way that cannot be searched or a
     // part that is not a directory) is no, as it is for [ -f ]
@@ -136,12 +93,7 @@ public static partial class UnixFiles
 
         return Statx(directory: CURRENT_DIRECTORY, path: path, flags: FOLLOW_LINKS, mask: WANTED_TYPE, buffer: buffer)
                 == 0
-            && new UnixFileStatus(
-                Mode: MemoryMarshal.Read<ushort>(buffer[MODE_OFFSET..]),
-                Links: 0,
-                Owner: 0,
-                Group: 0
-            ).IsRegularFile;
+            && (MemoryMarshal.Read<ushort>(buffer[MODE_OFFSET..]) & TYPE_BITS) == REGULAR_FILE;
     }
 
     // stat(2), following links: the file's type and permission bits, null when it cannot be looked at (nothing there,
@@ -295,52 +247,9 @@ public static partial class UnixFiles
         return start >= 0 && start < size.WrittenCount;
     }
 
-    // utimensat(AT_FDCWD, path, NULL, AT_SYMLINK_NOFOLLOW): both times now, as touch sets them
-    public static int TouchTimes(string path)
-    {
-        return Result(
-            SetTimes(directory: CURRENT_DIRECTORY, path: path, times: IntPtr.Zero, flags: DO_NOT_FOLLOW_LINKS)
-        );
-    }
-
-    public static int Remove(string path)
-    {
-        return Result(Unlink(path));
-    }
-
-    // mkdir(path, 0777)
-    public static int MakeDirectory(string path)
-    {
-        return Result(CreateDirectory(path: path, mode: NEW_DIRECTORY_MODE));
-    }
-
-    // chmod(path, mode), which follows a link at the path
-    public static int SetMode(string path, uint mode)
-    {
-        return Result(ChangeMode(path: path, mode: mode));
-    }
-
-    // rmdir(path)
-    public static int RemoveDirectory(string path)
-    {
-        return Result(DeleteDirectory(path));
-    }
-
-    // symlink(target, path)
-    public static int MakeSymbolicLink(string target, string path)
-    {
-        return Result(CreateSymbolicLink(target: target, path: path));
-    }
-
     public static uint EffectiveUser()
     {
         return EffectiveUserId();
-    }
-
-    // faccessat(AT_FDCWD, path, access, AT_EACCESS) == 0: access is R_OK (4), W_OK (2) and X_OK (1) added together
-    public static bool IsAccessible(string path, int access)
-    {
-        return AccessAt(directory: CURRENT_DIRECTORY, path: path, access: access, flags: EFFECTIVE_ACCESS) == 0;
     }
 
     public static string Describe(int error)
@@ -601,6 +510,86 @@ public static partial class UnixFiles
         return Result(SymbolicLinkAtBytes(target: Terminated(target), directory: directory, path: Terminated(path)));
     }
 
+    // fchmodat(2) with the mode and flags given (no flags: a link at the path is followed)
+    public static int ChangeModeAt(int directory, ReadOnlySpan<byte> path, uint mode, int flags)
+    {
+        return Result(ChangeModeAtBytes(directory: directory, path: Terminated(path), mode: mode, flags: flags));
+    }
+
+    // rmdir(2)
+    public static int RemoveDirectoryAt(ReadOnlySpan<byte> path)
+    {
+        return Result(RemoveDirectoryBytes(Terminated(path)));
+    }
+
+    // getcwd(3): the working directory's absolute name, or null when it cannot be worked out (it was removed)
+    public static byte[]? WorkingDirectoryName()
+    {
+        int size = WORKING_DIRECTORY_START;
+
+        while (true)
+        {
+            byte[] buffer = new byte[size];
+
+            if (GetWorkingDirectory(buffer: buffer, size: size) != IntPtr.Zero)
+            {
+                return buffer[..Array.IndexOf(array: buffer, value: (byte)0)];
+            }
+
+            if (Marshal.GetLastPInvokeError() != RANGE)
+            {
+                return null;
+            }
+
+            size *= 2;
+        }
+    }
+
+    // chdir(2) and fchdir(2)
+    public static int ChangeDirectory(ReadOnlySpan<byte> path)
+    {
+        return Result(ChangeDirectoryBytes(Terminated(path)));
+    }
+
+    public static int ChangeDirectoryTo(int descriptor)
+    {
+        return Result(ChangeDirectoryDescriptor(descriptor));
+    }
+
+    // Whether the directory open at descriptor, which this takes over and closes, holds a name other than . and ..,
+    // as fdopendir(3) and readdir(3) read it: error is the errno fdopendir or a readdir failed with, 0 when neither did
+    public static bool HasEntries(int descriptor, out int error)
+    {
+        IntPtr stream = OpenDirectoryDescriptor(descriptor);
+
+        if (stream == IntPtr.Zero)
+        {
+            error = Marshal.GetLastPInvokeError();
+            _ = Close(descriptor);
+
+            return false;
+        }
+
+        try
+        {
+            bool found = false;
+
+            for (IntPtr entry = ReadDirectory(stream); entry != IntPtr.Zero; entry = ReadDirectory(stream))
+            {
+                byte[] name = CopyTerminated(entry + DIRECTORY_ENTRY_NAME_OFFSET);
+                found = found || !(name.AsSpan().SequenceEqual("."u8) || name.AsSpan().SequenceEqual(".."u8));
+            }
+
+            error = Marshal.GetLastPInvokeError();
+
+            return found;
+        }
+        finally
+        {
+            _ = CloseDirectory(stream);
+        }
+    }
+
     // realpath(3): the canonical absolute name, or null when it cannot be worked out
     public static byte[]? CanonicalName(ReadOnlySpan<byte> path)
     {
@@ -733,6 +722,30 @@ public static partial class UnixFiles
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial int SymbolicLinkAtBytes(byte[] target, int directory, byte[] path);
 
+    [LibraryImport("libc", EntryPoint = "fchmodat", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int ChangeModeAtBytes(int directory, byte[] path, uint mode, int flags);
+
+    [LibraryImport("libc", EntryPoint = "rmdir", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int RemoveDirectoryBytes(byte[] path);
+
+    [LibraryImport("libc", EntryPoint = "getcwd", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial IntPtr GetWorkingDirectory(byte[] buffer, nint size);
+
+    [LibraryImport("libc", EntryPoint = "chdir", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int ChangeDirectoryBytes(byte[] path);
+
+    [LibraryImport("libc", EntryPoint = "fchdir", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int ChangeDirectoryDescriptor(int descriptor);
+
+    [LibraryImport("libc", EntryPoint = "fdopendir", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial IntPtr OpenDirectoryDescriptor(int descriptor);
+
     [LibraryImport("libc", EntryPoint = "realpath", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial IntPtr RealPath(byte[] path, IntPtr resolved);
@@ -757,14 +770,6 @@ public static partial class UnixFiles
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial int Statx(int directory, string path, int flags, uint mask, Span<byte> buffer);
 
-    [LibraryImport("libc", EntryPoint = "utimensat", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    private static partial int SetTimes(int directory, string path, IntPtr times, int flags);
-
-    [LibraryImport("libc", EntryPoint = "unlink", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    private static partial int Unlink(string path);
-
     [LibraryImport("libc", EntryPoint = "open", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial int Open(string path, int flags, int mode);
@@ -781,30 +786,10 @@ public static partial class UnixFiles
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial nint Write(int descriptor, ReadOnlySpan<byte> buffer, nint length);
 
-    [LibraryImport("libc", EntryPoint = "mkdir", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    private static partial int CreateDirectory(string path, uint mode);
-
-    [LibraryImport("libc", EntryPoint = "chmod", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    private static partial int ChangeMode(string path, uint mode);
-
-    [LibraryImport("libc", EntryPoint = "rmdir", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    private static partial int DeleteDirectory(string path);
-
-    [LibraryImport("libc", EntryPoint = "symlink", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    private static partial int CreateSymbolicLink(string target, string path);
-
     // SetLastError only so the generator writes a stub here rather than a bare DllImport (CA1060); geteuid never fails
     [LibraryImport("libc", EntryPoint = "geteuid", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial uint EffectiveUserId();
-
-    [LibraryImport("libc", EntryPoint = "faccessat", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    private static partial int AccessAt(int directory, string path, int access, int flags);
 
     [LibraryImport("libc", EntryPoint = "close", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

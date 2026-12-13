@@ -53,7 +53,7 @@ internal static class StateWritesTree
 
         foreach ((byte[] path, string mode) in modes.Where(entry => entry.Mode.Length > 0))
         {
-            NativeMethods.ChangeMode(path: path, mode: (int)StateWritesParityFixture.ParseMode(mode));
+            NativeMethods.ChangeModeIfAllowed(path: path, mode: (int)StateWritesParityFixture.ParseMode(mode));
         }
 
         // A directory's times last, as making anything in it sets them
