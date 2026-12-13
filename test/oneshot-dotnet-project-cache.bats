@@ -66,22 +66,18 @@ _expected_args() {
         --ttl "$1" --now "$2" ---
 }
 
-@test "load_project_cache asks ORCHESTRATOR_CMD state project-cache whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check (#252)" {
-    local switch
+@test "load_project_cache asks ORCHESTRATOR_CMD state project-cache with no capability check (#252)" {
     make_project_cache_cmd_stub
     make_bash_cache
     # A binary that lists only the cache write: the read is asked all the same
     ORCHESTRATOR_CMD_CHECKED=1
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state save-project-cache'$'\n'
     _tool_answers "" 1
-    for switch in 0 1; do
-        rm -f "${TEST_TMP}/cmd_args"
-        ORCHESTRATOR_DOTNET_STATE=${switch}
-        run --separate-stderr run_load
-        [ "${output}" = "1 PVT_before PVTSSF_before  [Before]=opt_before" ]
-        [ "${stderr}" = "" ]
-        [ "$(cat "${TEST_TMP}/cmd_args")" = "$(_expected_args 3600 1700000100)" ]
-    done
+    rm -f "${TEST_TMP}/cmd_args"
+    run --separate-stderr run_load
+    [ "${output}" = "1 PVT_before PVTSSF_before  [Before]=opt_before" ]
+    [ "${stderr}" = "" ]
+    [ "$(cat "${TEST_TMP}/cmd_args")" = "$(_expected_args 3600 1700000100)" ]
 }
 
 @test "load_project_cache passes PROJECT_CACHE_TTL and the clock as bash's arithmetic works them out (#252)" {
@@ -243,8 +239,7 @@ _expected_args() {
     [ "${_WF_CACHE["owner/repo:opt:Planning"]}" = opt_tool ]
 }
 
-@test "save_project_cache asks ORCHESTRATOR_CMD state save-project-cache whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check, mkdir or bash write (#252)" {
-    local switch
+@test "save_project_cache asks ORCHESTRATOR_CMD state save-project-cache with no capability check, mkdir or bash write (#252)" {
     make_project_cache_cmd_stub
     REPO_FULL=owner/repo
     PROJECT_CACHE_VERSION=2
@@ -257,13 +252,11 @@ _expected_args() {
     _WF_PROJECT_ID=PVT_saved
     _WF_STATUS_FIELD_ID=PVTSSF_saved
     _WF_OPTION_IDS=(["Planning"]=opt1)
-    for switch in 0 1; do
-        rm -f "${TEST_TMP}/cmd_args"
-        ORCHESTRATOR_DOTNET_STATE=${switch}
-        run --separate-stderr save_project_cache
-        [ "${status}" -eq 0 ]
-        [ "${stderr}" = "" ]
-        [ "$(cat "${TEST_TMP}/cmd_args")" = "state
+    rm -f "${TEST_TMP}/cmd_args"
+    run --separate-stderr save_project_cache
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "" ]
+    [ "$(cat "${TEST_TMP}/cmd_args")" = "state
 save-project-cache
 --session-dir
 ${SESSION_BASE_DIR}
@@ -278,9 +271,8 @@ PVTSSF_saved
 --cached-at
 1700000000
 ---" ]
-        # The tool makes the session directory and writes the file; the stand-in does neither, and nor does bash
-        [ ! -e "${TEST_TMP}/new-sessions" ]
-    done
+    # The tool makes the session directory and writes the file; the stand-in does neither, and nor does bash
+    [ ! -e "${TEST_TMP}/new-sessions" ]
     [ ! -e "${TEST_TMP}/supports" ]
 }
 

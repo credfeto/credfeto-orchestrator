@@ -70,23 +70,28 @@ make_orchestrator_cmd_stub() {
     [ "${status}" -eq 1 ]
 }
 
-@test "STATE defaults to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
+@test "oneshot has no switch for the state files, nothing in lib/ reads one, and setting it changes nothing (#252)" {
+    local switch="ORCHESTRATOR_DOTNET_""STATE"
     mkdir -p "${TEST_TMP}/toolbin"
     printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
     chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    local read_switch='source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_STATE}"'
-    run env -u ORCHESTRATOR_DOTNET_STATE -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switch}"
+    run env -u ORCHESTRATOR_CMD -u "${switch}" PATH="${TEST_TMP}/toolbin:${PATH}" \
+        bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${'"${switch}"'-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "1" ]
-    run env -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_STATE=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switch}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "0" ]
-    run env -u ORCHESTRATOR_DOTNET_STATE -u ORCHESTRATOR_CMD bash -c "${read_switch}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "0" ]
-    run env -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_STATE=1 bash -c "${read_switch}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "1" ]
+    [ "${output}" = "unset" ]
+    run grep -rnE "${switch}([^_]|\$)" "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
+    [ "${status}" -eq 1 ]
+    # The per-item directories' bash and its capability check are gone
+    run grep -rn -e '_state_tool_wrote' -e '_state_tool_changed' "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
+    [ "${status}" -eq 1 ]
+    # Set to 0 in the environment, it is never read: the per-item directories still ask the tool
+    export "${switch}=0"
+    SESSION_BASE_DIR="${TEST_TMP}/state/owner/repo"
+    ensure_item_state_dir "${SESSION_BASE_DIR}/transcripts/Issue_3"
+    link_pivot_pr_transcripts 3 12
+    [ "$(tool_stub_calls)" = "state ensure-item-dir --dir ${SESSION_BASE_DIR}/transcripts/Issue_3
+state link-pivot-dir --issue-dir ${SESSION_BASE_DIR}/transcripts/Issue_3 --pr-dir ${SESSION_BASE_DIR}/transcripts/PullRequest_12 --activity ${SESSION_BASE_DIR}/transcripts/Issue_3/.orchestrator-last-pivot" ]
+    [ -L "${SESSION_BASE_DIR}/transcripts/PullRequest_12" ]
 }
 
 @test "oneshot has no switch for the podman reads, and nothing in lib/ reads one (#252)" {

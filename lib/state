@@ -55,13 +55,15 @@ _state_marker_present() {
 # save-env-unblock-attempts), save-rate-limit and clear-rate-limit, the item markers (mark, clear), the daily digest's
 # save-digest-marker and prune-session-denials, and lib/workflow-board's save-project-cache; since slice 87 of ~108 the
 # records too (save-precheck-result, save-last-diagnostic, record-pull-duration, record-preflight-failure and
-# append-session-denials). Passes the remaining arguments; stdin and stdout pass through, and the tool's stderr. The
-# tool takes the steps the bash took, on the same paths and in the same order (mkdir -p, the > or >> write, touch,
-# rm -f, mv, the reads and the prune loop), so it leaves the tree bash left. Returns 0 when it exits 0: every step bash
-# would have run worked. Any other status (1 a step failed, as the shell command would have, the tree left as bash left
-# it; 2 a usage error; 3 a refusal, nothing changed; 125 a failure part-way; 126 or 127 the tool is missing; 130 and
-# above a signal) warns, naming the command and the exit status, and returns 1: the caller must take the change as not
-# made. Nothing is written in bash instead. Every installed tool has these commands, so --capabilities is not asked.
+# append-session-denials), and since slice 88 of ~108 the per-item directory (ensure-item-dir, from
+# ensure_item_state_dir). Passes the remaining arguments; stdin and stdout pass through, and the tool's stderr. The tool
+# takes the steps the bash took, on the same paths and in the same order (mkdir -p, chmod, the > or >> write, touch,
+# rm -f, mv, the reads and the prune loop), so it leaves the tree bash left. Returns 0 when it exits 0: every step
+# bash would have run worked. Any other status (1 a step failed, as the shell command would have, the tree left as
+# bash left it; 2 a usage error; 3 a refusal, nothing changed; 125 a failure part-way; 126 or 127 the tool is missing;
+# 130 and above a signal) warns, naming the command and the exit status, and returns 1: the caller must take the change
+# as not made. Nothing is written in bash instead. Every installed tool has these commands, so --capabilities is not
+# asked.
 _state_tool_write() {
     local command="$1" status
     shift
@@ -69,30 +71,6 @@ _state_tool_write() {
     status=$?
     [ "${status}" = 0 ] && return 0
     warn "${ORCHESTRATOR_CMD} state ${command} failed (exit ${status}); taking the state change as not made"
-    return 1
-}
-
-# Asks ORCHESTRATOR_CMD state <command> to make a per-item state directory (ORCHESTRATOR_DOTNET_STATE=1, #252): the
-# only writes still switched, until slice 88 of ~108, are ensure-item-dir (ensure_item_state_dir) and link-pivot-dir
-# (link_pivot_pr_item_dir). Passes the remaining arguments; stdin and stdout pass through. Returns 0 when the tool made
-# the change (exit 0). Otherwise (the tool refused, failed or is missing) warns and returns 1, and the caller does it in
-# bash: every step of both is safe to repeat.
-_state_tool_wrote() {
-    _state_tool_changed "writing it in bash instead" "$@"
-}
-
-# The body of _state_tool_wrote, which only ensure-item-dir and link-pivot-dir still use (until slice 88 of ~108): runs
-# ORCHESTRATOR_CMD state <command> with the remaining arguments, when the installed tool lists the command, stdin and
-# stdout passing through, and returns 0 when it exits 0; otherwise warns, ending the warning with fallback, and
-# returns 1.
-_state_tool_changed() {
-    local fallback="$1" command="$2" status
-    shift 2
-    orchestrator_cmd_supports state "${command}" || return 1
-    "${ORCHESTRATOR_CMD}" state "${command}" "$@"
-    status=$?
-    [ "${status}" = 0 ] && return 0
-    warn "${ORCHESTRATOR_CMD} state ${command} failed (exit ${status}); ${fallback}"
     return 1
 }
 
@@ -1086,20 +1064,30 @@ checkout_tracks_codegraph() {
 
 # Creates a per-item state directory (a transcript or CodeGraph index directory) and restricts
 # both it and its root to the owner, because transcripts hold verbatim command text and output
-# and the index holds the repository's code. Returns non-zero on failure and leaves the caller
-# to decide whether that is fatal. With quiet as the second argument, the messages of mkdir and
-# chmod are not shown, for a caller that warns itself. With ORCHESTRATOR_DOTNET_STATE=1 the tool
-# makes it (_state_tool_wrote), and its warning when it does not is shown either way.
+# and the index holds the repository's code. Since slice 88 of ~108 (#252) the tool does it (state ensure-item-dir),
+# with no switch, capability check or bash fallback: it takes the steps mkdir -p of the directory, then chmod 0700 of
+# its parent and of the directory, took (chmod only once mkdir -p worked; both chmods tried, in order), and leaves the
+# tree they left. Returns 0 when the tool exits 0 (every step worked), else 1, and leaves the caller to decide
+# whether that is fatal: the caller must take the directory as not made (or not restricted) and never use it as if it
+# were. Without quiet the tool's stderr (one line per failed step) is shown, and _state_tool_write's warning naming
+# the exit status. With quiet as the second argument, for a caller that warns itself, the tool's stderr is not shown
+# and exit 1 (a step failed, as mkdir or chmod would have) adds no warning; any other status (2 a usage error, 3 a
+# refusal, 125 a failure part-way, 126 or 127 the tool is missing, 130 and above a signal: the tool itself failed)
+# still warns, naming it.
 ensure_item_state_dir() {
-    local dir="$1" quiet="${2:-}"
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote ensure-item-dir --dir "${dir}" < /dev/null; then
-        return 0
-    fi
-    if [ "${quiet}" = quiet ]; then
-        { mkdir -p "${dir}" && chmod 0700 "${dir%/*}" "${dir}"; } 2> /dev/null
+    local dir="$1" quiet="${2:-}" status
+    if [ "${quiet}" != quiet ]; then
+        _state_tool_write ensure-item-dir --dir "${dir}" < /dev/null
         return
     fi
-    mkdir -p "${dir}" && chmod 0700 "${dir%/*}" "${dir}"
+    "${ORCHESTRATOR_CMD}" state ensure-item-dir --dir "${dir}" < /dev/null 2> /dev/null
+    status=$?
+    case "${status}" in
+        0) return 0 ;;
+        1) return 1 ;;
+    esac
+    warn "${ORCHESTRATOR_CMD} state ensure-item-dir failed (exit ${status}); taking the state change as not made"
+    return 1
 }
 
 # Called on the Issue-to-PR pivot, once per kind of per-item state, through
@@ -1118,44 +1106,51 @@ ensure_item_state_dir() {
 # prune ignores the directory's own mtime.
 # An existing PR link, live or dangling, is left as it is. An empty real PR directory (created
 # when the PR was processed before any pivot, or after an earlier purge of its Issue) is replaced
-# by the link; a non-empty one is kept, so nothing in it is lost.
+# by the link; a non-empty one (or one that cannot be read) is kept, so nothing in it is lost.
 # noun names the contents in messages ("transcripts") and adjective the directory and link
 # ("transcript").
-# Best-effort: a failure only means the pivoted sessions get a directory of their own.
-# With ORCHESTRATOR_DOTNET_STATE=1 the tool does every step (_state_tool_wrote) and prints kept when it kept the PR's
-# own directory, so the same line is shown; when it does not do them, bash does them all, as each is safe to repeat.
+# Since slice 88 of ~108 (#252) the tool takes every step (state link-pivot-dir), with no switch, capability check or
+# bash fallback, as the bash did: it makes and restricts the Issue directory as ensure_item_state_dir does (stopping
+# there when that fails), touches the activity path, stops at a link or another non-directory at pr_path, keeps a
+# non-empty or unreadable PR directory, removes an empty one, and makes the link. On exit 0 it prints one word per
+# line for each line the bash showed, in order, and this shows that line: issue-dir-failed, activity-failed, kept,
+# remove-failed and link-failed (an unknown word, from a newer tool, gets one warning naming it). Nothing printed:
+# every step worked, or it stopped quietly at a link or non-directory. Any other exit status warns, naming it.
+# Best-effort: a failure only means the pivoted sessions get a directory of their own (ensure_item_state_dir makes it
+# when the session starts), so this always returns 0.
 link_pivot_pr_item_dir() {
     local issue_dir="$1" pr_path="$2" issue_id="$3" pr_number="$4" noun="$5" adjective="$6" dir_mtime_counts="$7"
-    local activity_path="${issue_dir}/${TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME}" outcome
+    local activity_path="${issue_dir}/${TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME}" outcome status word
+    local -a words=()
     [ "${dir_mtime_counts}" = "1" ] && activity_path="${issue_dir}"
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && outcome=$(_state_tool_wrote link-pivot-dir --issue-dir "${issue_dir}" \
-        --pr-dir "${pr_path}" --activity "${activity_path}" < /dev/null); then
-        [ "${outcome}" != kept ] || _report_pivot_pr_dir_kept "${pr_number}" "${noun}" "${pr_path}" "${issue_id}"
+    outcome=$("${ORCHESTRATOR_CMD}" state link-pivot-dir --issue-dir "${issue_dir}" --pr-dir "${pr_path}" \
+        --activity "${activity_path}" < /dev/null)
+    status=$?
+    if [ "${status}" != 0 ]; then
+        warn "${ORCHESTRATOR_CMD} state link-pivot-dir failed (exit ${status}), so PR #${pr_number} ${noun} may not be linked to Issue #${issue_id} and may be kept in a directory of their own"
         return 0
     fi
-    if ! ORCHESTRATOR_DOTNET_STATE=0 ensure_item_state_dir "${issue_dir}" quiet; then
-        warn "Failed to create ${adjective} directory ${issue_dir}, so PR #${pr_number} ${noun} will not be linked to Issue #${issue_id}"
-        return 0
-    fi
-    touch "${activity_path}" 2>/dev/null \
-        || warn "Failed to record pivot activity in ${issue_dir}, so Issue #${issue_id} ${noun} may be purged as idle"
-    # -L first: -d is also true for a live link, and rmdir must only ever see a real directory.
-    [ -L "${pr_path}" ] && return 0
-    if [ -d "${pr_path}" ]; then
-        # find without following links sees dot-files too; a failed read counts as non-empty.
-        if [ -n "$(find "${pr_path}" -mindepth 1 -print -quit 2>/dev/null || printf 'unreadable')" ]; then
-            _report_pivot_pr_dir_kept "${pr_number}" "${noun}" "${pr_path}" "${issue_id}"
-            return 0
-        fi
-        if ! rmdir "${pr_path}" 2>/dev/null; then
-            warn "Failed to remove empty ${adjective} directory ${pr_path}, so PR #${pr_number} ${noun} will not be linked to Issue #${issue_id}"
-            return 0
-        fi
-    elif [ -e "${pr_path}" ]; then
-        return 0
-    fi
-    ln -s "${issue_dir##*/}" "${pr_path}" 2>/dev/null \
-        || warn "Failed to link PR #${pr_number} ${noun} to Issue #${issue_id}, so they will be kept in a directory of their own"
+    [ -n "${outcome}" ] && mapfile -t words <<< "${outcome}"
+    for word in "${words[@]}"; do
+        case "${word}" in
+            issue-dir-failed)
+                warn "Failed to create ${adjective} directory ${issue_dir}, so PR #${pr_number} ${noun} will not be linked to Issue #${issue_id}"
+                ;;
+            activity-failed)
+                warn "Failed to record pivot activity in ${issue_dir}, so Issue #${issue_id} ${noun} may be purged as idle"
+                ;;
+            kept) _report_pivot_pr_dir_kept "${pr_number}" "${noun}" "${pr_path}" "${issue_id}" ;;
+            remove-failed)
+                warn "Failed to remove empty ${adjective} directory ${pr_path}, so PR #${pr_number} ${noun} will not be linked to Issue #${issue_id}"
+                ;;
+            link-failed)
+                warn "Failed to link PR #${pr_number} ${noun} to Issue #${issue_id}, so they will be kept in a directory of their own"
+                ;;
+            *)
+                warn "${ORCHESTRATOR_CMD} state link-pivot-dir printed ${word@Q}, which this checkout does not know, linking PR #${pr_number} ${noun} to Issue #${issue_id}"
+                ;;
+        esac
+    done
     return 0
 }
 
