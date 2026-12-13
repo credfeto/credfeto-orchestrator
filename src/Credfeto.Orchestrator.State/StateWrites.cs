@@ -6,8 +6,10 @@ using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.State;
 
-// The lib/state writes: each writes the bytes its shell function writes, to the file it writes, through
-// StateFileWriter. Anything the tool cannot be sure to leave as bash would is refused, and bash writes it.
+// The lib/state writes still answered with bash to fall back on (save-precheck-result, save-last-diagnostic, and
+// through StateFileEdits the pull-duration history, the session-denials line and the pre-flight record): each writes
+// the bytes its shell function writes, to the file it writes, through StateFileWriter. Anything the tool cannot be sure
+// to leave as bash would is refused, and bash writes it. The writes with no bash left are StateShellWrites'.
 public static class StateWrites
 {
     private const byte NEWLINE = (byte)'\n';
@@ -15,19 +17,11 @@ public static class StateWrites
     public static bool Handles(StateQuery query)
     {
         return query
-            is StateQuery.SAVE_INFRA_FAILURES
-                or StateQuery.SAVE_INVOCATIONS
-                or StateQuery.SAVE_ENV_UNBLOCK_ATTEMPTS
-                or StateQuery.SAVE_RATE_LIMIT
-                or StateQuery.SAVE_PRECHECK_RESULT
+            is StateQuery.SAVE_PRECHECK_RESULT
                 or StateQuery.SAVE_LAST_DIAGNOSTIC
-                or StateQuery.MARK
-                or StateQuery.CLEAR
-                or StateQuery.CLEAR_RATE_LIMIT
                 or StateQuery.RECORD_PULL_DURATION
                 or StateQuery.APPEND_SESSION_DENIALS
-                or StateQuery.RECORD_PREFLIGHT_FAILURE
-                or StateQuery.SAVE_PROJECT_CACHE;
+                or StateQuery.RECORD_PREFLIGHT_FAILURE;
     }
 
     // input is only read by save-last-diagnostic; what the function prints comes back (only record-preflight-failure
@@ -55,12 +49,7 @@ public static class StateWrites
                 input: input,
                 cancellationToken: cancellationToken
             ),
-            StateQuery.SAVE_PROJECT_CACHE => await ProjectCacheAsync(
-                command: command,
-                input: input,
-                cancellationToken: cancellationToken
-            ),
-            _ => FileAndContent(command),
+            _ => PrecheckResult(command),
         };
 
         await StateFileWriter.ReplaceAsync(
@@ -75,49 +64,16 @@ public static class StateWrites
         return ReadOnlyMemory<byte>.Empty;
     }
 
-    private static (string Path, byte[] Content) FileAndContent(StateCommand command)
+    // save_precheck_result: printf '%s\n%s\n' "${sha}" "${status}"
+    private static (string Path, byte[] Content) PrecheckResult(StateCommand command)
     {
-        return command.Query switch
-        {
-            // save_infra_failure_count: printf '%s\n' "${count}"
-            StateQuery.SAVE_INFRA_FAILURES => (
-                ItemFile(command: command, suffix: "infra-failures"),
-                Line(command.Option(StateCommandParser.Count))
+        return (
+            StatePaths.Precheck(
+                sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
+                key: PathPart(command: command, name: StateCommandParser.Key)
             ),
-
-            // save_pr_invocation_counts / save_issue_invocation_counts: printf '%s %s\n' "${total}" "${idle}"
-            StateQuery.SAVE_INVOCATIONS => (
-                ItemFile(command: command, suffix: "invocations"),
-                Line(command.Option(StateCommandParser.Total) + " " + command.Option(StateCommandParser.Idle))
-            ),
-
-            // save_env_unblock_attempts: printf '%s\n' "${total}"
-            StateQuery.SAVE_ENV_UNBLOCK_ATTEMPTS => (
-                StatePaths.EnvUnblockAttempts(
-                    sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
-                    itemId: PathPart(command: command, name: StateCommandParser.ItemId)
-                ),
-                Line(command.Option(StateCommandParser.Total))
-            ),
-
-            // save_rate_limit: printf '%s\n' "${reset_unix}"
-            StateQuery.SAVE_RATE_LIMIT => (
-                StatePaths.RateLimit(
-                    stateDirectory: command.Option(StateCommandParser.StateDirectory),
-                    owner: PathPart(command: command, name: StateCommandParser.Owner)
-                ),
-                Line(command.Option(StateCommandParser.Reset))
-            ),
-
-            // save_precheck_result: printf '%s\n%s\n' "${sha}" "${status}"
-            _ => (
-                StatePaths.Precheck(
-                    sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
-                    key: PathPart(command: command, name: StateCommandParser.Key)
-                ),
-                Line(command.Option(StateCommandParser.Sha) + "\n" + command.Option(StateCommandParser.Status))
-            ),
-        };
+            Line(command.Option(StateCommandParser.Sha) + "\n" + command.Option(StateCommandParser.Status))
+        );
     }
 
     // save_last_diagnostic: printf '%s' "${diagnostic_text}", given as a here-string, which ends it with a newline
@@ -136,32 +92,6 @@ public static class StateWrites
         }
 
         return (ItemFile(command: command, suffix: "last-diagnostic"), text.GetBuffer()[..(int)(text.Length - 1)]);
-    }
-
-    // save_project_cache: jq -n's object, its option ids given on stdin as "<name>\t<id>\n" lines in the order
-    // _wf_assoc_to_json adds them
-    private static async ValueTask<(string Path, byte[] Content)> ProjectCacheAsync(
-        StateCommand command,
-        Stream input,
-        CancellationToken cancellationToken
-    )
-    {
-        await using MemoryStream lines = new();
-        await input.CopyToAsync(destination: lines, cancellationToken: cancellationToken);
-
-        return (
-            ProjectCache.FilePath(command.Option(StateCommandParser.SessionDirectory)),
-            ProjectCache.Content(
-                repository: command.Option(StateCommandParser.Repository),
-                projectId: command.Option(StateCommandParser.ProjectId),
-                statusFieldId: command.Option(StateCommandParser.StatusFieldId),
-                optionLines: ProjectCache.DecodeOptionLines(
-                    lines.GetBuffer().AsSpan(start: 0, length: (int)lines.Length)
-                ),
-                cacheVersion: command.Option(StateCommandParser.CacheVersion),
-                cachedAt: command.Option(StateCommandParser.CachedAt)
-            )
-        );
     }
 
     internal static string ItemFile(StateCommand command, string suffix)

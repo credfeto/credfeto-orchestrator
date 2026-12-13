@@ -37,7 +37,7 @@ public sealed class StateWritesTests : TestBase, IDisposable
 
         Assert.Equal(expected: StateCommandRunner.Refused, actual: status);
         Assert.Contains(
-            expectedSubstring: "single link",
+            expectedSubstring: "a FIFO with no reader",
             actualString: error,
             comparisonType: StringComparison.Ordinal
         );

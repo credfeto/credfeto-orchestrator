@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.State.Tests;
 
-// The third-slice writes the parity fixture cannot hold: a FIFO in the file's place (touch and >> would open it), the
+// The writes the parity fixture cannot hold: a FIFO in the file's place (touch sets its times, >> would open it), the
 // time a touch leaves, and what the commands print
 [SupportedOSPlatform("linux")]
 [Collection(UmaskSerial.Name)]
@@ -27,18 +27,26 @@ public sealed class StateFileEditsTests : TestBase, IDisposable
     }
 
     [Fact]
-    public async Task AFifoInAMarkersPlaceIsRefusedAsync()
+    public async Task AFifoInAMarkersPlaceHasItsTimesSetAsTouchSetsThemAsync()
     {
-        NativeMethods.Fifo(this.Session("Issue_9.plan-block"));
+        // touch opens it without blocking, which fails with no reader, then sets its times by name
+        string marker = this.Session("Issue_9.plan-block");
+        NativeMethods.Fifo(marker);
+        File.SetLastWriteTimeUtc(path: marker, lastWriteTimeUtc: OldTime);
 
         (int status, string printed, string error) = await this.RunAsync(
             this.Item(command: "mark", kind: "plan-block")
         );
 
-        Assert.Equal(expected: StateCommandRunner.Refused, actual: status);
+        Assert.Equal(expected: StateQueries.Answered, actual: status);
         Assert.Equal(expected: string.Empty, actual: printed);
-        Assert.Contains(expectedSubstring: "not a regular file", actualString: error, StringComparison.Ordinal);
+        Assert.Equal(expected: string.Empty, actual: error);
         Assert.Equal(expected: ["Issue_9.plan-block"], actual: this.Names());
+        Assert.NotEqual(expected: OldTime, actual: File.GetLastWriteTimeUtc(marker));
+        Assert.True(
+            condition: UnixFiles.Status(marker) is { IsRegularFile: false, IsDirectory: false, IsSymbolicLink: false },
+            userMessage: "the FIFO was replaced"
+        );
     }
 
     [Fact]
