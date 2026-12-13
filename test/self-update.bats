@@ -308,7 +308,7 @@ three_remote_commits() {
 @test "self-update's tool path is lib/globals' installed binary" {
     local expected
     expected=$(
-        BASEDIR="${REPO_ROOT}" ONESHOT_DIR="${REPO_ROOT}"
+        export BASEDIR="${REPO_ROOT}" ONESHOT_DIR="${REPO_ROOT}"
         # shellcheck source=lib/globals disable=SC1091
         source "${REPO_ROOT}/lib/globals"
         printf '%s' "${ORCHESTRATOR_CMD_INSTALL_DIR}/current/${ORCHESTRATOR_CMD_BINARY}"
