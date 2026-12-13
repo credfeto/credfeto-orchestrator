@@ -4,7 +4,7 @@
 version: 2
 updates:
   - package-ecosystem: nuget
-    directory: "/"
+    directory: "/src"
     schedule:
       interval: daily
       time: "03:00"
@@ -176,7 +176,115 @@ updates:
       - dependency-name: "ZLinq.*"
 
   - package-ecosystem: docker
-    directory: "/"
+    directory: "/containers/agent"
+    schedule:
+      interval: daily
+      time: "03:00"
+      timezone: "Europe/London"
+    open-pull-requests-limit: 99
+    assignees:
+      - credfeto
+    commit-message:
+      prefix: "[Dependencies]"
+    labels:
+      - "docker"
+      - "dependencies"
+      - "Changelog Not Required"
+    allow:
+      - dependency-type: all
+
+  - package-ecosystem: docker
+    directory: "/containers/base/development-credfeto-tools"
+    schedule:
+      interval: daily
+      time: "03:00"
+      timezone: "Europe/London"
+    open-pull-requests-limit: 99
+    assignees:
+      - credfeto
+    commit-message:
+      prefix: "[Dependencies]"
+    labels:
+      - "docker"
+      - "dependencies"
+      - "Changelog Not Required"
+    allow:
+      - dependency-type: all
+
+  - package-ecosystem: docker
+    directory: "/containers/base/development-dotnet-tools"
+    schedule:
+      interval: daily
+      time: "03:00"
+      timezone: "Europe/London"
+    open-pull-requests-limit: 99
+    assignees:
+      - credfeto
+    commit-message:
+      prefix: "[Dependencies]"
+    labels:
+      - "docker"
+      - "dependencies"
+      - "Changelog Not Required"
+    allow:
+      - dependency-type: all
+
+  - package-ecosystem: docker
+    directory: "/containers/base/development-full"
+    schedule:
+      interval: daily
+      time: "03:00"
+      timezone: "Europe/London"
+    open-pull-requests-limit: 99
+    assignees:
+      - credfeto
+    commit-message:
+      prefix: "[Dependencies]"
+    labels:
+      - "docker"
+      - "dependencies"
+      - "Changelog Not Required"
+    allow:
+      - dependency-type: all
+
+  - package-ecosystem: docker
+    directory: "/containers/base/development-node"
+    schedule:
+      interval: daily
+      time: "03:00"
+      timezone: "Europe/London"
+    open-pull-requests-limit: 99
+    assignees:
+      - credfeto
+    commit-message:
+      prefix: "[Dependencies]"
+    labels:
+      - "docker"
+      - "dependencies"
+      - "Changelog Not Required"
+    allow:
+      - dependency-type: all
+
+  - package-ecosystem: docker
+    directory: "/containers/base/development-python"
+    schedule:
+      interval: daily
+      time: "03:00"
+      timezone: "Europe/London"
+    open-pull-requests-limit: 99
+    assignees:
+      - credfeto
+    commit-message:
+      prefix: "[Dependencies]"
+    labels:
+      - "docker"
+      - "dependencies"
+      - "Changelog Not Required"
+    allow:
+      - dependency-type: all
+
+  - package-ecosystem: docker
+    directory: "/containers/base/development-tools"
     schedule:
       interval: daily
       time: "03:00"
