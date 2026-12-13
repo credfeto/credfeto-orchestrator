@@ -50,17 +50,18 @@ _state_marker_present() {
     return "${state_tool_status}"
 }
 
-# Asks ORCHESTRATOR_CMD state <command> (#252) for one of the writes that always ask the tool since slice 86 of ~108,
-# which deleted their switch, capability check and bash fallback: the counters (save-infra-failures, save-invocations,
+# Asks ORCHESTRATOR_CMD state <command> (#252) for one of the writes that always ask the tool: since slice 86 of ~108,
+# which deleted their switch, capability check and bash fallback, the counters (save-infra-failures, save-invocations,
 # save-env-unblock-attempts), save-rate-limit and clear-rate-limit, the item markers (mark, clear), the daily digest's
-# save-digest-marker and prune-session-denials, and lib/workflow-board's save-project-cache. Passes the remaining
-# arguments; stdin and stdout pass through, and the tool's stderr. The tool takes the steps the bash took, on the same
-# paths and in the same order (mkdir -p, the > write, touch, rm -f, mv, the prune loop), so it leaves the tree bash
-# left. Returns 0 when it exits 0: every step bash would have run worked. Any other status (1 a step failed, as the
-# shell command would have, the tree left as bash left it; 2 a usage error; 3 a refusal, nothing changed; 125 a failure
-# part-way; 126 or 127 the tool is missing; 130 and above a signal) warns, naming the command and the exit status, and
-# returns 1: the caller must take the change as not made. Nothing is written in bash instead. Every installed tool has
-# these commands, so --capabilities is not asked.
+# save-digest-marker and prune-session-denials, and lib/workflow-board's save-project-cache; since slice 87 of ~108 the
+# records too (save-precheck-result, save-last-diagnostic, record-pull-duration, record-preflight-failure and
+# append-session-denials). Passes the remaining arguments; stdin and stdout pass through, and the tool's stderr. The
+# tool takes the steps the bash took, on the same paths and in the same order (mkdir -p, the > or >> write, touch,
+# rm -f, mv, the reads and the prune loop), so it leaves the tree bash left. Returns 0 when it exits 0: every step bash
+# would have run worked. Any other status (1 a step failed, as the shell command would have, the tree left as bash left
+# it; 2 a usage error; 3 a refusal, nothing changed; 125 a failure part-way; 126 or 127 the tool is missing; 130 and
+# above a signal) warns, naming the command and the exit status, and returns 1: the caller must take the change as not
+# made. Nothing is written in bash instead. Every installed tool has these commands, so --capabilities is not asked.
 _state_tool_write() {
     local command="$1" status
     shift
@@ -71,20 +72,19 @@ _state_tool_write() {
     return 1
 }
 
-# Asks ORCHESTRATOR_CMD state <write> to write a lib/state file (ORCHESTRATOR_DOTNET_STATE=1, #252), for the writes
-# still switched until slice 87 of ~108 (save-precheck-result, save-last-diagnostic, record-pull-duration,
-# record-preflight-failure and append-session-denials) and the per-item directories (ensure-item-dir, link-pivot-dir),
-# passing the remaining arguments; stdin passes through, and only save-last-diagnostic reads it. Returns 0 when the
-# tool wrote the file (exit 0). Otherwise (the tool refused, failed or is missing) warns and returns 1, and the caller
-# writes the file in bash: the tool only ever replaces a file by renaming a complete copy over it, so a refused or
-# failed write left the file as it was, and writing it again in bash is always safe.
+# Asks ORCHESTRATOR_CMD state <command> to make a per-item state directory (ORCHESTRATOR_DOTNET_STATE=1, #252): the
+# only writes still switched, until slice 88 of ~108, are ensure-item-dir (ensure_item_state_dir) and link-pivot-dir
+# (link_pivot_pr_item_dir). Passes the remaining arguments; stdin and stdout pass through. Returns 0 when the tool made
+# the change (exit 0). Otherwise (the tool refused, failed or is missing) warns and returns 1, and the caller does it in
+# bash: every step of both is safe to repeat.
 _state_tool_wrote() {
     _state_tool_changed "writing it in bash instead" "$@"
 }
 
-# The body of _state_tool_wrote: runs ORCHESTRATOR_CMD state <command> with the remaining arguments, when the
-# installed tool lists the command, stdin and stdout passing through, and returns 0 when it exits 0; otherwise warns,
-# ending the warning with fallback, and returns 1.
+# The body of _state_tool_wrote, which only ensure-item-dir and link-pivot-dir still use (until slice 88 of ~108): runs
+# ORCHESTRATOR_CMD state <command> with the remaining arguments, when the installed tool lists the command, stdin and
+# stdout passing through, and returns 0 when it exits 0; otherwise warns, ending the warning with fallback, and
+# returns 1.
 _state_tool_changed() {
     local fallback="$1" command="$2" status
     shift 2
@@ -182,33 +182,22 @@ preflight_failure_file_path() {
     printf '%s/%s_%s.preflight-failure' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
 }
 
-# Records the pre-flight failure of the item's checkout at head_sha against the agent image now
-# in use (current_agent_image_sha, lib/podman), adding one to the failures already recorded for
-# that same image and head (a different image or head starts again at 1), and outputs
-# "<image sha> <failures>". Returns 1, recording nothing, when the image SHA cannot be read: the
-# item is then simply tried again next tick. With ORCHESTRATOR_DOTNET_STATE=1 the tool reads and writes the record and
-# prints the same (_state_tool_wrote).
+# Records the pre-flight failure of the item's checkout at head_sha against the agent image now in use, and outputs
+# "<image sha> <failures>". The image SHA is read here (current_agent_image_sha, lib/podman) and an empty head_sha is
+# recorded as "-"; the tool then reads the item's record (preflight_failure_file_path) with read -r and adds one to the
+# failures recorded for that same image and head as bash's $(( )) did (a different image or head, or a count that is
+# not digits, starts again at 1), makes SESSION_BASE_DIR with mkdir -p, writes "<image> <head> <failures>" and a newline
+# over the record with > and prints "<image> <failures>", as bash did (state record-preflight-failure, through
+# _state_tool_write; always, since slice 87 of ~108). Returns 1 with nothing printed when the image SHA cannot be read
+# (the tool is not asked) or when the tool does not record it (it has warned; a count bash's arithmetic could not take
+# is not recorded either): the caller skips the item, which is tried again next tick.
 record_preflight_failure() {
-    local item_type="$1" item_id="$2" head_sha="$3"
-    local image_sha record_file recorded_image="" recorded_head="" recorded_failures="" failures=1
+    local item_type="$1" item_id="$2" head_sha="$3" image_sha recorded
     image_sha=$(current_agent_image_sha) || return 1
     head_sha="${head_sha:--}"
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote record-preflight-failure \
-        --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" --image "${image_sha}" \
-        --head "${head_sha}" < /dev/null; then
-        return 0
-    fi
-    record_file=$(preflight_failure_file_path "${item_type}" "${item_id}")
-    if [ -f "${record_file}" ]; then
-        read -r recorded_image recorded_head recorded_failures < "${record_file}" 2> /dev/null || true
-        if [ "${recorded_image}" = "${image_sha}" ] && [ "${recorded_head}" = "${head_sha}" ] \
-            && [[ "${recorded_failures}" =~ ^[0-9]+$ ]]; then
-            failures=$((recorded_failures + 1))
-        fi
-    fi
-    mkdir -p "${SESSION_BASE_DIR}" || return 1
-    printf '%s %s %s\n' "${image_sha}" "${head_sha}" "${failures}" > "${record_file}" || return 1
-    printf '%s %s' "${image_sha}" "${failures}"
+    recorded=$(_state_tool_write record-preflight-failure --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" \
+        --id "${item_id}" --image "${image_sha}" --head "${head_sha}" < /dev/null) || return 1
+    printf '%s' "${recorded}"
 }
 
 # Removes the item's pre-flight failure record (state clear, through _state_tool_cleared; always, since slice 86 of
@@ -626,39 +615,18 @@ pull_duration_state_file_path() {
     printf '%s/%s/pull-durations' "${ORCHESTRATOR_STATE_DIR}" "${OWNER}"
 }
 
-# Internal: prints the current owner's recorded pull durations (one per line, oldest first),
-# filtering out anything not a bare non-negative integer: what counts as a valid recorded
-# duration for record_pull_duration's bash write below (pull_duration_baseline asks the tool,
-# which applies the same filter, since slice 83 of ~106). Empty output (not an error) when the
-# state file doesn't exist yet.
-_pull_duration_samples() {
-    local state_file
-    state_file=$(pull_duration_state_file_path)
-    [ -f "${state_file}" ] || return 0
-    grep -E '^[0-9]+$' "${state_file}"
-}
-
-# Appends a successful pull's duration (seconds) to the current owner's rolling history,
-# keeping only the most recent PULL_DURATION_HISTORY_SIZE entries. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes it
-# (_state_tool_wrote).
+# Appends a successful pull's duration (seconds) to the current owner's rolling history (pull_duration_state_file_path),
+# keeping only the most recent PULL_DURATION_HISTORY_SIZE entries: the tool makes the owner's directory with mkdir -p,
+# writes the history's bare non-negative integer lines (grep -E '^[0-9]+$', in the caller's locale) and the new
+# duration, filtered the same way, the last PULL_DURATION_HISTORY_SIZE of them, to <file>.tmp with > and moves that over
+# the history with mv, as bash did (state record-pull-duration, through _state_tool_write; always, since slice 87 of
+# ~108). Dies when the tool does not record it, as bash died when it could not, naming the history file (a failed
+# mkdir -p is no longer told apart from a failed write), so a pull is never taken as recorded when it is not.
 record_pull_duration() {
     local duration_secs="$1"
-    local state_file existing
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote record-pull-duration \
-        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" --duration "${duration_secs}" \
-        --history-size "${PULL_DURATION_HISTORY_SIZE}" < /dev/null; then
-        return 0
-    fi
-    state_file=$(pull_duration_state_file_path)
-    mkdir -p "$(dirname "${state_file}")" \
-        || die "Failed to create pull-duration directory for owner ${OWNER}"
-    existing=$(_pull_duration_samples)
-    if ! { { printf '%s\n' "${existing}"; printf '%s\n' "${duration_secs}"; } \
-        | grep -E '^[0-9]+$' \
-        | tail -n "${PULL_DURATION_HISTORY_SIZE}" > "${state_file}.tmp" \
-        && mv "${state_file}.tmp" "${state_file}"; }; then
-        die "Failed to write pull-duration file: ${state_file}"
-    fi
+    _state_tool_write record-pull-duration --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" \
+        --duration "${duration_secs}" --history-size "${PULL_DURATION_HISTORY_SIZE}" < /dev/null \
+        || die "Failed to write pull-duration file: $(pull_duration_state_file_path)"
 }
 
 # Prints the median of the current owner's recorded pull durations, as the tool works it out (state
@@ -967,19 +935,20 @@ last_diagnostic_marker_file_path() {
     printf '%s/%s_%s.last-diagnostic' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
 }
 
-# Persists this session's diagnostic text for this item. Best-effort: a failure to write only
-# means a later Blocked comment misses the extra diagnostic detail, not that anything else breaks. With
-# ORCHESTRATOR_DOTNET_STATE=1 the tool writes it (_state_tool_wrote), given the text on stdin as a here-string, which
-# adds the one newline the tool drops (a pipe could break on a tool that is missing or refuses before reading it).
+# Persists this session's diagnostic text for this item: the tool makes SESSION_BASE_DIR with mkdir -p (its failure
+# ignored) and writes the text as it is over last_diagnostic_marker_file_path with >, as bash did (state
+# save-last-diagnostic, through _state_tool_write; always, since slice 87 of ~108), given the text on stdin as a
+# here-string, which adds the one newline the tool drops (a pipe could break on a tool that is missing or refuses before
+# reading it). When the tool does not write it, a warning says so and the item's marker is removed
+# (clear_last_diagnostic, best effort), because the marker left behind would hold an earlier session's diagnostic (or
+# part of this one) that a later Blocked comment would present as the most recent. Returns 0 either way, as the bash
+# did: a missing diagnostic only means a later Blocked comment misses the extra detail.
 save_last_diagnostic() {
     local item_type="$1" item_id="$2" diagnostic_text="$3"
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote save-last-diagnostic \
-        --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" <<< "${diagnostic_text}"; then
-        return 0
-    fi
-    mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
-    printf '%s' "${diagnostic_text}" > "$(last_diagnostic_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null \
-        || warn "Failed to write last-diagnostic marker for ${item_type} #${item_id} — a later Blocked comment will not include it"
+    _state_tool_write save-last-diagnostic --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
+        <<< "${diagnostic_text}" && return 0
+    warn "Failed to write last-diagnostic marker for ${item_type} #${item_id} — a later Blocked comment will not include it"
+    clear_last_diagnostic "${item_type}" "${item_id}"
 }
 
 # Echoes the stored diagnostic text for this item, or empty if no marker file exists or it cannot be
@@ -1025,21 +994,17 @@ load_precheck_result() {
     return "${state_tool_status}"
 }
 
-# Records sha's status for key. Written to a temporary file and renamed, so a reader never sees
-# half a record. Best-effort: a failed write only means the next session on this SHA runs the
-# check again. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes it (_state_tool_wrote).
+# Records sha's status for key: the tool makes SESSION_BASE_DIR with mkdir -p (its failure ignored), writes the SHA and
+# the status, a line each, to <file>.tmp with > and moves that over precheck_cache_file_path with mv -f, removing
+# <file>.tmp with rm -f when either fails, as bash did (state save-precheck-result, through _state_tool_write; always,
+# since slice 87 of ~108), so a reader never sees half a record. Best-effort: when the tool does not record it, a
+# warning says so and it returns 0, as the bash did. No record is then kept for this SHA (load_precheck_result answers
+# only for the SHA recorded), so the next session on it runs the check again rather than skipping it.
 save_precheck_result() {
-    local key="$1" sha="$2" status="$3" file
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote save-precheck-result \
-        --session-dir "${SESSION_BASE_DIR}" --key "${key}" --sha "${sha}" --status "${status}" < /dev/null; then
-        return 0
-    fi
-    file=$(precheck_cache_file_path "${key}")
-    mkdir -p "${SESSION_BASE_DIR}" 2> /dev/null
-    if ! { printf '%s\n%s\n' "${sha}" "${status}" > "${file}.tmp" && mv -f "${file}.tmp" "${file}"; } 2> /dev/null; then
-        rm -f "${file}.tmp" 2> /dev/null
-        warn "Failed to cache the pre-check result for ${key} at ${sha}; the next session on it runs the check again"
-    fi
+    local key="$1" sha="$2" status="$3"
+    _state_tool_write save-precheck-result --session-dir "${SESSION_BASE_DIR}" --key "${key}" --sha "${sha}" \
+        --status "${status}" < /dev/null && return 0
+    warn "Failed to cache the pre-check result for ${key} at ${sha}; the next session on it runs the check again"
 }
 
 # Clears the blocked-notification marker for an item, re-arming the notifier so a
@@ -1272,30 +1237,24 @@ session_denials_file_path() {
     printf '%s/%s/session-denials.%s' "${ORCHESTRATOR_STATE_DIR}" "${owner}" "${day}"
 }
 
-# Appends one tab-separated line for the most recent session (the SESSION_* globals, lib/globals)
-# to today's file for OWNER: timestamp, repo, item type, item id, denial count, stalled flag,
-# quit flag, and the denied command names ("-" when none). A single short printf with >> is one
-# O_APPEND write, so a line can never interleave with another writer's, and oneshot's own lock
-# means there normally is no other writer. Best-effort: a failed write only loses the line for the
-# digest, so it warns rather than failing a session whose work is already done. With ORCHESTRATOR_DOTNET_STATE=1 the
-# tool appends it (_state_tool_wrote), given the day and the timestamp worked out here, once, so both write the same.
+# Appends one tab-separated line for the most recent session (the SESSION_* globals, lib/globals) to today's file for
+# OWNER (session_denials_file_path): timestamp, repo, item type, item id, denial count, stalled flag, quit flag, and the
+# denied command names ("-" when none). The tool makes the owner's directory with mkdir -p (its failure ignored) and
+# appends the line with >>, as bash did (state append-session-denials, through _state_tool_write; always, since slice
+# 87 of ~108): one O_APPEND write, so a line can never interleave with another writer's, and oneshot's own lock means
+# there normally is no other writer. The day (orchestrator_today) and the timestamp (date -Iseconds) are worked out
+# here, once. Best-effort: when the tool does not append it, a warning says so and it returns 0, as the bash did. The
+# line only feeds the daily digest's counts: no item is held back or let through on it, and a stalled session's own
+# warning and Discord alert (record_session_outcome) do not depend on it.
 append_session_denials_line() {
-    local item_type="$1" item_id="$2" stalled="$3" state_file day now
+    local item_type="$1" item_id="$2" stalled="$3" day now
     day=$(orchestrator_today)
     now=$(date -Iseconds)
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote append-session-denials \
-        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" --day "${day}" --time "${now}" \
-        --repo "${REPO_FULL}" --type "${item_type}" --id "${item_id}" --denials "${SESSION_DENIAL_COUNT}" \
-        --stalled "${stalled}" --quit "${SESSION_TOOL_DENIED_QUIT}" --commands "${SESSION_DENIED_COMMANDS:--}" \
-        < /dev/null; then
-        return 0
-    fi
-    state_file=$(session_denials_file_path "${OWNER}" "${day}")
-    mkdir -p "${state_file%/*}" 2>/dev/null
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${now}" "${REPO_FULL}" "${item_type}" "${item_id}" \
-        "${SESSION_DENIAL_COUNT}" "${stalled}" "${SESSION_TOOL_DENIED_QUIT}" "${SESSION_DENIED_COMMANDS:--}" \
-        >> "${state_file}" 2>/dev/null \
-        || warn "Failed to append the session outcome for ${item_type} #${item_id} to ${state_file}: the daily digest will not count it"
+    _state_tool_write append-session-denials --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" --day "${day}" \
+        --time "${now}" --repo "${REPO_FULL}" --type "${item_type}" --id "${item_id}" \
+        --denials "${SESSION_DENIAL_COUNT}" --stalled "${stalled}" --quit "${SESSION_TOOL_DENIED_QUIT}" \
+        --commands "${SESSION_DENIED_COMMANDS:--}" < /dev/null && return 0
+    warn "Failed to append the session outcome for ${item_type} #${item_id} to $(session_denials_file_path "${OWNER}" "${day}"): the daily digest will not count it"
 }
 
 # Policy: a session stalled when it quit believing a tool was denied (any item type, whatever

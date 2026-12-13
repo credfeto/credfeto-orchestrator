@@ -288,8 +288,9 @@ load oneshot_helper
 }
 
 # --- last-diagnostic marker (lib/state, #1448) ----------------------------------
-# load_last_diagnostic always asks the tool (slice 83 of ~106): these tests answer it with the tool stub's stand-in
-# (test/tool_stub.bash); how the tool reads an unreadable or odd file is tested in C# (test/fixtures/state-parity.json).
+# load_last_diagnostic always asks the tool (slice 83 of ~106), and so does save_last_diagnostic (slice 87 of ~108):
+# these tests answer both with the tool stub's stand-ins (test/tool_stub.bash); how the tool reads an unreadable or odd
+# file, and writes one, is tested in C# (test/fixtures/state-parity.json and test/fixtures/state-writes-parity.json).
 
 @test "load_last_diagnostic is empty when no marker file exists" {
     run load_last_diagnostic "Issue" "42"
@@ -629,26 +630,10 @@ STUBEOF
 }
 
 # --- pull_duration state helpers (#1400) --------------------------------------
-# pull_duration_baseline always asks the tool (slice 83 of ~106): these tests answer it with the tool stub's stand-in
-# (test/tool_stub.bash); how the tool reads odd lines and minimum-sample values is tested in C#
-# (test/fixtures/state-parity.json).
-
-@test "record_pull_duration appends a duration to the owner's state file" {
-    OWNER="owner"
-    record_pull_duration 42
-    [ -f "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations" ]
-    [ "$(cat "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations")" = "42" ]
-}
-
-@test "record_pull_duration caps history at PULL_DURATION_HISTORY_SIZE, keeping the most recent" {
-    OWNER="owner"
-    PULL_DURATION_HISTORY_SIZE=3
-    record_pull_duration 1
-    record_pull_duration 2
-    record_pull_duration 3
-    record_pull_duration 4
-    [ "$(cat "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations")" = "$(printf '2\n3\n4')" ]
-}
+# pull_duration_baseline always asks the tool (slice 83 of ~106), and so does record_pull_duration (slice 87 of ~108):
+# these tests answer both with the tool stub's stand-ins (test/tool_stub.bash); how the tool reads odd lines and
+# minimum-sample values, and keeps the history, is tested in C# (test/fixtures/state-parity.json and
+# test/fixtures/state-writes-parity.json).
 
 @test "pull_duration_baseline fails when no samples are recorded" {
     OWNER="owner"

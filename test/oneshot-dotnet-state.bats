@@ -4,11 +4,10 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # functions overridden in @test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found, it switches only the lib/state writes that
-# slice 87 of ~108 moves and the per-item directories (test/oneshot-dotnet-state-writes.bats, which also covers the
-# writes that always ask the tool since slice 86 of ~108; test/oneshot-dotnet-project-cache.bats covers the project
-# cache's read and write, both asking the tool); every read-only lib/state query asks ORCHESTRATOR_CMD state whatever it
-# says. The per-item counter and marker reads
+# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found, it switches only the per-item directories
+# until slice 88 of ~108 (test/oneshot-dotnet-state-writes.bats, which also covers the writes that always ask the tool
+# since slices 86 and 87 of ~108; test/oneshot-dotnet-project-cache.bats covers the project cache's read and write, both
+# asking the tool); every read-only lib/state query asks ORCHESTRATOR_CMD state whatever it says. The per-item counter and marker reads
 # (load_infra_failure_count, load_pr_invocation_counts, load_issue_invocation_counts, load_env_unblock_attempts,
 # runaway_blocked_marked, issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked) have done
 # so since slice 82 of ~105 deleted their switch and bash, load_last_diagnostic, load_precheck_result,

@@ -169,6 +169,22 @@
 #                                          showed it). The writes themselves are tested in C#
 #                                          (test/fixtures/state-writes-parity.json, project-cache-parity.json and their
 #                                          slice 86 companions)
+#   state save-precheck-result, save-last-diagnostic, record-pull-duration, record-preflight-failure and
+#   append-session-denials
+#                                          make the record as lib/state made it in bash before the tool did (slice
+#                                          87): mkdir -p (its failure ignored) then printf > <record>.tmp and mv -f,
+#                                          with rm -f of <record>.tmp when either fails, for the pre-check record;
+#                                          mkdir -p (ignored) then printf %s of stdin less the here-string's newline >
+#                                          the marker for the last diagnostic (exit 3 when stdin does not end in a
+#                                          newline); mkdir -p, then grep -E '^[0-9]+$' of the history and the new
+#                                          duration, tail -n --history-size > <history>.tmp and mv for the pull
+#                                          durations (grep's stderr passed through, as bash showed it); read -r of the
+#                                          record, $(( )) of its count for the same image and head, mkdir -p, printf >
+#                                          the record, then "<image> <failures>" printed for the pre-flight failure (an
+#                                          arithmetic error records nothing, exit 1); and mkdir -p (ignored) then the
+#                                          tab-separated line appended with >> for the session denials; exit 0, or 1
+#                                          where the bash step failed. The records themselves are tested in C#
+#                                          (test/fixtures/state-writes-parity.json and its companions)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 
 # Installs the stub as ORCHESTRATOR_CMD (not exported: a oneshot started as a subprocess still finds no tool).
@@ -1135,6 +1151,79 @@ case "$1 ${2:-}" in
                     '{repo: $repo, project_id: $project_id, status_field_id: $status_field_id, option_ids: $option_ids,
                         cache_version: $cache_version, cached_at: $cached_at}' \
                     > "${session_dir}/project-cache.json" 2> /dev/null || exit 1
+                ;;
+        esac
+        exit 0
+        ;;
+    "state save-precheck-result" | "state save-last-diagnostic" | "state record-pull-duration" \
+        | "state record-preflight-failure" | "state append-session-denials")
+        # The records as lib/state made them in bash before the tool did (slice 87), so main-loop tests keep their
+        # files; the records themselves are tested in C# (StateWritesParityTests and its fixtures)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        session_dir="${opt[session-dir]:-}"
+        owner_dir="${opt[state-dir]:-}/${opt[owner]:-}"
+        item_file="${session_dir}/${opt[type]-}_${opt[id]-}"
+        case "$2" in
+            save-precheck-result)
+                file="${session_dir}/${opt[key]-}.precheck"
+                mkdir -p "${session_dir}" 2> /dev/null
+                if ! { printf '%s\n%s\n' "${opt[sha]-}" "${opt[status]-}" > "${file}.tmp" \
+                    && mv -f "${file}.tmp" "${file}"; } 2> /dev/null; then
+                    rm -f "${file}.tmp" 2> /dev/null
+                    exit 1
+                fi
+                ;;
+            save-last-diagnostic)
+                text=$(
+                    cat "${stdin_file}"
+                    printf x
+                )
+                text="${text%x}"
+                [ "${text: -1}" = $'\n' ] || exit 3
+                mkdir -p "${session_dir}" 2> /dev/null
+                printf '%s' "${text%$'\n'}" > "${item_file}.last-diagnostic" 2> /dev/null || exit 1
+                ;;
+            record-pull-duration)
+                file="${owner_dir}/pull-durations"
+                mkdir -p "${owner_dir}" || exit 1
+                existing=""
+                if [ -f "${file}" ]; then
+                    existing=$(grep -E '^[0-9]+$' "${file}")
+                fi
+                { { printf '%s\n' "${existing}"; printf '%s\n' "${opt[duration]-}"; } \
+                    | grep -E '^[0-9]+$' \
+                    | tail -n "${opt[history-size]-}" > "${file}.tmp" \
+                    && mv "${file}.tmp" "${file}"; } || exit 1
+                ;;
+            record-preflight-failure)
+                file="${item_file}.preflight-failure"
+                image="${opt[image]-}"
+                head="${opt[head]-}"
+                failures=1
+                recorded_image=""
+                recorded_head=""
+                recorded_failures=""
+                if [ -f "${file}" ]; then
+                    read -r recorded_image recorded_head recorded_failures < "${file}" 2> /dev/null || true
+                    if [ "${recorded_image}" = "${image}" ] && [ "${recorded_head}" = "${head}" ] \
+                        && [[ "${recorded_failures}" =~ ^[0-9]+$ ]]; then
+                        # In a subshell, so an arithmetic error (a count such as 08) fails the call, as it aborted
+                        # bash's function
+                        failures=$(printf '%s' "$((recorded_failures + 1))") || exit 1
+                    fi
+                fi
+                mkdir -p "${session_dir}" || exit 1
+                printf '%s %s %s\n' "${image}" "${head}" "${failures}" > "${file}" || exit 1
+                printf '%s %s' "${image}" "${failures}"
+                ;;
+            append-session-denials)
+                mkdir -p "${owner_dir}" 2> /dev/null
+                printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${opt[time]-}" "${opt[repo]-}" "${opt[type]-}" "${opt[id]-}" \
+                    "${opt[denials]-}" "${opt[stalled]-}" "${opt[quit]-}" "${opt[commands]-}" \
+                    >> "${owner_dir}/session-denials.${opt[day]-}" 2> /dev/null || exit 1
                 ;;
         esac
         exit 0
