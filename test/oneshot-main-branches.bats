@@ -8,6 +8,9 @@ bats_require_minimum_version 1.5.0
 load test_helper
 load oneshot_helper
 
+# Set by set_repo_context (lib/git) through source_oneshot; declared so shellcheck, which does not follow load, sees them
+declare -g OWNER REPO
+
 # --- recover_orphaned_branch unit tests ----------------------------------------
 
 # Regression guard for the tests below (#1169 incident): they exercise real git
