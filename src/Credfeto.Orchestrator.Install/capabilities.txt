@@ -147,17 +147,27 @@ state clear-rate-limit
 state digest-due
 state ensure-item-dir
 state env-unblock-attempts
+state env-unblock-attempts --collate
+state env-unblock-attempts --ctype
 state infra-failures
+state infra-failures --collate
+state infra-failures --ctype
 state invocations
+state invocations --collate
+state invocations --ctype
 state last-diagnostic
 state link-pivot-dir
 state mark
 state marker
 state precheck-result
+state precheck-result --collate
+state precheck-result --ctype
 state project-cache
 state prune-session-denials
 state pull-duration-baseline
 state rate-limit
+state rate-limit --collate
+state rate-limit --ctype
 state record-preflight-failure
 state record-pull-duration
 state save-digest-marker

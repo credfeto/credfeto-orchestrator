@@ -150,6 +150,10 @@ ORCHESTRATOR_CMD_CAPABILITIES_FILE="${ONESHOT_DIR}/src/Credfeto.Orchestrator.Ins
 ORCHESTRATOR_CMD_CHECKED=0
 # shellcheck disable=SC2034  # set and read by lib/self-install
 ORCHESTRATOR_CMD_CAPABILITIES=""
+# The options of commands the self-installed binary does not list (#252), "<verb> <command> --<option>" a line: set by
+# check_orchestrator_cmd_capabilities, read by orchestrator_cmd_listed_options (lib/self-install)
+# shellcheck disable=SC2034  # set and read by lib/self-install
+ORCHESTRATOR_CMD_UNLISTED_OPTIONS=""
 # The .NET test bed (#2164): for an owner in ORCHESTRATOR_DOTNET_TESTBED_OWNERS, apply_dotnet_test_bed_defaults
 # (lib/self-install, called once --owner is known) sets each switch in ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS to its
 # listed value, so every merged slice judged safe runs on that owner's live work without a per-switch unit edit. A
@@ -172,12 +176,13 @@ ORCHESTRATOR_DOTNET_TESTBED_OWNERS="${ORCHESTRATOR_DOTNET_TESTBED_OWNERS-funfair
 ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=()
 # shellcheck disable=SC2034  # read by lib/github-status after sourcing
 ORCHESTRATOR_DOTNET_PREDICATES="${ORCHESTRATOR_DOTNET_PREDICATES:-1}"
-# ORCHESTRATOR_DOTNET_STATE: the read-only lib/state queries over the state files (the last diagnostic,
-# the pre-check cache, the pull-duration baseline, the rate-limit check and the session-denials
+# ORCHESTRATOR_DOTNET_STATE: the read-only lib/state queries over the state files (the session-denials
 # summary; the per-item counters and markers, load_infra_failure_count, load_pr_invocation_counts,
 # load_issue_invocation_counts, load_env_unblock_attempts, runaway_blocked_marked,
 # issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked, always ask the
-# tool since slice 82 of ~105, which deleted their bash), and the writes: the counters, the rate-limit reset, the pre-check record,
+# tool since slice 82 of ~105, and load_last_diagnostic, load_precheck_result, pull_duration_baseline
+# and is_owner_rate_limited since slice 83 of ~106, which deleted their bash), and the writes: the
+# counters, the rate-limit reset, the pre-check record,
 # the last diagnostic, the markers, the removals, the pull-duration history, the session-denials line
 # and the pre-flight record, and the daily digest's state: the first day due from the digest marker,
 # the marker write and the session-denials prune; the digest lock, the per-day loop and the sends stay

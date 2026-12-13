@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using Credfeto.Orchestrator.Git;
 
 namespace Credfeto.Orchestrator.State;
@@ -8,6 +9,8 @@ public static class StateText
 {
     private const byte NEWLINE = (byte)'\n';
     private const byte FIRST_NON_ASCII = 0x80;
+    private const byte TAB = (byte)'\t';
+    private const byte CARRIAGE_RETURN = (byte)'\r';
 
     // $(cat file): the trailing newlines go
     public static ReadOnlySpan<byte> CommandSubstitution(ReadOnlySpan<byte> content)
@@ -26,11 +29,18 @@ public static class StateText
     // input"), then the trailing newlines, so "3\n\0" and "3\0\n" are both "3". droppedNul says whether there was one.
     public static byte[] CommandSubstitutionDroppingNul(ReadOnlySpan<byte> content, out bool droppedNul)
     {
+        return CommandSubstitution(DroppingNul(content: content, droppedNul: out droppedNul)).ToArray();
+    }
+
+    // The text with every NUL byte dropped, as bash's read drops them (silently) and its command substitution does
+    // (with a warning); droppedNul says whether there was one
+    public static byte[] DroppingNul(ReadOnlySpan<byte> content, out bool droppedNul)
+    {
         droppedNul = content.Contains((byte)0);
 
         if (!droppedNul)
         {
-            return CommandSubstitution(content).ToArray();
+            return content.ToArray();
         }
 
         byte[] kept = new byte[content.Length];
@@ -45,7 +55,76 @@ public static class StateText
             }
         }
 
-        return CommandSubstitution(kept.AsSpan(start: 0, length: length)).ToArray();
+        return kept[..length];
+    }
+
+    // bash 5.3's legal_number, which [ a -ge b ] reads each side with (a side it rejects makes [ fail with "integer
+    // expected", status 2): strtoimax in base 10, so any of the bytes \t \n \v \f \r and space first (isspace, the
+    // same bytes in C, C.UTF-8 and en_US.UTF-8; no non-ASCII byte), an optional + or -, at least one ASCII digit and
+    // nothing outside the 64-bit range however many leading zeros, then only those same bytes to the end
+    public static bool TryLegalNumber(ReadOnlySpan<byte> text, out long value)
+    {
+        value = 0;
+        int index = SkipSpaces(text: text, index: 0);
+        bool negative = index < text.Length && text[index] == (byte)'-';
+
+        if (index < text.Length && (negative || text[index] == (byte)'+'))
+        {
+            index++;
+        }
+
+        int digits = index;
+
+        if (!TryMagnitude(text: text, negative: negative, index: ref index, magnitude: out ulong magnitude))
+        {
+            return false;
+        }
+
+        if (index == digits || SkipSpaces(text: text, index: index) != text.Length)
+        {
+            return false;
+        }
+
+        value = negative ? unchecked((long)(0UL - magnitude)) : (long)magnitude;
+
+        return true;
+    }
+
+    public static bool TryLegalNumber(string text, out long value)
+    {
+        return TryLegalNumber(text: Encoding.UTF8.GetBytes(text), value: out value);
+    }
+
+    private static int SkipSpaces(ReadOnlySpan<byte> text, int index)
+    {
+        while (index < text.Length && (text[index] == (byte)' ' || text[index] is >= TAB and <= CARRIAGE_RETURN))
+        {
+            index++;
+        }
+
+        return index;
+    }
+
+    // The ASCII digits from index on, false past long's range (strtoimax's ERANGE)
+    private static bool TryMagnitude(ReadOnlySpan<byte> text, bool negative, ref int index, out ulong magnitude)
+    {
+        ulong limit = negative ? (ulong)long.MaxValue + 1 : long.MaxValue;
+        magnitude = 0;
+
+        while (index < text.Length && text[index] is >= (byte)'0' and <= (byte)'9')
+        {
+            ulong digit = (ulong)(text[index] - '0');
+
+            if (magnitude > (limit - digit) / 10)
+            {
+                return false;
+            }
+
+            magnitude = magnitude * 10 + digit;
+            index++;
+        }
+
+        return true;
     }
 
     // bash drops a NUL byte from $(...) and read with a warning of its own, so the tool leaves such a file to bash

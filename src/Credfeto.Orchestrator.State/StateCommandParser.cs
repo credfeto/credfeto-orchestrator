@@ -93,7 +93,8 @@ public static class StateCommandParser
         "closed-pr-tagged",
     ];
 
-    // The caller's effective LC_CTYPE and LC_COLLATE, which the counter reads' [[ =~ ^[0-9]+$ ]] depends on
+    // The caller's effective LC_CTYPE and LC_COLLATE, which the counter and rate-limit reads' [[ =~ ^[0-9]+$ ]]
+    // depends on, and the precheck read's read -r (LC_CTYPE only)
     private static readonly string[] TextLocaleOptions = [Ctype, Collate];
 
     private static readonly IReadOnlyDictionary<string, Definition> Queries = new Dictionary<string, Definition>(
@@ -105,9 +106,9 @@ public static class StateCommandParser
         ["env-unblock-attempts"] = new(StateQuery.ENV_UNBLOCK_ATTEMPTS, [SessionDirectory, ItemId], TextLocaleOptions),
         ["marker"] = new(StateQuery.MARKER, [SessionDirectory, ItemType, ItemId, Kind]),
         ["last-diagnostic"] = new(StateQuery.LAST_DIAGNOSTIC, [SessionDirectory, ItemType, ItemId]),
-        ["precheck-result"] = new(StateQuery.PRECHECK_RESULT, [SessionDirectory, Key, Sha]),
+        ["precheck-result"] = new(StateQuery.PRECHECK_RESULT, [SessionDirectory, Key, Sha], TextLocaleOptions),
         ["pull-duration-baseline"] = new(StateQuery.PULL_DURATION_BASELINE, [StateDirectory, Owner, MinSamples]),
-        ["rate-limit"] = new(StateQuery.RATE_LIMIT, [StateDirectory, Owner]),
+        ["rate-limit"] = new(StateQuery.RATE_LIMIT, [StateDirectory, Owner], TextLocaleOptions),
         ["session-denials-summary"] = new(StateQuery.SESSION_DENIALS_SUMMARY, [File]),
         ["save-infra-failures"] = new(StateQuery.SAVE_INFRA_FAILURES, [SessionDirectory, ItemType, ItemId, Count]),
         ["save-invocations"] = new(StateQuery.SAVE_INVOCATIONS, [SessionDirectory, ItemType, ItemId, Total, Idle]),
@@ -146,6 +147,17 @@ public static class StateCommandParser
 
     // Every query; the tool's --capabilities lists them
     public static IReadOnlyList<string> Names { get; } = [.. Queries.Keys.Order(StringComparer.Ordinal)];
+
+    // "<query> --<option>" for each optional option of each query (#252): the options a query took after it shipped
+    // (--ctype and --collate). The tool's --capabilities lists them after the queries, so oneshot leaves an option out
+    // of its calls to an installed binary built before the query took it, which would refuse the whole call as a usage
+    // error; asked without it, that binary answers as it did before
+    public static IReadOnlyList<string> OptionNames { get; } =
+    [
+        .. Queries
+            .SelectMany(query => query.Value.OptionalOptions.Select(option => query.Key + " " + OPTION_PREFIX + option))
+            .Order(StringComparer.Ordinal),
+    ];
 
     public static bool IsVerb(IReadOnlyList<string> args)
     {

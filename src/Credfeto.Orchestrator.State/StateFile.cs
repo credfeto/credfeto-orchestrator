@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.State;
 
-// How lib/state looks at a state file: [ -f ] and reading it whole
+// How lib/state looks at a state file: [ -f ], reading it whole and grep
 public static class StateFile
 {
     // bash [ -f path ]: stat(2), so a regular file or a link that ends at one; a directory, FIFO, device or dangling
@@ -30,6 +31,31 @@ public static class StateFile
         }
 
         return UnixFiles.ReadAsCat(path);
+    }
+
+    // As ReadAsCat; failed says whether cat failed (the file could not be opened, or a read failed), as
+    // value=$(cat path 2>/dev/null) || return 1 asks
+    public static byte[] ReadAsCat(string path, out bool failed)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            throw new StateRefusedException("the state files are only read on Linux");
+        }
+
+        return UnixFiles.ReadAsCat(path: path, failed: out failed);
+    }
+
+    // grep's lines of path (StateGrep): nothing for a file it cannot open
+    public static List<byte[]> GrepDigitLines(string path)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            throw new StateRefusedException("the state files are only read on Linux");
+        }
+
+        byte[] content = UnixFiles.ReadAsGrep(path: path, failed: out bool failed, hole: out bool hole);
+
+        return StateGrep.DigitLines(content: content, failed: failed, hole: hole);
     }
 
     // A file bash could not read (or that went away) is refused: bash then gives its own answer and message

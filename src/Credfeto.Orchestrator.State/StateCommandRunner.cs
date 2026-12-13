@@ -34,8 +34,10 @@ public sealed class StateCommandRunner
                    [--ctype <locale> --collate <locale>]
                credfeto-orchestrator state marker --session-dir <dir> --type <type> --id <id> --kind <kind>
                credfeto-orchestrator state precheck-result --session-dir <dir> --key <key> --sha <sha>
+                   [--ctype <locale> --collate <locale>]
                credfeto-orchestrator state pull-duration-baseline --state-dir <dir> --owner <owner> --min-samples <n>
                credfeto-orchestrator state rate-limit --state-dir <dir> --owner <owner>
+                   [--ctype <locale> --collate <locale>]
                credfeto-orchestrator state session-denials-summary --file <file>
                credfeto-orchestrator state save-infra-failures --session-dir <dir> --type <type> --id <id>
                    --count <n>
@@ -74,10 +76,18 @@ public sealed class StateCommandRunner
         issue_blocked_replan_marked, background_stall_marked or runaway_blocked_marked, last-diagnostic
         load_last_diagnostic, precheck-result load_precheck_result, pull-duration-baseline pull_duration_baseline,
         rate-limit is_owner_rate_limited and session-denials-summary summarise_session_denials_day. infra-failures,
-        invocations and env-unblock-attempts answer every file: --ctype and --collate are the caller's effective
-        LC_CTYPE and LC_COLLATE (${LC_ALL:-${LC_CTYPE:-${LANG:-}}} and the same for LC_COLLATE), which decide what
-        [0-9] takes; NUL bytes are dropped with a warning, as $(...) drops them, and a file that cannot be read is
-        what cat prints for it, nothing.
+        invocations, env-unblock-attempts and rate-limit answer every file: --ctype and --collate are the caller's
+        effective LC_CTYPE and LC_COLLATE (${LC_ALL:-${LC_CTYPE:-${LANG:-}}} and the same for LC_COLLATE), which
+        decide what [0-9] takes; NUL bytes are dropped with a warning, as $(...) drops them, and a file that cannot be
+        read is what cat prints for it, nothing (rate-limit: not rate-limited, as cat failed). A rate-limit reset that
+        [ cannot read as a number (a non-ASCII digit, or past 2^63-1) is rate-limited, as bash's failed test takes it.
+        last-diagnostic prints the file with its NUL bytes dropped (with the same warning), nothing when it cannot be
+        read or is not a regular file; precheck-result reads the two lines as read -r does in --ctype's locale (NUL
+        bytes dropped, but in a UTF-8 locale one right after a character's lead byte ends the line's text; a file whose
+        answer depends on that is refused without --ctype);
+        pull-duration-baseline takes the lines grep -E '^[0-9]+$' prints (ASCII digits in every locale; none from the
+        96 KiB read that holds the first NUL byte on, or from a file with a hole) and --min-samples as [ -ge ] reads
+        it: one it cannot read as a number gives no baseline.
 
         Each save- command writes the file its lib/state function writes, with the same bytes, and leaves it with the
         mode, owner and group that function's write leaves: save-infra-failures save_infra_failure_count,
@@ -114,9 +124,11 @@ public sealed class StateCommandRunner
         Exit codes: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is stale, so the caller
         removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an argument that is not
         UTF-8, a file that cannot be read or holds a NUL byte, or text bash reads by the locale's rules, which for
-        infra-failures, invocations and env-unblock-attempts is only non-ASCII text in a locale the tool does not know
-        or with no --ctype and --collate), so lib/state
-        answers it, or a write a rename would leave differently from bash's (no directory yet, a link, a directory, a
+        infra-failures, invocations, env-unblock-attempts and rate-limit is only non-ASCII text in a locale the tool
+        does not know or with no --ctype and --collate, and for precheck-result only a record read differently in C
+        and UTF-8 locales without a --ctype it knows; the marker, last-diagnostic and pull-duration-baseline reads
+        refuse only an argument that is not UTF-8), so lib/state answers it, or a write
+        a rename would leave differently from bash's (no directory yet, a link, a directory, a
         file with more than one link or that cannot be written, another owner or group, or a part of the file name
         holding a slash), or a marker, removal or append the shell command would make differently, so lib/state
         writes it, or a date date would reject or move (not a real date, a year outside 1000-9999, a midnight the
@@ -289,9 +301,8 @@ public sealed class StateCommandRunner
     {
         return command.Query switch
         {
-            StateQuery.INFRA_FAILURES or StateQuery.INVOCATIONS or StateQuery.LAST_DIAGNOSTIC => AnswerItemAsync(
-                command: command,
-                cancellationToken: cancellationToken
+            StateQuery.INFRA_FAILURES or StateQuery.INVOCATIONS or StateQuery.LAST_DIAGNOSTIC => ValueTask.FromResult(
+                AnswerItem(command)
             ),
             StateQuery.ENV_UNBLOCK_ATTEMPTS => ValueTask.FromResult(
                 StateQueries.EnvUnblockAttempts(
@@ -308,17 +319,20 @@ public sealed class StateCommandRunner
                     kind: command.Option(StateCommandParser.Kind)
                 )
             ),
-            StateQuery.PRECHECK_RESULT => StateQueries.PrecheckResultAsync(
-                sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
-                key: command.Option(StateCommandParser.Key),
-                sha: command.Option(StateCommandParser.Sha),
-                cancellationToken: cancellationToken
+            StateQuery.PRECHECK_RESULT => ValueTask.FromResult(
+                StateQueries.PrecheckResult(
+                    sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
+                    key: command.Option(StateCommandParser.Key),
+                    sha: command.Option(StateCommandParser.Sha),
+                    utf8: StateTextLocales.IsUtf8(command.OptionalOption(StateCommandParser.Ctype))
+                )
             ),
-            StateQuery.PULL_DURATION_BASELINE => StateQueries.PullDurationBaselineAsync(
-                stateDirectory: command.Option(StateCommandParser.StateDirectory),
-                owner: command.Option(StateCommandParser.Owner),
-                minSamples: command.Option(StateCommandParser.MinSamples),
-                cancellationToken: cancellationToken
+            StateQuery.PULL_DURATION_BASELINE => ValueTask.FromResult(
+                StateQueries.PullDurationBaseline(
+                    stateDirectory: command.Option(StateCommandParser.StateDirectory),
+                    owner: command.Option(StateCommandParser.Owner),
+                    minSamples: command.Option(StateCommandParser.MinSamples)
+                )
             ),
             StateQuery.PROJECT_CACHE => ProjectCache.LoadAsync(
                 sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
@@ -328,10 +342,12 @@ public sealed class StateCommandRunner
                 now: command.Option(StateCommandParser.Now),
                 cancellationToken: cancellationToken
             ),
-            StateQuery.RATE_LIMIT => this._queries.RateLimitAsync(
-                stateDirectory: command.Option(StateCommandParser.StateDirectory),
-                owner: command.Option(StateCommandParser.Owner),
-                cancellationToken: cancellationToken
+            StateQuery.RATE_LIMIT => ValueTask.FromResult(
+                this._queries.RateLimit(
+                    stateDirectory: command.Option(StateCommandParser.StateDirectory),
+                    owner: command.Option(StateCommandParser.Owner),
+                    locale: TextLocale(command)
+                )
             ),
             _ => StateQueries.SessionDenialsSummaryAsync(
                 file: command.Option(StateCommandParser.File),
@@ -341,39 +357,28 @@ public sealed class StateCommandRunner
     }
 
     // The queries over one item's file: <SESSION_BASE_DIR>/<type>_<id>.<suffix>
-    private static ValueTask<StateResult> AnswerItemAsync(StateCommand command, CancellationToken cancellationToken)
+    private static StateResult AnswerItem(StateCommand command)
     {
         string session = command.Option(StateCommandParser.SessionDirectory);
         string type = command.Option(StateCommandParser.ItemType);
         string id = command.Option(StateCommandParser.ItemId);
 
-        if (command.Query == StateQuery.INFRA_FAILURES)
+        return command.Query switch
         {
-            return ValueTask.FromResult(
-                StateQueries.InfraFailures(
-                    sessionDirectory: session,
-                    itemType: type,
-                    itemId: id,
-                    locale: TextLocale(command)
-                )
-            );
-        }
-
-        return command.Query == StateQuery.INVOCATIONS
-            ? ValueTask.FromResult(
-                StateQueries.Invocations(
-                    sessionDirectory: session,
-                    itemType: type,
-                    itemId: id,
-                    locale: TextLocale(command)
-                )
-            )
-            : StateQueries.LastDiagnosticAsync(
+            StateQuery.INFRA_FAILURES => StateQueries.InfraFailures(
                 sessionDirectory: session,
                 itemType: type,
                 itemId: id,
-                cancellationToken: cancellationToken
-            );
+                locale: TextLocale(command)
+            ),
+            StateQuery.INVOCATIONS => StateQueries.Invocations(
+                sessionDirectory: session,
+                itemType: type,
+                itemId: id,
+                locale: TextLocale(command)
+            ),
+            _ => StateQueries.LastDiagnostic(sessionDirectory: session, itemType: type, itemId: id),
+        };
     }
 
     // The caller's locale for [[ =~ ^[0-9]+$ ]] (--ctype and --collate), null when not given or not one the tool knows

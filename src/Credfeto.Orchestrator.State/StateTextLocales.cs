@@ -34,6 +34,23 @@ public static class StateTextLocales
         };
     }
 
+    // Whether bash's read takes the text as UTF-8 characters (read_mbchar) in the caller's effective LC_CTYPE: false
+    // for C and POSIX (or unset), true for C.UTF-8, en_US and en_GB, null for a locale the tool does not know or none
+    public static bool? IsUtf8(string? ctype)
+    {
+        if (ctype is null)
+        {
+            return null;
+        }
+
+        return KindOf(ctype) switch
+        {
+            Kind.C => false,
+            Kind.C_UTF8 or Kind.ENGLISH => true,
+            _ => null,
+        };
+    }
+
     private static Kind KindOf(string name)
     {
         if (name.Length == 0 || IsOneOf(name: name, first: "C", second: "POSIX"))

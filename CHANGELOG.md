@@ -69,6 +69,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Claude hooks now fail closed when required data files are missing or unreadable (#1613)
 - Images install every dotnet tool with --allow-roll-forward so net8.0 tools like tsqllint start
 - Hooks: skip git's single-token and --key=value global options when finding the subcommand (#1544)
+- .NET rewrite (#252): state reads leave out options an older installed tool lacks, skipping no items
 ### Changed
 - .NET rewrite (#252): SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES are on by default
 - .NET rewrite (#252): GITHUB, PROMPTS, DISCOVERY and CHECKS are on by default
@@ -85,6 +86,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): text heuristics answer non-ASCII; they and podman reads lose bash fallbacks
 - .NET rewrite (#252): Claude result reads answer any file jq reads; jq fallback and PODMAN switch go
 - .NET rewrite (#252): item counter and marker state reads answer any file; their bash fallback goes
+- .NET rewrite (#252): rate-limit, pull baseline, diagnostic and pre-check reads lose bash fallback
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
