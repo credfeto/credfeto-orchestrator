@@ -48,10 +48,11 @@ _state_tool_answers() {
 # no answer: this warns, naming the query and the exit status, and returns 1, and the caller returns 2 (unknown);
 # nothing reads the file in bash instead. Every installed tool has these reads, so --capabilities is not asked about
 # the read itself; but an option the read took after the installed tool was built (--ctype and --collate, which the
-# counters took in slice 82 and the rate-limit and pre-check reads in slice 83) is left out when the tool does not list
-# it (orchestrator_cmd_listed_options), since that tool would refuse the whole call as a usage error. Asked without
-# them, an older tool answers as it did before: the same answer for every file whose text is ASCII, and a refusal
-# (exit 3, no answer) only for text whose answer depends on the locale. The tool's stderr passes through.
+# counters took in slice 82, the rate-limit and pre-check reads in slice 83 and the first-day-due read in slice 84) is
+# left out when the tool does not list it (orchestrator_cmd_listed_options), since that tool would refuse the whole
+# call as a usage error. Asked without them, an older tool answers as it did before: the same answer for every file
+# whose text is ASCII, and a refusal (exit 3, no answer) only for text whose answer depends on the locale. The tool's
+# stderr passes through.
 _state_tool_read() {
     local query="$1" text status
     local -a orchestrator_cmd_args=()

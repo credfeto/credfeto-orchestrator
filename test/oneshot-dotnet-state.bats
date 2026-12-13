@@ -1110,3 +1110,40 @@ _digest_on_2026_11_28() {
     [ ! -e "${TEST_TMP}/sent" ]
     [ "$(cat "${dir}/last-digest-sent")" = 2026-11-24 ]
 }
+
+# The digest's two reads, then the digest for 2026-11-28 itself from a marker on 2026-11-20, printing what each gave,
+# what was sent and where the marker was left
+_digest_reads_and_send() {
+    local dir="${ORCHESTRATOR_STATE_DIR}/owner"
+    printf '2026-11-20\n' > "${dir}/last-digest-sent"
+    printf 'first-due [%s] %s\n' "$(daily_digest_first_due_day owner 2026-11-28)" "$?"
+    printf 'summary [%s] %s\n' "$(summarise_session_denials_day "${dir}/session-denials.2026-11-24")" "$?"
+    rm -f "${TEST_TMP}/sent"
+    _digest_on_2026_11_28
+    printf 'sent:\n'
+    cat "${TEST_TMP}/sent"
+    printf 'marker %s\n' "$(cat "${dir}/last-digest-sent")"
+}
+
+@test "the daily digest asks a self-installed binary built before digest-due took --ctype and --collate without them, and sends (#252)" {
+    local expected
+    make_bash_state
+    expected=$(_digest_reads_and_send)
+    [[ "$(tool_stub_calls)" == *"state digest-due "*" --ctype "* ]]
+    [[ "${expected}" == *"sent:"$'\n'"owner 2026-11-24"* ]]
+    : > "${TOOL_STUB_DIR}/calls"
+    _published_tool_self_installed
+    check_orchestrator_cmd_capabilities
+    [[ $'\n'"${ORCHESTRATOR_CMD_UNLISTED_OPTIONS}" == *$'\n'"state digest-due --ctype"$'\n'* ]]
+    [[ $'\n'"${ORCHESTRATOR_CMD_UNLISTED_OPTIONS}" == *$'\n'"state digest-due --collate"$'\n'* ]]
+    make_bash_state
+
+    run --separate-stderr _digest_reads_and_send
+
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "${expected}" ]
+    [ -z "${stderr}" ]
+    [ "$(tool_stub_call_count state digest-due)" -ge 2 ]
+    [[ "$(tool_stub_calls)" != *--ctype* ]]
+    [[ "$(tool_stub_calls)" != *--collate* ]]
+}
