@@ -23,6 +23,7 @@ make_secret_fixture() {
     printf 'hello\n' > "${REPO_WORK_DIR}/src/readme.txt"
     printf 'x\n' > "${REPO_WORK_DIR}/.git/x.env"
     SECRET_FILES_DIR="${TEST_TMP}/secret-list"
+    SECRET_FILES_LOCAL_DIR="${SECRET_FILES_DIR}"
     mkdir -p "${SECRET_FILES_DIR}"
     cp "${REPO_ROOT}/containers/base/development-full/claude-hooks/secret-files" "${SECRET_FILES_DIR}/secret-files"
 }
@@ -79,6 +80,7 @@ has_mask() {
     mkdir -p "${REPO_WORK_DIR}/src"
     printf 'hello\n' > "${REPO_WORK_DIR}/src/readme.txt"
     SECRET_FILES_DIR="${TEST_TMP}/secret-list"
+    SECRET_FILES_LOCAL_DIR="${SECRET_FILES_DIR}"
     mkdir -p "${SECRET_FILES_DIR}"
     cp "${REPO_ROOT}/containers/base/development-full/claude-hooks/secret-files" "${SECRET_FILES_DIR}/secret-files"
     PODMAN_RUN_ARGS=()
@@ -98,6 +100,31 @@ has_mask() {
     has_mask "cfg/key.secret"
     run ! has_mask ".env"
     [ "${#PODMAN_RUN_ARGS[@]}" -eq 2 ]
+}
+
+@test "secret-files.local is read from SECRET_FILES_LOCAL_DIR, the checkout's copy, not beside the shipped list (#2253)" {
+    make_secret_fixture
+    # A pinned run (lib/pinned-exec) reads the shipped list from its worktree, which never has the host-only file
+    SECRET_FILES_LOCAL_DIR="${TEST_TMP}/checkout-hooks"
+    mkdir -p "${SECRET_FILES_LOCAL_DIR}"
+    printf 'x\n' > "${REPO_WORK_DIR}/cfg/key.secret"
+    printf '%s\n' '*.secret' > "${SECRET_FILES_LOCAL_DIR}/secret-files.local"
+    PODMAN_RUN_ARGS=()
+    add_secret_mask_podman_args 2> /dev/null
+    has_mask "cfg/key.secret"
+    run ! has_mask ".env"
+}
+
+@test "a secret-files.local beside the shipped list is ignored when SECRET_FILES_LOCAL_DIR is elsewhere (#2253)" {
+    make_secret_fixture
+    SECRET_FILES_LOCAL_DIR="${TEST_TMP}/checkout-hooks"
+    mkdir -p "${SECRET_FILES_LOCAL_DIR}"
+    printf 'x\n' > "${REPO_WORK_DIR}/cfg/key.secret"
+    printf '%s\n' '*.secret' > "${SECRET_FILES_DIR}/secret-files.local"
+    PODMAN_RUN_ARGS=()
+    add_secret_mask_podman_args 2> /dev/null
+    has_mask ".env"
+    run ! has_mask "cfg/key.secret"
 }
 
 @test "a missing pattern list stops the launch" {
@@ -143,6 +170,7 @@ make_git_secret_fixture() {
     printf 'TOKEN=x\n' > "${REPO_WORK_DIR}/.env.local"
     printf 'TOKEN=x\n' > "${REPO_WORK_DIR}/sub/.env.example"
     SECRET_FILES_DIR="${TEST_TMP}/secret-list"
+    SECRET_FILES_LOCAL_DIR="${SECRET_FILES_DIR}"
     mkdir -p "${SECRET_FILES_DIR}"
     cp "${REPO_ROOT}/containers/base/development-full/claude-hooks/secret-files" "${SECRET_FILES_DIR}/secret-files"
 }

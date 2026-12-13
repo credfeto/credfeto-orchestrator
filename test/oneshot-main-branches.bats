@@ -8,6 +8,9 @@ bats_require_minimum_version 1.5.0
 load test_helper
 load oneshot_helper
 
+# Set by set_repo_context (lib/git) through source_oneshot; declared so shellcheck, which does not follow load, sees them
+declare -g OWNER REPO
+
 # --- recover_orphaned_branch unit tests ----------------------------------------
 
 # Regression guard for the tests below (#1169 incident): they exercise real git
@@ -1834,6 +1837,67 @@ main_assigned_pr() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"behind origin/main"* ]]
+}
+
+# A pinned re-run (#2253, lib/pinned-exec) runs from a worktree of the tool's commit, which is behind origin/main on
+# purpose: the stale check looks at the checkout the unit updates (ORCHESTRATOR_CHECKOUT_DIR) instead.
+_main_proceeds_mocks() {
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
+    issue_json_has_blocked_label() { return 0; }
+}
+
+@test "main checks the checkout, not the pinned worktree it runs from, for a stale self-update (#2253)" {
+    setup_main_mocks
+    _main_proceeds_mocks
+    export ORCHESTRATOR_SELF_UPDATE_MANAGED="1"
+    local checkout="${TEST_TMP}/the-checkout" behind_log="${TEST_TMP}/behind_log"
+    git init -q "${checkout}"
+    git -C "${checkout}" -c commit.gpgsign=false -c user.email=t@example.com -c user.name=Test commit -q --allow-empty -m c
+    ORCHESTRATOR_CHECKOUT_DIR="${checkout}"
+    git_commits_behind() { printf '%s %s %s\n' "$1" "$2" "$3" >> "${behind_log}"; printf '0'; return 0; }
+
+    run main
+    [ "${status}" -eq 0 ]
+    [ "$(head -n 1 "${behind_log}")" = "${checkout} HEAD origin/main" ]
+    [[ "${output}" != *"behind origin/main"* ]]
+    local short
+    short=$(git -C "${checkout}" rev-parse --short HEAD)
+    [[ "${output}" == *"oneshot version: "*" (pinned to the installed tool's commit; the checkout ${checkout} is at ${short})"* ]]
+}
+
+@test "main refuses a pinned run whose checkout is behind origin/main, alerting with the checkout's commit (#2253)" {
+    setup_main_mocks
+    _main_proceeds_mocks
+    export ORCHESTRATOR_SELF_UPDATE_MANAGED="1"
+    local checkout="${TEST_TMP}/the-checkout" discord_log="${TEST_TMP}/discord_log"
+    git init -q "${checkout}"
+    git -C "${checkout}" -c commit.gpgsign=false -c user.email=t@example.com -c user.name=Test commit -q --allow-empty -m c
+    ORCHESTRATOR_CHECKOUT_DIR="${checkout}"
+    git_commits_behind() { printf '2'; return 0; }
+    notify_discord_self_update_stale() { printf '%s|%s|%s\n' "$@" >> "${discord_log}"; }
+
+    run main --owner acme
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"2 commit(s) behind origin/main"* ]]
+    [ "$(cat "${discord_log}")" = "acme|$(git -C "${checkout}" rev-parse --short HEAD)|2" ]
+}
+
+@test "main checks its own directory for a stale self-update when it is not a pinned re-run" {
+    setup_main_mocks
+    _main_proceeds_mocks
+    export ORCHESTRATOR_SELF_UPDATE_MANAGED="1"
+    local behind_log="${TEST_TMP}/behind_log"
+    git_commits_behind() { printf '%s\n' "$1" >> "${behind_log}"; printf '0'; return 0; }
+
+    run main
+    [ "${status}" -eq 0 ]
+    [ "${ORCHESTRATOR_CHECKOUT_DIR}" = "${ONESHOT_DIR}" ]
+    [ "$(head -n 1 "${behind_log}")" = "${ONESHOT_DIR}" ]
+    [[ "${output}" != *"pinned to the installed tool's commit"* ]]
 }
 
 # --- force_push_keeps_remote_commits / try_nonagentic_rebase (#2142) --------------------------------------------------

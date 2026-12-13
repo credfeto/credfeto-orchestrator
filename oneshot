@@ -75,8 +75,12 @@ source "${ONESHOT_DIR}/lib/podman" \
 # shellcheck source=lib/self-install disable=SC1091
 source "${ONESHOT_DIR}/lib/self-install" \
     || { printf 'oneshot: FATAL: failed to source %s/lib/self-install\n' "${ONESHOT_DIR}" >&2; exit 1; }
+# shellcheck source=lib/pinned-exec disable=SC1091
+source "${ONESHOT_DIR}/lib/pinned-exec" \
+    || { printf 'oneshot: FATAL: failed to source %s/lib/pinned-exec\n' "${ONESHOT_DIR}" >&2; exit 1; }
 
 # read_token_if_safe and load_token_for_owner are declared in lib/core.
+# exec_pinned_oneshot is declared in lib/pinned-exec.
 # host_to_container_path and set_repo_context are declared in lib/git.
 
 # get_trusted_logins, require_trusted_logins, fetch_all_priorities,
@@ -176,6 +180,8 @@ source "${ONESHOT_DIR}/lib/self-install" \
 
 main() {
     local owner_filter=""
+    # Kept for exec_pinned_oneshot, which re-runs oneshot with them
+    local -a main_args=("$@")
 
     # Registered first, before any die-capable step below, so an early failure
     # (bad argument, missing tool, invalid config, missing signing key) still
@@ -206,15 +212,30 @@ main() {
         esac
     done
 
+    # Pinned execution (#2253, lib/pinned-exec): in a run the service unit started, when this checkout is ahead of the
+    # commit the self-installed tool was built from, re-run oneshot from a worktree of that commit, so the code that
+    # runs matches the tool. Right after the arguments are checked, before anything uses the tool or sets anything the
+    # re-run would inherit (the test-bed switch defaults below, the .env's exported token). It does not return when it
+    # re-runs; otherwise it logs why this checkout's code runs.
+    exec_pinned_oneshot "${main_args[@]}"
+
     # The .NET test bed's switch defaults (#2164, lib/self-install), as soon as the owner is known and before the
     # self-install and the first tool call.
     apply_dotnet_test_bed_defaults "${owner_filter}"
     check_required_tools
     load_env_config
 
-    local head_sha behind_count
+    # head_sha is the code that runs; checkout_sha is the checkout the service unit updates. They differ only in a
+    # pinned re-run (ORCHESTRATOR_CHECKOUT_DIR, lib/globals, #2253).
+    local head_sha checkout_sha behind_count
     head_sha=$(git -C "${ONESHOT_DIR}" rev-parse --short HEAD 2>/dev/null || printf 'unknown')
-    info "oneshot version: ${head_sha}"
+    if [ "${ORCHESTRATOR_CHECKOUT_DIR}" != "${ONESHOT_DIR}" ]; then
+        checkout_sha=$(git -C "${ORCHESTRATOR_CHECKOUT_DIR}" rev-parse --short HEAD 2>/dev/null || printf 'unknown')
+        info "oneshot version: ${head_sha} (pinned to the installed tool's commit; the checkout ${ORCHESTRATOR_CHECKOUT_DIR} is at ${checkout_sha})"
+    else
+        checkout_sha="${head_sha}"
+        info "oneshot version: ${head_sha}"
+    fi
 
     # The service unit's (lib/systemd-units) self-update ExecStartPre steps are '-'-prefixed (tolerate failure, #1098) so
     # a bad network day never blocks a run — but that also means a permanently wedged merge (e.g.
@@ -240,10 +261,13 @@ main() {
     # way a stale ExecStartPre lock is — this check must not override that decision. A manual/
     # interactive invocation may also legitimately be on a different commit for reasons unrelated
     # to a wedged self-update.
+    #
+    # It checks the checkout the unit updates (ORCHESTRATOR_CHECKOUT_DIR), not the code that runs: a pinned re-run's
+    # worktree is behind origin/main on purpose (#2253), and is healthy as long as the checkout is at origin/main.
     if [ -n "${ORCHESTRATOR_SELF_UPDATE_MANAGED:-}" ] \
-        && behind_count=$(git_commits_behind "${ONESHOT_DIR}" HEAD origin/main) && [ "${behind_count}" -gt 0 ]; then
+        && behind_count=$(git_commits_behind "${ORCHESTRATOR_CHECKOUT_DIR}" HEAD origin/main) && [ "${behind_count}" -gt 0 ]; then
         warn "This checkout is ${behind_count} commit(s) behind origin/main — the self-update step did not converge (see ai/local/debugging.instructions.md State Inventory #1)"
-        notify_discord_self_update_stale "${owner_filter}" "${head_sha}" "${behind_count}"
+        notify_discord_self_update_stale "${owner_filter}" "${checkout_sha}" "${behind_count}"
         exit 1
     fi
 

@@ -27,6 +27,8 @@ setup_main_mocks() {
     # themselves.
     unset ORCHESTRATOR_SELF_UPDATE_MANAGED
     make_stub flock 'exit 0'
+    # Pinned execution has its own tests (pinned-exec.bats); main tests always run the code under test
+    exec_pinned_oneshot() { return 0; }
     # The self-install has its own tests (oneshot-self-install.bats); main tests never reach a feed
     self_install_orchestrator_cmd() { return 0; }
     check_required_tools()      { return 0; }

@@ -1,0 +1,231 @@
+# shellcheck shell=bash
+#
+# Pinned execution (#2253): a run the service unit starts executes the code the self-installed .NET tool was built
+# from, not the tip of origin/main.
+#
+# The unit's self-update (lib/systemd-units, written only by setup-owner, so it is never changed for this) fast-forwards
+# the checkout to origin/main within minutes of a merge, while the tool moves only once a newer -main package is on the
+# feed and the self-install's version cache lets it through. For an hour or more after most merges the shell would ask
+# an older tool for things it does not have yet. Instead, early in main(), before anything that uses the tool,
+# exec_pinned_oneshot reads the tool's commit from its --version (`0.0.10.NNNN-main+<40-hex commit>`). When this
+# checkout's HEAD is strictly ahead of that commit, it re-runs oneshot, with the same arguments, from a detached
+# worktree of that commit under PINNED_EXEC_DIR, so the code that runs always matches the tool. The checkout itself is
+# not held back: it stays at origin/main, and state, transcripts and the owners' repository clones live outside it, so
+# nothing moves. The pinned run still self-installs, so a newer tool is installed and the next tick pins to it.
+#
+# Every other case runs the checkout's own code, as before, with one log line naming why (see pinned_exec_resolve).
+# ORCHESTRATOR_PINNED_EXEC=<commit> marks the re-run so it never re-runs itself again, and
+# ORCHESTRATOR_PINNED_CHECKOUT tells it where the checkout is (ORCHESTRATOR_CHECKOUT_DIR, lib/globals). Code that
+# predates this file ignores both, so it is never pinned to: pinned_exec_resolve needs this file in the commit.
+
+# Prints the 40-character commit the tool at $1 was built from, read from its --version (one line ending in `+<commit>`,
+# e.g. 0.0.10.4223-main+476dc6262232a085ed0ce4716ea47c01f083fdc9). Returns 1, printing nothing, when the tool fails,
+# times out or prints anything else.
+pinned_exec_tool_commit() {
+    local tool="$1" version
+    version=$(timeout "${PINNED_EXEC_VERSION_TIMEOUT_SECS}" "${tool}" --version 2> /dev/null < /dev/null) || return 1
+    [[ "${version}" =~ ^[^[:space:]]+\+([0-9a-f]{40})$ ]] || return 1
+    printf '%s' "${BASH_REMATCH[1]}"
+}
+
+# Prints ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL as this run sees it: an ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL= line in
+# orchestrator/.env wins over the environment, as it does for the settings load_env_config (lib/core) reads, and
+# unset in both means 1. Read here, not by load_env_config, because this runs before it: that one has side effects
+# (it exports the GitHub token) that the re-run would inherit.
+pinned_exec_follow_tool() {
+    local env_file="${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/.env" line val
+    local value="${ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL:-1}"
+    if [ -f "${env_file}" ]; then
+        while IFS= read -r line || [ -n "${line}" ]; do
+            case "${line}" in
+                ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL=*)
+                    val="${line#*=}"
+                    val="${val%$'\r'}"
+                    case "${val}" in
+                        '"'*'"')
+                            val="${val#?}"
+                            val="${val%?}"
+                            ;;
+                        "'"*"'")
+                            val="${val#?}"
+                            val="${val%?}"
+                            ;;
+                    esac
+                    value="${val}"
+                    ;;
+            esac
+        done < "${env_file}"
+    fi
+    printf '%s' "${value}"
+}
+
+# Works out which code a unit run executes from the checkout in $1. Sets PINNED_EXEC_TARGET to the self-installed tool's
+# commit when the run should re-run from a pinned worktree of it; otherwise empties it and sets PINNED_EXEC_REASON to
+# why the checkout's own code runs.
+pinned_exec_resolve() {
+    local checkout="$1" tool commit head
+    PINNED_EXEC_TARGET=""
+    PINNED_EXEC_REASON=""
+
+    if [ "$(pinned_exec_follow_tool)" = 0 ]; then
+        PINNED_EXEC_REASON="ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL is 0"
+        return 0
+    fi
+    if [ "${ORCHESTRATOR_CMD_FROM_ENVIRONMENT}" = 1 ]; then
+        PINNED_EXEC_REASON="ORCHESTRATOR_CMD is set by the environment, so the self-installed tool is not the one that runs"
+        return 0
+    fi
+    tool="${ORCHESTRATOR_CMD_INSTALL_DIR}/current/${ORCHESTRATOR_CMD_BINARY}"
+    if [ ! -f "${tool}" ] || [ ! -x "${tool}" ]; then
+        PINNED_EXEC_REASON="no self-installed tool at ${tool}"
+        return 0
+    fi
+    if ! commit=$(pinned_exec_tool_commit "${tool}"); then
+        PINNED_EXEC_REASON="the self-installed tool's --version names no commit"
+        return 0
+    fi
+    if ! head=$(git -C "${checkout}" rev-parse --verify --quiet HEAD 2> /dev/null); then
+        PINNED_EXEC_REASON="this checkout's HEAD cannot be read"
+        return 0
+    fi
+    if [ "${head}" = "${commit}" ]; then
+        PINNED_EXEC_REASON="this checkout is at the installed tool's commit ${commit}"
+        return 0
+    fi
+    if ! git -C "${checkout}" cat-file -e "${commit}^{commit}" 2> /dev/null; then
+        PINNED_EXEC_REASON="the installed tool's commit ${commit} is not in this checkout"
+        return 0
+    fi
+    if ! git -C "${checkout}" merge-base --is-ancestor "${commit}" HEAD 2> /dev/null; then
+        PINNED_EXEC_REASON="the installed tool's commit ${commit} is not an ancestor of this checkout's HEAD"
+        return 0
+    fi
+    # Code without this file ignores ORCHESTRATOR_PINNED_EXEC and would check that its own worktree, not the checkout,
+    # is at origin/main: every tick would refuse to run as a stale self-update (#1298)
+    if ! git -C "${checkout}" cat-file -e "${commit}:lib/pinned-exec" 2> /dev/null; then
+        PINNED_EXEC_REASON="the installed tool's commit ${commit} predates pinned execution"
+        return 0
+    fi
+    PINNED_EXEC_TARGET="${commit}"
+}
+
+# True when $1 is a usable pinned worktree of commit $2: oneshot is there and executable, its HEAD is that commit,
+# and it has the stamp a finished creation writes
+_pinned_exec_worktree_ok() {
+    local dir="$1" commit="$2"
+    [ -f "${dir}/oneshot" ] && [ -x "${dir}/oneshot" ] && [ -f "${dir}.since" ] \
+        && [ "$(git -C "${dir}" rev-parse --verify --quiet HEAD 2> /dev/null)" = "${commit}" ]
+}
+
+# Removes every pinned worktree but commit $2's that no run has used for PINNED_EXEC_PRUNE_AFTER_MINUTES, from the
+# checkout in $1. The caller holds the pinned directory's lock. A run touches its worktree's .used stamp under that
+# lock before it starts, and no unit run lasts anywhere near the prune age (ORCHESTRATOR_TIMEOUT_START_SEC, 130 minutes
+# by default, lib/systemd-units), so a worktree a sibling --owner unit is still running from is never removed. Age,
+# not a lock held for the run, because anything the run starts (podman's pause process, a gpg daemon) would inherit a
+# held lock descriptor and keep it for good. A worktree a creation left half-made (no .used stamp) is aged by its own
+# directory. Failures are ignored: a worktree that cannot be removed is tried again on a later tick.
+_pinned_exec_prune_locked() {
+    local checkout="$1" keep="$2" dir name stamp removed=0
+    for dir in "${PINNED_EXEC_DIR}"/*; do
+        [ -d "${dir}" ] || continue
+        name="${dir##*/}"
+        [[ "${name}" =~ ^[0-9a-f]{40}$ ]] || continue
+        [ "${name}" = "${keep}" ] && continue
+        stamp="${dir}.used"
+        [ -e "${stamp}" ] || stamp="${dir}"
+        [ -n "$(find "${stamp}" -maxdepth 0 -mmin "+${PINNED_EXEC_PRUNE_AFTER_MINUTES}" 2> /dev/null)" ] || continue
+        git -C "${checkout}" worktree remove --force "${dir}" > /dev/null 2>&1 || rm -rf "${dir}"
+        rm -f "${dir}.used" "${dir}.since"
+        info "Pinned execution: removed the unused worktree ${dir}"
+        removed=1
+    done
+    [ "${removed}" = 0 ] || git -C "${checkout}" worktree prune > /dev/null 2>&1 || true
+}
+
+# Runs `$2 $3...` (a function) with the pinned directory's lock held, for the checkout in $1. Concurrent sibling
+# --owner units share both the checkout and ORCHESTRATOR_STATE_DIR, so creating and pruning worktrees is serialised
+# here. Returns 1 when the directory or the lock cannot be had within PINNED_EXEC_LOCK_WAIT_SECS, else the function's
+# status.
+_pinned_exec_locked() {
+    mkdir -p "${PINNED_EXEC_DIR}" 2> /dev/null || return 1
+    (
+        flock --wait "${PINNED_EXEC_LOCK_WAIT_SECS}" 8 || exit 1
+        "$@"
+    ) 8> "${PINNED_EXEC_DIR}/.lock"
+}
+
+# With the lock held: makes sure a worktree of commit $2 from the checkout in $1 is ready at PINNED_EXEC_DIR/<commit>
+# (reused while it is), marks it used and prunes the others. A missing or broken one is removed and created again with
+# `git worktree add --detach` (hooks off), and its .since stamp records when, for pinned_exec_report_gap. Returns 1
+# when it cannot be made ready.
+_pinned_exec_prepare_locked() {
+    local checkout="$1" commit="$2" dir="${PINNED_EXEC_DIR}/$2"
+    if ! _pinned_exec_worktree_ok "${dir}" "${commit}"; then
+        git -C "${checkout}" worktree remove --force "${dir}" > /dev/null 2>&1 || rm -rf "${dir}"
+        rm -f "${dir}.since" "${dir}.used"
+        git -C "${checkout}" worktree prune > /dev/null 2>&1
+        git -C "${checkout}" -c core.hooksPath=/dev/null worktree add --detach --quiet "${dir}" "${commit}" > /dev/null 2>&1 \
+            || return 1
+        date +%s > "${dir}.since" || return 1
+        _pinned_exec_worktree_ok "${dir}" "${commit}" || return 1
+    fi
+    touch "${dir}.used" || return 1
+    _pinned_exec_prune_locked "${checkout}" "${commit}"
+    return 0
+}
+
+# Logs how far the checkout in $1 is ahead of the pinned commit $2, every pinned tick, and warns once the same commit
+# has been pinned for longer than PINNED_EXEC_STALE_WARN_MINUTES: a newer tool normally arrives within an hour of a
+# merge, so a pin that old means -main packages have stopped being published or installed (a failed publish, the
+# self-install held back), and the running code is frozen at the last tool's commit. ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL=0
+# makes the unit run origin/main's code again.
+pinned_exec_report_gap() {
+    local checkout="$1" commit="$2" ahead since now minutes
+    ahead=$(git -C "${checkout}" rev-list --count "${commit}..HEAD" 2> /dev/null) || ahead="?"
+    info "Pinned execution: running the installed tool's commit ${commit} from ${PINNED_EXEC_DIR}/${commit}; this checkout is ${ahead} commit(s) ahead of it"
+    since=$(cat "${PINNED_EXEC_DIR}/${commit}.since" 2> /dev/null) || return 0
+    [[ "${since}" =~ ^[0-9]+$ ]] || return 0
+    now=$(date +%s)
+    minutes=$(((now - since) / 60))
+    [ "${minutes}" -gt "${PINNED_EXEC_STALE_WARN_MINUTES}" ] || return 0
+    warn "Pinned execution: the running code has been held at the installed tool's commit ${commit} for ${minutes} minute(s) while this checkout is ${ahead} commit(s) ahead: check that -main packages are still being published and self-installed (ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL=0 runs this checkout's code instead)"
+}
+
+# Called by main() with its arguments, after they are parsed and before anything that uses the tool. In a run the
+# service unit started (ORCHESTRATOR_SELF_UPDATE_MANAGED), re-runs oneshot from a pinned worktree of the self-installed
+# tool's commit when pinned_exec_resolve picks one, and does not return then. Otherwise returns 0 with one log line
+# naming why this checkout's code runs. A re-run (ORCHESTRATOR_PINNED_EXEC set) and a run the unit did not start (loop,
+# a person, a test) return at once, saying nothing: a developer running a branch runs that branch's code.
+exec_pinned_oneshot() {
+    [ -n "${ORCHESTRATOR_SELF_UPDATE_MANAGED:-}" ] || return 0
+    [ -z "${ORCHESTRATOR_PINNED_EXEC:-}" ] || return 0
+    local checkout="${ONESHOT_DIR}" commit dir
+
+    pinned_exec_resolve "${checkout}"
+    commit="${PINNED_EXEC_TARGET}"
+    if [ -z "${commit}" ]; then
+        info "Pinned execution: running this checkout's code: ${PINNED_EXEC_REASON}"
+        # Nothing is pinned now, so worktrees an earlier tick left are pruned once they age out
+        if [ -d "${PINNED_EXEC_DIR}" ]; then
+            _pinned_exec_locked _pinned_exec_prune_locked "${checkout}" "" || true
+        fi
+        return 0
+    fi
+
+    dir="${PINNED_EXEC_DIR}/${commit}"
+    if ! _pinned_exec_locked _pinned_exec_prepare_locked "${checkout}" "${commit}"; then
+        warn "Pinned execution: running this checkout's code: the worktree for the installed tool's commit ${commit} could not be made ready at ${dir}"
+        return 0
+    fi
+    pinned_exec_report_gap "${checkout}" "${commit}"
+
+    # execfail: a failed exec returns here instead of ending the run (oneshot does not run under errexit, which would
+    # end it anyway)
+    local had_execfail=0
+    shopt -q execfail && had_execfail=1
+    shopt -s execfail
+    ORCHESTRATOR_PINNED_EXEC="${commit}" ORCHESTRATOR_PINNED_CHECKOUT="${checkout}" exec "${dir}/oneshot" "$@"
+    [ "${had_execfail}" = 1 ] || shopt -u execfail
+    warn "Pinned execution: running this checkout's code: ${dir}/oneshot could not be run"
+    return 0
+}

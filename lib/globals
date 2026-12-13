@@ -137,6 +137,36 @@ if [ "${ORCHESTRATOR_CMD_FROM_ENVIRONMENT}" = 0 ] && [ -f "${ORCHESTRATOR_CMD_IN
 fi
 # shellcheck disable=SC2034  # read by lib/fingerprints after sourcing
 ORCHESTRATOR_CMD="${ORCHESTRATOR_CMD:-credfeto-orchestrator}"
+
+# Pinned execution (#2253, lib/pinned-exec): a run the service unit starts re-runs oneshot from a detached worktree of
+# the self-installed tool's commit when this checkout is ahead of it, so the code that runs matches the tool. The
+# worktrees live under PINNED_EXEC_DIR, one per commit (PINNED_EXEC_DIR/<commit>, with .since and .used stamps beside
+# it). ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL=0, in the environment or in .env, turns it off.
+# shellcheck disable=SC2034  # read by lib/pinned-exec after sourcing
+PINNED_EXEC_DIR="${ORCHESTRATOR_STATE_DIR}/pinned"
+# How long the tool may take to answer --version: it answers in milliseconds, so this only stops a hung binary from
+# holding up the tick
+# shellcheck disable=SC2034  # read by lib/pinned-exec after sourcing
+PINNED_EXEC_VERSION_TIMEOUT_SECS=10
+# How long a run waits for a sibling --owner unit that is creating or pruning a worktree
+# shellcheck disable=SC2034  # read by lib/pinned-exec after sourcing
+PINNED_EXEC_LOCK_WAIT_SECS=60
+# A worktree no run has used for this long is removed; it must stay well above the longest unit run
+# (ORCHESTRATOR_TIMEOUT_START_SEC, 130 minutes by default, lib/systemd-units)
+PINNED_EXEC_PRUNE_AFTER_MINUTES="${PINNED_EXEC_PRUNE_AFTER_MINUTES:-360}"
+[[ "${PINNED_EXEC_PRUNE_AFTER_MINUTES}" =~ ^[1-9][0-9]*$ ]] || PINNED_EXEC_PRUNE_AFTER_MINUTES=360
+# Once the same commit has been pinned this long, each tick warns that -main packages may have stopped arriving
+PINNED_EXEC_STALE_WARN_MINUTES="${PINNED_EXEC_STALE_WARN_MINUTES:-360}"
+[[ "${PINNED_EXEC_STALE_WARN_MINUTES}" =~ ^[1-9][0-9]*$ ]] || PINNED_EXEC_STALE_WARN_MINUTES=360
+# The checkout the service unit keeps at origin/main. It is this script's own directory, except in a pinned re-run,
+# where ONESHOT_DIR is the pinned worktree and the run that started it names the checkout in
+# ORCHESTRATOR_PINNED_CHECKOUT. The stale-checkout check (#1298) and the host-only files that are never committed
+# (secret-files.local) use it; everything else in the tree comes from the code that runs.
+if [ -n "${ORCHESTRATOR_PINNED_EXEC:-}" ] && [ -d "${ORCHESTRATOR_PINNED_CHECKOUT:-}" ]; then
+    ORCHESTRATOR_CHECKOUT_DIR="${ORCHESTRATOR_PINNED_CHECKOUT}"
+else
+    ORCHESTRATOR_CHECKOUT_DIR="${ONESHOT_DIR}"
+fi
 # What the self-installed binary can do (#2095): this checkout updates itself within minutes of a merge, the installed
 # binary only once a newer package is on the feed, so the binary can lack a command this checkout asks for. Once a run,
 # check_orchestrator_cmd_capabilities (lib/self-install) reads the binary's --capabilities into
@@ -330,6 +360,10 @@ RATE_LIMIT_RESUME_BUFFER_SECS=3600
 # hook reads from its own directory. One list serves both layers so they cannot drift apart.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 SECRET_FILES_DIR="${BASEDIR:?BASEDIR must be set by the script that sources lib/globals}/containers/base/development-full/claude-hooks"
+# Where a host-only secret-files.local is looked for: the checkout's copy of that directory, since the file is never
+# committed and so is not in a pinned worktree (#2253)
+# shellcheck disable=SC2034  # read by lib/podman after sourcing
+SECRET_FILES_LOCAL_DIR="${ORCHESTRATOR_CHECKOUT_DIR}/containers/base/development-full/claude-hooks"
 
 # File names that are never treated as secret, by the mask or by the block-secret-file-reads hook,
 # wherever they are and whether or not git tracks them: an explicit exception to the secret-files
