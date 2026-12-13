@@ -44,7 +44,7 @@ jobs:
 
       - name: "Resolve latest NuGet package versions"
         id: "resolve"
-        uses: ./.github/actions/nuget-latest-versions
+        uses: ./.github/actions/nuget-latest-versions  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         with:
           package-ids: |
             Credfeto.Changelog.Cmd
@@ -117,7 +117,7 @@ jobs:
         # exempts events triggered by GITHUB_TOKEN from cascading to further
         # workflow_run listeners downstream of the dispatched build. See #1444.
         if: ${{ steps.check-dispatch-secret.outputs.has-token == 'true' }}
-        uses: ./.github/actions/dispatch-workflow
+        uses: ./.github/actions/dispatch-workflow  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         with:
           workflow-id: "build-development-credfeto-tools.yml"
           github-token: "${{ secrets.SOURCE_PUSH_TOKEN }}"

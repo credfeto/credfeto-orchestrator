@@ -71,7 +71,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Hooks: skip git's single-token and --key=value global options when finding the subcommand (#1544)
 - .NET rewrite (#252): state reads leave out options an older installed tool lacks, skipping no items
 - .NET rewrite (#252): first-day-due read leaves out --ctype/--collate an older tool lacks
-- Set persist-credentials on every actions/checkout step so the pr-lint checkout check passes
+- Set persist-credentials on checkout steps and clear zizmor findings in repo-owned workflows
 ### Changed
 - .NET rewrite (#252): SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES are on by default
 - .NET rewrite (#252): GITHUB, PROMPTS, DISCOVERY and CHECKS are on by default
