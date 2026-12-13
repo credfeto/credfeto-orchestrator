@@ -25,6 +25,24 @@ done next.
 
 ## What one run actually does
 
+### Which code runs
+
+The service unit fast-forwards its checkout of this repository to `origin/main` before every run,
+but the .NET tool that `oneshot` calls is only updated once a newer package has been published and
+installed, which can take an hour or more after a merge. So, first of all, a run the unit started
+reads the commit the installed tool was built from (its `--version` ends in `+<commit>`) and, when
+the checkout is ahead of that commit, runs `oneshot` again from a separate copy (a git worktree under
+the orchestrator's state directory) of that commit. The code that runs then always matches the tool;
+the checkout, the run's state and the repositories it works on stay where they are. The run still
+installs a newer tool when there is one, and the next run moves to its commit. When there is nothing
+to follow (no installed tool, a tool built from a commit the checkout does not have, a commit older
+than this feature, or `ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL=0`), the checkout's own code runs as before,
+and the log says why. If the same commit stays pinned for more than six hours while the checkout moves
+on, every run logs a warning: new tool packages have probably stopped arriving. `loop` and manual runs
+always run their own code. (#2253)
+
+### The run itself
+
 Before any of this, `oneshot` asks [githubstatus.com](https://www.githubstatus.com) whether
 GitHub has an open incident on a part the agent needs: Git Operations, Pull Requests, Issues,
 API Requests, Webhooks or Actions. If it has, the whole run is skipped with one log line and a clean

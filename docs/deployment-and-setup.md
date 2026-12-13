@@ -42,6 +42,9 @@ after the agent image includes it. The steps and their rollback are in
    `.env` can also set `ORCHESTRATOR_SKIP_REPOS`, a list of `owner/name` repositories separated by
    spaces or commas, whose issues and pull requests the orchestrator then leaves alone entirely
    (#2137); for example `ORCHESTRATOR_SKIP_REPOS=credfeto/credfeto-orchestrator`.
+   `.env` (or the unit's environment) can set `ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL=0` to make the
+   service run the checkout's own code rather than the code of the self-installed tool's commit
+   (#2253; see [oneshot.md](oneshot.md#which-code-runs)). No `setup-owner` run is needed for it.
 2. Run `sudo ./setup-owner --owner <name>`. This creates the Linux account, clones the
    repository into it, copies the staged credentials in, **and installs the timer itself** —
    there is no separate timer-install step.
