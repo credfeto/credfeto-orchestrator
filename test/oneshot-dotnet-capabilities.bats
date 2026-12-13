@@ -11,9 +11,10 @@
 # and marker reads (since slice 82 of ~105), the last diagnostic, pre-check result, pull-duration baseline and
 # rate-limit reads (since slice 83 of ~106), the daily digest's session-denials summary and first-day-due reads (since
 # slice 84 of ~107), the Workflow project cache read (since slice 85 of ~107), the counter, rate-limit, marker,
-# daily digest and project cache writes (since slice 86 of ~108) and the pre-check, last diagnostic, pull-duration,
-# pre-flight and session-denials records (since slice 87 of ~108) have no bash to run instead, so the binary is asked
-# for them whatever it lists. The
+# daily digest and project cache writes (since slice 86 of ~108), the pre-check, last diagnostic, pull-duration,
+# pre-flight and session-denials records (since slice 87 of ~108) and the per-item state directories (since slice 88
+# of ~108, which deleted the state area's switch) have no bash to run instead, so the binary is asked for them
+# whatever it lists. The
 # stand-in binaries here print a full usage text to stderr for any command they lack, as the real tool does, so a
 # test sees it if one is ever asked.
 
@@ -78,14 +79,14 @@ _warnings() {
 
 @test "a self-installed binary that predates --capabilities is asked for nothing else, and the run names every area on (#2095)" {
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_STATE=1
+    ORCHESTRATOR_DOTNET_PREDICATES=1
     _install_stand_in old
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "${status}" -eq 0 ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so git, state run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so git, predicate run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
@@ -195,104 +196,94 @@ _warnings() {
     [ "$(grep -cx "podman result-type-check --result ${file}" "${TEST_TMP}/calls")" -eq 1 ]
 }
 
-# One run's worth of a state write that ORCHESTRATOR_DOTNET_STATE still switches (until slice 88 of ~108) and that
-# checks the binary's capabilities (orchestrator_cmd_supports state ensure-item-dir), making the directory in bash when
-# it lacks it: the once-a-run check, then ensure_item_state_dir of a transcript directory for owner/repo and
-# owner/other, each in a subshell with its own session directory as the callers have, printing one line per
-# repository: the repository and the mode of the directory bash made, if any
-_run_state_cycle() {
-    local repo answers
+# One run's worth of a plan-approval predicate, which ORCHESTRATOR_DOTNET_PREDICATES still switches and which checks the
+# binary's capabilities (orchestrator_cmd_supports predicate issue-has-plan-comment), answering with jq when it lacks
+# it: the once-a-run check, then issue_json_has_plan_comment of an Issue with a plan and of one without, each in a
+# subshell, printing one line per Issue: its name and the predicate's status. jq answers 0 then 1; the stand-in binary
+# exits 0 for any command it lists, so a tool answer shows as 0 for both.
+_run_predicate_cycle() {
+    local name json status
     check_orchestrator_cmd_capabilities
-    for repo in owner/repo owner/other; do
-        answers=$(
-            REPO_FULL=${repo}
-            SESSION_BASE_DIR="${TEST_TMP}/sessions/${repo}"
-            ensure_item_state_dir "${SESSION_BASE_DIR}/transcripts/PullRequest_7" > /dev/null
-            if [ -d "${SESSION_BASE_DIR}/transcripts/PullRequest_7" ]; then
-                printf '%s %s' "${repo}" "$(stat -c %a "${SESSION_BASE_DIR}/transcripts/PullRequest_7")"
-            fi
-            printf '|'
-        )
-        printf '%s\n' "${answers}"
+    for name in planned unplanned; do
+        json='{"comments":[{"body":"hello"}]}'
+        [ "${name}" = unplanned ] || json='{"comments":[{"body":"## Implementation Plan"}]}'
+        status=0
+        (issue_json_has_plan_comment "${json}") || status=$?
+        printf '%s %s\n' "${name}" "${status}"
     done
 }
 
-@test "a self-installed binary lacking the state writes is never asked them, and the run logs it in one line (#2095)" {
-    local expected lines
-    ORCHESTRATOR_DOTNET_STATE=1
-    printf 'state ensure-item-dir\n' > "${TEST_TMP}/lacks"
+@test "a self-installed binary lacking a switched predicate is never asked it, and the run logs it in one line (#2095)" {
+    local expected
+    ORCHESTRATOR_DOTNET_PREDICATES=1
+    printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
     _install_stand_in
-    expected=$(ORCHESTRATOR_DOTNET_STATE=0 _run_state_cycle)
+    expected=$(ORCHESTRATOR_DOTNET_PREDICATES=0 _run_predicate_cycle)
+    [ "${expected}" = $'planned 0\nunplanned 1' ]
     rm -f "${TEST_TMP}/calls"
-    rm -rf "${TEST_TMP}/sessions"
-    mapfile -t lines <<< "${expected}"
-    [ "${#lines[@]}" -eq 2 ]
-    [ "${lines[0]}" = "owner/repo 700|" ]
-    [ "${lines[1]}" = "owner/other 700|" ]
 
-    run --separate-stderr _run_state_cycle
+    run --separate-stderr _run_predicate_cycle
 
     [ "${status}" -eq 0 ]
     [ "${output}" = "${expected}" ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks state ensure-item-dir, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks predicate issue-has-plan-comment, so those run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [[ "${stderr}" != *expected:* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
-@test "a self-installed binary that predates --capabilities is never asked a state write (#2095)" {
+@test "a self-installed binary that predates --capabilities is never asked a switched predicate (#2095)" {
     local expected
-    ORCHESTRATOR_DOTNET_STATE=1
+    ORCHESTRATOR_DOTNET_PREDICATES=1
     _install_stand_in old
-    expected=$(ORCHESTRATOR_DOTNET_STATE=0 _run_state_cycle)
+    expected=$(ORCHESTRATOR_DOTNET_PREDICATES=0 _run_predicate_cycle)
     rm -f "${TEST_TMP}/calls"
-    rm -rf "${TEST_TMP}/sessions"
 
-    run --separate-stderr _run_state_cycle
+    run --separate-stderr _run_predicate_cycle
 
     [ "${status}" -eq 0 ]
     [ "${output}" = "${expected}" ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so state run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so predicate run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
-@test "a self-installed binary that lists the state writes is asked them, and nothing is logged (#2095)" {
-    ORCHESTRATOR_DOTNET_STATE=1
+@test "a self-installed binary that lists the switched predicates is asked them, and nothing is logged (#2095)" {
+    ORCHESTRATOR_DOTNET_PREDICATES=1
     _install_stand_in
 
-    run --separate-stderr _run_state_cycle
+    run --separate-stderr _run_predicate_cycle
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
-    # The tool made both (the stand-in makes nothing), so bash made no directory
-    [ "${output}" = "|
-|" ]
-    [ "$(grep -c "^state ensure-item-dir " "${TEST_TMP}/calls")" -eq 2 ]
+    # The tool answered both (the stand-in says yes to anything), so jq answered neither
+    [ "${output}" = $'planned 0\nunplanned 0' ]
+    [ "$(grep -c "^predicate issue-has-plan-comment" "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "an ORCHESTRATOR_CMD the environment set is never probed and is asked as before (#2095)" {
-    ORCHESTRATOR_DOTNET_STATE=1
-    printf 'state ensure-item-dir\n' > "${TEST_TMP}/lacks"
+    ORCHESTRATOR_DOTNET_PREDICATES=1
+    printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
 
-    run --separate-stderr _run_state_cycle
+    run --separate-stderr _run_predicate_cycle
 
     [ "${status}" -eq 0 ]
     [ "$(grep -c -- '--capabilities' "${TEST_TMP}/calls")" -eq 0 ]
-    [ "$(grep -c '^state ensure-item-dir ' "${TEST_TMP}/calls")" -eq 2 ]
+    [ "$(grep -c '^predicate issue-has-plan-comment' "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "with every ORCHESTRATOR_DOTNET area off the installed binary is still asked for its capabilities, logging nothing (#252)" {
     _install_stand_in
 
-    run --separate-stderr _run_state_cycle
+    run --separate-stderr _run_predicate_cycle
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
+    [ "${output}" = $'planned 0\nunplanned 1' ]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
@@ -309,7 +300,8 @@ _run_state_cycle() {
 }
 
 @test "the option lines a binary lacks are never named in the missing-commands line (#252)" {
-    ORCHESTRATOR_DOTNET_STATE=1
+    # The podman writes' switch puts an area on, so a missing command would be named
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     grep -e ' --' "${CAPABILITIES_FILE}" > "${TEST_TMP}/lacks"
     _install_stand_in
 
@@ -331,9 +323,40 @@ _run_state_cycle() {
     [ "${#orchestrator_cmd_args[@]}" -eq 4 ]
 }
 
+@test "the per-item state directories are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail closed (#252)" {
+    local switch="ORCHESTRATOR_DOTNET_""STATE"
+    # The deleted switch, set in the environment, turns no area on; the podman writes' switch puts podman among the
+    # areas that are on, so the binary's list is read and checked
+    export "${switch}=1"
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    SESSION_BASE_DIR="${TEST_TMP}/item-state/owner/repo"
+    printf 'state ensure-item-dir\nstate link-pivot-dir\npodman remove-container\n' > "${TEST_TMP}/lacks"
+    _install_stand_in
+
+    run --separate-stderr check_orchestrator_cmd_capabilities
+
+    [ "$(_warnings | wc -l)" -eq 1 ]
+    [[ "$(_warnings)" == *"lacks podman remove-container, so those run in bash this run" ]]
+    check_orchestrator_cmd_capabilities 2> /dev/null
+    run --separate-stderr ensure_item_state_dir "${SESSION_BASE_DIR}/transcripts/PullRequest_7"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd state ensure-item-dir failed (exit 2); taking the state change as not made"* ]]
+    run --separate-stderr ensure_item_state_dir "${SESSION_BASE_DIR}/codegraph/PullRequest_7" quiet
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd state ensure-item-dir failed (exit 2); taking the state change as not made"* ]]
+    [[ "${stderr}" != *Usage* ]]
+    run --separate-stderr link_pivot_pr_transcripts 5 7
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd state link-pivot-dir failed (exit 2), so PR #7 transcripts may not be linked to Issue #5 and may be kept in a directory of their own"* ]]
+    [ ! -e "${TEST_TMP}/item-state" ]
+    [ "$(grep -c '^state ensure-item-dir --dir ' "${TEST_TMP}/calls")" -eq 2 ]
+    [ "$(grep -c '^state link-pivot-dir --issue-dir ' "${TEST_TMP}/calls")" -eq 1 ]
+}
+
 @test "a project cache read the self-installed binary lacks is still asked, and with no answer it is unknown, reading nothing in bash (#252)" {
     local status=0
-    ORCHESTRATOR_DOTNET_STATE=1
+    # The podman writes' switch puts an area on, so the binary's list is read and checked
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     OWNER=owner
     REPO_FULL=owner/repo
     mkdir -p "${SESSION_BASE_DIR}"
@@ -357,7 +380,8 @@ _run_state_cycle() {
 }
 
 @test "a counter, marker, digest, project cache or record write the self-installed binary lacks is still asked, and with no answer it is taken as not made, nothing written in bash (#252)" {
-    ORCHESTRATOR_DOTNET_STATE=1
+    # The podman writes' switch puts an area on, so the binary's list is read and checked
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     OWNER=owner
     REPO_FULL=owner/repo
     printf 'state save-project-cache\nstate mark\nstate save-digest-marker\nstate save-infra-failures\nstate save-precheck-result\n' \

@@ -6,12 +6,11 @@
 
 # The lib/state writes and the .NET tool (#252). Since slice 86 of ~108 the counters (save_infra_failure_count,
 # save_pr_invocation_counts, save_issue_invocation_counts, save_env_unblock_attempts), the rate limit (save_rate_limit,
-# clear_owner_rate_limit), the item markers (every mark_* and clear_* below), the daily digest's marker and prune, and
-# since slice 87 the records (save_precheck_result, save_last_diagnostic, record_pull_duration, record_preflight_failure,
-# append_session_denials_line) always ask ORCHESTRATOR_CMD state (_state_tool_write: no switch, capability check or bash
-# fallback): a write the tool does not make warns and is taken as not made, each caller failing closed.
-# ORCHESTRATOR_DOTNET_STATE still switches the per-item directories until slice 88: off, bash makes them; on, the tool is
-# asked, and bash makes them, with a warning, unless the tool made them (exit 0). test/oneshot-state-writes-parity.bats
+# clear_owner_rate_limit), the item markers (every mark_* and clear_* below), the daily digest's marker and prune, since
+# slice 87 the records (save_precheck_result, save_last_diagnostic, record_pull_duration, record_preflight_failure,
+# append_session_denials_line) and since slice 88 the per-item directories (ensure_item_state_dir,
+# link_pivot_pr_item_dir) always ask ORCHESTRATOR_CMD state (no switch, capability check or bash fallback): a write the
+# tool does not make warns and is taken as not made, each caller failing closed. test/oneshot-state-writes-parity.bats
 # checks what the tool and bash leave behind.
 
 bats_require_minimum_version 1.5.0
@@ -80,24 +79,19 @@ run_counter_writes() {
     done
 }
 
-@test "the counter and rate-limit writes ask ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check or bash write (#252)" {
-    local switch
+@test "the counter and rate-limit writes ask ORCHESTRATOR_CMD state with no capability check or bash write (#252)" {
     make_state_writes_stub
     make_write_state
     _log_capability_checks
-    for switch in 0 1 unset; do
-        rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
-        ORCHESTRATOR_DOTNET_STATE=${switch}
-        [ "${switch}" != unset ] || unset ORCHESTRATOR_DOTNET_STATE
-        run --separate-stderr run_counter_writes
-        [ "${status}" -eq 0 ]
-        [ "${output}" = $'0\n0\n0\n0\n0' ]
-        [ "${stderr}" = "" ]
-        [ "$(recorded_state_changes)" = "$(expected_counter_writes)" ]
-        # Nothing on stdin, and the stand-in writes nothing: bash wrote nothing either
-        [ ! -s "${TEST_TMP}/cmd_stdin" ]
-        [ ! -e "${ORCHESTRATOR_STATE_DIR}" ]
-    done
+    rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
+    run --separate-stderr run_counter_writes
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'0\n0\n0\n0\n0' ]
+    [ "${stderr}" = "" ]
+    [ "$(recorded_state_changes)" = "$(expected_counter_writes)" ]
+    # Nothing on stdin, and the stand-in writes nothing: bash wrote nothing either
+    [ ! -s "${TEST_TMP}/cmd_stdin" ]
+    [ ! -e "${ORCHESTRATOR_STATE_DIR}" ]
     [ ! -e "${TEST_TMP}/supports" ]
 }
 
@@ -205,24 +199,21 @@ print_changed_state() {
     done < <(find "${ORCHESTRATOR_STATE_DIR}/owner" -type f | LC_ALL=C sort)
 }
 
-@test "the marks and clears ask ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check or bash change (#252)" {
-    local switch before
+@test "the marks and clears ask ORCHESTRATOR_CMD state with no capability check or bash change (#252)" {
+    local before
     make_state_changes_stub
     make_write_state
     make_state_change_files
     before=$(print_changed_state)
     _log_capability_checks
-    for switch in 0 1; do
-        rm -f "${TEST_TMP}/cmd_args"
-        ORCHESTRATOR_DOTNET_STATE=${switch}
-        run --separate-stderr run_every_marker_change
-        [ "${status}" -eq 0 ]
-        [ "${output}" = "$(printf '0\n%.0s' {1..15})" ]
-        [ "${stderr}" = "" ]
-        [ "$(recorded_state_changes)" = "$(expected_marker_changes)" ]
-        # The stand-in changes nothing, and nor does bash
-        [ "$(print_changed_state)" = "${before}" ]
-    done
+    rm -f "${TEST_TMP}/cmd_args"
+    run --separate-stderr run_every_marker_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "$(printf '0\n%.0s' {1..15})" ]
+    [ "${stderr}" = "" ]
+    [ "$(recorded_state_changes)" = "$(expected_marker_changes)" ]
+    # The stand-in changes nothing, and nor does bash
+    [ "$(print_changed_state)" = "${before}" ]
     [ ! -e "${TEST_TMP}/supports" ]
 }
 
@@ -307,8 +298,8 @@ expected_record_writes() {
         "state record-preflight-failure --session-dir ${s} --type PullRequest --id 7 --image sha-image --head -"
 }
 
-@test "the records ask ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check or bash write (#252)" {
-    local switch before
+@test "the records ask ORCHESTRATOR_CMD state with no capability check or bash write (#252)" {
+    local before
     make_state_changes_stub
     make_write_state
     make_state_change_files
@@ -316,23 +307,19 @@ expected_record_writes() {
     before=$(print_changed_state)
     printf 'tool-image 9' > "${TEST_TMP}/stdout-record-preflight-failure"
     _log_capability_checks
-    for switch in 0 1 unset; do
-        rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/cmd_stdin"
-        ORCHESTRATOR_DOTNET_STATE=${switch}
-        [ "${switch}" != unset ] || unset ORCHESTRATOR_DOTNET_STATE
-        run --separate-stderr run_every_record_write
-        [ "${status}" -eq 0 ]
-        [ "${output}" = "precheck 0
+    rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/cmd_stdin"
+    run --separate-stderr run_every_record_write
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "precheck 0
 diagnostic 0
 pull 0
 denials 0
 [tool-image 9]
 preflight 0" ]
-        [ "${stderr}" = "" ]
-        [ "$(recorded_state_changes)" = "$(expected_record_writes)" ]
-        # The stand-in changes nothing, and nor does bash
-        [ "$(print_changed_state)" = "${before}" ]
-    done
+    [ "${stderr}" = "" ]
+    [ "$(recorded_state_changes)" = "$(expected_record_writes)" ]
+    # The stand-in changes nothing, and nor does bash
+    [ "$(print_changed_state)" = "${before}" ]
     [ ! -e "${TEST_TMP}/supports" ]
 }
 
@@ -527,8 +514,8 @@ run_every_digest_state_change() {
     printf 'prune %s\n' "${status}"
 }
 
-@test "the digest marker and the prune ask ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check or bash change (#252)" {
-    local switch before d="${ORCHESTRATOR_STATE_DIR}"
+@test "the digest marker and the prune ask ORCHESTRATOR_CMD state with no capability check or bash change (#252)" {
+    local before d="${ORCHESTRATOR_STATE_DIR}"
     make_state_changes_stub
     make_write_state
     make_digest_state_files
@@ -536,18 +523,15 @@ run_every_digest_state_change() {
     _log_capability_checks
     printf '2026-11-21\ncatch-up 2026-01-01\n' > "${TEST_TMP}/stdout-digest-due"
     LC_ALL=C.UTF-8
-    for switch in 0 1; do
-        rm -f "${TEST_TMP}/cmd_args"
-        ORCHESTRATOR_DOTNET_STATE=${switch}
-        run --separate-stderr run_every_digest_state_change
-        [ "${status}" -eq 0 ]
-        [ "${output}" = "[2026-11-21"$'\n'"catch-up 2026-01-01]"$'\n'"marker 0"$'\n'"prune 0" ]
-        [ "${stderr}" = "" ]
-        [ "$(recorded_state_changes)" = "state digest-due --state-dir ${d} --owner owner --today 2026-11-28 --retention-days 30 --ctype C.UTF-8 --collate C.UTF-8
+    rm -f "${TEST_TMP}/cmd_args"
+    run --separate-stderr run_every_digest_state_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "[2026-11-21"$'\n'"catch-up 2026-01-01]"$'\n'"marker 0"$'\n'"prune 0" ]
+    [ "${stderr}" = "" ]
+    [ "$(recorded_state_changes)" = "state digest-due --state-dir ${d} --owner owner --today 2026-11-28 --retention-days 30 --ctype C.UTF-8 --collate C.UTF-8
 state save-digest-marker --state-dir ${d} --owner owner --day 2026-11-29
 state prune-session-denials --state-dir ${d} --owner owner --today 2026-11-28 --retention-days 30" ]
-        [ "$(print_changed_state)" = "${before}" ]
-    done
+    [ "$(print_changed_state)" = "${before}" ]
     [ ! -e "${TEST_TMP}/supports" ]
 }
 
@@ -641,8 +625,7 @@ state prune-session-denials --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner 
 state prune-session-denials" ]
 }
 
-# The per-item state directories (#252): a transcript and a CodeGraph index directory made, then the pivot's links,
-# through make_state_changes_stub
+# The per-item state directories (#252): a transcript and a CodeGraph index directory made, then the pivot's links
 run_every_state_directory_change() {
     umask 022
     ensure_item_state_dir "${SESSION_BASE_DIR}/transcripts/Issue_3"
@@ -651,12 +634,23 @@ run_every_state_directory_change() {
     link_pivot_pr_codegraph_index 5 12
 }
 
+# Each argument list run_every_state_directory_change hands the tool, one a line
+expected_state_directory_changes() {
+    local s="${SESSION_BASE_DIR}"
+    printf '%s\n' \
+        "state ensure-item-dir --dir ${s}/transcripts/Issue_3" \
+        "state ensure-item-dir --dir ${s}/codegraph/Issue_3" \
+        "state link-pivot-dir --issue-dir ${s}/transcripts/Issue_5 --pr-dir ${s}/transcripts/PullRequest_12 --activity ${s}/transcripts/Issue_5/.orchestrator-last-pivot" \
+        "state link-pivot-dir --issue-dir ${s}/codegraph/Issue_5 --pr-dir ${s}/codegraph/PullRequest_12 --activity ${s}/codegraph/Issue_5"
+}
+
 # Every path under SESSION_BASE_DIR, sorted: type, mode, path, and a link's target after the colon
 print_state_directories() {
     (cd "${SESSION_BASE_DIR}" && find . -mindepth 1 -printf '%y %m %p:%l\n' | LC_ALL=C sort)
 }
 
-# What bash leaves: both roots and directories the owner's only, the transcript pivot's activity file and both links
+# What bash left, and the tool stub's stand-ins leave: both roots and directories the owner's only, the transcript
+# pivot's activity file and both links
 BASH_STATE_DIRECTORIES="d 700 ./codegraph:
 d 700 ./codegraph/Issue_3:
 d 700 ./codegraph/Issue_5:
@@ -667,102 +661,182 @@ f 644 ./transcripts/Issue_5/.orchestrator-last-pivot:
 l 777 ./codegraph/PullRequest_12:Issue_5
 l 777 ./transcripts/PullRequest_12:Issue_5"
 
-@test "the per-item state directories never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_STATE is off (#252)" {
+@test "the per-item state directories ask ORCHESTRATOR_CMD state with their paths, with no capability check or bash step (#252)" {
     make_state_changes_stub
     make_write_state
     mkdir -p "${SESSION_BASE_DIR}"
-    ORCHESTRATOR_DOTNET_STATE=0
+    _log_capability_checks
     run --separate-stderr run_every_state_directory_change
     [ "${status}" -eq 0 ]
     [ "${output}" = "" ]
     [ "${stderr}" = "" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(recorded_state_changes)" = "$(expected_state_directory_changes)" ]
+    # The stand-in makes nothing, and nor does bash
+    [ "$(print_state_directories)" = "" ]
+    [ ! -e "${TEST_TMP}/supports" ]
+}
+
+@test "the tool stub's stand-ins for the per-item state directories leave what bash left (#252)" {
+    make_write_state
+    mkdir -p "${SESSION_BASE_DIR}"
+    run --separate-stderr run_every_state_directory_change
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "" ]
+    [ "${stderr}" = "" ]
+    [ "$(tool_stub_calls)" = "$(expected_state_directory_changes)" ]
     [ "$(print_state_directories | LC_ALL=C sort -k3)" = "$(LC_ALL=C sort -k3 <<< "${BASH_STATE_DIRECTORIES}")" ]
 }
 
-@test "the per-item state directories hand their paths to ORCHESTRATOR_CMD state and leave them to it when switched on (#252)" {
-    make_state_changes_stub
+@test "ensure_item_state_dir returns 1 on any exit but 0, shows the tool's stderr and warns, making nothing in bash (#252)" {
+    local tool_status dir
     make_write_state
-    mkdir -p "${SESSION_BASE_DIR}"
-    local s="${SESSION_BASE_DIR}"
-    ORCHESTRATOR_DOTNET_STATE=1
-    run --separate-stderr run_every_state_directory_change
+    dir="${SESSION_BASE_DIR}/transcripts/Issue_3"
+    for tool_status in 1 2 3 125 126 127 130; do
+        rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
+        make_state_changes_stub
+        printf '%s' "${tool_status}" > "${TEST_TMP}/status"
+        [ "${tool_status}" != 127 ] || ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+        run --separate-stderr ensure_item_state_dir "${dir}"
+        [ "${status}" -eq 1 ]
+        [ "${output}" = "" ]
+        [[ "${stderr}" == *"state ensure-item-dir failed (exit ${tool_status}); taking the state change as not made" ]]
+        [ "${tool_status}" = 127 ] || [[ "${stderr}" == "tool stderr"$'\n'* ]]
+        [ "${tool_status}" = 127 ] || [ "$(recorded_state_changes)" = "state ensure-item-dir --dir ${dir}" ]
+        [ ! -e "${ORCHESTRATOR_STATE_DIR}" ]
+    done
+}
+
+@test "ensure_item_state_dir quiet hides the tool's stderr, and warns only when the tool itself failed (#252)" {
+    local tool_status dir
+    make_write_state
+    dir="${SESSION_BASE_DIR}/codegraph/Issue_3"
+    for tool_status in 1 2 3 125 126 127 130; do
+        rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
+        make_state_changes_stub
+        printf '%s' "${tool_status}" > "${TEST_TMP}/status"
+        [ "${tool_status}" != 127 ] || ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+        run --separate-stderr ensure_item_state_dir "${dir}" quiet
+        [ "${status}" -eq 1 ]
+        [ "${output}" = "" ]
+        if [ "${tool_status}" = 1 ]; then
+            # A step failed, as mkdir or chmod would have: the caller warns
+            [ "${stderr}" = "" ]
+        else
+            [[ "${stderr}" == "! "*"state ensure-item-dir failed (exit ${tool_status}); taking the state change as not made" ]]
+            [[ "${stderr}" != *"tool stderr"* ]]
+        fi
+        [ ! -e "${ORCHESTRATOR_STATE_DIR}" ]
+    done
+    # Exit 0: made, silently
+    rm -f "${TEST_TMP}/status"
+    make_state_changes_stub
+    run --separate-stderr ensure_item_state_dir "${dir}" quiet
     [ "${status}" -eq 0 ]
     [ "${output}" = "" ]
     [ "${stderr}" = "" ]
-    [ "$(recorded_state_changes)" = "state ensure-item-dir --dir ${s}/transcripts/Issue_3
-state ensure-item-dir --dir ${s}/codegraph/Issue_3
-state link-pivot-dir --issue-dir ${s}/transcripts/Issue_5 --pr-dir ${s}/transcripts/PullRequest_12 --activity ${s}/transcripts/Issue_5/.orchestrator-last-pivot
-state link-pivot-dir --issue-dir ${s}/codegraph/Issue_5 --pr-dir ${s}/codegraph/PullRequest_12 --activity ${s}/codegraph/Issue_5" ]
-    [ "$(print_state_directories)" = "" ]
 }
 
-@test "the pivot shows the kept line when the tool prints kept, and nothing else it prints (#252)" {
+@test "the pivot shows the line bash showed for each word the tool prints, in order (#252)" {
+    local s
     make_state_changes_stub
     make_write_state
-    mkdir -p "${SESSION_BASE_DIR}"
-    local s="${SESSION_BASE_DIR}"
-    ORCHESTRATOR_DOTNET_STATE=1
+    s="${SESSION_BASE_DIR}"
     printf 'kept\n' > "${TEST_TMP}/stdout-link-pivot-dir"
     run --separate-stderr link_pivot_pr_transcripts 5 12
     [ "${status}" -eq 0 ]
     [ "${output}" = $'\n'"→ PR #12 already has transcripts of its own at ${s}/transcripts/PullRequest_12, so they are kept and not linked to Issue #5" ]
+    [ "${stderr}" = "" ]
     run --separate-stderr link_pivot_pr_codegraph_index 5 12
     [ "${output}" = $'\n'"→ PR #12 already has CodeGraph index files of its own at ${s}/codegraph/PullRequest_12, so they are kept and not linked to Issue #5" ]
-    printf 'linked\n' > "${TEST_TMP}/stdout-link-pivot-dir"
+    printf 'issue-dir-failed\n' > "${TEST_TMP}/stdout-link-pivot-dir"
+    run --separate-stderr link_pivot_pr_transcripts 5 12
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "" ]
+    [ "${stderr}" = "! Failed to create transcript directory ${s}/transcripts/Issue_5, so PR #12 transcripts will not be linked to Issue #5" ]
+    printf 'remove-failed\n' > "${TEST_TMP}/stdout-link-pivot-dir"
+    run --separate-stderr link_pivot_pr_codegraph_index 5 12
+    [ "${stderr}" = "! Failed to remove empty CodeGraph index directory ${s}/codegraph/PullRequest_12, so PR #12 CodeGraph index files will not be linked to Issue #5" ]
+    printf 'link-failed\n' > "${TEST_TMP}/stdout-link-pivot-dir"
+    run --separate-stderr link_pivot_pr_transcripts 5 12
+    [ "${stderr}" = "! Failed to link PR #12 transcripts to Issue #5, so they will be kept in a directory of their own" ]
+    # Several words: each line, in the tool's order
+    printf 'activity-failed\nkept\n' > "${TEST_TMP}/stdout-link-pivot-dir"
+    run --separate-stderr link_pivot_pr_transcripts 5 12
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "! Failed to record pivot activity in ${s}/transcripts/Issue_5, so Issue #5 transcripts may be purged as idle" ]
+    [ "${output}" = $'\n'"→ PR #12 already has transcripts of its own at ${s}/transcripts/PullRequest_12, so they are kept and not linked to Issue #5" ]
+    printf 'activity-failed\nlink-failed\n' > "${TEST_TMP}/stdout-link-pivot-dir"
+    run --separate-stderr link_pivot_pr_codegraph_index 5 12
+    [ "$(grep '^! ' <<< "${stderr}")" = "! Failed to record pivot activity in ${s}/codegraph/Issue_5, so Issue #5 CodeGraph index files may be purged as idle
+! Failed to link PR #12 CodeGraph index files to Issue #5, so they will be kept in a directory of their own" ]
+    # Nothing printed: every step worked, or it stopped quietly
+    rm "${TEST_TMP}/stdout-link-pivot-dir"
     run --separate-stderr link_pivot_pr_transcripts 5 12
     [ "${status}" -eq 0 ]
     [ "${output}" = "" ]
     [ "${stderr}" = "" ]
+    # Each pivot asked the tool once, and nothing else
+    [ "$(recorded_state_changes | cut -d ' ' -f 1-2 | sort -u)" = "state link-pivot-dir" ]
+    [ "$(recorded_state_changes | wc -l)" -eq 8 ]
+    [ ! -e "${SESSION_BASE_DIR}" ]
 }
 
-@test "the per-item state directories warn and are made in bash when the tool does not make them (#252)" {
+@test "the pivot warns once for each word it does not know, and still shows the ones it does (#252)" {
+    make_state_changes_stub
+    make_write_state
+    printf 'linked\nkept\n' > "${TEST_TMP}/stdout-link-pivot-dir"
+    run --separate-stderr link_pivot_pr_transcripts 5 12
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "! fake-orchestrator state link-pivot-dir printed 'linked', which this checkout does not know, linking PR #12 transcripts to Issue #5" ]
+    [[ "${output}" == *"→ PR #12 already has transcripts of its own at "* ]]
+}
+
+@test "a pivot the tool does not take warns naming the exit status and returns 0, nothing done in bash (#252)" {
     local tool_status
-    for tool_status in 1 2 3 125; do
+    make_write_state
+    for tool_status in 1 2 3 125 126 127 130; do
         rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
         make_state_changes_stub
-        make_write_state
-        mkdir -p "${SESSION_BASE_DIR}"
         printf '%s' "${tool_status}" > "${TEST_TMP}/status"
-        ORCHESTRATOR_DOTNET_STATE=1
-        run --separate-stderr run_every_state_directory_change
+        # Words printed with a failure are not read
+        printf 'kept\n' > "${TEST_TMP}/stdout-link-pivot-dir"
+        [ "${tool_status}" != 127 ] || ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+        run --separate-stderr link_pivot_pr_transcripts 5 12
         [ "${status}" -eq 0 ]
         [ "${output}" = "" ]
-        [ "$(grep -c "fake-orchestrator state ensure-item-dir failed (exit ${tool_status}); writing it in bash instead" <<< "${stderr}")" -eq 2 ]
-        [ "$(grep -c "fake-orchestrator state link-pivot-dir failed (exit ${tool_status}); writing it in bash instead" <<< "${stderr}")" -eq 2 ]
-        # The pivot's fallback makes the Issue's directory in bash without asking the tool again
-        [ "$(recorded_state_changes | wc -l)" -eq 4 ]
-        [ "$(print_state_directories | LC_ALL=C sort -k3)" = "$(LC_ALL=C sort -k3 <<< "${BASH_STATE_DIRECTORIES}")" ]
+        [[ "${stderr}" == *"state link-pivot-dir failed (exit ${tool_status}), so PR #12 transcripts may not be linked to Issue #5 and may be kept in a directory of their own" ]]
+        [ "$(grep -c '^! ' <<< "${stderr}")" -eq 1 ]
+        # Asked once; the Issue's directory is not made by another call or in bash
+        [ "${tool_status}" = 127 ] || [ "$(recorded_state_changes | wc -l)" -eq 1 ]
+        [ ! -e "${ORCHESTRATOR_STATE_DIR}" ]
     done
 }
 
-@test "the per-item state directories are made in bash, with a warning, when ORCHESTRATOR_CMD is missing (#252)" {
-    make_write_state
-    mkdir -p "${SESSION_BASE_DIR}"
-    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
-    ORCHESTRATOR_DOTNET_STATE=1
-    run --separate-stderr run_every_state_directory_change
-    [ "${status}" -eq 0 ]
-    [ "$(grep -c "no-such-tool state [a-z-]* failed (exit 127); writing it in bash instead" <<< "${stderr}")" -eq 4 ]
-    [ "$(print_state_directories | LC_ALL=C sort -k3)" = "$(LC_ALL=C sort -k3 <<< "${BASH_STATE_DIRECTORIES}")" ]
-}
-
-@test "the CodeGraph mount shows the tool's fallback warning but not the messages of mkdir and chmod (#252)" {
-    make_state_changes_stub
+@test "the CodeGraph mount fails closed: no mount when the tool does not make the index directory, the tool's stderr hidden (#252)" {
+    local tool_status index_dir
     make_write_state
     mkdir -p "${SESSION_BASE_DIR}"
     checkout_tracks_codegraph() { return 1; }
-    printf '3' > "${TEST_TMP}/status"
-    ORCHESTRATOR_DOTNET_STATE=1
-    run --separate-stderr add_codegraph_index_podman_args PullRequest 7
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator state ensure-item-dir failed (exit 3); writing it in bash instead"* ]]
-    [ -d "${SESSION_BASE_DIR}/codegraph/PullRequest_7" ]
-    rm -rf "${SESSION_BASE_DIR}/codegraph"
-    : > "${SESSION_BASE_DIR}/codegraph"
-    run --separate-stderr add_codegraph_index_podman_args PullRequest 7
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator state ensure-item-dir failed (exit 3); writing it in bash instead"* ]]
-    [[ "${stderr}" == *"Failed to create CodeGraph index directory: ${SESSION_BASE_DIR}/codegraph/PullRequest_7"* ]]
-    [[ "${stderr}" != *"mkdir:"* ]]
+    index_dir="${SESSION_BASE_DIR}/codegraph/PullRequest_7"
+    for tool_status in 1 3 125; do
+        make_state_changes_stub
+        printf '%s' "${tool_status}" > "${TEST_TMP}/status"
+        PODMAN_RUN_ARGS=()
+        add_codegraph_index_podman_args PullRequest 7 2> "${TEST_TMP}/stderr"
+        [ "${#PODMAN_RUN_ARGS[@]}" -eq 0 ]
+        [ "$(grep -c "Failed to create CodeGraph index directory: ${index_dir} - this session's index will not be kept" "${TEST_TMP}/stderr")" -eq 1 ]
+        ! grep -q 'tool stderr' "${TEST_TMP}/stderr"
+        if [ "${tool_status}" = 1 ]; then
+            [ "$(grep -c '^! ' "${TEST_TMP}/stderr")" -eq 1 ]
+        else
+            grep -q "fake-orchestrator state ensure-item-dir failed (exit ${tool_status}); taking the state change as not made" "${TEST_TMP}/stderr"
+        fi
+        [ ! -e "${index_dir}" ]
+    done
+    # Made: mounted
+    rm -f "${TEST_TMP}/status"
+    mkdir -p "${index_dir}"
+    PODMAN_RUN_ARGS=()
+    add_codegraph_index_podman_args PullRequest 7
+    [ "${PODMAN_RUN_ARGS[*]}" = "--volume ${index_dir}:${CONTAINER_REPO_PATH}/.codegraph:rw" ]
 }

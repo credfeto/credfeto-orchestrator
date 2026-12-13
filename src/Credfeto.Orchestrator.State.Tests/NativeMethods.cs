@@ -48,6 +48,13 @@ internal static partial class NativeMethods
         }
     }
 
+    // chmod as the bats harness runs it while building a case: a failure (a directory on the way that a mode set
+    // before took search permission from) leaves the path as it was
+    public static void ChangeModeIfAllowed(byte[] path, int mode)
+    {
+        _ = ChangeModeBytes(path: [.. path, 0], mode: mode);
+    }
+
     public static void ChangeMode(byte[] path, int mode)
     {
         if (ChangeModeBytes(path: [.. path, 0], mode: mode) != 0)

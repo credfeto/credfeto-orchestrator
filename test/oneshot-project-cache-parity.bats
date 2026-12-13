@@ -412,9 +412,20 @@ _pc_load_has_bash() {
     declare -F _wf_load_project_cache_with_tool > /dev/null
 }
 
-# Succeeds on a tree whose save_project_cache still has its bash (before slice 86), which recorded the saves
+# The state area's switch, which a tree from before slice 88 of ~108 still has (this tree has none); the name is split
+# so it is not mistaken for a use of the switch
+_PC_OLD_STATE_SWITCH="ORCHESTRATOR_DOTNET_""STATE"
+
+# Succeeds on a tree whose save_project_cache still has its bash (before slice 86), which tested the switch and
+# recorded the saves
 _pc_save_has_bash() {
-    declare -f save_project_cache | grep -q ORCHESTRATOR_DOTNET_STATE
+    declare -f save_project_cache | grep -q "${_PC_OLD_STATE_SWITCH}"
+}
+
+# Sets the state area's switch to $1 on a tree from before slice 88 of ~108: 0 runs the bash answer or write that tree
+# still has, 1 the tool. Changes nothing on this tree, which reads no switch.
+_pc_old_state_switch() {
+    printf -v "${_PC_OLD_STATE_SWITCH}" '%s' "$1"
 }
 
 # Writes a counting ORCHESTRATOR_CMD to $1: it logs each call's first two words to $2, then runs
@@ -440,7 +451,7 @@ EOF
 
 # Runs every load case and prints one line for each whose status or globals differ from the fixture; cases this host
 # cannot run (_pc_load_runs_here) are skipped. As the caller set the mode ($2):
-#   off    the bash answer (a tree that still has it, ORCHESTRATOR_DOTNET_STATE=0)
+#   off    the bash answer (a tree that still has it, its state switch off: _pc_old_state_switch 0)
 #   on     that tree switched on through ORCHESTRATOR_CMD: only the results are compared, as its bash answers whatever
 #          the tool does not (that tree passes the raw TTL and reads only the older answer format)
 #   tool   a tree without the bash answer: ORCHESTRATOR_CMD (a counting wrapper, $3 its log) must be asked exactly
@@ -586,7 +597,7 @@ _check_pc_saves_tool() {
     _pc_load_has_bash || skip "load_project_cache has no bash answer on this tree: checked through ORCHESTRATOR_PARITY_CMD"
     local root="${BATS_TEST_TMPDIR}/root"
     mkdir -p "${root}"
-    ORCHESTRATOR_DOTNET_STATE=0
+    _pc_old_state_switch 0
     run _check_pc_loads "${root}" off
     printf '%s\n' "${output}"
     [ "${status}" -eq 0 ]
@@ -597,7 +608,7 @@ _check_pc_saves_tool() {
     [ "$(id -u)" != 0 ] || skip "permissions do not apply to root"
     local root="${BATS_TEST_TMPDIR}/root"
     mkdir -p "${root}"
-    ORCHESTRATOR_DOTNET_STATE=0
+    _pc_old_state_switch 0
     for PROJECT_CACHE_FIXTURE in "${PROJECT_CACHE_SAVE_FIXTURES[@]}"; do
         run _check_pc_saves "${root}"
         printf '%s\n' "${output}"
@@ -612,13 +623,13 @@ _check_pc_saves_tool() {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
     local root="${BATS_TEST_TMPDIR}/root" calls="${BATS_TEST_TMPDIR}/calls"
     mkdir -p "${root}"
-    ORCHESTRATOR_DOTNET_STATE=0
+    _pc_old_state_switch 0
     if _pc_load_has_bash; then
         run _check_pc_loads "${root}" off
         [ "${status}" -eq 0 ]
     fi
     if _pc_load_has_bash; then
-        ORCHESTRATOR_DOTNET_STATE=1
+        _pc_old_state_switch 1
         ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
         run _check_pc_loads "${root}" on
     else
@@ -681,7 +692,7 @@ _check_pc_saves_tool() {
     local root="${BATS_TEST_TMPDIR}/root" count index result loads="${BATS_TEST_TMPDIR}/loads" saves="${BATS_TEST_TMPDIR}/saves"
     local ids options lines file order tool now ttl
     mkdir -p "${root}"
-    ORCHESTRATOR_DOTNET_STATE=0
+    _pc_old_state_switch 0
     : > "${loads}"
     count=$(jq '.loads | length' "${PROJECT_CACHE_FIXTURE}")
     for ((index = 0; index < count; index++)); do
@@ -720,7 +731,7 @@ _check_pc_saves_tool() {
     local root="${BATS_TEST_TMPDIR}/root" count index result results="${BATS_TEST_TMPDIR}/saves"
     local steps="${BATS_TEST_TMPDIR}/steps" lines file order stdin status tool_status format
     PROJECT_CACHE_FIXTURE="${PROJECT_CACHE_SAVE_FIXTURES[1]}"
-    ORCHESTRATOR_DOTNET_STATE=0
+    _pc_old_state_switch 0
     : > "${results}"
     count=$(jq '.saves | length' "${PROJECT_CACHE_FIXTURE}")
     for ((index = 0; index < count; index++)); do

@@ -314,7 +314,7 @@ public sealed class ShellStepsTests : TestBase, IDisposable
         Assert.Null(ShellSteps.Move(source: Bytes(this.Path("s")), destination: Bytes(destination)));
 
         Assert.Equal(expected: "new\n", actual: File.ReadAllText(moved));
-        Assert.Null(UnixFiles.Status(this.Path("s")));
+        Assert.Null(Look(this.Path("s")));
     }
 
     [Theory]
@@ -427,7 +427,7 @@ public sealed class ShellStepsTests : TestBase, IDisposable
 
     private static string Mode(string path)
     {
-        UnixFileStatus status = UnixFiles.Status(path) ?? throw new FileNotFoundException(path);
+        ShellFileStatus status = Look(path) ?? throw new FileNotFoundException(path);
 
         return StateWritesParityFixture.Mode(status.Permissions);
     }

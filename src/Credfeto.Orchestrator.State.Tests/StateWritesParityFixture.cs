@@ -11,8 +11,8 @@ using Xunit;
 namespace Credfeto.Orchestrator.State.Tests;
 
 // test/fixtures/state-writes-parity.json, state-writes-steps-parity.json, state-writes-records-parity.json (once
-// test/fixtures holds it) and state-dirs-parity.json, embedded: the golden cases test/oneshot-state-writes-parity.bats
-// checks the shell version against
+// test/fixtures holds it), state-dirs-parity.json and state-dirs-steps-parity.json (once test/fixtures holds it),
+// embedded: the golden cases test/oneshot-state-writes-parity.bats checks the shell version against
 internal static class StateWritesParityFixture
 {
     private static readonly string[] Fixtures =
@@ -21,6 +21,7 @@ internal static class StateWritesParityFixture
         "state-writes-steps-parity.json",
         "state-writes-records-parity.json",
         "state-dirs-parity.json",
+        "state-dirs-steps-parity.json",
     ];
     private const string DEFAULT_UMASK = "022";
     private const int OCTAL = 8;
@@ -73,7 +74,9 @@ internal static class StateWritesParityFixture
             Globals: Globals(item),
             Tool: Text(item: item, name: "tool"),
             ToolStatus: ToolStatus(item),
+            ToolStdout: Optional(item: item, name: "tool_stdout"),
             Locale: Optional(item: item, name: "locale"),
+            Cwd: Optional(item: item, name: "cwd"),
             Stdout: Text(item: item, name: "stdout"),
             Status: item.GetProperty("status").GetInt32(),
             Left: [.. item.GetProperty("left").EnumerateArray().Select(Entry)]

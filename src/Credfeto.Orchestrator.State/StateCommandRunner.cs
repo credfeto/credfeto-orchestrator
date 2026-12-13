@@ -152,11 +152,16 @@ public sealed class StateCommandRunner
         unset, UTC when it is empty or names nothing, or a POSIX TZ string, with a day whose midnight the zone skips
         failing as date fails on it and a result on one moved as mktime moves it.
 
-        ensure-item-dir makes the directory, as mkdir -p does, and restricts it and its parent to the owner, as
-        ensure_item_state_dir does; link-pivot-dir takes link_pivot_pr_item_dir's steps: the Issue's directory made
-        the same way, the activity path touched (the Issue's directory itself, or a file in it), and the PR's path,
-        unless it is a link, something other than a directory or a directory that is not empty, made a relative link
-        to the Issue's directory; it prints "kept" when it kept the PR's own directory.
+        ensure-item-dir takes ensure_item_state_dir's steps: mkdir -p of the directory, then, when that worked,
+        chmod 0700 of the part before its last slash and of the directory, both tried. link-pivot-dir takes
+        link_pivot_pr_item_dir's: the Issue's directory made the same way (or stop), touch of --activity, then the PR's
+        path left when [ -L ] finds a link there, kept when [ -d ] finds a directory that find -mindepth 1 -print -quit
+        prints from or fails on, else removed with rmdir (or stop) when a directory, left when [ -e ] finds anything
+        else, and then made a link with ln -s to the part of --issue-dir after its last slash. It always exits 0 once it
+        has run, and prints a word on a line for each line link_pivot_pr_item_dir showed, in order: issue-dir-failed
+        (the Issue's directory could not be made, nothing after), activity-failed (touch failed), kept (the PR's own
+        directory kept), remove-failed (rmdir failed) and link-failed (ln -s failed); nothing when every step worked or
+        stopped quietly at a link or something other than a directory.
 
         project-cache answers load_project_cache from lib/workflow-board's project-cache.json, whatever the file holds,
         as the function's jq and bash would, with --ttl and --now the TTL and the clock as bash's arithmetic evaluated
@@ -170,7 +175,8 @@ public sealed class StateCommandRunner
         mark: touch; clear and clear-rate-limit: rm -f; save-digest-marker: the write or mv; prune-session-denials: the
         cutoff, so nothing is removed, or an rm -f, the rest still tried; save-precheck-result: the write or mv;
         save-last-diagnostic and append-session-denials: the write; record-pull-duration: mkdir -p, the write or mv;
-        record-preflight-failure: the arithmetic, mkdir -p or the write), with the files left as bash leaves them and
+        record-preflight-failure: the arithmetic, mkdir -p or the write; ensure-item-dir: mkdir -p, or either chmod,
+        both tried), with the files left as bash leaves them and
         one line on stderr for each failed step; 2 a usage error; 3 refused with nothing changed: an argument that is
         not UTF-8, a > or >> into a FIFO with no reader, where bash would wait for ever, a save-last-diagnostic stdin
         that does not end with a newline, a record-pull-duration --history-size that is not a positive number (1 to 18
@@ -178,8 +184,11 @@ public sealed class StateCommandRunner
         count that is not a plain number, a TZ rule whose month glibc reads out of bounds (M0, or M13 and above) or, in
         a locale the tool does not know, a day that is not ASCII or that the known locales read differently
         (record-preflight-failure: a record line or count read differently); for record-preflight-failure also a
-        --session-dir mkdir -p takes as --help or --version, which the lib's SESSION_BASE_DIR never is; 125 an
-        unexpected failure part-way.
+        --session-dir mkdir -p takes as --help or --version, which the lib's SESSION_BASE_DIR never is; for
+        ensure-item-dir and link-pivot-dir only paths the lib never builds, which the commands would read as options or
+        expressions (a --dir or --issue-dir with no slash that starts with a dash, a --pr-dir or --activity that starts
+        with a dash when --issue-dir does not, an --activity of -, a --pr-dir of ( or !, and an --issue-dir whose last
+        part starts with a dash); 125 an unexpected failure part-way.
 
         Exit codes for the other commands: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is
         stale, so the caller removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an
@@ -189,10 +198,8 @@ public sealed class StateCommandRunner
         differently in C and UTF-8 locales without a --ctype it knows; the marker, last-diagnostic,
         pull-duration-baseline and project-cache reads refuse only an argument that is not UTF-8), so lib/state answers
         it, or a digest-due --today that is not shaped as date +%Y-%m-%d prints it, a day count that is not a plain
-        number or a TZ rule whose month glibc reads out of bounds (M0, or M13 and above), or a directory step mkdir -p,
-        chmod, touch or find would take differently (a link on the way, a parent not there yet, another owner, a
-        directory it cannot read); 125 the answer could not be written, or a directory step stopped part-way, which bash
-        can take again.
+        number or a TZ rule whose month glibc reads out of bounds (M0, or M13 and above); 125 the answer could not be
+        written.
         """;
 
     private const string TIME_ZONE = "TZ";
@@ -430,7 +437,7 @@ public sealed class StateCommandRunner
         return answer.ExitCode;
     }
 
-    // The per-item state directories (StateDirectories)
+    // The per-item state directories (StateShellDirectories)
     private static bool IsDirectories(StateQuery query)
     {
         return query is StateQuery.ENSURE_ITEM_DIR or StateQuery.LINK_PIVOT_DIR;
@@ -447,10 +454,11 @@ public sealed class StateCommandRunner
             throw new StateRefusedException("the state directories are only kept on Linux");
         }
 
-        await output.WriteAsync(StateDirectories.Run(command), cancellationToken);
+        StateResult result = StateShellDirectories.Run(command);
+        await output.WriteAsync(result.Output, cancellationToken);
         await output.FlushAsync(cancellationToken);
 
-        return StateQueries.Answered;
+        return result.ExitCode;
     }
 
     // An argument that was not UTF-8 reaches .NET with U+FFFD in place of the bad bytes, so it no longer names the

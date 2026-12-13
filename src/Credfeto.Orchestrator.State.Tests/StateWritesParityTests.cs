@@ -25,9 +25,9 @@ public sealed class StateWritesParityTests : TestBase
     // The umask test/oneshot-state-writes-parity.bats builds the files under
     private const int BUILD_UMASK = 0x12;
 
-    // The writes that always ask the tool since slice 86 (the record writes since slice 87), with no bash: the tool
-    // runs the steps bash ran, and exits with the case's tool_status (3, with every file as it was, for a case it
-    // refuses)
+    // The writes that always ask the tool since slice 86 (the record writes since slice 87, the per-item directories
+    // since slice 88), with no bash: the tool runs the steps bash ran, and exits with the case's tool_status (3, with
+    // every file as it was, for a case it refuses)
     private static readonly HashSet<string> StepWrites = new(
         [
             "save_infra_failure_count",
@@ -58,6 +58,10 @@ public sealed class StateWritesParityTests : TestBase
             "record_pull_duration",
             "record_preflight_failure",
             "append_session_denials_line",
+            "ensure_item_state_dir",
+            "link_pivot_pr_item_dir",
+            "link_pivot_pr_transcripts",
+            "link_pivot_pr_codegraph_index",
         ],
         StringComparer.Ordinal
     );
@@ -151,10 +155,7 @@ public sealed class StateWritesParityTests : TestBase
             return;
         }
 
-        Assert.Equal(
-            expected: $"{name}: printed {StateDirectoriesArguments.Printed(parity)}",
-            actual: $"{name}: printed {run.Printed}"
-        );
+        Assert.Equal(expected: $"{name}: printed {parity.Stdout}", actual: $"{name}: printed {run.Printed}");
         Assert.Equal(
             expected: $"{name}: status {StateWritesParityFixture.Invariant(parity.Status)}",
             actual: $"{name}: status {StateWritesParityFixture.Invariant(run.Status)}"
@@ -167,8 +168,9 @@ public sealed class StateWritesParityTests : TestBase
     }
 
     // A write with no bash since slice 86: the tool prints what the function printed (record_preflight_failure alone
-    // prints anything), exits with the case's tool_status, writes one warning line for each step that failed, and
-    // leaves exactly what bash left (every file as it was, and nothing printed, when it refuses)
+    // prints anything) or, for link-pivot-dir, the case's tool_stdout, exits with the case's tool_status, writes one
+    // warning line for each step that failed, and leaves exactly what bash left (every file as it was, and nothing
+    // printed, when it refuses)
     private static async Task CheckStepsAsync(
         string state,
         StateWritesParityCase parity,
@@ -192,7 +194,7 @@ public sealed class StateWritesParityTests : TestBase
 
         Assert.Equal(expected: parity.ToolStatus ?? StateQueries.Answered, actual: run.Status);
         Assert.Equal(expected: parity.Left, actual: left);
-        Assert.Equal(expected: run.Status == StateQueries.Answered ? parity.Stdout : string.Empty, actual: run.Printed);
+        Assert.Equal(expected: Printed(parity: parity, status: run.Status), actual: run.Printed);
 
         if (run.Status == StateQueries.Answered && !Warns(parity.Function))
         {
@@ -208,6 +210,18 @@ public sealed class StateWritesParityTests : TestBase
                 )
             );
         }
+    }
+
+    // What the tool prints, as printf %b text: link-pivot-dir's words (tool_stdout), else what the function printed
+    // when the write worked
+    private static string Printed(StateWritesParityCase parity, int status)
+    {
+        if (parity.ToolStdout is not null)
+        {
+            return PrintfEscapes.Encode(PrintfEscapes.Decode(parity.ToolStdout));
+        }
+
+        return status == StateQueries.Answered ? parity.Stdout : string.Empty;
     }
 
     // record_pull_duration passes on what its grep says on stderr (a history it cannot read, or binary), even when
@@ -235,10 +249,17 @@ public sealed class StateWritesParityTests : TestBase
             environment: name => Variable(parity: parity, name: name)
         );
 
+        string directory = Environment.CurrentDirectory;
         NativeMethods.SetUmask(parity.Umask);
 
         try
         {
+            if (parity.Cwd is not null)
+            {
+                // A relative argument names a path from the directory the function ran in
+                Environment.CurrentDirectory = state + "/" + StateWritesTree.Decoded(parity.Cwd);
+            }
+
             int status = StateQueries.Answered;
 
             // A function that removes two files runs one command for each, as lib/state does
@@ -257,6 +278,7 @@ public sealed class StateWritesParityTests : TestBase
         }
         finally
         {
+            Environment.CurrentDirectory = directory;
             NativeMethods.SetUmask(BUILD_UMASK);
         }
     }

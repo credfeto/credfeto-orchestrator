@@ -14,6 +14,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -53,6 +54,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "umask": "077",
       "stdout": "",
       "status": 0,
@@ -93,6 +95,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "umask": "002",
       "stdout": "",
       "status": 0,
@@ -138,6 +141,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -188,6 +192,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -240,6 +245,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -283,6 +289,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -323,6 +330,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -362,6 +370,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -400,6 +409,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -443,6 +453,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -476,7 +487,8 @@
         "@STATE@/owner/repo/transcripts/Issue_1"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -509,7 +521,8 @@
         "@STATE@/owner/repo/transcripts/Issue_1"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "no_session_dir": true,
       "stdout": "",
       "status": 0,
@@ -544,7 +557,8 @@
         "quiet"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -587,7 +601,8 @@
           "link": "Issue_2"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -634,7 +649,8 @@
           "link": "missing"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 1,
       "left": [
@@ -677,7 +693,8 @@
           "link": "missing"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 1,
       "left": [
@@ -726,6 +743,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -779,6 +797,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -833,6 +852,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -884,7 +904,8 @@
           "link": "Issue_5"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -936,7 +957,8 @@
           "link": "Issue_5"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 1,
       "left": [
@@ -984,7 +1006,8 @@
           "link": "Issue_5"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 1,
       "left": [
@@ -1027,7 +1050,8 @@
           "link": "PullRequest_3"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -1080,7 +1104,8 @@
           "link": "../codegraph/Issue_5"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -1133,7 +1158,8 @@
           "link": "/nonexistent-2215/Issue_5"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 1,
       "left": [
@@ -1176,7 +1202,8 @@
           "content": "x"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 1,
       "left": [
@@ -1220,7 +1247,8 @@
           "link": "elsewhere"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -1263,7 +1291,8 @@
           "content": "x"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 1,
       "left": [
@@ -1298,7 +1327,8 @@
           "mode": "0555"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 1,
       "left": [
@@ -1333,7 +1363,8 @@
           "mode": "0555"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 1,
       "left": [
@@ -1367,7 +1398,8 @@
           "mode": "0755"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -1406,7 +1438,8 @@
           "mode": "0755"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -1440,7 +1473,8 @@
           "mode": "0755"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -1480,6 +1514,8 @@
         }
       ],
       "tool": "refuses",
+      "tool_status": 3,
+      "why": "an argument the tool is given is not UTF-8",
       "stdout": "",
       "status": 0,
       "left": [
@@ -1520,6 +1556,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -1570,6 +1608,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "umask": "077",
       "stdout": "",
       "status": 0,
@@ -1632,6 +1672,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -1699,6 +1741,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -1754,6 +1798,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -1813,6 +1859,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -1877,6 +1925,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -1933,6 +1983,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -1988,6 +2040,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "kept\\n",
       "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has transcripts of its own at @STATE@/owner/repo/transcripts/PullRequest_12, so they are kept and not linked to Issue #5\\n",
       "status": 0,
       "left": [
@@ -2049,6 +2103,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "kept\\n",
       "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has transcripts of its own at @STATE@/owner/repo/transcripts/PullRequest_12, so they are kept and not linked to Issue #5\\n",
       "status": 0,
       "left": [
@@ -2110,6 +2166,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "kept\\n",
       "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has transcripts of its own at @STATE@/owner/repo/transcripts/PullRequest_12, so they are kept and not linked to Issue #5\\n",
       "status": 0,
       "left": [
@@ -2170,6 +2228,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "kept\\n",
       "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has transcripts of its own at @STATE@/owner/repo/transcripts/PullRequest_12, so they are kept and not linked to Issue #5\\n",
       "status": 0,
       "left": [
@@ -2230,6 +2290,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2290,6 +2352,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2347,6 +2411,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2403,6 +2469,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2453,6 +2521,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "globals": {
         "TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME": "pivot"
       },
@@ -2500,7 +2570,9 @@
         "12"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2554,7 +2626,9 @@
           "link": "real"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2613,7 +2687,9 @@
           "link": "missing"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "issue-dir-failed\\n",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2656,7 +2732,9 @@
           "content": "x"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "issue-dir-failed\\n",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2697,7 +2775,9 @@
           "mode": "0555"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "issue-dir-failed\\n",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2735,7 +2815,9 @@
           "link": "notes"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2795,7 +2877,9 @@
           "old": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2848,7 +2932,9 @@
           "link": "elsewhere"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -2907,7 +2993,9 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "globals": {
         "TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME": "sub/pivot"
       },
@@ -2965,7 +3053,9 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "activity-failed\\n",
       "globals": {
         "TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME": "sub/pivot"
       },
@@ -3017,7 +3107,9 @@
           "old": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "globals": {
         "TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME": ""
       },
@@ -3065,6 +3157,9 @@
         }
       ],
       "tool": "refuses",
+      "tool_status": 3,
+      "why": "an argument the tool is given is not UTF-8",
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3115,6 +3210,9 @@
         }
       ],
       "tool": "refuses",
+      "tool_status": 3,
+      "why": "an argument the tool is given is not UTF-8",
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3168,7 +3266,9 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3225,6 +3325,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3281,6 +3383,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3342,6 +3446,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3395,6 +3501,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3448,6 +3556,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "kept\\n",
       "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has CodeGraph index files of its own at @STATE@/owner/repo/codegraph/PullRequest_12, so they are kept and not linked to Issue #5\\n",
       "status": 0,
       "left": [
@@ -3502,6 +3612,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3540,7 +3652,9 @@
         "12"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3589,7 +3703,9 @@
           "link": "real"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3639,7 +3755,9 @@
           "mode": "0555"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "issue-dir-failed\\n",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3679,6 +3797,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3739,6 +3859,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3788,6 +3910,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3847,6 +3971,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "kept\\n",
       "stdout": "\\n\\xe2\\x86\\x92 PR #120 already has files of its own at @STATE@/owner/repo/transcripts/PullRequest_12, so they are kept and not linked to Issue #55\\n",
       "status": 0,
       "left": [
@@ -3908,6 +4034,8 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -3966,7 +4094,9 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "",
       "stdout": "",
       "status": 0,
       "left": [
@@ -4026,7 +4156,9 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "link-failed\\n",
       "stdout": "",
       "status": 0,
       "left": [
@@ -4076,7 +4208,9 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "kept\\n",
       "stdout": "\\n\\xe2\\x86\\x92 PR #12 already has transcripts of its own at @STATE@/owner/repo/transcripts/Issue_5, so they are kept and not linked to Issue #5\\n",
       "status": 0,
       "left": [
@@ -4126,7 +4260,9 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "link-failed\\n",
       "stdout": "",
       "status": 0,
       "left": [
@@ -4174,7 +4310,9 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
+      "tool_stdout": "link-failed\\n",
       "stdout": "",
       "status": 0,
       "left": [

@@ -185,6 +185,20 @@
 #                                          tab-separated line appended with >> for the session denials; exit 0, or 1
 #                                          where the bash step failed. The records themselves are tested in C#
 #                                          (test/fixtures/state-writes-parity.json and its companions)
+#   state ensure-item-dir --dir <d>        takes the steps lib/state took in bash before the tool did (slice 88): mkdir -p
+#                                          of d, then (only when that worked) chmod 0700 of its parent and of d, both
+#                                          tried; exit 0 when every step worked, else 1 with each failed step's
+#                                          message on stderr after "credfeto-orchestrator: state: ", stdout empty
+#   state link-pivot-dir --issue-dir <i> --pr-dir <p> --activity <a>
+#                                          takes the pivot's steps as lib/state took them in bash before the tool did
+#                                          (slice 88): mkdir -p and chmod 0700 of i as above (stopping on a failure),
+#                                          touch a, stop at a link or a non-directory at p, keep a non-empty or
+#                                          unreadable directory at p (find -mindepth 1 -print -quit), rmdir an empty
+#                                          one, then ln -s of i's last name at p; every step's stderr hidden; exit 0,
+#                                          printing a word a line for each line bash showed, in order:
+#                                          issue-dir-failed, activity-failed, kept, remove-failed, link-failed. Both
+#                                          are tested in C# (test/fixtures/state-dirs-parity.json and
+#                                          state-dirs-steps-parity.json)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 #
 # Before any answer, every state call is checked against the oldest published tool this checkout must still work with
@@ -1259,6 +1273,53 @@ case "$1 ${2:-}" in
                     >> "${owner_dir}/session-denials.${opt[day]-}" 2> /dev/null || exit 1
                 ;;
         esac
+        exit 0
+        ;;
+    "state ensure-item-dir" | "state link-pivot-dir")
+        # The per-item directory steps as lib/state took them in bash before the tool did (slice 88), so main-loop tests
+        # keep their directories and links; the steps themselves are tested in C# (StateWritesParityTests and the
+        # state-dirs fixtures)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        # Runs one step, its stderr shown after the tool's prefix; returns the step's status
+        _step() {
+            local err status
+            err=$("$@" 2>&1 > /dev/null)
+            status=$?
+            [ -z "${err}" ] || printf 'credfeto-orchestrator: state: %s\n' "${err//$'\n'/ }" >&2
+            return "${status}"
+        }
+        if [ "$2" = ensure-item-dir ]; then
+            dir="${opt[dir]-}"
+            _step mkdir -p "${dir}" || exit 1
+            status=0
+            _step chmod 0700 "${dir%/*}" || status=1
+            _step chmod 0700 "${dir}" || status=1
+            exit "${status}"
+        fi
+        issue_dir="${opt[issue-dir]-}"
+        pr_path="${opt[pr-dir]-}"
+        if ! { mkdir -p "${issue_dir}" && chmod 0700 "${issue_dir%/*}" "${issue_dir}"; } 2> /dev/null; then
+            printf 'issue-dir-failed\n'
+            exit 0
+        fi
+        touch "${opt[activity]-}" 2> /dev/null || printf 'activity-failed\n'
+        [ -L "${pr_path}" ] && exit 0
+        if [ -d "${pr_path}" ]; then
+            if [ -n "$(find "${pr_path}" -mindepth 1 -print -quit 2> /dev/null || printf 'unreadable')" ]; then
+                printf 'kept\n'
+                exit 0
+            fi
+            if ! rmdir "${pr_path}" 2> /dev/null; then
+                printf 'remove-failed\n'
+                exit 0
+            fi
+        elif [ -e "${pr_path}" ]; then
+            exit 0
+        fi
+        ln -s "${issue_dir##*/}" "${pr_path}" 2> /dev/null || printf 'link-failed\n'
         exit 0
         ;;
     git\ *)

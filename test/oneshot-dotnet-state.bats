@@ -4,17 +4,16 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # functions overridden in @test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found, it switches only the per-item directories
-# until slice 88 of ~108 (test/oneshot-dotnet-state-writes.bats, which also covers the writes that always ask the tool
-# since slices 86 and 87 of ~108; test/oneshot-dotnet-project-cache.bats covers the project cache's read and write, both
-# asking the tool); every read-only lib/state query asks ORCHESTRATOR_CMD state whatever it says. The per-item counter and marker reads
-# (load_infra_failure_count, load_pr_invocation_counts, load_issue_invocation_counts, load_env_unblock_attempts,
-# runaway_blocked_marked, issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked) have done
-# so since slice 82 of ~105 deleted their switch and bash, load_last_diagnostic, load_precheck_result,
-# pull_duration_baseline and is_owner_rate_limited since slice 83 of ~106, and the daily digest's
-# summarise_session_denials_day and daily_digest_first_due_day since slice 84 of ~107: a non-answer warns and returns 2
-# (unknown), and each caller fails closed, which the last tests here check. test/oneshot-state-parity.bats checks what
-# the tool prints and returns.
+# The lib/state reads and the .NET tool (#252): every read-only lib/state query asks ORCHESTRATOR_CMD state, with no
+# switch since slice 88 of ~108 deleted the area's (test/oneshot-dotnet-state-writes.bats covers the writes and the
+# per-item directories, which also always ask the tool; test/oneshot-dotnet-project-cache.bats covers the project
+# cache's read and write). The per-item counter and marker reads (load_infra_failure_count, load_pr_invocation_counts,
+# load_issue_invocation_counts, load_env_unblock_attempts, runaway_blocked_marked, issue_plan_block_marked,
+# issue_blocked_replan_marked and background_stall_marked) have done so since slice 82 of ~105 deleted their switch
+# and bash, load_last_diagnostic, load_precheck_result, pull_duration_baseline and is_owner_rate_limited since slice
+# 83 of ~106, and the daily digest's summarise_session_denials_day and daily_digest_first_due_day since slice 84 of
+# ~107: a non-answer warns and returns 2 (unknown), and each caller fails closed, which the last tests here check.
+# test/oneshot-state-parity.bats checks what the tool prints and returns.
 
 bats_require_minimum_version 1.5.0
 
@@ -124,30 +123,21 @@ _counter_read_calls() {
     tool_stub_calls
 }
 
-@test "ORCHESTRATOR_DOTNET_STATE is off where no tool is found (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_STATE -u ORCHESTRATOR_CMD bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_STATE}"'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "0" ]
-}
-
-@test "the session-denials summary and digest-due reads ask ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check (#252)" {
-    local switch o="${ORCHESTRATOR_STATE_DIR}"
+@test "the session-denials summary and digest-due reads ask ORCHESTRATOR_CMD state with no capability check (#252)" {
+    local o="${ORCHESTRATOR_STATE_DIR}"
     make_bash_state
     ORCHESTRATOR_CMD_CHECKED=1
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state save-project-cache'$'\n'
     LC_ALL=C.UTF-8
-    for switch in 0 1; do
-        : > "${TOOL_STUB_DIR}/calls"
-        ORCHESTRATOR_DOTNET_STATE=${switch}
-        run --separate-stderr run_digest_reads
-        [ "${status}" -eq 0 ]
-        [ "${stderr}" = "" ]
-        # The stub's stand-ins read the files make_bash_state wrote
-        [ "${output}" = 'summary [{"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]}] 0
+    : > "${TOOL_STUB_DIR}/calls"
+    run --separate-stderr run_digest_reads
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "" ]
+    # The stub's stand-ins read the files make_bash_state wrote
+    [ "${output}" = 'summary [{"sessions":1,"denials":1,"stalled":0,"quits":0,"repos":[{"repo":"owner/repo","sessions":1,"denials":1,"stalled":0}],"top_commands":[{"name":"cat","count":1}]}] 0
 due [2026-11-20] 0' ]
-        [ "$(tool_stub_calls)" = "state session-denials-summary --file ${o}/owner/session-denials.2026-11-24
+    [ "$(tool_stub_calls)" = "state session-denials-summary --file ${o}/owner/session-denials.2026-11-24
 state digest-due --state-dir ${o} --owner owner --today 2026-11-28 --retention-days 30 --ctype C.UTF-8 --collate C.UTF-8" ]
-    done
 }
 
 @test "the digest-due read passes the shell's effective LC_CTYPE and LC_COLLATE as --ctype and --collate (#252)" {
@@ -181,20 +171,17 @@ state digest-due --state-dir ${o} --owner owner --today 2026-11-28 --retention-d
     [[ "$(tool_stub_calls)" == "state digest-due "*" --retention-days 7 --ctype "* ]]
 }
 
-@test "each per-item read asks ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check (#252)" {
-    local switch
+@test "each per-item read asks ORCHESTRATOR_CMD state with no capability check (#252)" {
     make_bash_state
     ORCHESTRATOR_CMD_CHECKED=1
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state rate-limit'$'\n'
     LC_ALL=C.UTF-8
-    for switch in 0 1; do
-        : > "${TOOL_STUB_DIR}/calls"
-        ORCHESTRATOR_DOTNET_STATE=${switch}
-        run --separate-stderr run_item_state_reads
-        [ "${status}" -eq 0 ]
-        [ "${stderr}" = "" ]
-        # The stub's stand-ins read the files make_bash_state wrote
-        [ "${output}" = "infra 2 0
+    : > "${TOOL_STUB_DIR}/calls"
+    run --separate-stderr run_item_state_reads
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "" ]
+    # The stub's stand-ins read the files make_bash_state wrote
+    [ "${output}" = "infra 2 0
 pr 5/3 0
 issue 6/0 0
 env 1 0
@@ -202,7 +189,7 @@ runaway-blocked 1
 plan-block 0
 blocked-replan 1
 background-stall 0" ]
-        [ "$(tool_stub_calls)" = "state infra-failures --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --ctype C.UTF-8 --collate C.UTF-8
+    [ "$(tool_stub_calls)" = "state infra-failures --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --ctype C.UTF-8 --collate C.UTF-8
 state invocations --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --ctype C.UTF-8 --collate C.UTF-8
 state invocations --session-dir ${SESSION_BASE_DIR} --type Issue --id 9 --ctype C.UTF-8 --collate C.UTF-8
 state env-unblock-attempts --session-dir ${SESSION_BASE_DIR} --id 7 --ctype C.UTF-8 --collate C.UTF-8
@@ -210,7 +197,6 @@ state marker --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --kind 
 state marker --session-dir ${SESSION_BASE_DIR} --type Issue --id 9 --kind plan-block
 state marker --session-dir ${SESSION_BASE_DIR} --type Issue --id 9 --kind blocked-replan
 state marker --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --kind background-stall" ]
-    done
 }
 
 @test "the counter reads pass the shell's effective LC_CTYPE and LC_COLLATE as --ctype and --collate (#252)" {
@@ -277,7 +263,6 @@ background-stall 2" ]
 @test "the queries take the tool's answer: its text byte for byte, trailing newlines kept, and its status (#252)" {
     make_state_cmd_stub
     make_bash_state
-    ORCHESTRATOR_DOTNET_STATE=1
     local text
     _tool_answers "12" 0
     load_infra_failure_count PullRequest 7
@@ -349,7 +334,6 @@ background-stall 2" ]
 @test "is_owner_rate_limited keeps the rate-limit file on the tool's 0 and 1 and has the tool remove it on its 4 (#252)" {
     make_state_cmd_stub
     make_bash_state
-    ORCHESTRATOR_DOTNET_STATE=1
     _tool_answers "" 0
     run --separate-stderr is_owner_rate_limited
     [ "${status}" -eq 0 ]
@@ -416,7 +400,6 @@ due [] 2" ]
 @test "pull_duration_exceeds_baseline and mark_capped_block_for_forgiveness use the tool's answers (#252)" {
     make_state_cmd_stub
     make_bash_state
-    ORCHESTRATOR_DOTNET_STATE=1
     LC_ALL=C.UTF-8
     PULL_DURATION_THRESHOLD_MULTIPLIER=3
     _tool_answers $'10\n' 0
@@ -437,29 +420,25 @@ due [] 2" ]
     [ ! -e "${SESSION_BASE_DIR}/PullRequest_8.runaway-blocked" ]
 }
 
-@test "the last diagnostic, pre-check, pull-duration baseline and rate-limit reads ask ORCHESTRATOR_CMD state whatever ORCHESTRATOR_DOTNET_STATE says, with no capability check (#252)" {
-    local switch
+@test "the last diagnostic, pre-check, pull-duration baseline and rate-limit reads ask ORCHESTRATOR_CMD state with no capability check (#252)" {
     make_bash_state
     ORCHESTRATOR_CMD_CHECKED=1
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''state save-project-cache'$'\n'
     PULL_DURATION_MIN_SAMPLES=4
     LC_ALL=C.UTF-8
-    for switch in 0 1; do
-        : > "${TOOL_STUB_DIR}/calls"
-        ORCHESTRATOR_DOTNET_STATE=${switch}
-        run --separate-stderr run_other_tool_reads
-        [ "${status}" -eq 0 ]
-        [ "${stderr}" = "" ]
-        # The stub's stand-ins read the files make_bash_state wrote
-        [ "${output}" = "diagnostic [bash diagnostic] 0
+    : > "${TOOL_STUB_DIR}/calls"
+    run --separate-stderr run_other_tool_reads
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "" ]
+    # The stub's stand-ins read the files make_bash_state wrote
+    [ "${output}" = "diagnostic [bash diagnostic] 0
 precheck [pass] 0
 baseline [30] 0
 rate-limited 0" ]
-        [ "$(tool_stub_calls)" = "state last-diagnostic --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7
+    [ "$(tool_stub_calls)" = "state last-diagnostic --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7
 state precheck-result --session-dir ${SESSION_BASE_DIR} --key PullRequest_7 --sha abc --ctype C.UTF-8 --collate C.UTF-8
 state pull-duration-baseline --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --min-samples 4
 state rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --ctype C.UTF-8 --collate C.UTF-8" ]
-    done
 }
 
 @test "the rate-limit and pre-check reads pass the shell's effective LC_CTYPE and LC_COLLATE as --ctype and --collate (#252)" {
@@ -544,7 +523,6 @@ rate-limited 2" ]
 @test "the capped reset follows the tool's runaway-blocked answer, and resets nothing when it gives none (#252)" {
     make_state_cmd_stub
     make_bash_state
-    ORCHESTRATOR_DOTNET_STATE=0
     : > "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked"
     _tool_answers "" 1
     run --separate-stderr runaway_blocked_marked PullRequest 7
