@@ -95,7 +95,7 @@ runs:
       if: >-
         ${{ !cancelled() && steps.prepare.outputs.sarif-file != '' &&
         hashFiles(format('results/{0}', steps.prepare.outputs.sarif-name)) != '' }}
-      uses: ./.github/actions/sarif-summary
+      uses: ./.github/actions/sarif-summary  # zizmor: ignore[self-repository] actionlint rejects the $/ form
       with:
         title: "Trivy vulnerabilities: ${{steps.prepare.outputs.image}} image"
         glob: "${{steps.prepare.outputs.sarif-name}}"
