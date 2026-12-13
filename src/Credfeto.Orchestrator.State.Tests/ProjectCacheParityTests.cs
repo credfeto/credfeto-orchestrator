@@ -90,12 +90,14 @@ public sealed class ProjectCacheParityTests : TestBase
         CancellationToken cancellationToken = this.CancellationToken();
         using JsonDocument document = await LoadFixtureAsync(cancellationToken);
         JsonElement parity = document.RootElement.GetProperty("saves")[index];
-        string lines = Text(item: parity, name: "lines");
+        byte[] input = PrintfEscapes.Decode(Text(item: parity, name: "lines"));
+        bool marked = parity.GetProperty("options").GetArrayLength() > 0 && input.Length == 0;
 
-        if (parity.GetProperty("options").GetArrayLength() > 0 && lines.Length == 0)
+        if (marked)
         {
-            // _wf_assoc_to_lines refuses an option holding a tab or a newline, so bash never asks the tool
-            return;
+            // The pre-slice _wf_assoc_to_lines refused an option holding a tab or a newline, so the case has no lines:
+            // the post-slice bash sends such options in the marked format, and the tool must write bash's file
+            input = ProjectCacheStdin.Encode(ProjectCacheStdin.Options(parity));
         }
 
         DirectoryInfo root = Directory.CreateTempSubdirectory("project-cache-parity-");
@@ -104,12 +106,12 @@ public sealed class ProjectCacheParityTests : TestBase
         {
             (int status, byte[] printed, string error) = await RunAsync(
                 args: SaveArguments(root: root, parity: parity),
-                input: PrintfEscapes.Decode(lines),
+                input: input,
                 cancellationToken: cancellationToken
             );
             string path = root.FullName + "/project-cache.json";
 
-            if (StringComparer.Ordinal.Equals(x: Text(item: parity, name: "tool"), y: "refuses"))
+            if (!marked && StringComparer.Ordinal.Equals(x: Text(item: parity, name: "tool"), y: "refuses"))
             {
                 Assert.Equal(expected: $"{name}: {StateCommandRunner.Refused}", actual: $"{name}: {status}");
                 Assert.False(condition: File.Exists(path), userMessage: "a refused save wrote the file");

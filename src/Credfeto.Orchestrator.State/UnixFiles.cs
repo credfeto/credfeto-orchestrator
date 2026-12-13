@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -14,6 +15,32 @@ namespace Credfeto.Orchestrator.State;
 [SupportedOSPlatform("linux")]
 public static partial class UnixFiles
 {
+    // AT_FDCWD
+    public const int WorkingDirectory = -100;
+
+    // AT_SYMLINK_NOFOLLOW
+    public const int NoFollow = 0x100;
+
+    // AT_EMPTY_PATH: the call is about the descriptor itself
+    public const int EmptyPath = 0x1000;
+
+    // AT_EACCESS
+    public const int EffectiveAccess = 0x200;
+
+    // STATX_BASIC_STATS
+    private const uint BASIC_STATS = 0x7FF;
+
+    private const int EMPTY_PATH = 0x1000;
+
+    // fcntl's F_GETFL and F_SETFL
+    private const int GET_FLAGS = 3;
+    private const int SET_FLAGS = 4;
+
+    private const int READ_LINK_START = 256;
+
+    // struct dirent64: d_ino (8), d_off (8), d_reclen (2), d_type (1), then d_name
+    private const int DIRECTORY_ENTRY_NAME_OFFSET = 19;
+
     private const int CURRENT_DIRECTORY = -100;
     private const int DO_NOT_FOLLOW_LINKS = 0x100;
 
@@ -358,6 +385,406 @@ public static partial class UnixFiles
     {
         return returned == 0 ? 0 : Marshal.GetLastPInvokeError();
     }
+
+    // The calls of the shell steps (ShellSteps), each on a NUL-terminated byte path relative to a directory
+    // descriptor (AT_FDCWD for the working directory), so a name that is not UTF-8 reaches the kernel as it is
+
+    // statx(directory, path, flags, STATX_BASIC_STATS): null and the errno when it fails
+    public static ShellFileStatus? StatusAt(int directory, ReadOnlySpan<byte> path, bool follow, out int error)
+    {
+        Span<byte> buffer = stackalloc byte[BUFFER_SIZE];
+        int result = StatxBytes(
+            directory: directory,
+            path: Terminated(path),
+            flags: follow ? FOLLOW_LINKS : DO_NOT_FOLLOW_LINKS,
+            mask: BASIC_STATS,
+            buffer: buffer
+        );
+
+        if (result != 0)
+        {
+            error = Marshal.GetLastPInvokeError();
+
+            return null;
+        }
+
+        error = 0;
+
+        return ShellFileStatus.From(buffer);
+    }
+
+    // fstat of an open descriptor, through statx(fd, "", AT_EMPTY_PATH)
+    public static ShellFileStatus? StatusOf(int descriptor, out int error)
+    {
+        Span<byte> buffer = stackalloc byte[BUFFER_SIZE];
+        int result = StatxBytes(
+            directory: descriptor,
+            path: [0],
+            flags: EMPTY_PATH | DO_NOT_FOLLOW_LINKS,
+            mask: BASIC_STATS,
+            buffer: buffer
+        );
+
+        if (result != 0)
+        {
+            error = Marshal.GetLastPInvokeError();
+
+            return null;
+        }
+
+        error = 0;
+
+        return ShellFileStatus.From(buffer);
+    }
+
+    // openat(2): the descriptor, or -1 and the errno
+    public static int OpenAt(int directory, ReadOnlySpan<byte> path, int flags, int mode, out int error)
+    {
+        int descriptor = OpenAtBytes(directory: directory, path: Terminated(path), flags: flags, mode: mode);
+        error = descriptor < 0 ? Marshal.GetLastPInvokeError() : 0;
+
+        return descriptor;
+    }
+
+    // mkdirat(2)
+    public static int MakeDirectoryAt(int directory, ReadOnlySpan<byte> path, uint mode)
+    {
+        return Result(MakeDirectoryAtBytes(directory: directory, path: Terminated(path), mode: mode));
+    }
+
+    // unlinkat(2)
+    public static int RemoveAt(int directory, ReadOnlySpan<byte> path, int flags)
+    {
+        return Result(UnlinkAtBytes(directory: directory, path: Terminated(path), flags: flags));
+    }
+
+    // renameat2(2)
+    public static int RenameAt(
+        int fromDirectory,
+        ReadOnlySpan<byte> from,
+        int toDirectory,
+        ReadOnlySpan<byte> to,
+        uint flags
+    )
+    {
+        return Result(
+            RenameAtBytes(
+                fromDirectory: fromDirectory,
+                from: Terminated(from),
+                toDirectory: toDirectory,
+                to: Terminated(to),
+                flags: flags
+            )
+        );
+    }
+
+    // faccessat(2) with the given flags (AT_EMPTY_PATH asks about the descriptor itself)
+    public static int AccessAt(int directory, ReadOnlySpan<byte> path, int access, int flags)
+    {
+        return Result(AccessAtBytes(directory: directory, path: Terminated(path), access: access, flags: flags));
+    }
+
+    // futimens(fd, NULL): both times now
+    public static int SetTimesNow(int descriptor)
+    {
+        return Result(SetDescriptorTimes(descriptor: descriptor, times: IntPtr.Zero));
+    }
+
+    // utimensat(directory, path, NULL, flags): both times now
+    public static int SetTimesNowAt(int directory, ReadOnlySpan<byte> path, int flags)
+    {
+        return Result(SetTimesBytes(directory: directory, path: Terminated(path), times: IntPtr.Zero, flags: flags));
+    }
+
+    // futimens(fd, times) (an empty path) or utimensat(directory, path, times, flags) with the access and modification
+    // times given
+    public static int SetTimesAt(int directory, ReadOnlySpan<byte> path, ShellFileStatus times, int flags)
+    {
+        long[] values = [times.AccessSeconds, times.AccessNanoseconds, times.ModifySeconds, times.ModifyNanoseconds];
+
+        return path.IsEmpty
+            ? Result(SetDescriptorTimesTo(descriptor: directory, times: values))
+            : Result(SetTimesTo(directory: directory, path: Terminated(path), times: values, flags: flags));
+    }
+
+    // fcntl(fd, F_GETFL) and fcntl(fd, F_SETFL, flags)
+    public static int DescriptorFlags(int descriptor)
+    {
+        return Control(descriptor: descriptor, command: GET_FLAGS, argument: 0);
+    }
+
+    public static int SetDescriptorFlags(int descriptor, int flags)
+    {
+        return Result(Control(descriptor: descriptor, command: SET_FLAGS, argument: flags));
+    }
+
+    // write(2) of all of content, through partial writes and EINTR: 0, or the errno that stopped it
+    public static int WriteAll(int descriptor, ReadOnlySpan<byte> content)
+    {
+        int written = 0;
+
+        while (written < content.Length)
+        {
+            nint count = Write(descriptor: descriptor, buffer: content[written..], length: content.Length - written);
+
+            if (count < 0)
+            {
+                int error = Marshal.GetLastPInvokeError();
+
+                if (error != INTERRUPTED)
+                {
+                    return error;
+                }
+
+                continue;
+            }
+
+            written += (int)count;
+        }
+
+        return 0;
+    }
+
+    // read(2) through EINTR: the count, or -1 and the errno
+    public static int ReadSome(int descriptor, Span<byte> buffer, out int error)
+    {
+        while (true)
+        {
+            nint count = Read(descriptor: descriptor, buffer: buffer, length: buffer.Length);
+
+            if (count >= 0)
+            {
+                error = 0;
+
+                return (int)count;
+            }
+
+            error = Marshal.GetLastPInvokeError();
+
+            if (error != INTERRUPTED)
+            {
+                return -1;
+            }
+        }
+    }
+
+    // close(2): 0 or the errno
+    public static int CloseDescriptor(int descriptor)
+    {
+        return Result(Close(descriptor));
+    }
+
+    // umask(2), which can only be read by setting it: the mask, put back as it was
+    public static uint ReadUmask()
+    {
+        uint mask = Umask(0);
+        _ = Umask(mask);
+
+        return mask;
+    }
+
+    // umask(2) of the permission bits of mask
+    public static void SetUmask(uint mask)
+    {
+        _ = Umask(mask & NEW_DIRECTORY_MODE);
+    }
+
+    public static int SetDescriptorMode(int descriptor, uint mode)
+    {
+        return Result(ChangeDescriptorMode(descriptor: descriptor, mode: mode));
+    }
+
+    public static int SetDescriptorOwner(int descriptor, uint owner, uint group)
+    {
+        return Result(ChangeDescriptorOwner(descriptor: descriptor, owner: owner, group: group));
+    }
+
+    // readlinkat(2): the link's target, or null and the errno
+    public static byte[]? ReadLinkAt(int directory, ReadOnlySpan<byte> path, out int error)
+    {
+        byte[] terminated = Terminated(path);
+        int size = READ_LINK_START;
+
+        while (true)
+        {
+            byte[] buffer = new byte[size];
+            nint count = ReadLinkBytes(directory: directory, path: terminated, buffer: buffer, size: size);
+
+            if (count < 0)
+            {
+                error = Marshal.GetLastPInvokeError();
+
+                return null;
+            }
+
+            if (count < size)
+            {
+                error = 0;
+
+                return buffer[..(int)count];
+            }
+
+            size *= 2;
+        }
+    }
+
+    // symlinkat(2)
+    public static int MakeSymbolicLinkAt(ReadOnlySpan<byte> target, int directory, ReadOnlySpan<byte> path)
+    {
+        return Result(SymbolicLinkAtBytes(target: Terminated(target), directory: directory, path: Terminated(path)));
+    }
+
+    // realpath(3): the canonical absolute name, or null when it cannot be worked out
+    public static byte[]? CanonicalName(ReadOnlySpan<byte> path)
+    {
+        IntPtr resolved = RealPath(path: Terminated(path), resolved: IntPtr.Zero);
+
+        if (resolved == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            return CopyTerminated(resolved);
+        }
+        finally
+        {
+            Free(resolved);
+        }
+    }
+
+    // The names in a directory as readdir(3) gives them, in its order ("." and ".." included); null when opendir
+    // fails
+    public static IReadOnlyList<byte[]>? DirectoryNames(ReadOnlySpan<byte> path)
+    {
+        IntPtr stream = OpenDirectory(Terminated(path));
+
+        if (stream == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            List<byte[]> names = [];
+
+            for (IntPtr entry = ReadDirectory(stream); entry != IntPtr.Zero; entry = ReadDirectory(stream))
+            {
+                names.Add(CopyTerminated(entry + DIRECTORY_ENTRY_NAME_OFFSET));
+            }
+
+            return names;
+        }
+        finally
+        {
+            _ = CloseDirectory(stream);
+        }
+    }
+
+    private static byte[] CopyTerminated(IntPtr text)
+    {
+        List<byte> bytes = [];
+
+        for (int offset = 0; Marshal.ReadByte(ptr: text, ofs: offset) is var value && value != 0; offset++)
+        {
+            bytes.Add(value);
+        }
+
+        return [.. bytes];
+    }
+
+    private static byte[] Terminated(ReadOnlySpan<byte> path)
+    {
+        byte[] terminated = new byte[path.Length + 1];
+        path.CopyTo(terminated);
+
+        return terminated;
+    }
+
+    [LibraryImport("libc", EntryPoint = "statx", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int StatxBytes(int directory, byte[] path, int flags, uint mask, Span<byte> buffer);
+
+    [LibraryImport("libc", EntryPoint = "openat", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int OpenAtBytes(int directory, byte[] path, int flags, int mode);
+
+    [LibraryImport("libc", EntryPoint = "mkdirat", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int MakeDirectoryAtBytes(int directory, byte[] path, uint mode);
+
+    [LibraryImport("libc", EntryPoint = "unlinkat", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int UnlinkAtBytes(int directory, byte[] path, int flags);
+
+    [LibraryImport("libc", EntryPoint = "renameat2", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int RenameAtBytes(int fromDirectory, byte[] from, int toDirectory, byte[] to, uint flags);
+
+    [LibraryImport("libc", EntryPoint = "faccessat", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int AccessAtBytes(int directory, byte[] path, int access, int flags);
+
+    [LibraryImport("libc", EntryPoint = "futimens", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int SetDescriptorTimes(int descriptor, IntPtr times);
+
+    [LibraryImport("libc", EntryPoint = "utimensat", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int SetTimesBytes(int directory, byte[] path, IntPtr times, int flags);
+
+    [LibraryImport("libc", EntryPoint = "futimens", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int SetDescriptorTimesTo(int descriptor, long[] times);
+
+    [LibraryImport("libc", EntryPoint = "utimensat", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int SetTimesTo(int directory, byte[] path, long[] times, int flags);
+
+    [LibraryImport("libc", EntryPoint = "fcntl", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int Control(int descriptor, int command, int argument);
+
+    [LibraryImport("libc", EntryPoint = "umask", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial uint Umask(uint mask);
+
+    [LibraryImport("libc", EntryPoint = "fchmod", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int ChangeDescriptorMode(int descriptor, uint mode);
+
+    [LibraryImport("libc", EntryPoint = "fchown", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int ChangeDescriptorOwner(int descriptor, uint owner, uint group);
+
+    [LibraryImport("libc", EntryPoint = "readlinkat", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial nint ReadLinkBytes(int directory, byte[] path, byte[] buffer, nint size);
+
+    [LibraryImport("libc", EntryPoint = "symlinkat", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int SymbolicLinkAtBytes(byte[] target, int directory, byte[] path);
+
+    [LibraryImport("libc", EntryPoint = "realpath", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial IntPtr RealPath(byte[] path, IntPtr resolved);
+
+    [LibraryImport("libc", EntryPoint = "free", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial void Free(IntPtr pointer);
+
+    [LibraryImport("libc", EntryPoint = "opendir", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial IntPtr OpenDirectory(byte[] path);
+
+    [LibraryImport("libc", EntryPoint = "readdir", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial IntPtr ReadDirectory(IntPtr stream);
+
+    [LibraryImport("libc", EntryPoint = "closedir", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int CloseDirectory(IntPtr stream);
 
     [LibraryImport("libc", EntryPoint = "statx", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

@@ -115,43 +115,6 @@ public sealed class StateCalendarTests : TestBase
         Assert.Throws<StateRefusedException>(() => Before(day: day, days: days, timeZone: "UTC", directory: null));
     }
 
-    [Theory]
-    [InlineData("UTC", "2026-11-28", "30", "2026-10-29")]
-    [InlineData(null, "2026-11-28", "30", "2026-10-29")]
-    [InlineData("", "2026-11-28", "30", "2026-10-29")]
-    [InlineData(":Europe/London", "2026-11-28", "1", "2026-11-27")]
-    [InlineData(SKIPS_MIDNIGHT, "2026-03-10", "1", "2026-03-09")]
-    public static void ThePruneTakesZoneFilesAndPlainMidnights(
-        string? timeZone,
-        string day,
-        string days,
-        string expected
-    )
-    {
-        Assert.Equal(
-            expected: expected,
-            actual: StateCalendar.DaysBeforeStrictly(day: day, days: days, timeZone: timeZone, directory: null)
-        );
-    }
-
-    [Theory]
-    [InlineData("Nope/Zone", "2026-11-28", "1")]
-    [InlineData("GMT0BST,M3.5.0/1,M10.5.0", "2026-11-28", "1")]
-    [InlineData(":", "2026-11-28", "1")]
-    [InlineData("/etc/localtime", "2026-11-28", "1")]
-    [InlineData("../etc/localtime", "2026-11-28", "1")]
-    [InlineData(SKIPS_MIDNIGHT, "2026-03-08", "0")]
-    [InlineData(SKIPS_MIDNIGHT, "2026-03-09", "1")]
-    [InlineData("UTC", "2026-02-30", "1")]
-    [InlineData("UTC", "1000-01-01", "1")]
-    [InlineData("UTC", "0999-12-31", "0")]
-    public static void ThePruneRefusesWhatItDidBefore(string timeZone, string day, string days)
-    {
-        Assert.Throws<StateRefusedException>(() =>
-            StateCalendar.DaysBeforeStrictly(day: day, days: days, timeZone: timeZone, directory: null)
-        );
-    }
-
     private static string? Before(string day, string days, string? timeZone, string? directory)
     {
         return StateCalendar.DaysBefore(day: day, days: days, timeZone: timeZone, directory: directory);

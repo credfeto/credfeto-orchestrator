@@ -608,17 +608,17 @@ main() {
                     continue
                 fi
                 # 0: un-blocked (a capped budget reset); 1: blocked; 2: the runaway-blocked marker could not be read
-                # (unknown), so the Issue is neither reset nor taken for blocked: it is skipped this tick, and the
-                # repository stays serialised, as its bot-driven PR exists.
+                # (unknown) or removed, so the Issue is neither reset nor taken for blocked: it is skipped this tick,
+                # and the repository stays serialised, as its bot-driven PR exists.
                 capped_reset_status=1
                 if ! issue_json_has_blocked_label "${issue_json}" fields; then
                     capped_reset_status=0
                     reset_issue_invocation_counts_if_capped "${item_id}" "${item_repo}" || capped_reset_status=$?
                 fi
                 if [ "${capped_reset_status}" -eq 2 ]; then
-                    warn "Skipping Issue #${item_id} in ${item_repo}: could not read its runaway-blocked marker — retrying next tick"
+                    warn "Skipping Issue #${item_id} in ${item_repo}: could not read or remove its runaway-blocked marker — retrying next tick"
                     count_error=$((count_error + 1))
-                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "could not read the runaway-blocked marker - skipping this item for now")")
+                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "could not read or remove the runaway-blocked marker - skipping this item for now")")
                     skip_repos+=("${item_repo}")
                     continue
                 fi
@@ -676,17 +676,17 @@ main() {
                 fi
 
                 # 0: un-blocked (a capped budget reset); 1: blocked; 2: the runaway-blocked marker could not be read
-                # (unknown), so the PR is neither reset nor taken for blocked: it is skipped this tick, and its
-                # repository serialised, as for a PR whose state could not be fetched.
+                # (unknown) or removed, so the PR is neither reset nor taken for blocked: it is skipped this tick, and
+                # its repository serialised, as for a PR whose state could not be fetched.
                 capped_reset_status=1
                 if ! pr_json_has_blocked_label "${pr_json}" fields; then
                     capped_reset_status=0
                     reset_pr_invocation_counts_if_capped "${open_pr}" "${item_repo}" || capped_reset_status=$?
                 fi
                 if [ "${capped_reset_status}" -eq 2 ]; then
-                    warn "Skipping PR #${open_pr} in ${item_repo}: could not read its runaway-blocked marker — retrying next tick"
+                    warn "Skipping PR #${open_pr} in ${item_repo}: could not read or remove its runaway-blocked marker — retrying next tick"
                     count_error=$((count_error + 1))
-                    item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "could not read the runaway-blocked marker - skipping this item for now")")
+                    item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "could not read or remove the runaway-blocked marker - skipping this item for now")")
                     skip_repos+=("${item_repo}")
                     continue
                 fi
@@ -1012,18 +1012,25 @@ main() {
                     && issue_blocked_without_plan_needs_replan "${item_id}" "${issue_json}"; then
                     # Blocked with no plan leaves a human nothing to approve, so plan it instead
                     # of skipping it.
+                    # The marker first, as it is what limits this to once per Blocked spell: one the tool cannot write
+                    # leaves the Issue blocked and skipped this tick, rather than re-planned on every tick
+                    if ! mark_issue_blocked_replan "${item_id}"; then
+                        info "Issue #${item_id} in ${item_repo} is blocked — skipping"
+                        count_error=$((count_error + 1))
+                        item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "blocked with no plan, but the blocked-replan marker could not be written - skipping this item for now")")
+                        continue
+                    fi
                     info "Issue #${item_id} in ${item_repo} is blocked with no plan posted, re-invoking to plan"
-                    mark_issue_blocked_replan "${item_id}"
                     notify_discord_blocked_issue_replanning "${item_id}"
                 elif capped_reset_status=1; issue_json_has_blocked_label "${issue_json}" fields \
                     || { capped_reset_status=0; reset_issue_invocation_counts_if_capped "${item_id}" "${item_repo}" \
                         || capped_reset_status=$?; [ "${capped_reset_status}" -ne 0 ]; }; then
-                    # capped_reset_status 2: the runaway-blocked marker could not be read (unknown), so the Issue is
-                    # neither reset nor taken for blocked: it is skipped this tick
+                    # capped_reset_status 2: the runaway-blocked marker could not be read (unknown) or removed, so the
+                    # Issue is neither reset nor taken for blocked: it is skipped this tick
                     if [ "${capped_reset_status}" -eq 2 ]; then
-                        warn "Skipping Issue #${item_id} in ${item_repo}: could not read its runaway-blocked marker — retrying next tick"
+                        warn "Skipping Issue #${item_id} in ${item_repo}: could not read or remove its runaway-blocked marker — retrying next tick"
                         count_error=$((count_error + 1))
-                        item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "could not read the runaway-blocked marker - skipping this item for now")")
+                        item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "could not read or remove the runaway-blocked marker - skipping this item for now")")
                         continue
                     fi
                     info "Issue #${item_id} in ${item_repo} is blocked — skipping"
@@ -1257,17 +1264,17 @@ main() {
             fi
 
             # 0: un-blocked (a capped budget reset); 1: blocked; 2: the runaway-blocked marker could not be read
-            # (unknown), so the PR is neither reset nor taken for blocked: it is skipped this tick, and its repository
-            # serialised, as for an open PR whose status cannot be determined (#1134).
+            # (unknown) or removed, so the PR is neither reset nor taken for blocked: it is skipped this tick, and its
+            # repository serialised, as for an open PR whose status cannot be determined (#1134).
             capped_reset_status=1
             if ! pr_json_has_blocked_label "${pr_json}" fields; then
                 capped_reset_status=0
                 reset_pr_invocation_counts_if_capped "${item_id}" "${item_repo}" || capped_reset_status=$?
             fi
             if [ "${capped_reset_status}" -eq 2 ]; then
-                warn "Skipping PR #${item_id} in ${item_repo}: could not read its runaway-blocked marker — retrying next tick"
+                warn "Skipping PR #${item_id} in ${item_repo}: could not read or remove its runaway-blocked marker — retrying next tick"
                 count_error=$((count_error + 1))
-                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "could not read the runaway-blocked marker - skipping this item for now")")
+                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "could not read or remove the runaway-blocked marker - skipping this item for now")")
                 skip_repos+=("${item_repo}")
                 continue
             fi
