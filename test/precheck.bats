@@ -52,11 +52,11 @@ STUBEOF
 
 # A line for a fake tool's script that passes the podman reads on to the tool stub (test/tool_stub.bash), whose stand-ins
 # run them against the podman stub, and the state reads and records that always ask the tool (the pre-check result and
-# its record among them, and the pull-duration history since slice 87 of ~108), whose stand-ins read and write the
-# state files, so the fake sees only the podman writes
+# its record among them, the pull-duration history since slice 87 of ~108, and the per-item directories since slice 88),
+# whose stand-ins read and write the state files, so the fake sees only the podman writes
 _podman_reads_to_tool_stub() {
     # shellcheck disable=SC2016  # the line is a script for the stub, expanded when it runs
-    printf '[ "$1" != podman ] || case "$2" in container-exists | has-container | container-running | image-exists | image-sha) exec %q "$@" ;; esac; [ "$1" != state ] || case "$2" in precheck-result | last-diagnostic | pull-duration-baseline | rate-limit | save-precheck-result | save-last-diagnostic | record-pull-duration | record-preflight-failure | append-session-denials) exec %q "$@" ;; esac' \
+    printf '[ "$1" != podman ] || case "$2" in container-exists | has-container | container-running | image-exists | image-sha) exec %q "$@" ;; esac; [ "$1" != state ] || case "$2" in precheck-result | last-diagnostic | pull-duration-baseline | rate-limit | save-precheck-result | save-last-diagnostic | record-pull-duration | record-preflight-failure | append-session-denials | ensure-item-dir | link-pivot-dir) exec %q "$@" ;; esac' \
         "${STUB_BIN}/orchestrator-tool-stub" "${STUB_BIN}/orchestrator-tool-stub"
 }
 

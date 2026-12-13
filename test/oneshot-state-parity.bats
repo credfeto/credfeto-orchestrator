@@ -287,13 +287,12 @@ _state_parity_locales() {
 # The end-to-end check the plan asks for before each phase's PR: the cases through the freshly built tool, given as
 # ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd). Skipped
 # when it is not set, as in CI, which has no tool on PATH.
-@test "every state parity case prints, returns and leaves the same through ORCHESTRATOR_CMD when switched on (#252)" {
+@test "every state parity case prints, returns and leaves the same through ORCHESTRATOR_CMD (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
     local root="${BATS_TEST_TMPDIR}/root" locale
     mkdir -p "${root}"
     for STATE_FIXTURE in "${STATE_FIXTURES[@]}"; do
         while IFS= read -r locale; do
-            ORCHESTRATOR_DOTNET_STATE=1
             ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
             LC_ALL="${locale}" run _check_state_parity_cases "${root}"
             if [ "${status}" -ne 0 ]; then
@@ -333,7 +332,6 @@ _state_parity_locales() {
     fi
     local root="${BATS_TEST_TMPDIR}/root" count index result results="${BATS_TEST_TMPDIR}/results" locale
     mkdir -p "${root}"
-    ORCHESTRATOR_DOTNET_STATE=0
     count=$(jq '.cases | length' "${STATE_FIXTURE}")
     : > "${results}"
     for ((index = 0; index < count; index++)); do

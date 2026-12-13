@@ -6,10 +6,12 @@
 # Golden parity cases for the lib/state writes in the .NET rewrite (#252). test/fixtures/state-writes-parity.json,
 # test/fixtures/state-writes-steps-parity.json (more cases of the writes that always ask the tool since slice 86 of
 # ~108, in a file of their own for the commit hook's size cap), test/fixtures/state-writes-records-parity.json (edge
-# cases of the record writes that always ask the tool since slice 87 of ~108) and test/fixtures/state-dirs-parity.json
-# (the per-item state directories) hold, for each case, the lib/state function, its arguments, the umask it runs
-# under (022 unless
-# given), the files it finds under ORCHESTRATOR_STATE_DIR (each a regular file with its content and mode, a directory
+# cases of the record writes that always ask the tool since slice 87 of ~108), test/fixtures/state-dirs-parity.json
+# (the per-item state directories) and test/fixtures/state-dirs-steps-parity.json (edge cases of the directory steps,
+# which always ask the tool since slice 88 of ~108) hold, for each case, the lib/state function, its arguments, the
+# umask it runs under (022 unless given), the directory it runs in (cwd, a path under ORCHESTRATOR_STATE_DIR, for
+# relative arguments; the bats working directory unless given),
+# the files it finds under ORCHESTRATOR_STATE_DIR (each a regular file with its content and mode, a directory
 # with its mode, a symbolic link, a hard link to another of the files or, with fifo, a FIFO; owner/repo, which is
 # SESSION_BASE_DIR, is made first unless the case says
 # no_session_dir; a regular file or directory marked old has its times set to 2001-01-01, a directory's once
@@ -35,9 +37,12 @@
 # (the read returns 2, unknown) for any other, and regenerating keeps their recorded results as they are.
 #
 # The writes of STATE_WRITES_TOOL_WRITES always ask the tool since slice 86 of ~108 (STATE_WRITES_RECORD_WRITES since
-# slice 87) deleted their bash: their cases hold what that bash printed, returned and left behind, and tool_status,
-# what the tool must exit with for the same steps (0 when every step bash took succeeded, 1 when one failed as bash's
-# did, the highest over a function's calls; null when bash took no step the tool takes, so the tool is not asked). A
+# slice 87, STATE_WRITES_DIR_WRITES since slice 88) deleted their bash: their cases hold what that bash printed,
+# returned and left behind, and tool_status, what the tool must exit with for the same steps (0 when every step bash
+# took succeeded, 1 when one failed as bash's did, the highest over a function's calls; null when bash took no step
+# the tool takes, so the tool is not asked; link-pivot-dir always 0, as the function always ran to its end). A case of
+# link_pivot_pr_item_dir and its two callers also holds tool_stdout, the words link-pivot-dir must print, one per line,
+# for the lines bash showed (issue-dir-failed, activity-failed, kept, remove-failed, link-failed; "" for none). A
 # case marked "refuses" (with why) is one the tool must refuse, exiting 3 and leaving every path as it was: an argument
 # that is not UTF-8, a write bash would block on for ever (a `>` or `>>` onto a FIFO with no reader: bash is never run
 # on those, their stdout and status are what the function gives when that write fails and left is the files as built),
@@ -47,10 +52,10 @@
 # exit with tool_status, print stdout, return the status (or what STATE_WRITES_STATUS_OVERRIDES says) and leave left.
 #
 # To regenerate the recorded results after a change to the cases, run the last test with STATE_WRITES_PARITY_REGENERATE
-# set to a directory, on a tree from before slice 87 of ~108 (668071ba or earlier, back to slice 84); it writes each
-# fixture there under its own name, keeping its cases and recording what the shell prints, returns and leaves behind,
-# and the tool_status of each STATE_WRITES_TOOL_WRITES case from the statuses of the steps bash ran. A case whose
-# function has no bash on that tree (slice 86's writes on 668071ba) keeps its recorded results.
+# set to a directory, on a tree from before slice 88 of ~108 (e2fee11b); it writes each fixture there under its own
+# name, keeping its cases and recording what the shell prints, returns and leaves behind, and the tool_status (and
+# tool_stdout) of each STATE_WRITES_TOOL_WRITES case from the steps bash ran and the lines it showed. A case whose
+# function has no bash on that tree (slice 86's and 87's writes on e2fee11b) keeps its recorded results.
 
 bats_require_minimum_version 1.5.0
 
@@ -61,8 +66,14 @@ load oneshot_helper
 STATE_WRITES_FIXTURES=("${BATS_TEST_DIRNAME}/fixtures/state-writes-parity.json"
     "${BATS_TEST_DIRNAME}/fixtures/state-writes-steps-parity.json"
     "${BATS_TEST_DIRNAME}/fixtures/state-writes-records-parity.json"
-    "${BATS_TEST_DIRNAME}/fixtures/state-dirs-parity.json")
+    "${BATS_TEST_DIRNAME}/fixtures/state-dirs-parity.json"
+    "${BATS_TEST_DIRNAME}/fixtures/state-dirs-steps-parity.json")
 STATE_WRITES_FIXTURE="${STATE_WRITES_FIXTURES[0]}"
+
+# 0 while _check_state_writes_cases runs the cases whose function has bash on this tree through that bash, 1 while it
+# runs the others through ORCHESTRATOR_CMD (the tests' "switched on" pass, named after the ORCHESTRATOR_DOTNET_STATE
+# switch, which slice 88 of ~108 deleted: the harness sets it only on an older tree, in _state_writes_call)
+STATE_WRITES_THROUGH_TOOL=0
 
 # The time a file marked old starts with: 2001-01-01T00:00:00Z
 STATE_WRITES_OLD_TIME=978307200
@@ -90,20 +101,25 @@ _state_writes_tool_read() {
 STATE_WRITES_RECORD_WRITES=(save_precheck_result save_last_diagnostic record_pull_duration record_preflight_failure
     append_session_denials_line)
 
-# The functions among STATE_WRITES_FUNCTIONS whose writes always ask the tool (since slice 86 of ~108, and
-# STATE_WRITES_RECORD_WRITES since slice 87), with no bash
+# The directory functions among STATE_WRITES_FUNCTIONS that always ask the tool since slice 88 of ~108, with no bash
+# (ensure-item-dir, and link-pivot-dir through link_pivot_pr_item_dir)
+STATE_WRITES_DIR_WRITES=(ensure_item_state_dir link_pivot_pr_item_dir link_pivot_pr_transcripts
+    link_pivot_pr_codegraph_index)
+
+# The functions among STATE_WRITES_FUNCTIONS whose writes always ask the tool (since slice 86 of ~108,
+# STATE_WRITES_RECORD_WRITES since slice 87 and STATE_WRITES_DIR_WRITES since slice 88), with no bash
 STATE_WRITES_TOOL_WRITES=(save_infra_failure_count save_pr_invocation_counts save_issue_invocation_counts
     save_env_unblock_attempts save_rate_limit clear_owner_rate_limit mark_capped_block_for_forgiveness
     mark_env_unblock_cap_notified mark_issue_plan_block mark_issue_blocked_replan mark_background_stall
     clear_infra_failure_count clear_preflight_failure clear_runaway_blocked_marker reset_env_unblock_attempts
     clear_issue_plan_block_marker clear_issue_blocked_replan_marker clear_background_stall_marker clear_last_diagnostic
     clear_blocked_marker rearm_closed_issue_markers save_daily_digest_marker prune_session_denials_files
-    "${STATE_WRITES_RECORD_WRITES[@]}")
+    "${STATE_WRITES_RECORD_WRITES[@]}" "${STATE_WRITES_DIR_WRITES[@]}")
 
 # The tool commands those functions run
 STATE_WRITES_TOOL_COMMANDS=(save-infra-failures save-invocations save-env-unblock-attempts save-rate-limit
     clear-rate-limit mark clear save-digest-marker prune-session-denials save-precheck-result save-last-diagnostic
-    record-pull-duration record-preflight-failure append-session-denials)
+    record-pull-duration record-preflight-failure append-session-denials ensure-item-dir link-pivot-dir)
 
 # The status a STATE_WRITES_TOOL_WRITES case must return through the tool, by function: a jq expression over the case
 # (for example 'if .tool_status == 1 then 1 else .status end' for a function that now fails closed where its write
@@ -112,6 +128,9 @@ declare -gA STATE_WRITES_STATUS_OVERRIDES=(
     [clear_runaway_blocked_marker]='if (.tool_status // 0) == 0 then .status else 1 end'
     [mark_issue_blocked_replan]='if (.tool_status // 0) == 0 then .status else 1 end'
     [mark_env_unblock_cap_notified]='if (.tool_status // 0) == 0 then .status else 1 end'
+    # SLICE-88-STATUS-OVERRIDES: one line per STATE_WRITES_DIR_WRITES function whose return status changes in slice 88
+    # of ~108 (from agent C's report), for example
+    #   [ensure_item_state_dir]='if (.tool_status // 0) == 0 then .status else 1 end'
 )
 
 # Prints the files STATE_WRITES_TOOL_WRITES case $1 must leave through the tool, as JSON: $3 (its recorded left, or the
@@ -153,9 +172,28 @@ _state_writes_have_record_bash() {
     declare -f save_precheck_result | grep -q ORCHESTRATOR_DOTNET_STATE
 }
 
+# Succeeds on a tree whose STATE_WRITES_DIR_WRITES still have their bash (before slice 88 of ~108, e2fee11b or
+# earlier), which recorded their cases; there the switch decides, so the harness turns it off for every call
+# (_state_writes_call), and after that slice, with no switch left, it sets nothing
+_state_writes_have_dir_bash() {
+    declare -f ensure_item_state_dir | grep -q ORCHESTRATOR_DOTNET_STATE
+}
+
+# Returns 0 when case $1's function is one of STATE_WRITES_DIR_WRITES
+_state_writes_dir_write() {
+    [[ " ${STATE_WRITES_DIR_WRITES[*]} " == *" $(_state_writes_case "$1" '.function') "* ]]
+}
+
+# Returns 0 when case $1's function asks link-pivot-dir (link_pivot_pr_item_dir and its two callers)
+_state_writes_link_pivot() {
+    [[ "$(_state_writes_case "$1" '.function')" == link_pivot_pr_* ]]
+}
+
 # Succeeds when this tree has the bash of STATE_WRITES_TOOL_WRITES case $1's function
 _state_writes_case_has_bash() {
-    if [[ " ${STATE_WRITES_RECORD_WRITES[*]} " == *" $(_state_writes_case "$1" '.function') "* ]]; then
+    if _state_writes_dir_write "$1"; then
+        _state_writes_have_dir_bash
+    elif [[ " ${STATE_WRITES_RECORD_WRITES[*]} " == *" $(_state_writes_case "$1" '.function') "* ]]; then
         _state_writes_have_record_bash
     else
         _state_writes_have_bash_writes
@@ -180,18 +218,52 @@ _state_writes_have_locale() {
     locale -a 2> /dev/null | tr '[:upper:]' '[:lower:]' | tr -d -- '-' | grep -qxF -- "${wanted}"
 }
 
-# Replaces mkdir, touch, rm, mv and date (but for date -Iseconds) with functions that run the command and append its
-# name and status to $1, one line each, for _state_writes_tool_status, and warn with one that logs "warn 0" first
+# The word link-pivot-dir prints for a line link_pivot_pr_item_dir shows with text $*, or 0 for any other line
+_state_writes_word() {
+    case "$*" in
+        "Failed to create "*) printf 'issue-dir-failed' ;;
+        "Failed to record pivot activity "*) printf 'activity-failed' ;;
+        "Failed to remove empty "*) printf 'remove-failed' ;;
+        "Failed to link PR "*) printf 'link-failed' ;;
+        "PR #"*" already has "*) printf 'kept' ;;
+        *) printf '0' ;;
+    esac
+}
+
+# Replaces mkdir, chmod, touch, find, rmdir, ln, rm, mv and date (but for date -Iseconds) with functions that run the
+# command and append its name and status to $1, one line each, for _state_writes_tool_status, and warn and info with
+# ones that log "warn <word>" or "info <word>" first (_state_writes_word), for _state_writes_tool_stdout
 _state_writes_log_steps() {
     _STATE_WRITES_STEPS="$1"
     eval "$(declare -f warn | sed '1s/^warn /_state_writes_warn /')"
+    eval "$(declare -f info | sed '1s/^info /_state_writes_info /')"
     warn() {
-        _state_writes_step warn 0
+        printf 'warn %s\n' "$(_state_writes_word "$*")" >> "${_STATE_WRITES_STEPS}"
         _state_writes_warn "$@"
+    }
+    info() {
+        printf 'info %s\n' "$(_state_writes_word "$*")" >> "${_STATE_WRITES_STEPS}"
+        _state_writes_info "$@"
     }
     mkdir() {
         command mkdir "$@"
         _state_writes_step mkdir "$?"
+    }
+    chmod() {
+        command chmod "$@"
+        _state_writes_step chmod "$?"
+    }
+    find() {
+        command find "$@"
+        _state_writes_step find "$?"
+    }
+    rmdir() {
+        command rmdir "$@"
+        _state_writes_step rmdir "$?"
+    }
+    ln() {
+        command ln "$@"
+        _state_writes_step ln "$?"
     }
     touch() {
         command touch "$@"
@@ -228,7 +300,8 @@ _state_writes_step() {
 # the cutoff date or an rm -f failed; for the precheck result, the last diagnostic and the session-denials line 1 when
 # the write failed (bash warned: each warns exactly when its `>`, `>>` or mv -f failed; mkdir -p's failure is
 # ignored); for the pull durations and the pre-flight record 1 when the function failed (mkdir -p, the arithmetic, the
-# write or the mv), else 0; null when bash ran no step the tool takes (a capped-block mark for an item under its
+# write or the mv), else 0; for ensure-item-dir 1 when mkdir -p or a chmod failed, else 0; for link-pivot-dir 0 (the
+# function always ran to its end); null when bash ran no step the tool takes (a capped-block mark for an item under its
 # caps), as then the tool is not asked
 _state_writes_tool_status() {
     local index="$1" status="$2" steps="$3"
@@ -237,6 +310,12 @@ _state_writes_tool_status() {
         return 0
     fi
     case "$(_state_writes_case "${index}" '.function')" in
+        ensure_item_state_dir)
+            awk '($1 == "mkdir" || $1 == "chmod") && $2 != 0 { f = 1 } END { printf "%s", f + 0 }' "${steps}"
+            ;;
+        link_pivot_pr_*)
+            printf '0'
+            ;;
         mark_*)
             awk '$1 == "touch" { s = ($2 == 0 ? 0 : 1) } END { printf "%s", (s == "" ? "null" : s) }' "${steps}"
             ;;
@@ -255,14 +334,31 @@ _state_writes_tool_status() {
     esac
 }
 
+# Prints, as printf %b text, the words link-pivot-dir must print for the lines link_pivot_pr_item_dir showed, from the
+# steps logged in $1 (_state_writes_log_steps): one per line, in order
+_state_writes_tool_stdout() {
+    awk '($1 == "warn" || $1 == "info") && $2 != "0" { printf "%s\\n", $2 }' "$1"
+}
+
 # Writes a counting ORCHESTRATOR_CMD to $1: it runs ORCHESTRATOR_PARITY_CMD, then logs the call's first two words and
-# its exit status to $2
+# its exit status to $2, and appends what a link-pivot-dir call printed to $2.stdout
 _state_writes_counting_cmd() {
     {
         printf '#!/usr/bin/env bash\ncalls=%q\ntool=%q\n' "$2" "${ORCHESTRATOR_PARITY_CMD}"
         cat << 'EOF'
-"${tool}" "$@"
+# Not through a temporary file: a case's umask (0777) would leave it unwritable
+out=$(
+    "${tool}" "$@"
+    status=$?
+    printf x
+    exit "${status}"
+)
 status=$?
+out=${out%x}
+printf '%s' "${out}"
+if [ "${2:-}" = link-pivot-dir ]; then
+    printf '%s' "${out}" >> "${calls}.stdout"
+fi
 printf '%s %s %s\n' "${1:-}" "${2:-}" "${status}" >> "${calls}"
 exit "${status}"
 EOF
@@ -338,16 +434,18 @@ _state_writes_clear() {
 }
 
 # Runs case $2's lib/state function over its files, built afresh in directory $1, under the case's umask (and
-# locale), with @STATE@ in an argument standing for the state directory. Prints what the function printed, the state
-# directory's path as @STATE@, then a dot and its status (1 when it died); its stderr goes to $3. Given $4, the steps
-# it runs are logged there (_state_writes_log_steps); given $5, the files as built are listed there
-# (_state_writes_left) before it runs.
+# locale), in its cwd (under the state directory) when it has one, with @STATE@ in an argument standing for the state
+# directory. Prints what the function printed, the state directory's path as @STATE@, then a dot and its status (1
+# when it died); its stderr goes to $3. Given $4, the steps it runs are logged there (_state_writes_log_steps); given
+# $5, the files as built are listed there (_state_writes_left) before it runs. On a tree from before slice 88 of ~108
+# (_state_writes_have_dir_bash) the call runs with ORCHESTRATOR_DOTNET_STATE=0, so the directory functions run bash.
 _state_writes_call() {
     local root="$1" index="$2" stderr_file="$3" steps_file="${4:-}" before_file="${5:-}" function count arg decoded
-    local args=() name value case_umask case_locale output
+    local args=() name value case_umask case_locale case_cwd output
     function=$(_state_writes_case "${index}" '.function')
     case_locale=$(_state_writes_case "${index}" '.locale // empty')
     case_umask=$(_state_writes_case "${index}" '.umask // "022"')
+    case_cwd=$(_state_writes_case "${index}" '.cwd // empty')
     count=$(_state_writes_case "${index}" '.args | length')
     for ((arg = 0; arg < count; arg++)); do
         # printf -v keeps an argument's trailing newlines, which a command substitution would drop
@@ -395,6 +493,12 @@ _state_writes_call() {
                     command date "$@"
                 fi
             }
+            if _state_writes_have_dir_bash; then
+                ORCHESTRATOR_DOTNET_STATE=0
+            fi
+            if [ -n "${case_cwd}" ]; then
+                cd "${root}/state/$(_state_writes_decode "${case_cwd}")" || exit 98
+            fi
             if [ -n "${steps_file}" ]; then
                 _state_writes_log_steps "${steps_file}"
             fi
@@ -458,7 +562,7 @@ _state_writes_left() {
     done < <(cd "$1" && find . -mindepth 1 -print0 | LC_ALL=C sort -z) | jq -s -c '.'
 }
 
-# Runs every case for the locale the caller set in LC_ALL, as the caller has set ORCHESTRATOR_DOTNET_STATE, and prints
+# Runs every case for the locale the caller set in LC_ALL, as the caller has set STATE_WRITES_THROUGH_TOOL, and prints
 # one line for each whose output, status or files left behind differ from the fixture. A case with a locale of its
 # own runs once (in the C.UTF-8 pass), in that locale, where the host has it. Switched off, it skips the
 # STATE_WRITES_TOOL_READS cases, which have no bash to run, and the STATE_WRITES_TOOL_WRITES cases on a tree without
@@ -489,14 +593,14 @@ _check_state_writes_cases() {
         tool_read=0
         if _state_writes_tool_read "${index}"; then
             tool_read=1
-            [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] || continue
+            [ "${STATE_WRITES_THROUGH_TOOL}" = 1 ] || continue
         elif _state_writes_tool_write "${index}"; then
             if _state_writes_case_has_bash "${index}"; then
                 # This tree's bash recorded the case: only switched off, and never where bash blocks
-                [ "${ORCHESTRATOR_DOTNET_STATE}" = 0 ] || continue
+                [ "${STATE_WRITES_THROUGH_TOOL}" = 0 ] || continue
                 ! _state_writes_bash_blocks "${index}" || continue
             else
-                [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] || continue
+                [ "${STATE_WRITES_THROUGH_TOOL}" = 1 ] || continue
                 _check_state_writes_tool_case "${root}" "${calls}" "${index}" || failures=$((failures + 1))
                 continue
             fi
@@ -506,7 +610,7 @@ _check_state_writes_cases() {
             printf x
         )
         expected_status=$(_state_writes_case "${index}" '.status')
-        result=$(_state_writes_call "${root}/case" "${index}" "${root}/stderr-${ORCHESTRATOR_DOTNET_STATE}-${index}")
+        result=$(_state_writes_call "${root}/case" "${index}" "${root}/stderr-${STATE_WRITES_THROUGH_TOOL}-${index}")
         if [ "${tool_read}" = 1 ]; then
             warned=answers
             if grep -q 'taking its answer as unknown' "${root}/stderr-1-${index}"; then
@@ -538,7 +642,7 @@ _check_state_writes_cases() {
                 "$(_state_writes_case "${index}" '.left | tojson')"
             failures=$((failures + 1))
         fi
-        if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && [ "${tool_read}" = 0 ]; then
+        if [ "${STATE_WRITES_THROUGH_TOOL}" = 1 ] && [ "${tool_read}" = 0 ]; then
             warned=answers
             if grep -qE '((writing|removing) it|answering) in bash instead' "${root}/stderr-1-${index}"; then
                 warned=refuses
@@ -560,18 +664,29 @@ _check_state_writes_cases() {
 # Runs STATE_WRITES_TOOL_WRITES case $3 through the tool (ORCHESTRATOR_CMD, the counting wrapper logging to $2) in
 # directory $1 and prints one line for each way it differs from the fixture: the tool's exit (the highest over the
 # function's calls) must be the case's tool_status; an "answers" case must print stdout, return its status
-# (_state_writes_expected_status) and leave left; a "refuses" case must leave every path as it was built.
+# (_state_writes_expected_status) and leave left, and link-pivot-dir must have printed its tool_stdout (the counting
+# wrapper's $2.stdout); a "refuses" case must leave every path as it was built.
 _check_state_writes_tool_case() {
     local root="$1" calls="$2" index="$3" name tool first result exits expected expected_status left failures=0
+    local printed
     name=$(_state_writes_case "${index}" '.name')
     tool=$(_state_writes_case "${index}" '.tool')
     first=$(($(wc -l < "${calls}") + 1))
+    : > "${calls}.stdout"
     result=$(_state_writes_call "${root}/case" "${index}" "${root}/stderr-1-${index}" "" "${root}/before")
     exits=$(_state_writes_tool_exits "${calls}" "${first}")
     if [ "${exits}" != "$(_state_writes_case "${index}" '.tool_status')" ]; then
         printf 'case %d (%s): the tool exited %s, expected %s\n' "${index}" "${name}" "${exits}" \
             "$(_state_writes_case "${index}" '.tool_status')"
         failures=$((failures + 1))
+    fi
+    if [ "${tool}" = answers ] && _state_writes_link_pivot "${index}"; then
+        printed=$(_state_writes_escape < "${calls}.stdout")
+        if [ "${printed}" != "$(_state_writes_case "${index}" '.tool_stdout')" ]; then
+            printf 'case %d (%s): link-pivot-dir printed [%s], expected [%s]\n' "${index}" "${name}" "${printed}" \
+                "$(_state_writes_case "${index}" '.tool_stdout')"
+            failures=$((failures + 1))
+        fi
     fi
     left=$(_state_writes_left "${root}/case/state")
     if [ "${tool}" = refuses ]; then
@@ -629,7 +744,7 @@ _state_writes_skip_root() {
     _state_writes_skip_root
     local root="${BATS_TEST_TMPDIR}/root" locale
     mkdir -p "${root}"
-    ORCHESTRATOR_DOTNET_STATE=0
+    STATE_WRITES_THROUGH_TOOL=0
     for STATE_WRITES_FIXTURE in "${STATE_WRITES_FIXTURES[@]}"; do
         while IFS= read -r locale; do
             LC_ALL="${locale}" run _check_state_writes_cases "${root}"
@@ -653,10 +768,10 @@ _state_writes_skip_root() {
     _state_writes_counting_cmd "${BATS_TEST_TMPDIR}/counting-cmd" "${calls}"
     for STATE_WRITES_FIXTURE in "${STATE_WRITES_FIXTURES[@]}"; do
         while IFS= read -r locale; do
-            ORCHESTRATOR_DOTNET_STATE=0
+            STATE_WRITES_THROUGH_TOOL=0
             LC_ALL="${locale}" run _check_state_writes_cases "${root}"
             [ "${status}" -eq 0 ]
-            ORCHESTRATOR_DOTNET_STATE=1
+            STATE_WRITES_THROUGH_TOOL=1
             ORCHESTRATOR_CMD="${BATS_TEST_TMPDIR}/counting-cmd"
             LC_ALL="${locale}" run _check_state_writes_cases "${root}" "${calls}"
             if [ "${status}" -ne 0 ]; then
@@ -755,9 +870,9 @@ DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers fa
             fi
             mkdir -p "${root}/off" "${root}/on"
             # The first day due always comes from the tool, so both runs ask the same one for it
-            ORCHESTRATOR_DOTNET_STATE=0 ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" LC_ALL="${locale}" \
+            ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" LC_ALL="${locale}" \
                 _digest_rollover_run "${root}/run" "${scenario}" "${root}/off"
-            ORCHESTRATOR_DOTNET_STATE=1 ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" LC_ALL="${locale}" \
+            ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}" LC_ALL="${locale}" \
                 _digest_rollover_run "${root}/run" "${scenario}" "${root}/on"
             for file in stdout left; do
                 if ! cmp -s "${root}/off/${file}" "${root}/on/${file}"; then
@@ -804,24 +919,33 @@ DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers fa
         | select((has("tool_status") | not) or (.tool == "refuses" and ((.why // "") == "" or .tool_status != 3))
             or (.tool == "answers" and (.tool_status | IN(0, 1, null) | not)))] | length' \
         "${STATE_WRITES_FIXTURES[@]}")" -eq 0 ]
+    # Every link-pivot-dir case says what the tool prints (words from the set, each ended by a newline) and exits 0
+    # unless refused; every ensure-item-dir case exits 0 or 1 unless refused
+    [ "$(jq -s '[.[].cases[] | select(.function | startswith("link_pivot_pr_"))
+        | select((.tool_stdout | type) != "string"
+            or (.tool_stdout | test("^((issue-dir-failed|activity-failed|kept|remove-failed|link-failed)\\\\n)*$") | not)
+            or (.tool == "answers" and .tool_status != 0))] | length' "${STATE_WRITES_FIXTURES[@]}")" -eq 0 ]
+    [ "$(jq -s '[.[].cases[] | select(.function == "ensure_item_state_dir" and .tool == "answers"
+        and (.tool_status | IN(0, 1) | not))] | length' "${STATE_WRITES_FIXTURES[@]}")" -eq 0 ]
 }
 
 # Rewrites the fixtures' recorded results from the shell functions: STATE_WRITES_PARITY_REGENERATE names the directory
 # each is written to, under its own name. The STATE_WRITES_TOOL_READS cases keep their recorded results, which only a
 # tree from before slice 84 of ~107 (191f6a3f or earlier) can record, as do the writes bash blocks on. Only a tree
-# from before slice 87 of ~108 (668071ba or earlier) has the bash of the STATE_WRITES_RECORD_WRITES, and one from
-# before slice 86 (cb54e190 or earlier) that of the other STATE_WRITES_TOOL_WRITES, whose tool_status it records from
-# the steps bash ran (_state_writes_tool_status); a STATE_WRITES_TOOL_WRITES case without its bash here keeps its
-# recorded results.
+# from before slice 88 of ~108 (e2fee11b or earlier) has the bash of the STATE_WRITES_DIR_WRITES, one from before
+# slice 87 (668071ba or earlier) that of the STATE_WRITES_RECORD_WRITES, and one from before slice 86 (cb54e190 or
+# earlier) that of the other STATE_WRITES_TOOL_WRITES, whose tool_status (and, for link-pivot-dir, tool_stdout) it
+# records from the steps bash ran and the lines it showed (_state_writes_tool_status, _state_writes_tool_stdout); a
+# STATE_WRITES_TOOL_WRITES case without its bash here keeps its recorded results.
 @test "regenerate the state writes parity fixture when STATE_WRITES_PARITY_REGENERATE is set (#252)" {
     [ -n "${STATE_WRITES_PARITY_REGENERATE:-}" ] || skip "STATE_WRITES_PARITY_REGENERATE is not set"
     _state_writes_skip_root
-    _state_writes_have_record_bash \
-        || skip "regenerate on a tree from before slice 87 of ~108: the writes have no bash here"
+    _state_writes_have_dir_bash \
+        || skip "regenerate on a tree from before slice 88 of ~108: the writes have no bash here"
     local root="${BATS_TEST_TMPDIR}/root" count index result results="${BATS_TEST_TMPDIR}/results"
-    local steps="${BATS_TEST_TMPDIR}/steps" tool_status
+    local steps="${BATS_TEST_TMPDIR}/steps" tool_status tool_stdout
     mkdir -p "${root}" "${STATE_WRITES_PARITY_REGENERATE}"
-    ORCHESTRATOR_DOTNET_STATE=0
+    STATE_WRITES_THROUGH_TOOL=0
     for STATE_WRITES_FIXTURE in "${STATE_WRITES_FIXTURES[@]}"; do
         count=$(jq '.cases | length' "${STATE_WRITES_FIXTURE}")
         : > "${results}"
@@ -832,9 +956,8 @@ DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers fa
             fi
             if _state_writes_bash_blocks "${index}" \
                 || { _state_writes_tool_write "${index}" && ! _state_writes_case_has_bash "${index}"; }; then
-                jq -c --argjson i "${index}" '.cases[$i] | {stdout, status, left, tool_status}' \
-                    "${STATE_WRITES_FIXTURE}" \
-                    >> "${results}"
+                jq -c --argjson i "${index}" '.cases[$i] | {stdout, status, left, tool_status}
+                    + if has("tool_stdout") then {tool_stdout} else {} end' "${STATE_WRITES_FIXTURE}" >> "${results}"
                 continue
             fi
             : > "${steps}"
@@ -843,10 +966,19 @@ DIGEST_ROLLOVER_SCENARIOS=(yesterday:answers catch-up:answers clamped:answers fa
             if _state_writes_tool_write "${index}"; then
                 tool_status=$(_state_writes_tool_status "${index}" "${result##*.}" "${steps}")
             fi
+            tool_stdout='"none"'
+            if _state_writes_link_pivot "${index}"; then
+                tool_stdout='""'
+                if [ "$(_state_writes_case "${index}" '.tool')" = answers ]; then
+                    tool_stdout=$(jq -n -c --arg s "$(_state_writes_tool_stdout "${steps}")" '$s')
+                fi
+            fi
             jq -n -c --arg stdout "$(printf '%s' "${result%.*}" | _state_writes_escape)" --argjson status "${result##*.}" \
                 --argjson left "$(_state_writes_left "${root}/case/state")" --argjson tool_status "${tool_status}" \
+                --argjson tool_stdout "${tool_stdout}" \
                 '{stdout: $stdout, status: $status, left: $left}
-                 + if $tool_status == "none" then {} else {tool_status: $tool_status} end' >> "${results}"
+                 + if $tool_status == "none" then {} else {tool_status: $tool_status} end
+                 + if $tool_stdout == "none" then {} else {tool_stdout: $tool_stdout} end' >> "${results}"
         done
         _state_writes_clear "${root}/case"
         jq -a --indent 2 --slurpfile r "${results}" '.cases |= [to_entries[] | .value + $r[.key]]' \
