@@ -16,9 +16,12 @@ load test_helper
 load oneshot_helper
 
 # A stand-in for the tool: appends its arguments to ${TEST_TMP}/cmd_args (one a line, then ---), writes "tool stderr"
-# to stderr, prints ${TEST_TMP}/answer and exits with ${TEST_TMP}/status (0 when absent)
+# to stderr, prints ${TEST_TMP}/answer and exits with ${TEST_TMP}/status (0 when absent). The image pull and the
+# secret's creation, which always ask the tool, go to the tool stub (test/tool_stub.bash) instead and are not logged
+# here, so a test's podman stub answers them.
 make_podman_cmd_stub() {
     make_stub_multiline fake-orchestrator \
+        "[ \"\$1\" != podman ] || case \"\$2\" in pull-image | create-secret) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
         'printf "tool stderr\n" >&2' \
         'if [ -f "${TEST_TMP}/answer" ]; then cat "${TEST_TMP}/answer"; fi' \

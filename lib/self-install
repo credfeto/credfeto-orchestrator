@@ -378,7 +378,9 @@ _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 # slice 71 of ~95), discovery (since slice 75 of ~98), agent (since slice 78 of ~100), the git reads (since slice 79 of
 # ~100) and the podman reads (the container queries and text heuristics since slice 80 of ~101, the Claude result
 # reads since slice 81 of ~101) and state (since slice 88 of ~108) have no switch and every installed binary has them,
-# so they are never checked: always 1 (git and podman themselves are on only while their writes are). The
+# so they are never checked: always 1 (git and podman themselves are on only while their writes are; the image pull
+# and the secret's creation, podman pull-image and create-secret, have no switch since slice 89 of ~109 and are never
+# named by check_orchestrator_cmd_capabilities). The
 # self-install's feed reads check the binary's --capabilities themselves (_self_install_feed_read), since they run before this check
 _orchestrator_cmd_area_on() {
     local switch
@@ -411,8 +413,10 @@ _orchestrator_cmd_area_on() {
 # orchestrator_cmd_listed_options leaves those options out of the command's calls, since a binary built before them
 # would refuse the whole call as a usage error. It logs one line at most: the commands of the areas that are on which
 # this checkout's build lists and the binary lacks, or, for a binary that lists none (one built before
-# --capabilities), the areas that run in bash this run. Its stderr is thrown away, so an older binary's usage text
-# never reaches the journal. Always returns 0.
+# --capabilities), the areas that run in bash this run. podman pull-image and podman create-secret are never in that
+# line, since they have no bash to run instead (slice 89 of ~109): they are asked whatever the binary lists, and a
+# binary without them fails the pull or the secret's creation, warning each time. Its stderr is thrown away, so an
+# older binary's usage text never reaches the journal. Always returns 0.
 check_orchestrator_cmd_capabilities() {
     ORCHESTRATOR_CMD_CHECKED=0
     ORCHESTRATOR_CMD_CAPABILITIES=""
@@ -442,6 +446,9 @@ check_orchestrator_cmd_capabilities() {
 
     if [ -f "${ORCHESTRATOR_CMD_CAPABILITIES_FILE}" ]; then
         while IFS= read -r line || [ -n "${line}" ]; do
+            case "${line}" in
+                "podman pull-image" | "podman create-secret") continue ;;
+            esac
             if [ -z "${line}" ] || [ "${line}" = "${_ORCHESTRATOR_CMD_CAPABILITIES_HEADER}" ] \
                 || orchestrator_cmd_supports "${line}"; then
                 continue
