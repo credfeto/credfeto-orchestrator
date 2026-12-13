@@ -47,7 +47,7 @@ teardown() {
 assert_selfupdate_execstartpre() {
     local svc="$1"
     grep -qE "ExecStartPre=-/usr/bin/timeout 60 .*/git -C .* fetch origin$" "${svc}"
-    grep -qE 'ExecStartPre=-/usr/bin/timeout 30 /bin/sh -c .git -C .* merge --ff-only origin/main \|\| \{ find .*/\.git -name "\*\.lock" -mmin \+1 -delete; git -C .* merge --ff-only origin/main; \}.$' "${svc}"
+    grep -qE 'ExecStartPre=-/usr/bin/timeout 30 /bin/sh -c .if \[ -x ".*/self-update" \]; then exec ".*/self-update" ".*"; fi; git -C .* merge --ff-only origin/main \|\| \{ find .*/\.git -name "\*\.lock" -mmin \+1 -delete; git -C .* merge --ff-only origin/main; \}.$' "${svc}"
 }
 
 # Asserts the ownership-heal ExecStartPre line (#1300/#1302): must run '+'-prefixed (forces root
@@ -199,6 +199,71 @@ selfupdate_retry_cmd_for() {
 # unresolvable "testuser", so the extracted command's `find -user`/`-group` arguments name a
 # real, resolvable account, since a nonexistent username makes find itself error out rather than
 # exercise the detect logic.
+# The two tests above run the merge step against a repository without the self-update script, so they exercise its
+# inline fallback; the tests below run the script through the same generated command (#2253).
+
+# Copies this checkout's self-update script into the test repository (untracked) and installs a stub self-installed
+# tool whose --version names commit $2
+_unit_self_update_setup() {
+    local repo="$1" commit="$2" tool="${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd"
+    cp "${REPO_ROOT}/self-update" "${repo}/self-update"
+    chmod +x "${repo}/self-update"
+    mkdir -p "${tool%/*}"
+    printf '#!/bin/bash\nprintf "%%s\\n" "0.0.10.1-main+%s"\n' "${commit}" > "${tool}"
+    chmod +x "${tool}"
+}
+
+@test "the merge ExecStartPre runs the checkout's self-update script, which stops at the installed tool's commit (#2253)" {
+    local repo="${TEST_TMP}/follow-repo" remote first
+    remote=$(setup_local_git_remote "${repo}")
+    advance_remote_main "${remote}" 2
+    git -C "${repo}" fetch -q origin
+    first=$(git -C "${repo}" rev-parse origin/main~1)
+    _unit_self_update_setup "${repo}" "${first}"
+
+    run_execstartpre_cmd "$(selfupdate_retry_cmd_for "${repo}")"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"self-update: fast-forwarding to the installed tool's commit ${first}"* ]]
+    run git -C "${repo}" rev-parse HEAD
+    [ "${output}" = "${first}" ]
+}
+
+@test "the merge ExecStartPre's self-update script still merges origin/main when ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL is 0 (#2253)" {
+    local repo="${TEST_TMP}/optout-repo" remote first
+    remote=$(setup_local_git_remote "${repo}")
+    advance_remote_main "${remote}" 2
+    git -C "${repo}" fetch -q origin
+    first=$(git -C "${repo}" rev-parse origin/main~1)
+    _unit_self_update_setup "${repo}" "${first}"
+
+    export ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL=0
+    run_execstartpre_cmd "$(selfupdate_retry_cmd_for "${repo}")"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"self-update: merging origin/main: ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL is 0"* ]]
+    run git -C "${repo}" rev-parse HEAD
+    local head="${output}"
+    run git -C "${repo}" rev-parse origin/main
+    [ "${head}" = "${output}" ]
+}
+
+@test "the merge ExecStartPre falls back to merging origin/main inline when the self-update script is not executable (#2253)" {
+    local repo="${TEST_TMP}/noscript-repo" remote first
+    remote=$(setup_local_git_remote "${repo}")
+    advance_remote_main "${remote}" 2
+    git -C "${repo}" fetch -q origin
+    first=$(git -C "${repo}" rev-parse origin/main~1)
+    _unit_self_update_setup "${repo}" "${first}"
+    chmod -x "${repo}/self-update"
+
+    run_execstartpre_cmd "$(selfupdate_retry_cmd_for "${repo}")"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" != *"self-update:"* ]]
+    run git -C "${repo}" rev-parse HEAD
+    local head="${output}"
+    run git -C "${repo}" rev-parse origin/main
+    [ "${head}" = "${output}" ]
+}
+
 ownership_heal_cmd_for() {
     local repo_dir="$1" current_user="$2"
     generated_execstartpre_cmd "ExecStartPre=+-/bin/sh -c '" "${current_user}" "${repo_dir}"

@@ -146,6 +146,11 @@ ORCHESTRATOR_CMD="${ORCHESTRATOR_CMD:-credfeto-orchestrator}"
 # checked: an ORCHESTRATOR_CMD the environment sets is used as before.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_CMD_CAPABILITIES_FILE="${ONESHOT_DIR}/src/Credfeto.Orchestrator.Install/capabilities.txt"
+# The script the service unit's self-update runs (#2253): it fast-forwards this checkout to the commit the
+# self-installed tool was built from, or to origin/main when there is none to follow. self_update_target (lib/git) asks
+# it, with --print-target, where the checkout should be, for the stale-checkout check (#1298).
+# shellcheck disable=SC2034  # read by lib/git after sourcing
+SELF_UPDATE_SCRIPT="${ONESHOT_DIR}/self-update"
 # shellcheck disable=SC2034  # set and read by lib/self-install
 ORCHESTRATOR_CMD_CHECKED=0
 # shellcheck disable=SC2034  # set and read by lib/self-install

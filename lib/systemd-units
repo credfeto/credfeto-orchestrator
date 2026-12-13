@@ -222,8 +222,14 @@ ExecStartPre=+-/bin/sh -c '[ -z \"\$(/usr/bin/find \"${repo_dir}\" -not -user ${
 # what tells a genuinely stale lock (older than any merge this step could still be running) apart
 # from a sibling unit's merge being in flight right now (#1298 review). oneshot's own
 # git_commits_behind check (lib/git) is the backstop if even the retry does not converge.
+# The merge step runs the checkout's own self-update script (#2253), which fast-forwards to the commit the
+# self-installed .NET tool was built from rather than the tip of origin/main, so the shell never runs ahead of the
+# tool beside it; it falls back to origin/main, logging why, when there is no such commit to follow (see the script's
+# header), and keeps the same stale-lock retry. ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL=0 in the unit's environment (a
+# drop-in) makes it follow origin/main as before. The inline merge after it runs only when the script is missing or
+# not executable, so a checkout that predates the script still updates.
 ExecStartPre=-/usr/bin/timeout 60 /usr/bin/git -C \"${repo_dir}\" fetch origin
-ExecStartPre=-/usr/bin/timeout 30 /bin/sh -c 'git -C \"${repo_dir}\" merge --ff-only origin/main || { find \"${repo_dir}\"/.git -name \"*.lock\" -mmin +1 -delete; git -C \"${repo_dir}\" merge --ff-only origin/main; }'
+ExecStartPre=-/usr/bin/timeout 30 /bin/sh -c 'if [ -x \"${repo_dir}/self-update\" ]; then exec \"${repo_dir}/self-update\" \"${repo_dir}\"; fi; git -C \"${repo_dir}\" merge --ff-only origin/main || { find \"${repo_dir}\"/.git -name \"*.lock\" -mmin +1 -delete; git -C \"${repo_dir}\" merge --ff-only origin/main; }'
 # -f scopes this to the ssh-agent bound to THIS instance's own socket, not every ssh-agent
 # belonging to this user — an unscoped 'pkill -u <user> ssh-agent' kills the agent of any other
 # concurrently-running instance (--owner variants share the same User=) or interactive session

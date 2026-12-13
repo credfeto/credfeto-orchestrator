@@ -90,7 +90,7 @@ source "${ONESHOT_DIR}/lib/self-install" \
 # checkout_item_branch, checkout_head_sha, dirty_branch_belongs_to_item, autostash_dirty_checkout,
 # prune_autostashes, recover_orphaned_branch, find_stale_issue_branch, try_nonagentic_rebase, checkout_current_branch,
 # checkout_has_uncommitted_changes, origin_branch_exists, checkout_porcelain_status, checkout_changed_file_count,
-# checkout_stash_head, autostashes_beyond_keep and git_commits_behind are declared in lib/git.
+# checkout_stash_head, autostashes_beyond_keep, self_update_target and git_commits_behind are declared in lib/git.
 # check_required_tools and hash_sha256 are declared in lib/core.
 
 # invocation_guard_file_path, infra_failure_guard_file_path, load_infra_failure_count,
@@ -240,11 +240,25 @@ main() {
     # way a stale ExecStartPre lock is — this check must not override that decision. A manual/
     # interactive invocation may also legitimately be on a different commit for reasons unrelated
     # to a wedged self-update.
-    if [ -n "${ORCHESTRATOR_SELF_UPDATE_MANAGED:-}" ] \
-        && behind_count=$(git_commits_behind "${ONESHOT_DIR}" HEAD origin/main) && [ "${behind_count}" -gt 0 ]; then
-        warn "This checkout is ${behind_count} commit(s) behind origin/main — the self-update step did not converge (see ai/local/debugging.instructions.md State Inventory #1)"
-        notify_discord_self_update_stale "${owner_filter}" "${head_sha}" "${behind_count}"
-        exit 1
+    #
+    # "Behind" is measured against where the self-update step should have left the checkout (self_update_target,
+    # lib/git, #2253): the self-installed tool's commit when the step follows it, so a checkout deliberately held
+    # there while origin/main has moved on is not stale; origin/main otherwise. A checkout behind the tool's commit is
+    # also behind origin/main (the step follows only a commit on it), and the Discord alert gives that count.
+    local update_target main_behind
+    if [ -n "${ORCHESTRATOR_SELF_UPDATE_MANAGED:-}" ]; then
+        update_target=$(self_update_target "${ONESHOT_DIR}")
+        if behind_count=$(git_commits_behind "${ONESHOT_DIR}" HEAD "${update_target}") && [ "${behind_count}" -gt 0 ]; then
+            main_behind="${behind_count}"
+            if [ "${update_target}" = "origin/main" ]; then
+                warn "This checkout is ${behind_count} commit(s) behind origin/main — the self-update step did not converge (see ai/local/debugging.instructions.md State Inventory #1)"
+            else
+                main_behind=$(git_commits_behind "${ONESHOT_DIR}" HEAD origin/main) || main_behind="${behind_count}"
+                warn "This checkout is ${behind_count} commit(s) behind the installed tool's commit ${update_target} (${main_behind} behind origin/main) — the self-update step did not converge (see ai/local/debugging.instructions.md State Inventory #1)"
+            fi
+            notify_discord_self_update_stale "${owner_filter}" "${head_sha}" "${main_behind}"
+            exit 1
+        fi
     fi
 
     # The .NET tool's self-install (#252, lib/self-install), before

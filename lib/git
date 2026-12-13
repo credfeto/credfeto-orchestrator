@@ -843,6 +843,24 @@ find_ai_instructions() {
     fi
 }
 
+# Prints where the service unit's self-update (the self-update script, #2253) should have left the checkout in $1: the
+# 40-character commit the self-installed tool was built from, when the script follows it, else origin/main. The script
+# is run with ORCHESTRATOR_CMD taken out of its environment unless the environment set it
+# (ORCHESTRATOR_CMD_FROM_ENVIRONMENT, lib/globals), so it sees what the unit's ExecStartPre saw, not the binary
+# lib/globals picked. A script that is missing, fails or prints anything else gives origin/main, so the stale-checkout
+# check (#1298) still reports a checkout the script could not move.
+self_update_target() {
+    local repo_dir="$1" target
+    local -a env_args=()
+    [ "${ORCHESTRATOR_CMD_FROM_ENVIRONMENT:-0}" = 1 ] || env_args=(-u ORCHESTRATOR_CMD)
+    if target=$(env "${env_args[@]}" "${SELF_UPDATE_SCRIPT}" --print-target "${repo_dir}" 2> /dev/null) \
+        && [[ "${target}" =~ ^(origin/main|[0-9a-f]{40})$ ]]; then
+        printf '%s' "${target}"
+    else
+        printf 'origin/main'
+    fi
+}
+
 # Returns the number of commits `upstream` has that `ref` doesn't (git rev-list --count
 # ref..upstream) on stdout. Used by oneshot to detect its OWN checkout falling behind
 # origin/main — the service unit's (lib/systemd-units) ExecStartPre self-update steps are deliberately '-'-prefixed

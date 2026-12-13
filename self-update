@@ -1,0 +1,138 @@
+#!/bin/bash
+
+# Fast-forwards the orchestrator's own checkout: the service unit's self-update (#2253).
+#
+# The service unit lib/systemd-units writes (via setup-owner) runs it as the ExecStartPre step after the fetch:
+#   ExecStartPre=-/usr/bin/timeout 30 /bin/sh -c '... exec <repo>/self-update <repo> ...'
+# and oneshot's stale-checkout check (#1298) runs `self-update --print-target <repo>` to learn where that step should
+# have left the checkout.
+#
+# The checkout follows the commit the self-installed .NET tool (Credfeto.Orchestrator.Cmd) was built from, not the tip
+# of origin/main. The checkout used to move to origin/main within minutes of a merge while the tool moved only once
+# the package was published and the self-install's version cache expired, so for an hour or more after most merges
+# the shell asked an older tool for things it did not have yet. The tool's --version ends in `+<commit>`; when that
+# commit is on origin/main, the checkout fast-forwards to it instead. The next tick's self-install may then install
+# a newer tool, and the tick after that brings the checkout up to it, so the tool is at most one tick ahead.
+#
+# It falls back to merging origin/main, as before, and logs why, when following is turned off
+# (ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL=0), when the environment sets ORCHESTRATOR_CMD (that tool, not the
+# self-installed one, is what runs), when no tool is installed, when --version names no commit, and when that commit
+# is not in this checkout or not on origin/main. It never moves the checkout backwards: when HEAD already contains the
+# tool's commit (a manual pull, say), it merges nothing.
+#
+# Deliberately dependency-free, like notify-unit-failure: it sources nothing from lib/, and asks the tool only for
+# --version, because this is what repairs a checkout or a tool that is broken. It uses git directly for the same
+# reason. Its logic is in functions and the closing if-block runs main and exits, so a merge that rewrites this file
+# while it runs cannot change what it does.
+#
+# Usage: self-update [--print-target] <repo-dir>
+#   --print-target  print the commit (or origin/main) the checkout should be at, and merge nothing
+# Exit: 0 when the checkout was fast-forwarded, had nothing to merge, or the target was printed; git's status when
+# the merge (and its retry) fails; 2 on a usage error.
+
+# Where the self-installed tool lives: lib/globals' ORCHESTRATOR_CMD_INSTALL_DIR/current/ORCHESTRATOR_CMD_BINARY,
+# written out here because this script sources nothing (test/self-update.bats holds the two together).
+SELF_UPDATE_UPSTREAM="origin/main"
+SELF_UPDATE_TOOL_BINARY="Credfeto.Orchestrator.Cmd"
+# The tool answers --version in milliseconds; this only stops a hung binary from using up the unit step's 30 seconds
+SELF_UPDATE_VERSION_TIMEOUT_SECS=10
+
+# Prints the path of the self-installed tool, whether or not it is there
+self_update_tool_path() {
+    printf '%s/orchestrator/bin/current/%s' "${XDG_STATE_HOME:-${HOME}/.local/state}" "${SELF_UPDATE_TOOL_BINARY}"
+}
+
+# Prints the 40-character commit the tool at $1 was built from, read from its --version (one line ending in
+# `+<commit>`, e.g. 0.0.10.4223-main+476dc6262232a085ed0ce4716ea47c01f083fdc9). Returns 1, printing nothing, when the
+# tool fails, times out or prints anything else.
+self_update_tool_commit() {
+    local tool="$1" version
+    version=$(timeout "${SELF_UPDATE_VERSION_TIMEOUT_SECS}" "${tool}" --version 2> /dev/null < /dev/null) || return 1
+    [[ "${version}" =~ ^[^[:space:]]+\+([0-9a-f]{40})$ ]] || return 1
+    printf '%s' "${BASH_REMATCH[1]}"
+}
+
+# Works out where the checkout in $1 should move to. Sets SELF_UPDATE_TARGET (the tool's commit, or origin/main),
+# SELF_UPDATE_MERGE (1 to merge it, 0 when HEAD already contains it) and SELF_UPDATE_REASON (what the log line says).
+self_update_resolve() {
+    local repo_dir="$1" tool commit ahead
+    SELF_UPDATE_TARGET="${SELF_UPDATE_UPSTREAM}"
+    SELF_UPDATE_MERGE=1
+
+    if [ "${ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL:-1}" = 0 ]; then
+        SELF_UPDATE_REASON="merging ${SELF_UPDATE_UPSTREAM}: ORCHESTRATOR_SELF_UPDATE_FOLLOW_TOOL is 0"
+        return 0
+    fi
+    if [ -n "${ORCHESTRATOR_CMD:-}" ]; then
+        SELF_UPDATE_REASON="merging ${SELF_UPDATE_UPSTREAM}: ORCHESTRATOR_CMD is set by the environment, so the self-installed tool is not the one that runs"
+        return 0
+    fi
+    tool=$(self_update_tool_path)
+    if [ ! -f "${tool}" ] || [ ! -x "${tool}" ]; then
+        SELF_UPDATE_REASON="merging ${SELF_UPDATE_UPSTREAM}: no self-installed tool at ${tool}"
+        return 0
+    fi
+    if ! commit=$(self_update_tool_commit "${tool}"); then
+        SELF_UPDATE_REASON="merging ${SELF_UPDATE_UPSTREAM}: the self-installed tool's --version names no commit"
+        return 0
+    fi
+    if ! git -C "${repo_dir}" cat-file -e "${commit}^{commit}" 2> /dev/null; then
+        SELF_UPDATE_REASON="merging ${SELF_UPDATE_UPSTREAM}: the installed tool's commit ${commit} is not in this checkout"
+        return 0
+    fi
+    if ! git -C "${repo_dir}" merge-base --is-ancestor "${commit}" "${SELF_UPDATE_UPSTREAM}" 2> /dev/null; then
+        SELF_UPDATE_REASON="merging ${SELF_UPDATE_UPSTREAM}: the installed tool's commit ${commit} is not on ${SELF_UPDATE_UPSTREAM}"
+        return 0
+    fi
+
+    SELF_UPDATE_TARGET="${commit}"
+    if git -C "${repo_dir}" merge-base --is-ancestor "${commit}" HEAD 2> /dev/null; then
+        SELF_UPDATE_MERGE=0
+        SELF_UPDATE_REASON="HEAD already contains the installed tool's commit ${commit}: nothing to merge"
+        return 0
+    fi
+    ahead=$(git -C "${repo_dir}" rev-list --count "${commit}..${SELF_UPDATE_UPSTREAM}" 2> /dev/null) || ahead="?"
+    SELF_UPDATE_REASON="fast-forwarding to the installed tool's commit ${commit} (${SELF_UPDATE_UPSTREAM} is ${ahead} commit(s) ahead of it)"
+}
+
+# Fast-forwards the checkout in $1 to $2. When that fails it deletes any *.lock under .git older than a minute and
+# tries once more (#1298): a lock left by a merge killed mid-write (by the unit step's own timeout, say) otherwise
+# wedges every later merge, since git never clears a stale lock itself. A merge killed while updating the branch ref
+# leaves .git/refs/heads/<branch>.lock, so the search is recursive. The age gate keeps it off a lock that another
+# unit sharing this checkout (an --owner variant for the same user) is holding right now. Returns git's status.
+self_update_merge() {
+    local repo_dir="$1" target="$2"
+    git -C "${repo_dir}" merge --ff-only "${target}" && return 0
+    find "${repo_dir}"/.git -name "*.lock" -mmin +1 -delete
+    git -C "${repo_dir}" merge --ff-only "${target}"
+}
+
+main() {
+    local print_only=0
+    if [ "${1:-}" = "--print-target" ]; then
+        print_only=1
+        shift
+    fi
+    if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+        printf 'Usage: self-update [--print-target] <repo-dir>\n' >&2
+        return 2
+    fi
+    local repo_dir="$1"
+
+    self_update_resolve "${repo_dir}"
+    if [ "${print_only}" = 1 ]; then
+        printf '%s\n' "${SELF_UPDATE_TARGET}"
+        return 0
+    fi
+
+    printf 'self-update: %s\n' "${SELF_UPDATE_REASON}"
+    [ "${SELF_UPDATE_MERGE}" = 1 ] || return 0
+    self_update_merge "${repo_dir}" "${SELF_UPDATE_TARGET}"
+}
+
+# bash reads this whole if-block before running main, and exit stops it there, so nothing after it is ever read from a
+# file a merge has rewritten
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+    main "$@"
+    exit
+fi

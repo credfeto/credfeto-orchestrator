@@ -1839,6 +1839,171 @@ main_assigned_pr() {
     [[ "${output}" != *"behind origin/main"* ]]
 }
 
+# --- main: self-update staleness check against the installed tool's commit (#2253) -----------------------------------
+
+_GATE_TOOL_COMMIT="0123456789abcdef0123456789abcdef01234567"
+
+@test "main does not report a stale self-update when the checkout is held at the installed tool's commit behind origin/main (#2253)" {
+    setup_main_mocks
+    export ORCHESTRATOR_SELF_UPDATE_MANAGED="1"
+    self_update_target() { printf '%s' "${_GATE_TOOL_COMMIT}"; }
+    git_commits_behind() {
+        if [ "$3" = "origin/main" ]; then printf '4'; else printf '0'; fi
+        return 0
+    }
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    local discord_log="${TEST_TMP}/discord_log"
+    notify_discord_self_update_stale() { printf 'notified\n' >> "${discord_log}"; }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
+    issue_json_has_blocked_label() { return 0; }
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" != *"commit(s) behind"* ]]
+    [ ! -f "${discord_log}" ]
+}
+
+@test "main refuses to run and reports the count behind origin/main when the checkout is behind the installed tool's commit (#2253)" {
+    setup_main_mocks
+    export ORCHESTRATOR_SELF_UPDATE_MANAGED="1"
+    self_update_target() { printf '%s' "${_GATE_TOOL_COMMIT}"; }
+    git_commits_behind() {
+        if [ "$3" = "origin/main" ]; then printf '5'; else printf '2'; fi
+        return 0
+    }
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    local discord_log="${TEST_TMP}/discord_log"
+    notify_discord_self_update_stale() { printf '%s\n' "$3" >> "${discord_log}"; }
+    local claude_log="${TEST_TMP}/claude_log"
+    invoke_claude() {
+        printf 'called\n' >> "${claude_log}"
+        printf '12345678-1234-1234-1234-123456789abc\n'
+    }
+
+    run main
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"2 commit(s) behind the installed tool's commit ${_GATE_TOOL_COMMIT} (5 behind origin/main)"* ]]
+    [ "$(cat "${discord_log}")" = "5" ]
+    [ ! -f "${claude_log}" ]
+}
+
+@test "main measures the stale self-update against origin/main when self_update_target gives origin/main (#2253)" {
+    setup_main_mocks
+    export ORCHESTRATOR_SELF_UPDATE_MANAGED="1"
+    self_update_target() { printf 'origin/main'; }
+    local behind_log="${TEST_TMP}/behind_log"
+    git_commits_behind() {
+        printf '%s\n' "$3" >> "${behind_log}"
+        printf '3'
+        return 0
+    }
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    notify_discord_self_update_stale() { :; }
+
+    run main
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"3 commit(s) behind origin/main — the self-update step did not converge"* ]]
+    [ "$(cat "${behind_log}")" = "origin/main" ]
+}
+
+@test "main does not ask for the self-update target when ORCHESTRATOR_SELF_UPDATE_MANAGED is unset (#2253)" {
+    setup_main_mocks
+    local target_log="${TEST_TMP}/target_log"
+    self_update_target() {
+        printf 'asked\n' >> "${target_log}"
+        printf 'origin/main'
+    }
+    git_commits_behind() {
+        printf '3'
+        return 0
+    }
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
+    issue_json_has_blocked_label() { return 0; }
+
+    run main
+    [ "${status}" -eq 0 ]
+    [ ! -f "${target_log}" ]
+}
+
+# --- self_update_target (lib/git, #2253) ------------------------------------------------------------------------------
+
+# Points SELF_UPDATE_SCRIPT at a stub whose body is $1, and which logs the ORCHESTRATOR_CMD it saw
+_stub_self_update_script() {
+    SELF_UPDATE_SCRIPT="${TEST_TMP}/self-update-stub"
+    # shellcheck disable=SC2016  # the stub's own expansion, written literally
+    printf '#!/bin/bash\nprintf "%%s\\n" "${ORCHESTRATOR_CMD:-unset}" > "%s/script-env"\n%s\n' "${TEST_TMP}" "$1" \
+        > "${SELF_UPDATE_SCRIPT}"
+    chmod +x "${SELF_UPDATE_SCRIPT}"
+}
+
+@test "self_update_target prints the commit the self-update script prints with --print-target" {
+    # shellcheck disable=SC2016  # the stub's own $1, written literally
+    _stub_self_update_script '[ "$1" = --print-target ] || exit 9; printf "%s\n" 0123456789abcdef0123456789abcdef01234567'
+    run self_update_target "${TEST_TMP}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "0123456789abcdef0123456789abcdef01234567" ]
+}
+
+@test "self_update_target gives origin/main when the script fails, prints something else, or is missing" {
+    _stub_self_update_script 'exit 1'
+    run self_update_target "${TEST_TMP}"
+    [ "${output}" = "origin/main" ]
+
+    _stub_self_update_script 'printf "HEAD\n"'
+    run self_update_target "${TEST_TMP}"
+    [ "${output}" = "origin/main" ]
+
+    _stub_self_update_script 'printf "0123456789abcdef\n"'
+    run self_update_target "${TEST_TMP}"
+    [ "${output}" = "origin/main" ]
+
+    SELF_UPDATE_SCRIPT="${TEST_TMP}/no-such-script"
+    run self_update_target "${TEST_TMP}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "origin/main" ]
+}
+
+@test "self_update_target hides the ORCHESTRATOR_CMD lib/globals picked from the script, but passes one the environment set" {
+    _stub_self_update_script 'printf "origin/main\n"'
+    export ORCHESTRATOR_CMD="${TEST_TMP}/some-tool"
+
+    ORCHESTRATOR_CMD_FROM_ENVIRONMENT=0
+    self_update_target "${TEST_TMP}" > /dev/null
+    [ "$(cat "${TEST_TMP}/script-env")" = "unset" ]
+
+    ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
+    self_update_target "${TEST_TMP}" > /dev/null
+    [ "$(cat "${TEST_TMP}/script-env")" = "${TEST_TMP}/some-tool" ]
+}
+
+@test "self_update_target runs this checkout's self-update script, which names the installed tool's commit" {
+    local repo="${TEST_TMP}/target-repo" remote commit tool="${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd"
+    remote=$(setup_local_git_remote "${repo}")
+    advance_remote_main "${remote}" 2
+    git -C "${repo}" fetch -q origin
+    commit=$(git -C "${repo}" rev-parse origin/main~1)
+    mkdir -p "${tool%/*}"
+    printf '#!/bin/bash\nprintf "%%s\\n" "0.0.10.1-main+%s"\n' "${commit}" > "${tool}"
+    chmod +x "${tool}"
+    [ "${SELF_UPDATE_SCRIPT}" = "${REPO_ROOT}/self-update" ]
+    ORCHESTRATOR_CMD_FROM_ENVIRONMENT=0
+
+    run self_update_target "${repo}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "${commit}" ]
+}
+
 # --- force_push_keeps_remote_commits / try_nonagentic_rebase (#2142) --------------------------------------------------
 
 # A checkout with feat/1-x pushed and tracking origin, and someone else's later commit pushed to it from another clone,

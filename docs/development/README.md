@@ -18,6 +18,7 @@ this guide, not `CONTRIBUTING.md`; a change made there will be overwritten.
   [loop](scripts/loop.md),
   [notify-unit-failure](scripts/notify-unit-failure.md),
   [oneshot](scripts/oneshot.md),
+  [self-update](scripts/self-update.md),
   [setup-owner](scripts/setup-owner.md),
   [teardown-owner](scripts/teardown-owner.md), and the five scripts baked into the agent image:
   [cfwf](scripts/cfwf.md),
@@ -43,7 +44,7 @@ link in these pages is broken.
 | Path | What it is |
 | --- | --- |
 | `oneshot`, `loop` | The orchestrator itself: one work item per run, and the loop that drives it. |
-| `create-project`, `setup-owner`, `teardown-owner`, `install-claude-hooks`, `notify-unit-failure` | Setup, install and support scripts. |
+| `create-project`, `setup-owner`, `teardown-owner`, `install-claude-hooks`, `notify-unit-failure`, `self-update` | Setup, install and support scripts. |
 | `lib/` | The function libraries `oneshot` sources, plus `lib/systemd-units`, which `setup-owner` and `teardown-owner` source (see [lib.md](lib.md)). |
 | `containers/base/` | The agent container image chain and, in `development-full`, the scripts and Claude Code hooks baked into it. |
 | `containers/agent/` | The agent image itself: its `Dockerfile` and `entrypoint.sh` (tested by `test/entrypoint.bats`). |
