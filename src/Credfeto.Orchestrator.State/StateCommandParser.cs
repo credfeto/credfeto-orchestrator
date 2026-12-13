@@ -7,7 +7,8 @@ using System.Linq;
 namespace Credfeto.Orchestrator.State;
 
 // state <query> --<option> <value> ...: every option the query needs and any of its optional ones, each once, in any
-// order; a value may be empty, as the lib/state function's argument may be
+// order; a value may be empty, as the lib/state function's argument may be. Only the reads check a value (the type of
+// invocations, the kind of marker, project-cache's integers); a write takes any text, as the bash it replaces did.
 public static class StateCommandParser
 {
     public const string Verb = "state";
@@ -65,33 +66,6 @@ public static class StateCommandParser
         "blocked-replan",
         "background-stall",
         "runaway-blocked",
-    ];
-
-    // The markers lib/state touches: <type>_<id>.<kind>
-    private static readonly string[] MarkKinds =
-    [
-        "runaway-blocked",
-        "env-unblock-cap-notified",
-        "plan-block",
-        "blocked-replan",
-        "background-stall",
-    ];
-
-    // The item state files lib/state removes with rm -f: <type>_<id>.<kind>
-    private static readonly string[] ClearKinds =
-    [
-        "infra-failures",
-        "preflight-failure",
-        "runaway-blocked",
-        "env-unblocks",
-        "env-unblock-cap-notified",
-        "plan-block",
-        "blocked-replan",
-        "background-stall",
-        "last-diagnostic",
-        "blocked",
-        "closed-takeover-checked",
-        "closed-pr-tagged",
     ];
 
     // The caller's effective LC_CTYPE and LC_COLLATE, which the counter and rate-limit reads' [[ =~ ^[0-9]+$ ]]
@@ -223,18 +197,14 @@ public static class StateCommandParser
 
     private static string Check(StateQuery query, IReadOnlyDictionary<string, string> options)
     {
-        if (query is StateQuery.INVOCATIONS or StateQuery.SAVE_INVOCATIONS && !IsInvocationType(options[ItemType]))
+        if (query == StateQuery.INVOCATIONS && !IsInvocationType(options[ItemType]))
         {
-            string name = query == StateQuery.INVOCATIONS ? "invocations" : "save-invocations";
-
-            return $"state {name} --type must be {PullRequest} or {Issue}";
+            return $"state invocations --type must be {PullRequest} or {Issue}";
         }
 
         return query switch
         {
             StateQuery.MARKER => CheckKind(name: "marker", kinds: MarkerKinds, kind: options[Kind]),
-            StateQuery.MARK => CheckKind(name: "mark", kinds: MarkKinds, kind: options[Kind]),
-            StateQuery.CLEAR => CheckKind(name: "clear", kinds: ClearKinds, kind: options[Kind]),
             StateQuery.PROJECT_CACHE => CheckBashIntegers(options),
             _ => string.Empty,
         };

@@ -12,7 +12,7 @@ namespace Credfeto.Orchestrator.State.Tests;
 
 // What the parity fixture does not reach: the load's clock and TTL (integers as bash prints them, else a usage
 // error), files bash reads in ways worth pinning (load_project_cache's jq programs over every JSON text, $(...) and
-// read), and option lines on stdin that are not what _wf_assoc_to_lines prints, which the save refuses
+// read), the save through the runner, and stdin or a stamp bash cannot send, which the save refuses
 [SupportedOSPlatform("linux")]
 public sealed class ProjectCacheTests : TestBase
 {
@@ -319,22 +319,27 @@ public sealed class ProjectCacheTests : TestBase
     }
 
     [Fact]
-    public async Task OptionLinesThatAreNotUtf8AreRefusedAsync()
+    public async Task OptionBytesThatAreNotUtf8AreReadAsJqReadsThemAsync()
     {
         DirectoryInfo root = Directory.CreateTempSubdirectory("project-cache-");
 
         try
         {
-            (int status, _, _) = await this.RunSaveAsync(
+            (int status, _, string error) = await this.RunSaveAsync(
                 root: root,
                 input: [(byte)'a', (byte)'\t', 0xFF, (byte)'\n'],
                 cachedAt: "1000"
             );
 
-            Assert.Equal(expected: StateCommandRunner.Refused, actual: status);
-            Assert.False(
-                condition: File.Exists(ProjectCache.FilePath(root.FullName)),
-                userMessage: "a refused save wrote the file"
+            Assert.Equal(expected: StateQueries.Answered, actual: status);
+            Assert.Equal(expected: string.Empty, actual: error);
+            Assert.Contains(
+                expectedSubstring: "\"option_ids\": {\n    \"a\": \"\uFFFD\"\n  },",
+                actualString: await File.ReadAllTextAsync(
+                    path: ProjectCache.FilePath(root.FullName),
+                    cancellationToken: this.CancellationToken()
+                ),
+                comparisonType: StringComparison.Ordinal
             );
         }
         finally
