@@ -90,6 +90,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): the Workflow project cache read answers any file; its bash fallback goes
 - .NET rewrite (#252): counter, marker, digest and project-cache writes act as bash; no fallback
 - .NET rewrite (#252): pre-check, diagnostic, pull, pre-flight, denials writes: no fallback
+- .NET rewrite (#252): item directories: no bash fallback; STATE switch removed
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
