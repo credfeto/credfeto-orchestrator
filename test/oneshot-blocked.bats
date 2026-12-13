@@ -31,33 +31,17 @@ load oneshot_helper
 }
 
 # --- pre-flight failure record (#1914) ------------------------------------------
-
-@test "record_preflight_failure records the image and head the item failed on and prints the image SHA and count (#1914)" {
-    current_agent_image_sha() { printf 'img1'; }
-    run record_preflight_failure Issue 10 head1
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "img1 1" ]
-    [ "$(cat "$(preflight_failure_file_path Issue 10)")" = "img1 head1 1" ]
-}
-
-@test "record_preflight_failure counts failures in a row on the same image and head, and restarts on a new one (#1914)" {
-    current_agent_image_sha() { printf 'img1'; }
-    record_preflight_failure Issue 10 head1 > /dev/null
-    run record_preflight_failure Issue 10 head1
-    [ "${output}" = "img1 2" ]
-    run record_preflight_failure Issue 10 head2
-    [ "${output}" = "img1 1" ]
-    current_agent_image_sha() { printf 'img2'; }
-    run record_preflight_failure Issue 10 head2
-    [ "${output}" = "img2 1" ]
-    [ "$(cat "$(preflight_failure_file_path Issue 10)")" = "img2 head2 1" ]
-}
+# record_preflight_failure always asks the tool (slice 87 of ~108): the tests below make records with the tool stub's
+# stand-in (test/tool_stub.bash); how the tool counts failures in a row is tested in C#
+# (test/fixtures/state-writes-parity.json and its companions), and the call itself in
+# test/oneshot-dotnet-state-writes.bats.
 
 @test "record_preflight_failure records nothing when the image SHA cannot be read (#1914)" {
     current_agent_image_sha() { return 1; }
     run record_preflight_failure Issue 10 head1
     [ "${status}" -ne 0 ]
     [ ! -f "$(preflight_failure_file_path Issue 10)" ]
+    [ "$(tool_stub_call_count state record-preflight-failure)" -eq 0 ]
 }
 
 @test "preflight_failure_still_applies is false, and pulls nothing, for an item with no record (#1914)" {

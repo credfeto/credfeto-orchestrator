@@ -3361,6 +3361,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3393,6 +3394,7 @@
       "umask": "077",
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3425,6 +3427,7 @@
       "umask": "002",
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3461,6 +3464,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3497,6 +3501,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3534,6 +3539,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3572,6 +3578,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3609,6 +3616,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3646,6 +3654,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3677,7 +3686,8 @@
       ],
       "no_session_dir": true,
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3714,7 +3724,8 @@
           "mode": "0555"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3749,7 +3760,8 @@
           "content": "1\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3789,7 +3801,8 @@
           "link": "elsewhere"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3831,7 +3844,8 @@
           "link": "missing"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3867,7 +3881,8 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3913,6 +3928,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3960,6 +3976,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -3996,6 +4013,8 @@
       ],
       "files": [],
       "tool": "refuses",
+      "tool_status": 3,
+      "why": "an argument the tool is given is not UTF-8",
       "stdout": "",
       "status": 0,
       "left": [
@@ -4032,7 +4051,8 @@
           "mode": "0600"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4068,7 +4088,8 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4099,6 +4120,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4131,6 +4153,7 @@
       "umask": "077",
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4163,6 +4186,7 @@
       "umask": "002",
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4199,6 +4223,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4235,6 +4260,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4272,6 +4298,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4310,6 +4337,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4347,6 +4375,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4383,7 +4412,8 @@
           "mode": "0444"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4415,7 +4445,8 @@
       ],
       "no_session_dir": true,
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4452,7 +4483,8 @@
           "mode": "0555"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4487,7 +4519,8 @@
           "content": "1\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4527,7 +4560,8 @@
           "link": "elsewhere"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4568,7 +4602,8 @@
           "link": "missing"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4609,7 +4644,8 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4648,7 +4684,8 @@
           "hardlink": "owner/repo/Issue_9.last-diagnostic"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4696,6 +4733,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -4732,6 +4770,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6083,6 +6122,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6114,6 +6154,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6145,6 +6186,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6176,6 +6218,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6216,6 +6259,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6257,7 +6301,8 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6294,6 +6339,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6325,6 +6371,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6356,6 +6403,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6387,6 +6435,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6418,6 +6467,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6449,6 +6499,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6480,6 +6531,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6511,6 +6563,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6542,6 +6595,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6573,6 +6627,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -6604,6 +6659,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "stdout": "",
       "status": 0,
       "left": [
@@ -10880,6 +10936,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -10917,6 +10974,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -10954,6 +11012,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "3"
       },
@@ -10991,6 +11050,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "1"
       },
@@ -11027,7 +11087,9 @@
           "content": "10\\n20\\n"
         }
       ],
-      "tool": "answers",
+      "tool": "refuses",
+      "tool_status": 3,
+      "why": "the history size is not a plain positive number (lib/globals fixes PULL_DURATION_HISTORY_SIZE at 10, so the lib never passes another shape)",
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "0"
       },
@@ -11064,7 +11126,9 @@
           "content": "10\\n20\\n30\\n"
         }
       ],
-      "tool": "answers",
+      "tool": "refuses",
+      "tool_status": 3,
+      "why": "the history size is not a plain positive number (lib/globals fixes PULL_DURATION_HISTORY_SIZE at 10, so the lib never passes another shape)",
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "002"
       },
@@ -11102,6 +11166,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11139,6 +11204,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11176,6 +11242,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11208,6 +11275,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11245,6 +11313,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11277,6 +11346,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11309,6 +11379,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11346,6 +11417,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11384,6 +11456,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11416,6 +11489,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "umask": "077",
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
@@ -11454,6 +11528,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "999999999999999999"
       },
@@ -11485,7 +11560,8 @@
         "3"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "OWNER": "new-owner",
         "PULL_DURATION_HISTORY_SIZE": "20"
@@ -11532,7 +11608,8 @@
           "content": "junk\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11573,7 +11650,8 @@
           "link": "real"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11616,7 +11694,8 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11658,7 +11737,8 @@
           "content": "1\\n\\xd9\\xa3\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11695,7 +11775,8 @@
           "content": "1\\n\\xff\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11732,7 +11813,8 @@
           "content": "1\\n2\\x003\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11769,7 +11851,8 @@
           "content": "1\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11807,6 +11890,8 @@
         }
       ],
       "tool": "refuses",
+      "tool_status": 3,
+      "why": "the history size is not a plain positive number (lib/globals fixes PULL_DURATION_HISTORY_SIZE at 10, so the lib never passes another shape)",
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "+1"
       },
@@ -11844,6 +11929,8 @@
         }
       ],
       "tool": "refuses",
+      "tool_status": 3,
+      "why": "the history size is not a plain positive number (lib/globals fixes PULL_DURATION_HISTORY_SIZE at 10, so the lib never passes another shape)",
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "abc"
       },
@@ -11887,7 +11974,8 @@
           "mode": "0000"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11929,7 +12017,8 @@
           "mode": "0555"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "globals": {
         "PULL_DURATION_HISTORY_SIZE": "20"
       },
@@ -11966,7 +12055,8 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "OWNER": "owner/x",
         "PULL_DURATION_HISTORY_SIZE": "20"
@@ -12007,6 +12097,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12051,6 +12142,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12094,6 +12186,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12132,6 +12225,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12170,6 +12264,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12209,6 +12304,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12248,6 +12344,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "umask": "077",
       "globals": {
         "PARITY_DAY": "2026-11-28",
@@ -12296,6 +12393,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12350,6 +12448,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12393,6 +12492,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12436,7 +12536,8 @@
         "1"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12486,7 +12587,8 @@
           "mode": "0555"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12524,7 +12626,8 @@
           "mode": "0444"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12571,7 +12674,8 @@
           "link": "real"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12619,7 +12723,8 @@
           "link": "real"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12667,7 +12772,8 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12705,6 +12811,8 @@
       ],
       "files": [],
       "tool": "refuses",
+      "tool_status": 3,
+      "why": "an argument the tool is given is not UTF-8",
       "globals": {
         "PARITY_DAY": "2026-11-28",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12747,7 +12855,8 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_DAY": "2026/11",
         "PARITY_NOW": "2026-11-28T10:11:12+00:00",
@@ -12791,6 +12900,7 @@
       ],
       "files": [],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -12831,6 +12941,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -12870,6 +12981,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -12909,6 +13021,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -12948,6 +13061,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -12987,6 +13101,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13026,6 +13141,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13065,6 +13181,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13104,6 +13221,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13143,6 +13261,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13182,6 +13301,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13221,6 +13341,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13260,6 +13381,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13299,6 +13421,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13338,6 +13461,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13377,6 +13501,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13416,6 +13541,7 @@
         }
       ],
       "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13458,7 +13584,8 @@
           "hardlink": "owner/repo/other"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13503,7 +13630,8 @@
           "content": "sha-image abc123 07\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13542,7 +13670,8 @@
           "content": "sha-image abc123 09\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13581,7 +13710,8 @@
           "content": "sha-image abc123 1234567890123456789\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13620,7 +13750,8 @@
           "content": "sha-imag\\xc3\\xa9 abc123 4\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13659,7 +13790,8 @@
           "content": "sha-image\\x00 abc123 4\\n"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13693,7 +13825,8 @@
         "abc123"
       ],
       "files": [],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "no_session_dir": true,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
@@ -13737,7 +13870,8 @@
           "link": "real"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13781,7 +13915,8 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13820,7 +13955,8 @@
           "mode": "0444"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 1,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13860,7 +13996,8 @@
           "mode": "0200"
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13899,7 +14036,8 @@
           "dir": true
         }
       ],
-      "tool": "refuses",
+      "tool": "answers",
+      "tool_status": 0,
       "globals": {
         "PARITY_IMAGE_SHA": "sha-image"
       },
@@ -13939,6 +14077,8 @@
       ],
       "files": [],
       "tool": "refuses",
+      "tool_status": 3,
+      "why": "an argument the tool is given is not UTF-8",
       "globals": {
         "PARITY_IMAGE_SHA": "sha\\xff"
       },
