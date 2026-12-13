@@ -127,26 +127,6 @@ public static class StateText
         return true;
     }
 
-    // bash drops a NUL byte from $(...) and read with a warning of its own, so the tool leaves such a file to bash
-    public static void RefuseNul(ReadOnlySpan<byte> content, string path)
-    {
-        if (content.Contains((byte)0))
-        {
-            throw new StateRefusedException("NUL byte in " + path);
-        }
-    }
-
-    // [[ =~ ^[0-9]+$ ]] and grep take a non-ASCII byte by the locale's rules, so the tool leaves such a file to bash
-    public static void RefuseNonAscii(ReadOnlySpan<byte> content, string path)
-    {
-        RefuseNul(content: content, path: path);
-
-        if (content.ContainsAnyInRange(lowInclusive: FIRST_NON_ASCII, highInclusive: byte.MaxValue))
-        {
-            throw new StateRefusedException("non-ASCII byte in " + path);
-        }
-    }
-
     // ^[0-9]+$ over the whole text
     public static bool IsDigits(ReadOnlySpan<byte> text)
     {

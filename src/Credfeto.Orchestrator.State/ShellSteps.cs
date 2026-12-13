@@ -5,8 +5,9 @@ using System.Text;
 namespace Credfeto.Orchestrator.State;
 
 // The shell commands the lib/state writes run, each as the same system calls on the same paths in the same order as
-// GNU coreutils 9.12 and bash 5.3 make them (probed with an LD_PRELOAD call logger): mkdir -p, bash's > redirection
-// and the write after it, touch, rm -f, and mv with no options and stdin not a terminal. Each gives back null when the
+// GNU coreutils 9.12 and bash 5.3 make them (probed with an LD_PRELOAD call logger): mkdir -p, bash's > and >>
+// redirections and the write after them, touch, rm -f, and mv with no options (or -f, which makes the same calls) and
+// stdin not a terminal. Each gives back null when the
 // command succeeds, else a line saying what failed and why; the paths are bytes, as the kernel takes them, and a
 // relative one starts at the working directory.
 [SupportedOSPlatform("linux")]
@@ -26,6 +27,7 @@ public static class ShellSteps
     private const int EXCLUSIVE = 0x80;
     private const int NO_CONTROLLING_TERMINAL = 0x100;
     private const int TRUNCATE = 0x200;
+    private const int APPEND = 0x400;
     private const int NON_BLOCKING = 0x800;
     private const int DIRECTORY_ONLY = 0x10000;
     private const int NO_FOLLOW = 0x20000;
@@ -294,10 +296,23 @@ public static class ShellSteps
     // with a reader the flag is cleared and the write is the one bash makes.
     public static string? Redirect(ReadOnlySpan<byte> path, ReadOnlySpan<byte> content)
     {
+        return Write(path: path, content: content, mode: TRUNCATE, redirection: ">");
+    }
+
+    // >> path, then the write of content: bash opens the file with O_WRONLY | O_CREAT | O_APPEND and mode 0666 (links
+    // followed, as for >), so each write lands at the end of the file, and writes until all of it is there or a write
+    // fails; a FIFO with no reader is refused as for >
+    public static string? Append(ReadOnlySpan<byte> path, ReadOnlySpan<byte> content)
+    {
+        return Write(path: path, content: content, mode: APPEND, redirection: ">>");
+    }
+
+    private static string? Write(ReadOnlySpan<byte> path, ReadOnlySpan<byte> content, int mode, string redirection)
+    {
         int descriptor = UnixFiles.OpenAt(
             directory: UnixFiles.WorkingDirectory,
             path: path,
-            flags: WRITE_ONLY | CREATE | TRUNCATE | NON_BLOCKING | CLOSE_ON_EXEC,
+            flags: WRITE_ONLY | CREATE | mode | NON_BLOCKING | CLOSE_ON_EXEC,
             mode: NEW_FILE_MODE,
             error: out int error
         );
@@ -308,7 +323,7 @@ public static class ShellSteps
             descriptor = UnixFiles.OpenAt(
                 directory: UnixFiles.WorkingDirectory,
                 path: path,
-                flags: WRITE_ONLY | CREATE | TRUNCATE | CLOSE_ON_EXEC,
+                flags: WRITE_ONLY | CREATE | mode | CLOSE_ON_EXEC,
                 mode: NEW_FILE_MODE,
                 error: out error
             );
@@ -319,11 +334,11 @@ public static class ShellSteps
             if (error == NO_DEVICE && IsFifo(path))
             {
                 throw new StateRefusedException(
-                    $"{Show(path)} is a FIFO with no reader, which bash's > would wait on for ever"
+                    $"{Show(path)} is a FIFO with no reader, which bash's {redirection} would wait on for ever"
                 );
             }
 
-            return $"> {Show(path)}: {UnixFiles.Describe(error)}";
+            return $"{redirection} {Show(path)}: {UnixFiles.Describe(error)}";
         }
 
         try
@@ -534,6 +549,12 @@ public static class ShellSteps
     private static bool IsOption(ReadOnlySpan<byte> text)
     {
         return text.Length > 1 && text[0] == DASH;
+    }
+
+    // Whether mkdir takes the operand as --help or --version, printing its help or version on stdout
+    internal static bool PrintsHelpOrVersion(ReadOnlySpan<byte> directory)
+    {
+        return IsOption(directory) && IsHelpOrVersion(directory);
     }
 
     private static bool IsHelpOrVersion(ReadOnlySpan<byte> text)

@@ -1,8 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.State;
 
@@ -71,27 +68,5 @@ public static class StateFile
         byte[] content = UnixFiles.ReadAsGrep(path: path, failed: out bool failed, hole: out bool hole);
 
         return StateGrep.DigitLines(content: content, failed: failed, hole: hole);
-    }
-
-    // A file bash could not read (or that went away) is refused: bash then gives its own answer and message
-    public static async ValueTask<byte[]> ReadAsync(string path, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await File.ReadAllBytesAsync(path: path, cancellationToken: cancellationToken);
-        }
-        catch (IOException exception)
-        {
-            throw Unreadable(path: path, exception: exception);
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            throw Unreadable(path: path, exception: exception);
-        }
-    }
-
-    private static StateRefusedException Unreadable(string path, Exception exception)
-    {
-        return new(message: "cannot read " + path + ": " + exception.Message, innerException: exception);
     }
 }

@@ -46,6 +46,8 @@
     <!-- The golden cases test/oneshot-state-writes-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/state-writes-parity.json" LogicalName="state-writes-parity.json" />
     <EmbeddedResource Include="../../test/fixtures/state-writes-steps-parity.json" LogicalName="state-writes-steps-parity.json" />
+    <!-- The record writes' cases of slice 87, once test/fixtures holds them -->
+    <EmbeddedResource Include="../../test/fixtures/state-writes-records-parity.json" LogicalName="state-writes-records-parity.json" Condition="Exists('../../test/fixtures/state-writes-records-parity.json')" />
     <EmbeddedResource Include="../../test/fixtures/state-dirs-parity.json" LogicalName="state-dirs-parity.json" />
     <!-- The golden cases test/oneshot-project-cache-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/project-cache-parity.json" LogicalName="project-cache-parity.json" />
