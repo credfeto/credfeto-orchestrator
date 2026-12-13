@@ -108,6 +108,15 @@
 #                                          line of the image's environment, printed with no newline), so a test's podman
 #                                          stub answers them, exit 0 or 1. The queries themselves are tested in C#
 #                                          (test/fixtures/podman-parity.json)
+#   podman pull-image --image <i>         runs podman pull "<i>" as lib/podman ran it in bash before the tool always
+#                                          did (slice 89), podman's stdout and stderr passed through, exit 0 when
+#                                          podman exits 0, else 1
+#   podman create-secret --name <n>        runs podman secret create "<n>" - with the stub's stdin (the secret, also
+#                                          logged in stdin.<n>) and its stdout and stderr passed through, as lib/podman
+#                                          ran it in bash before the tool always did (slice 89), exit 0 when podman
+#                                          exits 0, else 1. Both exit 2 (a usage error) for any other arguments,
+#                                          --dry-run among them, which the shell no longer passes. The writes
+#                                          themselves are tested in C# (test/fixtures/podman-writes-parity.json)
 #   podman result-text, result-error-text, result-terminal-reason, result-api-error-status, result-is-error,
 #   result-type-check, result-object-check, denials-summary and denied-command-names
 #                                          run the jq -r program lib/podman ran over the --result file before the tool
@@ -823,6 +832,21 @@ case "$1 ${2:-}" in
                 exit 0
                 ;;
         esac
+        ;;
+    "podman pull-image" | "podman create-secret")
+        # The two writes as lib/podman ran them in bash before the tool always did (slice 89), so a test's podman stub
+        # is asked as before; the writes themselves are tested in C# (test/fixtures/podman-writes-parity.json)
+        if [ "$#" -ne 4 ] || { [ "$2" = pull-image ] && [ "$3" != --image ]; } \
+            || { [ "$2" = create-secret ] && [ "$3" != --name ]; }; then
+            printf 'credfeto-orchestrator: podman %s: unexpected arguments: %s\n' "$2" "${*:3}" >&2
+            exit 2
+        fi
+        if [ "$2" = pull-image ]; then
+            podman pull "$4" < /dev/null || exit 1
+        else
+            podman secret create "$4" - < "${stdin_file}" || exit 1
+        fi
+        exit 0
         ;;
     "podman container-exists" | "podman has-container" | "podman container-running" | "podman image-exists" \
         | "podman image-sha")

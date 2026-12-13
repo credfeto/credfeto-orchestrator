@@ -12,9 +12,9 @@
 # rate-limit reads (since slice 83 of ~106), the daily digest's session-denials summary and first-day-due reads (since
 # slice 84 of ~107), the Workflow project cache read (since slice 85 of ~107), the counter, rate-limit, marker,
 # daily digest and project cache writes (since slice 86 of ~108), the pre-check, last diagnostic, pull-duration,
-# pre-flight and session-denials records (since slice 87 of ~108) and the per-item state directories (since slice 88
-# of ~108, which deleted the state area's switch) have no bash to run instead, so the binary is asked for them
-# whatever it lists. The
+# pre-flight and session-denials records (since slice 87 of ~108), the per-item state directories (since slice 88
+# of ~108, which deleted the state area's switch) and the image pull and the secret's creation (since slice 89 of
+# ~109) have no bash to run instead, so the binary is asked for them whatever it lists. The
 # stand-in binaries here print a full usage text to stderr for any command they lack, as the real tool does, so a
 # test sees it if one is ever asked.
 
@@ -315,6 +315,29 @@ _run_predicate_cycle() {
     [ ! -e "${TEST_TMP}/item-state" ]
     [ "$(grep -c '^state ensure-item-dir --dir ' "${TEST_TMP}/calls")" -eq 2 ]
     [ "$(grep -c '^state link-pivot-dir --issue-dir ' "${TEST_TMP}/calls")" -eq 1 ]
+}
+
+@test "the image pull and the secret's creation are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail (#252)" {
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"'
+    printf 'podman pull-image\npodman create-secret\npodman remove-container\n' > "${TEST_TMP}/lacks"
+    _install_stand_in
+
+    run --separate-stderr check_orchestrator_cmd_capabilities
+
+    [ "$(_warnings | wc -l)" -eq 1 ]
+    [[ "$(_warnings)" == *"lacks podman remove-container, so those run in bash this run" ]]
+    check_orchestrator_cmd_capabilities 2> /dev/null
+    run --separate-stderr pull_image img:latest
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman pull-image failed (exit 2); the pull not done"* ]]
+    printf 'not-a-real-secret' > "${TEST_TMP}/secret"
+    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman create-secret failed (exit 2); the secret's creation not done"* ]]
+    [ ! -e "${TEST_TMP}/podman_args" ]
+    [ "$(grep -cx 'podman pull-image --image img:latest' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -cx 'podman create-secret --name claude-oauth-org' "${TEST_TMP}/calls")" -eq 1 ]
 }
 
 @test "a project cache read the self-installed binary lacks is still asked, and with no answer it is unknown, reading nothing in bash (#252)" {

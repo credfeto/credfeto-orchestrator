@@ -209,16 +209,16 @@ ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN:-
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN:-1}"
 
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES: the lib/podman writes (so far remove_container: the podman rm -f of a leftover
-# agent container, of a failed pre-check's container and of a timed-out agent container; pull_image: the podman pull
-# of the agent image; cleanup_dangling_images: the podman image prune --force; remove_podman_secrets: the podman
-# secret rm of the launch's secrets; create_secret: the podman secret create of each, the secret passed from bash's
-# pipe straight to podman, never read by the tool; run_container_with_timeout: the timeout ... podman run of the agent
-# session and of the pre-check, its arguments, the prompt among them, passed to the tool on stdin and never logged),
-# which the tool runs itself with the same podman commands. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 as well,
-# the tool only logs the
-# podman commands it would run and changes nothing, and bash runs them, so the tool's plan can be watched before it is
-# let act.
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES: the lib/podman writes that still have a bash version (remove_container: the
+# podman rm -f of a leftover agent container, of a failed pre-check's container and of a timed-out agent container;
+# cleanup_dangling_images: the podman image prune --force; remove_podman_secrets: the podman secret rm of the launch's
+# secrets; run_container_with_timeout: the timeout ... podman run of the agent session and of the pre-check, its
+# arguments, the prompt among them, passed to the tool on stdin and never logged), which the tool runs itself with the
+# same podman commands. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 as well, the tool only logs the podman
+# commands it would run and changes nothing, and bash runs them, so the tool's plan can be watched before it is let
+# act. The image pull (pull_image) and the secret's creation (create_secret, the secret passed from bash's pipe
+# straight to podman, never read by the tool) follow neither: since slice 89 of ~109 they always run through the tool,
+# with no switch, no dry run and no bash version, and a pull or creation the tool gives no answer for fails.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN_WRITES="${ORCHESTRATOR_DOTNET_PODMAN_WRITES:-1}"
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
@@ -233,13 +233,13 @@ ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_D
 # ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN: the dangling-image prune's own dry run (cleanup_dangling_images), ON (1) by
 # default like container removal's: while it is anything but 0 the tool only logs the podman image prune and bash
 # prunes, whatever ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN says, since a pruned image cannot be got back. The pull
-# has no dry run of its own: it follows ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN.
+# has no dry run at all: it always runs through the tool.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN:-1}"
 # ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN: the secret removal's own dry run (remove_podman_secrets), ON (1) by
 # default like container removal's: while it is anything but 0 the tool only logs the podman secret rm and bash
 # removes the secrets, whatever ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN says, since a removed secret cannot be got
-# back by the tool. Creating a secret has no dry run of its own: it follows ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN.
+# back by the tool. Creating a secret has no dry run at all: it always runs through the tool.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN:-1}"
 # ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN: the container run's own dry run (run_container_with_timeout), ON (1) by

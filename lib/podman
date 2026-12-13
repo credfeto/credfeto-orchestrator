@@ -1073,22 +1073,21 @@ remove_podman_secrets() {
 }
 
 # Creates the podman secret named in $1 from what stdin holds (podman secret create <name> -), podman's output passed
-# through, and returns 0 when podman did and 1 when it failed. With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool
-# creates it (_podman_tool_wrote): podman inherits the tool's stdin, so the secret goes from the caller's pipe straight
-# to podman and the tool never reads it; a tool that refuses or cannot start podman leaves stdin unread, so bash then
-# reads the whole secret. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 it only logs the command, and bash creates
-# the secret.
+# through, and returns 0 when podman did and 1 when it failed. The tool always creates it (podman create-secret,
+# _podman_tool_did; since slice 89 of ~109 there is no switch, dry run or bash version): podman inherits the tool's
+# stdin and stdout, so the secret goes from the caller's pipe straight to podman and the tool never reads it. When the
+# tool gives no answer (it refuses a name that is not UTF-8, cannot start podman, or is missing) this warns and returns
+# 1, the secret not created, so create_podman_secret notifies and dies before any container starts.
 create_secret() {
     local name="$1" podman_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] && _podman_tool_wrote create-secret --name "${name}"; then
-        return "${podman_tool_status}"
-    fi
-    podman secret create "${name}" - || return 1
+    _podman_tool_did create-secret --name "${name}" || return 1
+    return "${podman_tool_status}"
 }
 
 # Recreates the podman secret <secret_name> from <token> and appends its --secret argument
-# (<secret_name>,<options>) to PODMAN_RUN_ARGS. On failure it notifies Discord and dies with
-# "Failed to create Podman secret for <label>". The token reaches podman only on stdin, never as
+# (<secret_name>,<options>) to PODMAN_RUN_ARGS. On failure, including a create_secret the tool
+# gave no answer for, it notifies Discord and dies with "Failed to create Podman secret for
+# <label>", so no container starts without the secret. The token reaches podman only on stdin, never as
 # an argument. Call it directly, never in a pipeline or $(...): a subshell would lose the
 # PODMAN_RUN_ARGS append and turn die into a subshell exit.
 create_podman_secret() {
@@ -1561,7 +1560,8 @@ ensure_agent_container_ready() {
 }
 
 # Pulls ORCHESTRATOR_IMAGE once per oneshot run (ORCHESTRATOR_IMAGE_PULLED_THIS_RUN), falling
-# back to the cached local image when the pull fails, and dying only when there is neither.
+# back to the cached local image when the pull fails, and dying only when there is neither. A
+# pull the tool gave no answer for (pull_image returns 1) is a failed pull: the flag stays 0.
 # Called by ensure_agent_container_ready before a launch, and by preflight_failure_still_applies
 # (lib/state) so an item parked on a pre-flight failure sees a newly built image without a launch.
 # item_type and item_id only feed the Discord notifications.
@@ -1886,21 +1886,16 @@ _podman_tool_answers() {
 # stdout is sent to stderr here, as every lib/podman write sends podman's), and exits with the function's own status,
 # 0 or 1. Any other status (2 a usage error, 3 a write it cannot do exactly as bash would, 125 podman could not be
 # run, 126 or 127 the tool is missing, 130 and above a signal) warns and returns 1, and the caller runs its bash
-# version: a podman rm -f of a container already removed, a pull of an image already pulled, a prune with nothing
-# left to prune and a podman secret rm of secrets already gone change nothing, so that ends where bash alone would. A
-# create-secret the tool refused, or whose podman it could not start, has not read stdin, so bash still reads the whole
-# secret.
+# version: a podman rm -f of a container already removed, a prune with nothing left to prune and a podman secret rm of
+# secrets already gone change nothing, so that ends where bash alone would. It serves container removal
+# (remove-container), the dangling-image prune (prune-images) and the secret removal (remove-secrets); the pull and the
+# secret's creation always ask the tool through _podman_tool_did.
 # With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the podman
 # command it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run
-# failed). Container removal (remove-container), the dangling-image prune (prune-images) and the secret removal
-# (remove-secrets) have their own dry runs as well: each is asked with --dry-run while
+# failed). Each write has its own dry run as well: it is asked with --dry-run while
 # ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN, ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN or
 # ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is anything but 0 (1 by default), since a removed container, a
-# pruned image or a removed secret cannot be got back. The pull (pull-image) and the secret's creation
-# (create-secret) follow the area's dry run alone.
-# create-secret is the one write that reads stdin: the tool is run with the caller's stdin, which holds the secret,
-# and its stdout left as the caller's, as bash's podman secret create has them; podman inherits both from the tool, so
-# the secret goes straight to podman. A dry run is given /dev/null as stdin, so no secret ever reaches the tool.
+# pruned image or a removed secret cannot be got back.
 _podman_tool_wrote() {
     local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}"
     shift
@@ -1918,6 +1913,32 @@ _podman_tool_wrote() {
         fi
         return 1
     fi
+    "${ORCHESTRATOR_CMD}" podman "${command}" "$@" < /dev/null >&2
+    status=$?
+    case "${status}" in
+        0 | 1)
+            podman_tool_status=${status}
+            return 0
+            ;;
+    esac
+    warn "${ORCHESTRATOR_CMD} podman ${command} failed (exit ${status}); running podman in bash instead"
+    return 1
+}
+
+# Runs the image pull (pull-image, from pull_image) or the secret's creation (create-secret, from create_secret)
+# through Credfeto.Orchestrator.Cmd and returns 0 when the tool answered, leaving the shell function's status, 0 when
+# podman succeeded or 1 when it failed, in podman_tool_status (the caller declares it local). Since slice 89 of ~109
+# both always ask the tool: there is no switch, no capability check, no dry run and no podman run in bash. The tool
+# runs the same podman command with podman's stdout and stderr passed straight through. pull-image gets /dev/null as
+# stdin and its stdout is sent to stderr, as pull_image has always sent podman's. create-secret is run with the
+# caller's stdin, which holds the secret, and the caller's stdout, as podman secret create had them; podman inherits
+# both from the tool, so the secret goes straight to podman and the tool never reads it. Any other exit status (2 a
+# usage error, 3 an argument that is not UTF-8 or holds U+FFFD, 125 podman could not be run, 126 or 127 the tool is
+# missing, 130 and above a signal) is no answer: this warns that the pull or the secret's creation was not done and
+# returns 1, and the shell function returns 1 (failed), which its caller handles as a failed pull or creation.
+_podman_tool_did() {
+    local command="$1" status what
+    shift
     if [ "${command}" = create-secret ]; then
         "${ORCHESTRATOR_CMD}" podman "${command}" "$@"
     else
@@ -1930,7 +1951,12 @@ _podman_tool_wrote() {
             return 0
             ;;
     esac
-    warn "${ORCHESTRATOR_CMD} podman ${command} failed (exit ${status}); running podman in bash instead"
+    case "${command}" in
+        pull-image) what="the pull" ;;
+        create-secret) what="the secret's creation" ;;
+        *) what="the ${command}" ;;
+    esac
+    warn "${ORCHESTRATOR_CMD} podman ${command} failed (exit ${status}); ${what} not done"
     return 1
 }
 
@@ -2023,15 +2049,14 @@ remove_container() {
 }
 
 # Pulls the image named in $1 (podman pull) and returns 0 when podman did, 1 when it failed. podman's stdout goes to
-# stderr and its stderr is shown, as pull_agent_image_once has always shown them. With
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool pulls it (_podman_tool_wrote); with
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 it only logs the pull, and bash pulls.
+# stderr and its stderr is shown, as pull_agent_image_once has always shown them. The tool always pulls it (podman
+# pull-image, _podman_tool_did; since slice 89 of ~109 there is no switch, dry run or bash version). When the tool
+# gives no answer (it refuses an image that is not UTF-8, cannot start podman, or is missing) this warns and returns
+# 1, the image not pulled, so pull_agent_image_once falls back to the cached image or dies.
 pull_image() {
     local image="$1" podman_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] && _podman_tool_wrote pull-image --image "${image}"; then
-        return "${podman_tool_status}"
-    fi
-    podman pull "${image}" >&2 || return 1
+    _podman_tool_did pull-image --image "${image}" || return 1
+    return "${podman_tool_status}"
 }
 
 # Runs the container: timeout --kill-after=<AGENT_CONTAINER_KILL_AFTER> <duration> podman "${PODMAN_RUN_ARGS[@]}" <image>
