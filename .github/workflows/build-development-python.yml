@@ -12,7 +12,7 @@ name: "Build development-python base image"
 # built-in GITHUB_TOKEN — no extra secrets to manage.
 
 on:
-  workflow_run:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] main-only chain: skips pull_request runs, checks out the default branch
     workflows: ["Build development-node base image"]
     types:
       - completed
@@ -64,7 +64,7 @@ jobs:
 
       - name: "Check if this image needs rebuilding"
         id: "relevance"
-        uses: ./.github/actions/pr-touches-paths
+        uses: ./.github/actions/pr-touches-paths  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         with:
           github-token: "${{ github.token }}"
           path-prefixes: |
@@ -105,7 +105,7 @@ jobs:
 
       - name: "Scan image for vulnerabilities"
         if: ${{ steps.relevance.outputs.relevant == 'true' }}
-        uses: ./.github/actions/trivy-scan
+        uses: ./.github/actions/trivy-scan  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
 
@@ -133,7 +133,7 @@ jobs:
 
       - name: "Summarise (installed versions)"
         if: ${{ steps.relevance.outputs.relevant == 'true' }}
-        uses: ./.github/actions/report-installed-versions
+        uses: ./.github/actions/report-installed-versions  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
 
