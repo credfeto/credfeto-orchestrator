@@ -206,19 +206,13 @@ ORCHESTRATOR_DOTNET_TESTBED_OWNERS="${ORCHESTRATOR_DOTNET_TESTBED_OWNERS-funfair
 ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=()
 # shellcheck disable=SC2034  # read by lib/github-status after sourcing
 ORCHESTRATOR_DOTNET_PREDICATES="${ORCHESTRATOR_DOTNET_PREDICATES:-1}"
-# ORCHESTRATOR_DOTNET_STATE: the writes of lib/state's state files (the read-only queries over them all ask the tool:
-# the per-item counters and markers, load_infra_failure_count, load_pr_invocation_counts,
-# load_issue_invocation_counts, load_env_unblock_attempts, runaway_blocked_marked, issue_plan_block_marked,
-# issue_blocked_replan_marked and background_stall_marked, since slice 82 of ~105, load_last_diagnostic,
-# load_precheck_result, pull_duration_baseline and is_owner_rate_limited since slice 83 of ~106, and the daily
-# digest's summarise_session_denials_day and daily_digest_first_due_day since slice 84 of ~107, which deleted their
-# bash): the counters, the rate-limit reset, the pre-check record, the last diagnostic, the markers, the removals,
-# the pull-duration history, the session-denials line and the pre-flight record, and the daily digest's marker write
-# and session-denials prune; the digest lock, the per-day loop and the sends stay in bash. Also the per-item
-# transcript and CodeGraph index directories: making one, and linking a pivoted PR's to its Issue's. And the write of
-# the Workflow board's disk cache in lib/workflow-board, project-cache.json (save_project_cache); reading it
-# (load_project_cache) always asks the tool since slice 85 of ~107 deleted its bash.
-# shellcheck disable=SC2034  # read by lib/state and lib/workflow-board after sourcing
+# ORCHESTRATOR_DOTNET_STATE: since slice 87 of ~108 only the per-item transcript and CodeGraph index directories of
+# lib/state: making one (ensure_item_state_dir), and linking a pivoted PR's to its Issue's (link_pivot_pr_item_dir).
+# Every read of lib/state's state files asks the tool (slices 82 to 85 of ~107 deleted their bash), and so does every
+# write: the counters, the rate limit, the markers and removals, the daily digest's marker and prune and the Workflow
+# board's project-cache.json since slice 86 of ~108, and the pre-check record, the last diagnostic, the pull-duration
+# history, the pre-flight record and the session-denials line since slice 87 of ~108, which deleted their bash.
+# shellcheck disable=SC2034  # read by lib/state after sourcing
 ORCHESTRATOR_DOTNET_STATE="${ORCHESTRATOR_DOTNET_STATE:-1}"
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"

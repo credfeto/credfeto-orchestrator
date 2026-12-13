@@ -20,8 +20,9 @@ load oneshot_helper
 # The lib/git reads, which the tool stub answers with its git stand-ins
 _GIT_READS='head-sha | current-branch | uncommitted-changes | origin-branch-exists | porcelain-status | changed-file-count | stash-head | autostashes-beyond-keep | commits-behind | stale-issue-branch'
 
-# The lib/state writes that always ask the tool (since slice 86 of ~108), which the tool stub makes as bash made them
-_STATE_WRITES='save-infra-failures | save-invocations | save-env-unblock-attempts | save-rate-limit | clear-rate-limit | mark | clear | save-digest-marker | prune-session-denials | save-project-cache'
+# The lib/state writes that always ask the tool (since slices 86 and 87 of ~108), which the tool stub makes as bash
+# made them
+_STATE_WRITES='save-infra-failures | save-invocations | save-env-unblock-attempts | save-rate-limit | clear-rate-limit | mark | clear | save-digest-marker | prune-session-denials | save-project-cache | save-precheck-result | save-last-diagnostic | record-pull-duration | record-preflight-failure | append-session-denials'
 
 # A stand-in for the tool: appends its arguments to ${TEST_TMP}/cmd_args (one a line, then ---), writes "tool stderr"
 # to stderr and exits with ${TEST_TMP}/status-<write> or ${TEST_TMP}/status (0 when neither is there). A checks call, a

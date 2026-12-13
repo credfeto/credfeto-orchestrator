@@ -2202,6 +2202,30 @@ setup_main_feed_issue() {
     [ -f "$(infra_failure_guard_file_path Issue 10)" ]
 }
 
+@test "main skips an item whose pre-flight failure the tool cannot record, saying the record may be what failed (#252)" {
+    setup_main_feed_issue
+    invoke_claude() {
+        PREFLIGHT_GITHUB_SSH_AUTH_FAILED=0
+        PREFLIGHT_FAILURE_KIND="container"
+        printf 'invoke %s\n' "$3" >> "${TEST_TMP}/invocations"
+        return 2
+    }
+    current_agent_image_sha() { printf 'img1'; }
+    checkout_head_sha() { printf 'head1'; }
+    # The tool prints a record but fails: nothing it printed is taken for one
+    tool_stub_answer 1 'img1 9' state record-preflight-failure
+
+    run main
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"state record-preflight-failure failed (exit 1); taking the state change as not made"* ]]
+    [[ "${output}" == *"agent container failed its pre-flight on 'main' (head1) and the image SHA could not be read or the failure could not be recorded — retrying next tick"* ]]
+    [[ "${output}" != *"with image img1"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ ! -f "$(preflight_failure_file_path Issue 10)" ]
+    [ "$(cat "${TEST_TMP}/invocations")" = "invoke 10" ]
+    [ ! -f "$(invocation_guard_file_path Issue 10)" ]
+}
+
 @test "main skips an item parked on a pre-flight failure without launching it while the image and head are unchanged (#1914)" {
     setup_main_feed_issue
     local claude_log="${TEST_TMP}/claude_log"
