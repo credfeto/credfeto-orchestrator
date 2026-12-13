@@ -7,6 +7,7 @@
 
 # shellcheck disable=SC2034  # globals set here are read by the sourced oneshot and lib/ files
 # shellcheck disable=SC2016  # the bash -c programs are single-quoted on purpose
+# shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable changes are scoped to each test on purpose
 
 load test_helper
 
