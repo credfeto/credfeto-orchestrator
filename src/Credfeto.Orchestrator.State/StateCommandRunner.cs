@@ -122,12 +122,25 @@ public sealed class StateCommandRunner
         directory a failure) and mv renames, moves into a directory, or copies across file systems, as each command
         does.
 
-        save-precheck-result and save-last-diagnostic write the file save_precheck_result and save_last_diagnostic
-        write (the diagnostic's text is stdin up to the newline a here-string ends it with), with the same bytes, and
-        leave it with the mode, owner and group that function's write leaves; the file is replaced by renaming a
-        complete copy over it, so it is never seen half written. record-pull-duration writes record_pull_duration's
-        history, append-session-denials appends append_session_denials_line's line, and record-preflight-failure
-        updates record_preflight_failure's record and prints "<image> <failures>" as it does.
+        save-precheck-result, save-last-diagnostic, record-pull-duration, record-preflight-failure and
+        append-session-denials take their functions' steps the same way, on the paths the functions build (their $(...)
+        dropping the trailing newlines): save-precheck-result (save_precheck_result) mkdir -p of --session-dir, its
+        failure ignored, then > of the sha and the status, each with a newline, to <key>.precheck.tmp and mv -f of that
+        over <key>.precheck, with rm -f of the .tmp when either failed; save-last-diagnostic (save_last_diagnostic)
+        mkdir -p of --session-dir, its failure ignored, then > of the text (stdin up to the newline a here-string ends
+        it with) to <type>_<id>.last-diagnostic; record-pull-duration (record_pull_duration) mkdir -p of the dirname of
+        <state-dir>/<owner>/pull-durations, then, from the lines grep -E '^[0-9]+$' prints of that file when [ -f ]
+        takes it (ASCII digits in every locale; none from the 96 KiB read that holds the first NUL byte on, or from a
+        file with a hole; what grep says on stderr follows the prefix below) and of --duration, > of the last
+        --history-size of them to pull-durations.tmp and mv of that over the file, the .tmp left when mv fails;
+        record-preflight-failure (record_preflight_failure) reads the first line of <type>_<id>.preflight-failure, when
+        [ -f ] takes it, as read -r image head failures does in the caller's locale, and when the image and the head
+        are --image and --head and [[ =~ ^[0-9]+$ ]] takes the failures works out $((failures + 1)) as bash does (a
+        leading 0 is octal, 64 bits wrapping; an error in it fails the write with bash's message and nothing done),
+        else 1, then mkdir -p of --session-dir and > of "<image> <head> <failures>" to the record, and prints
+        "<image> <failures>"; append-session-denials (append_session_denials_line) mkdir -p of the file's directory, its
+        failure ignored, then >> of the tab-separated line to <state-dir>/<owner>/session-denials.<day> (opened with
+        O_APPEND, links followed). The locale is the caller's, from the environment, as for the prune.
 
         digest-due prints daily_digest_first_due_day's answer from the digest marker (nothing, or the first day the
         daily digest is due for and, when the retention period moved it forward, "catch-up <marker date>"), or exits 1
@@ -154,13 +167,19 @@ public sealed class StateCommandRunner
 
         Exit codes for the commands that take bash's steps: 0 every step bash would have taken worked; 1 a step failed
         as the shell command would have (the counters, the rate limit and the project cache: mkdir -p or the write;
-        mark: touch; clear and clear-rate-limit: rm -f; save-digest-marker: the write or mv; prune-session-denials:
-        the cutoff, so nothing is removed, or an rm -f, the rest still tried), with the files left as bash leaves them
-        and one line on stderr for each failed step; 2 a usage error; 3 refused with nothing changed: an argument that
-        is not UTF-8, a > into a FIFO with no reader, where bash would wait for ever, and for prune-session-denials a
-        --today not shaped as date +%Y-%m-%d prints it, a day count that is not a plain number, a TZ rule whose month
-        glibc reads out of bounds (M0, or M13 and above) or, in a locale the tool does not know, a day that is not
-        ASCII or that the known locales read differently; 125 an unexpected failure part-way.
+        mark: touch; clear and clear-rate-limit: rm -f; save-digest-marker: the write or mv; prune-session-denials: the
+        cutoff, so nothing is removed, or an rm -f, the rest still tried; save-precheck-result: the write or mv;
+        save-last-diagnostic and append-session-denials: the write; record-pull-duration: mkdir -p, the write or mv;
+        record-preflight-failure: the arithmetic, mkdir -p or the write), with the files left as bash leaves them and
+        one line on stderr for each failed step; 2 a usage error; 3 refused with nothing changed: an argument that is
+        not UTF-8, a > or >> into a FIFO with no reader, where bash would wait for ever, a save-last-diagnostic stdin
+        that does not end with a newline, a record-pull-duration --history-size that is not a positive number (1 to 18
+        digits, no leading zero), and for prune-session-denials a --today not shaped as date +%Y-%m-%d prints it, a day
+        count that is not a plain number, a TZ rule whose month glibc reads out of bounds (M0, or M13 and above) or, in
+        a locale the tool does not know, a day that is not ASCII or that the known locales read differently
+        (record-preflight-failure: a record line or count read differently); for record-preflight-failure also a
+        --session-dir mkdir -p takes as --help or --version, which the lib's SESSION_BASE_DIR never is; 125 an
+        unexpected failure part-way.
 
         Exit codes for the other commands: 0 or 1 the answer, 0 written; 4 (rate-limit) not rate-limited and the file is
         stale, so the caller removes it; 2 a usage error; 3 the query cannot be answered exactly as bash would (an
@@ -169,14 +188,11 @@ public sealed class StateCommandRunner
         locale the tool does not know or with no --ctype and --collate, and for precheck-result only a record read
         differently in C and UTF-8 locales without a --ctype it knows; the marker, last-diagnostic,
         pull-duration-baseline and project-cache reads refuse only an argument that is not UTF-8), so lib/state answers
-        it, or a write a rename would leave differently from bash's (no directory yet, a link, a directory, a file with
-        more than one link or that cannot be written, another owner or group, or a part of the file name holding a
-        slash), or an append the shell command would make differently, so lib/state writes it, or a digest-due --today
-        that is not shaped as date +%Y-%m-%d prints it, a day count that is not a plain number or a TZ rule whose month
-        glibc reads out of bounds (M0, or M13 and above), or a directory step mkdir -p, chmod, touch or find would take
-        differently (a link on the way, a parent not there yet, another owner, a directory it cannot read); 125 the
-        answer or the file could not be written, and a file is as it was, apart from an append or a directory step that
-        stopped part-way, which bash can take again.
+        it, or a digest-due --today that is not shaped as date +%Y-%m-%d prints it, a day count that is not a plain
+        number or a TZ rule whose month glibc reads out of bounds (M0, or M13 and above), or a directory step mkdir -p,
+        chmod, touch or find would take differently (a link on the way, a parent not there yet, another owner, a
+        directory it cannot read); 125 the answer could not be written, or a directory step stopped part-way, which bash
+        can take again.
         """;
 
     private const string TIME_ZONE = "TZ";
@@ -275,9 +291,14 @@ public sealed class StateCommandRunner
             return await this.DigestAsync(command: command, output: output, cancellationToken: cancellationToken);
         }
 
-        if (StateWrites.Handles(command.Query))
+        if (IsShellRecord(command.Query))
         {
-            return await this.WriteAsync(command: command, output: output, cancellationToken: cancellationToken);
+            return await this.RecordAsync(
+                command: command,
+                output: output,
+                error: error,
+                cancellationToken: cancellationToken
+            );
         }
 
         StateResult answer = await this.AnswerAsync(command: command, cancellationToken: cancellationToken);
@@ -293,18 +314,47 @@ public sealed class StateCommandRunner
         return answer.ExitCode;
     }
 
-    private async ValueTask<int> WriteAsync(StateCommand command, Stream output, CancellationToken cancellationToken)
+    private static bool IsShellRecord(StateQuery query)
     {
+        return query
+            is StateQuery.SAVE_PRECHECK_RESULT
+                or StateQuery.SAVE_LAST_DIAGNOSTIC
+                or StateQuery.RECORD_PULL_DURATION
+                or StateQuery.RECORD_PREFLIGHT_FAILURE
+                or StateQuery.APPEND_SESSION_DENIALS;
+    }
+
+    // The record writes that take the shell commands' steps (StateShellRecords): what the function printed goes to
+    // stdout, what its grep said to stderr
+    private async ValueTask<int> RecordAsync(
+        StateCommand command,
+        Stream output,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            throw new StateRefusedException("the state files are only written on Linux");
+        }
+
         await using Stream input = this._input();
-        ReadOnlyMemory<byte> printed = await StateWrites.WriteAsync(
+        StateResult result = await StateShellRecords.RunAsync(
             command: command,
             input: input,
+            environment: this._environment,
             cancellationToken: cancellationToken
         );
-        await output.WriteAsync(printed, cancellationToken);
+
+        foreach (string line in result.Warning?.Split('\n') ?? [])
+        {
+            await error.WriteLineAsync((WARNING_PREFIX + line).AsMemory(), cancellationToken);
+        }
+
+        await output.WriteAsync(result.Output, cancellationToken);
         await output.FlushAsync(cancellationToken);
 
-        return StateQueries.Answered;
+        return result.ExitCode;
     }
 
     // The writes that take the shell commands' steps (StateShellWrites), printing nothing

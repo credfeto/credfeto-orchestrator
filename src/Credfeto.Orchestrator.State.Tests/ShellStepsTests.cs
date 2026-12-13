@@ -9,7 +9,7 @@ using Xunit;
 namespace Credfeto.Orchestrator.State.Tests;
 
 // Each shell step on its own, against what GNU coreutils 9.12 and bash 5.3 were seen to do on the same trees: mkdir -p,
-// the > redirection, touch, rm -f and mv
+// the > and >> redirections, touch, rm -f and mv
 [SupportedOSPlatform("linux")]
 [Collection(UmaskSerial.Name)]
 public sealed class ShellStepsTests : TestBase, IDisposable
@@ -136,6 +136,69 @@ public sealed class ShellStepsTests : TestBase, IDisposable
 
         Assert.Throws<StateRefusedException>(() => ShellSteps.Redirect(path: Bytes(this.Path("p")), content: "1\n"u8));
         Assert.Throws<StateRefusedException>(() => ShellSteps.Redirect(path: Bytes(this.Path("l")), content: "1\n"u8));
+    }
+
+    [Fact]
+    public void AppendAddsToTheEndOfAFileThroughAHardLink()
+    {
+        string file = this.Path("f");
+        File.WriteAllText(path: file, contents: "one\n");
+        File.SetUnixFileMode(path: file, mode: UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        NativeMethods.HardLink(existing: file, path: this.Path("h"));
+
+        Assert.Null(ShellSteps.Append(path: Bytes(this.Path("h")), content: "two\n"u8));
+
+        Assert.Equal(expected: "one\ntwo\n", actual: File.ReadAllText(file));
+        Assert.Equal(expected: "0600", actual: Mode(file));
+    }
+
+    [Fact]
+    public void AppendMakesAMissingFileUnderTheUmaskAndFollowsADanglingLink()
+    {
+        File.CreateSymbolicLink(path: this.Path("l"), pathToTarget: "target");
+
+        Assert.Null(ShellSteps.Append(path: Bytes(this.Path("new")), content: "1\n"u8));
+        Assert.Null(ShellSteps.Append(path: Bytes(this.Path("l")), content: "2\n"u8));
+
+        Assert.Equal(expected: "1\n", actual: File.ReadAllText(this.Path("new")));
+        Assert.Equal(expected: "0644", actual: Mode(this.Path("new")));
+        Assert.Equal(expected: "2\n", actual: File.ReadAllText(this.Path("target")));
+        Assert.True(condition: Look(this.Path("l")) is { IsSymbolicLink: true }, userMessage: "the link was replaced");
+    }
+
+    [Theory]
+    [InlineData("d")]
+    [InlineData("missing/f")]
+    [InlineData("f/x")]
+    [InlineData("ro")]
+    public void AppendFailsAsBashsAppendFails(string name)
+    {
+        Directory.CreateDirectory(this.Path("d"));
+        File.WriteAllText(path: this.Path("f"), contents: "1\n");
+        File.WriteAllText(path: this.Path("ro"), contents: "kept\n");
+        File.SetUnixFileMode(path: this.Path("ro"), mode: UnixFileMode.UserRead);
+
+        string? failure = ShellSteps.Append(path: Bytes(this.Path(name)), content: "2\n"u8);
+
+        Assert.StartsWith(expectedStartString: ">> ", actualString: failure, comparisonType: StringComparison.Ordinal);
+        Assert.Equal(expected: "1\n", actual: File.ReadAllText(this.Path("f")));
+        Assert.Equal(expected: "kept\n", actual: File.ReadAllText(this.Path("ro")));
+    }
+
+    [Fact]
+    public void AppendRefusesAFifoWithNoReader()
+    {
+        NativeMethods.Fifo(this.Path("p"));
+
+        StateRefusedException refused = Assert.Throws<StateRefusedException>(() =>
+            ShellSteps.Append(path: Bytes(this.Path("p")), content: "1\n"u8)
+        );
+
+        Assert.Contains(
+            expectedSubstring: ">>",
+            actualString: refused.Message,
+            comparisonType: StringComparison.Ordinal
+        );
     }
 
     [Fact]

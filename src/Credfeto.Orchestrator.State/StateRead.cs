@@ -41,6 +41,16 @@ public static class StateRead
     // quotes the byte after it, so a blank there does not end the word.
     public static byte[] ReadFirstLineSplit(ReadOnlySpan<byte> content, bool utf8)
     {
+        return ReadFirstLineFields(content: content, utf8: utf8, count: 1)[0];
+    }
+
+    // read -r of the first line with the default IFS into count variables (read -r a b c for three): the blanks at
+    // the start go, each variable but the last takes the next word (get_word_from_string: up to a blank, a CTLESC
+    // quoting the byte after it, then the blanks after it skipped), or nothing once the line is used up, and the last
+    // takes the rest of the line as ReadFirstLineSplit's one variable does. Each is dequoted when the line had an
+    // escape.
+    public static IReadOnlyList<byte[]> ReadFirstLineFields(ReadOnlySpan<byte> content, bool utf8, int count)
+    {
         int position = 0;
         ReadStored(
             content: content,
@@ -50,26 +60,41 @@ public static class StateRead
             sawEscape: out bool sawEscape
         );
         byte[] line = CString(stored);
-        int start = 0;
+        int start = SkipBlanks(text: line, index: 0);
+        byte[][] fields = new byte[count][];
 
-        while (start < line.Length && IsBlank(line[start]))
+        for (int field = 0; field < count - 1; field++)
         {
-            start++;
+            ReadOnlySpan<byte> word = line.AsSpan(start);
+            int wordEnd = WordEnd(word);
+            fields[field] = Bound(text: word[..wordEnd].ToArray(), sawEscape: sawEscape);
+            start = SkipBlanks(text: line, index: start + wordEnd);
         }
 
-        ReadOnlySpan<byte> rest = line.AsSpan(start);
+        fields[count - 1] = LastField(rest: line.AsSpan(start), sawEscape: sawEscape);
+
+        return fields;
+    }
+
+    // The last variable: the word alone when only blanks follow it, else the rest of the line less its trailing blanks
+    private static byte[] LastField(ReadOnlySpan<byte> rest, bool sawEscape)
+    {
         int wordEnd = WordEnd(rest);
-        int next = wordEnd < rest.Length ? wordEnd + 1 : wordEnd;
-
-        while (next < rest.Length && IsBlank(rest[next]))
-        {
-            next++;
-        }
-
+        int next = SkipBlanks(text: rest, index: wordEnd);
         byte[] text =
             next >= rest.Length ? rest[..wordEnd].ToArray() : StripTrailingBlanks(text: rest, sawEscape: sawEscape);
 
         return Bound(text: text, sawEscape: sawEscape);
+    }
+
+    private static int SkipBlanks(ReadOnlySpan<byte> text, int index)
+    {
+        while (index < text.Length && IsBlank(text[index]))
+        {
+            index++;
+        }
+
+        return index;
     }
 
     private static bool IsBlank(byte value)
