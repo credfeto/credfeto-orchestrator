@@ -38,6 +38,7 @@ jobs:
         with:
           clean: true
           fetch-depth: 1
+          persist-credentials: false
 
       # shfmt is needed because the Claude Code hook scripts under test parse
       # commands with it (see containers/base/development-full/claude-hooks/)
