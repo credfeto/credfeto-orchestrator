@@ -29,7 +29,7 @@ public static class StateDigest
         string owner =
             command.Option(StateCommandParser.StateDirectory)
             + "/"
-            + StateWrites.PathPart(command: command, name: StateCommandParser.Owner);
+            + PathPart(command: command, name: StateCommandParser.Owner);
 
         return FirstDueDay(
             marker: owner + "/" + MARKER,
@@ -194,5 +194,15 @@ public static class StateDigest
         {
             throw new StateRefusedException($"--today '{today}' does not have the shape of a date");
         }
+    }
+
+    // A part of the file name with a slash in it names a file in another directory, which the read refuses
+    private static string PathPart(StateCommand command, string name)
+    {
+        string value = command.Option(name);
+
+        return value.Contains('/', StringComparison.Ordinal)
+            ? throw new StateRefusedException($"--{name} holds a slash")
+            : value;
     }
 }

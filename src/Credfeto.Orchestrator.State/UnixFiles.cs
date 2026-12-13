@@ -67,10 +67,8 @@ public static partial class UnixFiles
     private const int MODE_OFFSET = 28;
 
     // O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC
-    private const int APPEND_FLAGS = 0x1 | 0x40 | 0x400 | 0x20000 | 0x80000;
 
     // 0666, as >> creates a file: the umask takes away from it
-    private const int NEW_FILE_MODE = 0x1B6;
 
     private const int INTERRUPTED = 4;
 
@@ -184,6 +182,20 @@ public static partial class UnixFiles
         return ReadWhole(path: path, chunk: GREP_CHUNK, failed: out failed, holeAfter: GREP_CHUNK, hole: out hole);
     }
 
+    // As ReadAsGrep, with the errno the open (opened false) or the read that failed gave, 0 when neither failed
+    public static byte[] ReadAsGrep(string path, out bool failed, out bool hole, out int error, out bool opened)
+    {
+        return ReadWhole(
+            path: path,
+            chunk: GREP_CHUNK,
+            failed: out failed,
+            holeAfter: GREP_CHUNK,
+            hole: out hole,
+            error: out error,
+            opened: out opened
+        );
+    }
+
     // What jq reads of a file through fopen and fgets: every byte read before the end of the file or the first read
     // error. error is the errno open(2) (opened false) or read(2) failed with, 0 when neither failed.
     public static byte[] ReadAsJq(string path, out int error, out bool opened)
@@ -294,51 +306,6 @@ public static partial class UnixFiles
     public static int Remove(string path)
     {
         return Result(Unlink(path));
-    }
-
-    // One write(2) of content at the end of the file, made with the umask's mode when it is not there; a link at the
-    // path fails (ELOOP), as the caller refuses links before this. written says how many bytes reached the file.
-    public static int Append(string path, ReadOnlySpan<byte> content, out int written)
-    {
-        written = 0;
-        int descriptor = Open(path: path, flags: APPEND_FLAGS, mode: NEW_FILE_MODE);
-
-        if (descriptor < 0)
-        {
-            return Marshal.GetLastPInvokeError();
-        }
-
-        try
-        {
-            while (written < content.Length)
-            {
-                nint count = Write(
-                    descriptor: descriptor,
-                    buffer: content[written..],
-                    length: content.Length - written
-                );
-
-                if (count < 0)
-                {
-                    int error = Marshal.GetLastPInvokeError();
-
-                    if (error != INTERRUPTED)
-                    {
-                        return error;
-                    }
-
-                    continue;
-                }
-
-                written += (int)count;
-            }
-
-            return 0;
-        }
-        finally
-        {
-            _ = Close(descriptor);
-        }
     }
 
     // mkdir(path, 0777)

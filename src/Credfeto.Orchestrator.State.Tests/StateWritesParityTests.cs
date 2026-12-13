@@ -25,8 +25,9 @@ public sealed class StateWritesParityTests : TestBase
     // The umask test/oneshot-state-writes-parity.bats builds the files under
     private const int BUILD_UMASK = 0x12;
 
-    // The writes that always ask the tool since slice 86, with no bash: the tool runs the steps bash ran, and exits
-    // with the case's tool_status (3, with every file as it was, for a case it refuses)
+    // The writes that always ask the tool since slice 86 (the record writes since slice 87), with no bash: the tool
+    // runs the steps bash ran, and exits with the case's tool_status (3, with every file as it was, for a case it
+    // refuses)
     private static readonly HashSet<string> StepWrites = new(
         [
             "save_infra_failure_count",
@@ -52,6 +53,11 @@ public sealed class StateWritesParityTests : TestBase
             "rearm_closed_issue_markers",
             "save_daily_digest_marker",
             "prune_session_denials_files",
+            "save_precheck_result",
+            "save_last_diagnostic",
+            "record_pull_duration",
+            "record_preflight_failure",
+            "append_session_denials_line",
         ],
         StringComparer.Ordinal
     );
@@ -160,8 +166,9 @@ public sealed class StateWritesParityTests : TestBase
         Assert.Equal(expected: string.Empty, actual: run.Error);
     }
 
-    // A write with no bash since slice 86: the tool prints nothing, exits with the case's tool_status, writes one
-    // warning line for each step that failed, and leaves exactly what bash left (every file as it was when it refuses)
+    // A write with no bash since slice 86: the tool prints what the function printed (record_preflight_failure alone
+    // prints anything), exits with the case's tool_status, writes one warning line for each step that failed, and
+    // leaves exactly what bash left (every file as it was, and nothing printed, when it refuses)
     private static async Task CheckStepsAsync(
         string state,
         StateWritesParityCase parity,
@@ -174,10 +181,9 @@ public sealed class StateWritesParityTests : TestBase
             state: state,
             cancellationToken: cancellationToken
         );
-        Assert.Equal(expected: string.Empty, actual: run.Printed);
-
         if (StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses"))
         {
+            Assert.Equal(expected: string.Empty, actual: run.Printed);
             Assert.Equal(expected: StateCommandRunner.Refused, actual: run.Status);
             Assert.Equal(expected: before, actual: left);
 
@@ -186,8 +192,9 @@ public sealed class StateWritesParityTests : TestBase
 
         Assert.Equal(expected: parity.ToolStatus ?? StateQueries.Answered, actual: run.Status);
         Assert.Equal(expected: parity.Left, actual: left);
+        Assert.Equal(expected: run.Status == StateQueries.Answered ? parity.Stdout : string.Empty, actual: run.Printed);
 
-        if (run.Status == StateQueries.Answered)
+        if (run.Status == StateQueries.Answered && !Warns(parity.Function))
         {
             Assert.Equal(expected: string.Empty, actual: run.Error);
         }
@@ -201,6 +208,13 @@ public sealed class StateWritesParityTests : TestBase
                 )
             );
         }
+    }
+
+    // record_pull_duration passes on what its grep says on stderr (a history it cannot read, or binary), even when
+    // the write works
+    private static bool Warns(string function)
+    {
+        return StringComparer.Ordinal.Equals(x: function, y: "record_pull_duration");
     }
 
     // The write under the case's umask, as the tool inherits bash's

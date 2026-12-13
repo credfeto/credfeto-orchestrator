@@ -64,4 +64,59 @@ public static class StateGrep
 
         return lines;
     }
+
+    // Whether grep says "binary file matches": once the file is binary (from the read that holds the first NUL byte,
+    // or from the start for a file with a hole), it goes on through the lines it did not print, with each NUL byte
+    // ending a line as a newline does, and says so at the first that matches (the last line counted at the end of the
+    // file, but not after a read error)
+    public static bool BinaryMatches(ReadOnlySpan<byte> content, bool failed, bool hole)
+    {
+        int nul = content.IndexOf((byte)0);
+
+        if (!hole && nul < 0)
+        {
+            return false;
+        }
+
+        int start = hole ? 0 : Unprinted(content: content, cut: nul / Chunk * Chunk);
+
+        while (start < content.Length)
+        {
+            int length = content[start..].IndexOfAny(NEWLINE, (byte)0);
+
+            if (length < 0)
+            {
+                return !failed && StateText.IsDigits(content[start..]);
+            }
+
+            if (StateText.IsDigits(content.Slice(start: start, length: length)))
+            {
+                return true;
+            }
+
+            start += length + 1;
+        }
+
+        return false;
+    }
+
+    // Where the first line grep did not print starts: the line whose newline is at or after cut
+    private static int Unprinted(ReadOnlySpan<byte> content, int cut)
+    {
+        int start = 0;
+
+        while (start < content.Length)
+        {
+            int length = content[start..].IndexOf(NEWLINE);
+
+            if (length < 0 || start + length >= cut)
+            {
+                return start;
+            }
+
+            start += length + 1;
+        }
+
+        return start;
+    }
 }

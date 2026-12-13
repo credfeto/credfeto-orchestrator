@@ -10,8 +10,9 @@
 # heuristics (since slice 80 of ~101), the Claude result reads (since slice 81 of ~101), the per-item state counter
 # and marker reads (since slice 82 of ~105), the last diagnostic, pre-check result, pull-duration baseline and
 # rate-limit reads (since slice 83 of ~106), the daily digest's session-denials summary and first-day-due reads (since
-# slice 84 of ~107), the Workflow project cache read (since slice 85 of ~107) and the counter, rate-limit, marker,
-# daily digest and project cache writes (since slice 86 of ~108) have no bash to run instead, so the binary is asked
+# slice 84 of ~107), the Workflow project cache read (since slice 85 of ~107), the counter, rate-limit, marker,
+# daily digest and project cache writes (since slice 86 of ~108) and the pre-check, last diagnostic, pull-duration,
+# pre-flight and session-denials records (since slice 87 of ~108) have no bash to run instead, so the binary is asked
 # for them whatever it lists. The
 # stand-in binaries here print a full usage text to stderr for any command they lack, as the real tool does, so a
 # test sees it if one is ever asked.
@@ -194,11 +195,11 @@ _warnings() {
     [ "$(grep -cx "podman result-type-check --result ${file}" "${TEST_TMP}/calls")" -eq 1 ]
 }
 
-# One run's worth of a state write that ORCHESTRATOR_DOTNET_STATE still switches (until slice 87 of ~108) and that
-# checks the binary's capabilities (orchestrator_cmd_supports state save-precheck-result), writing in bash when it
-# lacks it: the once-a-run check, then save_precheck_result for owner/repo and owner/other, each in a subshell with its
-# own session directory as the callers have, printing one line per repository: the repository and the SHA in the
-# record bash wrote, if any
+# One run's worth of a state write that ORCHESTRATOR_DOTNET_STATE still switches (until slice 88 of ~108) and that
+# checks the binary's capabilities (orchestrator_cmd_supports state ensure-item-dir), making the directory in bash when
+# it lacks it: the once-a-run check, then ensure_item_state_dir of a transcript directory for owner/repo and
+# owner/other, each in a subshell with its own session directory as the callers have, printing one line per
+# repository: the repository and the mode of the directory bash made, if any
 _run_state_cycle() {
     local repo answers
     check_orchestrator_cmd_capabilities
@@ -206,9 +207,9 @@ _run_state_cycle() {
         answers=$(
             REPO_FULL=${repo}
             SESSION_BASE_DIR="${TEST_TMP}/sessions/${repo}"
-            save_precheck_result PullRequest_7 "sha_${repo#owner/}" pass > /dev/null
-            if [ -f "${SESSION_BASE_DIR}/PullRequest_7.precheck" ]; then
-                printf '%s %s' "${repo}" "$(head -n 1 "${SESSION_BASE_DIR}/PullRequest_7.precheck")"
+            ensure_item_state_dir "${SESSION_BASE_DIR}/transcripts/PullRequest_7" > /dev/null
+            if [ -d "${SESSION_BASE_DIR}/transcripts/PullRequest_7" ]; then
+                printf '%s %s' "${repo}" "$(stat -c %a "${SESSION_BASE_DIR}/transcripts/PullRequest_7")"
             fi
             printf '|'
         )
@@ -219,22 +220,22 @@ _run_state_cycle() {
 @test "a self-installed binary lacking the state writes is never asked them, and the run logs it in one line (#2095)" {
     local expected lines
     ORCHESTRATOR_DOTNET_STATE=1
-    printf 'state save-precheck-result\n' > "${TEST_TMP}/lacks"
+    printf 'state ensure-item-dir\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     expected=$(ORCHESTRATOR_DOTNET_STATE=0 _run_state_cycle)
     rm -f "${TEST_TMP}/calls"
     rm -rf "${TEST_TMP}/sessions"
     mapfile -t lines <<< "${expected}"
     [ "${#lines[@]}" -eq 2 ]
-    [ "${lines[0]}" = "owner/repo sha_repo|" ]
-    [ "${lines[1]}" = "owner/other sha_other|" ]
+    [ "${lines[0]}" = "owner/repo 700|" ]
+    [ "${lines[1]}" = "owner/other 700|" ]
 
     run --separate-stderr _run_state_cycle
 
     [ "${status}" -eq 0 ]
     [ "${output}" = "${expected}" ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks state save-precheck-result, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks state ensure-item-dir, so those run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [[ "${stderr}" != *expected:* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
@@ -266,15 +267,15 @@ _run_state_cycle() {
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
-    # The tool wrote both (the stand-in writes nothing), so bash wrote no file
+    # The tool made both (the stand-in makes nothing), so bash made no directory
     [ "${output}" = "|
 |" ]
-    [ "$(grep -c "^state save-precheck-result " "${TEST_TMP}/calls")" -eq 2 ]
+    [ "$(grep -c "^state ensure-item-dir " "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "an ORCHESTRATOR_CMD the environment set is never probed and is asked as before (#2095)" {
     ORCHESTRATOR_DOTNET_STATE=1
-    printf 'state save-precheck-result\n' > "${TEST_TMP}/lacks"
+    printf 'state ensure-item-dir\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
 
@@ -282,7 +283,7 @@ _run_state_cycle() {
 
     [ "${status}" -eq 0 ]
     [ "$(grep -c -- '--capabilities' "${TEST_TMP}/calls")" -eq 0 ]
-    [ "$(grep -c '^state save-precheck-result ' "${TEST_TMP}/calls")" -eq 2 ]
+    [ "$(grep -c '^state ensure-item-dir ' "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "with every ORCHESTRATOR_DOTNET area off the installed binary is still asked for its capabilities, logging nothing (#252)" {
@@ -355,11 +356,11 @@ _run_state_cycle() {
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities"$'\n'"state project-cache --session-dir ${SESSION_BASE_DIR} --repo owner/repo --cache-version 2 --ttl 3600 --now 1700000100" ]
 }
 
-@test "a counter, marker, digest or project cache write the self-installed binary lacks is still asked, and with no answer it is taken as not made, nothing written in bash (#252)" {
+@test "a counter, marker, digest, project cache or record write the self-installed binary lacks is still asked, and with no answer it is taken as not made, nothing written in bash (#252)" {
     ORCHESTRATOR_DOTNET_STATE=1
     OWNER=owner
     REPO_FULL=owner/repo
-    printf 'state save-project-cache\nstate mark\nstate save-digest-marker\nstate save-infra-failures\n' \
+    printf 'state save-project-cache\nstate mark\nstate save-digest-marker\nstate save-infra-failures\nstate save-precheck-result\n' \
         > "${TEST_TMP}/lacks"
     _install_stand_in
     check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
@@ -380,6 +381,12 @@ _run_state_cycle() {
     [ "${status}" -eq 1 ]
     [[ "${stderr}" == *"Failed to write infra-failure guard file: ${SESSION_BASE_DIR}/PullRequest_7.infra-failures"* ]]
     [[ "${stderr}" != *"in bash instead"* ]]
+    run --separate-stderr save_precheck_result PullRequest_7 abc pass
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd state save-precheck-result failed (exit 2); taking the state change as not made"* ]]
+    [[ "${stderr}" == *"Failed to cache the pre-check result for PullRequest_7 at abc"* ]]
+    [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.precheck" ]
+    [ "$(grep -c '^state save-precheck-result --session-dir ' "${TEST_TMP}/calls")" -eq 1 ]
     [ ! -e "$(project_cache_file_path)" ]
     [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.background-stall" ]
     [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.infra-failures" ]

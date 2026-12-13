@@ -2013,11 +2013,14 @@ main() {
                 [ "${INFRA_FAILURE_COUNT}" -ge 1 ] || save_infra_failure_count "${item_type}" "${item_id}" 1
                 preflight_image_sha=""
                 preflight_failures=0
+                # Nothing printed (record_preflight_failure's 1: the image SHA could not be read, or the tool did not
+                # record the failure, and has warned) leaves the image SHA empty: the item is skipped, never launched,
+                # and retried next tick.
                 read -r preflight_image_sha preflight_failures \
                     <<< "$(record_preflight_failure "${item_type}" "${item_id}" "${item_head_sha}")" || true
                 local preflight_on="'${DIRTY_BRANCH:-${item_branch}}' (${item_head_sha:-unknown head})"
                 if [ -z "${preflight_image_sha}" ]; then
-                    warn "${item_type} #${item_id} in ${item_repo}: agent container failed its pre-flight on ${preflight_on} and the image SHA could not be read — retrying next tick; not Blocked and not counted against the invocation budget"
+                    warn "${item_type} #${item_id} in ${item_repo}: agent container failed its pre-flight on ${preflight_on} and the image SHA could not be read or the failure could not be recorded — retrying next tick; not Blocked and not counted against the invocation budget"
                 elif [ "${preflight_failures:-0}" -ge "${PREFLIGHT_FAILURES_BEFORE_SKIP}" ]; then
                     warn "${item_type} #${item_id} in ${item_repo}: agent container failed its pre-flight on ${preflight_on} with image ${preflight_image_sha} — skipping it until the image or the branch changes; not Blocked and not counted against the invocation budget"
                 else

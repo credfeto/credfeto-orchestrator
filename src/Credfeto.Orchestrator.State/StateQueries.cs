@@ -23,9 +23,6 @@ public sealed class StateQueries
     // rate-limit: not rate-limited, and the file is stale (expired or not a number), so bash removes it
     public const int Stale = 4;
 
-    // A number past this many significant digits may not fit in 64 bits, so SafeNumber refuses it
-    private const int LONGEST_SAFE_NUMBER = 18;
-
     private static readonly byte[] Zero = "0"u8.ToArray();
     private static readonly byte[] ZeroCounts = "0 0"u8.ToArray();
     private static readonly byte[] SpaceZero = " 0"u8.ToArray();
@@ -322,20 +319,6 @@ public sealed class StateQueries
     private static StateResult NoAnswer()
     {
         return new(Output: ReadOnlyMemory<byte>.Empty, ExitCode: NotFound);
-    }
-
-    // A whole number bash's [ -ge ], $(( )) and tail -n take the same way: digits only, at most LONGEST_SAFE_NUMBER
-    // after leading zeros
-    internal static long SafeNumber(string text, string what)
-    {
-        string significant = text.TrimStart('0');
-
-        if (!StateText.IsDigits(text.AsSpan()) || significant.Length > LONGEST_SAFE_NUMBER)
-        {
-            throw new StateRefusedException(what + " is not a number the tool reads as bash does: " + text);
-        }
-
-        return significant.Length == 0 ? 0 : long.Parse(s: significant, provider: CultureInfo.InvariantCulture);
     }
 
     private static int NumericOrder(byte[] left, byte[] right)
