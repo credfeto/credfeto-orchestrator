@@ -50,24 +50,41 @@ _state_marker_present() {
     return "${state_tool_status}"
 }
 
-# Asks ORCHESTRATOR_CMD state <write> to write a lib/state file (ORCHESTRATOR_DOTNET_STATE=1, #252), passing the
-# remaining arguments; stdin passes through, and only save-last-diagnostic reads it. Returns 0 when the tool wrote the
-# file (exit 0). Otherwise (the tool refused, failed or is missing) warns and returns 1, and the caller writes the file
-# in bash: the tool only ever replaces a file by renaming a complete copy over it, so a refused or failed write left the
-# file as it was, and writing it again in bash is always safe.
+# Asks ORCHESTRATOR_CMD state <command> (#252) for one of the writes that always ask the tool since slice 86 of ~108,
+# which deleted their switch, capability check and bash fallback: the counters (save-infra-failures, save-invocations,
+# save-env-unblock-attempts), save-rate-limit and clear-rate-limit, the item markers (mark, clear), the daily digest's
+# save-digest-marker and prune-session-denials, and lib/workflow-board's save-project-cache. Passes the remaining
+# arguments; stdin and stdout pass through, and the tool's stderr. The tool takes the steps the bash took, on the same
+# paths and in the same order (mkdir -p, the > write, touch, rm -f, mv, the prune loop), so it leaves the tree bash
+# left. Returns 0 when it exits 0: every step bash would have run worked. Any other status (1 a step failed, as the
+# shell command would have, the tree left as bash left it; 2 a usage error; 3 a refusal, nothing changed; 125 a failure
+# part-way; 126 or 127 the tool is missing; 130 and above a signal) warns, naming the command and the exit status, and
+# returns 1: the caller must take the change as not made. Nothing is written in bash instead. Every installed tool has
+# these commands, so --capabilities is not asked.
+_state_tool_write() {
+    local command="$1" status
+    shift
+    "${ORCHESTRATOR_CMD}" state "${command}" "$@"
+    status=$?
+    [ "${status}" = 0 ] && return 0
+    warn "${ORCHESTRATOR_CMD} state ${command} failed (exit ${status}); taking the state change as not made"
+    return 1
+}
+
+# Asks ORCHESTRATOR_CMD state <write> to write a lib/state file (ORCHESTRATOR_DOTNET_STATE=1, #252), for the writes
+# still switched until slice 87 of ~108 (save-precheck-result, save-last-diagnostic, record-pull-duration,
+# record-preflight-failure and append-session-denials) and the per-item directories (ensure-item-dir, link-pivot-dir),
+# passing the remaining arguments; stdin passes through, and only save-last-diagnostic reads it. Returns 0 when the
+# tool wrote the file (exit 0). Otherwise (the tool refused, failed or is missing) warns and returns 1, and the caller
+# writes the file in bash: the tool only ever replaces a file by renaming a complete copy over it, so a refused or
+# failed write left the file as it was, and writing it again in bash is always safe.
 _state_tool_wrote() {
     _state_tool_changed "writing it in bash instead" "$@"
 }
 
-# As _state_tool_wrote, for a state file the tool removes (state clear, clear-rate-limit): the tool only refuses or
-# fails without having removed it, so removing it again in bash is always safe.
-_state_tool_removed() {
-    _state_tool_changed "removing it in bash instead" "$@"
-}
-
-# The body of _state_tool_wrote and _state_tool_removed: runs ORCHESTRATOR_CMD state <command> with the remaining
-# arguments, stdin and stdout passing through, and returns 0 when it exits 0; otherwise warns, ending the warning with
-# fallback, and returns 1.
+# The body of _state_tool_wrote: runs ORCHESTRATOR_CMD state <command> with the remaining arguments, when the
+# installed tool lists the command, stdin and stdout passing through, and returns 0 when it exits 0; otherwise warns,
+# ending the warning with fallback, and returns 1.
 _state_tool_changed() {
     local fallback="$1" command="$2" status
     shift 2
@@ -79,20 +96,22 @@ _state_tool_changed() {
     return 1
 }
 
-# Asks the tool (ORCHESTRATOR_DOTNET_STATE=1) to create the item's <type>_<id>.<kind> marker, or set an existing
-# one's times to now, as touch does (state mark). Returns 0 when it did; otherwise the caller touches it in bash.
+# Has the tool create the item's <type>_<id>.<kind> marker, or set an existing one's times to now, as mkdir -p of
+# SESSION_BASE_DIR (its failure ignored) and touch did (state mark, through _state_tool_write). Returns 0 when it did,
+# else 1 after the tool's warning; each caller adds its own warning saying what a missing marker means.
 _state_tool_marked() {
     local item_type="$1" item_id="$2" kind="$3"
-    [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote mark --session-dir "${SESSION_BASE_DIR}" \
-        --type "${item_type}" --id "${item_id}" --kind "${kind}" < /dev/null
+    _state_tool_write mark --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
+        --kind "${kind}" < /dev/null
 }
 
-# Asks the tool (ORCHESTRATOR_DOTNET_STATE=1) to remove the item's <type>_<id>.<kind> state file, as rm -f does (state
-# clear). Returns 0 when it did; otherwise the caller removes it in bash.
+# Has the tool remove the item's <type>_<id>.<kind> state file, as rm -f did (state clear, through _state_tool_write):
+# a missing file is removed already, a directory is not removed. Returns 0 when it is gone, else 1 after the tool's
+# warning.
 _state_tool_cleared() {
     local item_type="$1" item_id="$2" kind="$3"
-    [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_removed clear --session-dir "${SESSION_BASE_DIR}" \
-        --type "${item_type}" --id "${item_id}" --kind "${kind}" < /dev/null
+    _state_tool_write clear --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
+        --kind "${kind}" < /dev/null
 }
 
 # Shared invocation-guard file path for the runaway backstop, keyed by item type + id. The PR
@@ -128,28 +147,26 @@ load_infra_failure_count() {
     INFRA_FAILURE_COUNT="${state_tool_output}"
 }
 
-# Persists the consecutive-infra-failure count for an item. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes it
-# (_state_tool_wrote).
+# Persists the consecutive-infra-failure count for an item: the tool makes SESSION_BASE_DIR with mkdir -p and writes
+# the count and a newline to infra_failure_guard_file_path with >, as bash did (state save-infra-failures, through
+# _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write it, as bash died when it could
+# not, so a count is never taken as saved when it is not.
 save_infra_failure_count() {
-    local item_type="$1" item_id="$2" count="$3" guard_file
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote save-infra-failures \
-        --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" --count "${count}" < /dev/null; then
-        return 0
-    fi
-    guard_file=$(infra_failure_guard_file_path "${item_type}" "${item_id}")
-    mkdir -p "${SESSION_BASE_DIR}" || die "Failed to create session directory: ${SESSION_BASE_DIR}"
-    printf '%s\n' "${count}" > "${guard_file}" \
-        || die "Failed to write infra-failure guard file: ${guard_file}"
+    local item_type="$1" item_id="$2" count="$3"
+    _state_tool_write save-infra-failures --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
+        --count "${count}" < /dev/null \
+        || die "Failed to write infra-failure guard file: $(infra_failure_guard_file_path "${item_type}" "${item_id}")"
 }
 
 # Clears the consecutive-infra-failure guard file — call once a real Claude session has run
 # (regardless of outcome), so a one-off pre-flight blip does not count towards a later
-# persistent-failure streak. With ORCHESTRATOR_DOTNET_STATE=1 the tool removes it (_state_tool_cleared), as for the
-# other state files below.
+# persistent-failure streak. The tool removes it (state clear, through _state_tool_cleared; always, since slice 86 of
+# ~108), as for the other state files below. Returns 0 either way, as the bash did: when the tool does not remove it,
+# it has warned, and the count kept only makes a later pre-flight failure count towards an older streak.
 clear_infra_failure_count() {
     local item_type="$1" item_id="$2"
-    _state_tool_cleared "${item_type}" "${item_id}" infra-failures && return 0
-    rm -f "$(infra_failure_guard_file_path "${item_type}" "${item_id}")" 2>/dev/null || true
+    _state_tool_cleared "${item_type}" "${item_id}" infra-failures
+    return 0
 }
 
 # Record of an item's own agent-container pre-flight failure (PREFLIGHT_FAILURE_KIND container,
@@ -194,11 +211,13 @@ record_preflight_failure() {
     printf '%s %s' "${image_sha}" "${failures}"
 }
 
-# Removes the item's pre-flight failure record.
+# Removes the item's pre-flight failure record (state clear, through _state_tool_cleared; always, since slice 86 of
+# ~108). Returns 0 either way, as the bash did: when the tool does not remove it, it has warned, and the record kept
+# can only park the item (never launch it) until the image or the head moves on, when it is cleared again.
 clear_preflight_failure() {
     local item_type="$1" item_id="$2"
-    _state_tool_cleared "${item_type}" "${item_id}" preflight-failure && return 0
-    rm -f "$(preflight_failure_file_path "${item_type}" "${item_id}")" 2> /dev/null || true
+    _state_tool_cleared "${item_type}" "${item_id}" preflight-failure
+    return 0
 }
 
 # Returns 0 when the item's pre-flight failure record has reached PREFLIGHT_FAILURES_BEFORE_SKIP
@@ -282,19 +301,15 @@ load_pr_invocation_counts() {
     _load_invocation_counts PullRequest "$1" PR_INVOCATION_TOTAL PR_INVOCATION_IDLE
 }
 
-# Persists the "<total> <idle>" counters for a PR. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes them
-# (_state_tool_wrote).
+# Persists the "<total> <idle>" counters for a PR: the tool makes SESSION_BASE_DIR with mkdir -p and writes
+# "<total> <idle>" and a newline to the guard file with >, as bash did (state save-invocations, through
+# _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write them, as bash died when it
+# could not.
 save_pr_invocation_counts() {
-    local item_id="$1" total="$2" idle="$3" guard_file
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote save-invocations \
-        --session-dir "${SESSION_BASE_DIR}" --type PullRequest --id "${item_id}" --total "${total}" --idle "${idle}" \
-        < /dev/null; then
-        return 0
-    fi
-    guard_file=$(pr_invocation_guard_file_path "${item_id}")
-    mkdir -p "${SESSION_BASE_DIR}" || die "Failed to create session directory: ${SESSION_BASE_DIR}"
-    printf '%s %s\n' "${total}" "${idle}" > "${guard_file}" \
-        || die "Failed to write invocation guard file: ${guard_file}"
+    local item_id="$1" total="$2" idle="$3"
+    _state_tool_write save-invocations --session-dir "${SESSION_BASE_DIR}" --type PullRequest --id "${item_id}" \
+        --total "${total}" --idle "${idle}" < /dev/null \
+        || die "Failed to write invocation guard file: $(pr_invocation_guard_file_path "${item_id}")"
 }
 
 # Marks that an item is in (or is about to enter) a Blocked spell while its invocation total is
@@ -362,9 +377,9 @@ mark_capped_block_for_forgiveness() {
             ;;
     esac
     { [ "${total}" -ge "${total_cap}" ] || [ "${idle}" -ge "${idle_cap}" ]; } || return 0
-    _state_tool_marked "${item_type}" "${item_id}" runaway-blocked && return 0
-    mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
-    touch "$(runaway_blocked_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null \
+    # The tool writes it (state mark, always since slice 86 of ~108). Not written, the item keeps its capped counters
+    # once a human clears Blocked, so it is blocked again rather than handed a fresh budget: the closed side
+    _state_tool_marked "${item_type}" "${item_id}" runaway-blocked \
         || warn "Failed to write runaway-blocked marker for ${item_type} #${item_id}${item_repo:+ in ${item_repo}}: invocation budget will not auto-reset once a human clears the Blocked label"
 }
 
@@ -392,6 +407,11 @@ mark_capped_block_for_forgiveness() {
 # Returns 2 (unknown) when the tool cannot say whether the marker is present (runaway_blocked_marked): nothing is
 # reset or cleared, and every caller skips the item for this tick, as neither answer can be trusted: taking it for
 # un-blocked could re-block a capped item a human just un-blocked, and taking it for blocked would notify and count it.
+# The marker is cleared BEFORE the counters are reset (since slice 86 of ~108, when the clear became the tool's and can
+# fail): a marker the tool does not remove leaves the counters as they are and also returns 2, so the item is skipped
+# this tick and tried again on the next; resetting first would hand the item a fresh budget on every tick for as long
+# as the clear kept failing. A failed reset after the clear dies (save_*_invocation_counts), leaving the capped
+# counters with no marker: the item is blocked again rather than given a budget it was not.
 # Shared body for reset_pr_invocation_counts_if_capped/reset_issue_invocation_counts_if_capped
 # below — identical for both item types except which save_*_invocation_counts to call once the
 # reset is confirmed.
@@ -404,11 +424,14 @@ _reset_invocation_counts_if_capped() {
         *) return 2 ;;
     esac
     item_confirmed_not_blocked_live "${item_type}" "${item_id}" "${item_repo}" || return 1
+    if ! clear_runaway_blocked_marker "${item_type}" "${item_id}"; then
+        warn "${item_type} #${item_id}${item_repo:+ in ${item_repo}}: could not remove its runaway-blocked marker, so its invocation budget is not reset this tick"
+        return 2
+    fi
     case "${item_type}" in
         PullRequest) save_pr_invocation_counts "${item_id}" 0 0 ;;
         Issue) save_issue_invocation_counts "${item_id}" 0 0 ;;
     esac
-    clear_runaway_blocked_marker "${item_type}" "${item_id}"
 }
 
 # Returns 0 (true) when the item's runaway-blocked marker (runaway_blocked_marker_file_path) is present, 1 when it is
@@ -418,11 +441,11 @@ runaway_blocked_marked() {
     _state_marker_present "$1" "$2" runaway-blocked
 }
 
-# Removes the item's runaway-blocked marker (runaway_blocked_marker_file_path).
+# Removes the item's runaway-blocked marker (runaway_blocked_marker_file_path), through the tool (state clear, through
+# _state_tool_cleared; always, since slice 86 of ~108). Returns 1, after the tool's warning, when it is not removed
+# (the bash returned 0 whatever rm did): _reset_invocation_counts_if_capped then resets nothing.
 clear_runaway_blocked_marker() {
-    local item_type="$1" item_id="$2"
-    _state_tool_cleared "${item_type}" "${item_id}" runaway-blocked && return 0
-    rm -f "$(runaway_blocked_marker_file_path "${item_type}" "${item_id}")" 2> /dev/null || true
+    _state_tool_cleared "$1" "$2" runaway-blocked
 }
 
 # Call alongside clear_blocked_marker, every place a PR is observed open and un-blocked.
@@ -454,39 +477,40 @@ load_env_unblock_attempts() {
     ENV_UNBLOCK_ATTEMPTS="${state_tool_output}"
 }
 
-# Persists how many times Blocked was auto-cleared on this PR. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes it
-# (_state_tool_wrote).
+# Persists how many times Blocked was auto-cleared on this PR: the tool makes SESSION_BASE_DIR with mkdir -p and
+# writes the total and a newline to the guard file with >, as bash did (state save-env-unblock-attempts, through
+# _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write it, as bash died when it could
+# not, so the PR is never unblocked with its attempt uncounted.
 save_env_unblock_attempts() {
-    local item_id="$1" total="$2" guard_file
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote save-env-unblock-attempts \
-        --session-dir "${SESSION_BASE_DIR}" --id "${item_id}" --total "${total}" < /dev/null; then
-        return 0
-    fi
-    guard_file=$(env_unblock_attempts_file_path "${item_id}")
-    mkdir -p "${SESSION_BASE_DIR}" || die "Failed to create session directory: ${SESSION_BASE_DIR}"
-    printf '%s\n' "${total}" > "${guard_file}" \
-        || die "Failed to write env-unblock-attempts guard file: ${guard_file}"
+    local item_id="$1" total="$2"
+    _state_tool_write save-env-unblock-attempts --session-dir "${SESSION_BASE_DIR}" --id "${item_id}" \
+        --total "${total}" < /dev/null \
+        || die "Failed to write env-unblock-attempts guard file: $(env_unblock_attempts_file_path "${item_id}")"
 }
 
 # Clears both the attempts counter and the cap-notice marker. Call alongside
 # reset_pr_invocation_counts_if_capped, every place a PR is observed open and un-blocked — once a
 # PR is genuinely moving again, any prior environment-block history is stale and should not count
-# towards a future MAX_PR_ENV_AUTO_UNBLOCKS budget.
+# towards a future MAX_PR_ENV_AUTO_UNBLOCKS budget. The tool removes each (state clear, through _state_tool_cleared;
+# always, since slice 86 of ~108); both are asked whatever the first does, and this returns 0 either way, as the bash
+# did: a counter the tool does not remove has been warned about and only leaves the PR fewer automatic unblocks, and a
+# cap notice kept only stops the cap comment being posted again.
 reset_env_unblock_attempts() {
     local item_id="$1"
-    _state_tool_cleared PullRequest "${item_id}" env-unblocks \
-        || rm -f "$(env_unblock_attempts_file_path "${item_id}")" 2> /dev/null || true
-    _state_tool_cleared PullRequest "${item_id}" env-unblock-cap-notified \
-        || rm -f "$(env_unblock_cap_notice_marker_file_path "${item_id}")" 2> /dev/null || true
+    _state_tool_cleared PullRequest "${item_id}" env-unblocks
+    _state_tool_cleared PullRequest "${item_id}" env-unblock-cap-notified
+    return 0
 }
 
-# Writes the marker that the one-time comment saying the env auto-unblock cap is reached was posted. Best-effort: a
-# failed write only means the comment may be posted again.
+# Writes the marker that the one-time comment saying the env auto-unblock cap is reached was posted, through the tool
+# (state mark, through _state_tool_marked; always, since slice 86 of ~108). Returns 1, with a warning, when it is not
+# written (the bash returned 0 whatever touch did): try_auto_unblock_env_diagnosed_pr writes it before posting the
+# comment and posts nothing when it fails, so a marker that cannot be written never means a comment every tick.
 mark_env_unblock_cap_notified() {
     local item_id="$1"
     _state_tool_marked PullRequest "${item_id}" env-unblock-cap-notified && return 0
-    mkdir -p "${SESSION_BASE_DIR}" 2> /dev/null
-    touch "$(env_unblock_cap_notice_marker_file_path "${item_id}")" 2> /dev/null || true
+    warn "Failed to write the env auto-unblock cap notice marker for PR #${item_id}: the cap comment is not posted this tick"
+    return 1
 }
 
 # Attempts to auto-clear Blocked on a PR the agent itself diagnosed as blocked by an environment/
@@ -518,11 +542,13 @@ try_auto_unblock_env_diagnosed_pr() {
         cap_notice_marker=$(env_unblock_cap_notice_marker_file_path "${item_id}")
         if [ ! -f "${cap_notice_marker}" ]; then
             warn "PR #${item_id} in ${item_repo}: environment auto-unblock already attempted ${ENV_UNBLOCK_ATTEMPTS} times without the underlying failure clearing — leaving Blocked for a human"
-            gh pr comment "${item_id}" --repo "${item_repo}" --body "$(cat <<COMMENT
+            # The marker first: one the tool cannot write would otherwise have the comment posted again every tick
+            if mark_env_unblock_cap_notified "${item_id}"; then
+                gh pr comment "${item_id}" --repo "${item_repo}" --body "$(cat <<COMMENT
 This PR has been auto-unblocked ${ENV_UNBLOCK_ATTEMPTS} times after the agent diagnosed an environment/infrastructure failure, but the same failure recurred each time after the container was rebuilt — the diagnosis may be wrong (a real code issue, not an environment one). Leaving Blocked for a human to investigate; no further automatic unblocking will happen for this PR.
 COMMENT
-            )" 2>/dev/null || true
-            mark_env_unblock_cap_notified "${item_id}"
+                )" 2>/dev/null || true
+            fi
         fi
         return 1
     fi
@@ -569,19 +595,13 @@ load_issue_invocation_counts() {
     _load_invocation_counts Issue "$1" ISSUE_INVOCATION_TOTAL ISSUE_INVOCATION_IDLE
 }
 
-# Persists the "<total> <idle>" counters for an Issue. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes them
-# (_state_tool_wrote).
+# Persists the "<total> <idle>" counters for an Issue, as save_pr_invocation_counts does for a PR (state
+# save-invocations, through _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write them.
 save_issue_invocation_counts() {
-    local item_id="$1" total="$2" idle="$3" guard_file
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote save-invocations \
-        --session-dir "${SESSION_BASE_DIR}" --type Issue --id "${item_id}" --total "${total}" --idle "${idle}" \
-        < /dev/null; then
-        return 0
-    fi
-    guard_file=$(issue_invocation_guard_file_path "${item_id}")
-    mkdir -p "${SESSION_BASE_DIR}" || die "Failed to create session directory: ${SESSION_BASE_DIR}"
-    printf '%s %s\n' "${total}" "${idle}" > "${guard_file}" \
-        || die "Failed to write invocation guard file: ${guard_file}"
+    local item_id="$1" total="$2" idle="$3"
+    _state_tool_write save-invocations --session-dir "${SESSION_BASE_DIR}" --type Issue --id "${item_id}" \
+        --total "${total}" --idle "${idle}" < /dev/null \
+        || die "Failed to write invocation guard file: $(issue_invocation_guard_file_path "${item_id}")"
 }
 
 # Same reset-on-unblock treatment as reset_pr_invocation_counts_if_capped, for Issues (#1093,
@@ -674,20 +694,15 @@ pull_duration_exceeds_baseline() {
     printf '%s\n' "${baseline_secs}"
 }
 
-# Saves a rate-limit reset unix timestamp for the current owner. With ORCHESTRATOR_DOTNET_STATE=1 the tool writes it
-# (_state_tool_wrote).
+# Saves a rate-limit reset unix timestamp for the current owner: the tool makes the owner's directory with mkdir -p and
+# writes the timestamp and a newline to owner_rate_limit_file with >, as bash did (state save-rate-limit, through
+# _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write it, as bash died when it could
+# not, so a rate limit is never taken as recorded when it is not.
 save_rate_limit() {
     local reset_unix="$1"
-    local rate_limit_file
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote save-rate-limit \
-        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" --reset "${reset_unix}" < /dev/null; then
-        return 0
-    fi
-    rate_limit_file=$(owner_rate_limit_file)
-    mkdir -p "$(dirname "${rate_limit_file}")" \
-        || die "Failed to create rate-limit directory for owner ${OWNER}"
-    printf '%s\n' "${reset_unix}" > "${rate_limit_file}" \
-        || die "Failed to write rate-limit file: ${rate_limit_file}"
+    _state_tool_write save-rate-limit --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" \
+        --reset "${reset_unix}" < /dev/null \
+        || die "Failed to write rate-limit file: $(owner_rate_limit_file)"
 }
 
 # Returns 0 (true) if the current owner is still rate-limited, 1 if not, as the tool reads the owner's
@@ -704,14 +719,12 @@ is_owner_rate_limited() {
     return 1
 }
 
-# Removes the current owner's rate-limit file, once it is stale. With ORCHESTRATOR_DOTNET_STATE=1 the tool removes it
-# (_state_tool_removed).
+# Removes the current owner's rate-limit file, once it is stale, as rm -f did (state clear-rate-limit, through
+# _state_tool_write; always, since slice 86 of ~108). Returns 1, after the tool's warning, when it is not removed, as
+# rm's status was; is_owner_rate_limited answers "not rate-limited" either way, as the tool found the file stale, and a
+# stale file kept is found stale again on the next tick.
 clear_owner_rate_limit() {
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_removed clear-rate-limit \
-        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" < /dev/null; then
-        return 0
-    fi
-    rm -f "$(owner_rate_limit_file)"
+    _state_tool_write clear-rate-limit --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" < /dev/null
 }
 
 # Records a raw, unparseable 429 rate-limit message to a tracking issue in the orchestrator
@@ -850,23 +863,23 @@ issue_plan_block_marked() {
     _state_marker_present Issue "$1" plan-block
 }
 
-# Writes the self-heal marker. Best-effort: a failure to write only means a future human-cleared
-# unblock might see one avoidable extra self-heal attempt, not that anything breaks now.
+# Writes the self-heal marker, through the tool (state mark, through _state_tool_marked; always, since slice 86 of
+# ~108). Best-effort: a failure to write only means a future human-cleared unblock might see one avoidable extra
+# self-heal attempt, not that anything breaks now. Returns 0 either way, as the bash did.
 mark_issue_plan_block() {
     local item_id="$1"
-    _state_tool_marked Issue "${item_id}" plan-block && return 0
-    mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
-    touch "$(issue_plan_block_marker_file_path "${item_id}")" 2>/dev/null \
+    _state_tool_marked Issue "${item_id}" plan-block \
         || warn "Failed to write plan-block self-heal marker for Issue #${item_id} — a human clearing Blocked without approving may see it re-applied once more than intended"
 }
 
 # Clears the self-heal marker once the Issue genuinely advances (its plan is approved), so a
 # LATER, unrelated plan-revision drift episode is not wrongly suppressed by a stale marker left
-# over from a fully resolved earlier episode. Call once plan_approved is observed true.
+# over from a fully resolved earlier episode. Call once plan_approved is observed true. The tool removes it (state
+# clear, through _state_tool_cleared; always, since slice 86 of ~108); it is asked again on every tick the plan is
+# approved. Returns 0 either way, as the bash did: a marker kept only holds back a later self-heal Blocked.
 clear_issue_plan_block_marker() {
-    local item_id="$1"
-    _state_tool_cleared Issue "${item_id}" plan-block && return 0
-    rm -f "$(issue_plan_block_marker_file_path "${item_id}")" 2>/dev/null || true
+    _state_tool_cleared Issue "$1" plan-block
+    return 0
 }
 
 # Returns the path to the per-Issue "Blocked with no plan, re-invoked to plan" marker. It limits
@@ -883,21 +896,23 @@ issue_blocked_replan_marked() {
     _state_marker_present Issue "$1" blocked-replan
 }
 
-# Writes the recovery marker. Best-effort: a failed write only allows one more recovery attempt.
+# Writes the recovery marker, through the tool (state mark, through _state_tool_marked; always, since slice 86 of
+# ~108). Returns 1, with a warning, when it is not written (the bash warned and returned 0): the main loop writes it
+# before re-planning and skips the Issue this tick when it fails, as a marker that can never be written would
+# otherwise have the Issue re-planned on every tick while it stays Blocked.
 mark_issue_blocked_replan() {
     local item_id="$1"
     _state_tool_marked Issue "${item_id}" blocked-replan && return 0
-    mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
-    touch "$(issue_blocked_replan_marker_file_path "${item_id}")" 2>/dev/null \
-        || warn "Failed to write blocked-replan marker for Issue #${item_id}: it may be re-invoked to plan once more while still Blocked"
+    warn "Failed to write blocked-replan marker for Issue #${item_id}: it is not re-invoked to plan this tick"
+    return 1
 }
 
 # Clears the recovery marker, so a later Blocked spell can recover again. Call where the Issue is
-# observed open and not Blocked.
+# observed open and not Blocked. The tool removes it (state clear, through _state_tool_cleared; always, since slice 86
+# of ~108). Returns 0 either way, as the bash did: a marker kept only means a later Blocked spell is not re-planned.
 clear_issue_blocked_replan_marker() {
-    local item_id="$1"
-    _state_tool_cleared Issue "${item_id}" blocked-replan && return 0
-    rm -f "$(issue_blocked_replan_marker_file_path "${item_id}")" 2>/dev/null || true
+    _state_tool_cleared Issue "$1" blocked-replan
+    return 0
 }
 
 # Returns the path to the per-item "previous session ended by backgrounding a local check and
@@ -923,22 +938,22 @@ background_stall_marked() {
     _state_marker_present "$1" "$2" background-stall
 }
 
-# Marks the background-stall pattern for this item. Best-effort: a failure to write only means
-# the next session's prompt misses the extra warning, not that anything else breaks.
+# Marks the background-stall pattern for this item, through the tool (state mark, through _state_tool_marked; always,
+# since slice 86 of ~108). Best-effort: a failure to write only means the next session's prompt misses the extra
+# warning, not that anything else breaks. Returns 0 either way, as the bash did.
 mark_background_stall() {
     local item_type="$1" item_id="$2"
-    _state_tool_marked "${item_type}" "${item_id}" background-stall && return 0
-    mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
-    touch "$(background_stall_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null \
+    _state_tool_marked "${item_type}" "${item_id}" background-stall \
         || warn "Failed to write background-stall marker for ${item_type} #${item_id} — the next session will not see the extra warning"
 }
 
 # Clears the background-stall marker — called on every non-error invocation whose result does
-# NOT match the pattern, so the marker only ever reflects the most recent session.
+# NOT match the pattern, so the marker only ever reflects the most recent session. The tool removes it (state clear,
+# through _state_tool_cleared; always, since slice 86 of ~108). Returns 0 either way, as the bash did: a marker kept
+# only adds the warning to the next session's prompt.
 clear_background_stall_marker() {
-    local item_type="$1" item_id="$2"
-    _state_tool_cleared "${item_type}" "${item_id}" background-stall && return 0
-    rm -f "$(background_stall_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null || true
+    _state_tool_cleared "$1" "$2" background-stall
+    return 0
 }
 
 # Guard file holding the most recent session's diagnostic text (permission-denials summary, or a
@@ -979,11 +994,11 @@ load_last_diagnostic() {
 
 # Clears the last-diagnostic marker - called on every invocation whose result recorded neither a
 # permission-denials summary nor a diagnostic-refusal match, so the marker only ever reflects the
-# most recent session.
+# most recent session. The tool removes it (state clear, through _state_tool_cleared; always, since slice 86 of
+# ~108). Returns 0 either way, as the bash did: a marker kept only adds an older diagnostic to a later Blocked comment.
 clear_last_diagnostic() {
-    local item_type="$1" item_id="$2"
-    _state_tool_cleared "${item_type}" "${item_id}" last-diagnostic && return 0
-    rm -f "$(last_diagnostic_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null || true
+    _state_tool_cleared "$1" "$2" last-diagnostic
+    return 0
 }
 
 # Result cache for the non-agentic pre-commit-check run before a session (#1785,
@@ -1029,24 +1044,26 @@ save_precheck_result() {
 
 # Clears the blocked-notification marker for an item, re-arming the notifier so a
 # future transition back into the blocked state notifies again. Call on any path
-# where the item is observed open and not carrying the Blocked label.
+# where the item is observed open and not carrying the Blocked label. The tool removes it (state clear, through
+# _state_tool_cleared; always, since slice 86 of ~108), asked again on every tick the item is seen un-blocked. Returns 0
+# either way, as the bash did: a marker kept only holds back the notification of a later block.
 clear_blocked_marker() {
-    local item_type="$1" item_id="$2"
-    _state_tool_cleared "${item_type}" "${item_id}" blocked && return 0
-    rm -f "$(blocked_marker_file_path "${item_type}" "${item_id}")" 2>/dev/null || true
+    _state_tool_cleared "$1" "$2" blocked
+    return 0
 }
 
 # Re-arms both one-time closed-issue markers (the pivot path's closed-pr-tagged and the
 # standoff path's closed-takeover-checked) so a future reopen/re-close cycle is tagged again
 # (#1134 review round 3, #1103). Called from both "issue observed open" sites — whichever path
 # runs first on a given tick may be the one to observe a reopen, so both must re-arm both
-# markers rather than only their own.
+# markers rather than only their own. The tool removes each (state clear, through _state_tool_cleared; always, since
+# slice 86 of ~108), both asked whatever the first does. Returns 0 either way, as the bash did: a marker kept only
+# means a later close is not checked or tagged again, and both are asked again on every tick the Issue is open.
 rearm_closed_issue_markers() {
     local item_id="$1"
-    _state_tool_cleared Issue "${item_id}" closed-takeover-checked \
-        || rm -f "${SESSION_BASE_DIR}/Issue_${item_id}.closed-takeover-checked" 2> /dev/null || true
-    _state_tool_cleared Issue "${item_id}" closed-pr-tagged \
-        || rm -f "${SESSION_BASE_DIR}/Issue_${item_id}.closed-pr-tagged" 2> /dev/null || true
+    _state_tool_cleared Issue "${item_id}" closed-takeover-checked
+    _state_tool_cleared Issue "${item_id}" closed-pr-tagged
+    return 0
 }
 
 # Parent of every transcript directory; the one place its location is defined, so the mount
@@ -1315,23 +1332,15 @@ record_session_outcome() {
 
 # Removes the owner's session-denials files older than SESSION_DENIALS_RETENTION_DAYS before
 # today, judged by the date in the file name rather than the file's mtime so the rule follows
-# orchestrator_today. With ORCHESTRATOR_DOTNET_STATE=1 the tool removes them (_state_tool_removed).
+# orchestrator_today. The tool does it as the bash did (state prune-session-denials, through _state_tool_write;
+# always, since slice 86 of ~108): the cutoff day as date -d works it out in TZ, then rm -f of each
+# session-denials.<YYYY-MM-DD> regular file (or link to one) whose day sorts before it in the locale's collation,
+# going on past a failed removal. Returns 0 either way, as the bash did: when the tool does not prune them all it has
+# warned, and the files left are tried again on the next rollover; nothing reads them as pruned.
 prune_session_denials_files() {
-    local owner="$1" today="$2" cutoff file day
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_removed prune-session-denials \
-        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" --today "${today}" \
-        --retention-days "${SESSION_DENIALS_RETENTION_DAYS}" < /dev/null; then
-        return 0
-    fi
-    cutoff=$(date_days_before "${today}" "${SESSION_DENIALS_RETENTION_DAYS}") || return 0
-    for file in "${ORCHESTRATOR_STATE_DIR}/${owner}"/session-denials.*; do
-        [ -f "${file}" ] || continue
-        day="${file##*/session-denials.}"
-        [[ "${day}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || continue
-        if [[ "${day}" < "${cutoff}" ]]; then
-            rm -f "${file}"
-        fi
-    done
+    local owner="$1" today="$2"
+    _state_tool_write prune-session-denials --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" \
+        --today "${today}" --retention-days "${SESSION_DENIALS_RETENTION_DAYS}" < /dev/null
     return 0
 }
 
@@ -1405,7 +1414,9 @@ summarise_and_send_daily_digest() {
 # session-denials file, since there is nothing to report, but the marker still moves. Otherwise
 # the marker only moves once notify_discord_daily_digest succeeds (including when no webhook is
 # configured). Returns 1, leaving the marker on this day, when the day cannot be worked out or
-# sent, so the caller stops and the next tick resumes from this day. Arguments: owner, marker, day.
+# sent, so the caller stops and the next tick resumes from this day. Also returns 1 when the marker cannot be
+# moved (since slice 86 of ~108; before, the caller went on to the next day): the next tick resumes from this day,
+# which may send its digest again, but no later day goes out with the marker behind it. Arguments: owner, marker, day.
 send_daily_digest_for_day() {
     local owner="$1" marker="$2" day="$3" day_before next_day day_file day_before_file
     day_before=$(date_days_before "${day}" 1) || { warn "Daily digest for ${owner}: could not work out the day before ${day}, will retry on the next tick"; return 1; }
@@ -1417,23 +1428,21 @@ send_daily_digest_for_day() {
     else
         info "Daily digest for ${owner}: no session record for ${day} or ${day_before}, nothing to send"
     fi
-    save_daily_digest_marker "${owner}" "${next_day}" \
-        || warn "Failed to write the daily digest marker ${marker}: the digest may be sent again"
+    if ! save_daily_digest_marker "${owner}" "${next_day}"; then
+        warn "Failed to write the daily digest marker ${marker}: the digest may be sent again, stopping here until the next tick"
+        return 1
+    fi
     return 0
 }
 
-# Writes day, the date the owner's digest was last sent, to the digest marker (daily_digest_marker_path) through a
-# temporary file moved over it. Returns 1 when it could not be written. With ORCHESTRATOR_DOTNET_STATE=1 the tool
-# writes it (_state_tool_wrote).
+# Writes day, the date the owner's digest was last sent, to the digest marker (daily_digest_marker_path): the tool
+# makes the owner's directory with mkdir -p (its failure ignored), writes the day and a newline to <marker>.tmp with >
+# and moves it over the marker with mv, as bash did (state save-digest-marker, through _state_tool_write; always, since
+# slice 86 of ~108). Returns 1, after the tool's warning, when it was not written.
 save_daily_digest_marker() {
-    local owner="$1" day="$2" marker
-    if [ "${ORCHESTRATOR_DOTNET_STATE}" = 1 ] && _state_tool_wrote save-digest-marker \
-        --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" --day "${day}" < /dev/null; then
-        return 0
-    fi
-    marker=$(daily_digest_marker_path "${owner}")
-    mkdir -p "${marker%/*}" 2>/dev/null
-    { printf '%s\n' "${day}" > "${marker}.tmp" && mv "${marker}.tmp" "${marker}"; } 2>/dev/null
+    local owner="$1" day="$2"
+    _state_tool_write save-digest-marker --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" --day "${day}" \
+        < /dev/null
 }
 
 # The first day the owner's daily digest is due for, worked out from the digest marker as

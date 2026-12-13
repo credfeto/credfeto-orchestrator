@@ -4,10 +4,11 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # functions overridden in @test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found, it switches only the lib/state writes
-# (test/oneshot-dotnet-state-writes.bats) and the project cache write (test/oneshot-dotnet-project-cache.bats, which
-# also covers the project cache read, asking the tool since slice 85 of ~107); every read-only lib/state query asks
-# ORCHESTRATOR_CMD state whatever it says. The per-item counter and marker reads
+# ORCHESTRATOR_DOTNET_STATE (#252): on by default where the tool is found, it switches only the lib/state writes that
+# slice 87 of ~108 moves and the per-item directories (test/oneshot-dotnet-state-writes.bats, which also covers the
+# writes that always ask the tool since slice 86 of ~108; test/oneshot-dotnet-project-cache.bats covers the project
+# cache's read and write, both asking the tool); every read-only lib/state query asks ORCHESTRATOR_CMD state whatever it
+# says. The per-item counter and marker reads
 # (load_infra_failure_count, load_pr_invocation_counts, load_issue_invocation_counts, load_env_unblock_attempts,
 # runaway_blocked_marked, issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked) have done
 # so since slice 82 of ~105 deleted their switch and bash, load_last_diagnostic, load_precheck_result,
@@ -369,13 +370,13 @@ clear-rate-limit
 ${ORCHESTRATOR_STATE_DIR}
 --owner
 owner" ]
-    # The stand-in removes nothing; bash removes it when the tool does not
+    # The stand-in removes nothing, and nor does bash, whatever the tool's status (since slice 86 of ~108)
     [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
     printf '3' > "${TEST_TMP}/status-clear-rate-limit"
     run --separate-stderr is_owner_rate_limited
     [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"state clear-rate-limit failed (exit 3); removing it in bash instead"* ]]
-    [ ! -e "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
+    [[ "${stderr}" == *"state clear-rate-limit failed (exit 3); taking the state change as not made"* ]]
+    [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
 }
 
 @test "the session-denials summary and digest-due reads warn and return 2, printing nothing, when ORCHESTRATOR_CMD gives no answer (#252)" {
@@ -518,15 +519,17 @@ rate-limited 2" ]
         [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
         [ "$(tool_stub_call_count state clear-rate-limit)" = 0 ]
     done
-    # Only rate-limit's own 4 is an answer: a 4 from another read is none
+    # Only rate-limit's own 4 is an answer: a 4 from another read is none. The stale file is then removed through the
+    # tool (its stand-in here removes nothing)
     tool_stub_answer 4 "wrong" state
+    tool_stub_answer 0 "" state clear-rate-limit
     run --separate-stderr run_other_tool_reads
     [ "${output}" = "diagnostic [] 2
 precheck [] 2
 baseline [] 2
 rate-limited 1" ]
     [ "$(grep -c '^! ' <<< "${stderr}")" -eq 3 ]
-    [ ! -e "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
+    [ "$(tool_stub_call_count state clear-rate-limit)" = 1 ]
     printf '1\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr run_other_tool_reads
@@ -577,6 +580,72 @@ runaway-blocked
     run --separate-stderr reset_issue_invocation_counts_if_capped 9 owner/repo
     [ "${status}" -eq 2 ]
     [ "$(cat "${SESSION_BASE_DIR}/Issue_9.invocations")" = "6" ]
+}
+
+@test "the capped reset removes the runaway-blocked marker before resetting the counters, and resets nothing when the tool does not remove it (#252)" {
+    make_bash_state
+    : > "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked"
+    : > "${SESSION_BASE_DIR}/Issue_9.runaway-blocked"
+    item_confirmed_not_blocked_live() { return 0; }
+    run --separate-stderr reset_pr_invocation_counts_if_capped 7 owner/repo
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = "" ]
+    [ "$(tool_stub_calls | cut -d ' ' -f 1-2)" = "state marker
+state clear
+state save-invocations" ]
+    [ "$(cat "${SESSION_BASE_DIR}/PullRequest_7.invocations")" = "0 0" ]
+    [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked" ]
+    # A marker the tool does not remove: no fresh budget, and the caller skips the item (2), so a clear that keeps
+    # failing never hands out a new budget every tick
+    : > "${TOOL_STUB_DIR}/calls"
+    tool_stub_answer 1 "" state clear
+    run --separate-stderr reset_issue_invocation_counts_if_capped 9 owner/repo
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"orchestrator-tool-stub state clear failed (exit 1); taking the state change as not made"* ]]
+    [[ "${stderr}" == *"Issue #9 in owner/repo: could not remove its runaway-blocked marker, so its invocation budget is not reset this tick"* ]]
+    [ "$(tool_stub_calls | cut -d ' ' -f 1-2)" = "state marker
+state clear" ]
+    [ "$(cat "${SESSION_BASE_DIR}/Issue_9.invocations")" = "6" ]
+    [ -f "${SESSION_BASE_DIR}/Issue_9.runaway-blocked" ]
+}
+
+@test "main skips an Issue whose runaway-blocked marker the tool cannot remove, resetting nothing (#252)" {
+    _main_pr_then_issue_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    item_confirmed_not_blocked_live() { return 0; }
+    tool_stub_answer_run '[[ " $* " == *" --kind runaway-blocked "* ]] && exit 0; exit 1' state marker
+    tool_stub_answer 1 "" state clear
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Issue #10 in org/repo: could not remove its runaway-blocked marker, so its invocation budget is not reset this tick"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read or remove its runaway-blocked marker — retrying next tick"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ "$(tool_stub_call_count state save-invocations)" = 0 ]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+}
+
+@test "main skips a Blocked Issue with no plan whose blocked-replan marker the tool cannot write, without re-planning it (#252)" {
+    _main_pr_then_issue_mocks
+    fetch_all_priorities() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    issue_json_has_blocked_label() { return 0; }
+    issue_blocked_without_plan_needs_replan() { return 0; }
+    notify_discord_blocked_issue_replanning() { printf 'notified replanning\n'; }
+    tool_stub_answer 1 "" state mark
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"orchestrator-tool-stub state mark failed (exit 1); taking the state change as not made"* ]]
+    [[ "${output}" == *"Failed to write blocked-replan marker for Issue #10: it is not re-invoked to plan this tick"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" != *"re-invoking to plan"* ]]
+    [[ "${output}" != *"notified replanning"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ ! -e "${TEST_TMP}/claude_log" ]
 }
 
 # --- the callers of the per-item reads fail closed on an unknown answer (#252) ---
@@ -716,7 +785,7 @@ _main_pr_then_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping PR #5 in org/repo: could not read its runaway-blocked marker — retrying next tick"* ]]
+    [[ "${output}" == *"Skipping PR #5 in org/repo: could not read or remove its runaway-blocked marker — retrying next tick"* ]]
     [[ "${output}" != *"is blocked"* ]]
     [[ "${output}" == *"errors: 1"* ]]
     [ ! -e "${TEST_TMP}/claude_log" ]
@@ -733,7 +802,7 @@ _main_pr_then_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read its runaway-blocked marker — retrying next tick"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read or remove its runaway-blocked marker — retrying next tick"* ]]
     [[ "${output}" != *"is blocked"* ]]
     [[ "${output}" != *"notified blocked"* ]]
     [[ "${output}" == *"errors: 1"* ]]
@@ -753,9 +822,9 @@ _main_pr_then_issue_mocks() {
         run main
         [ "${status}" -eq 0 ]
         if [ "${type}" = Issue ]; then
-            [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read its runaway-blocked marker — retrying next tick"* ]]
+            [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read or remove its runaway-blocked marker — retrying next tick"* ]]
         else
-            [[ "${output}" == *"Skipping PR #99 in org/repo: could not read its runaway-blocked marker — retrying next tick"* ]]
+            [[ "${output}" == *"Skipping PR #99 in org/repo: could not read or remove its runaway-blocked marker — retrying next tick"* ]]
         fi
         [[ "${output}" == *"errors: 1"* ]]
         [ ! -e "${TEST_TMP}/claude_log" ]
