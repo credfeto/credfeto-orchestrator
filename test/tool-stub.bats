@@ -216,6 +216,42 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     [ "$(sed -n 5p "${TEST_TMP}/podman_args")" = "image exists img" ]
 }
 
+@test "the stub's default pull and secret creation run podman pull and podman secret create as bash did, exit 0 or 1 (#252)" {
+    make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"
+        if [ "$1 $2" = "secret create" ]; then cat >> "${TEST_TMP}/podman_stdin"; fi
+        printf "podman stdout\n"
+        printf "podman stderr\n" >&2
+        if [ -f "${TEST_TMP}/podman_status" ]; then exit "$(cat "${TEST_TMP}/podman_status")"; fi
+        exit 0'
+    run --separate-stderr "${ORCHESTRATOR_CMD}" podman pull-image --image "an image" < /dev/null
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "podman stdout" ]
+    [ "${stderr}" = "podman stderr" ]
+    printf 'not-a-real\tsecret\nsecond line' > "${TEST_TMP}/secret"
+    run --separate-stderr "${ORCHESTRATOR_CMD}" podman create-secret --name "a name" < "${TEST_TMP}/secret"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "podman stdout" ]
+    [ "${stderr}" = "podman stderr" ]
+    [ "$(cat "${TEST_TMP}/podman_stdin")" = "$(cat "${TEST_TMP}/secret")" ]
+    printf '125' > "${TEST_TMP}/podman_status"
+    run "${ORCHESTRATOR_CMD}" podman pull-image --image img < /dev/null
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" podman create-secret --name n < "${TEST_TMP}/secret"
+    [ "${status}" -eq 1 ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "pull an image
+secret create a name -
+pull img
+secret create n -" ]
+    # The shell no longer passes --dry-run: the stub takes it, or any other argument, for a usage error
+    run "${ORCHESTRATOR_CMD}" podman pull-image --image img --dry-run < /dev/null
+    [ "${status}" -eq 2 ]
+    run "${ORCHESTRATOR_CMD}" podman create-secret --name n --dry-run < /dev/null
+    [ "${status}" -eq 2 ]
+    run "${ORCHESTRATOR_CMD}" podman create-secret --image n < /dev/null
+    [ "${status}" -eq 2 ]
+    [ "$(wc -l < "${TEST_TMP}/podman_args")" -eq 4 ]
+}
+
 @test "the stub's default state reads read the item's file under --session-dir as bash did (#252)" {
     local dir="${TEST_TMP}/session"
     mkdir -p "${dir}"

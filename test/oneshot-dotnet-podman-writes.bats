@@ -4,15 +4,18 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # stand-in functions defined in test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES (#252): on by default where ORCHESTRATOR_CMD is found; when on, the lib/podman writes (remove_container, the
-# podman rm -f of a leftover agent container, of a failed pre-check's container and of a timed-out agent container;
-# pull_image, the podman pull of the agent image; cleanup_dangling_images, the podman image prune --force;
-# remove_podman_secrets, the podman secret rm of the launch's secrets; create_secret, the podman secret create of each)
-# ask ORCHESTRATOR_CMD podman to do them, take its status when it is the function's own (0 or 1) and run their bash
-# version, with a warning, when it is not. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1, or for the removal while
-# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN, for the prune while ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN and for the
-# secret removal while ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is anything but 0 (all on by default), the tool
-# is asked with --dry-run and bash always does the write.
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES (#252): on by default where ORCHESTRATOR_CMD is found; when on, the lib/podman writes
+# that still have a bash version (remove_container, the podman rm -f of a leftover agent container, of a failed
+# pre-check's container and of a timed-out agent container; cleanup_dangling_images, the podman image prune --force;
+# remove_podman_secrets, the podman secret rm of the launch's secrets) ask ORCHESTRATOR_CMD podman to do them, take its
+# status when it is the function's own (0 or 1) and run their bash version, with a warning, when it is not. With
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1, or for the removal while ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN, for
+# the prune while ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN and for the secret removal while
+# ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is anything but 0 (all on by default), the tool is asked with
+# --dry-run and bash always does the write.
+# pull_image, the podman pull of the agent image, and create_secret, the podman secret create of each launch secret,
+# always ask the tool since slice 89 of ~109 (podman pull-image, podman create-secret): no switch, no capability check,
+# no dry run and no podman in bash; a tool that gives no answer warns and the write fails (1).
 # test/oneshot-podman-writes-parity.bats checks what both sides do. No real container or image is ever touched: podman
 # is a stand-in throughout.
 
@@ -311,7 +314,7 @@ rm -f orchestrator-org" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "pull_image and cleanup_dangling_images never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN_WRITES is off (#252)" {
+@test "with the switch off cleanup_dangling_images never runs ORCHESTRATOR_CMD, while pull_image always asks it, dry run or not (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
     local dry_run
@@ -322,27 +325,24 @@ rm -f orchestrator-org" ]
         run --separate-stderr pull_image ghcr.io/credfeto/agent:latest
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
-        [ "${stderr}" = "podman stdout
-podman stderr" ]
+        [ "${stderr}" = "tool stdout
+tool stderr" ]
         run --separate-stderr cleanup_dangling_images
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
         [ -z "${stderr}" ]
     done
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "pull ghcr.io/credfeto/agent:latest
-image prune --force
-pull ghcr.io/credfeto/agent:latest
+    [ "$(_asked_writes)" = "pull-image --image ghcr.io/credfeto/agent:latest
+pull-image --image ghcr.io/credfeto/agent:latest" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "image prune --force
 image prune --force" ]
 }
 
-@test "pull_image returns 1 for any podman failure, and cleanup_dangling_images always 0, while switched off (#252)" {
+@test "cleanup_dangling_images returns 0 for any podman failure while switched off (#252)" {
     make_podman_image_stub
     local exit_code
     for exit_code in 1 2 125 137; do
         printf '%s' "${exit_code}" > "${TEST_TMP}/podman_status"
-        run --separate-stderr pull_image agent
-        [ "${status}" -eq 1 ]
         run --separate-stderr cleanup_dangling_images
         [ "${status}" -eq 0 ]
         [ -z "${stderr}" ]
@@ -385,7 +385,7 @@ tool stderr" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "pull_image and cleanup_dangling_images run podman in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+@test "pull_image warns and fails, running no podman, when ORCHESTRATOR_CMD refuses, fails or is missing; cleanup_dangling_images still prunes in bash (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
     _live
@@ -393,26 +393,25 @@ tool stderr" ]
     for exit_code in 2 3 125 130 143; do
         printf '%s' "${exit_code}" > "${TEST_TMP}/status"
         run --separate-stderr pull_image agent
-        [ "${status}" -eq 0 ]
-        [[ "${stderr}" == *"fake-orchestrator podman pull-image failed (exit ${exit_code}); running podman in bash instead"* ]]
-        [[ "${stderr}" == *$'podman stdout\npodman stderr' ]]
-        printf '1' > "${TEST_TMP}/podman_status"
-        run --separate-stderr pull_image agent
         [ "${status}" -eq 1 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "tool stdout
+tool stderr
+
+! fake-orchestrator podman pull-image failed (exit ${exit_code}); the pull not done" ]
         run --separate-stderr cleanup_dangling_images
         [ "${status}" -eq 0 ]
         [[ "${stderr}" == *"fake-orchestrator podman prune-images failed (exit ${exit_code}); running podman in bash instead" ]]
         [[ "${stderr}" != *"podman stderr"* ]]
-        rm -f "${TEST_TMP}/podman_status"
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr pull_image agent
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"no-such-tool podman pull-image failed (exit 127); running podman in bash instead"* ]]
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"/no-such-tool podman pull-image failed (exit 127); the pull not done" ]]
     run --separate-stderr cleanup_dangling_images
     [ "${status}" -eq 0 ]
     [[ "${stderr}" == *"no-such-tool podman prune-images failed (exit 127); running podman in bash instead"* ]]
-    [ "$(grep -c '^pull agent$' "${TEST_TMP}/podman_args")" -eq 11 ]
+    [ "$(grep -c '^pull' "${TEST_TMP}/podman_args")" -eq 0 ]
     [ "$(grep -c '^image prune --force$' "${TEST_TMP}/podman_args")" -eq 6 ]
 }
 
@@ -454,47 +453,43 @@ tool stderr" ]
     [ "$(grep -c '^image prune --force$' "${TEST_TMP}/podman_args")" -eq 6 ]
 }
 
-@test "the pull follows only the writes' dry run, not the removal's or the prune's (#252)" {
+@test "the pull has no dry run: the writes', removal's and prune's dry runs all leave it live, never --dry-run (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
     ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=1
     ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=1
-    run --separate-stderr pull_image agent
-    [ "${status}" -eq 0 ]
-    [ "$(_asked_writes)" = "pull-image --image agent" ]
+    local dry_run
+    for dry_run in 0 1 yes; do
+        ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
+        printf '1' > "${TEST_TMP}/status"
+        run --separate-stderr pull_image agent
+        [ "${status}" -eq 1 ]
+        [ "${stderr}" = "tool stdout
+tool stderr" ]
+        rm -f "${TEST_TMP}/status"
+        run --separate-stderr pull_image agent
+        [ "${status}" -eq 0 ]
+    done
+    [ "$(_asked_writes | grep -c '^pull-image --image agent$')" -eq 6 ]
+    [ "$(_asked_writes | grep -c -- '--dry-run')" -eq 0 ]
     [ ! -f "${TEST_TMP}/podman_args" ]
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
-    printf '1' > "${TEST_TMP}/podman_status"
-    run --separate-stderr pull_image agent
-    [ "${status}" -eq 1 ]
-    [ "${stderr}" = "tool stdout
-tool stderr
-podman stdout
-podman stderr" ]
-    [ "$(_asked_writes | tail -n 1)" = "pull-image --image agent --dry-run" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "pull agent" ]
 }
 
-@test "a pull or prune dry run that fails warns, and bash still does the write (#252)" {
+@test "a prune dry run that fails warns, and bash still prunes (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
     printf '3' > "${TEST_TMP}/status"
     printf '2' > "${TEST_TMP}/podman_status"
-    run --separate-stderr pull_image agent
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"fake-orchestrator podman pull-image --dry-run failed (exit 3); running podman in bash"* ]]
     run --separate-stderr cleanup_dangling_images
     [ "${status}" -eq 0 ]
     [[ "${stderr}" == *"fake-orchestrator podman prune-images --dry-run failed (exit 3); running podman in bash" ]]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "pull agent
-image prune --force" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "image prune --force" ]
 }
 
-@test "pull_image and cleanup_dangling_images ask the tool only when its capability list names the command (#252)" {
+@test "cleanup_dangling_images asks the tool only when its capability list names the command, pull_image whatever it lists (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
     _live
@@ -502,17 +497,17 @@ image prune --force" ]
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman remove-container'$'\n'
     run --separate-stderr pull_image agent
     [ "${status}" -eq 0 ]
-    [ "${stderr}" = "podman stdout
-podman stderr" ]
+    [ "${stderr}" = "tool stdout
+tool stderr" ]
     run --separate-stderr cleanup_dangling_images
     [ -z "${stderr}" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "pull agent
-image prune --force" ]
+    [ "$(_asked_writes)" = "pull-image --image agent" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "image prune --force" ]
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman pull-image'$'\n''podman prune-images'$'\n'
     run --separate-stderr pull_image agent
     run --separate-stderr cleanup_dangling_images
     [ "$(_asked_writes)" = "pull-image --image agent
+pull-image --image agent
 prune-images" ]
 }
 
@@ -540,6 +535,36 @@ prune-images" ]
     [ "$(cat "${TEST_TMP}/cached")" = "ghcr.io/credfeto/agent:latest" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
     [ ! -f "${TEST_TMP}/notified" ]
+}
+
+@test "pull_agent_image_once takes a pull the tool gives no answer for as failed: the cached image or a notified death, never marked pulled (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_image_stub
+    pull_duration_exceeds_baseline() { return 1; }
+    record_pull_duration() { printf '%s\n' "$1" >> "${TEST_TMP}/durations"; }
+    notify_discord_pull_failed() { printf '%s\n' "$*" >> "${TEST_TMP}/notified"; }
+    ORCHESTRATOR_IMAGE=ghcr.io/credfeto/agent:latest
+    local exit_code
+    for exit_code in 2 3 125 127; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        agent_image_cached() { return 0; }
+        ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=0
+        pull_agent_image_once Issue 7 2> "${TEST_TMP}/stderr"
+        [ "${ORCHESTRATOR_IMAGE_PULLED_THIS_RUN}" = 0 ]
+        grep -qF "fake-orchestrator podman pull-image failed (exit ${exit_code}); the pull not done" "${TEST_TMP}/stderr"
+        grep -qF "Failed to pull ghcr.io/credfeto/agent:latest — falling back to the cached local image" \
+            "${TEST_TMP}/stderr"
+        # With no cached image (or none the tool can see) the run notifies and dies
+        agent_image_cached() { return 2; }
+        run --separate-stderr pull_agent_image_once Issue 7
+        [ "${status}" -ne 0 ]
+        [[ "${stderr}" == *"Failed to pull ghcr.io/credfeto/agent:latest and no cached local image is available"* ]]
+        [ "${ORCHESTRATOR_IMAGE_PULLED_THIS_RUN}" = 0 ]
+    done
+    [ "$(grep -c 'Failed to pull ghcr.io/credfeto/agent:latest and no cached local image is available' \
+        "${TEST_TMP}/notified")" -eq 4 ]
+    [ ! -f "${TEST_TMP}/durations" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
 @test "ensure_agent_container_ready prunes and pulls through the tool when switched on (#252)" {
@@ -577,7 +602,7 @@ _test_secret() {
     printf 'not-a-real\tsecret\nsecond line'
 }
 
-@test "the secret writes never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN_WRITES is off, dry run or not (#252)" {
+@test "with the switch off remove_podman_secrets never runs ORCHESTRATOR_CMD, while create_secret always asks it with the secret on stdin, dry run or not (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
     local dry_run
@@ -592,18 +617,18 @@ _test_secret() {
         _test_secret > "${TEST_TMP}/secret"
         run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
         [ "${status}" -eq 0 ]
-        [ "${output}" = "podman stdout" ]
-        [ "${stderr}" = "podman stderr" ]
+        [ "${output}" = "tool stdout" ]
+        [ "${stderr}" = "tool stderr" ]
     done
-    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(_asked_writes)" = "create-secret --name claude-oauth-org
+create-secret --name claude-oauth-org" ]
+    [ "$(cat "${TEST_TMP}/tool_stdin")" = "$(_test_secret)$(_test_secret)" ]
     [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org gh enterprise
-secret create claude-oauth-org -
-secret rm claude-oauth-org gh enterprise
-secret create claude-oauth-org -" ]
-    [ "$(cat "${TEST_TMP}/podman_stdin")" = "$(_test_secret)$(_test_secret)" ]
+secret rm claude-oauth-org gh enterprise" ]
+    [ ! -f "${TEST_TMP}/podman_stdin" ]
 }
 
-@test "remove_podman_secrets returns 0 for any podman failure, and create_secret 1, while switched off (#252)" {
+@test "remove_podman_secrets returns 0 for any podman failure while switched off (#252)" {
     make_podman_secret_stub
     local exit_code
     for exit_code in 1 2 125 137; do
@@ -611,10 +636,6 @@ secret create claude-oauth-org -" ]
         run --separate-stderr remove_podman_secrets claude-oauth-org
         [ "${status}" -eq 0 ]
         [ -z "${stderr}" ]
-        _test_secret > "${TEST_TMP}/secret"
-        run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
-        [ "${status}" -eq 1 ]
-        [ "${stderr}" = "podman stderr" ]
     done
 }
 
@@ -669,7 +690,7 @@ create-secret --name claude oauth" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "the secret writes run podman in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+@test "create_secret warns and fails, running no podman and reading no secret, when ORCHESTRATOR_CMD refuses, fails or is missing; remove_podman_secrets still removes in bash (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
     _live
@@ -681,22 +702,24 @@ create-secret --name claude oauth" ]
         [ "${status}" -eq 0 ]
         [[ "${stderr}" == *"fake-orchestrator podman remove-secrets failed (exit ${exit_code}); running podman in bash instead" ]]
         run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
-        [ "${status}" -eq 0 ]
-        [[ "${output}" == *"podman stdout" ]]
-        [[ "${stderr}" == *"fake-orchestrator podman create-secret failed (exit ${exit_code}); running podman in bash instead"* ]]
-        [[ "${stderr}" == *"podman stderr" ]]
+        [ "${status}" -eq 1 ]
+        [ "${output}" = "tool stdout" ]
+        [ "${stderr}" = "tool stderr
+
+! fake-orchestrator podman create-secret failed (exit ${exit_code}); the secret's creation not done" ]
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"no-such-tool podman create-secret failed (exit 127); running podman in bash instead"* ]]
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"/no-such-tool podman create-secret failed (exit 127); the secret's creation not done" ]]
     run --separate-stderr remove_podman_secrets claude-oauth-org
     [[ "${stderr}" == *"no-such-tool podman remove-secrets failed (exit 127); running podman in bash instead"* ]]
     [ "$(grep -c '^secret rm claude-oauth-org$' "${TEST_TMP}/podman_args")" -eq 6 ]
-    [ "$(grep -c '^secret create claude-oauth-org -$' "${TEST_TMP}/podman_args")" -eq 6 ]
-    # The tool read nothing, so bash's podman read the whole secret each time
+    [ "$(grep -c '^secret create' "${TEST_TMP}/podman_args")" -eq 0 ]
+    # Neither the tool nor podman read the secret
     [ ! -f "${TEST_TMP}/tool_stdin" ]
-    [ "$(cat "${TEST_TMP}/podman_stdin")" = "$(for _ in 1 2 3 4 5 6; do _test_secret; done)" ]
+    [ ! -f "${TEST_TMP}/podman_stdin" ]
 }
 
 @test "the secret removal is a dry run by default: the tool is asked with --dry-run, then bash removes the secrets (#252)" {
@@ -738,53 +761,42 @@ tool stderr" ]
     [ "$(grep -c '^secret rm claude-oauth-org$' "${TEST_TMP}/podman_args")" -eq 6 ]
 }
 
-@test "the secret's creation follows only the writes' dry run, and a dry run gives the tool no secret (#252)" {
+@test "the secret's creation has no dry run: every dry-run setting leaves it live, the secret on the tool's stdin, never --dry-run (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
     ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=1
     ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=1
     ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN=1
     _test_secret > "${TEST_TMP}/secret"
-    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
-    [ "${status}" -eq 0 ]
-    [ "$(_asked_writes)" = "create-secret --name claude-oauth-org" ]
+    local dry_run
+    for dry_run in 0 1 yes; do
+        ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
+        printf '1' > "${TEST_TMP}/status"
+        run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
+        [ "${status}" -eq 1 ]
+        [ "${output}" = "tool stdout" ]
+        [ "${stderr}" = "tool stderr" ]
+    done
+    [ "$(_asked_writes | grep -c '^create-secret --name claude-oauth-org$')" -eq 3 ]
+    [ "$(_asked_writes | grep -c -- '--dry-run')" -eq 0 ]
+    [ "$(cat "${TEST_TMP}/tool_stdin")" = "$(_test_secret)$(_test_secret)$(_test_secret)" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
-    rm -f "${TEST_TMP}/tool_stdin"
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
-    printf '1' > "${TEST_TMP}/podman_status"
-    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
-    [ "${status}" -eq 1 ]
-    [ "${output}" = "podman stdout" ]
-    [ "${stderr}" = "tool stdout
-tool stderr
-podman stderr" ]
-    [ "$(_asked_writes | tail -n 1)" = "create-secret --name claude-oauth-org --dry-run" ]
-    # The dry run's stdin was /dev/null: the tool read nothing, and bash's podman read the whole secret
-    [ ! -s "${TEST_TMP}/tool_stdin" ]
-    [ "$(cat "${TEST_TMP}/podman_stdin")" = "$(_test_secret)" ]
 }
 
-@test "a secret write's dry run that fails warns, and bash still does the write (#252)" {
+@test "a secret removal's dry run that fails warns, and bash still removes the secrets (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
     printf '3' > "${TEST_TMP}/status"
-    _test_secret > "${TEST_TMP}/secret"
-    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator podman create-secret --dry-run failed (exit 3); running podman in bash"* ]]
     run --separate-stderr remove_podman_secrets claude-oauth-org
     [ "${status}" -eq 0 ]
     [[ "${stderr}" == *"fake-orchestrator podman remove-secrets --dry-run failed (exit 3); running podman in bash" ]]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "secret create claude-oauth-org -
-secret rm claude-oauth-org" ]
-    [ "$(cat "${TEST_TMP}/podman_stdin")" = "$(_test_secret)" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org" ]
 }
 
-@test "the secret writes ask the tool only when its capability list names the command (#252)" {
+@test "remove_podman_secrets asks the tool only when its capability list names the command, create_secret whatever it lists (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
     _live
@@ -793,16 +805,17 @@ secret rm claude-oauth-org" ]
     _test_secret > "${TEST_TMP}/secret"
     run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
     [ "${status}" -eq 0 ]
-    [ "${stderr}" = "podman stderr" ]
+    [ "${output}" = "tool stdout" ]
+    [ "${stderr}" = "tool stderr" ]
     run --separate-stderr remove_podman_secrets claude-oauth-org
     [ -z "${stderr}" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "secret create claude-oauth-org -
-secret rm claude-oauth-org" ]
+    [ "$(_asked_writes)" = "create-secret --name claude-oauth-org" ]
+    [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org" ]
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman create-secret'$'\n''podman remove-secrets'$'\n'
     run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
     run --separate-stderr remove_podman_secrets claude-oauth-org
     [ "$(_asked_writes)" = "create-secret --name claude-oauth-org
+create-secret --name claude-oauth-org
 remove-secrets --name claude-oauth-org" ]
 }
 
@@ -826,4 +839,35 @@ create-secret --name claude-oauth-org" ]
     [[ "${stderr}" == *"Failed to create Podman secret for Claude OAuth token"* ]]
     grep -q "Failed to create Podman secret for Claude OAuth token" "${TEST_TMP}/notified"
     [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "create_podman_secret notifies and dies, adding no --secret argument, when the tool gives no answer (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_secret_stub
+    notify_discord_claude_error() { printf '%s\n' "$*" >> "${TEST_TMP}/notified"; }
+    _live
+    local exit_code
+    for exit_code in 2 3 125; do
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        PODMAN_RUN_ARGS=()
+        # A subshell, so die ends only it and PODMAN_RUN_ARGS can be read after
+        (
+            create_podman_secret Issue 7 claude-oauth-org "not-a-real-token" "type=env,target=X" "Claude OAuth token"
+            printf '%s\n' "${PODMAN_RUN_ARGS[@]}" > "${TEST_TMP}/run_args"
+        ) > /dev/null 2> "${TEST_TMP}/stderr" && false
+        [ ! -f "${TEST_TMP}/run_args" ]
+        grep -qF "fake-orchestrator podman create-secret failed (exit ${exit_code}); the secret's creation not done" \
+            "${TEST_TMP}/stderr"
+        grep -qF "Failed to create Podman secret for Claude OAuth token" "${TEST_TMP}/stderr"
+    done
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr create_podman_secret Issue 7 claude-oauth-org "not-a-real-token" "type=env,target=X" \
+        "Claude OAuth token"
+    [ "${status}" -ne 0 ]
+    [[ "${stderr}" == *"no-such-tool podman create-secret failed (exit 127); the secret's creation not done"* ]]
+    [[ "${stderr}" == *"Failed to create Podman secret for Claude OAuth token"* ]]
+    [ "$(grep -c "Failed to create Podman secret for Claude OAuth token" "${TEST_TMP}/notified")" -eq 4 ]
+    [ ! -f "${TEST_TMP}/tool_stdin" ]
+    # The removal before it ran in bash after the tool's failure; nothing created a secret
+    [ "$(grep -c '^secret create' "${TEST_TMP}/podman_args")" -eq 0 ]
 }
