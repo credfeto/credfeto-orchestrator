@@ -211,7 +211,7 @@ public sealed class StateParityTests : TestBase
         }
     }
 
-    // What _state_tool_answers passes for each lib/state function
+    // What _state_tool_read passes for each lib/state function
     private static IReadOnlyList<string> Arguments(string state, StateParityCase parity, string locale)
     {
         IReadOnlyList<string> query = QueryArguments(state: state, parity: parity);
