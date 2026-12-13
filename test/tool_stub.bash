@@ -154,6 +154,21 @@
 #                                          field ids (each \ doubled and each newline written \n), then each option's
 #                                          name and id on lines of their own. The read itself is tested in C#
 #                                          (test/fixtures/project-cache-parity.json)
+#   state save-infra-failures, save-invocations, save-env-unblock-attempts, save-rate-limit, clear-rate-limit, mark,
+#   clear, save-digest-marker, prune-session-denials and save-project-cache
+#                                          make the change under --session-dir or --state-dir as lib/state and
+#                                          lib/workflow-board made it in bash before the tool did (slice 86): mkdir -p
+#                                          then printf > for the counters and the rate limit, mkdir -p (its failure
+#                                          ignored) then touch for mark, rm -f for clear and clear-rate-limit, mkdir -p
+#                                          then printf > <marker>.tmp and mv for the digest marker, date -d's cutoff
+#                                          then rm -f of each older session-denials.<day> regular file for the prune,
+#                                          and mkdir -p then jq -n's object for the project cache (the options on stdin
+#                                          in either format, decoded with printf %b when marked; /usr/bin/jq, so a
+#                                          test's jq stub is not asked); exit 0, or 1 where the bash step failed (bash's
+#                                          stderr passed through for the counters, the rate limit and the prune, as bash
+#                                          showed it). The writes themselves are tested in C#
+#                                          (test/fixtures/state-writes-parity.json, project-cache-parity.json and their
+#                                          slice 86 companions)
 #   anything else                          prints "tool stub: no answer for <args>" on stderr, exit 125
 #
 # Before any answer, every state call is checked against the oldest published tool this checkout must still work with
@@ -1073,6 +1088,88 @@ case "$1 ${2:-}" in
             printf '%s\n%s\n' "${name}" "${id}"
         done < <(printf '%s' "${cached_json}" \
             | /usr/bin/jq -r '.option_ids // {} | to_entries[] | "\(.key)\t\(.value)"' 2> /dev/null)
+        exit 0
+        ;;
+    "state save-infra-failures" | "state save-invocations" | "state save-env-unblock-attempts" \
+        | "state save-rate-limit" | "state clear-rate-limit" | "state mark" | "state clear" \
+        | "state save-digest-marker" | "state prune-session-denials" | "state save-project-cache")
+        # The writes as lib/state and lib/workflow-board made them in bash before the tool did (slice 86), so main-loop
+        # tests keep their files; the writes themselves are tested in C# (StateWritesParityTests,
+        # ProjectCacheParityTests and their fixtures)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        session_dir="${opt[session-dir]:-}"
+        owner_dir="${opt[state-dir]:-}/${opt[owner]:-}"
+        # An empty --type or --id stays empty, as bash built the path; only save-env-unblock-attempts has no --type
+        item_file="${session_dir}/${opt[type]-PullRequest}_${opt[id]-}"
+        case "$2" in
+            save-infra-failures | save-invocations | save-env-unblock-attempts)
+                mkdir -p "${session_dir}" || exit 1
+                case "$2" in
+                    save-infra-failures) printf '%s\n' "${opt[count]:-}" > "${item_file}.infra-failures" || exit 1 ;;
+                    save-invocations)
+                        printf '%s %s\n' "${opt[total]:-}" "${opt[idle]:-}" > "${item_file}.invocations" || exit 1
+                        ;;
+                    *) printf '%s\n' "${opt[total]:-}" > "${item_file}.env-unblocks" || exit 1 ;;
+                esac
+                ;;
+            save-rate-limit)
+                mkdir -p "${owner_dir}" || exit 1
+                printf '%s\n' "${opt[reset]:-}" > "${owner_dir}/rate-limit" || exit 1
+                ;;
+            clear-rate-limit) rm -f "${owner_dir}/rate-limit" || exit 1 ;;
+            mark)
+                mkdir -p "${session_dir}" 2> /dev/null
+                touch "${item_file}.${opt[kind]:-}" 2> /dev/null || exit 1
+                ;;
+            clear) rm -f "${item_file}.${opt[kind]:-}" 2> /dev/null || exit 1 ;;
+            save-digest-marker)
+                mkdir -p "${owner_dir}" 2> /dev/null
+                { printf '%s\n' "${opt[day]:-}" > "${owner_dir}/last-digest-sent.tmp" \
+                    && mv "${owner_dir}/last-digest-sent.tmp" "${owner_dir}/last-digest-sent"; } 2> /dev/null || exit 1
+                ;;
+            prune-session-denials)
+                cutoff=$(date -d "${opt[today]:-} -${opt[retention-days]:-} day" +%Y-%m-%d) || exit 1
+                status=0
+                for file in "${owner_dir}"/session-denials.*; do
+                    [ -f "${file}" ] || continue
+                    day="${file##*/session-denials.}"
+                    [[ "${day}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || continue
+                    if [[ "${day}" < "${cutoff}" ]]; then
+                        rm -f "${file}" || status=1
+                    fi
+                done
+                exit "${status}"
+                ;;
+            save-project-cache)
+                mkdir -p "${session_dir}" 2> /dev/null || exit 1
+                mapfile -t lines < "${stdin_file}"
+                option_ids='{}'
+                if [ "${#lines[@]}" -gt 0 ]; then
+                    option_ids=$(
+                        if [ -z "${lines[0]}" ]; then
+                            for ((i = 1; i + 1 < ${#lines[@]}; i += 2)); do
+                                printf -v name '%b' "${lines[i]}"
+                                printf -v id '%b' "${lines[i + 1]}"
+                                /usr/bin/jq -n --arg k "${name}" --arg v "${id}" '{($k): $v}'
+                            done
+                        else
+                            for line in "${lines[@]}"; do
+                                /usr/bin/jq -n --arg k "${line%%$'\t'*}" --arg v "${line#*$'\t'}" '{($k): $v}'
+                            done
+                        fi | /usr/bin/jq -s 'add // {}'
+                    ) || exit 3
+                fi
+                /usr/bin/jq -n --arg repo "${opt[repo]:-}" --arg project_id "${opt[project-id]:-}" \
+                    --arg status_field_id "${opt[status-field-id]:-}" --argjson option_ids "${option_ids}" \
+                    --arg cache_version "${opt[cache-version]:-}" --argjson cached_at "${opt[cached-at]:-}" \
+                    '{repo: $repo, project_id: $project_id, status_field_id: $status_field_id, option_ids: $option_ids,
+                        cache_version: $cache_version, cached_at: $cached_at}' \
+                    > "${session_dir}/project-cache.json" 2> /dev/null || exit 1
+                ;;
+        esac
         exit 0
         ;;
     git\ *)

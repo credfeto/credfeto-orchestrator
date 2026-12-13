@@ -362,3 +362,70 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     run "${ORCHESTRATOR_CMD}" state project-cache --session-dir "${session}" "${o[@]}" --now 1700000100
     [ "${status}" -eq 1 ]
 }
+
+@test "the stub's default state writes make the changes bash made, failing where bash's step failed (#252)" {
+    local s="${TEST_TMP}/state/owner/repo" d="${TEST_TMP}/state"
+    "${ORCHESTRATOR_CMD}" state save-infra-failures --session-dir "${s}" --type PullRequest --id 7 --count 2 < /dev/null
+    "${ORCHESTRATOR_CMD}" state save-invocations --session-dir "${s}" --type Issue --id 9 --total 6 --idle 1 < /dev/null
+    "${ORCHESTRATOR_CMD}" state save-env-unblock-attempts --session-dir "${s}" --id 7 --total 3 < /dev/null
+    "${ORCHESTRATOR_CMD}" state save-rate-limit --state-dir "${d}" --owner owner --reset 1764000000 < /dev/null
+    "${ORCHESTRATOR_CMD}" state mark --session-dir "${s}" --type Issue --id 9 --kind plan-block < /dev/null
+    "${ORCHESTRATOR_CMD}" state save-digest-marker --state-dir "${d}" --owner owner --day 2026-11-29 < /dev/null
+    [ "$(cat "${s}/PullRequest_7.infra-failures")" = 2 ]
+    [ "$(cat "${s}/Issue_9.invocations")" = "6 1" ]
+    [ "$(cat "${s}/PullRequest_7.env-unblocks")" = 3 ]
+    [ "$(cat "${d}/owner/rate-limit")" = 1764000000 ]
+    [ -f "${s}/Issue_9.plan-block" ]
+    [ "$(cat "${d}/owner/last-digest-sent")" = 2026-11-29 ]
+    [ ! -e "${d}/owner/last-digest-sent.tmp" ]
+    "${ORCHESTRATOR_CMD}" state clear --session-dir "${s}" --type Issue --id 9 --kind plan-block < /dev/null
+    "${ORCHESTRATOR_CMD}" state clear-rate-limit --state-dir "${d}" --owner owner < /dev/null
+    [ ! -e "${s}/Issue_9.plan-block" ]
+    [ ! -e "${d}/owner/rate-limit" ]
+    # An empty type or id stays empty in the path, as bash built it
+    "${ORCHESTRATOR_CMD}" state mark --session-dir "${s}" --type "" --id "" --kind background-stall < /dev/null
+    [ -f "${s}/_.background-stall" ]
+    # Each fails where bash's step failed
+    mkdir "${s}/Issue_9.blocked" "${s}/PullRequest_7.invocations"
+    run "${ORCHESTRATOR_CMD}" state clear --session-dir "${s}" --type Issue --id 9 --kind blocked < /dev/null
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" state save-invocations --session-dir "${s}" --type PullRequest --id 7 --total 1 --idle 0 \
+        < /dev/null
+    [ "${status}" -eq 1 ]
+    : > "${TEST_TMP}/file"
+    run "${ORCHESTRATOR_CMD}" state mark --session-dir "${TEST_TMP}/file/x" --type Issue --id 9 --kind plan-block \
+        < /dev/null
+    [ "${status}" -eq 1 ]
+}
+
+@test "the stub's default prune removes the owner's session-denials files dated before the cutoff, as bash did (#252)" {
+    local d="${TEST_TMP}/state"
+    mkdir -p "${d}/owner/session-denials.2026-01-01"
+    : > "${d}/owner/session-denials.2026-10-01"
+    : > "${d}/owner/session-denials.2026-11-01"
+    : > "${d}/owner/session-denials.2026-11-27"
+    : > "${d}/owner/session-denials.old"
+    "${ORCHESTRATOR_CMD}" state prune-session-denials --state-dir "${d}" --owner owner --today 2026-11-28 \
+        --retention-days 27 < /dev/null
+    [ "$(cd "${d}/owner" && printf '%s\n' session-denials.*)" = "session-denials.2026-01-01
+session-denials.2026-11-01
+session-denials.2026-11-27
+session-denials.old" ]
+    run "${ORCHESTRATOR_CMD}" state prune-session-denials --state-dir "${d}" --owner owner --today never \
+        --retention-days 27 < /dev/null
+    [ "${status}" -eq 1 ]
+}
+
+@test "the stub's default project cache write writes jq -n's object from either stdin format (#252)" {
+    local s="${TEST_TMP}/new/session"
+    printf 'Planning\topt1\nIn Progress\to\\2\n' | "${ORCHESTRATOR_CMD}" state save-project-cache --session-dir "${s}" \
+        --repo owner/repo --project-id PVT --status-field-id SF --cache-version 2 --cached-at 1700000000
+    [ "$(jq -c . "${s}/project-cache.json")" = '{"repo":"owner/repo","project_id":"PVT","status_field_id":"SF","option_ids":{"Planning":"opt1","In Progress":"o\\2"},"cache_version":"2","cached_at":1700000000}' ]
+    printf '\nIn\\nProgress\no\\t2\na\\\\b\n\n' | "${ORCHESTRATOR_CMD}" state save-project-cache --session-dir "${s}" \
+        --repo owner/repo --project-id PVT --status-field-id SF --cache-version 2 --cached-at 1700000000
+    [ "$(jq -c .option_ids "${s}/project-cache.json")" = '{"In\nProgress":"o\t2","a\\b":""}' ]
+    "${ORCHESTRATOR_CMD}" state save-project-cache --session-dir "${s}" --repo owner/repo --project-id PVT \
+        --status-field-id SF --cache-version 2 --cached-at 1700000000 < /dev/null
+    [ "$(jq -c .option_ids "${s}/project-cache.json")" = '{}' ]
+    [ "$(head -n 2 "${s}/project-cache.json")" = $'{\n  "repo": "owner/repo",' ]
+}

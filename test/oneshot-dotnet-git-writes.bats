@@ -20,15 +20,18 @@ load oneshot_helper
 # The lib/git reads, which the tool stub answers with its git stand-ins
 _GIT_READS='head-sha | current-branch | uncommitted-changes | origin-branch-exists | porcelain-status | changed-file-count | stash-head | autostashes-beyond-keep | commits-behind | stale-issue-branch'
 
+# The lib/state writes that always ask the tool (since slice 86 of ~108), which the tool stub makes as bash made them
+_STATE_WRITES='save-infra-failures | save-invocations | save-env-unblock-attempts | save-rate-limit | clear-rate-limit | mark | clear | save-digest-marker | prune-session-denials | save-project-cache'
+
 # A stand-in for the tool: appends its arguments to ${TEST_TMP}/cmd_args (one a line, then ---), writes "tool stderr"
 # to stderr and exits with ${TEST_TMP}/status-<write> or ${TEST_TMP}/status (0 when neither is there). A checks call, a
-# discovery read, a git read or a state read that always asks the tool goes to the tool stub (test/tool_stub.bash)
-# instead and is not logged here.
+# discovery read, a git read or a state read or write that always asks the tool goes to the tool stub
+# (test/tool_stub.bash) instead and is not logged here.
 make_git_writes_cmd_stub() {
     make_stub_multiline fake-orchestrator \
         "case \"\$1\" in checks | discovery) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         "[ \"\$1\" != git ] || case \"\$2\" in ${_GIT_READS}) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
-        "[ \"\$1\" != state ] || case \"\$2\" in infra-failures | env-unblock-attempts | invocations | marker | last-diagnostic | precheck-result | pull-duration-baseline | rate-limit) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
+        "[ \"\$1\" != state ] || case \"\$2\" in infra-failures | env-unblock-attempts | invocations | marker | last-diagnostic | precheck-result | pull-duration-baseline | rate-limit | ${_STATE_WRITES}) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
         'printf "tool stderr\n" >&2' \
         'if [ -f "${TEST_TMP}/status-$2" ]; then exit "$(cat "${TEST_TMP}/status-$2")"; fi' \
