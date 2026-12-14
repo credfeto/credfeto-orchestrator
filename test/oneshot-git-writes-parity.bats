@@ -328,7 +328,6 @@ _check_git_writes_cases() {
         fi
         [ "${warned}" = answers ] || continue
         if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" = 1 ] \
-            || { [ "${function}" = push_with_lease ] && [ "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}" != 0 ]; } \
             || { [ "${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN}" != 0 ] \
                 && { [ "${function}" = clean_ignored_files ] || [ "${function}" = restore_checkout ]; }; }; then
             if ! grep -q '^credfeto-orchestrator: git: dry run: git ' "${out}.stderr"; then
@@ -362,10 +361,10 @@ _check_git_writes_cases() {
 
 # The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
 # as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), with
-# what it prints compared with the switched-off run's, then again with only the push in dry run
-# (ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN, its default), with only the clean and the restore in dry run
-# (ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN, its default), and then in dry run, where the tool changes nothing and bash
-# does every write it still has a bash version of; the writes with none are done by the tool, live, in every pass.
+# what it prints compared with the switched-off run's, then again with only the clean and the restore in dry run
+# (ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN, its default; the push is live, having no dry run of its own since slice 91
+# of ~109), and then in dry run, where the tool changes nothing and bash does every write it still has a bash version
+# of; the writes with none are done by the tool, live, in every pass.
 # Skipped when it is not set, as in CI, which has no tool on PATH.
 @test "every git writes parity case prints, returns and leaves the same through ORCHESTRATOR_CMD when switched on (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
@@ -376,7 +375,6 @@ _check_git_writes_cases() {
     [ "${status}" -eq 0 ]
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
     ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=0
-    ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
     ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
     ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
     run _check_git_writes_cases "${templates}" "${BATS_TEST_TMPDIR}/run" "${BATS_TEST_TMPDIR}/refs"
@@ -384,13 +382,6 @@ _check_git_writes_cases() {
         printf '%s\n' "${output}"
     fi
     [ "${status}" -eq 0 ]
-    ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=1
-    run _check_git_writes_cases "${templates}" "${BATS_TEST_TMPDIR}/run" "${BATS_TEST_TMPDIR}/refs"
-    if [ "${status}" -ne 0 ]; then
-        printf '%s\n' "${output}"
-    fi
-    [ "${status}" -eq 0 ]
-    ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN=0
     ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=1
     run _check_git_writes_cases "${templates}" "${BATS_TEST_TMPDIR}/run" "${BATS_TEST_TMPDIR}/refs"
     if [ "${status}" -ne 0 ]; then
