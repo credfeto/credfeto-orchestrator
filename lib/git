@@ -144,17 +144,14 @@ _git_tool_answers() {
 # that ends where bash alone would. A binary whose capability list lacks the command is not asked (returns 1).
 # With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the git commands
 # it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run failed).
-# Each has its own dry run as well: the push is asked with --dry-run while ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN is
-# anything but 0 (1 by default), and the writes that throw work away (clean-ignored, restore-checkout: git clean -fdX
-# and the pre-check's reset --hard) while ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is anything but 0 (1 by default).
+# The writes that throw work away (clean-ignored, restore-checkout: git clean -fdX and the pre-check's reset --hard)
+# have their own dry run as well, asked with --dry-run while ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is anything but 0 (1
+# by default). Since slice 91 of ~109 the push has none: only the area dry run makes it one.
 # The other git writes always ask the tool through _git_tool_did.
 _git_tool_wrote() {
     local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}"
     shift
     orchestrator_cmd_supports git "${command}" || return 1
-    if [ "${command}" = push-with-lease ] && [ "${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN}" != 0 ]; then
-        dry_run=1
-    fi
     case "${command}" in
         clean-ignored | restore-checkout) [ "${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN}" != 0 ] && dry_run=1 ;;
     esac
@@ -299,9 +296,9 @@ checkout_tracking_branch() {
 }
 
 # Pushes the checkout's branch to its upstream with git push --force-with-lease (the push after a rebase), git's stdout
-# and stderr shown, and returns git's status. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool pushes (_git_tool_wrote);
-# with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1, or ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN anything but 0 (its default
-# is 1), it only logs the push, and bash pushes.
+# and stderr shown, and returns git's status. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool pushes (_git_tool_wrote),
+# and bash pushes, with a warning, when the tool gives no answer; with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 it only
+# logs the push, and bash pushes. Since slice 91 of ~109 the push has no dry run of its own.
 push_with_lease() {
     local git_tool_status
     if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
