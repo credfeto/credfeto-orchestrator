@@ -233,11 +233,12 @@ public sealed class PromptBuilderTests : TestBase
         );
 
         AssertContains(
-            expected: "Otherwise: mcp__git__restore with every changed path mcp__git__status listed, staged and worktree both set, then mcp__git__switch to "
+            expected: "Otherwise: mcp__git__restore with only the tracked paths mcp__git__status listed (modified, staged or deleted entries; leave untracked files out, because restoring an untracked path fails the whole restore), staged and worktree both set, then mcp__git__switch to "
                 + PR_BRANCH
                 + "\n",
             text: text
         );
+        AssertDoesNotContain(unexpected: "every changed path", text: text);
     }
 
     [Theory]
@@ -299,9 +300,10 @@ public sealed class PromptBuilderTests : TestBase
         string text = builder.IssueClaudeMd(IssueWithTree(new(DirtyBranch: "other", StaleBranch: string.Empty)));
 
         AssertContains(
-            expected: "mcp__git__restore with every changed path mcp__git__status listed, staged and worktree both set\n",
+            expected: "mcp__git__restore with only the tracked paths mcp__git__status listed (modified, staged or deleted entries; leave untracked files out, because restoring an untracked path fails the whole restore), staged and worktree both set\n",
             text: text
         );
+        AssertDoesNotContain(unexpected: "every changed path", text: text);
         AssertContains(expected: "c. mcp__git__switch to main, then mcp__git__fast_forward\n", text: text);
     }
 
