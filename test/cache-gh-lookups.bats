@@ -3,6 +3,7 @@
 
 load test_helper
 
+# shellcheck disable=SC2034  # read by run_hook and run_hook_payload_with_path in test_helper.bash, not visible to shellcheck across `load`
 HOOK="${REPO_ROOT}/containers/base/development-full/claude-hooks/cache-gh-lookups"
 
 setup() {
@@ -123,7 +124,7 @@ assert_pass_through() {
     ln -s "$(command -v cat)" "${STUB_BIN}/noshfmt/cat"
     local payload
     payload=$(hook_payload "gh api user --jq '.login'")
-    run bash -c 'printf "%s" "$1" | PATH="$2" "$3"' _ "$payload" "${STUB_BIN}/noshfmt" "$HOOK"
+    run_hook_payload_with_path "${payload}" "${STUB_BIN}/noshfmt"
     assert_pass_through
 }
 
