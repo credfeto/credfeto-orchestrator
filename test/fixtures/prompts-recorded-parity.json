@@ -25,8 +25,8 @@
       "name": "oneshot-dotnet-prompts: build_issue_claude_md hands its arguments after their defaults, the board settings and the statuses to ORCHESTRATOR_CMD (#252)",
       "kind": "issue-claude-md",
       "recordsBase64": "cmVwby1mdWxsPW9yZy9yZXBvAGJvYXJkPXRydWUAd2Ytc3RhdHVzPU5vdCBTdGFydGVkAHdmLXN0YXR1cz1Eb25lAGl0ZW09NwBhaS1pbnN0cnVjdGlvbnM9L2FpAHJlcG8tcGF0aD0vd29yay9kZWZhdWx0AHBsYW4tYXBwcm92ZWQ9ZmFsc2UAdHJ1c3RlZC1sb2dpbnM9WyJtZSJdAGRpcnR5LWJyYW5jaD1kaXJ0eQBzdGFsZS1icmFuY2g9c3RhbGUAYmFja2dyb3VuZC1zdGFsbD1mYWxzZQBwcmVjaGVjay1zZWN0aW9uPVBSRQoA",
-      "sha256": "580425c88615aeac2747e726c71b6faf86d5753d80ab7283aea75b53a6e832f7",
-      "length": 16474
+      "sha256": "9539703342c4f0e9406e04f4441c2685cf49882ea4ca491d4e810e4d1f446095",
+      "length": 16604
     },
     {
       "name": "oneshot-dotnet-prompts: the prompt builders and the length guard never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PROMPTS is off (#252) (2)",
@@ -81,8 +81,8 @@
       "name": "oneshot-main-progress: build_pr_claude_md still offers the discard route for leftovers on an unrelated branch",
       "kind": "pr-claude-md",
       "recordsBase64": "cmVwby1mdWxsPWNyZWRmZXRvL2NyZWRmZXRvLW9yY2hlc3RyYXRvcgBib2FyZD1mYWxzZQB3Zi1zdGF0dXM9Tm90IFN0YXJ0ZWQAd2Ytc3RhdHVzPVBsYW5uaW5nAHdmLXN0YXR1cz1BcHByb3ZlZAB3Zi1zdGF0dXM9RGV2ZWxvcG1lbnQAd2Ytc3RhdHVzPUFJIFNpbXBsaWZ5AHdmLXN0YXR1cz1BSSBSZXZpZXcAd2Ytc3RhdHVzPUFJIFNlY3VyaXR5IFJldmlldwB3Zi1zdGF0dXM9QUkgQ292ZXJhZ2UAd2Ytc3RhdHVzPUh1bWFuIFJldmlldwB3Zi1zdGF0dXM9Q29tcGxldGUAcm91bmQtbWFya2VyLXNpbXBsaWZ5PVNpbXBsaWZ5OiBhcHBsaWVkIGNsZWFudXBzAHJvdW5kLW1hcmtlci1jb2RlLXJldmlldz1Db2RlIHJldmlldyByb3VuZDoAcm91bmQtbWFya2VyLXNlY3VyaXR5LXJldmlldz1TZWN1cml0eSByZXZpZXcgcm91bmQ6AHJvdW5kLW1hcmtlci1jb3ZlcmFnZT0gLSByZXR1cm5pbmcgdG8gRGV2ZWxvcG1lbnQAcmV2aWV3LXJlc3VsdC1jbGVhbi1tYXJrZXI9UkVWSUVXIFJFU1VMVDogQ0xFQU4AcmV2aWV3LXJlc3VsdC1maW5kaW5ncy1tYXJrZXI9UkVWSUVXIFJFU1VMVDogRklORElOR1MAbWF4LXNpbXBsaWZ5LWl0ZXJhdGlvbnM9MTAAc2ltcGxpZnktdGhyYXNoLWxpbWl0PTMAbWF4LWNvZGUtcmV2aWV3LWl0ZXJhdGlvbnM9MTUAbWF4LXNlY3VyaXR5LXJldmlldy1pdGVyYXRpb25zPTE1AG1heC1jb3ZlcmFnZS1pdGVyYXRpb25zPTYAbWluLXJldmlldy1jb252ZXJnZW5jZS1yb3VuZHM9MwBpdGVtPTcAYWktaW5zdHJ1Y3Rpb25zPS9yZXNvbHZlZC8uYWktaW5zdHJ1Y3Rpb25zAG1lcmdlLXN0YXRlPUNMRUFOAGJyYW5jaD1mZWF0L3gAcmVwby1wYXRoPS93AGRpcnR5LWJyYW5jaD1maXgvb3RoZXIAZGVwZW5kZW5jeS1wcj1mYWxzZQB0cnVzdGVkLWxvZ2lucz0AYmFja2dyb3VuZC1zdGFsbD1mYWxzZQB1bmFkZHJlc3NlZC1jb21tZW50cz0AbmV4dC1waGFzZT0AcHJlY2hlY2stc2VjdGlvbj0AZGVwZW5kZW5jeS1icmFuY2g9ZmFsc2UA",
-      "sha256": "8981b83a8776fcd2db3daab0b01aeabfe95ce7204a29bed6f741cefea7e0ede7",
-      "length": 32919
+      "sha256": "4753d515fa3a2b1ea7e63cebe58f384d4d1b77d7eec64050cd3e288cecffca1e",
+      "length": 33049
     },
     {
       "name": "oneshot-main-repos: build_pr_claude_md guards auto-merge and ready against a leftover .deleteme.now in both flows",
@@ -438,15 +438,15 @@
       "name": "oneshot-prompts-issue: build_issue_claude_md instructs recovery when the working tree is dirty (#1140)",
       "kind": "issue-claude-md",
       "recordsBase64": "cmVwby1mdWxsPWNyZWRmZXRvL2NyZWRmZXRvLW9yY2hlc3RyYXRvcgBib2FyZD1mYWxzZQB3Zi1zdGF0dXM9Tm90IFN0YXJ0ZWQAd2Ytc3RhdHVzPVBsYW5uaW5nAHdmLXN0YXR1cz1BcHByb3ZlZAB3Zi1zdGF0dXM9RGV2ZWxvcG1lbnQAd2Ytc3RhdHVzPUFJIFNpbXBsaWZ5AHdmLXN0YXR1cz1BSSBSZXZpZXcAd2Ytc3RhdHVzPUFJIFNlY3VyaXR5IFJldmlldwB3Zi1zdGF0dXM9QUkgQ292ZXJhZ2UAd2Ytc3RhdHVzPUh1bWFuIFJldmlldwB3Zi1zdGF0dXM9Q29tcGxldGUAaXRlbT00MgBhaS1pbnN0cnVjdGlvbnM9L3Jlc29sdmVkLy5haS1pbnN0cnVjdGlvbnMAcmVwby1wYXRoPS93b3Jrc3BhY2UvcmVwbwBwbGFuLWFwcHJvdmVkPWZhbHNlAHRydXN0ZWQtbG9naW5zPQBkaXJ0eS1icmFuY2g9ZGVwZW5kYWJvdC9naXRodWJfYWN0aW9ucy9hY3Rpb25zL2NoZWNrb3V0LTcuMC4wAHN0YWxlLWJyYW5jaD0AYmFja2dyb3VuZC1zdGFsbD1mYWxzZQBwcmVjaGVjay1zZWN0aW9uPQA=",
-      "sha256": "3fdf5c8da660c98b9dd1a54f489db3bf8d794629954b5afcbfbdd954bd1fdcb9",
-      "length": 15777
+      "sha256": "a253a03bce02b9f38343a034286c48ab745624e179856380aa29df3d4b23ac97",
+      "length": 15907
     },
     {
       "name": "oneshot-prompts-issue: build_issue_claude_md dirty-branch section appears before step 1 (#1140)",
       "kind": "issue-claude-md",
       "recordsBase64": "cmVwby1mdWxsPWNyZWRmZXRvL2NyZWRmZXRvLW9yY2hlc3RyYXRvcgBib2FyZD1mYWxzZQB3Zi1zdGF0dXM9Tm90IFN0YXJ0ZWQAd2Ytc3RhdHVzPVBsYW5uaW5nAHdmLXN0YXR1cz1BcHByb3ZlZAB3Zi1zdGF0dXM9RGV2ZWxvcG1lbnQAd2Ytc3RhdHVzPUFJIFNpbXBsaWZ5AHdmLXN0YXR1cz1BSSBSZXZpZXcAd2Ytc3RhdHVzPUFJIFNlY3VyaXR5IFJldmlldwB3Zi1zdGF0dXM9QUkgQ292ZXJhZ2UAd2Ytc3RhdHVzPUh1bWFuIFJldmlldwB3Zi1zdGF0dXM9Q29tcGxldGUAaXRlbT00MgBhaS1pbnN0cnVjdGlvbnM9L3Jlc29sdmVkLy5haS1pbnN0cnVjdGlvbnMAcmVwby1wYXRoPS93b3Jrc3BhY2UvcmVwbwBwbGFuLWFwcHJvdmVkPWZhbHNlAHRydXN0ZWQtbG9naW5zPQBkaXJ0eS1icmFuY2g9c29tZS1icmFuY2gAc3RhbGUtYnJhbmNoPQBiYWNrZ3JvdW5kLXN0YWxsPWZhbHNlAHByZWNoZWNrLXNlY3Rpb249AA==",
-      "sha256": "c8f070b434dfba313059a947d793182e218d6c041bc1f9bd98bdcf9aa09f0031",
-      "length": 15740
+      "sha256": "a5064970ea589007b2470adf400b1d2f24f19af97a4b2d959df697cdead0bc18",
+      "length": 15870
     },
     {
       "name": "oneshot-prompts-pr: build_pr_claude_md PHASE F self-detects non-convergence and advances without blocking",
@@ -529,8 +529,8 @@
       "name": "oneshot-prompts-issue: build_issue_claude_md keeps both dirty and stale sections separate when they name different branches (#1262 review)",
       "kind": "issue-claude-md",
       "recordsBase64": "cmVwby1mdWxsPWNyZWRmZXRvL2NyZWRmZXRvLW9yY2hlc3RyYXRvcgBib2FyZD1mYWxzZQB3Zi1zdGF0dXM9Tm90IFN0YXJ0ZWQAd2Ytc3RhdHVzPVBsYW5uaW5nAHdmLXN0YXR1cz1BcHByb3ZlZAB3Zi1zdGF0dXM9RGV2ZWxvcG1lbnQAd2Ytc3RhdHVzPUFJIFNpbXBsaWZ5AHdmLXN0YXR1cz1BSSBSZXZpZXcAd2Ytc3RhdHVzPUFJIFNlY3VyaXR5IFJldmlldwB3Zi1zdGF0dXM9QUkgQ292ZXJhZ2UAd2Ytc3RhdHVzPUh1bWFuIFJldmlldwB3Zi1zdGF0dXM9Q29tcGxldGUAaXRlbT00MgBhaS1pbnN0cnVjdGlvbnM9L3Jlc29sdmVkLy5haS1pbnN0cnVjdGlvbnMAcmVwby1wYXRoPS93b3Jrc3BhY2UvcmVwbwBwbGFuLWFwcHJvdmVkPWZhbHNlAHRydXN0ZWQtbG9naW5zPQBkaXJ0eS1icmFuY2g9ZGVwZW5kYWJvdC9naXRodWJfYWN0aW9ucy9hY3Rpb25zL2NoZWNrb3V0LTcuMC4wAHN0YWxlLWJyYW5jaD1jaG9yZS80Mi1maXgtc29tZXRoaW5nAGJhY2tncm91bmQtc3RhbGw9ZmFsc2UAcHJlY2hlY2stc2VjdGlvbj0A",
-      "sha256": "dcd903d58db71ac686bf91b9cd87e2ea5e8e5291724438cf25c99907a9d6c71b",
-      "length": 16336
+      "sha256": "3f5ca7271f30503aeda0965aa032380b26c05b2dec2bd3fba015fb560d5bbfa1",
+      "length": 16466
     },
     {
       "name": "oneshot-prompts-issue: build_issue_claude_md no longer advances the board to Development at the start of implementation (#1262)",
@@ -739,8 +739,8 @@
       "name": "oneshot-prompts-issue: build_pr_claude_md never prescribes IFS= for any merge state or dirty-branch variant (#1657) (3)",
       "kind": "pr-claude-md",
       "recordsBase64": "cmVwby1mdWxsPWNyZWRmZXRvL2NyZWRmZXRvLW9yY2hlc3RyYXRvcgBib2FyZD1mYWxzZQB3Zi1zdGF0dXM9Tm90IFN0YXJ0ZWQAd2Ytc3RhdHVzPVBsYW5uaW5nAHdmLXN0YXR1cz1BcHByb3ZlZAB3Zi1zdGF0dXM9RGV2ZWxvcG1lbnQAd2Ytc3RhdHVzPUFJIFNpbXBsaWZ5AHdmLXN0YXR1cz1BSSBSZXZpZXcAd2Ytc3RhdHVzPUFJIFNlY3VyaXR5IFJldmlldwB3Zi1zdGF0dXM9QUkgQ292ZXJhZ2UAd2Ytc3RhdHVzPUh1bWFuIFJldmlldwB3Zi1zdGF0dXM9Q29tcGxldGUAcm91bmQtbWFya2VyLXNpbXBsaWZ5PVNpbXBsaWZ5OiBhcHBsaWVkIGNsZWFudXBzAHJvdW5kLW1hcmtlci1jb2RlLXJldmlldz1Db2RlIHJldmlldyByb3VuZDoAcm91bmQtbWFya2VyLXNlY3VyaXR5LXJldmlldz1TZWN1cml0eSByZXZpZXcgcm91bmQ6AHJvdW5kLW1hcmtlci1jb3ZlcmFnZT0gLSByZXR1cm5pbmcgdG8gRGV2ZWxvcG1lbnQAcmV2aWV3LXJlc3VsdC1jbGVhbi1tYXJrZXI9UkVWSUVXIFJFU1VMVDogQ0xFQU4AcmV2aWV3LXJlc3VsdC1maW5kaW5ncy1tYXJrZXI9UkVWSUVXIFJFU1VMVDogRklORElOR1MAbWF4LXNpbXBsaWZ5LWl0ZXJhdGlvbnM9MTAAc2ltcGxpZnktdGhyYXNoLWxpbWl0PTMAbWF4LWNvZGUtcmV2aWV3LWl0ZXJhdGlvbnM9MTUAbWF4LXNlY3VyaXR5LXJldmlldy1pdGVyYXRpb25zPTE1AG1heC1jb3ZlcmFnZS1pdGVyYXRpb25zPTYAbWluLXJldmlldy1jb252ZXJnZW5jZS1yb3VuZHM9MwBpdGVtPTcAYWktaW5zdHJ1Y3Rpb25zPS9yZXNvbHZlZC8uYWktaW5zdHJ1Y3Rpb25zAG1lcmdlLXN0YXRlPUNMRUFOAGJyYW5jaD1mZWF0L3gAcmVwby1wYXRoPS90bXAvYmF0cy1ydW4tOTJmckRvL3Rlc3QvMzMwNy9vbmVzaG90LjJ4ekkyVy9wcm9qZWN0cy9jcmVkZmV0by9jcmVkZmV0by1vcmNoZXN0cmF0b3IvcmVwbwBkaXJ0eS1icmFuY2g9b3RoZXIAZGVwZW5kZW5jeS1wcj1mYWxzZQB0cnVzdGVkLWxvZ2lucz0AYmFja2dyb3VuZC1zdGFsbD1mYWxzZQB1bmFkZHJlc3NlZC1jb21tZW50cz0AbmV4dC1waGFzZT0AcHJlY2hlY2stc2VjdGlvbj0AZGVwZW5kZW5jeS1icmFuY2g9ZmFsc2UA",
-      "sha256": "68ea6e2f821cd00ec6ebdae333419afb9a63e3417a4896f647ed3e37b299ac5c",
-      "length": 33003
+      "sha256": "83c5a396b0c63aea346a88cf018e44e50a6fb7a637cbcdde6a54e8cea56b3999",
+      "length": 33133
     },
     {
       "name": "oneshot-prompts-pr: build_pr_claude_md PHASE G caps non-converging coverage rounds with Blocked",
@@ -767,8 +767,8 @@
       "name": "oneshot-prompts-issue: build_pr_claude_md never prescribes IFS= for any merge state or dirty-branch variant (#1657) (6)",
       "kind": "pr-claude-md",
       "recordsBase64": "cmVwby1mdWxsPWNyZWRmZXRvL2NyZWRmZXRvLW9yY2hlc3RyYXRvcgBib2FyZD1mYWxzZQB3Zi1zdGF0dXM9Tm90IFN0YXJ0ZWQAd2Ytc3RhdHVzPVBsYW5uaW5nAHdmLXN0YXR1cz1BcHByb3ZlZAB3Zi1zdGF0dXM9RGV2ZWxvcG1lbnQAd2Ytc3RhdHVzPUFJIFNpbXBsaWZ5AHdmLXN0YXR1cz1BSSBSZXZpZXcAd2Ytc3RhdHVzPUFJIFNlY3VyaXR5IFJldmlldwB3Zi1zdGF0dXM9QUkgQ292ZXJhZ2UAd2Ytc3RhdHVzPUh1bWFuIFJldmlldwB3Zi1zdGF0dXM9Q29tcGxldGUAcm91bmQtbWFya2VyLXNpbXBsaWZ5PVNpbXBsaWZ5OiBhcHBsaWVkIGNsZWFudXBzAHJvdW5kLW1hcmtlci1jb2RlLXJldmlldz1Db2RlIHJldmlldyByb3VuZDoAcm91bmQtbWFya2VyLXNlY3VyaXR5LXJldmlldz1TZWN1cml0eSByZXZpZXcgcm91bmQ6AHJvdW5kLW1hcmtlci1jb3ZlcmFnZT0gLSByZXR1cm5pbmcgdG8gRGV2ZWxvcG1lbnQAcmV2aWV3LXJlc3VsdC1jbGVhbi1tYXJrZXI9UkVWSUVXIFJFU1VMVDogQ0xFQU4AcmV2aWV3LXJlc3VsdC1maW5kaW5ncy1tYXJrZXI9UkVWSUVXIFJFU1VMVDogRklORElOR1MAbWF4LXNpbXBsaWZ5LWl0ZXJhdGlvbnM9MTAAc2ltcGxpZnktdGhyYXNoLWxpbWl0PTMAbWF4LWNvZGUtcmV2aWV3LWl0ZXJhdGlvbnM9MTUAbWF4LXNlY3VyaXR5LXJldmlldy1pdGVyYXRpb25zPTE1AG1heC1jb3ZlcmFnZS1pdGVyYXRpb25zPTYAbWluLXJldmlldy1jb252ZXJnZW5jZS1yb3VuZHM9MwBpdGVtPTcAYWktaW5zdHJ1Y3Rpb25zPS9yZXNvbHZlZC8uYWktaW5zdHJ1Y3Rpb25zAG1lcmdlLXN0YXRlPUJFSElORABicmFuY2g9ZmVhdC94AHJlcG8tcGF0aD0vdG1wL2JhdHMtcnVuLTkyZnJEby90ZXN0LzMzMDcvb25lc2hvdC4yeHpJMlcvcHJvamVjdHMvY3JlZGZldG8vY3JlZGZldG8tb3JjaGVzdHJhdG9yL3JlcG8AZGlydHktYnJhbmNoPW90aGVyAGRlcGVuZGVuY3ktcHI9ZmFsc2UAdHJ1c3RlZC1sb2dpbnM9AGJhY2tncm91bmQtc3RhbGw9ZmFsc2UAdW5hZGRyZXNzZWQtY29tbWVudHM9AG5leHQtcGhhc2U9AHByZWNoZWNrLXNlY3Rpb249AGRlcGVuZGVuY3ktYnJhbmNoPWZhbHNlAA==",
-      "sha256": "517cba57d615b142febbbd16a059193e502d829ceff1469273e577477d7eaa2f",
-      "length": 34324
+      "sha256": "428a21427fb4a0f9b5894be36a2ae0ea153ce05854f064c3cddd2a31186cc070",
+      "length": 34454
     },
     {
       "name": "oneshot-prompts-issue: build_pr_claude_md includes role, ai instructions, PR number, repo, work dir and steps",
@@ -795,8 +795,8 @@
       "name": "oneshot-prompts-issue: build_pr_claude_md never prescribes IFS= for any merge state or dirty-branch variant (#1657) (9)",
       "kind": "pr-claude-md",
       "recordsBase64": "cmVwby1mdWxsPWNyZWRmZXRvL2NyZWRmZXRvLW9yY2hlc3RyYXRvcgBib2FyZD1mYWxzZQB3Zi1zdGF0dXM9Tm90IFN0YXJ0ZWQAd2Ytc3RhdHVzPVBsYW5uaW5nAHdmLXN0YXR1cz1BcHByb3ZlZAB3Zi1zdGF0dXM9RGV2ZWxvcG1lbnQAd2Ytc3RhdHVzPUFJIFNpbXBsaWZ5AHdmLXN0YXR1cz1BSSBSZXZpZXcAd2Ytc3RhdHVzPUFJIFNlY3VyaXR5IFJldmlldwB3Zi1zdGF0dXM9QUkgQ292ZXJhZ2UAd2Ytc3RhdHVzPUh1bWFuIFJldmlldwB3Zi1zdGF0dXM9Q29tcGxldGUAcm91bmQtbWFya2VyLXNpbXBsaWZ5PVNpbXBsaWZ5OiBhcHBsaWVkIGNsZWFudXBzAHJvdW5kLW1hcmtlci1jb2RlLXJldmlldz1Db2RlIHJldmlldyByb3VuZDoAcm91bmQtbWFya2VyLXNlY3VyaXR5LXJldmlldz1TZWN1cml0eSByZXZpZXcgcm91bmQ6AHJvdW5kLW1hcmtlci1jb3ZlcmFnZT0gLSByZXR1cm5pbmcgdG8gRGV2ZWxvcG1lbnQAcmV2aWV3LXJlc3VsdC1jbGVhbi1tYXJrZXI9UkVWSUVXIFJFU1VMVDogQ0xFQU4AcmV2aWV3LXJlc3VsdC1maW5kaW5ncy1tYXJrZXI9UkVWSUVXIFJFU1VMVDogRklORElOR1MAbWF4LXNpbXBsaWZ5LWl0ZXJhdGlvbnM9MTAAc2ltcGxpZnktdGhyYXNoLWxpbWl0PTMAbWF4LWNvZGUtcmV2aWV3LWl0ZXJhdGlvbnM9MTUAbWF4LXNlY3VyaXR5LXJldmlldy1pdGVyYXRpb25zPTE1AG1heC1jb3ZlcmFnZS1pdGVyYXRpb25zPTYAbWluLXJldmlldy1jb252ZXJnZW5jZS1yb3VuZHM9MwBpdGVtPTcAYWktaW5zdHJ1Y3Rpb25zPS9yZXNvbHZlZC8uYWktaW5zdHJ1Y3Rpb25zAG1lcmdlLXN0YXRlPURJUlRZAGJyYW5jaD1mZWF0L3gAcmVwby1wYXRoPS90bXAvYmF0cy1ydW4tOTJmckRvL3Rlc3QvMzMwNy9vbmVzaG90LjJ4ekkyVy9wcm9qZWN0cy9jcmVkZmV0by9jcmVkZmV0by1vcmNoZXN0cmF0b3IvcmVwbwBkaXJ0eS1icmFuY2g9b3RoZXIAZGVwZW5kZW5jeS1wcj1mYWxzZQB0cnVzdGVkLWxvZ2lucz0AYmFja2dyb3VuZC1zdGFsbD1mYWxzZQB1bmFkZHJlc3NlZC1jb21tZW50cz0AbmV4dC1waGFzZT0AcHJlY2hlY2stc2VjdGlvbj0AZGVwZW5kZW5jeS1icmFuY2g9ZmFsc2UA",
-      "sha256": "ee077dbc456ae720cc875259e10474977c1d6163539993d81be55103fbfa28a1",
-      "length": 34323
+      "sha256": "2be235ade2516bc46b7eeb0d1aab9b581232e376172efbc34a1e0d8e632c45e1",
+      "length": 34453
     },
     {
       "name": "oneshot-prompts-issue: build_pr_claude_md references AI instructions for CLI, label, and CI rules",
@@ -1131,8 +1131,8 @@
       "name": "oneshot-prompts-pr: build_pr_claude_md has a dirty tree that needs a rebase bring the PR's remote head in before rebasing onto main, on its own branch or another (#2142) (2)",
       "kind": "pr-claude-md",
       "recordsBase64": "cmVwby1mdWxsPWNyZWRmZXRvL2NyZWRmZXRvLW9yY2hlc3RyYXRvcgBib2FyZD1mYWxzZQB3Zi1zdGF0dXM9Tm90IFN0YXJ0ZWQAd2Ytc3RhdHVzPVBsYW5uaW5nAHdmLXN0YXR1cz1BcHByb3ZlZAB3Zi1zdGF0dXM9RGV2ZWxvcG1lbnQAd2Ytc3RhdHVzPUFJIFNpbXBsaWZ5AHdmLXN0YXR1cz1BSSBSZXZpZXcAd2Ytc3RhdHVzPUFJIFNlY3VyaXR5IFJldmlldwB3Zi1zdGF0dXM9QUkgQ292ZXJhZ2UAd2Ytc3RhdHVzPUh1bWFuIFJldmlldwB3Zi1zdGF0dXM9Q29tcGxldGUAcm91bmQtbWFya2VyLXNpbXBsaWZ5PVNpbXBsaWZ5OiBhcHBsaWVkIGNsZWFudXBzAHJvdW5kLW1hcmtlci1jb2RlLXJldmlldz1Db2RlIHJldmlldyByb3VuZDoAcm91bmQtbWFya2VyLXNlY3VyaXR5LXJldmlldz1TZWN1cml0eSByZXZpZXcgcm91bmQ6AHJvdW5kLW1hcmtlci1jb3ZlcmFnZT0gLSByZXR1cm5pbmcgdG8gRGV2ZWxvcG1lbnQAcmV2aWV3LXJlc3VsdC1jbGVhbi1tYXJrZXI9UkVWSUVXIFJFU1VMVDogQ0xFQU4AcmV2aWV3LXJlc3VsdC1maW5kaW5ncy1tYXJrZXI9UkVWSUVXIFJFU1VMVDogRklORElOR1MAbWF4LXNpbXBsaWZ5LWl0ZXJhdGlvbnM9MTAAc2ltcGxpZnktdGhyYXNoLWxpbWl0PTMAbWF4LWNvZGUtcmV2aWV3LWl0ZXJhdGlvbnM9MTUAbWF4LXNlY3VyaXR5LXJldmlldy1pdGVyYXRpb25zPTE1AG1heC1jb3ZlcmFnZS1pdGVyYXRpb25zPTYAbWluLXJldmlldy1jb252ZXJnZW5jZS1yb3VuZHM9MwBpdGVtPTcAYWktaW5zdHJ1Y3Rpb25zPS9yZXNvbHZlZC8uYWktaW5zdHJ1Y3Rpb25zAG1lcmdlLXN0YXRlPURJUlRZAGJyYW5jaD1mZWF0L3gAcmVwby1wYXRoPS93AGRpcnR5LWJyYW5jaD1vdGhlci95AGRlcGVuZGVuY3ktcHI9ZmFsc2UAdHJ1c3RlZC1sb2dpbnM9AGJhY2tncm91bmQtc3RhbGw9ZmFsc2UAdW5hZGRyZXNzZWQtY29tbWVudHM9AG5leHQtcGhhc2U9AHByZWNoZWNrLXNlY3Rpb249AGRlcGVuZGVuY3ktYnJhbmNoPWZhbHNlAA==",
-      "sha256": "7e42bf509390c8355f1394e98c840c53be8cfa3a53b6263d139cb3e827c894d4",
-      "length": 34237
+      "sha256": "1322f832c43e92622f073c34503e882de82dce56f18e19abb72bbef1a873bc9c",
+      "length": 34367
     },
     {
       "name": "oneshot-prompts-issue: build_pr_claude_md PHASE C tells the agent to diagnose from error lines, fix pre-existing errors and treat warnings as non-causes",
@@ -1173,8 +1173,8 @@
       "name": "oneshot-prompts-issue: build_pr_claude_md names the rebase-continue rule in every dirty-tree rebase variant (2)",
       "kind": "pr-claude-md",
       "recordsBase64": "cmVwby1mdWxsPWNyZWRmZXRvL2NyZWRmZXRvLW9yY2hlc3RyYXRvcgBib2FyZD1mYWxzZQB3Zi1zdGF0dXM9Tm90IFN0YXJ0ZWQAd2Ytc3RhdHVzPVBsYW5uaW5nAHdmLXN0YXR1cz1BcHByb3ZlZAB3Zi1zdGF0dXM9RGV2ZWxvcG1lbnQAd2Ytc3RhdHVzPUFJIFNpbXBsaWZ5AHdmLXN0YXR1cz1BSSBSZXZpZXcAd2Ytc3RhdHVzPUFJIFNlY3VyaXR5IFJldmlldwB3Zi1zdGF0dXM9QUkgQ292ZXJhZ2UAd2Ytc3RhdHVzPUh1bWFuIFJldmlldwB3Zi1zdGF0dXM9Q29tcGxldGUAcm91bmQtbWFya2VyLXNpbXBsaWZ5PVNpbXBsaWZ5OiBhcHBsaWVkIGNsZWFudXBzAHJvdW5kLW1hcmtlci1jb2RlLXJldmlldz1Db2RlIHJldmlldyByb3VuZDoAcm91bmQtbWFya2VyLXNlY3VyaXR5LXJldmlldz1TZWN1cml0eSByZXZpZXcgcm91bmQ6AHJvdW5kLW1hcmtlci1jb3ZlcmFnZT0gLSByZXR1cm5pbmcgdG8gRGV2ZWxvcG1lbnQAcmV2aWV3LXJlc3VsdC1jbGVhbi1tYXJrZXI9UkVWSUVXIFJFU1VMVDogQ0xFQU4AcmV2aWV3LXJlc3VsdC1maW5kaW5ncy1tYXJrZXI9UkVWSUVXIFJFU1VMVDogRklORElOR1MAbWF4LXNpbXBsaWZ5LWl0ZXJhdGlvbnM9MTAAc2ltcGxpZnktdGhyYXNoLWxpbWl0PTMAbWF4LWNvZGUtcmV2aWV3LWl0ZXJhdGlvbnM9MTUAbWF4LXNlY3VyaXR5LXJldmlldy1pdGVyYXRpb25zPTE1AG1heC1jb3ZlcmFnZS1pdGVyYXRpb25zPTYAbWluLXJldmlldy1jb252ZXJnZW5jZS1yb3VuZHM9MwBpdGVtPTcAYWktaW5zdHJ1Y3Rpb25zPS93b3Jrc3BhY2UvcnVsZXMvLmFpLWluc3RydWN0aW9ucwBtZXJnZS1zdGF0ZT1ESVJUWQBicmFuY2g9ZmVhdC9teS1icmFuY2gAcmVwby1wYXRoPS93b3Jrc3BhY2UvcmVwbwBkaXJ0eS1icmFuY2g9b3RoZXIvYnJhbmNoAGRlcGVuZGVuY3ktcHI9ZmFsc2UAdHJ1c3RlZC1sb2dpbnM9AGJhY2tncm91bmQtc3RhbGw9ZmFsc2UAdW5hZGRyZXNzZWQtY29tbWVudHM9AG5leHQtcGhhc2U9AHByZWNoZWNrLXNlY3Rpb249AGRlcGVuZGVuY3ktYnJhbmNoPWZhbHNlAA==",
-      "sha256": "8dc9f3fba0494852a2981df12ea9e34b66b16862f6ae3b4e225c507ba064b199",
-      "length": 34294
+      "sha256": "9bab8b413d81a7f3367b8302cdb0ef44d8065cafcecf7d4c28ca3e67c858a854",
+      "length": 34424
     },
     {
       "name": "oneshot-prompts-issue: build_pr_claude_md omits the rebase-continue rule when no rebase is needed",
