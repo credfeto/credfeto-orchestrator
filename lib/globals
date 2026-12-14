@@ -214,7 +214,8 @@ ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.mar
 # pre-check's restore), which the tool runs itself with the same git commands. With
 # ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, the tool only logs the git commands it would run and changes
 # nothing (a push sends nothing), and bash runs them, so the tool's plan can be watched before it is let act. Since
-# slice 91 of ~109 the push has no dry run of its own: with this off, the tool pushes. The other git writes
+# slice 91 of ~109 the push, and since slice 92 of ~109 the clean and the restore, have no dry run of their own: with
+# this off, the tool does them. The other git writes
 # (resetting the origin remote, fetch --prune, switching branches, rebasing onto origin/main,
 # checking out a PR branch to track origin, the autostash push and drop, the clones of the checkout and the rules
 # checkout, the rules checkout's update and the pre-check's detached checkout) follow neither: since slice 90 of ~109
@@ -224,13 +225,6 @@ ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.mar
 ORCHESTRATOR_DOTNET_GIT_WRITES="${ORCHESTRATOR_DOTNET_GIT_WRITES:-1}"
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN:-0}"
-# ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN: the own dry run of the writes that throw work away (clean_ignored_files,
-# the git clean -fdX after every session, and restore_checkout, the pre-check's reset --hard, clean and switch
-# back), ON (1) by default: while it is anything but 0 the tool only logs them and bash runs them,
-# whatever ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN says, since what they remove cannot be got back. The tool runs
-# them only with ORCHESTRATOR_DOTNET_GIT_WRITES=1, ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=0 and this set to 0.
-# shellcheck disable=SC2034  # read by lib/git after sourcing
-ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN:-1}"
 
 # ORCHESTRATOR_DOTNET_PODMAN_WRITES: the lib/podman writes that still have a bash version (remove_container: the
 # podman rm -f of a leftover agent container, of a failed pre-check's container and of a timed-out agent container;
