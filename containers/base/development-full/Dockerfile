@@ -424,7 +424,7 @@ RUN { \
 RUN set -e; \
     echo "== binary presence + version probe (stage 1+2+3 inherited binaries) =="; \
     for cmd in git gh dotnet python3 gpg curl jq sqlite3 \
-               shellcheck bats shfmt checkbashisms uv ruff sqlfluff actionlint markdownlint-cli2 pre-commit \
+               shellcheck bats shfmt checkbashisms uv ruff sqlfluff actionlint zizmor markdownlint-cli2 pre-commit \
                trufflehog hadolint dotenv-linter sqlcmd \
                yamllint ansible-lint flake8 pylint cfn-lint \
                markdownlint stylelint eslint \
