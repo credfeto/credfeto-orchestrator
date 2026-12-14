@@ -280,11 +280,69 @@ EOF"
     assert_names_tool compare
 }
 
-@test "git config --get and git var name identity" {
+@test "git config --get of an identity key and git var of an ident name identity" {
     run_hook "git config --get user.email"
+    assert_names_tool identity
+    run_hook "git config --global --get user.name"
     assert_names_tool identity
     run_hook "git var GIT_AUTHOR_IDENT"
     assert_names_tool identity
+}
+
+@test "git config --get core.hooksPath names identity in any case" {
+    run_hook "git config --get core.hooksPath"
+    assert_names_tool identity
+    run_hook "git config --get core.hookspath"
+    assert_names_tool identity
+}
+
+@test "every identity key and ident variable names identity" {
+    local command
+    for command in \
+        "git config --get commit.gpgsign" \
+        "git config --get core.hooksPath" \
+        "git config --get user.email" \
+        "git config --get user.name" \
+        "git config --get user.signingkey" \
+        "git config --get USER.NAME" \
+        "git config --get --global user.email" \
+        "git config --get-all user.name" \
+        "git var GIT_AUTHOR_IDENT" \
+        "git var GIT_COMMITTER_IDENT"; do
+        run_hook "${command}"
+        assert_retry_block || { echo "not a retry block: ${command}: ${output}" >&2; return 1; }
+        [[ "${output}" == *'use mcp__git__identity from the git MCP server instead'* ]] \
+            || { echo "expected mcp__git__identity: ${command}: ${output}" >&2; return 1; }
+    done
+}
+
+@test "git config without --get and git var with extra words get the generic refusal" {
+    local command
+    for command in \
+        "git config user.email x@y" \
+        "git var GIT_AUTHOR_IDENT extra" \
+        "git var -l"; do
+        run_hook "${command}"
+        echo "checking: ${command}: ${output}" >&2
+        assert_generic_refusal
+        [[ "${output}" != *'mcp__git__identity'* ]] \
+            || { echo "named identity: ${command}: ${output}" >&2; return 1; }
+    done
+}
+
+@test "git config --get of a non-identity key gets the generic refusal" {
+    run_hook "git config --get remote.origin.url"
+    assert_generic_refusal
+    [[ "${output}" != *'mcp__git__identity'* ]]
+    run_hook "git config --get-all remote.origin.fetch"
+    assert_generic_refusal
+    [[ "${output}" != *'mcp__git__identity'* ]]
+}
+
+@test "git var of a non-ident variable gets the generic refusal" {
+    run_hook "git var GIT_EDITOR"
+    assert_generic_refusal
+    [[ "${output}" != *'mcp__git__identity'* ]]
 }
 
 @test "git remote get-url and git remote -v name origin" {

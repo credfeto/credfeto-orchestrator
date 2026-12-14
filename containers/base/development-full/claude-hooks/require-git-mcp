@@ -34,10 +34,12 @@
 # An opaque command word is left to reject-obfuscated-commands, which refuses
 # every non-literal command name.
 #
-# Once a call is git, it is always refused: a subcommand in GIT_MCP_TOOLS gets
-# a fix-and-retry message naming its MCP tool; a missing, option-only,
-# opaque or unmapped subcommand gets an outright refusal, since no permitted
-# form exists for it.
+# Once a call is git, it is always refused: a subcommand in GIT_MCP_TOOLS, or
+# a read of a setting mcp__git__identity returns (IDENTITY_CONFIG_KEYS and
+# IDENTITY_VARS), gets a fix-and-retry message naming its MCP tool; any other
+# `git config` or `git var` read, and a missing, option-only, opaque or
+# unmapped subcommand, each get an outright refusal, since no permitted form
+# exists for them.
 #
 # Fails closed: jq or shfmt missing, or the command not parsing as shell,
 # blocks the command.
@@ -107,8 +109,6 @@ declare -A GIT_MCP_TOOLS=(
   ['checkout -b']='mcp__git__create_branch'
   ['commit']='mcp__git__commit'
   ['commit --amend']='mcp__git__amend_message'
-  ['config --get']='mcp__git__identity'
-  ['config --get-all']='mcp__git__identity'
   ['diff']='mcp__git__diff'
   ['fetch']='mcp__git__fetch'
   ['grep']='mcp__git__grep'
@@ -139,14 +139,51 @@ declare -A GIT_MCP_TOOLS=(
   ['switch --create']='mcp__git__create_branch'
   ['switch -C']='mcp__git__create_branch'
   ['switch -c']='mcp__git__create_branch'
-  ['var']='mcp__git__identity'
 )
+
+# The settings mcp__git__identity reads, lower-case: a `git config --get` or `--get-all` of one
+# of these names that tool, and any other key gets the generic refusal, since no tool reads it.
+# git config section and variable names are case-insensitive, so the key is lower-cased before
+# the lookup (`core.hooksPath` matches `core.hookspath`).
+# Sort order: alphabetical, ascending, case-insensitive
+IDENTITY_CONFIG_KEYS=(commit.gpgsign core.hookspath user.email user.name user.signingkey)
+
+# The `git var` variables mcp__git__identity answers: each is built from user.name and
+# user.email. Any other variable (GIT_EDITOR, GIT_PAGER, `-l`) gets the generic refusal.
+# Sort order: alphabetical, ascending, case-insensitive
+IDENTITY_VARS=(GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT)
+
+# $1 is a git subcommand, the rest its arguments: true when the call reads only what
+# mcp__git__identity returns. For config, the key is the first non-option word after --get or
+# --get-all, so `git config --global --get user.name` matches too.
+reads_identity() {
+  local sub="$1" arg after_get=0
+  shift
+  case "$sub" in
+    config)
+      for arg in "$@"; do
+        if [ "$after_get" -eq 1 ] && [[ "$arg" != -* ]]; then
+          in_list "${arg,,}" "${IDENTITY_CONFIG_KEYS[@]}"
+          return
+        fi
+        case "$arg" in --get | --get-all) after_get=1 ;; esac
+      done
+      return 1
+      ;;
+    var) [ "$#" -eq 1 ] && in_list "$1" "${IDENTITY_VARS[@]}" ;;
+    *) return 1 ;;
+  esac
+}
 
 RAW_GIT_REFUSED='raw git is refused for agents in every directory'
 
 mcp_tool_for() {
   local sub="$1" arg key
   shift
+  if reads_identity "$sub" "$@"; then
+    printf '%s' 'mcp__git__identity'
+    return 0
+  fi
   for arg in "$@"; do
     key="${sub} ${arg}"
     [ "$sub" = "show" ] && [[ "$arg" != -* && "$arg" == *:* ]] && key='show <ref>:<path>'
