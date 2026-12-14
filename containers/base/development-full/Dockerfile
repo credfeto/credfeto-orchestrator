@@ -588,14 +588,12 @@ RUN set -e; \
         || { echo "FATAL sanity: managed-settings.json does not allow the codegraph MCP tools (mcp__codegraph__*)" >&2; exit 1; }; \
     jq -e '(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf-task-wait *)")) and ([.permissions.allow[] | select(test("^Bash\\(([^ )]*/)?gh([ )*]|$)"))] | length == 0)' /etc/claude-code/managed-settings.json >/dev/null \
         || { echo "FATAL sanity: managed-settings.json must deny raw gh (Bash(gh) and Bash(gh *)), allow no gh entry, allow cfwf-task-wait and not Bash(cfwf *) (#1805, #2174, #2176)" >&2; exit 1; }; \
-    cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF gh \
-        || { echo "FATAL sanity: the hooks must block raw gh: it belongs on command-blocklist (#1805)" >&2; exit 1; }; \
-    ! grep -qE '^[[:space:]]*gh[[:space:]]' /etc/claude-code/hooks/command-allowlist \
-        || { echo "FATAL sanity: the hooks must block raw gh: it must not be on command-allowlist (#1805)" >&2; exit 1; }; \
-    cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF git \
-        || { echo "FATAL sanity: the hooks must block raw git: it belongs on command-blocklist (#2111)" >&2; exit 1; }; \
-    ! grep -qE '^[[:space:]]*git[[:space:]]' /etc/claude-code/hooks/command-allowlist \
-        || { echo "FATAL sanity: the hooks must block raw git: it must not be on command-allowlist (#2111)" >&2; exit 1; }; \
+    for raw in gh git; do \
+        cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF "${raw}" \
+            || { echo "FATAL sanity: the hooks must block raw ${raw}: it belongs on command-blocklist (#1805, #2111)" >&2; exit 1; }; \
+        ! grep -qE "^[[:space:]]*${raw}[[:space:]]" /etc/claude-code/hooks/command-allowlist \
+            || { echo "FATAL sanity: the hooks must block raw ${raw}: it must not be on command-allowlist (#1805, #2111)" >&2; exit 1; }; \
+    done; \
     echo "== token broker wiring =="; \
     for f in /usr/local/sbin/token-broker /usr/bin/gh /usr/libexec/token-broker /usr/libexec/token-broker/empty /etc/token-broker /etc/token-broker/gh; do \
         [ "$(stat -c '%U:%G %a' "$f")" = "root:root 755" ] \
