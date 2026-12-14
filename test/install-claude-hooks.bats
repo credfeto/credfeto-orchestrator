@@ -1125,16 +1125,15 @@ run_dockerfile_mcp_checks() {
 @test "the Dockerfile sanity block fails the build unless raw gh is denied by both layers, Bash(cfwf *) is not allowed and cfwf-task-wait is (#1805, #2174, #2176)" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
     grep -qF 'jq -e '"'"'(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf-task-wait *)"))' "${dockerfile}"
-    grep -qF 'cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF gh' "${dockerfile}"
-    grep -qF "! grep -qE '^[[:space:]]*gh[[:space:]]' /etc/claude-code/hooks/command-allowlist" "${dockerfile}"
     # gh itself stays installed: cfwf runs it as its own subprocess.
     grep -qE 'for cmd in git gh ' "${dockerfile}"
 }
 
-@test "the Dockerfile sanity block fails the build unless raw git is on command-blocklist and off command-allowlist (#2111)" {
+@test "the Dockerfile sanity block fails the build unless raw gh and git are on command-blocklist and off command-allowlist (#1805, #2111)" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
-    grep -qF 'cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF git' "${dockerfile}"
-    grep -qF "! grep -qE '^[[:space:]]*git[[:space:]]' /etc/claude-code/hooks/command-allowlist" "${dockerfile}"
+    grep -qF 'for raw in gh git; do' "${dockerfile}"
+    grep -qF "cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF \"\${raw}\"" "${dockerfile}"
+    grep -qF "! grep -qE \"^[[:space:]]*\${raw}[[:space:]]\" /etc/claude-code/hooks/command-allowlist" "${dockerfile}"
 }
 
 @test "the Dockerfile installs cfwf-task-wait root-owned beside cfwf and fails the build when it is missing (#2176)" {
