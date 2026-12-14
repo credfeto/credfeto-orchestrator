@@ -12,8 +12,8 @@
 # ORCHESTRATOR_CMD is found) still hands the push after a non-agentic rebase, the clean after each session and the
 # pre-check's restore to the tool (_git_tool_wrote), which run their bash version, with a warning, when it does not do
 # them. With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, those three are asked with --dry-run and bash always does
-# the write; the clean and the restore are a dry run too while ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is anything but 0
-# (on by default). Since slice 91 of ~109 the push has no dry run of its own.
+# the write. Since slice 91 of ~109 the push, and since slice 92 of ~109 the clean and the restore, have no dry run of
+# their own.
 # test/oneshot-git-writes-parity.bats checks what both sides do.
 
 bats_require_minimum_version 1.5.0
@@ -128,16 +128,18 @@ _commit_tracked_file() {
     git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q -m tracked
 }
 
-@test "with no ORCHESTRATOR_CMD, ORCHESTRATOR_DOTNET_GIT_WRITES falls back to off; its dry run defaults to off, the clean's own dry run to on, and the clones' and the push's own dry runs are gone (#252)" {
+@test "with no ORCHESTRATOR_CMD, ORCHESTRATOR_DOTNET_GIT_WRITES falls back to off; its dry run defaults to off, and the clones', the push's and the clean's own dry runs are gone (#252)" {
     local clone_dry_run="ORCHESTRATOR_DOTNET_GIT_CLONE_""DRY_RUN" push_dry_run="ORCHESTRATOR_DOTNET_GIT_PUSH_""DRY_RUN"
+    local clean_dry_run="ORCHESTRATOR_DOTNET_GIT_CLEAN_""DRY_RUN"
     run env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN \
-        -u "${push_dry_run}" -u "${clone_dry_run}" -u ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN \
-        REMOVED_SETTING="${clone_dry_run}" REMOVED_PUSH_SETTING="${push_dry_run}" bash -c \
+        -u "${push_dry_run}" -u "${clone_dry_run}" -u "${clean_dry_run}" \
+        REMOVED_SETTING="${clone_dry_run}" REMOVED_PUSH_SETTING="${push_dry_run}" \
+        REMOVED_CLEAN_SETTING="${clean_dry_run}" bash -c \
         'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s %s" "${ORCHESTRATOR_DOTNET_GIT_WRITES}" \
             "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" "${!REMOVED_PUSH_SETTING-unset}" \
-            "${!REMOVED_SETTING-unset}" "${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN}"'
+            "${!REMOVED_SETTING-unset}" "${!REMOVED_CLEAN_SETTING-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0 0 unset unset 1" ]
+    [ "${output}" = "0 0 unset unset unset" ]
 }
 @test "the push, the clean and the restore never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_GIT_WRITES is off, dry run or not (#252)" {
     make_git_writes_cmd_stub
@@ -146,7 +148,6 @@ _commit_tracked_file() {
     for dry_run in 0 1; do
         ORCHESTRATOR_DOTNET_GIT_WRITES=0
         ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${dry_run}"
-        ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${dry_run}"
         git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m "local ${dry_run}"
         push_with_lease 2> /dev/null
         [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" = "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" ]
@@ -174,7 +175,6 @@ _commit_tracked_file() {
             rm -f "${TEST_TMP}/cmd_args"
             ORCHESTRATOR_DOTNET_GIT_WRITES="${writes}"
             ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${dry_run}"
-            ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${dry_run}"
             printf -v "ORCHESTRATOR_DOTNET_GIT_CLONE_""DRY_RUN" '%s' 1
             _call_always_asked_writes
             [ "$(_asked_writes)" = "$(_always_asked_lines)" ]
@@ -188,7 +188,6 @@ _commit_tracked_file() {
     OWNER=org
     REPO=repo
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
     reset_origin_remote
     fetch_origin_prune
     fetch_origin_prune quiet
@@ -334,7 +333,6 @@ restore-checkout --repo /work/my repo --ref feat/1 x" ]
     OWNER=org
     REPO=repo
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
     ORCHESTRATOR_CMD_CHECKED=1
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''git head-sha'$'\n'
     _call_always_asked_writes
@@ -752,7 +750,6 @@ pull-ff-only --repo ${RULES_DIR}" ]
     make_git_writes_cmd_stub
     _setup_git_checkout
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
     local exit_code head
     head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
     _commit_tracked_file
@@ -778,7 +775,6 @@ pull-ff-only --repo ${RULES_DIR}" ]
     make_git_writes_cmd_stub
     _setup_git_checkout
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
     local head
     _commit_tracked_file
     head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
@@ -809,20 +805,24 @@ pull-ff-only --repo ${RULES_DIR}" ]
     [ "${status}" -eq 1 ]
     [[ "${stderr}" != *"no-such-branch"* ]]
 }
-@test "the clean and the restore are dry runs unless ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is exactly 0, the detached checkout never (#252)" {
+@test "the clean and the restore are dry runs only while the area dry run is on, whatever a leftover clean dry run setting says, the detached checkout never (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    local writes_dry_run clean_dry_run clean_flag head
+    local writes_dry_run value clean_flag head clean_dry_run="ORCHESTRATOR_DOTNET_GIT_CLEAN_""DRY_RUN"
     head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
     printf '*.log\n' > "${REPO_WORK_DIR}/.git/info/exclude"
     for writes_dry_run in 0 1; do
-        for clean_dry_run in 0 1 yes ''; do
+        for value in 0 1 yes '' unset; do
             rm -f "${TEST_TMP}/cmd_args"
             ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${writes_dry_run}"
-            ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN="${clean_dry_run}"
+            if [ "${value}" = unset ]; then
+                unset "${clean_dry_run}"
+            else
+                printf -v "${clean_dry_run}" '%s' "${value}"
+            fi
             clean_flag=""
-            if [ "${writes_dry_run}" = 1 ] || [ "${clean_dry_run}" != 0 ]; then
+            if [ "${writes_dry_run}" = 1 ]; then
                 clean_flag=" --dry-run"
             fi
             printf 'built\n' > "${REPO_WORK_DIR}/out.log"
@@ -851,7 +851,6 @@ restore-checkout --repo ${REPO_WORK_DIR} --ref main${clean_flag}" ]
     make_git_writes_cmd_stub
     _setup_git_checkout
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
     SESSION_BASE_DIR="${TEST_TMP}/session"
     PRECHECK_TIMEOUT_MINUTES=20
     # shellcheck disable=SC2329  # called by ensure_precheck_result, until the stand-in below replaces it
@@ -889,7 +888,6 @@ restore-checkout --repo ${REPO_WORK_DIR} --ref main" ]
     setup_main_mocks
     make_git_writes_cmd_stub
     ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN=0
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
