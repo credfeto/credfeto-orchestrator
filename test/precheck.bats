@@ -53,11 +53,12 @@ STUBEOF
 # A line for a fake tool's script that passes the podman reads on to the tool stub (test/tool_stub.bash), whose stand-ins
 # run them against the podman stub, and the state reads and records that always ask the tool (the pre-check result and
 # its record among them, the pull-duration history since slice 87 of ~108, and the per-item directories since slice 88),
-# whose stand-ins read and write the state files, so the fake sees only the podman writes
+# whose stand-ins read and write the state files, and the git writes that always ask the tool (the pre-check's
+# detached checkout among them, since slice 90), whose stand-ins run git, so the fake sees only the podman writes
 _podman_reads_to_tool_stub() {
     # shellcheck disable=SC2016  # the line is a script for the stub, expanded when it runs
-    printf '[ "$1" != podman ] || case "$2" in container-exists | has-container | container-running | image-exists | image-sha) exec %q "$@" ;; esac; [ "$1" != state ] || case "$2" in precheck-result | last-diagnostic | pull-duration-baseline | rate-limit | save-precheck-result | save-last-diagnostic | record-pull-duration | record-preflight-failure | append-session-denials | ensure-item-dir | link-pivot-dir) exec %q "$@" ;; esac' \
-        "${STUB_BIN}/orchestrator-tool-stub" "${STUB_BIN}/orchestrator-tool-stub"
+    printf '[ "$1" != podman ] || case "$2" in container-exists | has-container | container-running | image-exists | image-sha) exec %q "$@" ;; esac; [ "$1" != state ] || case "$2" in precheck-result | last-diagnostic | pull-duration-baseline | rate-limit | save-precheck-result | save-last-diagnostic | record-pull-duration | record-preflight-failure | append-session-denials | ensure-item-dir | link-pivot-dir) exec %q "$@" ;; esac; [ "$1" != git ] || case "$2" in reset-origin-remote | fetch-prune | checkout-branch | rebase-onto | checkout-tracking-branch | stash-push | stash-drop | clone | pull-ff-only | checkout-detached) exec %q "$@" ;; esac' \
+        "${STUB_BIN}/orchestrator-tool-stub" "${STUB_BIN}/orchestrator-tool-stub" "${STUB_BIN}/orchestrator-tool-stub"
 }
 
 # What the stubbed "podman run" does, as a bash script body.
