@@ -99,6 +99,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): podman image pull and secret creation: no bash fallback
 - .NET rewrite (#252): git fetch, checkouts, rebase, stash, clone and pull: no bash fallback
 - .NET rewrite (#252): the push after a rebase runs through the tool; its own dry run is gone
+- .NET rewrite (#252): the clean and the restore run through the tool; their own dry run is gone
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
