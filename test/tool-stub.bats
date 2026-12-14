@@ -48,9 +48,9 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     run "${ORCHESTRATOR_CMD}" predicate pr-latest-trusted-comment-timestamp <<< '{}'
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
-    run --separate-stderr "${ORCHESTRATOR_CMD}" git push-with-lease < /dev/null
+    run --separate-stderr "${ORCHESTRATOR_CMD}" podman prune-images < /dev/null
     [ "${status}" -eq 125 ]
-    [ "${stderr}" = "tool stub: no answer for git push-with-lease" ]
+    [ "${stderr}" = "tool stub: no answer for podman prune-images" ]
 }
 
 @test "with no answer the stub answers the discord commands with stand-ins built from what it was given (#252)" {

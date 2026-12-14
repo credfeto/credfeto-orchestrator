@@ -1876,9 +1876,13 @@ main() {
         # approved (the session that branches from main), cached by SHA so it runs at most once
         # per head. Skipped when the clone has uncommitted changes, for a dependency PR (verify
         # only), and for a BEHIND/DIRTY PR, whose session rebases first and so changes the head.
-        # A failure or timeout never stops the session: the prompt reports it.
+        # A failure or timeout never stops the session: the prompt reports it. A checkout the
+        # pre-check could not put back (PRECHECK_RESTORE_FAILED) does: the session would start on
+        # the checked SHA, detached, with the hooks' fixes in it, so the item waits for the next
+        # tick, whose ensure_repo_current recovers the checkout (the result is cached by then).
         PRECHECK_SECTION=""
         PRECHECK_SESSION_LOG=""
+        PRECHECK_RESTORE_FAILED=0
         if [ -z "${DIRTY_BRANCH}" ]; then
             if [ "${item_type}" = "Issue" ] && [ "${plan_approved_or_later}" = "true" ]; then
                 prepare_precheck_section main main \
@@ -1888,6 +1892,12 @@ main() {
                 prepare_precheck_section pr "PullRequest_${item_id}" \
                     "$(pr_field head-sha)" "${item_type}" "${item_id}"
             fi
+        fi
+        if [ "${PRECHECK_RESTORE_FAILED}" = 1 ]; then
+            warn "Skipping ${item_type} #${item_id} in ${item_repo}: the checkout could not be put back after the pre-check — retrying next tick"
+            count_error=$((count_error + 1))
+            item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "checkout could not be put back after the pre-check - skipping this item for now")")
+            continue
         fi
 
         prompts_built=true

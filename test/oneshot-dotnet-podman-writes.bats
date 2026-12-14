@@ -256,16 +256,15 @@ remove-container --name orchestrator-org --hide-output" ]
     [ "$(_asked_writes)" = "remove-container --name orchestrator-org --hide-output" ]
 }
 
-@test "the capability check runs when only ORCHESTRATOR_DOTNET_PODMAN_WRITES or ORCHESTRATOR_DOTNET_GIT_WRITES is on (#252)" {
+@test "the capability check names podman only while ORCHESTRATOR_DOTNET_PODMAN_WRITES is on, and git never (#252)" {
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_GIT_WRITES=0
     _orchestrator_cmd_area_on podman
     run _orchestrator_cmd_area_on git
     [ "${status}" -eq 1 ]
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    _orchestrator_cmd_area_on git
     run _orchestrator_cmd_area_on podman
+    [ "${status}" -eq 1 ]
+    run _orchestrator_cmd_area_on git
     [ "${status}" -eq 1 ]
 }
 

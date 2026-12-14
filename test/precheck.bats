@@ -57,7 +57,7 @@ STUBEOF
 # detached checkout among them, since slice 90), whose stand-ins run git, so the fake sees only the podman writes
 _podman_reads_to_tool_stub() {
     # shellcheck disable=SC2016  # the line is a script for the stub, expanded when it runs
-    printf '[ "$1" != podman ] || case "$2" in container-exists | has-container | container-running | image-exists | image-sha) exec %q "$@" ;; esac; [ "$1" != state ] || case "$2" in precheck-result | last-diagnostic | pull-duration-baseline | rate-limit | save-precheck-result | save-last-diagnostic | record-pull-duration | record-preflight-failure | append-session-denials | ensure-item-dir | link-pivot-dir) exec %q "$@" ;; esac; [ "$1" != git ] || case "$2" in reset-origin-remote | fetch-prune | checkout-branch | rebase-onto | checkout-tracking-branch | stash-push | stash-drop | clone | pull-ff-only | checkout-detached) exec %q "$@" ;; esac' \
+    printf '[ "$1" != podman ] || case "$2" in container-exists | has-container | container-running | image-exists | image-sha) exec %q "$@" ;; esac; [ "$1" != state ] || case "$2" in precheck-result | last-diagnostic | pull-duration-baseline | rate-limit | save-precheck-result | save-last-diagnostic | record-pull-duration | record-preflight-failure | append-session-denials | ensure-item-dir | link-pivot-dir) exec %q "$@" ;; esac; [ "$1" != git ] || case "$2" in reset-origin-remote | fetch-prune | checkout-branch | rebase-onto | checkout-tracking-branch | stash-push | stash-drop | clone | pull-ff-only | checkout-detached | push-with-lease | clean-ignored | restore-checkout) exec %q "$@" ;; esac' \
         "${STUB_BIN}/orchestrator-tool-stub" "${STUB_BIN}/orchestrator-tool-stub" "${STUB_BIN}/orchestrator-tool-stub"
 }
 
@@ -753,6 +753,23 @@ setup_main_precheck_pr() {
     [ "$(cat "${TEST_TMP}/pr_md_precheck_arg")" = "PRECHECK-SECTION-MARKER" ]
 }
 
+@test "main skips a PR, running no session, when the pre-check could not put its checkout back (#252)" {
+    setup_main_precheck_pr CLEAN
+    prepare_precheck_section() {
+        printf '%s\n' "$*" >> "${TEST_TMP}/precheck_calls"
+        PRECHECK_SECTION="PRECHECK-SECTION-MARKER"
+        PRECHECK_RESTORE_FAILED=1
+    }
+    invoke_claude() { : > "${TEST_TMP}/claude_ran"; }
+
+    run main
+
+    [ "$(cat "${TEST_TMP}/precheck_calls")" = "pr PullRequest_5 abc123 PullRequest 5" ]
+    [[ "${output}" == *"Skipping PullRequest #5 in org/repo: the checkout could not be put back after the pre-check"* ]]
+    [ ! -f "${TEST_TMP}/pr_md_precheck_arg" ]
+    [ ! -f "${TEST_TMP}/claude_ran" ]
+}
+
 @test "main skips the pre-check for a BEHIND PR, whose session rebases first (#1785)" {
     setup_main_precheck_pr BEHIND
 
@@ -802,6 +819,21 @@ setup_main_precheck_issue() {
     [ "${status}" -eq 0 ]
     [[ "$(cat "${TEST_TMP}/precheck_calls")" == "main main "*" Issue 10" ]]
     [ "$(cat "${TEST_TMP}/issue_md_precheck_arg")" = "PRECHECK-SECTION-MARKER" ]
+}
+
+@test "main skips an issue, running no session, when the pre-check could not put its checkout back (#252)" {
+    setup_main_precheck_issue true
+    prepare_precheck_section() {
+        PRECHECK_SECTION="PRECHECK-SECTION-MARKER"
+        PRECHECK_RESTORE_FAILED=1
+    }
+    invoke_claude() { : > "${TEST_TMP}/claude_ran"; }
+
+    run main
+
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: the checkout could not be put back after the pre-check"* ]]
+    [ ! -f "${TEST_TMP}/issue_md_precheck_arg" ]
+    [ ! -f "${TEST_TMP}/claude_ran" ]
 }
 
 @test "main skips the pre-check for an issue in plan mode (#1785)" {

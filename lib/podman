@@ -125,9 +125,12 @@ CLAUDE_SCRATCH_TMPDIR=""
 # ensure_precheck_result call, with PRECHECK_ERROR saying why for error. PRECHECK_SECTION is the
 # prompt section prepare_precheck_section built for the next session, and PRECHECK_SESSION_LOG
 # the host path of the log prepare_claude_container_args copies to PRECHECK_CONTAINER_LOG for it
-# (empty: no log to copy). oneshot resets the last two for every item.
+# (empty: no log to copy). oneshot resets the last two for every item. PRECHECK_RESTORE_FAILED is 1 when the most
+# recent ensure_precheck_result ran the pre-check but could not put the checkout back (restore_checkout failed), so the
+# checkout may still be detached at the checked SHA with the hooks' fixes in it: oneshot skips the item's session.
 PRECHECK_STATUS=""
 PRECHECK_ERROR=""
+PRECHECK_RESTORE_FAILED=0
 PRECHECK_SECTION=""
 PRECHECK_SESSION_LOG=""
 # 1 when the last run_claude_fresh failed pre-flight on GitHub SSH auth, else 0 (#1846): main()
@@ -1417,7 +1420,8 @@ run_precommit_precheck() {
 # runs, and the checkout is put back: changes the hooks' fixers made are reset, ignored build
 # output is cleaned, and the branch (or commit) that was checked out before is restored. pass,
 # fail and timeout are cached with the log and, for the last two, the prompt summary; error is
-# not, so the next session tries again. Returns 1 when the pre-check is off
+# not, so the next session tries again. When the checkout cannot be put back, PRECHECK_RESTORE_FAILED is set to 1
+# (and 0 otherwise). Returns 1 when the pre-check is off
 # (PRECHECK_TIMEOUT_MINUTES=0) or no SHA was given, and 0 otherwise: a failure or timeout never
 # stops the session, it is only reported.
 ensure_precheck_result() {
@@ -1426,6 +1430,7 @@ ensure_precheck_result() {
 
     PRECHECK_STATUS=""
     PRECHECK_ERROR=""
+    PRECHECK_RESTORE_FAILED=0
     [ "${PRECHECK_TIMEOUT_MINUTES}" -gt 0 ] || return 1
     [ -n "${sha}" ] || return 1
 
@@ -1451,8 +1456,11 @@ ensure_precheck_result() {
         if checkout_detached "${sha}"; then
             mkdir -p "${SESSION_BASE_DIR}" 2> /dev/null
             run_precommit_precheck "${item_type}" "${item_id}" "${cache_file}.log.tmp"
-            restore_checkout "${orig_ref}" \
-                || warn "Failed to return ${REPO_FULL} to ${orig_ref} after the pre-check"
+            if ! restore_checkout "${orig_ref}"; then
+                warn "Failed to return ${REPO_FULL} to ${orig_ref} after the pre-check"
+                # shellcheck disable=SC2034  # read by oneshot after sourcing
+                PRECHECK_RESTORE_FAILED=1
+            fi
         else
             PRECHECK_STATUS="error"
             PRECHECK_ERROR="commit ${sha} could not be checked out"

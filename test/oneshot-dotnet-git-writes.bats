@@ -5,15 +5,11 @@
 
 # The lib/git writes (#252). Since slice 90 of ~109 the writes that keep the checkout current (the origin remote's
 # reset, fetch --prune, the branch switches, the rebase onto origin/main, the tracking checkout of a PR branch), the
-# autostash push and drop, the clones, the rules checkout's update and the pre-check's detached checkout always ask
-# ORCHESTRATOR_CMD git (_git_tool_did): no switch, no capability check, no dry run and no bash version. They take the
-# tool's status when it is git's own (0, 1, 128 or 129); on any other exit they warn that the write was not done and
-# return 1, running no git, and every caller fails closed. ORCHESTRATOR_DOTNET_GIT_WRITES (on by default where
-# ORCHESTRATOR_CMD is found) still hands the push after a non-agentic rebase, the clean after each session and the
-# pre-check's restore to the tool (_git_tool_wrote), which run their bash version, with a warning, when it does not do
-# them. With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, those three are asked with --dry-run and bash always does
-# the write. Since slice 91 of ~109 the push, and since slice 92 of ~109 the clean and the restore, have no dry run of
-# their own.
+# autostash push and drop, the clones, the rules checkout's update and the pre-check's detached checkout, and since
+# slice 94 of ~109 the push after a non-agentic rebase, the clean after each session and the pre-check's restore, always
+# ask ORCHESTRATOR_CMD git (_git_tool_did): no switch, no capability check, no dry run and no bash version. They take
+# the tool's status when it is git's own (0, 1, 128 or 129); on any other exit they warn that the write was not done
+# and return 1, running no git, and every caller fails closed.
 # test/oneshot-git-writes-parity.bats checks what both sides do.
 
 bats_require_minimum_version 1.5.0
@@ -52,8 +48,8 @@ _asked_writes() {
         | sed 's/^git //'
 }
 
-# The ten writes that always ask the tool, as each shell function asks it, run by _call_always_asked_writes
-_ALWAYS_ASKED='reset-origin-remote | fetch-prune | checkout-branch | rebase-onto | checkout-tracking-branch | stash-push | stash-drop | clone | pull-ff-only | checkout-detached'
+# The thirteen writes that always ask the tool, as each shell function asks it, run by _call_always_asked_writes
+_ALWAYS_ASKED='reset-origin-remote | fetch-prune | checkout-branch | rebase-onto | checkout-tracking-branch | stash-push | stash-drop | clone | pull-ff-only | checkout-detached | push-with-lease | clean-ignored | restore-checkout'
 
 # Calls every shell function that always asks the tool, once each with every option it passes, in the order
 # _always_asked_lines lists them, ignoring their status (stderr to ${TEST_TMP}/always.stderr)
@@ -75,6 +71,9 @@ _call_always_asked_writes() {
         clone_repository git@github.com:org/repo.git "/work/my clone"
         pull_fast_forward "/work/my rules"
         checkout_detached 0123456789abcdef0123456789abcdef01234567
+        push_with_lease
+        clean_ignored_files
+        restore_checkout "feat/1 x"
     } 2> "${TEST_TMP}/always.stderr" || true
 }
 
@@ -95,7 +94,10 @@ _always_asked_lines() {
         "stash-drop --repo /work/my repo --ref stash@{3}" \
         "clone --repo /work/my clone --url git@github.com:org/repo.git" \
         "pull-ff-only --repo /work/my rules" \
-        "checkout-detached --repo /work/my repo --commit 0123456789abcdef0123456789abcdef01234567"
+        "checkout-detached --repo /work/my repo --commit 0123456789abcdef0123456789abcdef01234567" \
+        "push-with-lease --repo /work/my repo" \
+        "clean-ignored --repo /work/my repo" \
+        "restore-checkout --repo /work/my repo --ref feat/1 x"
 }
 
 # The warning _git_tool_did gives when the tool gives no answer: ORCHESTRATOR_CMD, command $1, exit $2, the write $3
@@ -128,43 +130,19 @@ _commit_tracked_file() {
     git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q -m tracked
 }
 
-@test "with no ORCHESTRATOR_CMD, ORCHESTRATOR_DOTNET_GIT_WRITES falls back to off; its dry run defaults to off, and the clones', the push's and the clean's own dry runs are gone (#252)" {
+@test "the git writes' switch and its dry run are gone, as are the clones', the push's and the clean's own dry runs (#252)" {
+    local writes="ORCHESTRATOR_DOTNET_""GIT_WRITES" writes_dry_run="ORCHESTRATOR_DOTNET_""GIT_WRITES_DRY_RUN"
     local clone_dry_run="ORCHESTRATOR_DOTNET_GIT_CLONE_""DRY_RUN" push_dry_run="ORCHESTRATOR_DOTNET_GIT_PUSH_""DRY_RUN"
     local clean_dry_run="ORCHESTRATOR_DOTNET_GIT_CLEAN_""DRY_RUN"
-    run env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN \
+    run env -u ORCHESTRATOR_CMD -u "${writes}" -u "${writes_dry_run}" \
         -u "${push_dry_run}" -u "${clone_dry_run}" -u "${clean_dry_run}" \
-        REMOVED_SETTING="${clone_dry_run}" REMOVED_PUSH_SETTING="${push_dry_run}" \
-        REMOVED_CLEAN_SETTING="${clean_dry_run}" bash -c \
-        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s %s" "${ORCHESTRATOR_DOTNET_GIT_WRITES}" \
-            "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" "${!REMOVED_PUSH_SETTING-unset}" \
-            "${!REMOVED_SETTING-unset}" "${!REMOVED_CLEAN_SETTING-unset}"'
+        N1="${writes}" N2="${writes_dry_run}" N3="${push_dry_run}" N4="${clone_dry_run}" N5="${clean_dry_run}" bash -c \
+        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s %s" "${!N1-unset}" "${!N2-unset}" "${!N3-unset}" \
+            "${!N4-unset}" "${!N5-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0 0 unset unset unset" ]
+    [ "${output}" = "unset unset unset unset unset" ]
 }
-@test "the push, the clean and the restore never run ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_GIT_WRITES is off, dry run or not (#252)" {
-    make_git_writes_cmd_stub
-    _setup_git_checkout
-    local dry_run
-    for dry_run in 0 1; do
-        ORCHESTRATOR_DOTNET_GIT_WRITES=0
-        ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${dry_run}"
-        git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m "local ${dry_run}"
-        push_with_lease 2> /dev/null
-        [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" = "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" ]
-        printf 'built\n' > "${REPO_WORK_DIR}/out.log"
-        printf '*.log\n' > "${REPO_WORK_DIR}/.git/info/exclude"
-        git -C "${REPO_WORK_DIR}" checkout -q --detach HEAD
-        restore_checkout main
-        [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
-        [ ! -e "${REPO_WORK_DIR}/out.log" ]
-        printf 'built\n' > "${REPO_WORK_DIR}/out.log"
-        clean_ignored_files > /dev/null
-        [ ! -e "${REPO_WORK_DIR}/out.log" ]
-    done
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-}
-
-@test "the writes with no bash version ask ORCHESTRATOR_CMD git the same, never with --dry-run, whatever the switch and the dry runs say (#252)" {
+@test "the git writes ask ORCHESTRATOR_CMD git the same, never with --dry-run, whatever leftover switch and dry run settings say (#252)" {
     make_git_writes_cmd_stub
     REPO_WORK_DIR="/work/my repo"
     OWNER=org
@@ -173,21 +151,22 @@ _commit_tracked_file() {
     for writes in 0 1; do
         for dry_run in 0 1 yes; do
             rm -f "${TEST_TMP}/cmd_args"
-            ORCHESTRATOR_DOTNET_GIT_WRITES="${writes}"
-            ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${dry_run}"
+            printf -v "ORCHESTRATOR_DOTNET_""GIT_WRITES" '%s' "${writes}"
+            printf -v "ORCHESTRATOR_DOTNET_""GIT_WRITES_DRY_RUN" '%s' "${dry_run}"
             printf -v "ORCHESTRATOR_DOTNET_GIT_CLONE_""DRY_RUN" '%s' 1
+            printf -v "ORCHESTRATOR_DOTNET_GIT_PUSH_""DRY_RUN" '%s' "${dry_run}"
+            printf -v "ORCHESTRATOR_DOTNET_GIT_CLEAN_""DRY_RUN" '%s' "${dry_run}"
             _call_always_asked_writes
             [ "$(_asked_writes)" = "$(_always_asked_lines)" ]
             [ "$(cat "${TEST_TMP}/always.stderr")" = "$(_always_asked_lines | sed 's/.*/tool stderr/')" ]
         done
     done
 }
-@test "each lib/git write hands its write and options to ORCHESTRATOR_CMD git when switched on (#252)" {
+@test "each lib/git write hands its write and options to ORCHESTRATOR_CMD git (#252)" {
     make_git_writes_cmd_stub
     REPO_WORK_DIR="/work/my repo"
     OWNER=org
     REPO=repo
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     reset_origin_remote
     fetch_origin_prune
     fetch_origin_prune quiet
@@ -233,7 +212,6 @@ restore-checkout --repo /work/my repo --ref feat/1 x" ]
 @test "a lib/git write returns the tool's own status without running git, its output passed through (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     local exit_code head
     head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
     for exit_code in 0 1 128 129; do
@@ -250,7 +228,6 @@ restore-checkout --repo /work/my repo --ref feat/1 x" ]
     run --separate-stderr reset_origin_remote
     [ "${status}" -eq 1 ]
     [ "${stderr}" = "tool stderr" ]
-    ORCHESTRATOR_DOTNET_GIT_WRITES=0
     printf '128' > "${TEST_TMP}/status"
     run --separate-stderr checkout_branch main
     [ "${status}" -eq 128 ]
@@ -260,7 +237,7 @@ restore-checkout --repo /work/my repo --ref feat/1 x" ]
     [ "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" = "${head}" ]
 }
 
-@test "a write with no bash version warns and returns 1, running no git, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+@test "a git write warns and returns 1, running no git, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
     git -C "${REPO_WORK_DIR}" checkout -q -b feat/1-x
@@ -269,14 +246,16 @@ restore-checkout --repo /work/my repo --ref feat/1 x" ]
     printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
     git -C "${REPO_WORK_DIR}" stash push -q --include-untracked -m kept
     printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
+    printf '*.log\n' > "${REPO_WORK_DIR}/.git/info/exclude"
+    printf 'built\n' > "${REPO_WORK_DIR}/out.log"
     advance_remote_main "${TEST_TMP}/remote.git"
-    local head origin_main
+    local head origin_main remote_main
+    remote_main=$(git -C "${TEST_TMP}/remote.git" rev-parse main)
     head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
     origin_main=$(git -C "${REPO_WORK_DIR}" rev-parse origin/main)
     _log_git_calls
     local exit_code
     for exit_code in 2 3 125 127 130 143; do
-        ORCHESTRATOR_DOTNET_GIT_WRITES=1
         if [ "${exit_code}" = 127 ]; then
             ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
         else
@@ -316,6 +295,16 @@ restore-checkout --repo /work/my repo --ref feat/1 x" ]
         run --separate-stderr checkout_detached "${head}"
         [ "${status}" -eq 1 ]
         [[ "${stderr}" == *"$(_not_done checkout-detached "${exit_code}" "the detached checkout")" ]]
+        run --separate-stderr push_with_lease
+        [ "${status}" -eq 1 ]
+        [[ "${stderr}" == *"$(_not_done push-with-lease "${exit_code}" "the push")" ]]
+        run --separate-stderr clean_ignored_files
+        [ "${status}" -eq 1 ]
+        [[ "${stderr}" == *"$(_not_done clean-ignored "${exit_code}" "the clean")" ]]
+        [ "${output}" = "" ]
+        run --separate-stderr restore_checkout feat/1-x
+        [ "${status}" -eq 1 ]
+        [[ "${stderr}" == *"$(_not_done restore-checkout "${exit_code}" "the restore")" ]]
         ORCHESTRATOR_CMD=fake-orchestrator
     done
     [ ! -e "${TEST_TMP}/git_calls" ]
@@ -326,28 +315,22 @@ restore-checkout --repo /work/my repo --ref feat/1 x" ]
     [ "$(git -C "${REPO_WORK_DIR}" rev-parse origin/main)" = "${origin_main}" ]
     [ "$(git -C "${REPO_WORK_DIR}" stash list --format=%gs)" = "On main: kept" ]
     [ -f "${REPO_WORK_DIR}/new.txt" ]
+    [ -f "${REPO_WORK_DIR}/out.log" ]
+    [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" = "${remote_main}" ]
 }
-@test "the writes with no bash version ask the tool whatever its capability list names; the push, the clean and the restore only when it names them (#252)" {
+@test "the git writes ask the tool whatever its capability list names (#252)" {
     make_git_writes_cmd_stub
     REPO_WORK_DIR="/work/my repo"
     OWNER=org
     REPO=repo
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     ORCHESTRATOR_CMD_CHECKED=1
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''git head-sha'$'\n'
     _call_always_asked_writes
     [ "$(_asked_writes)" = "$(_always_asked_lines)" ]
-    rm "${TEST_TMP}/cmd_args"
-    make_stub git 'exit 0'
-    push_with_lease
-    clean_ignored_files
-    restore_checkout main
-    [ ! -f "${TEST_TMP}/cmd_args" ]
 }
 @test "ensure_repo_current, checkout_item_branch, recover_orphaned_branch and try_nonagentic_rebase hand their writes to the tool (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     git -C "${REPO_WORK_DIR}" checkout -q -b feat/1-x
     git -C "${REPO_WORK_DIR}" push -q origin feat/1-x
     run ensure_repo_current
@@ -385,7 +368,6 @@ checkout-branch --repo ${repo} --branch main --hide-errors" ]
 @test "try_nonagentic_rebase returns 1 and goes back to main when the tool's push fails (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     printf '1' > "${TEST_TMP}/status-push-with-lease"
     run try_nonagentic_rebase feat/1-x
     [ "${status}" -eq 1 ]
@@ -407,7 +389,6 @@ checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
 @test "try_nonagentic_rebase returns 1 with no checkout, rebase or push when the tool gives no answer for the origin remote's reset (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     printf '3' > "${TEST_TMP}/status-reset-origin-remote"
     _log_git_calls
     run --separate-stderr try_nonagentic_rebase feat/1-x
@@ -420,7 +401,6 @@ checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
 @test "try_nonagentic_rebase never pushes when the tool gives no answer for the branch checkout or the rebase (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     _log_git_calls
     printf '130' > "${TEST_TMP}/status-rebase-onto"
     run --separate-stderr try_nonagentic_rebase feat/1-x
@@ -471,7 +451,6 @@ checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
 @test "push_with_lease, stash_push_checkout and drop_stash return the tool's own status without running git (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m local
     local exit_code head
     head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
@@ -491,19 +470,20 @@ checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
     [ -z "$(git -C "${REPO_WORK_DIR}" stash list)" ]
 }
 
-@test "push_with_lease runs in bash, with a warning, when the tool does not do it; stash_push_checkout and drop_stash warn and return 1, running no git (#252)" {
+@test "push_with_lease, stash_push_checkout and drop_stash warn and return 1, running no git, when the tool does not do them (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m local
+    local remote_main
+    remote_main=$(git -C "${TEST_TMP}/remote.git" rev-parse main)
+    _log_git_calls
     printf '3' > "${TEST_TMP}/status"
     run --separate-stderr push_with_lease
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator git push-with-lease failed (exit 3); running git in bash instead"* ]]
-    [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" = "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" ]
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"$(_not_done push-with-lease 3 "the push")" ]]
+    [[ "${stderr}" != *"running git in bash"* ]]
     printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
     printf '125' > "${TEST_TMP}/status"
-    _log_git_calls
     run --separate-stderr stash_push_checkout "not by bash"
     [ "${status}" -eq 1 ]
     [[ "${stderr}" == *"$(_not_done stash-push 125 "the stash")" ]]
@@ -513,92 +493,13 @@ checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
     [ "${status}" -eq 1 ]
     [[ "${stderr}" == *"$(_not_done stash-drop 127 "the stash's drop")" ]]
     [ ! -e "${TEST_TMP}/git_calls" ]
+    [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" = "${remote_main}" ]
     [ -f "${REPO_WORK_DIR}/new.txt" ]
     [ -z "$(git -C "${REPO_WORK_DIR}" stash list)" ]
 }
-@test "a dry run of push_with_lease logs through the tool, then bash pushes; stash_push_checkout and drop_stash are asked live (#252)" {
+@test "autostash_dirty_checkout and prune_autostashes hand their stash writes to the tool (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m local
-    run --separate-stderr push_with_lease
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == "tool stderr"* ]]
-    [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" = "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" ]
-    printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
-    run --separate-stderr stash_push_checkout "dry run"
-    [ "${status}" -eq 0 ]
-    [ -z "$(git -C "${REPO_WORK_DIR}" stash list)" ]
-    printf '3' > "${TEST_TMP}/status"
-    run --separate-stderr push_with_lease
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator git push-with-lease --dry-run failed (exit 3); running git in bash"* ]]
-    run --separate-stderr drop_stash 'stash@{0}'
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"$(_not_done stash-drop 3 "the stash's drop")" ]]
-    [ "$(_asked_writes)" = "push-with-lease --repo ${REPO_WORK_DIR} --dry-run
-stash-push --repo ${REPO_WORK_DIR} --message dry run
-push-with-lease --repo ${REPO_WORK_DIR} --dry-run
-stash-drop --repo ${REPO_WORK_DIR} --ref stash@{0}" ]
-}
-@test "push_with_lease is a dry run only while the area dry run is on, the stash writes never (#252)" {
-    make_git_writes_cmd_stub
-    _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    local writes_dry_run push_flag head
-    for writes_dry_run in 0 1; do
-        rm -f "${TEST_TMP}/cmd_args"
-        ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${writes_dry_run}"
-        push_flag=""
-        if [ "${writes_dry_run}" = 1 ]; then
-            push_flag=" --dry-run"
-        fi
-        git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m "local ${writes_dry_run}"
-        head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
-        run --separate-stderr push_with_lease
-        [ "${status}" -eq 0 ]
-        if [ -n "${push_flag}" ]; then
-            # the tool only logged the push, and bash pushed
-            [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" = "${head}" ]
-        else
-            # the tool (the stand-in) pushed, so git did not
-            [ "$(git -C "${TEST_TMP}/remote.git" rev-parse main)" != "${head}" ]
-        fi
-        printf 'dirty\n' > "${REPO_WORK_DIR}/new.txt"
-        run --separate-stderr stash_push_checkout "combination ${writes_dry_run}"
-        [ "${status}" -eq 0 ]
-        run --separate-stderr drop_stash 'stash@{0}'
-        rm -f "${REPO_WORK_DIR}/new.txt"
-        [ "$(_asked_writes)" = "push-with-lease --repo ${REPO_WORK_DIR}${push_flag}
-stash-push --repo ${REPO_WORK_DIR} --message combination ${writes_dry_run}
-stash-drop --repo ${REPO_WORK_DIR} --ref stash@{0}" ]
-    done
-    [ -z "$(git -C "${REPO_WORK_DIR}" stash list)" ]
-}
-@test "push_with_lease is live with the area dry run off, whatever a leftover push dry run setting says (#252)" {
-    make_git_writes_cmd_stub
-    _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=0
-    local value push_dry_run="ORCHESTRATOR_DOTNET_GIT_PUSH_""DRY_RUN"
-    for value in 1 yes '' 0; do
-        printf -v "${push_dry_run}" '%s' "${value}"
-        push_with_lease 2> /dev/null
-    done
-    unset "${push_dry_run}"
-    push_with_lease 2> /dev/null
-    [ "$(_asked_writes)" = "push-with-lease --repo ${REPO_WORK_DIR}
-push-with-lease --repo ${REPO_WORK_DIR}
-push-with-lease --repo ${REPO_WORK_DIR}
-push-with-lease --repo ${REPO_WORK_DIR}
-push-with-lease --repo ${REPO_WORK_DIR}" ]
-}
-
-@test "autostash_dirty_checkout and prune_autostashes hand their stash writes to the tool when switched on (#252)" {
-    make_git_writes_cmd_stub
-    _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     AUTOSTASH_MESSAGE_PREFIX=orchestrator-autostash
     AUTOSTASH_KEEP=1
     local i
@@ -627,7 +528,6 @@ stash-drop --repo ${REPO_WORK_DIR} --ref stash@{1}" ]
 @test "try_nonagentic_rebase returns to main through the tool when its branch checkout fails (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     printf '1' > "${TEST_TMP}/status-checkout-branch"
     run try_nonagentic_rebase feat/9-z
     [ "${status}" -eq 1 ]
@@ -639,7 +539,6 @@ checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
 @test "clone_repository and pull_fast_forward return the tool's own status without running git (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     advance_remote_main "${TEST_TMP}/remote.git"
     local exit_code head
     head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
@@ -749,7 +648,6 @@ pull-ff-only --repo ${RULES_DIR}" ]
 @test "clean_ignored_files, checkout_detached and restore_checkout return the tool's own status without running git (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     local exit_code head
     head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
     _commit_tracked_file
@@ -771,86 +669,43 @@ pull-ff-only --repo ${RULES_DIR}" ]
     [ -n "$(git -C "${REPO_WORK_DIR}" status --porcelain --untracked-files=no)" ]
 }
 
-@test "clean_ignored_files and restore_checkout run in bash, with a warning, when the tool does not do them; checkout_detached warns and returns 1, running no git (#252)" {
+@test "clean_ignored_files, checkout_detached and restore_checkout warn and return 1, running no git, when the tool does not do them (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     local head
     _commit_tracked_file
     head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
     printf '*.log\n' > "${REPO_WORK_DIR}/.git/info/exclude"
     printf 'built\n' > "${REPO_WORK_DIR}/out.log"
+    _log_git_calls
     printf '3' > "${TEST_TMP}/status"
     run --separate-stderr clean_ignored_files
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator git clean-ignored failed (exit 3); running git in bash instead"* ]]
-    [ "${output}" = "Removing out.log" ]
-    [ ! -e "${REPO_WORK_DIR}/out.log" ]
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"$(_not_done clean-ignored 3 "the clean")" ]]
+    [ "${output}" = "" ]
+    [ -f "${REPO_WORK_DIR}/out.log" ]
     printf '125' > "${TEST_TMP}/status"
     run --separate-stderr checkout_detached "${head}"
     [ "${status}" -eq 1 ]
     [[ "${stderr}" == *"$(_not_done checkout-detached 125 "the detached checkout")" ]]
+    [ ! -e "${TEST_TMP}/git_calls" ]
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
     git -C "${REPO_WORK_DIR}" checkout -q --detach "${head}"
-    printf 'built\n' > "${REPO_WORK_DIR}/out.log"
+    rm -f "${TEST_TMP}/git_calls"
     printf 'changed\n' >> "${REPO_WORK_DIR}/tracked.txt"
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr restore_checkout main
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"no-such-tool git restore-checkout failed (exit 127); running git in bash instead"* ]]
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
-    [ ! -e "${REPO_WORK_DIR}/out.log" ]
-    [ -z "$(git -C "${REPO_WORK_DIR}" status --porcelain)" ]
-    run --separate-stderr restore_checkout no-such-branch
     [ "${status}" -eq 1 ]
-    [[ "${stderr}" != *"no-such-branch"* ]]
+    [[ "${stderr}" == *"$(_not_done restore-checkout 127 "the restore")" ]]
+    [[ "${stderr}" != *"running git in bash"* ]]
+    [ ! -e "${TEST_TMP}/git_calls" ]
+    [ -z "$(git -C "${REPO_WORK_DIR}" branch --show-current)" ]
+    [ -f "${REPO_WORK_DIR}/out.log" ]
+    [ -n "$(git -C "${REPO_WORK_DIR}" status --porcelain --untracked-files=no)" ]
 }
-@test "the clean and the restore are dry runs only while the area dry run is on, whatever a leftover clean dry run setting says, the detached checkout never (#252)" {
+@test "ensure_precheck_result checks out and restores the clone through the tool, flags a restore that fails, and runs no pre-check when the checkout gets no answer (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    local writes_dry_run value clean_flag head clean_dry_run="ORCHESTRATOR_DOTNET_GIT_CLEAN_""DRY_RUN"
-    head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
-    printf '*.log\n' > "${REPO_WORK_DIR}/.git/info/exclude"
-    for writes_dry_run in 0 1; do
-        for value in 0 1 yes '' unset; do
-            rm -f "${TEST_TMP}/cmd_args"
-            ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${writes_dry_run}"
-            if [ "${value}" = unset ]; then
-                unset "${clean_dry_run}"
-            else
-                printf -v "${clean_dry_run}" '%s' "${value}"
-            fi
-            clean_flag=""
-            if [ "${writes_dry_run}" = 1 ]; then
-                clean_flag=" --dry-run"
-            fi
-            printf 'built\n' > "${REPO_WORK_DIR}/out.log"
-            run --separate-stderr clean_ignored_files
-            [ "${status}" -eq 0 ]
-            if [ -n "${clean_flag}" ]; then
-                # the tool only logged the clean, and bash cleaned
-                [ ! -e "${REPO_WORK_DIR}/out.log" ]
-            else
-                # the tool (the stand-in) cleaned, so git did not
-                [ -f "${REPO_WORK_DIR}/out.log" ]
-            fi
-            run --separate-stderr checkout_detached "${head}"
-            [ "${status}" -eq 0 ]
-            run --separate-stderr restore_checkout main
-            [ "${status}" -eq 0 ]
-            [ "$(_asked_writes)" = "clean-ignored --repo ${REPO_WORK_DIR}${clean_flag}
-checkout-detached --repo ${REPO_WORK_DIR} --commit ${head}
-restore-checkout --repo ${REPO_WORK_DIR} --ref main${clean_flag}" ]
-            git -C "${REPO_WORK_DIR}" checkout -q main
-        done
-    done
-}
-
-@test "ensure_precheck_result checks out and restores the clone through the tool when switched on, and runs no pre-check when the checkout gets no answer (#252)" {
-    make_git_writes_cmd_stub
-    _setup_git_checkout
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     SESSION_BASE_DIR="${TEST_TMP}/session"
     PRECHECK_TIMEOUT_MINUTES=20
     # shellcheck disable=SC2329  # called by ensure_precheck_result, until the stand-in below replaces it
@@ -859,15 +714,23 @@ restore-checkout --repo ${REPO_WORK_DIR} --ref main${clean_flag}" ]
     head=$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)
     ensure_precheck_result "PullRequest_7" "${head}" PullRequest 7 2> /dev/null
     [ "${PRECHECK_STATUS}" = pass ]
+    [ "${PRECHECK_RESTORE_FAILED}" = 0 ]
     [ "$(_asked_writes)" = "checkout-detached --repo ${REPO_WORK_DIR} --commit ${head}
 restore-checkout --repo ${REPO_WORK_DIR} --ref main" ]
     rm "${TEST_TMP}/cmd_args"
     printf '1' > "${TEST_TMP}/status-restore-checkout"
     ensure_precheck_result "PullRequest_8" "${head}" PullRequest 8 2> "${TEST_TMP}/stderr"
     grep -q "Failed to return org/repo to main after the pre-check" "${TEST_TMP}/stderr"
+    [ "${PRECHECK_RESTORE_FAILED}" = 1 ]
     rm "${TEST_TMP}/cmd_args"
+    printf '125' > "${TEST_TMP}/status-restore-checkout"
+    ensure_precheck_result "PullRequest_11" "${head}" PullRequest 11 2> "${TEST_TMP}/stderr"
+    grep -q "$(_not_done restore-checkout 125 "the restore")" "${TEST_TMP}/stderr"
+    [ "${PRECHECK_RESTORE_FAILED}" = 1 ]
+    rm "${TEST_TMP}/cmd_args" "${TEST_TMP}/status-restore-checkout"
     printf '1' > "${TEST_TMP}/status-checkout-detached"
     ensure_precheck_result "PullRequest_9" "${head}" PullRequest 9 2> /dev/null
+    [ "${PRECHECK_RESTORE_FAILED}" = 0 ]
     [ "${PRECHECK_STATUS}" = error ]
     [ "${PRECHECK_ERROR}" = "commit ${head} could not be checked out" ]
     [ "$(_asked_writes)" = "checkout-detached --repo ${REPO_WORK_DIR} --commit ${head}" ]
@@ -884,10 +747,9 @@ restore-checkout --repo ${REPO_WORK_DIR} --ref main" ]
     [ "$(_asked_writes)" = "checkout-detached --repo ${REPO_WORK_DIR} --commit ${head}" ]
 }
 
-@test "main hands the clean after a session to the tool when switched on (#252)" {
+@test "main hands the clean after a session to the tool (#252)" {
     setup_main_mocks
     make_git_writes_cmd_stub
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     fetch_all_priorities() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
@@ -897,7 +759,7 @@ restore-checkout --repo ${REPO_WORK_DIR} --ref main" ]
     make_stub_multiline git "printf '%s\n' \"\$*\" >> \"${git_log}\"" 'exit 0'
     run main
     [ "${status}" -eq 0 ]
-    [ "$(_asked_writes | grep -v -E "^(${_ALWAYS_ASKED// /}) ")" = "clean-ignored --repo ${REPO_WORK_DIR}" ]
+    [ "$(_asked_writes | grep '^clean-ignored ')" = "clean-ignored --repo ${REPO_WORK_DIR}" ]
     run grep -q "clean -fdX" "${git_log}"
     [ "${status}" -ne 0 ]
 }

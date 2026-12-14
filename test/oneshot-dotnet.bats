@@ -106,23 +106,40 @@ state link-pivot-dir --issue-dir ${SESSION_BASE_DIR}/transcripts/Issue_3 --pr-di
         claude_result_denied_command_names _claude_result_tool_answers | grep -cw jq)" = 0 ]
 }
 
-@test "GIT_WRITES and PODMAN_WRITES default to on where ORCHESTRATOR_CMD is found, with their area dry runs off, and the environment wins either way (#252)" {
+@test "oneshot has no switch for the git writes, and nothing in lib/ reads one or runs git for them (#252)" {
+    local switch="ORCHESTRATOR_DOTNET_""GIT_WRITES"
     mkdir -p "${TEST_TMP}/toolbin"
     printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
     chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s%s%s" "${ORCHESTRATOR_DOTNET_GIT_WRITES}" "${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}"'
-    run env -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_WRITES \
-        -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    run env -u ORCHESTRATOR_CMD -u "${switch}" -u "${switch}_DRY_RUN" PATH="${TEST_TMP}/toolbin:${PATH}" \
+        bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s" "${'"${switch}"'-unset}" "${'"${switch}"'_DRY_RUN-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "1010" ]
-    run env -u ORCHESTRATOR_DOTNET_GIT_WRITES -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
-        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PODMAN_WRITES=0 PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${output}" = "unsetunset" ]
+    run grep -rnE "${switch}([^_]|\$)|${switch}_DRY_RUN" "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
+    [ "${status}" -eq 1 ]
+    # The push, the clean and the restore run no git of their own, and their bash helper is gone
+    [ "$(declare -f push_with_lease clean_ignored_files restore_checkout | grep -cw git)" = 0 ]
+    run grep -rn '_git_tool_wrote' "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
+    [ "${status}" -eq 1 ]
+}
+
+@test "PODMAN_WRITES defaults to on where ORCHESTRATOR_CMD is found, with its area dry run off, and the environment wins either way (#252)" {
+    mkdir -p "${TEST_TMP}/toolbin"
+    printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
+    chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
+    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}"'
+    run env -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN -u ORCHESTRATOR_CMD \
+        PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "1000" ]
-    run env -u ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
-        -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_GIT_WRITES=1 bash -c "${read_switches}"
+    [ "${output}" = "10" ]
+    run env -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PODMAN_WRITES=0 \
+        PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "1000" ]
+    [ "${output}" = "00" ]
+    run env -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 \
+        bash -c "${read_switches}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "10" ]
 }
 
 @test "fingerprint_pr_json hands the PR JSON, trusted logins and inline review comments to ORCHESTRATOR_CMD (#252)" {
