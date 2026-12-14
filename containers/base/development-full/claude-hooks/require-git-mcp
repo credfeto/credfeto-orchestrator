@@ -84,12 +84,9 @@ ARGUMENT_RUNNERS=(xargs)
 # Sort order: alphabetical, ascending, case-insensitive
 FIND_EXEC_OPTIONS=(-exec -execdir -ok -okdir)
 
-is_git_word() {
-  [ "$1" = "git" ] || [[ "$1" == */git ]]
-}
-
-is_find_word() {
-  [ "$1" = "find" ] || [[ "$1" == */find ]]
+# $1 is a command name, $2 a word: true when the word is that name or a path ending in /name.
+is_cmd_word() {
+  [ "$2" = "$1" ] || [[ "$2" == */"$1" ]]
 }
 
 # Git subcommand, or subcommand plus one of its arguments, -> the git MCP tool that does that
@@ -233,17 +230,17 @@ while IFS= read -r call_line; do
   IFS=$'\t' read -ra words <<< "$call_line"
   cmd="${words[0]}"
 
-  is_git_word "$cmd" && refuse_git_call 0
+  is_cmd_word git "$cmd" && refuse_git_call 0
 
   if in_list "$cmd" "${WRAPPERS[@]}" "${ARGUMENT_RUNNERS[@]}"; then
     for ((i = 1; i < ${#words[@]}; i++)); do
-      is_git_word "${words[$i]}" && refuse_git_call "$i"
+      is_cmd_word git "${words[$i]}" && refuse_git_call "$i"
     done
   fi
 
-  if is_find_word "$cmd"; then
+  if is_cmd_word find "$cmd"; then
     for ((i = 1; i + 1 < ${#words[@]}; i++)); do
-      in_list "${words[$i]}" "${FIND_EXEC_OPTIONS[@]}" && is_git_word "${words[$((i + 1))]}" && refuse_git_call $((i + 1))
+      in_list "${words[$i]}" "${FIND_EXEC_OPTIONS[@]}" && is_cmd_word git "${words[$((i + 1))]}" && refuse_git_call $((i + 1))
     done
   fi
 done <<< "$calls"
