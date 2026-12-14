@@ -261,6 +261,23 @@ public sealed class PromptBuilderTests : TestBase
         AssertDoesNotContain(unexpected: "mcp__git__fetch, then", text: text);
     }
 
+    [Theory]
+    [InlineData("BEHIND")]
+    [InlineData("DIRTY")]
+    public async Task ADirtyTreeOnThePullRequestsOwnBranchIsPoppedBeforeEveryStopAsync(string mergeState)
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.PullRequestClaudeMd(
+            PullRequest(mergeState: mergeState, dirtyBranch: PR_BRANCH, isDependency: "false")
+        );
+
+        AssertContains(
+            expected: "Before every \"stop\" below, until step f, put this work back: mcp__git__rebase_abort if a rebase is in progress, then mcp__git__stash_pop",
+            text: text
+        );
+    }
+
     [Fact]
     public async Task AnIssueDirtyOnItsOwnResumableBranchStaysOnItAsync()
     {
