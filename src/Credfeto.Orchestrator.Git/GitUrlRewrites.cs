@@ -6,10 +6,10 @@ using System.Text;
 
 namespace Credfeto.Orchestrator.Git;
 
-// clean_local_git_url_rewrites' list: the names git config --local --name-only --list printed (whatever its status)
-// that grep -iE '\.(insteadof|pushinsteadof)$' keeps, empty lines skipped. grep decides a name that is not plain
-// printable ASCII by the locale (in a UTF-8 locale an invalid byte makes it report a binary match instead of the
-// line), so such a list is refused.
+// The list clean_local_git_url_rewrites (lib/git until slice 90 of ~109) unset: the names git config --local
+// --name-only --list printed (whatever its status) that grep -iE '\.(insteadof|pushinsteadof)$' keeps, empty lines
+// skipped. grep decides a name that is not plain printable ASCII by the locale (in a UTF-8 locale an invalid byte
+// makes it report a binary match instead of the line), so such a list is refused.
 internal static class GitUrlRewrites
 {
     private static readonly SearchValues<byte> Printable = SearchValues.Create([

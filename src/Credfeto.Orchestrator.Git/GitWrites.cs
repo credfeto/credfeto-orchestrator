@@ -27,7 +27,8 @@ public sealed class GitWrites
         this._umask = umask;
     }
 
-    // reset_origin_remote: clean_local_git_url_rewrites (when <repository>/.git is a directory), then
+    // reset_origin_remote: the url.*.insteadOf / pushInsteadOf cleanup clean_local_git_url_rewrites did before slice 90
+    // of ~109 (when <repository>/.git is a directory), then
     // config --unset-all remote.origin.url 2> /dev/null, config remote.origin.url <url>, and
     // config --unset-all remote.origin.pushurl 2> /dev/null, every status ignored
     public async ValueTask<int> ResetOriginRemoteAsync(
