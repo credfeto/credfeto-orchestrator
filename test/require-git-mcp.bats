@@ -27,6 +27,16 @@ assert_generic_refusal() {
     [[ "${output}" == *'is not available to agents; use the git MCP server'"'"'s tools (mcp__git__*)'* ]]
 }
 
+# Runs the hook on the command $1 and asserts a fix-and-retry refusal whose message contains
+# "use $2"; pass the hint's full text (`mcp__git__x from the git MCP server instead`) to tell a
+# tool apart from a longer hint that starts with the same name. Each check returns on its own,
+# with the command in the failure message, so a failure inside a loop names its command.
+assert_command_names() {
+    run_hook "$1"
+    assert_retry_block || { echo "not a retry block: $1: ${output}" >&2; return 1; }
+    [[ "${output}" == *"use $2"* ]] || { echo "expected $2: $1: ${output}" >&2; return 1; }
+}
+
 # --- where a git call can sit ---
 
 @test "git as the first word is refused" {
@@ -269,10 +279,7 @@ EOF"
 @test "git pull and git merge --ff-only to the upstream name fast_forward" {
     local command
     for command in "git pull" "git merge --ff-only" "git merge --ff-only @{u}" "git merge --ff-only @{upstream}"; do
-        run_hook "${command}"
-        assert_retry_block || { echo "not a retry block: ${command}: ${output}" >&2; return 1; }
-        [[ "${output}" == *'use mcp__git__fast_forward from the git MCP server instead'* ]] \
-            || { echo "expected mcp__git__fast_forward: ${command}: ${output}" >&2; return 1; }
+        assert_command_names "${command}" 'mcp__git__fast_forward from the git MCP server instead'
     done
 }
 
@@ -322,10 +329,7 @@ EOF"
         "git config --get-all user.name" \
         "git var GIT_AUTHOR_IDENT" \
         "git var GIT_COMMITTER_IDENT"; do
-        run_hook "${command}"
-        assert_retry_block || { echo "not a retry block: ${command}: ${output}" >&2; return 1; }
-        [[ "${output}" == *'use mcp__git__identity from the git MCP server instead'* ]] \
-            || { echo "expected mcp__git__identity: ${command}: ${output}" >&2; return 1; }
+        assert_command_names "${command}" 'mcp__git__identity from the git MCP server instead'
     done
 }
 
@@ -367,10 +371,7 @@ EOF"
 @test "git remote -v and --verbose alone name origin with its origin-only limit" {
     local command
     for command in "git remote -v" "git remote --verbose"; do
-        run_hook "${command}"
-        assert_retry_block || { echo "not a retry block: ${command}: ${output}" >&2; return 1; }
-        [[ "${output}" == *'use mcp__git__origin (it reports the origin remote only) from the git MCP server instead'* ]] \
-            || { echo "expected mcp__git__origin: ${command}: ${output}" >&2; return 1; }
+        assert_command_names "${command}" 'mcp__git__origin (it reports the origin remote only) from the git MCP server instead'
     done
 }
 
@@ -411,7 +412,7 @@ EOF"
 }
 
 @test "each long, upper-case and pathspec form of a mapped subcommand names its exact tool" {
-    local command tool
+    local command
     # Sort order: alphabetical by key, ascending, case-insensitive
     local -A expected=(
         ['git branch --delete old']='delete_branch'
@@ -423,21 +424,14 @@ EOF"
         ['git switch -C feat/x']='create_branch'
     )
     for command in "${!expected[@]}"; do
-        tool="${expected[${command}]}"
-        run_hook "${command}"
-        assert_retry_block || { echo "not a retry block: ${command}: ${output}" >&2; return 1; }
-        [[ "${output}" == *"use mcp__git__${tool} from the git MCP server instead"* ]] \
-            || { echo "expected mcp__git__${tool}: ${command}: ${output}" >&2; return 1; }
+        assert_command_names "${command}" "mcp__git__${expected[${command}]} from the git MCP server instead"
     done
 }
 
 @test "git rev-parse --abbrev-ref of HEAD or the upstream names status and git ls-tree -r names ls_files" {
     local command
     for command in "git rev-parse --abbrev-ref HEAD" "git rev-parse --abbrev-ref @{u}" "git rev-parse --abbrev-ref @{upstream}"; do
-        run_hook "${command}"
-        assert_retry_block || { echo "not a retry block: ${command}: ${output}" >&2; return 1; }
-        [[ "${output}" == *'use mcp__git__status from the git MCP server instead'* ]] \
-            || { echo "expected mcp__git__status: ${command}: ${output}" >&2; return 1; }
+        assert_command_names "${command}" 'mcp__git__status from the git MCP server instead'
     done
     run_hook "git ls-tree -r HEAD"
     assert_names_tool ls_files
@@ -501,7 +495,7 @@ EOF"
 }
 
 @test "a fetch, ls-remote, pull, push or rebase naming origin or origin/main still names its tool" {
-    local command tool
+    local command
     # Sort order: alphabetical by key, ascending, case-insensitive
     local -A expected=(
         ['git fetch --prune origin']='fetch'
@@ -511,16 +505,12 @@ EOF"
         ['git rebase origin/main']='rebase_on_main'
     )
     for command in "${!expected[@]}"; do
-        tool="${expected[${command}]}"
-        run_hook "${command}"
-        assert_retry_block || { echo "not a retry block: ${command}: ${output}" >&2; return 1; }
-        [[ "${output}" == *"use mcp__git__${tool}"* ]] \
-            || { echo "expected mcp__git__${tool}: ${command}: ${output}" >&2; return 1; }
+        assert_command_names "${command}" "mcp__git__${expected[${command}]}"
     done
 }
 
 @test "the plain forms of subcommands with unanswerable variants still name their tools" {
-    local command tool
+    local command
     # Sort order: alphabetical by key, ascending, case-insensitive
     local -A expected=(
         ['git add -A']='add'
@@ -536,11 +526,7 @@ EOF"
         ['git switch -c feat/x']='create_branch'
     )
     for command in "${!expected[@]}"; do
-        tool="${expected[${command}]}"
-        run_hook "${command}"
-        assert_retry_block || { echo "not a retry block: ${command}: ${output}" >&2; return 1; }
-        [[ "${output}" == *"use mcp__git__${tool}"* ]] \
-            || { echo "expected mcp__git__${tool}: ${command}: ${output}" >&2; return 1; }
+        assert_command_names "${command}" "mcp__git__${expected[${command}]}"
     done
 }
 
