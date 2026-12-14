@@ -149,6 +149,11 @@ EOF"
     assert_names_tool add
 }
 
+@test "a git word behind xargs is refused even when the command xargs runs is not git" {
+    run_hook "xargs grep git log"
+    assert_names_tool log
+}
+
 # --- global options before the subcommand ---
 
 @test "git -C <dir> before the subcommand is refused and names its tool" {
