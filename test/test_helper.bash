@@ -307,6 +307,14 @@ path_with_only() {
     printf '%s' "${dir}"
 }
 
+# Pipes the raw hook payload $1 into the hook at $HOOK with PATH set to only $2 (typically a
+# path_with_only directory), from directory $3 (default the current one), so a test can show the
+# hook fails closed when a tool it needs is missing. The hook runs through bash, resolved before
+# PATH is narrowed, so the narrowed PATH need not hold bash and a noexec copy still runs.
+run_hook_payload_with_path() {
+    run bash -c 'cd "$4" && printf "%s" "$1" | PATH="$2" "$(command -v bash)" "$3"' _ "$1" "$2" "${HOOK}" "${3:-${PWD}}"
+}
+
 # bats' run assigns these; declared here so shellcheck, which does not see run, knows them.
 declare -g status output
 
