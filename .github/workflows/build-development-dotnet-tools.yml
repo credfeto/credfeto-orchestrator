@@ -12,7 +12,7 @@ name: "Build development-dotnet-tools base image"
 # built-in GITHUB_TOKEN — no extra secrets to manage.
 
 on:
-  workflow_run:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] main-only chain: skips pull_request runs, checks out the default branch
     workflows: ["Build development-python base image"]
     types:
       - completed
@@ -61,10 +61,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: "Check if this image needs rebuilding"
         id: "relevance"
-        uses: ./.github/actions/pr-touches-paths
+        uses: ./.github/actions/pr-touches-paths  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         with:
           github-token: "${{ github.token }}"
           path-prefixes: |
@@ -90,7 +91,7 @@ jobs:
       - name: "Resolve cache-bust value"
         id: "cb"
         if: ${{ steps.relevance.outputs.relevant == 'true' }}
-        uses: ./.github/actions/nuget-latest-versions
+        uses: ./.github/actions/nuget-latest-versions  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         with:
           package-ids: |
             TSQLLint
@@ -118,7 +119,7 @@ jobs:
 
       - name: "Scan image for vulnerabilities"
         if: ${{ steps.relevance.outputs.relevant == 'true' }}
-        uses: ./.github/actions/trivy-scan
+        uses: ./.github/actions/trivy-scan  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
 
@@ -166,7 +167,7 @@ jobs:
         # development-full/development-agent's own workflow_run listeners downstream -
         # the whole point of this dispatch. See #1444.
         if: ${{ github.event_name == 'workflow_run' && steps.relevance.outputs.relevant == 'true' && steps.check-dispatch-secret.outputs.has-token == 'true' }}
-        uses: ./.github/actions/dispatch-workflow
+        uses: ./.github/actions/dispatch-workflow  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         # Fire-and-forget: the real build/push/scan above already succeeded by this
         # point, so a transient API failure here must not fail the job - that would
         # flip this run's conclusion to failure and, since credfeto-tools' native
@@ -208,7 +209,7 @@ jobs:
 
       - name: "Summarise (installed versions)"
         if: ${{ steps.relevance.outputs.relevant == 'true' }}
-        uses: ./.github/actions/report-installed-versions
+        uses: ./.github/actions/report-installed-versions  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
 
