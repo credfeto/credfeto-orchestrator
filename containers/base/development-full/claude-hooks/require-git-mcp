@@ -190,8 +190,7 @@ OPAQUE_MARKER=$'\x01'
 
 command -v jq > /dev/null 2>&1 || block 'jq is not available to parse the tool payload - failing closed'
 
-input=$(cat)
-raw_cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // .command // ""') || block 'tool payload could not be parsed - failing closed'
+raw_cmd=$(jq -r '.tool_input.command // .command // ""') || block 'tool payload could not be parsed - failing closed'
 
 [ -z "$raw_cmd" ] && exit 0
 
