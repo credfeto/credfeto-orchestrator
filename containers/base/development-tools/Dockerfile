@@ -62,6 +62,11 @@ ARG SQLCMD_SHA256_ARM64=9e8540e7d8e6d9941a73846b7cf9bbbe20d20b2abb9b0f0fa43fdc35
 ARG ACTIONLINT_VERSION=1.7.12
 ARG ACTIONLINT_SHA256_AMD64=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
 ARG ACTIONLINT_SHA256_ARM64=325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6
+# zizmor: pinned to a specific release for reproducible, verifiable builds.
+# Update ZIZMOR_VERSION and both SHA256 ARGs together when bumping.
+ARG ZIZMOR_VERSION=1.33.1
+ARG ZIZMOR_SHA256_AMD64=3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+ARG ZIZMOR_SHA256_ARM64=aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35
 # trufflehog: pinned to a specific release for reproducible, verifiable builds.
 # Update TRUFFLEHOG_VERSION and both SHA256 ARGs together when bumping.
 ARG TRUFFLEHOG_VERSION=3.100.1
@@ -340,6 +345,25 @@ RUN ARCH=$(dpkg --print-architecture) \
     && chmod 0755 /usr/local/bin/actionlint \
     && actionlint -version
 
+# ---- zizmor — GitHub Actions security scanner --------------------------------
+# Static binary; downloaded directly from GitHub releases and verified against
+# the pinned SHA256 checksum. actionlint checks workflow syntax; zizmor checks
+# workflow security (template injection, credential persistence, permissions).
+RUN ARCH=$(dpkg --print-architecture) \
+    && case "$ARCH" in \
+         amd64) ZZ_ARCH=x86_64; SHA256="${ZIZMOR_SHA256_AMD64}" ;; \
+         arm64) ZZ_ARCH=aarch64; SHA256="${ZIZMOR_SHA256_ARM64}" ;; \
+         *) echo "unsupported arch: $ARCH" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL \
+        "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-${ZZ_ARCH}-unknown-linux-gnu.tar.gz" \
+        -o /tmp/zizmor.tar.gz \
+    && echo "${SHA256}  /tmp/zizmor.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/zizmor.tar.gz -C /usr/local/bin zizmor \
+    && rm /tmp/zizmor.tar.gz \
+    && chmod 0755 /usr/local/bin/zizmor \
+    && zizmor --version
+
 # ---- trufflehog — secret scanner --------------------------------------------
 # Static binary; downloaded directly from GitHub releases and verified against
 # the pinned SHA256 checksum. Replaces the former curl|bash installer to avoid
@@ -531,6 +555,7 @@ RUN { \
       echo "dotenv-linter: $(dotenv-linter --version || echo 'version unknown')"; \
       echo "sqlcmd: $(sqlcmd --version | grep '^Version:' | sed 's/^Version: *//' || echo 'version unknown')"; \
       echo "actionlint: $(actionlint -version | head -n1 || echo 'version unknown')"; \
+      echo "zizmor: $(zizmor --version | sed 's/^zizmor *//' || echo 'version unknown')"; \
       echo "trufflehog: $(trufflehog --version || echo 'version unknown')"; \
       echo "trivy: $(trivy --version | head -n1 | sed 's/^Version: *//' || echo 'version unknown')"; \
       echo "codegraph: $(codegraph --version || echo 'version unknown')"; \
@@ -560,7 +585,7 @@ RUN { \
 RUN set -e; \
     echo "== binary presence + version probe =="; \
     for cmd in git gpg curl jq dotnet shellcheck shfmt bats sqlite3 gh \
-               hadolint dotenv-linter sqlcmd actionlint trufflehog trivy codegraph \
+               hadolint dotenv-linter sqlcmd actionlint zizmor trufflehog trivy codegraph \
                python3 ansible-lint flake8 pylint clang \
                yamllint pre-commit xmllint bwrap checkbashisms; do \
         if ! command -v "$cmd" >/dev/null 2>&1; then \

@@ -183,6 +183,7 @@
       "Bash(which *)",
       "Bash(xmllint *)",
       "Bash(yamllint *)",
+      "Bash(zizmor *)",
       "Bash([ *)",
       "Agent",
       "BashOutput",

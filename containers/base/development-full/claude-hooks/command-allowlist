@@ -81,6 +81,7 @@ checkbashisms                         read-only
 shfmt                                 writer
 bats                                  writer
 actionlint                            read-only
+zizmor                                writer
 yamllint                              read-only
 markdownlint-cli2                     writer
 sqlfluff                              writer
