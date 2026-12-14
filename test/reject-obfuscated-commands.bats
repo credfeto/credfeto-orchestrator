@@ -865,7 +865,7 @@ ls'
     ln -s "$(command -v cat)" "${STUB_BIN}/noshfmt/cat"
     local payload
     payload=$(jq -n --arg cmd 'ls' '{tool_input: {command: $cmd}}')
-    run bash -c 'printf "%s" "$1" | PATH="$2" "$3"' _ "$payload" "${STUB_BIN}/noshfmt" "$HOOK"
+    run_hook_payload_with_path "${payload}" "${STUB_BIN}/noshfmt"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'failing closed'* ]]
 }
