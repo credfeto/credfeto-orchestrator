@@ -105,6 +105,7 @@ the real GitHub PAT never enters the container.
 | `dotenv-linter` | GitHub release `.tar.gz` archive of `dotenv-linter/dotenv-linter` at the pinned `DOTENV_LINTER_VERSION` | `sha256sum -c` against the pinned `DOTENV_LINTER_SHA256_*` ARGs, before extraction |
 | `sqlcmd` | GitHub release `.tar.bz2` archive of `microsoft/go-sqlcmd` at the pinned `SQLCMD_VERSION` | `sha256sum -c` against the pinned `SQLCMD_SHA256_*` ARGs, before extraction |
 | `actionlint` | GitHub release `.tar.gz` archive of `rhysd/actionlint` at the pinned `ACTIONLINT_VERSION` | `sha256sum -c` against the pinned `ACTIONLINT_SHA256_*` ARGs, before extraction |
+| `zizmor` | GitHub release `.tar.gz` archive of `zizmorcore/zizmor` (the `unknown-linux-gnu` build) at the pinned `ZIZMOR_VERSION` | `sha256sum -c` against the pinned `ZIZMOR_SHA256_*` ARGs, before extraction |
 | `trufflehog` | GitHub release `.tar.gz` archive of `trufflesecurity/trufflehog` at the pinned `TRUFFLEHOG_VERSION` | `sha256sum -c` against the pinned `TRUFFLEHOG_SHA256_*` ARGs, before extraction |
 | `trivy` | GitHub release `.tar.gz` archive of `aquasecurity/trivy` at the pinned `TRIVY_VERSION` | `sha256sum -c` against the pinned `TRIVY_SHA256_*` ARGs, before extraction |
 | `codegraph` | GitHub release `.tar.gz` archive of `colbymchenry/codegraph` at the pinned `CODEGRAPH_VERSION`. The archive is a directory (a launcher, its own bundled Node runtime and the app), so it is unpacked whole into `/opt/codegraph` and `/usr/local/bin/codegraph` is a symlink to its launcher; no system Node.js is needed. `CODEGRAPH_TELEMETRY=0` is set in the image environment, because upstream telemetry is on by default. | `sha256sum -c` against the pinned `CODEGRAPH_SHA256_*` ARGs, before extraction |
@@ -165,7 +166,7 @@ workload execution. The `developer` home directory is referenced in two ways:
 | `/usr/local/bin/composite-action-lint` | symlink owned by root | The symlink target resolves to the root-owned binary above; a non-root user cannot retarget or remove the symlink. |
 
 All other binaries under `/usr/local/bin/` (hadolint, dotenv-linter, sqlcmd,
-actionlint, trufflehog, trivy) are placed with `chmod 0755` and default
+actionlint, zizmor, trufflehog, trivy) are placed with `chmod 0755` and default
 to `root:root` ownership, making them executable by all but writable only by
 root. `bats` (with its support files under `/usr/local/libexec/bats-core/` and
 `/usr/local/lib/bats-core/`) and the pip-installed linters are also installed
@@ -182,7 +183,7 @@ with `command -v` to confirm it is on `PATH`, then invoked with `--version`
 to confirm it exits with status 0. The binaries checked are:
 
 `git`, `gpg`, `curl`, `jq`, `dotnet`, `shellcheck`, `shfmt`, `bats`,
-`sqlite3`, `gh`, `hadolint`, `dotenv-linter`, `sqlcmd`, `actionlint`,
+`sqlite3`, `gh`, `hadolint`, `dotenv-linter`, `sqlcmd`, `actionlint`, `zizmor`,
 `trufflehog`, `trivy`, `codegraph`, `python3`, `ansible-lint`, `flake8`, `pylint`,
 `yamllint`, `pre-commit`, `xmllint`, `bwrap`, `checkbashisms`
 

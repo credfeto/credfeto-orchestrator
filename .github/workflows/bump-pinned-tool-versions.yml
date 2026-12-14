@@ -1,8 +1,8 @@
 ---
 name: "Bump pinned tool versions"
 
-# containers/base/development-tools/Dockerfile curl-installs seven standalone CLI tools (hadolint,
-# dotenv-linter, sqlcmd, actionlint, trufflehog, trivy, codegraph), each pinned to an exact release
+# containers/base/development-tools/Dockerfile curl-installs eight standalone CLI tools (hadolint,
+# dotenv-linter, sqlcmd, actionlint, zizmor, trufflehog, trivy, codegraph), each pinned to an exact release
 # and verified against a hand-recorded SHA256 checksum for supply-chain integrity (#140). Dependabot's
 # `docker` ecosystem only parses `FROM` image references, so it never sees or bumps these ARGs -
 # they only ever moved reactively, when a stale pin's own CVE started failing a Trivy scan
@@ -54,6 +54,7 @@ jobs:
           - "dotenv-linter"
           - "sqlcmd"
           - "actionlint"
+          - "zizmor"
           - "trufflehog"
           - "trivy"
           - "codegraph"
