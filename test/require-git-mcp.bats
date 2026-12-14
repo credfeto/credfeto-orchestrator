@@ -418,12 +418,8 @@ EOF"
     [[ "${output}" == *'could not be parsed as shell'* ]]
 }
 
-run_hook_with_path() {
-    run bash -c 'printf "%s" "$1" | PATH="$2" "$(command -v bash)" "$3"' _ "$(hook_payload "$1")" "$2" "${HOOK}"
-}
-
 @test "a missing shfmt is refused" {
-    run_hook_with_path "echo hi" "$(path_with_only jq)"
+    run_hook_payload_with_path "$(hook_payload "echo hi")" "$(path_with_only jq)"
     assert_outright_block
     [[ "${output}" == *'shfmt is not available'* ]]
 }
@@ -435,13 +431,13 @@ run_hook_with_path() {
     # shellcheck disable=SC2016  # the $* and $@ belong to the stub script being written
     printf '#!/bin/sh\ncase "$*" in *literal_value*) exit 5 ;; esac\nexec %s "$@"\n' "$(command -v jq)" > "${dir}/jq"
     chmod +x "${dir}/jq"
-    run_hook_with_path "git status" "${dir}"
+    run_hook_payload_with_path "$(hook_payload "git status")" "${dir}"
     assert_outright_block
     [[ "${output}" == *'command AST could not be analysed - failing closed'* ]]
 }
 
 @test "a missing jq is refused" {
-    run_hook_with_path "echo hi" "$(path_with_only shfmt)"
+    run_hook_payload_with_path "$(hook_payload "echo hi")" "$(path_with_only shfmt)"
     assert_outright_block
     [[ "${output}" == *'jq is not available'* ]]
 }
