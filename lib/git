@@ -144,17 +144,13 @@ _git_tool_answers() {
 # that ends where bash alone would. A binary whose capability list lacks the command is not asked (returns 1).
 # With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the git commands
 # it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run failed).
-# The writes that throw work away (clean-ignored, restore-checkout: git clean -fdX and the pre-check's reset --hard)
-# have their own dry run as well, asked with --dry-run while ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is anything but 0 (1
-# by default). Since slice 91 of ~109 the push has none: only the area dry run makes it one.
+# None of the three has a dry run of its own (the push since slice 91 of ~109, the clean and the restore since slice 92
+# of ~109): only the area dry run makes one a dry run.
 # The other git writes always ask the tool through _git_tool_did.
 _git_tool_wrote() {
     local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}"
     shift
     orchestrator_cmd_supports git "${command}" || return 1
-    case "${command}" in
-        clean-ignored | restore-checkout) [ "${ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN}" != 0 ] && dry_run=1 ;;
-    esac
     if [ "${dry_run}" = 1 ]; then
         "${ORCHESTRATOR_CMD}" git "${command}" "$@" --dry-run < /dev/null
         status=$?
@@ -382,8 +378,9 @@ pull_fast_forward() {
 
 # Removes the files and directories git ignores from the checkout (git clean -fdX, git's stdout and stderr shown) and
 # returns git's status: the clean after every session (oneshot), so build output a session left never reaches the
-# next one. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool cleans (_git_tool_wrote); while
-# ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is on (its default) it only logs the clean, and bash cleans.
+# next one. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool cleans (_git_tool_wrote), and bash cleans, with a warning,
+# when the tool gives no answer; with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 it only logs the clean, and bash cleans.
+# Since slice 92 of ~109 the clean has no dry run of its own.
 clean_ignored_files() {
     local git_tool_status
     if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
@@ -406,8 +403,9 @@ checkout_detached() {
 # Puts the checkout back on the branch or commit in $1 after the pre-check (ensure_precheck_result, lib/podman): the
 # changes the hooks' fixers made are thrown away (git reset -q --hard) and the ignored build output is removed (git
 # clean -q -fdX), both with git's stderr hidden and their status ignored, then git checkout -q <ref>, its stderr
-# hidden, whose status this returns. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool does it (_git_tool_wrote); while
-# ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN is on (its default) it only logs the three commands, and bash runs them.
+# hidden, whose status this returns. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool does it (_git_tool_wrote), and bash
+# does, with a warning, when the tool gives no answer; with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 it only logs the
+# three commands, and bash runs them. Since slice 92 of ~109 the restore has no dry run of its own.
 restore_checkout() {
     local ref="$1" git_tool_status
     if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
