@@ -48,9 +48,9 @@ predicate pr-is-terminal --review-pipeline-finished a\\nb" ]
     run "${ORCHESTRATOR_CMD}" predicate pr-latest-trusted-comment-timestamp <<< '{}'
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
-    run --separate-stderr "${ORCHESTRATOR_CMD}" git fetch-prune < /dev/null
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git push-with-lease < /dev/null
     [ "${status}" -eq 125 ]
-    [ "${stderr}" = "tool stub: no answer for git fetch-prune" ]
+    [ "${stderr}" = "tool stub: no answer for git push-with-lease" ]
 }
 
 @test "with no answer the stub answers the discord commands with stand-ins built from what it was given (#252)" {
@@ -250,6 +250,107 @@ secret create n -" ]
     run "${ORCHESTRATOR_CMD}" podman create-secret --image n < /dev/null
     [ "${status}" -eq 2 ]
     [ "$(wc -l < "${TEST_TMP}/podman_args")" -eq 4 ]
+}
+
+@test "the stub's default git writes run the git commands lib/git ran in bash, with git's output and status (#252)" {
+    make_stub git 'printf "%s\n" "$*" >> "${TEST_TMP}/git_args"
+        case "$*" in
+            *"config --local --name-only --list") printf "user.name\nurl.a.insteadof\nURL.B.PushInsteadOf\n"; exit 0 ;;
+            *" config user.email") [ -f "${TEST_TMP}/no_email" ] && exit 1; exit 0 ;;
+        esac
+        printf "git stdout\n"
+        printf "git stderr\n" >&2
+        if [ -f "${TEST_TMP}/git_status" ]; then exit "$(cat "${TEST_TMP}/git_status")"; fi
+        exit 0'
+    mkdir -p "${TEST_TMP}/r/.git"
+    local r="${TEST_TMP}/r"
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git reset-origin-remote --repo "${r}" --url git@github.com:o/r.git
+    [ "${status}" -eq 0 ]
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git fetch-prune --repo "${r}"
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "git stdout" ]
+    [ "${stderr}" = "git stderr" ]
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git fetch-prune --repo "${r}" --hide-errors
+    [ "${output}" = "git stdout" ]
+    [ -z "${stderr}" ]
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git checkout-branch --repo "${r}" --branch "feat/1 x" --force --hide-errors
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    "${ORCHESTRATOR_CMD}" git checkout-branch --repo "${r}" --branch main 2> /dev/null > /dev/null
+    "${ORCHESTRATOR_CMD}" git rebase-onto --repo "${r}" --upstream origin/main 2> /dev/null > /dev/null
+    : > "${TEST_TMP}/no_email"
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git stash-push --repo "${r}" --message "a message"
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    [ "${stderr}" = "git stderr" ]
+    rm "${TEST_TMP}/no_email"
+    "${ORCHESTRATOR_CMD}" git stash-push --repo "${r}" --message m > /dev/null 2>&1
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git stash-drop --repo "${r}" --ref 'stash@{1}'
+    [ -z "${output}" ]
+    [ -z "${stderr}" ]
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git clone --repo "${TEST_TMP}/new/parent/clone" --url u
+    [ "${status}" -eq 0 ]
+    [ -d "${TEST_TMP}/new/parent" ]
+    "${ORCHESTRATOR_CMD}" git pull-ff-only --repo "${r}" > /dev/null 2>&1
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git checkout-detached --repo "${r}" --commit abc
+    [ "${output}" = "git stdout" ]
+    [ -z "${stderr}" ]
+    printf '128' > "${TEST_TMP}/git_status"
+    run "${ORCHESTRATOR_CMD}" git checkout-branch --repo "${r}" --branch main
+    [ "${status}" -eq 128 ]
+    run "${ORCHESTRATOR_CMD}" git reset-origin-remote --repo "${r}" --url u
+    [ "${status}" -eq 0 ]
+    run "${ORCHESTRATOR_CMD}" git rebase-onto --repo "${r}" --upstream origin/main --abort-on-failure
+    [ "${status}" -eq 1 ]
+    run "${ORCHESTRATOR_CMD}" git checkout-tracking-branch --repo "${r}" --branch b --fallback main
+    [ "${status}" -eq 1 ]
+    printf 'not a directory\n' > "${TEST_TMP}/afile"
+    run --separate-stderr "${ORCHESTRATOR_CMD}" git clone --repo "${TEST_TMP}/afile/clone" --url u
+    [ "${status}" -eq 3 ]
+    [[ "${stderr}" == "mkdir: "* ]]
+    [ "$(cat "${TEST_TMP}/git_args")" = "-C ${r} config --local --name-only --list
+-C ${r} config --local --unset-all url.a.insteadof
+-C ${r} config --local --unset-all URL.B.PushInsteadOf
+-C ${r} config --unset-all remote.origin.url
+-C ${r} config remote.origin.url git@github.com:o/r.git
+-C ${r} config --unset-all remote.origin.pushurl
+-C ${r} fetch --prune origin
+-C ${r} fetch --prune origin
+-C ${r} checkout -f feat/1 x
+-C ${r} checkout main
+-C ${r} rebase origin/main
+-C ${r} config user.email
+-C ${r} -c user.name=orchestrator -c user.email=orchestrator@localhost stash push --include-untracked -m a message
+-C ${r} config user.email
+-C ${r} stash push --include-untracked -m m
+-C ${r} stash drop -q stash@{1}
+clone u ${TEST_TMP}/new/parent/clone
+-C ${r} pull --ff-only
+-C ${r} checkout -q --detach abc
+-C ${r} checkout main
+-C ${r} config --local --name-only --list
+-C ${r} config --local --unset-all url.a.insteadof
+-C ${r} config --local --unset-all URL.B.PushInsteadOf
+-C ${r} config --unset-all remote.origin.url
+-C ${r} config remote.origin.url u
+-C ${r} config --unset-all remote.origin.pushurl
+-C ${r} rebase origin/main
+-C ${r} rebase --abort
+-C ${r} checkout -B b --track origin/b
+-C ${r} checkout -f main" ]
+    # The shell no longer passes --dry-run: the stub takes it, a missing or repeated option or any other argument for
+    # a usage error, and an empty --repo for a refusal, running no git
+    run "${ORCHESTRATOR_CMD}" git fetch-prune --repo "${r}" --dry-run
+    [ "${status}" -eq 2 ]
+    run "${ORCHESTRATOR_CMD}" git checkout-branch --repo "${r}"
+    [ "${status}" -eq 2 ]
+    run "${ORCHESTRATOR_CMD}" git stash-drop --repo "${r}" --ref a --ref b
+    [ "${status}" -eq 2 ]
+    run "${ORCHESTRATOR_CMD}" git checkout-detached --repo "${r}" --branch b
+    [ "${status}" -eq 2 ]
+    run "${ORCHESTRATOR_CMD}" git clone --repo "" --url u
+    [ "${status}" -eq 3 ]
+    [ "$(wc -l < "${TEST_TMP}/git_args")" -eq 30 ]
 }
 
 @test "the stub's default state reads read the item's file under --session-dir as bash did (#252)" {

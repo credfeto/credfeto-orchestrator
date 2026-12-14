@@ -179,7 +179,7 @@ declare -g OWNER REPO
 # --- ensure_repo_current: return to main before every item (#1909) -------------
 
 # Real git against a local bare remote. ensure_repo_current rewrites origin to the canonical SSH
-# URL before fetching, so a global insteadOf rule in the isolated HOME (clean_local_git_url_rewrites
+# URL before fetching, so a global insteadOf rule in the isolated HOME (the origin remote's reset
 # clears only --local rules) points that URL back at the local remote and the fetch stays offline.
 setup_ensure_repo_current_remote() {
     local remote_dir
