@@ -34,12 +34,14 @@
 # An opaque command word is left to reject-obfuscated-commands, which refuses
 # every non-literal command name.
 #
-# Once a call is git, it is always refused: a subcommand in GIT_MCP_TOOLS, or
-# a read of a setting mcp__git__identity returns (IDENTITY_CONFIG_KEYS and
-# IDENTITY_VARS), gets a fix-and-retry message naming its MCP tool; any other
-# `git config` or `git var` read, and a missing, option-only, opaque or
-# unmapped subcommand, each get an outright refusal, since no permitted form
-# exists for them.
+# Once a call is git, it is always refused: a whole call in
+# EXACT_GIT_MCP_TOOLS, a subcommand in GIT_MCP_TOOLS, or a read of a setting
+# mcp__git__identity returns (IDENTITY_CONFIG_KEYS and IDENTITY_VARS), gets a
+# fix-and-retry message naming its MCP tool; a form in NO_MCP_TOOL_FORMS or
+# one naming a remote or base other than its ONLY_TARGET (forms the
+# subcommand's tool cannot answer), any other `git config` or `git var`
+# read, and a missing, option-only, opaque or unmapped subcommand, each get an
+# outright refusal, since no permitted form exists for them.
 #
 # Fails closed: jq or shfmt missing, or the command not parsing as shell,
 # blocks the command.
@@ -91,6 +93,89 @@ is_cmd_word() {
   [ "$2" = "$1" ] || [[ "$2" == */"$1" ]]
 }
 
+# Whole call (subcommand and every argument, space-joined) -> the git MCP tool that answers
+# exactly that call, for subcommands whose tool answers only one fixed form: mcp__git__origin
+# reports only the origin remote, mcp__git__fast_forward only moves to the branch's own
+# upstream, and mcp__git__status names only the current branch and its upstream. Tried before
+# GIT_MCP_TOOLS; any other form of merge and remote has no key there, and `rev-parse
+# --abbrev-ref` is in NO_MCP_TOOL_FORMS, so they get the generic refusal (`git remote get-url
+# upstream`, `git merge --ff-only main`, `git rev-parse --abbrev-ref origin/HEAD`).
+# `git remote -v` lists every remote, but in an agent checkout origin is the one that matters,
+# so it names mcp__git__origin with the origin-only limit spelled out.
+# Sort order: alphabetical by key, ascending, case-insensitive
+declare -A EXACT_GIT_MCP_TOOLS=(
+  ['merge --ff-only']='mcp__git__fast_forward'
+  ['merge --ff-only @{u}']='mcp__git__fast_forward'
+  ['merge --ff-only @{upstream}']='mcp__git__fast_forward'
+  ['remote --verbose']='mcp__git__origin (it reports the origin remote only)'
+  ['remote -v']='mcp__git__origin (it reports the origin remote only)'
+  ['remote get-url origin']='mcp__git__origin'
+  ['rev-parse --abbrev-ref @{u}']='mcp__git__status'
+  ['rev-parse --abbrev-ref @{upstream}']='mcp__git__status'
+  ['rev-parse --abbrev-ref HEAD']='mcp__git__status'
+)
+
+# Subcommand -> the only remote or base its tool works on: mcp__git__fetch, mcp__git__ls_remote,
+# mcp__git__fast_forward and mcp__git__push have no remote parameter and use origin, and
+# mcp__git__rebase_on_main always rebases onto origin/main. When the call's first non-option
+# argument names anything else (`git push upstream`, `git rebase main`), the tool would act on
+# a different remote or base, so the call gets the generic refusal. An option's separate value
+# (`git fetch --depth 1`) reads as that argument too and is refused generically; that errs
+# towards no hint, never towards a wrong one.
+# Sort order: alphabetical by key, ascending, case-insensitive
+declare -A ONLY_TARGET=(
+  ['fetch']='origin'
+  ['ls-remote']='origin'
+  ['pull']='origin'
+  ['push']='origin'
+  ['rebase']='origin/main'
+)
+
+# $1 is a git subcommand, the rest its arguments: true when the subcommand is in ONLY_TARGET
+# and its first non-option argument names something other than that target.
+names_other_target() {
+  local sub="$1" arg
+  shift
+  [ -n "${ONLY_TARGET[$sub]+set}" ] || return 1
+  for arg in "$@"; do
+    [[ "$arg" == -* ]] && continue
+    [ "$arg" != "${ONLY_TARGET[$sub]}" ]
+    return
+  done
+  return 1
+}
+
+# "<subcommand> <argument>" glob patterns for forms that the subcommand's tool in GIT_MCP_TOOLS
+# cannot answer, because the argument asks for something the tool has no parameter for (another
+# action, a hunk, a reverse patch, tags, a repository path). Checked against every argument
+# before GIT_MCP_TOOLS, so the call gets the generic refusal rather than a hint whose retry
+# would do something else. Only literal words are listed; another remote or base is
+# ONLY_TARGET's job, and a form told apart only by some other positional argument (a commit or
+# path for checkout, a new branch name for branch, a single ref for rev-list --count) keeps its
+# tool's hint, since telling those apart would mean parsing every option's value.
+# Sort order: alphabetical, ascending, case-insensitive
+NO_MCP_TOOL_FORMS=(
+  'add --interactive' 'add --patch' 'add -i' 'add -p'
+  'apply --reverse' 'apply -R'
+  'branch --copy' 'branch --edit-description' 'branch --force' 'branch --move'
+  'branch --set-upstream-to*' 'branch --unset-upstream' 'branch -C' 'branch -c' 'branch -f'
+  'branch -M' 'branch -m' 'branch -u'
+  'checkout -' 'checkout --detach' 'checkout --orphan' 'checkout --patch' 'checkout -p'
+  'diff --no-index'
+  'fetch --all' 'fetch --multiple' 'fetch --tags' 'fetch -t'
+  'ls-remote --tags' 'ls-remote -t'
+  'pull --no-ff' 'pull --rebase*' 'pull -r'
+  'push --all' 'push --delete' 'push --mirror' 'push --prune' 'push --tags' 'push -d'
+  'rebase --edit-todo' 'rebase --exec*' 'rebase --interactive' 'rebase --onto*' 'rebase --quit'
+  'rebase --skip' 'rebase -i' 'rebase -x'
+  'restore --patch' 'restore -p'
+  'rev-parse --abbrev-ref' 'rev-parse --absolute-git-dir' 'rev-parse --git-*' 'rev-parse --is-*' 'rev-parse --local-env-vars'
+  'rev-parse --show-*'
+  'stash --patch' 'stash -p' 'stash apply' 'stash branch' 'stash clear' 'stash create' 'stash drop'
+  'stash store'
+  'switch -' 'switch --detach' 'switch --orphan' 'switch -d'
+)
+
 # Git subcommand, or subcommand plus one of its arguments, -> the git MCP tool that does that
 # job. A "<subcommand> <argument>" key is tried for each argument first, then the bare
 # subcommand. `show <ref>:<path>` stands for any `git show` argument naming a file at a ref.
@@ -116,7 +201,7 @@ declare -A GIT_MCP_TOOLS=(
   ['ls-files']='mcp__git__ls_files'
   ['ls-remote']='mcp__git__ls_remote'
   ['ls-tree']='mcp__git__ls_tree'
-  ['merge --ff-only']='mcp__git__fast_forward'
+  ['ls-tree -r']='mcp__git__ls_files (set its ref parameter)'
   ['merge-base']='mcp__git__compare'
   ['mv']='mcp__git__mv'
   ['pull']='mcp__git__fast_forward'
@@ -124,9 +209,6 @@ declare -A GIT_MCP_TOOLS=(
   ['rebase']='mcp__git__rebase_on_main'
   ['rebase --abort']='mcp__git__rebase_abort'
   ['rebase --continue']='mcp__git__rebase_continue'
-  ['remote --verbose']='mcp__git__origin'
-  ['remote -v']='mcp__git__origin'
-  ['remote get-url']='mcp__git__origin'
   ['restore']='mcp__git__restore'
   ['rev-list --count']='mcp__git__compare'
   ['rev-parse']='mcp__git__rev_parse'
@@ -178,12 +260,24 @@ reads_identity() {
 RAW_GIT_REFUSED='raw git is refused for agents in every directory'
 
 mcp_tool_for() {
-  local sub="$1" arg key
+  local sub="$1" arg key pattern
   shift
   if reads_identity "$sub" "$@"; then
     printf '%s' 'mcp__git__identity'
     return 0
   fi
+  key="${sub} $*"
+  if [ -n "${EXACT_GIT_MCP_TOOLS[$key]+set}" ]; then
+    printf '%s' "${EXACT_GIT_MCP_TOOLS[$key]}"
+    return 0
+  fi
+  names_other_target "$sub" "$@" && return 1
+  for arg in "$@"; do
+    for pattern in "${NO_MCP_TOOL_FORMS[@]}"; do
+      # shellcheck disable=SC2053  # the right-hand side is a glob pattern on purpose
+      [[ "${sub} ${arg}" == $pattern ]] && return 1
+    done
+  done
   for arg in "$@"; do
     key="${sub} ${arg}"
     [ "$sub" = "show" ] && [[ "$arg" != -* && "$arg" == *:* ]] && key='show <ref>:<path>'
