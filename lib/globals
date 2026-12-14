@@ -209,32 +209,27 @@ ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=()
 ORCHESTRATOR_DOTNET_PREDICATES="${ORCHESTRATOR_DOTNET_PREDICATES:-1}"
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"
-# ORCHESTRATOR_DOTNET_GIT_WRITES: the lib/git writes that keep the checkout current (resetting the origin
-# remote, fetch --prune, switching branches, rebasing onto origin/main, checking out a PR branch to track
-# origin, the push after a non-agentic rebase, the autostash push and drop, the clones of the checkout and the
-# rules checkout, the rules checkout's update, the clean of ignored files after each session, and the pre-check's
-# detached checkout and restore), which the tool runs itself with the same git commands.
-# With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, the tool only logs the git commands it would run
-# and changes nothing (a push sends nothing), and bash runs them, so the tool's plan can be watched before
-# it is let act.
+# ORCHESTRATOR_DOTNET_GIT_WRITES: the lib/git writes that still have a bash version (push_with_lease: the push after
+# a non-agentic rebase; clean_ignored_files: the clean of ignored files after each session; restore_checkout: the
+# pre-check's restore), which the tool runs itself with the same git commands. With
+# ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 as well, the tool only logs the git commands it would run and changes
+# nothing (a push sends nothing), and bash runs them, so the tool's plan can be watched before it is let act. The
+# other git writes (resetting the origin remote, fetch --prune, switching branches, rebasing onto origin/main,
+# checking out a PR branch to track origin, the autostash push and drop, the clones of the checkout and the rules
+# checkout, the rules checkout's update and the pre-check's detached checkout) follow neither: since slice 90 of ~109
+# they always run through the tool, with no switch, no dry run and no bash version, and a write the tool gives no
+# answer for fails.
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_WRITES="${ORCHESTRATOR_DOTNET_GIT_WRITES:-1}"
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN:-0}"
 # ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN: the push's own dry run (push_with_lease, the push after a
 # non-agentic rebase), ON (1) by default: while it is anything but 0 the tool only logs the push and bash
-# pushes, whatever ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN says, so the checkout and stash writes can go
-# live with the push still dry. The tool pushes only with ORCHESTRATOR_DOTNET_GIT_WRITES=1,
+# pushes, whatever ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN says, so the push stays dry while the other git
+# writes are live. The tool pushes only with ORCHESTRATOR_DOTNET_GIT_WRITES=1,
 # ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=0 and this set to 0.
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_PUSH_DRY_RUN:-1}"
-# ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN: the clones' own dry run (clone_repository, for the checkout and the
-# rules checkout, and pull_fast_forward, the rules checkout's pull), off (0) by default like the other
-# settings: with it exactly 1 the tool only logs the clone or the pull and bash runs it, so they can be
-# watched while the checkout and stash writes are live. ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 makes them
-# dry runs too.
-# shellcheck disable=SC2034  # read by lib/git after sourcing
-ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_CLONE_DRY_RUN:-0}"
 # ORCHESTRATOR_DOTNET_GIT_CLEAN_DRY_RUN: the own dry run of the writes that throw work away (clean_ignored_files,
 # the git clean -fdX after every session, and restore_checkout, the pre-check's reset --hard, clean and switch
 # back), ON (1) by default like the push's: while it is anything but 0 the tool only logs them and bash runs them,
@@ -295,7 +290,8 @@ ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN
 # GIT_WRITES and PODMAN_WRITES default to 1, but only where there is a tool to call. With no
 # ORCHESTRATOR_CMD on the PATH or installed (a host before its first self-install, or a test), each of them that took
 # its default goes back to 0, so bash answers as before; one the environment set is left alone. The run after the
-# self-install finds the installed binary and keeps them on.
+# self-install finds the installed binary and keeps them on. The writes with no switch (the git writes since slice 90
+# of ~109, the image pull and the secret's creation since slice 89) fail there instead, each with a warning.
 if ! command -v "${ORCHESTRATOR_CMD}" > /dev/null 2>&1; then
     for _dotnet_switch in PREDICATES GIT_WRITES PODMAN_WRITES; do
         case "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" in

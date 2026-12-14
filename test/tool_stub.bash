@@ -94,6 +94,20 @@
 #                                          autostashes-beyond-keep. --ctype and --collate are ignored (the stub
 #                                          matches in its own locale). The reads themselves are tested in C#
 #                                          (test/fixtures/git-parity.json)
+#   git reset-origin-remote, fetch-prune, checkout-branch, rebase-onto, checkout-tracking-branch, stash-push,
+#   stash-drop, clone, pull-ff-only and checkout-detached
+#                                          run the git commands lib/git ran in bash before the tool always did them
+#                                          (slice 90), with git -C <--repo> (clone: mkdir -p of --repo's parent, exit 3
+#                                          when that fails, then git clone <--url> <--repo>), git's stdout and stderr
+#                                          passed through as the bash showed them (--hide-errors throws git's stderr
+#                                          away), and exit with the status the bash function returned: git's own;
+#                                          reset-origin-remote first unsets the --local url.*.insteadOf and
+#                                          url.*.pushInsteadOf rules as clean_local_git_url_rewrites did and exits 0;
+#                                          rebase-onto --abort-on-failure and checkout-tracking-branch abort or fall back
+#                                          to --fallback after a failure and exit 1. Each exits 3 for an empty --repo and
+#                                          2 (a usage error) for any other arguments, --dry-run among them, which the
+#                                          shell no longer passes. The writes themselves are tested in C#
+#                                          (test/fixtures/git-writes-parity.json)
 #   podman background-stall, diagnostic-refusal, tool-denied-quit, review-result-marker and clean-review
 #                                          judge the message on stdin (less the one newline the here-string adds)
 #                                          with the patterns and markers given, as bash regexes matched in any case,
@@ -1345,6 +1359,99 @@ case "$1 ${2:-}" in
         fi
         ln -s "${issue_dir##*/}" "${pr_path}" 2> /dev/null || printf 'link-failed\n'
         exit 0
+        ;;
+    "git reset-origin-remote" | "git fetch-prune" | "git checkout-branch" | "git rebase-onto" \
+        | "git checkout-tracking-branch" | "git stash-push" | "git stash-drop" | "git clone" | "git pull-ff-only" \
+        | "git checkout-detached")
+        # The ten writes as lib/git ran them in bash before the tool always did (slice 90), so tests with a real
+        # checkout, or a git stub, see the same git commands; the writes themselves are tested in C#
+        # (test/fixtures/git-writes-parity.json)
+        case "$2" in
+            reset-origin-remote | clone) values=" repo url " flags=" " ;;
+            fetch-prune) values=" repo " flags=" hide-errors " ;;
+            checkout-branch) values=" repo branch " flags=" force hide-errors " ;;
+            rebase-onto) values=" repo upstream " flags=" abort-on-failure " ;;
+            checkout-tracking-branch) values=" repo branch fallback " flags=" " ;;
+            stash-push) values=" repo message " flags=" " ;;
+            stash-drop) values=" repo ref " flags=" " ;;
+            pull-ff-only) values=" repo " flags=" " ;;
+            checkout-detached) values=" repo commit " flags=" " ;;
+        esac
+        declare -A opt=()
+        for ((i = 2; i < ${#args[@]}; i++)); do
+            name="${args[i]#--}"
+            if [ "${args[i]}" != "--${name}" ] || [ -n "${opt[${name}]+set}" ]; then
+                name=""
+            fi
+            if [ -n "${name}" ] && [[ "${values}" == *" ${name} "* ]] && [ "$((i + 1))" -lt "${#args[@]}" ]; then
+                i=$((i + 1))
+                opt["${name}"]="${args[i]}"
+            elif [ -n "${name}" ] && [[ "${flags}" == *" ${name} "* ]]; then
+                opt["${name}"]=1
+            else
+                printf 'credfeto-orchestrator: git %s: unexpected arguments: %s\n' "$2" "${*:3}" >&2
+                exit 2
+            fi
+        done
+        for name in ${values}; do
+            if [ -z "${opt[${name}]+set}" ]; then
+                printf 'credfeto-orchestrator: git %s needs --%s\n' "$2" "${name}" >&2
+                exit 2
+            fi
+        done
+        repo="${opt[repo]}"
+        [ -n "${repo}" ] || exit 3
+        case "$2" in
+            reset-origin-remote)
+                if [ -d "${repo}/.git" ]; then
+                    while IFS= read -r key; do
+                        [ -z "${key}" ] && continue
+                        git -C "${repo}" config --local --unset-all "${key}" 2> /dev/null || true
+                    done < <(git -C "${repo}" config --local --name-only --list 2> /dev/null \
+                        | grep -iE '\.(insteadof|pushinsteadof)$' || true)
+                fi
+                git -C "${repo}" config --unset-all remote.origin.url 2> /dev/null || true
+                git -C "${repo}" config remote.origin.url "${opt[url]}"
+                git -C "${repo}" config --unset-all remote.origin.pushurl 2> /dev/null || true
+                exit 0
+                ;;
+            fetch-prune)
+                [ -z "${opt[hide-errors]:-}" ] || exec git -C "${repo}" fetch --prune origin 2> /dev/null
+                exec git -C "${repo}" fetch --prune origin
+                ;;
+            checkout-branch)
+                checkout=(checkout)
+                [ -z "${opt[force]:-}" ] || checkout+=(-f)
+                [ -z "${opt[hide-errors]:-}" ] || exec git -C "${repo}" "${checkout[@]}" "${opt[branch]}" 2> /dev/null
+                exec git -C "${repo}" "${checkout[@]}" "${opt[branch]}"
+                ;;
+            rebase-onto)
+                [ -n "${opt[abort-on-failure]:-}" ] || exec git -C "${repo}" rebase "${opt[upstream]}"
+                git -C "${repo}" rebase "${opt[upstream]}" && exit 0
+                git -C "${repo}" rebase --abort 2> /dev/null || true
+                exit 1
+                ;;
+            checkout-tracking-branch)
+                git -C "${repo}" checkout -B "${opt[branch]}" --track "origin/${opt[branch]}" && exit 0
+                git -C "${repo}" checkout -f "${opt[fallback]}" 2> /dev/null || true
+                exit 1
+                ;;
+            stash-push)
+                ident=()
+                if ! git -C "${repo}" config user.email > /dev/null 2>&1; then
+                    ident=(-c user.name=orchestrator -c user.email=orchestrator@localhost)
+                fi
+                exec git -C "${repo}" "${ident[@]+"${ident[@]}"}" stash push --include-untracked -m "${opt[message]}" \
+                    > /dev/null
+                ;;
+            stash-drop) exec git -C "${repo}" stash drop -q "${opt[ref]}" > /dev/null 2>&1 ;;
+            clone)
+                mkdir -p "$(dirname "${repo}")" || exit 3
+                exec git clone "${opt[url]}" "${repo}"
+                ;;
+            pull-ff-only) exec git -C "${repo}" pull --ff-only ;;
+            checkout-detached) exec git -C "${repo}" checkout -q --detach "${opt[commit]}" 2> /dev/null ;;
+        esac
         ;;
     git\ *)
         # The git commands lib/git ran before the tool answered its reads, as a minimal tool runs them, so tests with a

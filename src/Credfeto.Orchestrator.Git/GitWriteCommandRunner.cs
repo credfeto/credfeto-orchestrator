@@ -14,7 +14,9 @@ public sealed class GitWriteCommandRunner
 {
     public const int Usage = 2;
 
-    // The write cannot be done exactly as bash would do it, so lib/git does it in bash; nothing has been changed
+    // The write cannot be done exactly as bash would do it; nothing has been changed. lib/git still has a bash version
+    // of push-with-lease, clean-ignored and restore-checkout and runs that; for the other writes the refusal is final
+    // (since slice 90 of ~109): lib/git warns and the write is not done
     public const int Refused = 3;
 
     // git could not be run
@@ -60,7 +62,9 @@ public sealed class GitWriteCommandRunner
         Exit codes: git's own status (0, 1, 128 or 129 as lib/git takes them; 0 for every dry run that logged); 2 a
         usage error; 3 the write cannot be done exactly as bash would (an empty --repo, an argument that is not UTF-8,
         a local config name that is not plain printable ASCII, a clone's parent directory it cannot make as mkdir -p
-        would), so lib/git does it; 125 git could not be run.
+        would), and nothing has been changed: lib/git runs push-with-lease, clean-ignored and restore-checkout in
+        bash then, and for every other write the refusal is final (the write is not done); 125 git could not be
+        run.
         """;
 
     private readonly GitWrites _writes;

@@ -379,8 +379,9 @@ _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 # ~100) and the podman reads (the container queries and text heuristics since slice 80 of ~101, the Claude result
 # reads since slice 81 of ~101) and state (since slice 88 of ~108) have no switch and every installed binary has them,
 # so they are never checked: always 1 (git and podman themselves are on only while their writes are; the image pull
-# and the secret's creation, podman pull-image and create-secret, have no switch since slice 89 of ~109 and are never
-# named by check_orchestrator_cmd_capabilities). The
+# and the secret's creation, podman pull-image and create-secret, have no switch since slice 89 of ~109, nor do the git
+# writes other than push-with-lease, clean-ignored and restore-checkout since slice 90 of ~109, and none of those is
+# ever named by check_orchestrator_cmd_capabilities, _ORCHESTRATOR_CMD_ALWAYS_ASKED). The
 # self-install's feed reads check the binary's --capabilities themselves (_self_install_feed_read), since they run before this check
 _orchestrator_cmd_area_on() {
     local switch
@@ -401,6 +402,23 @@ _orchestrator_cmd_area_on() {
     [ "${!switch:-0}" = 1 ]
 }
 
+# The writes that always ask the tool, with no switch and no bash version, one "<verb> <command>" a line between
+# newlines: check_orchestrator_cmd_capabilities never names them as commands that run in bash
+_ORCHESTRATOR_CMD_ALWAYS_ASKED='
+podman pull-image
+podman create-secret
+git reset-origin-remote
+git fetch-prune
+git checkout-branch
+git rebase-onto
+git checkout-tracking-branch
+git stash-push
+git stash-drop
+git clone
+git pull-ff-only
+git checkout-detached
+'
+
 # Checks, once a run, which commands the self-installed binary has (#2095). The bash checkout updates itself within
 # minutes of a merge, but the binary only once a newer package is on the feed and the version cache has expired, so
 # for a while this checkout can ask for a command, or a payload kind, the binary does not have yet. When
@@ -413,9 +431,10 @@ _orchestrator_cmd_area_on() {
 # orchestrator_cmd_listed_options leaves those options out of the command's calls, since a binary built before them
 # would refuse the whole call as a usage error. It logs one line at most: the commands of the areas that are on which
 # this checkout's build lists and the binary lacks, or, for a binary that lists none (one built before
-# --capabilities), the areas that run in bash this run. podman pull-image and podman create-secret are never in that
-# line, since they have no bash to run instead (slice 89 of ~109): they are asked whatever the binary lists, and a
-# binary without them fails the pull or the secret's creation, warning each time. Its stderr is thrown away, so an
+# --capabilities), the areas that run in bash this run. The commands in _ORCHESTRATOR_CMD_ALWAYS_ASKED are never in
+# that line, since they have no bash to run instead (podman pull-image and create-secret since slice 89 of ~109, the
+# ten git writes since slice 90 of ~109): they are asked whatever the binary lists, and a binary without one fails
+# that write, warning each time. Its stderr is thrown away, so an
 # older binary's usage text never reaches the journal. Always returns 0.
 check_orchestrator_cmd_capabilities() {
     ORCHESTRATOR_CMD_CHECKED=0
@@ -446,9 +465,7 @@ check_orchestrator_cmd_capabilities() {
 
     if [ -f "${ORCHESTRATOR_CMD_CAPABILITIES_FILE}" ]; then
         while IFS= read -r line || [ -n "${line}" ]; do
-            case "${line}" in
-                "podman pull-image" | "podman create-secret") continue ;;
-            esac
+            [[ "${_ORCHESTRATOR_CMD_ALWAYS_ASKED}" == *$'\n'"${line}"$'\n'* ]] && continue
             if [ -z "${line}" ] || [ "${line}" = "${_ORCHESTRATOR_CMD_CAPABILITIES_HEADER}" ] \
                 || orchestrator_cmd_supports "${line}"; then
                 continue
