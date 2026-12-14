@@ -30,10 +30,13 @@ assert_generic_refusal() {
 # Runs the hook on the command $1 and asserts a fix-and-retry refusal whose message contains
 # "use $2"; pass the hint's full text (`mcp__git__x from the git MCP server instead`) to tell a
 # tool apart from a longer hint that starts with the same name. Each check returns on its own,
-# with the command in the failure message, so a failure inside a loop names its command.
+# with the command in the failure message, so a failure inside a loop names its command. The
+# status is checked here because under || only assert_retry_block's last check counts.
 assert_command_names() {
     run_hook "$1"
+    [ "${status}" -eq 2 ] || { echo "status ${status}, not 2: $1: ${output}" >&2; return 1; }
     assert_retry_block || { echo "not a retry block: $1: ${output}" >&2; return 1; }
+    [[ "${output}" == *'raw git is refused for agents in every directory'* ]] || { echo "no raw-git refusal: $1: ${output}" >&2; return 1; }
     [[ "${output}" == *"use $2"* ]] || { echo "expected $2: $1: ${output}" >&2; return 1; }
 }
 
@@ -217,30 +220,10 @@ EOF"
     [[ "${output}" != *'amend_message'* ]]
 }
 
-@test "git commit --amend names the amend_message tool" {
-    run_hook "git commit --amend -m x"
-    assert_names_tool amend_message
-}
-
 @test "git push names the push tool and its force_with_lease parameter" {
     run_hook "git push --force-with-lease origin HEAD"
     assert_names_tool push
     [[ "${output}" == *'force_with_lease'* ]]
-}
-
-@test "git rebase names rebase_on_main" {
-    run_hook "git rebase origin/main"
-    assert_names_tool rebase_on_main
-}
-
-@test "git rebase --continue names rebase_continue" {
-    run_hook "git rebase --continue"
-    assert_names_tool rebase_continue
-}
-
-@test "git rebase --abort names rebase_abort" {
-    run_hook "git rebase --abort"
-    assert_names_tool rebase_abort
 }
 
 @test "git stash names the stash tools" {
@@ -251,40 +234,36 @@ EOF"
     [[ "${output}" == *'mcp__git__stash_pop'* ]]
 }
 
-@test "git grep names the grep tool" {
-    run_hook "git grep -n TODO"
-    assert_names_tool grep
-}
-
-@test "git show <ref>:<path> names show_file" {
-    run_hook "git show HEAD:README.md"
-    assert_names_tool show_file
-}
-
-@test "git show <ref> names show_commit" {
-    run_hook "git show HEAD"
-    assert_names_tool show_commit
-}
-
-@test "git branch -d names delete_branch and git branch names branches" {
-    run_hook "git branch -d old"
-    assert_names_tool delete_branch
-    run_hook "git branch --list"
-    assert_names_tool branches
-}
-
-@test "git switch -c and git checkout -b name create_branch" {
-    run_hook "git switch -c feat/x"
-    assert_names_tool create_branch
-    run_hook "git checkout -b feat/x"
-    assert_names_tool create_branch
-}
-
-@test "git switch and git checkout <branch> name switch" {
-    run_hook "git switch main"
-    assert_names_tool switch
-    run_hook "git checkout main"
-    assert_names_tool switch
+@test "each mapped subcommand names its exact tool" {
+    local command
+    # Sort order: alphabetical by key, ascending, case-insensitive
+    local -A expected=(
+        ['git branch --list']='branches'
+        ['git branch -d old']='delete_branch'
+        ['git checkout -b feat/x']='create_branch'
+        ['git checkout main']='switch'
+        ['git commit --amend -m x']='amend_message'
+        ['git grep -n TODO']='grep'
+        ['git ls-files']='ls_files'
+        ['git ls-remote origin']='ls_remote'
+        ['git ls-tree HEAD']='ls_tree'
+        ['git merge-base HEAD origin/main']='compare'
+        ['git mv a b']='mv'
+        ['git rebase --abort']='rebase_abort'
+        ['git rebase --continue']='rebase_continue'
+        ['git rebase origin/main']='rebase_on_main'
+        ['git remote get-url origin']='origin'
+        ['git restore README.md']='restore'
+        ['git rev-list --count HEAD..origin/main']='compare'
+        ['git rm old.txt']='rm'
+        ['git show HEAD']='show_commit'
+        ['git show HEAD:README.md']='show_file'
+        ['git switch -c feat/x']='create_branch'
+        ['git switch main']='switch'
+    )
+    for command in "${!expected[@]}"; do
+        assert_command_names "${command}" "mcp__git__${expected[${command}]} from the git MCP server instead"
+    done
 }
 
 @test "git pull and git merge --ff-only to the upstream name fast_forward" {
@@ -301,40 +280,19 @@ EOF"
     done
 }
 
-@test "git merge-base and git rev-list --count name compare" {
-    run_hook "git merge-base HEAD origin/main"
-    assert_names_tool compare
-    run_hook "git rev-list --count HEAD..origin/main"
-    assert_names_tool compare
-}
-
-@test "git config --get of an identity key and git var of an ident name identity" {
-    run_hook "git config --get user.email"
-    assert_names_tool identity
-    run_hook "git config --global --get user.name"
-    assert_names_tool identity
-    run_hook "git var GIT_AUTHOR_IDENT"
-    assert_names_tool identity
-}
-
-@test "git config --get core.hooksPath names identity in any case" {
-    run_hook "git config --get core.hooksPath"
-    assert_names_tool identity
-    run_hook "git config --get core.hookspath"
-    assert_names_tool identity
-}
-
-@test "every identity key and ident variable names identity" {
+@test "every identity key and ident variable names identity, in any case and option order" {
     local command
     for command in \
         "git config --get commit.gpgsign" \
         "git config --get core.hooksPath" \
+        "git config --get core.hookspath" \
         "git config --get user.email" \
         "git config --get user.name" \
         "git config --get user.signingkey" \
         "git config --get USER.NAME" \
         "git config --get --global user.email" \
         "git config --get-all user.name" \
+        "git config --global --get user.name" \
         "git var GIT_AUTHOR_IDENT" \
         "git var GIT_COMMITTER_IDENT"; do
         assert_command_names "${command}" 'mcp__git__identity from the git MCP server instead'
@@ -360,12 +318,6 @@ EOF"
     assert_command_refused_generically "git var GIT_EDITOR" 'mcp__git__identity'
 }
 
-@test "git remote get-url origin names origin" {
-    run_hook "git remote get-url origin"
-    assert_retry_block
-    [[ "${output}" == *'use mcp__git__origin from the git MCP server instead'* ]]
-}
-
 @test "git remote -v and --verbose alone name origin with its origin-only limit" {
     local command
     for command in "git remote -v" "git remote --verbose"; do
@@ -386,24 +338,6 @@ EOF"
         "git remote"; do
         assert_command_refused_generically "${command}" 'mcp__git__origin'
     done
-}
-
-@test "git ls-files, ls-remote and ls-tree name their tools" {
-    run_hook "git ls-files"
-    assert_names_tool ls_files
-    run_hook "git ls-remote origin"
-    assert_names_tool ls_remote
-    run_hook "git ls-tree HEAD"
-    assert_names_tool ls_tree
-}
-
-@test "git restore, rm and mv name their tools" {
-    run_hook "git restore README.md"
-    assert_names_tool restore
-    run_hook "git rm old.txt"
-    assert_names_tool rm
-    run_hook "git mv a b"
-    assert_names_tool mv
 }
 
 @test "each long, upper-case and pathspec form of a mapped subcommand names its exact tool" {
@@ -431,8 +365,7 @@ EOF"
     run_hook "git ls-tree -r HEAD"
     assert_names_tool ls_files
     [[ "${output}" == *'set its ref parameter'* ]]
-    run_hook "git ls-tree HEAD src"
-    assert_names_tool ls_tree
+    assert_command_names "git ls-tree HEAD src" 'mcp__git__ls_tree from the git MCP server instead'
 }
 
 # One command per NO_MCP_TOOL_FORMS entry, so dropping any entry fails this test.
@@ -509,7 +442,6 @@ EOF"
         ['git ls-remote origin feat/x']='ls_remote'
         ['git pull --ff-only']='fast_forward'
         ['git push --force-with-lease']='push'
-        ['git rebase origin/main']='rebase_on_main'
         ['git restore --staged x']='restore'
         ['git rev-parse --verify HEAD']='rev_parse'
         ['git switch -c feat/x']='create_branch'
