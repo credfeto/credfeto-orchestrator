@@ -1,5 +1,5 @@
 <!-- markdownlint-disable-file -->
-1. The working tree is on this PR's own branch '{{dirty_branch}}' with uncommitted changes AND the PR is {{merge_state}}. The changes are very likely unfinished work on this PR from an earlier session: do NOT discard them (never mcp__git__restore here):
+1. The working tree is on this PR's own branch '{{dirty_branch}}' with uncommitted changes AND the PR is {{merge_state}}. The changes are very likely unfinished work on this PR from an earlier session: do NOT discard them (never use mcp__git__restore to discard them; the COVERAGE.md conflict step below is the only restore allowed here):
    a. mcp__git__status   (inspect what is there)
    b. mcp__git__diff with base unstaged     (review the uncommitted changes)
    c. mcp__git__stash_push
