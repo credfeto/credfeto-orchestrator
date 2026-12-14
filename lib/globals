@@ -233,40 +233,13 @@ ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN
 # arguments, the prompt among them, passed to the tool on stdin and never logged), which the tool runs itself with the
 # same podman commands. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 as well, the tool only logs the podman
 # commands it would run and changes nothing, and bash runs them, so the tool's plan can be watched before it is let
-# act. The image pull (pull_image) and the secret's creation (create_secret, the secret passed from bash's pipe
+# act; since slice 93 of ~109 none of these writes has a dry run of its own. The image pull (pull_image) and the secret's creation (create_secret, the secret passed from bash's pipe
 # straight to podman, never read by the tool) follow neither: since slice 89 of ~109 they always run through the tool,
 # with no switch, no dry run and no bash version, and a pull or creation the tool gives no answer for fails.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN_WRITES="${ORCHESTRATOR_DOTNET_PODMAN_WRITES:-1}"
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN:-0}"
-# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN: container removal's own dry run (remove_container), ON (1) by default like
-# the git push's: while it is anything but 0 the tool only logs the podman rm -f and bash removes the container,
-# whatever ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN says, since a removed container cannot be got back. The tool
-# removes containers only with ORCHESTRATOR_DOTNET_PODMAN_WRITES=1, ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0 and
-# this set to 0.
-# shellcheck disable=SC2034  # read by lib/podman after sourcing
-ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN:-1}"
-# ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN: the dangling-image prune's own dry run (cleanup_dangling_images), ON (1) by
-# default like container removal's: while it is anything but 0 the tool only logs the podman image prune and bash
-# prunes, whatever ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN says, since a pruned image cannot be got back. The pull
-# has no dry run at all: it always runs through the tool.
-# shellcheck disable=SC2034  # read by lib/podman after sourcing
-ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN:-1}"
-# ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN: the secret removal's own dry run (remove_podman_secrets), ON (1) by
-# default like container removal's: while it is anything but 0 the tool only logs the podman secret rm and bash
-# removes the secrets, whatever ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN says, since a removed secret cannot be got
-# back by the tool. Creating a secret has no dry run at all: it always runs through the tool.
-# shellcheck disable=SC2034  # read by lib/podman after sourcing
-ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN:-1}"
-# ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN: the container run's own dry run (run_container_with_timeout), ON (1) by
-# default like container removal's: while it is anything but 0 the tool only logs the timeout ... podman run (the run
-# arguments and the image, never the command's arguments or the prompt) and bash runs the container, whatever
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN says, since a session that has run cannot be taken back. The tool runs
-# containers only with ORCHESTRATOR_DOTNET_PODMAN_WRITES=1, ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0 and this set
-# to 0.
-# shellcheck disable=SC2034  # read by lib/podman after sourcing
-ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN:-1}"
 
 # Where the self-install (see ORCHESTRATOR_CMD above) installs from. The feed URL is the
 # flat container (PackageBaseAddress) and the registration URL the registration base (RegistrationsBaseUrl) of a

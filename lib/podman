@@ -611,8 +611,7 @@ setup_cgroup_leaf() {
 # Only untagged images are pruned — the current ORCHESTRATOR_IMAGE is always
 # tagged and is never removed.  Suppresses errors so that a failure to prune
 # (e.g. no images to prune, podman storage not initialised) is never fatal.
-# With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool prunes them (_podman_tool_wrote); while
-# ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN is on (its default) it only logs the prune, and bash prunes.
+# With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool prunes them (_podman_tool_wrote).
 cleanup_dangling_images() {
     local podman_tool_status
     if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] && _podman_tool_wrote prune-images; then
@@ -1058,8 +1057,7 @@ remove_podman_secret() {
 
 # Removes the podman secrets named in the arguments with one podman secret rm, its output hidden, and returns 0
 # whatever podman does (a secret already gone is not a failure). With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool
-# removes them (_podman_tool_wrote); while ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is on (its default) it only
-# logs the removal, and bash removes them.
+# removes them (_podman_tool_wrote).
 remove_podman_secrets() {
     local name podman_tool_status
     local -a tool_args=()
@@ -1892,19 +1890,11 @@ _podman_tool_answers() {
 # secret's creation always ask the tool through _podman_tool_did.
 # With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the podman
 # command it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run
-# failed). Each write has its own dry run as well: it is asked with --dry-run while
-# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN, ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN or
-# ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is anything but 0 (1 by default), since a removed container, a
-# pruned image or a removed secret cannot be got back.
+# failed). Since slice 93 of ~109 none of the three has a dry run of its own.
 _podman_tool_wrote() {
     local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}"
     shift
     orchestrator_cmd_supports podman "${command}" || return 1
-    case "${command}" in
-        remove-container) [ "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}" = 0 ] || dry_run=1 ;;
-        prune-images) [ "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}" = 0 ] || dry_run=1 ;;
-        remove-secrets) [ "${ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN}" = 0 ] || dry_run=1 ;;
-    esac
     if [ "${dry_run}" = 1 ]; then
         "${ORCHESTRATOR_CMD}" podman "${command}" "$@" --dry-run < /dev/null >&2
         status=$?
@@ -1972,11 +1962,10 @@ _podman_tool_did() {
 # answer, never starting the container a second time; anything else (a usage error, a refusal, timeout could not be
 # started, the tool is missing) is no answer: what the tool printed is copied to stderr, this warns and returns 1,
 # and the caller runs its bash version, which recreates both files.
-# The run has its own dry run: while ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN is anything but 0 (1 by default), or
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1, the tool is asked with --dry-run: it logs on this function's stderr the
-# command it would run, with only the run arguments and the image shown (--logged-arguments) and the command's
+# With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on this function's stderr
+# the command it would run, with only the run arguments and the image shown (--logged-arguments) and the command's
 # arguments counted, starts nothing, and this returns 1 so bash runs the container (warning first when the dry run
-# failed), since a session that has run cannot be taken back.
+# failed). Since slice 93 of ~109 the run has no dry run of its own.
 _podman_tool_ran() {
     local duration="$1" out_file="$2" err_file="$3" image="$4" status status_file started ran
     shift 4
@@ -1986,7 +1975,7 @@ _podman_tool_ran() {
         --kill-after "${AGENT_CONTAINER_KILL_AFTER}"
         --logged-arguments "$((${#PODMAN_RUN_ARGS[@]} + 1))"
     )
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 1 ] || [ "${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN}" != 0 ]; then
+    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 1 ]; then
         "${ORCHESTRATOR_CMD}" podman run-container "${tool_args[@]}" --dry-run \
             < <(printf '%s\0' "${PODMAN_RUN_ARGS[@]}" "${image}" "$@" 2> /dev/null) >&2
         status=$?
@@ -2029,8 +2018,7 @@ _podman_tool_ran() {
 # goes to stderr and its stderr is shown, as the leftover container's removal in ensure_agent_container_ready shows
 # them; with "quiet" second both are hidden, as the removal of a failed pre-check's container
 # (run_precommit_precheck) and of a timed-out agent container (run_claude_fresh) hide them. With
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool removes it (_podman_tool_wrote); while
-# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN is on (its default) it only logs the removal, and bash removes it.
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool removes it (_podman_tool_wrote).
 remove_container() {
     local name="$1" mode="${2:-}" podman_tool_status
     local -a tool_args=()
@@ -2065,8 +2053,7 @@ pull_image() {
 # own status, 124 when the duration ran out, 137 when timeout had to SIGKILL it after the grace, 125 to 127 from
 # timeout itself, 128 + n for a signal. run_claude_fresh runs the agent session with it and run_precommit_precheck
 # the pre-check. With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool runs it (_podman_tool_ran), the prompt and every
-# other argument reaching it on stdin; while ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN is on (its default) it only logs
-# the command, without the command's arguments, and bash runs it.
+# other argument reaching it on stdin.
 # The files are made by the caller with mktemp (or : >), so the redirections are intentionally unprivileged.
 run_container_with_timeout() {
     local duration="$1" out_file="$2" err_file="$3" image="$4" podman_tool_status
