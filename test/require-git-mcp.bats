@@ -37,6 +37,17 @@ assert_command_names() {
     [[ "${output}" == *"use $2"* ]] || { echo "expected $2: $1: ${output}" >&2; return 1; }
 }
 
+# Runs the hook on the command $1 and asserts the generic outright refusal; when $2 is given, also
+# asserts the output does not contain $2. The command is echoed first so a failure inside a loop
+# names it. assert_generic_refusal is called bare, never under ||, so every one of its checks
+# counts; call this helper bare too.
+assert_command_refused_generically() {
+    run_hook "$1"
+    echo "checking: $1: ${output}" >&2
+    assert_generic_refusal
+    [[ -z "${2-}" || "${output}" != *"$2"* ]] || { echo "unexpected $2: $1: ${output}" >&2; return 1; }
+}
+
 # --- where a git call can sit ---
 
 @test "git as the first word is refused" {
@@ -286,10 +297,7 @@ EOF"
 @test "git merge --ff-only to a ref other than the upstream gets the generic refusal" {
     local command
     for command in "git merge --ff-only origin/main" "git merge --ff-only @{u} extra"; do
-        run_hook "${command}"
-        echo "checking: ${command}: ${output}" >&2
-        assert_generic_refusal
-        [[ "${output}" != *'mcp__git__fast_forward'* ]]
+        assert_command_refused_generically "${command}" 'mcp__git__fast_forward'
     done
 }
 
@@ -339,27 +347,17 @@ EOF"
         "git config user.email x@y" \
         "git var GIT_AUTHOR_IDENT extra" \
         "git var -l"; do
-        run_hook "${command}"
-        echo "checking: ${command}: ${output}" >&2
-        assert_generic_refusal
-        [[ "${output}" != *'mcp__git__identity'* ]] \
-            || { echo "named identity: ${command}: ${output}" >&2; return 1; }
+        assert_command_refused_generically "${command}" 'mcp__git__identity'
     done
 }
 
 @test "git config --get of a non-identity key gets the generic refusal" {
-    run_hook "git config --get remote.origin.url"
-    assert_generic_refusal
-    [[ "${output}" != *'mcp__git__identity'* ]]
-    run_hook "git config --get-all remote.origin.fetch"
-    assert_generic_refusal
-    [[ "${output}" != *'mcp__git__identity'* ]]
+    assert_command_refused_generically "git config --get remote.origin.url" 'mcp__git__identity'
+    assert_command_refused_generically "git config --get-all remote.origin.fetch" 'mcp__git__identity'
 }
 
 @test "git var of a non-ident variable gets the generic refusal" {
-    run_hook "git var GIT_EDITOR"
-    assert_generic_refusal
-    [[ "${output}" != *'mcp__git__identity'* ]]
+    assert_command_refused_generically "git var GIT_EDITOR" 'mcp__git__identity'
 }
 
 @test "git remote get-url origin names origin" {
@@ -386,10 +384,7 @@ EOF"
         'git remote get-url "$r"' \
         "git remote -v show upstream" \
         "git remote"; do
-        run_hook "${command}"
-        echo "checking: ${command}: ${output}" >&2
-        assert_generic_refusal
-        [[ "${output}" != *'mcp__git__origin'* ]]
+        assert_command_refused_generically "${command}" 'mcp__git__origin'
     done
 }
 
@@ -467,10 +462,7 @@ EOF"
         "git stash --patch" "git stash push -p" "git stash apply" "git stash branch x" "git stash clear" \
         "git stash create" "git stash drop" "git stash store abc" \
         "git switch -" "git switch --detach HEAD" "git switch --orphan x" "git switch -d HEAD"; do
-        run_hook "${command}"
-        assert_generic_refusal || { echo "not a generic refusal: ${command}: ${output}" >&2; return 1; }
-        [[ "${output}" != *'from the git MCP server instead'* ]] \
-            || { echo "named a tool: ${command}: ${output}" >&2; return 1; }
+        assert_command_refused_generically "${command}" 'from the git MCP server instead'
     done
 }
 
@@ -487,10 +479,7 @@ EOF"
         'git push "$r"' \
         "git rebase main" \
         "git rebase upstream/main"; do
-        run_hook "${command}"
-        assert_generic_refusal || { echo "not a generic refusal: ${command}: ${output}" >&2; return 1; }
-        [[ "${output}" != *'from the git MCP server instead'* ]] \
-            || { echo "named a tool: ${command}: ${output}" >&2; return 1; }
+        assert_command_refused_generically "${command}" 'from the git MCP server instead'
     done
 }
 
@@ -531,26 +520,20 @@ EOF"
 }
 
 @test "an unmapped git subcommand gets the generic outright refusal" {
-    run_hook "git bisect start"
-    assert_generic_refusal
+    assert_command_refused_generically "git bisect start"
     [[ "${output}" == *'git bisect has no git MCP tool'* ]]
 }
 
 @test "an unmapped form of a mapped subcommand gets the generic refusal" {
-    run_hook "git rev-list HEAD"
-    assert_generic_refusal
-    run_hook "git merge feature"
-    assert_generic_refusal
+    assert_command_refused_generically "git rev-list HEAD"
+    assert_command_refused_generically "git merge feature"
 }
 
 @test "git with no subcommand, only an option, or an unresolved subcommand gets the generic refusal" {
-    run_hook "git"
-    assert_generic_refusal
-    run_hook "git --version"
-    assert_generic_refusal
+    assert_command_refused_generically "git"
+    assert_command_refused_generically "git --version"
     # shellcheck disable=SC2016  # the literal $sub is the unresolved word under test
-    run_hook 'git "$sub"'
-    assert_generic_refusal
+    assert_command_refused_generically 'git "$sub"'
 }
 
 # --- commands that only mention git ---
