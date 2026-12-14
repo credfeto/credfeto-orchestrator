@@ -17,11 +17,15 @@
 # wrapper (WRAPPERS below, plus the argument runners in ARGUMENT_RUNNERS) any
 # later word that is git counts, because a wrapper takes its own options and
 # values first (`timeout 30 git`, `env A=b git`, `sudo -u x git`,
-# `xargs -0 git add`); this over-blocks a git word that is only data behind a
-# wrapper (`xargs grep git`), which costs nothing, since command-blocklist
-# refuses every one of those names in reject-obfuscated-commands. `find ... -exec git` (and
-# -execdir, -ok, -okdir) runs git too. A git word anywhere else is an ordinary
-# argument (`echo git`, `grep git file`), and a quoted heredoc body is data.
+# `xargs -0 git add`). So the hook refuses any command whose words, once the
+# wrappers are unwrapped, include a git invocation, even when the command
+# that would really run is not git: `xargs grep git log` is refused with
+# "use mcp__git__log", not the "xargs is not permitted" refusal
+# reject-obfuscated-commands would give. This is deliberate: the command is
+# refused either way, and this way the refusal names the git MCP tool.
+# `find ... -exec git` (and -execdir, -ok, -okdir) runs git too. A git word
+# anywhere else is an ordinary argument (`echo git`, `grep git file`), and a
+# quoted heredoc body is data.
 #
 # Words resolve with the literal_value rule block-dotnet-tool-install and
 # enforce-background-for-long-running-commands use: a plain literal (unquoted
