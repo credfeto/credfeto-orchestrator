@@ -585,35 +585,34 @@ write_marker_run_body() {
     make_stub_multiline fake-orchestrator "$(_podman_reads_to_tool_stub)" 'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_args"; exit 0'
     ORCHESTRATOR_CMD=fake-orchestrator
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0
 
     ensure_precheck_result "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> /dev/null
 
     [ "${PRECHECK_STATUS}" = "timeout" ]
-    # The launch's pre-flight (ensure_agent_container_ready) asks for the prune (a dry run by default) and the pull,
-    # prepare_claude_container_args for the removal of the secrets each launch sweeps (a dry run by default), and the
-    # run for its dry run (on by default), after which bash runs the container
-    [ "$(grep -v '^podman run-container ' "${TEST_TMP}/cmd_args")" = "podman prune-images --dry-run
+    # The launch's pre-flight (ensure_agent_container_ready) asks for the prune and the pull,
+    # prepare_claude_container_args for the removal of the secrets each launch sweeps, and the run, all live (no write
+    # has a dry run of its own since slice 93 of ~109); this stand-in writes no status file, so the run is no answer
+    # and bash runs the container
+    [ "$(grep -v '^podman run-container ' "${TEST_TMP}/cmd_args")" = "podman prune-images
 podman pull-image --image ${ORCHESTRATOR_IMAGE}
-podman remove-secrets --name claude-oauth-${OWNER} --name gh-enterprise-token --dry-run
-podman remove-secrets --name claude-oauth-orchestrator-${OWNER} --dry-run
-podman remove-secrets --name gh-enterprise-token-orchestrator-${OWNER} --dry-run
-podman remove-secrets --name kb-mcp-token-orchestrator-${OWNER} --dry-run
+podman remove-secrets --name claude-oauth-${OWNER} --name gh-enterprise-token
+podman remove-secrets --name claude-oauth-orchestrator-${OWNER}
+podman remove-secrets --name gh-enterprise-token-orchestrator-${OWNER}
+podman remove-secrets --name kb-mcp-token-orchestrator-${OWNER}
 podman remove-container --name orchestrator-${OWNER} --hide-output" ]
-    [[ "$(sed -n 7p "${TEST_TMP}/cmd_args")" =~ ^podman\ run-container\ --timeout\ ${PRECHECK_TIMEOUT_SECS}\ --kill-after\ 60s\ --logged-arguments\ [1-9][0-9]*\ --dry-run$ ]]
+    [[ "$(sed -n 7p "${TEST_TMP}/cmd_args")" =~ ^podman\ run-container\ --timeout\ ${PRECHECK_TIMEOUT_SECS}\ --kill-after\ 60s\ --logged-arguments\ [1-9][0-9]*\ --status-file\ [^\ ]+$ ]]
     [ "$(podman_run_count)" = "1" ]
     [ ! -f "${TEST_TMP}/podman_rm" ]
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
 }
 
-@test "the pre-check's container runs through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on and the run's dry run is off (#252)" {
+@test "the pre-check's container runs through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on (#252)" {
     setup_precheck_repo
     stub_precheck_podman
     write_run_body 'printf "→ orchestrator-precheck: running pre-commit-check\n"' 'printf "a hook failed\n" >&2' 'exit 1'
     make_podman_run_tool_stub
     ORCHESTRATOR_CMD=fake-orchestrator
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN=0
 
     ensure_precheck_result "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> "${TEST_TMP}/stderr"
 

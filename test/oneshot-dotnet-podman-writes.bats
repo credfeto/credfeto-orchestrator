@@ -9,10 +9,8 @@
 # pre-check's container and of a timed-out agent container; cleanup_dangling_images, the podman image prune --force;
 # remove_podman_secrets, the podman secret rm of the launch's secrets) ask ORCHESTRATOR_CMD podman to do them, take its
 # status when it is the function's own (0 or 1) and run their bash version, with a warning, when it is not. With
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1, or for the removal while ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN, for
-# the prune while ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN and for the secret removal while
-# ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is anything but 0 (all on by default), the tool is asked with
-# --dry-run and bash always does the write.
+# ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 the tool is asked with --dry-run and bash always does the write. Since
+# slice 93 of ~109 the removal, the prune and the secret removal have no dry run of their own.
 # pull_image, the podman pull of the agent image, and create_secret, the podman secret create of each launch secret,
 # always ask the tool since slice 89 of ~109 (podman pull-image, podman create-secret): no switch, no capability check,
 # no dry run and no podman in bash; a tool that gives no answer warns and the write fails (1).
@@ -71,20 +69,20 @@ make_podman_image_stub() {
 _live() {
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
-    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0
-    ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=0
-    ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN=0
 }
 
-@test "with no ORCHESTRATOR_CMD, ORCHESTRATOR_DOTNET_PODMAN_WRITES falls back to off; its dry run defaults to off, the removal's, prune's and secret removal's own dry runs to on (#252)" {
+@test "with no ORCHESTRATOR_CMD, ORCHESTRATOR_DOTNET_PODMAN_WRITES falls back to off; its dry run defaults to off, and the removal's, prune's and secret removal's own dry runs are gone (#252)" {
+    local remove_dry_run="ORCHESTRATOR_DOTNET_PODMAN_REMOVE_""DRY_RUN" prune_dry_run="ORCHESTRATOR_DOTNET_PODMAN_PRUNE_""DRY_RUN"
+    local secret_dry_run="ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_""DRY_RUN"
     run env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
-        -u ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN -u ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN \
-        -u ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN bash -c \
+        -u "${remove_dry_run}" -u "${prune_dry_run}" -u "${secret_dry_run}" \
+        REMOVED_REMOVE_SETTING="${remove_dry_run}" REMOVED_PRUNE_SETTING="${prune_dry_run}" \
+        REMOVED_SECRET_SETTING="${secret_dry_run}" bash -c \
         'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s %s" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" \
-            "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}" \
-            "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}" "${ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN}"'
+            "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" "${!REMOVED_REMOVE_SETTING-unset}" \
+            "${!REMOVED_PRUNE_SETTING-unset}" "${!REMOVED_SECRET_SETTING-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0 0 1 1 1" ]
+    [ "${output}" = "0 0 unset unset unset" ]
 }
 
 @test "remove_container never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN_WRITES is off, dry run or not (#252)" {
@@ -94,7 +92,6 @@ _live() {
     for dry_run in 0 1; do
         ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
         ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
-        ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN="${dry_run}"
         run --separate-stderr remove_container orchestrator-org
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
@@ -181,56 +178,60 @@ tool stderr" ]
     [ "$(grep -c '^rm -f orchestrator-org$' "${TEST_TMP}/podman_args")" -eq 11 ]
 }
 
-@test "remove_container is a dry run by default: the tool is asked with --dry-run, then bash removes the container (#252)" {
+@test "remove_container is live by default: the tool removes the container and bash runs no podman (#252)" {
     make_podman_writes_cmd_stub
     make_podman_rm_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    # Both dry-run settings keep the defaults lib/globals gave them
+    # The writes' dry run keeps the default lib/globals gave it
     [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 0 ]
-    [ "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}" = 1 ]
     run --separate-stderr remove_container orchestrator-org
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
     [ "${stderr}" = "tool stdout
-tool stderr
-orchestrator-org
-podman stderr" ]
+tool stderr" ]
     run --separate-stderr remove_container orchestrator-org quiet
     [ "${status}" -eq 0 ]
     [ "${stderr}" = "tool stdout
 tool stderr" ]
-    [ "$(_asked_writes)" = "remove-container --name orchestrator-org --dry-run
-remove-container --name orchestrator-org --hide-output --dry-run" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "rm -f orchestrator-org
-rm -f orchestrator-org" ]
+    [ "$(_asked_writes)" = "remove-container --name orchestrator-org
+remove-container --name orchestrator-org --hide-output" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "remove_container stays a dry run unless ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN is exactly 0, or with the writes' dry run (#252)" {
+@test "remove_container is a dry run only while the writes' dry run is on, whatever a leftover removal dry run setting says (#252)" {
     make_podman_writes_cmd_stub
     make_podman_rm_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    local remove
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
-    for remove in 1 "" yes 00 off; do
-        ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN="${remove}"
-        remove_container orchestrator-org quiet 2> /dev/null
+    local writes_dry_run value flag leftover="ORCHESTRATOR_DOTNET_PODMAN_REMOVE_""DRY_RUN"
+    for writes_dry_run in 0 1; do
+        for value in 0 1 yes '' unset; do
+            rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/podman_args"
+            ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${writes_dry_run}"
+            if [ "${value}" = unset ]; then
+                unset "${leftover}"
+            else
+                printf -v "${leftover}" '%s' "${value}"
+            fi
+            flag=""
+            if [ "${writes_dry_run}" = 1 ]; then
+                flag=" --dry-run"
+            fi
+            remove_container orchestrator-org quiet 2> /dev/null
+            [ "$(_asked_writes)" = "remove-container --name orchestrator-org --hide-output${flag}" ]
+            if [ "${writes_dry_run}" = 1 ]; then
+                [ "$(cat "${TEST_TMP}/podman_args")" = "rm -f orchestrator-org" ]
+            else
+                [ ! -f "${TEST_TMP}/podman_args" ]
+            fi
+        done
     done
-    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
-    remove_container orchestrator-org quiet 2> /dev/null
-    [ "$(_asked_writes | grep -c -- ' --dry-run$')" -eq 6 ]
-    [ "$(grep -c '^rm -f orchestrator-org$' "${TEST_TMP}/podman_args")" -eq 6 ]
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
-    remove_container orchestrator-org quiet 2> /dev/null
-    [ "$(_asked_writes | tail -n 1)" = "remove-container --name orchestrator-org --hide-output" ]
-    [ "$(grep -c '^rm -f orchestrator-org$' "${TEST_TMP}/podman_args")" -eq 6 ]
 }
 
 @test "a dry run that fails warns, and bash still removes the container with podman's own status (#252)" {
     make_podman_writes_cmd_stub
     make_podman_rm_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=1
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
     printf '3' > "${TEST_TMP}/status"
     printf '2' > "${TEST_TMP}/podman_status"
     run --separate-stderr remove_container orchestrator-org
@@ -321,7 +322,6 @@ rm -f orchestrator-org" ]
     for dry_run in 0 1; do
         ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
         ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
-        ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN="${dry_run}"
         run --separate-stderr pull_image ghcr.io/credfeto/agent:latest
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
@@ -415,50 +415,54 @@ tool stderr
     [ "$(grep -c '^image prune --force$' "${TEST_TMP}/podman_args")" -eq 6 ]
 }
 
-@test "the prune is a dry run by default: the tool is asked with --dry-run, then bash prunes (#252)" {
+@test "the prune is live by default: the tool prunes and bash runs no podman (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    # Every dry-run setting keeps the default lib/globals gave it
+    # The writes' dry run keeps the default lib/globals gave it
     [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 0 ]
-    [ "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}" = 1 ]
     run --separate-stderr cleanup_dangling_images
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
     [ "${stderr}" = "tool stdout
 tool stderr" ]
-    [ "$(_asked_writes)" = "prune-images --dry-run" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "image prune --force" ]
+    [ "$(_asked_writes)" = "prune-images" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "the prune stays a dry run unless ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN is exactly 0, or with the writes' dry run (#252)" {
+@test "the prune is a dry run only while the writes' dry run is on, whatever a leftover prune dry run setting says (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0
-    local prune
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
-    for prune in 1 "" yes 00 off; do
-        ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN="${prune}"
-        cleanup_dangling_images 2> /dev/null
+    local writes_dry_run value flag leftover="ORCHESTRATOR_DOTNET_PODMAN_PRUNE_""DRY_RUN"
+    for writes_dry_run in 0 1; do
+        for value in 0 1 yes '' unset; do
+            rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/podman_args"
+            ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${writes_dry_run}"
+            if [ "${value}" = unset ]; then
+                unset "${leftover}"
+            else
+                printf -v "${leftover}" '%s' "${value}"
+            fi
+            flag=""
+            if [ "${writes_dry_run}" = 1 ]; then
+                flag=" --dry-run"
+            fi
+            cleanup_dangling_images 2> /dev/null
+            [ "$(_asked_writes)" = "prune-images${flag}" ]
+            if [ "${writes_dry_run}" = 1 ]; then
+                [ "$(cat "${TEST_TMP}/podman_args")" = "image prune --force" ]
+            else
+                [ ! -f "${TEST_TMP}/podman_args" ]
+            fi
+        done
     done
-    ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=0
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
-    cleanup_dangling_images 2> /dev/null
-    [ "$(_asked_writes | grep -c -- '^prune-images --dry-run$')" -eq 6 ]
-    [ "$(grep -c '^image prune --force$' "${TEST_TMP}/podman_args")" -eq 6 ]
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
-    cleanup_dangling_images 2> /dev/null
-    [ "$(_asked_writes | tail -n 1)" = "prune-images" ]
-    [ "$(grep -c '^image prune --force$' "${TEST_TMP}/podman_args")" -eq 6 ]
 }
 
-@test "the pull has no dry run: the writes', removal's and prune's dry runs all leave it live, never --dry-run (#252)" {
+@test "the pull has no dry run: the writes' dry run leaves it live, never --dry-run (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=1
-    ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=1
     local dry_run
     for dry_run in 0 1 yes; do
         ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
@@ -609,7 +613,6 @@ _test_secret() {
     for dry_run in 0 1; do
         ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
         ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
-        ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN="${dry_run}"
         run --separate-stderr remove_podman_secrets claude-oauth-org "gh enterprise"
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
@@ -722,52 +725,54 @@ create-secret --name claude oauth" ]
     [ ! -f "${TEST_TMP}/podman_stdin" ]
 }
 
-@test "the secret removal is a dry run by default: the tool is asked with --dry-run, then bash removes the secrets (#252)" {
+@test "the secret removal is live by default: the tool removes the secrets and bash runs no podman (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    # Every dry-run setting keeps the default lib/globals gave it
+    # The writes' dry run keeps the default lib/globals gave it
     [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 0 ]
-    [ "${ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN}" = 1 ]
     run --separate-stderr remove_podman_secrets claude-oauth-org gh-enterprise-token
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
     [ "${stderr}" = "tool stdout
 tool stderr" ]
-    [ "$(_asked_writes)" = "remove-secrets --name claude-oauth-org --name gh-enterprise-token --dry-run" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org gh-enterprise-token" ]
+    [ "$(_asked_writes)" = "remove-secrets --name claude-oauth-org --name gh-enterprise-token" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "the secret removal stays a dry run unless ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is exactly 0, or with the writes' dry run (#252)" {
+@test "the secret removal is a dry run only while the writes' dry run is on, whatever a leftover secret removal dry run setting says (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=0
-    ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=0
-    local remove
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
-    for remove in 1 "" yes 00 off; do
-        ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN="${remove}"
-        remove_podman_secrets claude-oauth-org 2> /dev/null
+    local writes_dry_run value flag leftover="ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_""DRY_RUN"
+    for writes_dry_run in 0 1; do
+        for value in 0 1 yes '' unset; do
+            rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/podman_args"
+            ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${writes_dry_run}"
+            if [ "${value}" = unset ]; then
+                unset "${leftover}"
+            else
+                printf -v "${leftover}" '%s' "${value}"
+            fi
+            flag=""
+            if [ "${writes_dry_run}" = 1 ]; then
+                flag=" --dry-run"
+            fi
+            remove_podman_secrets claude-oauth-org 2> /dev/null
+            [ "$(_asked_writes)" = "remove-secrets --name claude-oauth-org${flag}" ]
+            if [ "${writes_dry_run}" = 1 ]; then
+                [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org" ]
+            else
+                [ ! -f "${TEST_TMP}/podman_args" ]
+            fi
+        done
     done
-    ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN=0
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
-    remove_podman_secrets claude-oauth-org 2> /dev/null
-    [ "$(_asked_writes | grep -c -- '^remove-secrets --name claude-oauth-org --dry-run$')" -eq 6 ]
-    [ "$(grep -c '^secret rm claude-oauth-org$' "${TEST_TMP}/podman_args")" -eq 6 ]
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
-    remove_podman_secrets claude-oauth-org 2> /dev/null
-    [ "$(_asked_writes | tail -n 1)" = "remove-secrets --name claude-oauth-org" ]
-    [ "$(grep -c '^secret rm claude-oauth-org$' "${TEST_TMP}/podman_args")" -eq 6 ]
 }
 
 @test "the secret's creation has no dry run: every dry-run setting leaves it live, the secret on the tool's stdin, never --dry-run (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN=1
-    ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN=1
-    ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN=1
     _test_secret > "${TEST_TMP}/secret"
     local dry_run
     for dry_run in 0 1 yes; do
