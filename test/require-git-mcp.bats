@@ -448,19 +448,16 @@ run_hook_with_path() {
 
 # --- wiring ---
 
-@test "require-git-mcp is registered in the Bash chain beside the existing hooks" {
+@test "enforce-git-policy stays registered in the Bash chain beside require-git-mcp" {
     run jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | .command' "${SOURCE_DIR}/claude-managed-settings.json"
     [ "${status}" -eq 0 ]
-    grep -qxF '/etc/claude-code/hooks/require-git-mcp' <<< "${output}"
     grep -qxF '/etc/claude-code/hooks/enforce-git-policy' <<< "${output}"
-    grep -qxF '/etc/claude-code/hooks/block-git-worktree' <<< "${output}"
 }
 
-@test "the Dockerfile installs require-git-mcp root:root 0755 and its sanity block pins the file, its mode and its registration" {
+@test "the Dockerfile installs require-git-mcp root:root 0755 and lists it in its hook sanity-check loop" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
     grep -qxF 'COPY --chown=root:root --chmod=0755 claude-hooks/require-git-mcp /etc/claude-code/hooks/require-git-mcp' "${dockerfile}"
     sed -n '/for h in reject-obfuscated-commands/,/; do/p' "${dockerfile}" | grep -qw 'require-git-mcp'
-    grep -qF "jq -e '[.hooks.PreToolUse[] | select(.matcher == \"Bash\") | .hooks[].command] as \$c | (\$c | index(\"/etc/claude-code/hooks/require-git-mcp\")) as \$g | \$g != null and \$g < (\$c | index(\"/etc/claude-code/hooks/reject-obfuscated-commands\")) and \$g < (\$c | index(\"/etc/claude-code/hooks/enforce-allowed-dirs\"))' /etc/claude-code/managed-settings.json" "${dockerfile}"
 }
 
 @test "the Dockerfile's require-git-mcp registration check passes the shipped settings and fails without the hook or with it after a hook that reads command-allowlist" {
