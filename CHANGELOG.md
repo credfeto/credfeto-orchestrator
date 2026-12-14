@@ -61,6 +61,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY reads the Workflow board writes' responses
 - .NET rewrite (#252): the ssh-agent key check judges certificates from ed25519, ECDSA and RSA CAs
 - Agent image ships zizmor (pinned, checksum-verified) so agents can scan workflows locally (#2258)
+- The development-full image build also probes zizmor, now that the tools image ships it (#2258)
 ### Fixed
 - state ensure-item-dir answers for the PR-to-Issue pivot link instead of refusing it (#2215)
 - A push that would drop commits a stale branch never held is refused, in oneshot and agents (#2142)
