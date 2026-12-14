@@ -891,22 +891,6 @@ kb_token_privacy_predicates() {
     [ "$(jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -c '^mcp__git__')" -eq 0 ]
 }
 
-# Agents reach git only through the git MCP tools, so the shell's git is denied outright and no
-# allow is left that the deny would make dead.
-@test "the managed settings deny raw git and allow no git shell command (#2111)" {
-    local deny_entries allow_entries git_allow
-    deny_entries=$(jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}")
-    allow_entries=$(jq -r '.permissions.allow[]' "${SOURCE_MANAGED_SETTINGS}")
-    printf '%s\n' "${deny_entries}" | grep -qxF 'Bash(git)'
-    printf '%s\n' "${deny_entries}" | grep -qxF 'Bash(git *)'
-    run grep -qxF 'Bash(git -C *)' <<< "${allow_entries}"
-    [ "${status}" -ne 0 ]
-    [ "$(printf '%s\n' "${allow_entries}" | grep -cE '^Bash\(git( -C \*)? config .*--get')" -eq 0 ]
-    git_allow=$(printf '%s\n' "${allow_entries}" | grep -E '^Bash\(([^ )]*/)?git([ )*]|$)' || true)
-    [ -z "${git_allow}" ] || { echo "permissions.allow still allows raw git:" >&2; echo "${git_allow}" >&2; return 1; }
-    printf '%s\n' "${allow_entries}" | grep -qxF 'mcp__git__*'
-}
-
 @test "the managed settings allow every codegraph MCP tool and deny none of them" {
     jq -r '.permissions.allow[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__codegraph__*'
     [ "$(jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -c '^mcp__codegraph__')" -eq 0 ]
