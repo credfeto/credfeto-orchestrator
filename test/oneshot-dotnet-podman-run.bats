@@ -9,7 +9,8 @@
 # podman run-container to run it, with podman's arguments (the prompt among them) on the tool's stdin, and takes
 # timeout's status from the status file the tool writes. It never starts the container twice: a tool stopped while the
 # container ran is taken at its word. With no answer (a usage error, a refusal, a missing tool) it warns and runs the
-# bash version. The run's own dry run, ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN, is on by default.
+# bash version. Since slice 93 of ~109 the run has no dry run of its own: only ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN
+# makes it one.
 # test/oneshot-podman-run-parity.bats checks what both sides do. No container runs: podman is a stand-in throughout.
 
 bats_require_minimum_version 1.5.0
@@ -88,7 +89,6 @@ _nul_words() {
 _live_run() {
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
-    ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN=0
 }
 
 # The run arguments every test's run is given, and the grace lib/globals sets
@@ -97,11 +97,12 @@ _run_globals() {
     AGENT_CONTAINER_KILL_AFTER=60s
 }
 
-@test "the container run's own dry run, ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN, defaults to on and the grace to 60s (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN bash -c \
-        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s" "${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN}" "${AGENT_CONTAINER_KILL_AFTER}"'
+@test "the container run's own dry run is gone, and the grace defaults to 60s (#252)" {
+    local run_dry_run="ORCHESTRATOR_DOTNET_PODMAN_RUN_""DRY_RUN"
+    run env -u "${run_dry_run}" REMOVED_SETTING="${run_dry_run}" bash -c \
+        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s" "${!REMOVED_SETTING-unset}" "${AGENT_CONTAINER_KILL_AFTER}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "1 60s" ]
+    [ "${output}" = "unset 60s" ]
 }
 
 @test "run_container_with_timeout runs timeout podman with /dev/null as stdin and the two files, and never asks ORCHESTRATOR_CMD while switched off (#252)" {
@@ -109,7 +110,6 @@ _run_globals() {
     make_podman_run_cmd_stub
     make_podman_run_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
-    ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN=0
     printf '7' > "${TEST_TMP}/podman_status"
     run --separate-stderr run_container_with_timeout 90 "${TEST_TMP}/out" "${TEST_TMP}/err" image:1 --print $'the\nprompt'
     [ "${status}" -eq 7 ]
@@ -203,37 +203,49 @@ tool stderr" ]
     [[ "${stderr}" == *"no-such-tool podman run-container failed (exit 127); running podman in bash instead" ]]
 }
 
-@test "the run is a dry run by default: the tool logs it on stderr, then bash runs the container (#252)" {
+@test "the run is live by default: the tool runs the container and bash runs no podman (#252)" {
     _run_globals
     make_podman_run_cmd_stub
     make_podman_run_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    # The writes' dry run keeps the default lib/globals gave it
     [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 0 ]
-    [ "${ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN}" = 1 ]
     run --separate-stderr run_container_with_timeout 5400 "${TEST_TMP}/out" "${TEST_TMP}/err" image:1 --print prompt
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
-    [ "${stderr}" = "tool stdout
-tool stderr" ]
-    [ "$(_asked_runs)" = "run-container --timeout 5400 --kill-after 60s --logged-arguments 7 --dry-run" ]
+    [ -z "${stderr}" ]
+    [ "$(_asked_runs)" = "run-container --timeout 5400 --kill-after 60s --logged-arguments 7 --status-file STATUS" ]
     [ "$(_nul_words "${TEST_TMP}/tool_stdin")" = "run --name orchestrator-org --rm --env A=b\\ c image:1 --print prompt" ]
-    [ "$(cat "${TEST_TMP}/out")" = "podman stdout" ]
-    [ "$(cat "${TEST_TMP}/err")" = "podman stderr" ]
+    [ "$(cat "${TEST_TMP}/out")" = "tool stdout" ]
+    [ "$(cat "${TEST_TMP}/err")" = "tool stderr" ]
+    [ ! -f "${TEST_TMP}/podman_argv" ]
 }
 
-@test "the run stays a dry run unless ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN is exactly 0, or with the writes' dry run (#252)" {
+@test "the run is a dry run only while the writes' dry run is on, whatever a leftover run dry run setting says (#252)" {
     _run_globals
     make_podman_run_cmd_stub
     make_podman_run_stub
-    local pass
-    for pass in "0 1" "0 yes" "0 " "1 0"; do
-        rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/podman_argv"
-        ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-        read -r ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN ORCHESTRATOR_DOTNET_PODMAN_RUN_DRY_RUN <<< "${pass}"
-        run --separate-stderr run_container_with_timeout 5400 "${TEST_TMP}/out" "${TEST_TMP}/err" image:1
-        [ "${status}" -eq 0 ]
-        [ "$(_asked_runs)" = "run-container --timeout 5400 --kill-after 60s --logged-arguments 7 --dry-run" ]
-        [ -f "${TEST_TMP}/podman_argv" ]
+    local writes_dry_run value leftover="ORCHESTRATOR_DOTNET_PODMAN_RUN_""DRY_RUN"
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    for writes_dry_run in 0 1; do
+        for value in 0 1 yes '' unset; do
+            rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/podman_argv"
+            ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${writes_dry_run}"
+            if [ "${value}" = unset ]; then
+                unset "${leftover}"
+            else
+                printf -v "${leftover}" '%s' "${value}"
+            fi
+            run --separate-stderr run_container_with_timeout 5400 "${TEST_TMP}/out" "${TEST_TMP}/err" image:1
+            [ "${status}" -eq 0 ]
+            if [ "${writes_dry_run}" = 1 ]; then
+                [ "$(_asked_runs)" = "run-container --timeout 5400 --kill-after 60s --logged-arguments 7 --dry-run" ]
+                [ -f "${TEST_TMP}/podman_argv" ]
+            else
+                [ "$(_asked_runs)" = "run-container --timeout 5400 --kill-after 60s --logged-arguments 7 --status-file STATUS" ]
+                [ ! -f "${TEST_TMP}/podman_argv" ]
+            fi
+        done
     done
 }
 
@@ -242,6 +254,7 @@ tool stderr" ]
     make_podman_run_cmd_stub
     make_podman_run_stub
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
     printf '3' > "${TEST_TMP}/status"
     run --separate-stderr run_container_with_timeout 5400 "${TEST_TMP}/out" "${TEST_TMP}/err" image:1
     [ "${status}" -eq 0 ]
@@ -310,6 +323,8 @@ tool stderr" ]
     [[ "${stderr}" == *"timed out after 1 minutes"* ]]
     grep -q "timed out after 1 minutes" "${TEST_TMP}/notified"
     [ "$(cat "${TEST_TMP}/recorded")" = "Issue 7 0" ]
-    [ "$(cat "${TEST_TMP}/podman_other")" = "rm -f orchestrator-org" ]
+    # The timed-out container is removed through the tool too (no dry run of its own since slice 93 of ~109)
+    [ "$(grep -c '^podman remove-container --name orchestrator-org --hide-output$' "${TEST_TMP}/cmd_args")" = 1 ]
+    [ ! -f "${TEST_TMP}/podman_other" ]
     [ "$(grep -c '^podman run-container ' "${TEST_TMP}/cmd_args")" = 1 ]
 }

@@ -184,21 +184,13 @@ WRAPPER
     printf '%s' "${wrapper}"
 }
 
-# Whether the tool is asked with --dry-run for a case of function $1 as the caller has set the dry-run settings (as
-# _podman_tool_wrote decides): every write with ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1, the removal while
-# ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN is anything but 0, the prune while
-# ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN is anything but 0, the secret removal while
-# ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN is anything but 0, and the pull and the secret's creation only with
-# the area's dry run (since slice 89 of ~109 never: they always run live)
+# Whether the tool is asked with --dry-run for a case of function $1 as the caller has set the dry-run setting (as
+# _podman_tool_wrote decides): every write with ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 (since slice 93 of ~109 no
+# write has a dry run of its own), except the pull and the secret's creation (since slice 89 of ~109 never: they
+# always run live)
 _podman_writes_parity_is_dry() {
     _podman_writes_tool_only "$1" && return 1
-    [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 1 ] && return 0
-    case "$1" in
-        remove_container) [ "${ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN}" != 0 ] ;;
-        cleanup_dangling_images) [ "${ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN}" != 0 ] ;;
-        remove_podman_secrets) [ "${ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN}" != 0 ] ;;
-        *) return 1 ;;
-    esac
+    [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 1 ]
 }
 
 # Runs every case, as the caller has set the switches, and prints one line for each whose output, status, stderr or
@@ -364,19 +356,22 @@ _check_podman_writes_parity_cases() {
 }
 
 # The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
-# as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), live,
-# in the area's dry run and in each write's own dry run (the passes set the area's, the removal's, the prune's and the
-# secret removal's dry runs, in that order). Skipped when it is not set, as in CI, which has no tool on
-# PATH. Since slice 89 of ~109 the pull and the secret's creation run live in every pass.
+# as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), live
+# and in the area's dry run, each also with the writes' former own dry-run settings left at 1, which change nothing
+# since slice 93 of ~109 (the passes set the area's dry run, then those leftovers). Skipped when it is not set, as in
+# CI, which has no tool on PATH. Since slice 89 of ~109 the pull and the secret's creation run live in every pass.
 @test "every podman writes parity case prints, returns and calls the same through ORCHESTRATOR_CMD when switched on (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
     local root="${BATS_TEST_TMPDIR}/root" pass
     mkdir -p "${root}"
     ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
-    for pass in "0 0 0 0" "0 1 0 0" "0 0 1 0" "0 0 0 1" "0 1 1 1" "1 0 0 0"; do
-        read -r ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN ORCHESTRATOR_DOTNET_PODMAN_REMOVE_DRY_RUN \
-            ORCHESTRATOR_DOTNET_PODMAN_PRUNE_DRY_RUN ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_DRY_RUN <<< "${pass}"
+    local leftover_value leftover
+    for pass in "0 0" "0 1" "1 0" "1 1"; do
+        read -r ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN leftover_value <<< "${pass}"
+        for leftover in REMOVE PRUNE SECRET_REMOVE; do
+            printf -v "ORCHESTRATOR_DOTNET_PODMAN_${leftover}_""DRY_RUN" '%s' "${leftover_value}"
+        done
         run _check_podman_writes_parity_cases "${root}" on
         if [ "${status}" -ne 0 ]; then
             printf '%s: %s\n' "${pass}" "${output}"
