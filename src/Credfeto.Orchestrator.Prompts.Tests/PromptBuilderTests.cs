@@ -216,7 +216,8 @@ public sealed class PromptBuilderTests : TestBase
         );
 
         AssertContains(expected: expected, text: text);
-        AssertContains(expected: "do NOT discard them (never mcp__git__restore here)", text: text);
+        AssertContains(expected: "do NOT discard them (never use mcp__git__restore to discard them", text: text);
+        AssertDoesNotContain(unexpected: "never mcp__git__restore here", text: text);
         AssertDoesNotContain(unexpected: "staged and worktree both set", text: text);
     }
 
