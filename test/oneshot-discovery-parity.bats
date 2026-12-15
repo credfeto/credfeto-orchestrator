@@ -98,7 +98,6 @@ _merge_answers() {
 }
 
 @test "the auto-merge, review and base branch checks give the golden answers for every parity case from the field read, and fail closed without one (#252)" {
-    unset ORCHESTRATOR_DOTNET_PREDICATES
     local count i name unset gated base expected armed_base got failures=0
     local decoy='{"autoMergeRequest":{"mergeMethod":"MERGE"},"reviewDecision":"CHANGES_REQUESTED","baseRefName":"decoy"}'
     count=$(jq '.prMergeFields | length' "${PARITY_FIXTURE}")
@@ -148,7 +147,6 @@ _routing_answers() {
 }
 
 @test "the review-decision, merge-state and placeholder checks give the golden answers for every parity case from the field read (#252)" {
-    unset ORCHESTRATOR_DOTNET_PREDICATES
     local count i name changes required dirty placeholder dependency expected got failures=0
     local decoy='{"reviewDecision":"CHANGES_REQUESTED","mergeStateStatus":"DIRTY","files":[{"path":".deleteme.now"}]}'
     count=$(jq '.prRoutingFields | length' "${PARITY_FIXTURE}")
@@ -191,7 +189,6 @@ _labels_added() {
 }
 
 @test "the label sync adds the golden labels for every parity case from the tool's label answers, and nothing when it refuses (#252)" {
-    unset ORCHESTRATOR_DOTNET_PREDICATES
     set_repo_context "org/repo"
     local count i name pr linked expected want got known names mode failures=0
     local decoy='{"labels":[{"name":"AI-Work"},{"name":"bug"},{"name":"5"},{"name":"*"},{"name":"Bug"}]}'

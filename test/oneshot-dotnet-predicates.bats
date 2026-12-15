@@ -4,9 +4,9 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
 # The lib/github-status and lib/github predicates and reads hand their JSON to `ORCHESTRATOR_CMD predicate <name>`
-# (#252), always since slice 67 of ~70 deleted their jq paths, but for the two plan-approval predicates, which do so
-# only with ORCHESTRATOR_DOTNET_PREDICATES=1. The tool's own tests check what it answers; this file checks the
-# hand-over, and test/oneshot-predicates-parity.bats the plan-approval predicates' jq.
+# (#252), always since slice 67 of ~70 deleted their jq paths, and the two plan-approval predicates since slice 96 of
+# ~109 deleted theirs and ORCHESTRATOR_DOTNET_PREDICATES. The tool's own tests check what it answers; this file checks
+# the hand-over, and that a plan-approval predicate the tool gives no answer for is unknown (2), never false.
 
 bats_require_minimum_version 1.5.0
 
@@ -44,20 +44,20 @@ assert_predicate_files_removed() {
     done < "${TEST_TMP}/cmd_files"
 }
 
-@test "ORCHESTRATOR_DOTNET_PREDICATES is off where no tool is found (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_PREDICATES bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PREDICATES}"'
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "0" ]
-}
-
-@test "with ORCHESTRATOR_DOTNET_PREDICATES off only the plan-approval predicates answer with jq, and the rest still ask ORCHESTRATOR_CMD (#252)" {
+@test "the plan-approval predicates ask ORCHESTRATOR_CMD, as every other predicate does, with no jq left to answer them (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=0
+    local name="ORCHESTRATOR_DOTNET_""PREDICATES"
+    # The deleted switch, set off in the environment, sends nothing to jq
+    export "${name}=0"
+    printf '3' > "${TEST_TMP}/predicate_rc"
     run issue_json_has_plan_comment "${ISSUE_JSON}"
-    [ "${status}" -eq 0 ]
+    [ "${status}" -eq 1 ]
+    [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "predicate issue-has-plan-comment " ]
+    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${ISSUE_JSON}" ]
     run issue_json_has_human_plan_approval "${ISSUE_JSON}" me '["owner"]'
     [ "${status}" -eq 1 ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
+    [ "$(sed -n '1,4p' "${TEST_TMP}/cmd_args" | tr '\n' ' ')" = "predicate issue-has-human-plan-approval --me me " ]
+    rm -f "${TEST_TMP}/predicate_rc"
     run pr_json_has_only_passed_checks "${PR_JSON}"
     [ "${status}" -eq 0 ]
     [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "predicate pr-has-only-passed-checks " ]
@@ -65,9 +65,64 @@ assert_predicate_files_removed() {
     [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "predicate labels-include-blocked " ]
 }
 
-@test "each boolean predicate hands its JSON to ORCHESTRATOR_CMD predicate and answers from the exit status when switched on (#252)" {
+@test "a plan-approval predicate is true on exit 0, false on exit 3, and unknown (2) with a warning on any other exit, never false (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
+    local function rc
+    for function in issue_json_has_plan_comment issue_json_has_human_plan_approval; do
+        rm -f "${TEST_TMP}/predicate_rc"
+        printf 'true\n' > "${TEST_TMP}/predicate_output"
+        run --separate-stderr "${function}" "${ISSUE_JSON}" me '["owner"]'
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ -z "${stderr}" ]
+
+        printf '3' > "${TEST_TMP}/predicate_rc"
+        run --separate-stderr "${function}" "${ISSUE_JSON}" me '["owner"]'
+        [ "${status}" -eq 1 ]
+        [ -z "${output}" ]
+        [ -z "${stderr}" ]
+
+        touch "${TEST_TMP}/stderr"
+        for rc in 1 2 4 126 127; do
+            printf '%s' "${rc}" > "${TEST_TMP}/predicate_rc"
+            run --separate-stderr "${function}" "${ISSUE_JSON}" me '["owner"]'
+            [ "${status}" -eq 2 ]
+            [ -z "${output}" ]
+            [[ "${stderr}" == *"fake-orchestrator predicate issue-has-"*" gave no answer (exit ${rc}); taking its answer as unknown" ]]
+            [[ "${stderr}" != *"from the tool"* ]]
+        done
+        rm -f "${TEST_TMP}/stderr"
+    done
+    assert_predicate_files_removed
+}
+
+@test "issue_plan_awaiting_human_approval is unknown (2), never awaiting, when either plan-approval predicate gives no answer (#252)" {
+    make_orchestrator_predicate_stub
+    # Plan known (passed in), approval no answer: unknown, so no Blocked is applied
+    printf '1' > "${TEST_TMP}/predicate_rc"
+    run issue_plan_awaiting_human_approval "${ISSUE_JSON}" me '["owner"]' true
+    [ "${status}" -eq 2 ]
+    # The plan derived here, and no answer for it: unknown, and the approval is never asked
+    rm -f "${TEST_TMP}/cmd_args"
+    run issue_plan_awaiting_human_approval "${ISSUE_JSON}" me '["owner"]'
+    [ "${status}" -eq 2 ]
+    [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "predicate issue-has-plan-comment " ]
+    # Both answered: a plan and no approval is awaiting (0); an approval is not (1); no plan is not (1)
+    printf '3' > "${TEST_TMP}/predicate_rc"
+    run issue_plan_awaiting_human_approval "${ISSUE_JSON}" me '["owner"]' true
+    [ "${status}" -eq 0 ]
+    rm -f "${TEST_TMP}/predicate_rc"
+    run issue_plan_awaiting_human_approval "${ISSUE_JSON}" me '["owner"]' true
+    [ "${status}" -eq 1 ]
+    run issue_plan_awaiting_human_approval "${ISSUE_JSON}" me '["owner"]' false
+    [ "${status}" -eq 1 ]
+    printf '3' > "${TEST_TMP}/predicate_rc"
+    run issue_plan_awaiting_human_approval "${ISSUE_JSON}" me '["owner"]'
+    [ "${status}" -eq 1 ]
+}
+
+@test "each boolean predicate hands its JSON to ORCHESTRATOR_CMD predicate and answers from the exit status (#252)" {
+    make_orchestrator_predicate_stub
     local pair function name
     for pair in pr_json_has_placeholder_file:pr-has-placeholder-file \
         pr_json_has_only_passed_checks:pr-has-only-passed-checks \
@@ -75,8 +130,7 @@ assert_predicate_files_removed() {
         pr_json_has_failed_check_of_unknown_requiredness:pr-has-failed-check-of-unknown-requiredness \
         pr_json_has_pending_ci_checks:pr-has-pending-ci-checks \
         pr_json_has_unaddressed_review_request:pr-has-unaddressed-review-request \
-        pr_json_needs_review_approval:pr-needs-review-approval \
-        issue_json_has_plan_comment:issue-has-plan-comment; do
+        pr_json_needs_review_approval:pr-needs-review-approval; do
         function="${pair%%:*}"
         name="${pair#*:}"
         rm -f "${TEST_TMP}/predicate_rc"
@@ -100,9 +154,8 @@ assert_predicate_files_removed() {
     done
 }
 
-@test "pr_json_is_terminal hands the review-pipeline-finished value to ORCHESTRATOR_CMD, false by default, when switched on (#252)" {
+@test "pr_json_is_terminal hands the review-pipeline-finished value to ORCHESTRATOR_CMD, false by default, (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     run pr_json_is_terminal "${PR_JSON}" true
     [ "${status}" -eq 0 ]
     [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "predicate pr-is-terminal --review-pipeline-finished true " ]
@@ -113,9 +166,8 @@ assert_predicate_files_removed() {
     [ "${status}" -eq 1 ]
 }
 
-@test "issue_json_has_human_plan_approval hands the login and trusted logins to ORCHESTRATOR_CMD and removes the file when switched on (#252)" {
+@test "issue_json_has_human_plan_approval hands the login and trusted logins to ORCHESTRATOR_CMD and removes the file (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     run issue_json_has_human_plan_approval "${ISSUE_JSON}" steward-warden '["owner","member"]'
     [ "${status}" -eq 0 ]
     [ "$(sed -n '1,4p' "${TEST_TMP}/cmd_args" | tr '\n' ' ')" = "predicate issue-has-human-plan-approval --me steward-warden " ]
@@ -131,11 +183,15 @@ assert_predicate_files_removed() {
     run issue_json_has_human_plan_approval "${ISSUE_JSON}" steward-warden '["owner"]'
     [ "${status}" -eq 1 ]
     assert_predicate_files_removed
+
+    printf '1' > "${TEST_TMP}/predicate_rc"
+    run issue_json_has_human_plan_approval "${ISSUE_JSON}" steward-warden '["owner"]'
+    [ "${status}" -eq 2 ]
+    assert_predicate_files_removed
 }
 
-@test "pr_json_latest_trusted_comment_timestamp hands the trusted logins, comments and own login to ORCHESTRATOR_CMD when switched on (#252)" {
+@test "pr_json_latest_trusted_comment_timestamp hands the trusted logins, comments and own login to ORCHESTRATOR_CMD (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     printf '2026-01-02T00:00:00Z' > "${TEST_TMP}/predicate_output"
     run pr_json_latest_trusted_comment_timestamp "${PR_JSON}" '["owner"]' '[{"user":{"login":"owner"}}]' '[{"id":1}]' steward
     [ "${status}" -eq 0 ]
@@ -158,9 +214,8 @@ assert_predicate_files_removed() {
     [ -z "${output}" ]
 }
 
-@test "pr_json_has_unaddressed_trusted_comment compares the tool's timestamp with the last one seen when switched on (#252)" {
+@test "pr_json_has_unaddressed_trusted_comment compares the tool's timestamp with the last one seen (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     printf '2026-01-05T00:00:00Z' > "${TEST_TMP}/predicate_output"
     run pr_json_has_unaddressed_trusted_comment "${PR_JSON}" '["owner"]' 2026-01-04T00:00:00Z
     [ "${status}" -eq 0 ]
@@ -171,9 +226,8 @@ assert_predicate_files_removed() {
     [ "${status}" -eq 1 ]
 }
 
-@test "pr_json_unaddressed_trusted_comments_text hands every input to ORCHESTRATOR_CMD and caps the tool's text when switched on (#252)" {
+@test "pr_json_unaddressed_trusted_comments_text hands every input to ORCHESTRATOR_CMD and caps the tool's text (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     PR_UNADDRESSED_COMMENT_MAX_CHARS=7
     PR_UNADDRESSED_COMMENTS_MAX_CHARS=12
     printf -- '- owner (comment, t):\nhello' > "${TEST_TMP}/predicate_output"
@@ -195,9 +249,8 @@ assert_predicate_files_removed() {
     [ -z "${output}" ]
 }
 
-@test "annotate_pr_json_required_checks prints the tool's JSON as it is, or the input when the tool fails, when switched on (#252)" {
+@test "annotate_pr_json_required_checks prints the tool's JSON as it is, or the input when the tool fails, (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     printf '{"annotated":true}\n' > "${TEST_TMP}/predicate_output"
     local printed
     printed=$(
@@ -228,9 +281,8 @@ assert_predicate_files_removed() {
     [ "${printed}" = "${PR_JSON}x" ]
 }
 
-@test "pr_json_env_block_image_sha and pr_json_lowest_closing_issue print what the tool finds when switched on (#252)" {
+@test "pr_json_env_block_image_sha and pr_json_lowest_closing_issue print what the tool finds (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     printf 'abc123' > "${TEST_TMP}/predicate_output"
     run pr_json_env_block_image_sha "${PR_JSON}"
     [ "${status}" -eq 0 ]
@@ -258,9 +310,8 @@ assert_predicate_files_removed() {
     [ "${status}" -eq 1 ]
 }
 
-@test "commits_json_has_author_identity hands the JSON, login and email to the tool when switched on (#252)" {
+@test "commits_json_has_author_identity hands the JSON, login and email to the tool (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     local commits='{"commits":[{"authors":[{"login":"human"}]}]}'
     printf 'true\n' > "${TEST_TMP}/predicate_output"
     run commits_json_has_author_identity "${commits}" bot bot@example.com
@@ -282,9 +333,8 @@ assert_predicate_files_removed() {
     [ "${status}" -eq 1 ]
 }
 
-@test "json_labels_include_blocked hands the JSON to the tool when switched on (#252)" {
+@test "json_labels_include_blocked hands the JSON to the tool (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     local labels='{"labels":[{"name":"bug"}]}'
     printf 'true\n' > "${TEST_TMP}/predicate_output"
     run json_labels_include_blocked "${labels}"
@@ -304,7 +354,6 @@ assert_predicate_files_removed() {
 
 @test "_dirty_owner_pr_is_blocked asks json_labels_include_blocked about the PR's labels (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     # shellcheck disable=SC2329  # invoked indirectly by _dirty_owner_pr_is_blocked through run
     fetch_pr_fields_json() { printf '{"labels":[{"name":"x"}]}'; }
     printf 'true\n' > "${TEST_TMP}/predicate_output"
@@ -320,9 +369,8 @@ assert_predicate_files_removed() {
     [ "${status}" -eq 2 ]
 }
 
-@test "the predicates fail closed and keep pr_json_has_pending_ci_checks' stderr when ORCHESTRATOR_CMD is missing or complains (#252)" {
+@test "the predicates fail closed, the plan-approval ones as unknown, and keep pr_json_has_pending_ci_checks' stderr when ORCHESTRATOR_CMD is missing or complains (#252)" {
     make_orchestrator_predicate_stub
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     touch "${TEST_TMP}/stderr"
     printf '1' > "${TEST_TMP}/predicate_rc"
     run --separate-stderr pr_json_has_pending_ci_checks "${PR_JSON}"
@@ -333,10 +381,12 @@ assert_predicate_files_removed() {
     [ -z "${stderr}" ]
 
     ORCHESTRATOR_CMD=no-such-orchestrator-command
-    run issue_json_has_human_plan_approval "${ISSUE_JSON}" steward-warden '["owner"]'
-    [ "${status}" -eq 1 ]
-    run issue_json_has_plan_comment "${ISSUE_JSON}"
-    [ "${status}" -eq 1 ]
+    run --separate-stderr issue_json_has_human_plan_approval "${ISSUE_JSON}" steward-warden '["owner"]'
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"no-such-orchestrator-command predicate issue-has-human-plan-approval gave no answer (exit 127); taking its answer as unknown" ]]
+    run --separate-stderr issue_json_has_plan_comment "${ISSUE_JSON}"
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"no-such-orchestrator-command predicate issue-has-plan-comment gave no answer (exit 127); taking its answer as unknown" ]]
     run pr_json_is_terminal "${PR_JSON}" true
     [ "${status}" -eq 1 ]
     run pr_json_has_failed_required_check "${PR_JSON}"
