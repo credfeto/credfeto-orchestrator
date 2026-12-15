@@ -41,9 +41,6 @@ _ask_each() {
     [ -z "${ORCHESTRATOR_DOTNET_CHECKS+set}" ]
     run grep -c 'ORCHESTRATOR_DOTNET_CHECKS' "${REPO_ROOT}/oneshot" "${REPO_ROOT}"/lib/*
     [[ "${output}" != *:[1-9]* ]]
-    ORCHESTRATOR_DOTNET_CHECKS=1
-    run _orchestrator_cmd_area_on checks
-    [ "${status}" -eq 1 ]
     grep -q '^checks next-phase$' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt"
     [ "$(grep -c '^checks ' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt")" -eq 8 ]
 }

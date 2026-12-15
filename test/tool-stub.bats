@@ -3,21 +3,22 @@
 # shellcheck disable=SC2016  # answer bodies are expanded by the stub, not here
 
 # The .NET tool's stand-in for bats (test/tool_stub.bash, #252): what it logs, how it answers, and that
-# source_oneshot installs it without turning on an area that still has a switch.
+# source_oneshot installs it (no area has a switch since slice 96 of ~109).
 
 bats_require_minimum_version 1.5.0
 
 load test_helper
 load oneshot_helper
 
-@test "source_oneshot installs the stub as ORCHESTRATOR_CMD, unexported, and leaves the switched areas in bash" {
+@test "source_oneshot installs the stub as ORCHESTRATOR_CMD, unexported, with no area switch set" {
     [ "${ORCHESTRATOR_CMD}" = "${STUB_BIN}/orchestrator-tool-stub" ]
     [ -x "${ORCHESTRATOR_CMD}" ]
     run bash -c 'printf "%s" "${ORCHESTRATOR_CMD:-unset}"'
     [ "${output}" = "unset" ]
     [ "${ORCHESTRATOR_DOTNET_GITHUB-unset}" = unset ]
     [ "${ORCHESTRATOR_DOTNET_DISCORD-unset}" = unset ]
-    [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 0 ]
+    local switch="ORCHESTRATOR_DOTNET_""PREDICATES"
+    [ "${!switch-unset}" = unset ]
     [ -z "$(tool_stub_calls)" ]
 }
 

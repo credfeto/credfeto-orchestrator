@@ -185,17 +185,6 @@ remove-secrets --name claude-oauth-org" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "the capability check names neither podman nor git as a switched area, whatever a leftover writes switch says (#252)" {
-    local value
-    for value in 1 0 unset; do
-        _set_leftovers "${value}"
-        run _orchestrator_cmd_area_on podman
-        [ "${status}" -eq 1 ]
-        run _orchestrator_cmd_area_on git
-        [ "${status}" -eq 1 ]
-    done
-}
-
 @test "ensure_agent_container_ready removes a leftover container through the tool, and dies when it is not removed (#252)" {
     make_podman_writes_cmd_stub
     make_podman_rm_stub
