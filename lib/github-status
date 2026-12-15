@@ -7,9 +7,9 @@
 # or Issue JSON $2 on stdin. The further arguments are the command's options; an option named --*-file is followed by
 # the content to put in that file, which goes to the tool in a temporary file so no value meets the per-argument size
 # limit. The tool's output and exit status are passed through: a predicate's true is exit 0 and its false exit 3, and
-# input the tool cannot read is exit 1, so a missing or failing tool reads as false. The predicates' own tests are the
-# tool's (src/, over test/fixtures/predicates-parity.json); the plan-approval predicates still have a jq path, behind
-# ORCHESTRATOR_DOTNET_PREDICATES.
+# input the tool cannot read is exit 1, so a missing or failing tool reads as false, but for the plan-approval
+# predicates, which take it as unknown (_plan_predicate_with_orchestrator_cmd). The predicates' own tests are the
+# tool's (src/, over test/fixtures/predicates-parity.json).
 _predicate_with_orchestrator_cmd() {
     local name="$1" json="$2" file status=0
     shift 2
@@ -749,72 +749,61 @@ block_issue_for_idle_exhausted_no_plan() {
     apply_blocked_label_with_reason "Issue" "${item_id}" "${item_repo}" "${reason}"
 }
 
+# Asks `ORCHESTRATOR_CMD predicate <name>` (#252) one of the two plan-approval predicates below, with the Issue JSON $2
+# and the further arguments as _predicate_with_orchestrator_cmd's. Returns 0 when the tool says true (exit 0), 1 when it
+# says false (exit 3), and 2 with a warning for any other exit: no answer (the tool missing, failing, or lacking the
+# command), or input it cannot read. 2 is unknown, never false: a caller acts on neither answer for an unknown (it
+# skips the Issue for the tick), so the plan-approval gate is never decided by a failure. These predicates have no
+# bash version since slice 96 of ~109 deleted their jq paths and the PREDICATES switch; the tool's tests
+# check what it answers (src/, over test/fixtures/predicates-parity.json).
+_plan_predicate_with_orchestrator_cmd() {
+    local name="$1" status=0
+    shift
+    _predicate_with_orchestrator_cmd "${name}" "$@" > /dev/null 2>&1 || status=$?
+    case "${status}" in
+        0) return 0 ;;
+        3) return 1 ;;
+    esac
+    warn "${ORCHESTRATOR_CMD} predicate ${name} gave no answer (exit ${status}); taking its answer as unknown"
+    return 2
+}
+
 # Returns 0 (true) if the pre-fetched Issue JSON contains a comment matching "## Implementation
-# Plan" (case-insensitive). Same detector used to decide whether an issue needs a plan at all
-# (see the identical check embedded into the generated CLAUDE.md, lib/prompts).
+# Plan" (case-insensitive), 1 (false) if not, and 2 (unknown) when the tool gives no answer. Same
+# detector used to decide whether an issue needs a plan at all (see the identical check embedded
+# into the generated CLAUDE.md, lib/prompts).
 issue_json_has_plan_comment() {
-    local issue_json="$1"
-    if [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 1 ] && orchestrator_cmd_supports predicate issue-has-plan-comment; then
-        _predicate_with_orchestrator_cmd issue-has-plan-comment "${issue_json}" > /dev/null 2>&1 || return 1
-        return 0
-    fi
-    printf '%s' "${issue_json}" | jq -e '
-        [.comments[]?.body // ""] | any(test("##\\s*Implementation Plan";"i"))
-    ' > /dev/null 2>&1
+    _plan_predicate_with_orchestrator_cmd issue-has-plan-comment "$1"
 }
 
 # Returns 0 (true) if the pre-fetched Issue JSON holds a genuine HUMAN approval of its latest plan,
-# by the plan-approval rule (#1772) that cfwf issue plan-status --approval applies in the container
-# and lib/prompts asks the agent to run, so the orchestrator and the agent it launches always agree
-# on what counts as "approved". The rule, with its four patterns kept identical to cfwf's in
-# lib/globals: a comment after the latest one matching LOOSE_PLAN_HEADING_PATTERN (any case,
-# anywhere), with a line that is not a Markdown quote, holds a sign-off keyword
-# (APPROVAL_LINE_KEYWORD_PATTERN) and no negation (APPROVAL_NEGATION_PATTERN), whose author's
-# association is in APPROVER_ASSOCIATIONS, and whose author is in $trusted_logins_json, is not a bot,
-# not $me_login (the orchestrator itself, #1286) and not the plan's own author. The trusted list
-# already leaves out the PR-creator account (#1517). It is the stricter of the two rules it
-# replaced on every dimension, so it never accepts what either refused.
+# 1 (false) if not, and 2 (unknown) when the tool gives no answer, which is never an approval. The
+# rule is the plan-approval rule (#1772) that cfwf issue plan-status --approval applies in the
+# container and lib/prompts asks the agent to run, so the orchestrator and the agent it launches
+# always agree on what counts as "approved": a comment after the latest one matching
+# LOOSE_PLAN_HEADING_PATTERN (any case, anywhere), with a line that is not a Markdown quote, holds a
+# sign-off keyword (APPROVAL_LINE_KEYWORD_PATTERN) and no negation (APPROVAL_NEGATION_PATTERN),
+# whose author's association is in APPROVER_ASSOCIATIONS, and whose author is in
+# $trusted_logins_json, is not a bot, not $me_login (the orchestrator itself, #1286) and not the
+# plan's own author. The trusted list already leaves out the PR-creator account (#1517). The tool
+# answers it (`predicate issue-has-human-plan-approval`, test/fixtures/predicates-parity.json).
 issue_json_has_human_plan_approval() {
     local issue_json="$1" me_login="$2" trusted_logins_json="$3"
     # Only a trusted person approves a plan: the trusted Apps (get_trusted_apps) never do (#2181). A list
     # that is missing or not an array stays null, which approves nothing, as before.
     trusted_logins_json=$(trusted_users_from "${trusted_logins_json}") || trusted_logins_json=null
-    if [ "${ORCHESTRATOR_DOTNET_PREDICATES}" = 1 ] && orchestrator_cmd_supports predicate issue-has-human-plan-approval; then
-        _predicate_with_orchestrator_cmd issue-has-human-plan-approval "${issue_json}" \
-            --me "${me_login}" --trusted-file "${trusted_logins_json:-null}" > /dev/null 2>&1 || return 1
-        return 0
-    fi
-    # $a, $c, $i, $me, $planby, $t, $l and $trusted below are jq variables, not shell ones.
-    # shellcheck disable=SC2016
-    printf '%s' "${issue_json}" | jq -e --arg me "${me_login}" --argjson trusted "${trusted_logins_json:-null}" \
-        --arg loose "${LOOSE_PLAN_HEADING_PATTERN}" --arg keyword "${APPROVAL_LINE_KEYWORD_PATTERN}" \
-        --arg negation "${APPROVAL_NEGATION_PATTERN}" --arg associations "${APPROVER_ASSOCIATIONS}" '
-        def loose_plan: (.body // "") | test($loose; "i");
-        def approval_line: (test("^ {0,3}>") | not) and test($keyword; "i") and (test($negation; "i") | not);
-        def approves: (.body // "") | split("\n") | any(.[]; rtrimstr("\r") | approval_line);
-        def approver_association: (.authorAssociation // "") as $a | any($associations | split(" ")[]; . == $a);
-        def bot_author: (.author.login // "") | ascii_downcase | endswith("[bot]");
-        (.comments // []) as $c
-        | ([$c | to_entries[] | select(.value | loose_plan) | .key] | last) as $i
-        | if $i == null then
-            false
-          else
-            ($c[$i].author.login // "" | ascii_downcase) as $planby
-            | (($trusted // []) | map(ascii_downcase)) as $t
-            | any($c[($i + 1):][];
-                (.author.login // "" | ascii_downcase) as $l
-                | $l != "" and $l != ($me | ascii_downcase) and $l != $planby and any($t[]; . == $l)
-                  and approves and approver_association and (bot_author | not))
-          end
-    ' > /dev/null 2>&1
+    _plan_predicate_with_orchestrator_cmd issue-has-human-plan-approval "${issue_json}" \
+        --me "${me_login}" --trusted-file "${trusted_logins_json:-null}"
 }
 
 # Returns 0 (true) if the Issue has a plan comment with no genuine human approval following it —
-# the drift oneshot self-heals by applying Blocked (#1286). Operates on already-fetched issue JSON,
-# no extra API call. See issue_json_has_plan_comment / issue_json_has_human_plan_approval for what
-# "plan" and "approved" mean. Optional fourth argument has_plan_comment ("true"/"false"): when the
-# caller already knows this (oneshot computes it once per Issue for issue_should_advance_unchanged),
-# pass it here too to skip re-deriving it via a second jq pass over the same JSON; omitted entirely
+# the drift oneshot self-heals by applying Blocked (#1286) — 1 (false) if not, and 2 (unknown) when
+# either predicate gives no answer, so no Blocked is applied on a failure. Operates on
+# already-fetched issue JSON, no extra API call. See issue_json_has_plan_comment /
+# issue_json_has_human_plan_approval for what "plan" and "approved" mean. Optional fourth argument
+# has_plan_comment ("true"/"false"): when the caller already knows this (oneshot computes it once per
+# Issue for issue_should_advance_unchanged), pass it here too to skip re-deriving it via a second
+# tool call over the same JSON; omitted entirely
 # (checked via "$#", not a value test, so an explicit empty string can never be mistaken for
 # "not passed"), this derives it itself exactly as before, which is what every direct unit test of
 # this function's own plan-comment detection still wants. Kept as the single call this predicate has,
@@ -822,13 +811,18 @@ issue_json_has_human_plan_approval() {
 # can never drift between two copies, the same concern that centralised
 # issue_json_has_human_plan_approval in the first place.
 issue_plan_awaiting_human_approval() {
-    local issue_json="$1" me_login="$2" trusted_logins_json="$3" has_plan_comment="${4-}"
+    local issue_json="$1" me_login="$2" trusted_logins_json="$3" has_plan_comment="${4-}" status=0
     if [ "$#" -ge 4 ]; then
         [ "${has_plan_comment}" = "true" ] || return 1
     else
-        issue_json_has_plan_comment "${issue_json}" || return 1
+        issue_json_has_plan_comment "${issue_json}" || return "$?"
     fi
-    ! issue_json_has_human_plan_approval "${issue_json}" "${me_login}" "${trusted_logins_json}"
+    issue_json_has_human_plan_approval "${issue_json}" "${me_login}" "${trusted_logins_json}" || status=$?
+    case "${status}" in
+        0) return 1 ;;
+        1) return 0 ;;
+    esac
+    return 2
 }
 
 # Posts a Blocked-marking comment and label when an Issue's own posted plan was never followed by
@@ -1037,14 +1031,16 @@ issue_should_advance_unchanged() {
 # skipped: no plan comment, a board card still at "Not Started" or "Planning", no recovery yet in
 # this Blocked spell, and invocation budget left. A Blocked Issue with a plan is left for its human
 # approval. The budget check also excludes the orchestrator's own idle-exhausted block, which would
-# otherwise be undone on the next tick. Cheap local checks run before the board lookup. A marker or
-# counter the tool cannot read (unknown) means no re-plan: the Issue stays Blocked and skipped,
-# rather than be re-planned (and its humans notified) on every tick.
+# otherwise be undone on the next tick. Cheap local checks run before the board lookup. A marker,
+# counter or plan comment the tool cannot read (unknown) means no re-plan: the Issue stays Blocked
+# and skipped, rather than be re-planned (and its humans notified) on every tick.
 issue_blocked_without_plan_needs_replan() {
-    local item_id="$1" issue_json="$2" board_status replan_status=0 runaway_status=0
+    local item_id="$1" issue_json="$2" board_status replan_status=0 runaway_status=0 plan_status
     issue_blocked_replan_marked "${item_id}" || replan_status=$?
     [ "${replan_status}" -eq 1 ] || return 1
-    issue_json_has_plan_comment "${issue_json}" && return 1
+    plan_status=0
+    issue_json_has_plan_comment "${issue_json}" || plan_status=$?
+    [ "${plan_status}" -eq 1 ] || return 1
     runaway_blocked_marked "Issue" "${item_id}" || runaway_status=$?
     [ "${runaway_status}" -eq 1 ] || return 1
     load_issue_invocation_counts "${item_id}" || return 1

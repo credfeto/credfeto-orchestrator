@@ -53,8 +53,7 @@ _key_state() {
 }
 
 @test "the agent area has no switch and the capability check never asks about it (#252)" {
-    run _orchestrator_cmd_area_on agent
-    [ "${status}" -eq 1 ]
+    [ -z "${ORCHESTRATOR_DOTNET_AGENTS+set}" ]
     grep -q '^agent ssh-key-state$' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt"
     grep -q '^agent stop-ssh-agent$' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt"
 }

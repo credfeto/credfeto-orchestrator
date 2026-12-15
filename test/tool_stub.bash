@@ -18,6 +18,11 @@
 #   predicate pr-annotate-required-checks  prints its stdin unchanged, exit 0
 #   predicate pr-latest-trusted-comment-timestamp, predicate pr-unaddressed-trusted-comments
 #                                          print nothing (no trusted comment), exit 0
+#   predicate issue-has-plan-comment, predicate issue-has-human-plan-approval --me <login> --trusted-file <f>
+#                                          answer with the jq programs lib/github-status ran before the tool always
+#                                          did (slice 96), the plan-approval patterns lib/globals had when the stub
+#                                          was installed: exit 0 for true, 3 for false, 1 where jq fails on the input.
+#                                          The predicates themselves are tested in C# (test/fixtures/predicates-parity.json)
 #   predicate <any other>                  prints nothing, exit 3 (false)
 #   fingerprint <kind> ...                 prints 2:stub-<sha256 of its arguments, stdin and files>, exit 0,
 #                                          so a fingerprint changes exactly when what it was given changes
@@ -260,6 +265,10 @@ setup_tool_stub() {
         printf 'TOOL_STUB_DIR=%q\n' "${TOOL_STUB_DIR}"
         printf 'TOOL_STUB_PUBLISHED_OPTIONS=%q\n' "${REPO_ROOT}/test/fixtures/published-tool-state-options.txt"
         printf 'TOOL_STUB_CAPABILITIES=%q\n' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt"
+        printf 'TOOL_STUB_LOOSE_PLAN_HEADING_PATTERN=%q\n' "${LOOSE_PLAN_HEADING_PATTERN}"
+        printf 'TOOL_STUB_APPROVAL_LINE_KEYWORD_PATTERN=%q\n' "${APPROVAL_LINE_KEYWORD_PATTERN}"
+        printf 'TOOL_STUB_APPROVAL_NEGATION_PATTERN=%q\n' "${APPROVAL_NEGATION_PATTERN}"
+        printf 'TOOL_STUB_APPROVER_ASSOCIATIONS=%q\n' "${APPROVER_ASSOCIATIONS}"
         cat << 'STUB'
 n=$(($(cat "${TOOL_STUB_DIR}/count") + 1))
 printf '%s\n' "${n}" > "${TOOL_STUB_DIR}/count"
@@ -336,6 +345,55 @@ case "$1 ${2:-}" in
         exit 0
         ;;
     "predicate pr-latest-trusted-comment-timestamp" | "predicate pr-unaddressed-trusted-comments") exit 0 ;;
+    "predicate issue-has-plan-comment")
+        status=0
+        jq -e '[.comments[]?.body // ""] | any(test("##\\s*Implementation Plan";"i"))' < "${stdin_file}" > /dev/null 2>&1 \
+            || status=$?
+        case "${status}" in
+            0) exit 0 ;;
+            1) exit 3 ;;
+        esac
+        exit 1
+        ;;
+    "predicate issue-has-human-plan-approval")
+        me=""
+        trusted=null
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            case "${args[i]}" in
+                --me) me="${args[i + 1]}" ;;
+                --trusted-file) trusted=$(cat "${TOOL_STUB_DIR}/file.${n}.trusted-file") ;;
+            esac
+        done
+        status=0
+        # $a, $c, $i, $me, $planby, $t, $l and $trusted below are jq variables, not shell ones.
+        # shellcheck disable=SC2016
+        jq -e --arg me "${me}" --argjson trusted "${trusted:-null}" \
+            --arg loose "${TOOL_STUB_LOOSE_PLAN_HEADING_PATTERN}" --arg keyword "${TOOL_STUB_APPROVAL_LINE_KEYWORD_PATTERN}" \
+            --arg negation "${TOOL_STUB_APPROVAL_NEGATION_PATTERN}" --arg associations "${TOOL_STUB_APPROVER_ASSOCIATIONS}" '
+            def loose_plan: (.body // "") | test($loose; "i");
+            def approval_line: (test("^ {0,3}>") | not) and test($keyword; "i") and (test($negation; "i") | not);
+            def approves: (.body // "") | split("\n") | any(.[]; rtrimstr("\r") | approval_line);
+            def approver_association: (.authorAssociation // "") as $a | any($associations | split(" ")[]; . == $a);
+            def bot_author: (.author.login // "") | ascii_downcase | endswith("[bot]");
+            (.comments // []) as $c
+            | ([$c | to_entries[] | select(.value | loose_plan) | .key] | last) as $i
+            | if $i == null then
+                false
+              else
+                ($c[$i].author.login // "" | ascii_downcase) as $planby
+                | (($trusted // []) | map(ascii_downcase)) as $t
+                | any($c[($i + 1):][];
+                    (.author.login // "" | ascii_downcase) as $l
+                    | $l != "" and $l != ($me | ascii_downcase) and $l != $planby and any($t[]; . == $l)
+                      and approves and approver_association and (bot_author | not))
+              end
+        ' < "${stdin_file}" > /dev/null 2>&1 || status=$?
+        case "${status}" in
+            0) exit 0 ;;
+            1) exit 3 ;;
+        esac
+        exit 1
+        ;;
     predicate\ *) exit 3 ;;
     fingerprint\ *)
         hash=$({

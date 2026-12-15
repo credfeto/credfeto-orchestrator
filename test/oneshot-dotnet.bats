@@ -40,22 +40,25 @@ make_orchestrator_cmd_stub() {
     [ "${output}" = "unset|unset|credfeto-orchestrator" ]
 }
 
-@test "PREDICATES defaults to on where ORCHESTRATOR_CMD is found, and the environment wins either way (#252)" {
+@test "oneshot has no switch for the plan-approval predicates, nothing in lib/ reads one, and they run no jq (#252)" {
+    local switch="ORCHESTRATOR_DOTNET_""PREDICATES"
     mkdir -p "${TEST_TMP}/toolbin"
     printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
     chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${ORCHESTRATOR_DOTNET_PREDICATES}"'
-    run env -u ORCHESTRATOR_DOTNET_PREDICATES -u ORCHESTRATOR_CMD PATH="${TEST_TMP}/toolbin:${PATH}" \
-        bash -c "${read_switches}"
+    run env -u ORCHESTRATOR_CMD -u "${switch}" PATH="${TEST_TMP}/toolbin:${PATH}" \
+        bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${'"${switch}"'-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "1" ]
-    run env -u ORCHESTRATOR_DOTNET_PREDICATES -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PREDICATES=0 \
-        PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${output}" = "unset" ]
+    run env -u ORCHESTRATOR_CMD -u "${switch}" bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s" "${'"${switch}"'-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0" ]
-    run env -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PREDICATES=1 bash -c "${read_switches}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "1" ]
+    [ "${output}" = "unset" ]
+    run grep -rnE "${switch}([^_]|\$)" "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
+    [ "${status}" -eq 1 ]
+    # The plan-approval predicates run no jq of their own, and no area is switched any more
+    [ "$(declare -f issue_json_has_plan_comment issue_json_has_human_plan_approval _plan_predicate_with_orchestrator_cmd \
+        | grep -cw jq)" = 0 ]
+    run grep -rn '_orchestrator_cmd_area_on' "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
+    [ "${status}" -eq 1 ]
 }
 
 @test "oneshot has no ORCHESTRATOR_DOTNET_DISCOVERY switch, and nothing in lib/ or create-project reads one (#252)" {
@@ -1102,7 +1105,6 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
 }
 
 @test "the pull request read's consumers take their answers from the field read, whatever the JSON says (#252)" {
-    unset ORCHESTRATOR_DOTNET_PREDICATES
     local sha=0123456789abcdef0123456789abcdef01234567
     local decoy='{"headRefOid":"fromjson","isCrossRepository":true,"baseRefName":"other","headRefName":"decoy","autoMergeRequest":{},"reviewDecision":"APPROVED","mergeStateStatus":"CLEAN","statusCheckRollup":[]}'
     _PR_FIELDS=(OPEN false UNKNOWN feat/12-thing T "${sha}" false '[]' true false)
@@ -1177,7 +1179,6 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
 }
 
 @test "the pull request read's consumers fail closed when no read filled the fields (#252)" {
-    unset ORCHESTRATOR_DOTNET_PREDICATES
     local pr='{"headRefOid":"0123456789abcdef0123456789abcdef01234567","baseRefName":"main","headRefName":"depends/x","autoMergeRequest":null,"reviewDecision":"APPROVED","mergeStateStatus":"DIRTY","statusCheckRollup":[]}'
     _PR_FIELDS=()
     _PR_FIELDS_MERGE=()

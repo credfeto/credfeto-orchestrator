@@ -371,78 +371,19 @@ self_install_orchestrator_cmd() {
 # The line --capabilities prints first; a binary that prints anything else lists nothing
 _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 
-# Returns 0 when the ORCHESTRATOR_DOTNET_<AREA> switch for the tool verb in $1 is on; 1 when it is off. predicate is
-# ORCHESTRATOR_DOTNET_PREDICATES, which now covers only the plan-approval predicates. fingerprint (since slice 67 of
-# ~70), discord (since slice 68 of ~70), github (since slice 69 of ~95), checks (since slice 70 of ~95), prompt (since
-# slice 71 of ~95), discovery (since slice 75 of ~98), agent (since slice 78 of ~100), the git reads (since slice 79 of
-# ~100) and the podman reads (the container queries and text heuristics since slice 80 of ~101, the Claude result
-# reads since slice 81 of ~101) and state (since slice 88 of ~108) have no switch and every installed binary has them,
-# so they are never checked: always 1 (the image pull and the secret's creation, podman pull-image and create-secret,
-# have no switch since slice 89 of ~109, nor do the git writes since slice 90 of ~109 (the push, the clean and the
-# restore since slice 94 of ~109, their switch gone), nor the other podman writes since slice 95 of ~109 (the container
-# removal, the prune, the secrets' removal and the container run, their switch gone), and none of those is ever named by check_orchestrator_cmd_capabilities, _ORCHESTRATOR_CMD_ALWAYS_ASKED). The
-# self-install's feed reads check the binary's --capabilities themselves (_self_install_feed_read), since they run before this check
-_orchestrator_cmd_area_on() {
-    local switch
-    case "$1" in
-        agent) return 1 ;;
-        checks) return 1 ;;
-        discord) return 1 ;;
-        discovery) return 1 ;;
-        fingerprint) return 1 ;;
-        git) return 1 ;;
-        github) return 1 ;;
-        podman) return 1 ;;
-        predicate) switch=ORCHESTRATOR_DOTNET_PREDICATES ;;
-        prompt) return 1 ;;
-        state) return 1 ;;
-        *) return 1 ;;
-    esac
-    [ "${!switch:-0}" = 1 ]
-}
-
-# The writes that always ask the tool, with no switch and no bash version, one "<verb> <command>" a line between
-# newlines: check_orchestrator_cmd_capabilities never names them as commands that run in bash
-_ORCHESTRATOR_CMD_ALWAYS_ASKED='
-podman pull-image
-podman create-secret
-git reset-origin-remote
-git fetch-prune
-git checkout-branch
-git rebase-onto
-git checkout-tracking-branch
-git stash-push
-git stash-drop
-git clone
-git pull-ff-only
-git checkout-detached
-git push-with-lease
-git clean-ignored
-git restore-checkout
-podman remove-container
-podman prune-images
-podman remove-secrets
-podman run-container
-'
-
 # Checks, once a run, which commands the self-installed binary has (#2095). The bash checkout updates itself within
 # minutes of a merge, but the binary only once a newer package is on the feed and the version cache has expired, so
 # for a while this checkout can ask for a command, or a payload kind, the binary does not have yet. When
 # ORCHESTRATOR_CMD is the self-installed binary (not one the environment set), this asks it for --capabilities, its one
-# line per command, and keeps them in ORCHESTRATOR_CMD_CAPABILITIES for orchestrator_cmd_supports. It asks even with
-# every ORCHESTRATOR_DOTNET_<AREA> off, since the areas whose switch is gone always ask the binary. A line naming
+# line per command, and keeps them in ORCHESTRATOR_CMD_CAPABILITIES for orchestrator_cmd_supports. A line naming
 # options after the command ("state rate-limit --ctype --collate", #252) says the command takes options that came after
 # it: each such line this checkout's own build lists (ORCHESTRATOR_CMD_CAPABILITIES_FILE) and the binary does not goes
 # into ORCHESTRATOR_CMD_UNLISTED_OPTIONS, one "<verb> <command> --<option>" a line, and
 # orchestrator_cmd_listed_options leaves those options out of the command's calls, since a binary built before them
-# would refuse the whole call as a usage error. It logs one line at most: the commands of the areas that are on which
-# this checkout's build lists and the binary lacks, or, for a binary that lists none (one built before
-# --capabilities), the areas that run in bash this run. The commands in _ORCHESTRATOR_CMD_ALWAYS_ASKED are never in
-# that line, since they have no bash to run instead (podman pull-image and create-secret since slice 89 of ~109, the
-# ten git writes since slice 90 of ~109, the other three since slice 94 of ~109, the other four podman writes since
-# slice 95 of ~109): they are asked whatever the binary lists, and a binary without one fails
-# that write, warning each time. Its stderr is thrown away, so an
-# older binary's usage text never reaches the journal. Always returns 0.
+# would refuse the whole call as a usage error. No area runs in bash any more (slice 96 of ~109 deleted the
+# PREDICATES switch, the last), so a command the binary lacks is still asked, and fails as its
+# caller's "no answer", warning each time; this logs nothing. Its stderr is thrown away, so an older binary's usage
+# text never reaches the journal. Always returns 0.
 check_orchestrator_cmd_capabilities() {
     ORCHESTRATOR_CMD_CHECKED=0
     ORCHESTRATOR_CMD_CAPABILITIES=""
@@ -451,54 +392,38 @@ check_orchestrator_cmd_capabilities() {
         || [ "${ORCHESTRATOR_CMD}" != "${ORCHESTRATOR_CMD_INSTALL_DIR}/current/${ORCHESTRATOR_CMD_BINARY}" ]; then
         return 0
     fi
-    local verb text status=0 line version joined option listed=0
-    local -a areas=() missing=() options=()
-    for verb in agent checks discord discovery fingerprint git github podman predicate prompt state; do
-        _orchestrator_cmd_area_on "${verb}" && areas+=("${verb}")
-    done
+    local text status=0 line option
+    local -a options=()
 
     ORCHESTRATOR_CMD_CHECKED=1
-    version=$(_self_install_current_version "${ORCHESTRATOR_CMD_INSTALL_DIR}")
     text=$("${ORCHESTRATOR_CMD}" --capabilities < /dev/null 2> /dev/null) || status=$?
     if [ "${status}" -eq 0 ] && [ "${text%%$'\n'*}" = "${_ORCHESTRATOR_CMD_CAPABILITIES_HEADER}" ]; then
-        listed=1
         case "${text}" in
             *$'\n'*) ORCHESTRATOR_CMD_CAPABILITIES=$'\n'"${text#*$'\n'}"$'\n' ;;
         esac
-    elif [ "${#areas[@]}" -gt 0 ]; then
-        printf -v joined '%s, ' "${areas[@]}"
-        warn "${ORCHESTRATOR_CMD_BINARY} ${version:-(unknown version)} does not list its capabilities (it is older than this checkout), so ${joined%, } run in bash this run"
     fi
 
     if [ -f "${ORCHESTRATOR_CMD_CAPABILITIES_FILE}" ]; then
         while IFS= read -r line || [ -n "${line}" ]; do
-            [[ "${_ORCHESTRATOR_CMD_ALWAYS_ASKED}" == *$'\n'"${line}"$'\n'* ]] && continue
-            if [ -z "${line}" ] || [ "${line}" = "${_ORCHESTRATOR_CMD_CAPABILITIES_HEADER}" ] \
-                || orchestrator_cmd_supports "${line}"; then
-                continue
-            fi
             case "${line}" in
-                *" --"*)
-                    read -r -a options <<< "${line#"${line%%" --"*}"}"
-                    for option in "${options[@]}"; do
-                        ORCHESTRATOR_CMD_UNLISTED_OPTIONS+="${line%%" --"*} ${option}"$'\n'
-                    done
-                    ;;
-                *) [ "${listed}" = 0 ] || ! _orchestrator_cmd_area_on "${line%% *}" || missing+=("${line}") ;;
+                *" --"*) ;;
+                *) continue ;;
             esac
+            orchestrator_cmd_supports "${line}" && continue
+            read -r -a options <<< "${line#"${line%%" --"*}"}"
+            for option in "${options[@]}"; do
+                ORCHESTRATOR_CMD_UNLISTED_OPTIONS+="${line%%" --"*} ${option}"$'\n'
+            done
         done < "${ORCHESTRATOR_CMD_CAPABILITIES_FILE}"
-    fi
-    if [ "${#missing[@]}" -gt 0 ]; then
-        printf -v joined '%s, ' "${missing[@]}"
-        warn "${ORCHESTRATOR_CMD_BINARY} ${version:-(unknown version)} is older than this checkout and lacks ${joined%, }, so those run in bash this run"
     fi
     return 0
 }
 
 # Returns 0 when ORCHESTRATOR_CMD may be asked the command its arguments name ("discord payload work-item",
 # "git head-sha"), 1 when it lacks it, printing nothing either way. Every command may be asked unless
-# check_orchestrator_cmd_capabilities checked the binary this run; then only the commands it listed may be. A caller
-# that gets 1 runs its bash version, as it does with its area off.
+# check_orchestrator_cmd_capabilities checked the binary this run; then only the commands it listed may be. Since slice
+# 96 of ~109 no caller has a bash version to run instead: check_orchestrator_cmd_capabilities asks it about option
+# lines, and the self-install's feed reads check the binary's own list (_self_install_feed_read).
 orchestrator_cmd_supports() {
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"$*"$'\n'* ]]

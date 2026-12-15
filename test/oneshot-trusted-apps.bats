@@ -143,7 +143,6 @@ STUBEOF
 }
 
 @test "a trusted App never approves a plan, even as a collaborator with the approval keyword (#2181)" {
-    unset ORCHESTRATOR_DOTNET_PREDICATES
     TRUSTED_APPS=review-app
     local trusted='["copilot-pull-request-reviewer","credfeto","github-advanced-security[bot]","review-app"]'
     local app issue
@@ -156,6 +155,10 @@ STUBEOF
     issue='{"comments":[{"author":{"login":"bot"},"body":"## Implementation Plan\n..."},{"author":{"login":"credfeto"},"authorAssociation":"OWNER","body":"approved"}]}'
     run issue_json_has_human_plan_approval "${issue}" "bot" "${trusted}"
     [ "${status}" -eq 0 ]
+    # The tool is never handed a trusted App as a person who may approve
+    [[ "$(tool_stub_file "$(tool_stub_calls | wc -l)" trusted-file)" == *'"credfeto"'* ]]
+    [[ "$(tool_stub_file "$(tool_stub_calls | wc -l)" trusted-file)" != *review-app* ]]
+    [[ "$(tool_stub_file "$(tool_stub_calls | wc -l)" trusted-file)" != *copilot-pull-request-reviewer* ]]
 }
 
 @test "a trusted App never adopts a dependency PR, a TRUSTED_APPS App without [bot] included (#2181)" {
