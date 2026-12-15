@@ -103,6 +103,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): the clean and the restore run through the tool; their own dry run is gone
 - .NET rewrite (#252): podman rm, prune, secret rm and run go through the tool; own dry runs gone
 - .NET rewrite (#252): push, clean and pre-check restore: no bash fallback; GIT_WRITES removed
+- .NET rewrite (#252): podman removals, prune and run: no bash fallback; PODMAN_WRITES removed
 - .NET rewrite (#252): an item whose checkout the pre-check cannot restore is skipped for the tick
 ### Deprecated
 ### Removed
