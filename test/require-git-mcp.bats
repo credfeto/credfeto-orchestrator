@@ -382,6 +382,20 @@ EOF"
         "git checkout --patch x" "git checkout -p x" \
         "git diff --no-index a b" \
         "git fetch --all" "git fetch --multiple" "git fetch --tags" "git fetch -t" \
+        "git grep --after-context=3 x" "git grep --all-match -e x -e y" "git grep -e x --and -e y" \
+        "git grep --before-context 3 x" "git grep --cached x" "git grep --column x" \
+        "git grep --context=3 x" "git grep --count x" "git grep --file patterns.txt" \
+        "git grep --file=patterns.txt" "git grep --files-without-match x" \
+        "git grep --function-context x" "git grep --invert-match x" "git grep --max-count=1 x" \
+        "git grep --max-depth=1 x" "git grep --no-index x" "git grep --no-recursive x" \
+        "git grep -e x --not -e y" "git grep --only-matching x" "git grep --open-files-in-pager x" \
+        "git grep -e x --or -e y" "git grep --perl-regexp x" "git grep --recurse-submodules x" \
+        "git grep --show-function x" "git grep --text x" "git grep --textconv x" \
+        "git grep --untracked x" "git grep --word-regexp x" \
+        "git grep -A 3 x" "git grep -B 3 x" "git grep -B3 x" "git grep -C 3 x" "git grep -3 x" "git grep -nA2 x" \
+        "git grep -L x" "git grep -O x" "git grep -P x" "git grep -W x" "git grep -a x" \
+        "git grep -c x" "git grep -ic x" "git grep -f patterns.txt" "git grep -m 1 x" \
+        "git grep -o x" "git grep -p x" "git grep -v x" "git grep -w x" \
         "git ls-remote --tags origin" "git ls-remote -t" \
         "git pull --no-ff" "git pull --rebase" "git pull --rebase=merges" "git pull -r" \
         "git push --all" "git push origin --delete feat/x" "git push --mirror" "git push --prune" \
@@ -435,10 +449,18 @@ EOF"
     local command
     # Sort order: alphabetical by key, ascending, case-insensitive
     local -A expected=(
+        ['git -c core.quotePath=false grep x']='grep'
         ['git add -A']='add'
         ['git apply x.patch']='apply'
         ['git checkout -- x']='restore'
         ['git diff --stat']='diff'
+        ['git grep --files-with-matches x']='grep'
+        ['git grep --fixed-strings --ignore-case --line-number x']='grep'
+        ['git grep --name-only x HEAD']='grep'
+        ['git grep -E -G -r x']='grep'
+        ['git grep -e x -e y origin/main']='grep'
+        ['git grep -Fil x -- src']='grep'
+        ['git grep -I -h -H -z -q x']='grep'
         ['git ls-remote origin feat/x']='ls_remote'
         ['git pull --ff-only']='fast_forward'
         ['git push --force-with-lease']='push'

@@ -147,12 +147,21 @@ names_other_target() {
 
 # "<subcommand> <argument>" glob patterns for forms that the subcommand's tool in GIT_MCP_TOOLS
 # cannot answer, because the argument asks for something the tool has no parameter for (another
-# action, a hunk, a reverse patch, tags, a repository path). Checked against every argument
-# before GIT_MCP_TOOLS, so the call gets the generic refusal rather than a hint whose retry
-# would do something else. Only literal words are listed; another remote or base is
+# action, a hunk, a reverse patch, tags, a repository path, or for grep untracked, index or
+# non-repository files, context lines, counts, a match limit, inverted, whole-word, Perl or
+# boolean matching, a pattern file, a depth limit or a pager). Checked against every argument
+# before GIT_MCP_TOOLS, so the call gets the generic refusal rather than a hint whose retry would
+# do something else. Entries are literal words or word globs; another remote or base is
 # ONLY_TARGET's job, and a form told apart only by some other positional argument (a commit or
 # path for checkout, a new branch name for branch, a single ref for rev-list --count) keeps its
 # tool's hint, since telling those apart would mean parsing every option's value.
+# mcp__git__grep covers -e, -E, -F, -G, -i, -I, -l, -n, -q, -r, --name-only, a tree-ish and
+# pathspecs, and -h, -H, -z, --full-name, --color, --heading, --break and --threads change only how
+# the same matches are printed, so those keep the hint. grep's short options bundle (`-nA2`), so
+# its last two entries refuse any short-option word holding a letter or digit for an option the
+# tool lacks: the first where that letter follows another (`-nA2`, `-ic`), the second where it
+# comes first (`-A`, `-c`, `-3`); a value attached to -e (`-epath`) can match too, which errs
+# towards no hint, never towards a wrong one.
 # Sort order: alphabetical, ascending, case-insensitive
 NO_MCP_TOOL_FORMS=(
   'add --interactive' 'add --patch' 'add -i' 'add -p'
@@ -163,6 +172,13 @@ NO_MCP_TOOL_FORMS=(
   'checkout -' 'checkout --detach' 'checkout --orphan' 'checkout --patch' 'checkout -p'
   'diff --no-index'
   'fetch --all' 'fetch --multiple' 'fetch --tags' 'fetch -t'
+  'grep --after-context*' 'grep --all-match' 'grep --and' 'grep --before-context*' 'grep --cached'
+  'grep --column' 'grep --context*' 'grep --count' 'grep --file' 'grep --file=*'
+  'grep --files-without-match' 'grep --function-context' 'grep --invert-match' 'grep --max-count*'
+  'grep --max-depth*' 'grep --no-index' 'grep --no-recursive' 'grep --not' 'grep --only-matching'
+  'grep --open-files-in-pager*' 'grep --or' 'grep --perl-regexp' 'grep --recurse-submodules'
+  'grep --show-function' 'grep --text' 'grep --textconv' 'grep --untracked' 'grep --word-regexp'
+  'grep -[!-]*[0-9ABCLOPWacfmopvw]*' 'grep -[0-9ABCLOPWacfmopvw]*'
   'ls-remote --tags' 'ls-remote -t'
   'pull --no-ff' 'pull --rebase*' 'pull -r'
   'push --all' 'push --delete' 'push --mirror' 'push --prune' 'push --tags' 'push -d'
