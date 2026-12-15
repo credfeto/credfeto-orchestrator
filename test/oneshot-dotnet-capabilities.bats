@@ -78,7 +78,6 @@ _warnings() {
 }
 
 @test "a self-installed binary that predates --capabilities is asked for nothing else, and the run names every area on (#2095)" {
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_DOTNET_PREDICATES=1
     _install_stand_in old
 
@@ -86,21 +85,21 @@ _warnings() {
 
     [ "${status}" -eq 0 ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so podman, predicate run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so predicate run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
 @test "the missing-commands line names only the commands of areas that are on, never discord (#2095)" {
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    printf 'discord payload work-item\ngit push-with-lease\npodman remove-container\nstate marker\n' > "${TEST_TMP}/lacks"
+    ORCHESTRATOR_DOTNET_PREDICATES=1
+    printf 'discord payload work-item\ngit push-with-lease\npodman remove-container\npredicate issue-has-plan-comment\nstate marker\n' > "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "${status}" -eq 0 ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks podman remove-container, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"lacks predicate issue-has-plan-comment, so those run in bash this run" ]]
 }
 
 @test "a git query the self-installed binary lacks is still asked, and with no answer it fails closed, running no git (#252)" {
@@ -160,14 +159,14 @@ _warnings() {
         count=$((count + 1))
     done < <(grep -ohE 'orchestrator_cmd_supports [a-z]+ [a-z-]+( [a-z-]+)?(;| \|\|)' "${REPO_ROOT}"/lib/* \
         | sed -E 's/^orchestrator_cmd_supports //; s/(;| \|\|)$//' | sort -u)
-    [ "${count}" -ge 3 ]
+    [ "${count}" -ge 2 ]
 }
 
 @test "a podman query, text heuristic or Claude result read the self-installed binary lacks is still asked, and with no answer it fails closed (#252)" {
     local file="${TEST_TMP}/result.json"
     printf '%s' '{"type":"result","result":"Done."}' > "${file}"
-    # The podman writes' switch puts podman among the areas that are on, so the binary's list is read and checked
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    # The plan-approval predicates' switch puts an area on, so the binary's list is read and checked
+    ORCHESTRATOR_DOTNET_PREDICATES=1
     printf 'podman background-stall\npodman container-exists\npodman result-text\npodman result-type-check\n' \
         > "${TEST_TMP}/lacks"
     _install_stand_in
@@ -299,8 +298,8 @@ _run_predicate_cycle() {
 }
 
 @test "the option lines a binary lacks are never named in the missing-commands line (#252)" {
-    # The podman writes' switch puts an area on, so a missing command would be named
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    # The plan-approval predicates' switch puts an area on, so a missing command would be named
+    ORCHESTRATOR_DOTNET_PREDICATES=1
     grep -e ' --' "${CAPABILITIES_FILE}" > "${TEST_TMP}/lacks"
     _install_stand_in
 
@@ -324,18 +323,18 @@ _run_predicate_cycle() {
 
 @test "the per-item state directories are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail closed (#252)" {
     local switch="ORCHESTRATOR_DOTNET_""STATE"
-    # The deleted switch, set in the environment, turns no area on; the podman writes' switch puts podman among the
-    # areas that are on, so the binary's list is read and checked
+    # The deleted switch, set in the environment, turns no area on; the plan-approval predicates' switch puts an area
+    # on, so the binary's list is read and checked
     export "${switch}=1"
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PREDICATES=1
     SESSION_BASE_DIR="${TEST_TMP}/item-state/owner/repo"
-    printf 'state ensure-item-dir\nstate link-pivot-dir\npodman remove-container\n' > "${TEST_TMP}/lacks"
+    printf 'state ensure-item-dir\nstate link-pivot-dir\npredicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks podman remove-container, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"lacks predicate issue-has-plan-comment, so those run in bash this run" ]]
     check_orchestrator_cmd_capabilities 2> /dev/null
     run --separate-stderr ensure_item_state_dir "${SESSION_BASE_DIR}/transcripts/PullRequest_7"
     [ "${status}" -eq 1 ]
@@ -352,16 +351,17 @@ _run_predicate_cycle() {
     [ "$(grep -c '^state link-pivot-dir --issue-dir ' "${TEST_TMP}/calls")" -eq 1 ]
 }
 
-@test "the image pull and the secret's creation are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail (#252)" {
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+@test "the podman writes are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail (#252)" {
+    ORCHESTRATOR_DOTNET_PREDICATES=1
     make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"'
-    printf 'podman pull-image\npodman create-secret\npodman remove-container\n' > "${TEST_TMP}/lacks"
+    printf '%s\n' 'podman pull-image' 'podman create-secret' 'podman remove-container' 'podman prune-images' \
+        'podman remove-secrets' 'podman run-container' 'predicate issue-has-plan-comment' > "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks podman remove-container, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"lacks predicate issue-has-plan-comment, so those run in bash this run" ]]
     check_orchestrator_cmd_capabilities 2> /dev/null
     run --separate-stderr pull_image img:latest
     [ "${status}" -eq 1 ]
@@ -373,13 +373,32 @@ _run_predicate_cycle() {
     [ ! -e "${TEST_TMP}/podman_args" ]
     [ "$(grep -cx 'podman pull-image --image img:latest' "${TEST_TMP}/calls")" -eq 1 ]
     [ "$(grep -cx 'podman create-secret --name claude-oauth-org' "${TEST_TMP}/calls")" -eq 1 ]
+    run --separate-stderr remove_container orchestrator-org quiet
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman remove-container failed (exit 2); the removal not done"* ]]
+    run --separate-stderr cleanup_dangling_images
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman prune-images failed (exit 2); the prune not done"* ]]
+    run --separate-stderr remove_podman_secrets claude-oauth-org
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman remove-secrets failed (exit 2); the secrets' removal not done"* ]]
+    PODMAN_RUN_ARGS=(run --rm)
+    run --separate-stderr run_container_with_timeout 60 "${TEST_TMP}/out" "${TEST_TMP}/err" img:latest --version
+    [ "${status}" -eq 125 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman run-container failed (exit 2); the run not done"* ]]
+    [[ "${stderr}" != *Usage* ]]
+    [ ! -e "${TEST_TMP}/podman_args" ]
+    [ "$(grep -cx 'podman remove-container --name orchestrator-org --hide-output' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -cx 'podman prune-images' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -cx 'podman remove-secrets --name claude-oauth-org' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -c '^podman run-container --timeout 60 ' "${TEST_TMP}/calls")" -eq 1 ]
 }
 
 @test "the git writes with no bash version are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail, running no git (#252)" {
     local repo="${TEST_TMP}/repo" command
     git init -q -b main "${repo}"
     git -C "${repo}" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    ORCHESTRATOR_DOTNET_PREDICATES=1
     REPO_WORK_DIR="${repo}"
     OWNER=org
     REPO=repo
@@ -387,13 +406,13 @@ _run_predicate_cycle() {
         stash-drop clone pull-ff-only checkout-detached push-with-lease clean-ignored restore-checkout; do
         printf 'git %s\n' "${command}" >> "${TEST_TMP}/lacks"
     done
-    printf 'podman remove-container\n' >> "${TEST_TMP}/lacks"
+    printf 'predicate issue-has-plan-comment\n' >> "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks podman remove-container, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"lacks predicate issue-has-plan-comment, so those run in bash this run" ]]
     check_orchestrator_cmd_capabilities 2> /dev/null
     make_stub git 'printf "%s\n" "$*" >> "${TEST_TMP}/git_args"'
     run --separate-stderr reset_origin_remote
@@ -437,8 +456,8 @@ _run_predicate_cycle() {
 
 @test "a project cache read the self-installed binary lacks is still asked, and with no answer it is unknown, reading nothing in bash (#252)" {
     local status=0
-    # The podman writes' switch puts an area on, so the binary's list is read and checked
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    # The plan-approval predicates' switch puts an area on, so the binary's list is read and checked
+    ORCHESTRATOR_DOTNET_PREDICATES=1
     OWNER=owner
     REPO_FULL=owner/repo
     mkdir -p "${SESSION_BASE_DIR}"
@@ -462,8 +481,8 @@ _run_predicate_cycle() {
 }
 
 @test "a counter, marker, digest, project cache or record write the self-installed binary lacks is still asked, and with no answer it is taken as not made, nothing written in bash (#252)" {
-    # The podman writes' switch puts an area on, so the binary's list is read and checked
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    # The plan-approval predicates' switch puts an area on, so the binary's list is read and checked
+    ORCHESTRATOR_DOTNET_PREDICATES=1
     OWNER=owner
     REPO_FULL=owner/repo
     printf 'state save-project-cache\nstate mark\nstate save-digest-marker\nstate save-infra-failures\nstate save-precheck-result\n' \

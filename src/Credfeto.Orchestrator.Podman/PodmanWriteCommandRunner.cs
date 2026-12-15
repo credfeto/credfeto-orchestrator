@@ -14,8 +14,8 @@ public sealed class PodmanWriteCommandRunner
 {
     public const int Usage = 2;
 
-    // The write cannot be done exactly as bash would do it; nothing has been changed. lib/podman does the removal, the
-    // prune and the secret removal in bash instead, and takes a refused pull or secret creation as failed
+    // The write cannot be done exactly as bash would do it; nothing has been changed. lib/podman takes it as a write not
+    // done (since slice 95 of ~109 no podman write has a bash version)
     public const int Refused = 3;
 
     // podman could not be run
@@ -58,8 +58,8 @@ public sealed class PodmanWriteCommandRunner
 
         Exit codes: 0 podman succeeded (and for every dry run that logged, and every prune or secret removal podman
         ran); 1 podman failed, whatever its status; 2 a usage error; 3 the write cannot be done exactly as bash would
-        (an argument that is not UTF-8, or holds U+FFFD), stdin unread: lib/podman then does a removal, prune or
-        secret removal in bash, and takes a pull or secret creation as failed; 125 podman could not be run.
+        (an argument that is not UTF-8, or holds U+FFFD), stdin unread: lib/podman then takes the write as not done;
+        125 podman could not be run.
         run-container exits with timeout's status once the status file says "started"; before that, 2 is a usage
         error, 3 a run it cannot do exactly as bash would (an argument that is not UTF-8, stdin not NUL-ended or
         empty, --logged-arguments above the arguments given, a status file it cannot write), 125 timeout could not be

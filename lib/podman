@@ -614,13 +614,13 @@ setup_cgroup_leaf() {
 # Only untagged images are pruned — the current ORCHESTRATOR_IMAGE is always
 # tagged and is never removed.  Suppresses errors so that a failure to prune
 # (e.g. no images to prune, podman storage not initialised) is never fatal.
-# With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool prunes them (_podman_tool_wrote).
+# The tool always prunes them (podman prune-images, _podman_tool_did; since slice 95 of ~109 there is no switch, dry
+# run or bash version). When the tool gives no answer this warns that the prune was not done and still returns 0:
+# the images are left for the next prune.
 cleanup_dangling_images() {
     local podman_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] && _podman_tool_wrote prune-images; then
-        return 0
-    fi
-    podman image prune --force > /dev/null 2>&1 || true
+    _podman_tool_did prune-images || true
+    return 0
 }
 
 # Succeeds when a work item's directory (a transcript or CodeGraph index directory, for
@@ -1059,18 +1059,18 @@ remove_podman_secret() {
 }
 
 # Removes the podman secrets named in the arguments with one podman secret rm, its output hidden, and returns 0
-# whatever podman does (a secret already gone is not a failure). With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool
-# removes them (_podman_tool_wrote).
+# whatever podman does (a secret already gone is not a failure). The tool always removes them (podman remove-secrets,
+# _podman_tool_did; since slice 95 of ~109 there is no switch, dry run or bash version). When the tool gives no answer
+# this warns that the secrets' removal was not done and still returns 0: a secret left behind makes the next launch's
+# create_secret fail, and create_podman_secret then notifies and dies before any container starts.
 remove_podman_secrets() {
     local name podman_tool_status
     local -a tool_args=()
     for name in "$@"; do
         tool_args+=(--name "${name}")
     done
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] && _podman_tool_wrote remove-secrets "${tool_args[@]}"; then
-        return 0
-    fi
-    podman secret rm "$@" > /dev/null 2>&1 || true
+    _podman_tool_did remove-secrets "${tool_args[@]}" || true
+    return 0
 }
 
 # Creates the podman secret named in $1 from what stdin holds (podman secret create <name> -), podman's output passed
@@ -1886,54 +1886,21 @@ _podman_tool_answers() {
     return 1
 }
 
-# Runs one lib/podman write through Credfeto.Orchestrator.Cmd (ORCHESTRATOR_DOTNET_PODMAN_WRITES=1, #252) and returns 0
-# when the tool did it, leaving the status the shell function returns in podman_tool_status (the caller declares it
-# local). The tool runs the same podman command, with podman's stdout and stderr passed straight through (the tool's
-# stdout is sent to stderr here, as every lib/podman write sends podman's), and exits with the function's own status,
-# 0 or 1. Any other status (2 a usage error, 3 a write it cannot do exactly as bash would, 125 podman could not be
-# run, 126 or 127 the tool is missing, 130 and above a signal) warns and returns 1, and the caller runs its bash
-# version: a podman rm -f of a container already removed, a prune with nothing left to prune and a podman secret rm of
-# secrets already gone change nothing, so that ends where bash alone would. It serves container removal
-# (remove-container), the dangling-image prune (prune-images) and the secret removal (remove-secrets); the pull and the
-# secret's creation always ask the tool through _podman_tool_did.
-# With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the podman
-# command it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run
-# failed). Since slice 93 of ~109 none of the three has a dry run of its own.
-_podman_tool_wrote() {
-    local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}"
-    shift
-    orchestrator_cmd_supports podman "${command}" || return 1
-    if [ "${dry_run}" = 1 ]; then
-        "${ORCHESTRATOR_CMD}" podman "${command}" "$@" --dry-run < /dev/null >&2
-        status=$?
-        if [ "${status}" -ne 0 ]; then
-            warn "${ORCHESTRATOR_CMD} podman ${command} --dry-run failed (exit ${status}); running podman in bash"
-        fi
-        return 1
-    fi
-    "${ORCHESTRATOR_CMD}" podman "${command}" "$@" < /dev/null >&2
-    status=$?
-    case "${status}" in
-        0 | 1)
-            podman_tool_status=${status}
-            return 0
-            ;;
-    esac
-    warn "${ORCHESTRATOR_CMD} podman ${command} failed (exit ${status}); running podman in bash instead"
-    return 1
-}
-
-# Runs the image pull (pull-image, from pull_image) or the secret's creation (create-secret, from create_secret)
-# through Credfeto.Orchestrator.Cmd and returns 0 when the tool answered, leaving the shell function's status, 0 when
-# podman succeeded or 1 when it failed, in podman_tool_status (the caller declares it local). Since slice 89 of ~109
-# both always ask the tool: there is no switch, no capability check, no dry run and no podman run in bash. The tool
-# runs the same podman command with podman's stdout and stderr passed straight through. pull-image gets /dev/null as
-# stdin and its stdout is sent to stderr, as pull_image has always sent podman's. create-secret is run with the
+# Runs one lib/podman write through Credfeto.Orchestrator.Cmd and returns 0 when the tool answered, leaving the shell
+# function's status, 0 when podman succeeded or 1 when it failed, in podman_tool_status (the caller declares it local):
+# the image pull (pull-image, from pull_image), the secret's creation (create-secret, from create_secret), the
+# container removal (remove-container, from remove_container), the dangling-image prune (prune-images, from
+# cleanup_dangling_images) and the secrets' removal (remove-secrets, from remove_podman_secrets). They always ask the
+# tool (the pull and the creation since slice 89 of ~109, the other three since slice 95 of ~109): there is no switch,
+# no capability check, no dry run and no podman run in bash. The tool runs the same podman command with podman's stdout
+# and stderr passed straight through. Every command but create-secret gets /dev/null as stdin and its stdout is sent
+# to stderr, as lib/podman's writes have always sent podman's. create-secret is run with the
 # caller's stdin, which holds the secret, and the caller's stdout, as podman secret create had them; podman inherits
 # both from the tool, so the secret goes straight to podman and the tool never reads it. Any other exit status (2 a
 # usage error, 3 an argument that is not UTF-8 or holds U+FFFD, 125 podman could not be run, 126 or 127 the tool is
-# missing, 130 and above a signal) is no answer: this warns that the pull or the secret's creation was not done and
-# returns 1, and the shell function returns 1 (failed), which its caller handles as a failed pull or creation.
+# missing, 130 and above a signal) is no answer: this warns that the write was not done and returns 1, and the shell
+# function handles it as its own failure (pull_image, create_secret and remove_container return 1;
+# cleanup_dangling_images and remove_podman_secrets, which never fail, return 0).
 _podman_tool_did() {
     local command="$1" status what
     shift
@@ -1952,14 +1919,18 @@ _podman_tool_did() {
     case "${command}" in
         pull-image) what="the pull" ;;
         create-secret) what="the secret's creation" ;;
+        remove-container) what="the removal" ;;
+        prune-images) what="the prune" ;;
+        remove-secrets) what="the secrets' removal" ;;
         *) what="the ${command}" ;;
     esac
     warn "${ORCHESTRATOR_CMD} podman ${command} failed (exit ${status}); ${what} not done"
     return 1
 }
 
-# Runs one container run through Credfeto.Orchestrator.Cmd (ORCHESTRATOR_DOTNET_PODMAN_WRITES=1, #252) and returns 0 when
-# the tool ran it, leaving timeout's status in podman_tool_status (the caller declares it local). Arguments as
+# Runs one container run through Credfeto.Orchestrator.Cmd and returns 0 when the tool ran it, leaving timeout's status
+# in podman_tool_status (the caller declares it local). Since slice 95 of ~109 the run always asks the tool: there is no
+# switch, no capability check, no dry run and no podman run in bash. Arguments as
 # run_container_with_timeout's. The podman arguments (PODMAN_RUN_ARGS, the image and the command's arguments, the
 # prompt among them) go to the tool on stdin, NUL-terminated, never on its command line; the tool never writes them
 # anywhere, gives timeout and podman /dev/null as stdin, runs timeout --kill-after=<AGENT_CONTAINER_KILL_AFTER>
@@ -1968,32 +1939,18 @@ _podman_tool_did() {
 # starts timeout, and timeout's status on a second line once it has ended: a status line is the answer; "started"
 # alone means the tool was stopped while the container ran, so this warns and returns the tool's own status as the
 # answer, never starting the container a second time; anything else (a usage error, a refusal, timeout could not be
-# started, the tool is missing) is no answer: what the tool printed is copied to stderr, this warns and returns 1,
-# and the caller runs its bash version, which recreates both files.
-# With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on this function's stderr
-# the command it would run, with only the run arguments and the image shown (--logged-arguments) and the command's
-# arguments counted, starts nothing, and this returns 1 so bash runs the container (warning first when the dry run
-# failed). Since slice 93 of ~109 the run has no dry run of its own.
+# started, the tool is missing) is no answer: the container never started, what the tool printed stays in the two
+# files, and this warns that the run was not done and returns 1.
 _podman_tool_ran() {
     local duration="$1" out_file="$2" err_file="$3" image="$4" status status_file started ran
     shift 4
-    orchestrator_cmd_supports podman run-container || return 1
     local -a tool_args=(
         --timeout "${duration}"
         --kill-after "${AGENT_CONTAINER_KILL_AFTER}"
         --logged-arguments "$((${#PODMAN_RUN_ARGS[@]} + 1))"
     )
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 1 ]; then
-        "${ORCHESTRATOR_CMD}" podman run-container "${tool_args[@]}" --dry-run \
-            < <(printf '%s\0' "${PODMAN_RUN_ARGS[@]}" "${image}" "$@" 2> /dev/null) >&2
-        status=$?
-        if [ "${status}" -ne 0 ]; then
-            warn "${ORCHESTRATOR_CMD} podman run-container --dry-run failed (exit ${status}); running podman in bash"
-        fi
-        return 1
-    fi
     status_file=$(mktemp --suffix=.run-status) || {
-        warn "Failed to create the status file for ${ORCHESTRATOR_CMD} podman run-container; running podman in bash instead"
+        warn "Failed to create the status file for ${ORCHESTRATOR_CMD} podman run-container; the run not done"
         return 1
     }
     tool_args+=(--status-file "${status_file}")
@@ -2017,31 +1974,25 @@ _podman_tool_ran() {
         fi
         return 0
     fi
-    cat "${err_file}" >&2 2> /dev/null
-    warn "${ORCHESTRATOR_CMD} podman run-container failed (exit ${status}); running podman in bash instead"
+    warn "${ORCHESTRATOR_CMD} podman run-container failed (exit ${status}); the run not done"
     return 1
 }
 
 # Removes the container named in $1 (podman rm -f) and returns 0 when podman did, 1 when it failed. podman's stdout
 # goes to stderr and its stderr is shown, as the leftover container's removal in ensure_agent_container_ready shows
 # them; with "quiet" second both are hidden, as the removal of a failed pre-check's container
-# (run_precommit_precheck) and of a timed-out agent container (run_claude_fresh) hide them. With
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool removes it (_podman_tool_wrote).
+# (run_precommit_precheck) and of a timed-out agent container (run_claude_fresh) hide them. The tool always removes it
+# (podman remove-container, _podman_tool_did; since slice 95 of ~109 there is no switch, dry run or bash version). When
+# the tool gives no answer this warns that the removal was not done and returns 1, a failed removal: the leftover
+# container's caller notifies and dies, the pre-check's warns, and the timed-out session's goes on to its own die.
 remove_container() {
     local name="$1" mode="${2:-}" podman_tool_status
     local -a tool_args=()
     if [ "${mode}" = quiet ]; then
         tool_args=(--hide-output)
     fi
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] \
-        && _podman_tool_wrote remove-container --name "${name}" "${tool_args[@]+"${tool_args[@]}"}"; then
-        return "${podman_tool_status}"
-    fi
-    if [ "${mode}" = quiet ]; then
-        podman rm -f "${name}" > /dev/null 2>&1 || return 1
-    else
-        podman rm -f "${name}" >&2 || return 1
-    fi
+    _podman_tool_did remove-container --name "${name}" "${tool_args[@]+"${tool_args[@]}"}" || return 1
+    return "${podman_tool_status}"
 }
 
 # Pulls the image named in $1 (podman pull) and returns 0 when podman did, 1 when it failed. podman's stdout goes to
@@ -2060,27 +2011,17 @@ pull_image() {
 # both name the same file, as the pre-check's log does), and returns timeout's status as it is: 0, the container's
 # own status, 124 when the duration ran out, 137 when timeout had to SIGKILL it after the grace, 125 to 127 from
 # timeout itself, 128 + n for a signal. run_claude_fresh runs the agent session with it and run_precommit_precheck
-# the pre-check. With ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 the tool runs it (_podman_tool_ran), the prompt and every
-# other argument reaching it on stdin.
-# The files are made by the caller with mktemp (or : >), so the redirections are intentionally unprivileged.
+# the pre-check. The tool always runs it (_podman_tool_ran; since slice 95 of ~109 there is no switch, dry run or bash
+# version), the prompt and every other argument reaching it on stdin. When the tool gives no answer the container never
+# started: this returns 125, the status timeout gives when it cannot run its command, so run_claude_fresh takes it as a
+# pre-flight failure (retried next tick, not counted against the item) and the pre-check as an error (its log has no
+# start marker). The container is never started a second time.
+# The files are made by the caller with mktemp (or : >).
 run_container_with_timeout() {
     local duration="$1" out_file="$2" err_file="$3" image="$4" podman_tool_status
     shift 4
-    if [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" = 1 ] \
-        && _podman_tool_ran "${duration}" "${out_file}" "${err_file}" "${image}" "$@"; then
-        return "${podman_tool_status}"
-    fi
-    if [ "${err_file}" = "${out_file}" ]; then
-        # shellcheck disable=SC2024
-        timeout --kill-after="${AGENT_CONTAINER_KILL_AFTER}" "${duration}" \
-            podman "${PODMAN_RUN_ARGS[@]}" "${image}" "$@" \
-            < /dev/null > "${out_file}" 2>&1 || return
-    else
-        # shellcheck disable=SC2024
-        timeout --kill-after="${AGENT_CONTAINER_KILL_AFTER}" "${duration}" \
-            podman "${PODMAN_RUN_ARGS[@]}" "${image}" "$@" \
-            < /dev/null > "${out_file}" 2> "${err_file}" || return
-    fi
+    _podman_tool_ran "${duration}" "${out_file}" "${err_file}" "${image}" "$@" || return 125
+    return "${podman_tool_status}"
 }
 
 # Returns 0 when podman can inspect the name in $1 (podman inspect: a container, or any other object of that name) and
