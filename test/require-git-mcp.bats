@@ -345,10 +345,8 @@ EOF"
     local -A expected=(
         ['git branch --delete old']='delete_branch'
         ['git checkout -- README.md']='restore'
-        ['git checkout -B feat/x']='create_branch'
         ['git config --get-all user.email']='identity'
         ['git switch --create feat/x']='create_branch'
-        ['git switch -C feat/x']='create_branch'
     )
     for command in "${!expected[@]}"; do
         assert_command_names "${command}" "mcp__git__${expected[${command}]} from the git MCP server instead"
@@ -372,10 +370,10 @@ EOF"
     for command in \
         "git add --interactive" "git add --patch x" "git add -i" "git add -p" \
         "git apply --reverse x.patch" "git apply -R x.patch" \
-        "git branch --copy a b" "git branch --edit-description" "git branch --force a HEAD" \
-        "git branch --move a b" "git branch --set-upstream-to=origin/a" "git branch --unset-upstream" \
-        "git branch -C a b" "git branch -c a b" "git branch -f a HEAD" "git branch -M a b" \
-        "git branch -m a b" "git branch -u origin/a" "git branch -D old" \
+        "git branch --copy" "git branch --edit-description" "git branch --force" \
+        "git branch --move" "git branch --set-upstream-to=origin/a" "git branch --unset-upstream" \
+        "git branch -C" "git branch -c" "git branch -f" "git branch -M" \
+        "git branch -m" "git branch -u" "git branch -D" \
         "git checkout -" "git checkout --detach HEAD" "git checkout --orphan x" \
         "git checkout --patch x" "git checkout -p x" \
         "git checkout -- ." "git checkout ./" "git checkout HEAD -- :/" \
@@ -397,8 +395,8 @@ EOF"
         "git grep -o x" "git grep -p x" "git grep -v x" "git grep -w x" \
         "git ls-remote --tags origin" "git ls-remote -t" \
         "git pull --no-ff" "git pull --rebase" "git pull --rebase=merges" "git pull -r" \
-        "git push --all" "git push origin --delete feat/x" "git push --mirror" "git push --prune" \
-        "git push --tags" "git push origin -d feat/x" \
+        "git push --all" "git push origin --delete HEAD" "git push --mirror" "git push --prune" \
+        "git push --tags" "git push origin -d HEAD" \
         "git rebase --edit-todo" "git rebase --exec=true" "git rebase --interactive" \
         "git rebase --onto=origin/main" "git rebase --quit" "git rebase --skip" \
         "git rebase -i" "git rebase -x" \
@@ -407,7 +405,59 @@ EOF"
         "git rev-parse --local-env-vars" "git rev-parse --show-toplevel" \
         "git stash --patch" "git stash push -p" "git stash apply" "git stash branch x" "git stash clear" \
         "git stash create" "git stash drop" "git stash store abc" \
-        "git switch -" "git switch --detach HEAD" "git switch --orphan x" "git switch -d HEAD"; do
+        "git switch -" "git switch --detach HEAD" "git switch --orphan x" "git switch -d HEAD" \
+        "git add --dry-run ." "git add --force x" "git add --intent-to-add x" "git add --update" \
+        "git add -Af x" "git add -u" "git add -N x" "git add -n ." \
+        "git apply --3way x.patch" "git apply --cached x.patch" "git apply --numstat x.patch" \
+        "git apply --reject x.patch" "git apply --stat x.patch" "git apply --summary x.patch" "git apply -3 x.patch" \
+        "git branch --contains=HEAD" "git branch --merged" "git branch --no-contains=HEAD" \
+        "git branch --no-merged" "git branch --points-at=HEAD" "git branch -rd" "git branch -df" \
+        "git checkout --conflict=diff3 x" "git checkout --force main" "git checkout --merge main" \
+        "git checkout --ours -- x" "git checkout --theirs -- x" "git checkout -B feat/x" "git checkout -f main" \
+        "git checkout -m main" \
+        "git diff --color-words" "git diff --diff-filter=A" "git diff --function-context" \
+        "git diff --ignore-all-space" "git diff --ignore-blank-lines" "git diff --ignore-space-at-eol" \
+        "git diff --ignore-space-change" "git diff --word-diff" "git diff -b" "git diff -Gfoo" "git diff -R" \
+        "git diff -Sfoo" "git diff -W" "git diff -w" \
+        "git fetch --dry-run" \
+        "git log --after=2026-01-01" "git log --all" "git log --ancestry-path" "git log --author=x" \
+        "git log --before=2026-01-01" "git log --branches" "git log --cherry-pick" "git log --committer=x" \
+        "git log --diff-filter=A" "git log --first-parent" "git log --follow x" "git log --grep=x" \
+        "git log --left-right" "git log --max-parents=1" "git log --merges" "git log --min-parents=2" \
+        "git log --name-only" "git log --name-status" "git log --no-merges" "git log --numstat" \
+        "git log --patch" "git log --remotes" "git log --reverse" "git log --shortstat" "git log --since=1.week" \
+        "git log --skip=5" "git log --stat" "git log --tags" "git log --until=1.week" "git log --walk-reflogs" \
+        "git log -g" "git log -Gfoo" "git log -L1,2:x" "git log -p" "git log -Sfoo" "git log -u" \
+        "git ls-files --deleted" "git ls-files --eol" "git ls-files --killed" "git ls-files --modified" \
+        "git ls-files --stage" "git ls-files --unmerged" "git ls-files --with-tree=HEAD" "git ls-files -om" "git ls-files -s" \
+        "git ls-remote --get-url" "git ls-remote --symref origin" \
+        "git ls-tree --long HEAD" "git ls-tree -d HEAD" "git ls-tree -l HEAD" \
+        "git merge-base --all a b" "git merge-base --fork-point origin/main" "git merge-base --independent a b" \
+        "git merge-base --octopus a b c" \
+        "git mv --dry-run a b" "git mv --force a b" "git mv -vf a b" "git mv -k a b" \
+        "git pull --all" "git pull --allow-unrelated-histories" "git pull --autostash" "git pull --no-commit" \
+        "git pull --squash" "git pull --strategy=ours" "git pull -s" "git pull -Xours" \
+        "git push --dry-run" "git push --follow-tags" "git push --no-verify" "git push --push-option=x" \
+        "git push --recurse-submodules=check" "git push --signed" "git push -n" "git push -o" \
+        "git rebase --autosquash" "git rebase --autostash" "git rebase --committer-date-is-author-date" \
+        "git rebase --force-rebase" "git rebase --ignore-date" "git rebase --keep-base" "git rebase --no-ff" \
+        "git rebase --no-verify" "git rebase --rebase-merges" "git rebase --reset-author-date" "git rebase --root" \
+        "git rebase --signoff" "git rebase --strategy=ort" "git rebase --update-refs" "git rebase -f" "git rebase -r" \
+        "git rebase -s" "git rebase -Xours" \
+        "git restore --conflict=diff3 x" "git restore --merge x" "git restore --ours x" "git restore --theirs x" \
+        "git restore -m x" "git restore ." "git restore --staged ./" "git restore :/" \
+        "git rev-parse --after=1.week" "git rev-parse --all" "git rev-parse --before=1.week" "git rev-parse --branches" \
+        "git rev-parse --disambiguate=abc" "git rev-parse --glob=x" "git rev-parse --parseopt" "git rev-parse --path-format=absolute" \
+        "git rev-parse --remotes" "git rev-parse --resolve-git-dir x" "git rev-parse --shared-index-path" \
+        "git rev-parse --since=1.week" "git rev-parse --sq-quote x" "git rev-parse --symbolic-full-name HEAD" \
+        "git rev-parse --tags" "git rev-parse --until=1.week" \
+        "git rm --dry-run x" "git rm --force x" "git rm -r ." "git rm -r ./" "git rm -r :/" "git rm -rf x" "git rm -n x" \
+        "git show :README.md" \
+        "git stash --all" "git stash pop --index" "git stash --keep-index" "git stash push --pathspec-from-file=x" \
+        "git stash --staged" "git stash -a" "git stash -k" "git stash -S" \
+        "git switch --conflict=diff3 main" "git switch --discard-changes main" "git switch --force main" \
+        "git switch --force-create feat/x" "git switch --merge main" "git switch -C feat/x" "git switch -f main" \
+        "git switch -m main"; do
         assert_command_refused_generically "${command}" 'from the git MCP server instead'
     done
 }
@@ -512,6 +562,102 @@ EOF"
 @test "an unmapped git subcommand gets the generic outright refusal" {
     assert_command_refused_generically "git bisect start"
     [[ "${output}" == *'git bisect has no git MCP tool'* ]]
+    [[ "${output}" != *'this form of'* ]]
+}
+
+@test "a push, fetch, rebase or ls-remote whose arguments after origin ask for more than its tool gets the generic refusal" {
+    local command
+    for command in \
+        "git push origin HEAD:feat/x" \
+        "git push origin +feat/x" \
+        "git push origin refs/heads/feat/x" \
+        "git push origin feat/a feat/b" \
+        "git push -u origin HEAD extra" \
+        "git fetch origin main:main" \
+        "git fetch origin +main" \
+        "git fetch origin refs/pull/1/head" \
+        "git fetch origin tag v1" \
+        "git rebase origin/main feat/x" \
+        "git ls-remote origin a b" \
+        "git ls-remote origin refs/tags/v1" \
+        "git ls-remote origin 'feat/*'"; do
+        assert_command_refused_generically "${command}" 'from the git MCP server instead'
+    done
+}
+
+@test "a push of HEAD or one plain branch and a fetch of a plain branch from origin still name their tools" {
+    local command
+    for command in "git push origin HEAD" "git push origin feat/x" "git push -u origin feat/x" "git push --force-with-lease origin feat/x"; do
+        assert_command_names "${command}" 'mcp__git__push (it pushes only the current branch to origin; set force_with_lease for a force push) from the git MCP server instead'
+    done
+    assert_command_names "git fetch origin main" 'mcp__git__fetch from the git MCP server instead'
+}
+
+@test "git commit with only a message, signing or quiet option names the commit tool" {
+    local command
+    for command in \
+        "git commit" \
+        "git commit -m x" \
+        "git commit --message=x" \
+        "git commit -F msg.txt" \
+        "git commit --file=msg.txt" \
+        "git commit -Fmsg.txt" \
+        "git commit -S -m x" \
+        "git commit --gpg-sign=KEY -m x" \
+        "git commit -q -m x"; do
+        assert_command_names "${command}" 'mcp__git__commit from the git MCP server instead'
+    done
+    assert_command_names "git commit --amend -F msg.txt" 'mcp__git__amend_message'
+}
+
+@test "git commit with anything the commit tool lacks gets the generic refusal" {
+    local command
+    for command in \
+        "git commit -a -m x" \
+        "git commit -am x" \
+        "git commit -m x README.md" \
+        "git commit -m x -- README.md" \
+        "git commit --no-verify -m x" \
+        "git commit -n -m x" \
+        "git commit --fixup HEAD" \
+        "git commit -C HEAD" \
+        "git commit --allow-empty -m x" \
+        "git commit -m x --author=a" \
+        "git commit -m"; do
+        assert_command_refused_generically "${command}" 'from the git MCP server instead'
+    done
+}
+
+@test "git branch gets the generic refusal for a non-option argument when listing and for any other option when deleting" {
+    local command
+    for command in "git branch feat/x" "git branch feat/x origin/main" "git branch --list 'feat/*'"; do
+        assert_command_refused_generically "${command}" 'mcp__git__branches'
+    done
+    for command in "git branch -d -r origin/a" "git branch --delete --remotes origin/a" "git branch -d -f a"; do
+        assert_command_refused_generically "${command}" 'mcp__git__delete_branch'
+    done
+    assert_command_names "git branch -d a b" 'mcp__git__delete_branch from the git MCP server instead'
+    for command in "git branch" "git branch -a" "git branch -r -v"; do
+        assert_command_names "${command}" 'mcp__git__branches from the git MCP server instead'
+    done
+}
+
+@test "the generic refusal says only this form has no equivalent when the subcommand has a tool" {
+    local command
+    # Sort order: alphabetical by key, ascending, case-insensitive
+    local -A expected=(
+        ['git config user.email x@y']='config'
+        ['git merge feature']='merge'
+        ['git push --mirror']='push'
+        ['git remote']='remote'
+        ['git rev-list HEAD']='rev-list'
+        ['git var GIT_EDITOR']='var'
+    )
+    for command in "${!expected[@]}"; do
+        assert_command_refused_generically "${command}"
+        [[ "${output}" == *"this form of git ${expected[${command}]} has no git MCP equivalent"* ]] || { echo "no form wording: ${command}: ${output}" >&2; return 1; }
+        [[ "${output}" != *'has no git MCP tool'* ]] || { echo "subcommand wording: ${command}: ${output}" >&2; return 1; }
+    done
 }
 
 @test "an unmapped form of a mapped subcommand gets the generic refusal" {

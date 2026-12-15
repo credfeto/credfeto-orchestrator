@@ -37,11 +37,14 @@
 # Once a call is git, it is always refused: a whole call in
 # EXACT_GIT_MCP_TOOLS, a subcommand in GIT_MCP_TOOLS, or a read of a setting
 # mcp__git__identity returns (IDENTITY_CONFIG_KEYS and IDENTITY_VARS), gets a
-# fix-and-retry message naming its MCP tool; a form in NO_MCP_TOOL_FORMS or
-# one naming a remote or base other than its ONLY_TARGET (forms the
-# subcommand's tool cannot answer), any other `git config` or `git var`
-# read, and a missing, option-only, opaque or unmapped subcommand, each get an
-# outright refusal, since no permitted form exists for them.
+# fix-and-retry message naming its MCP tool; a form in NO_MCP_TOOL_FORMS, one
+# naming a remote, base or ref its ONLY_TARGET tool cannot work on, a commit
+# or branch form answers_commit or answers_branch rejects (forms the
+# subcommand's tool cannot answer), any other `git config` or `git var` read,
+# and a missing, option-only, opaque or unmapped subcommand, each get an
+# outright refusal, since no permitted form exists for them. That refusal says
+# "this form of git <sub> has no git MCP equivalent" when some other form of
+# the subcommand has a tool, and "git <sub> has no git MCP tool" otherwise.
 #
 # Fails closed: jq or shfmt missing, or the command not parsing as shell,
 # blocks the command.
@@ -147,11 +150,20 @@ names_other_target() {
 }
 
 # $1 is a git subcommand, the rest its arguments: false when a non-option argument after the
-# ONLY_TARGET target asks for something the subcommand's tool cannot do. mcp__git__fast_forward
-# moves only to the branch's own upstream, so `git pull origin main` (which merges main) is not
-# answered.
+# ONLY_TARGET target asks for something the subcommand's tool cannot do.
+# - pull: mcp__git__fast_forward moves only to the branch's own upstream, so `git pull origin
+#   main` (which merges main) is not answered.
+# - rebase: mcp__git__rebase_on_main rebases the current branch, so `git rebase origin/main
+#   <branch>` (which switches first) is not answered.
+# - push: mcp__git__push pushes only the current branch to the branch of the same name, so one
+#   plain branch name (almost always the current branch) or HEAD keeps the hint, which spells out
+#   that limit; a refspec (src:dst, +src or a refs/ path) or a second ref is not answered.
+# - fetch: mcp__git__fetch fetches every origin branch, which covers a plain branch name, but not
+#   a refspec that writes a local ref (src:dst, +src), a ref outside refs/heads or `tag <name>`.
+# - ls-remote: mcp__git__ls_remote takes one branch name, so a second pattern, a refs/ path or a
+#   glob is not answered.
 answers_after_target() {
-  local sub="$1" arg seen_target=0
+  local sub="$1" arg seen_target=0 after=0
   shift
   [ -n "${ONLY_TARGET[$sub]+set}" ] || return 0
   for arg in "$@"; do
@@ -160,71 +172,127 @@ answers_after_target() {
       seen_target=1
       continue
     fi
+    after=$((after + 1))
     case "$sub" in
-      pull) return 1 ;;
+      pull | rebase) return 1 ;;
+      push) [[ "$after" -gt 1 || "$arg" == *:* || "$arg" == +* || "$arg" == refs/* ]] && return 1 ;;
+      fetch) [[ "$arg" == *:* || "$arg" == +* || "$arg" == refs/* || "$arg" == tag ]] && return 1 ;;
+      ls-remote) [[ "$after" -gt 1 || "$arg" == refs/* || "$arg" == *[*?[]* ]] && return 1 ;;
     esac
   done
   return 0
 }
 
-# $1 is a git subcommand, the rest its arguments: false when `git commit --amend` asks for more
-# than mcp__git__amend_message does. That tool only replaces HEAD's message, so the call keeps
-# its hint only when it gives a message and every argument besides --amend is part of one (-m or
-# --message, with its value). A bare --amend opens an editor and folds in what is staged, and
-# --no-edit, -a, a path or any other option folds changes in or reuses a message.
-answers_amend() {
+# $1 is a git subcommand, the rest its arguments: false when `git commit` asks for more than
+# mcp__git__commit or mcp__git__amend_message does. mcp__git__commit commits what is staged with
+# a message, and mcp__git__amend_message only replaces HEAD's message; both sign the commit and
+# run the hooks. So the call keeps its hint only when every argument is --amend, a message (-m,
+# --message, -F or --file, with its value), a signing option (-S, --gpg-sign) or -q/--quiet; -a, a
+# path, --no-verify, --fixup, -C, --author, --allow-empty or any other option asks for something
+# else. With --amend a message is required too: a bare --amend opens an editor and folds in what
+# is staged, and --no-edit folds changes in keeping the message.
+answers_commit() {
   local sub="$1" arg after_message=0 message=0
   shift
   [ "$sub" = "commit" ] || return 0
-  in_list --amend "$@" || return 0
   for arg in "$@"; do
     if [ "$after_message" -eq 1 ]; then
       after_message=0
       continue
     fi
     case "$arg" in
-      --amend) ;;
-      -m | --message)
+      --amend | -q | --quiet | -S | -S?* | --gpg-sign | --gpg-sign=*) ;;
+      -m | --message | -F | --file)
         after_message=1
         message=1
         ;;
-      -m?* | --message=*) message=1 ;;
+      -m?* | --message=* | -F?* | --file=*) message=1 ;;
       *) return 1 ;;
     esac
   done
-  [ "$message" -eq 1 ] && [ "$after_message" -eq 0 ]
+  [ "$after_message" -eq 0 ] || return 1
+  in_list --amend "$@" || return 0
+  [ "$message" -eq 1 ]
+}
+
+# $1 is a git subcommand, the rest its arguments: false when `git branch` asks for more than its
+# tool does. With -d or --delete (mcp__git__delete_branch), every other argument must be a branch
+# name: -r would delete a remote-tracking branch and -f would force it. Otherwise
+# (mcp__git__branches, which only lists), no argument may be a non-option word, so `git branch
+# <name>` (which creates one) and `git branch --list <pattern>` are not answered. An option's
+# separate value (`--sort committerdate`) reads as such a word too, which errs towards no hint.
+answers_branch() {
+  local sub="$1" arg
+  shift
+  [ "$sub" = "branch" ] || return 0
+  if in_list -d "$@" || in_list --delete "$@"; then
+    for arg in "$@"; do
+      [[ "$arg" == -* && "$arg" != -d && "$arg" != --delete ]] && return 1
+    done
+    return 0
+  fi
+  for arg in "$@"; do
+    [[ "$arg" == -* ]] || return 1
+  done
+  return 0
+}
+
+# $1 is a git subcommand: true when some form of it has a git MCP tool, so the generic refusal
+# says that only this form has none, rather than that the subcommand has no tool.
+has_some_mcp_tool() {
+  local sub="$1" key
+  case "$sub" in config | var) return 0 ;; esac
+  for key in "${!GIT_MCP_TOOLS[@]}" "${!EXACT_GIT_MCP_TOOLS[@]}"; do
+    [ "$key" = "$sub" ] && return 0
+    [[ "$key" == "$sub "* ]] && return 0
+  done
+  return 1
 }
 
 # "<subcommand> <argument>" glob patterns for forms that the subcommand's tool in GIT_MCP_TOOLS
-# cannot answer, because the argument asks for something the tool has no parameter for (another
-# action, a hunk, a reverse patch, tags, a repository path, a force delete, the repository root,
-# which mcp__git__restore refuses, or for grep untracked, index or non-repository files, context
-# lines, counts, a match limit, inverted, whole-word, Perl or boolean matching, a pattern file, a
-# depth limit or a pager). Checked against every argument
-# before GIT_MCP_TOOLS, so the call gets the generic refusal rather than a hint whose retry would
-# do something else. Entries are literal words or word globs; another remote or base is
-# ONLY_TARGET's job (with answers_after_target for the arguments after it), `commit --amend` is
-# answers_amend's, and a form told apart only by some other positional argument (a commit or path
-# for checkout, a new branch name for branch, a single ref for rev-list --count) keeps its tool's
-# hint, since telling those apart would mean parsing every option's value.
+# cannot answer, because the argument asks for something the tool has no parameter for or that it
+# refuses: another action, a hunk, a reverse patch, tags, a repository path, a dry run (which the
+# tool would run for real), a force (delete, move, remove, switch or reset of an existing branch),
+# skipped hooks (--no-verify), a conflict side or merge, the repository root (mcp__git__restore
+# and mcp__git__rm refuse it), an index-only path (`show :path`), a merge strategy, a history
+# filter or per-commit patch for log, a whitespace or pickaxe filter for diff, a file state filter
+# for ls-files, or for grep untracked, index or non-repository files, context lines, counts, a
+# match limit, inverted, whole-word, Perl or boolean matching, a pattern file, a depth limit or a
+# pager. Checked against every argument before GIT_MCP_TOOLS, so the call gets the generic refusal
+# rather than a hint whose retry would do something else. Entries are literal words or word globs;
+# another remote or base is ONLY_TARGET's job (with answers_after_target for the arguments after
+# it), commit's options are answers_commit's, a `git branch` argument is answers_branch's,
+# and a form told apart only by some other positional argument (a commit or path for checkout, a
+# single ref for rev-list --count) keeps its tool's hint, since telling those apart would mean
+# parsing every option's value.
 # mcp__git__grep covers -e, -E, -F, -G, -i, -I, -l, -n, -q, -r, --name-only, a tree-ish and
 # pathspecs, and -h, -H, -z, --full-name, --color, --heading, --break and --threads change only how
 # the same matches are printed, so those keep the hint. grep's short options bundle (`-nA2`), so
 # its last two entries refuse any short-option word holding a letter or digit for an option the
 # tool lacks: the first where that letter follows another (`-nA2`, `-ic`), the second where it
 # comes first (`-A`, `-c`, `-3`); a value attached to -e (`-epath`) can match too, which errs
-# towards no hint, never towards a wrong one.
-# Sort order: alphabetical, ascending, case-insensitive
+# towards no hint, never towards a wrong one. The add, branch, ls-files, mv and rm pairs of short
+# option globs work the same way (`-Af`, `-df`, `-om`, `-fk`, `-rf`).
+# Sort order: by subcommand, then alphabetical, ascending, case-insensitive, with each
+# subcommand's glob entries last
 NO_MCP_TOOL_FORMS=(
-  'add --interactive' 'add --patch' 'add -i' 'add -p'
-  'apply --reverse' 'apply -R'
-  'branch --copy' 'branch --edit-description' 'branch --force' 'branch --move'
-  'branch --set-upstream-to*' 'branch --unset-upstream' 'branch -C' 'branch -c' 'branch -D'
-  'branch -f' 'branch -M' 'branch -m' 'branch -u'
-  'checkout -' 'checkout --detach' 'checkout --orphan' 'checkout --patch' 'checkout -p'
-  'checkout .' 'checkout ./' 'checkout :/'
-  'diff --no-index'
-  'fetch --all' 'fetch --multiple' 'fetch --tags' 'fetch -t'
+  'add --dry-run' 'add --force' 'add --intent-to-add' 'add --interactive' 'add --patch'
+  'add --update' 'add -i' 'add -p' 'add -[!-]*[Nfnu]*' 'add -[Nfnu]*'
+  'apply --3way' 'apply --cached' 'apply --numstat' 'apply --reject' 'apply --reverse'
+  'apply --stat' 'apply --summary' 'apply -3' 'apply -R'
+  'branch --contains*' 'branch --copy' 'branch --edit-description' 'branch --force'
+  'branch --merged*' 'branch --move' 'branch --no-contains*' 'branch --no-merged*'
+  'branch --points-at*' 'branch --set-upstream-to*' 'branch --unset-upstream' 'branch -C'
+  'branch -c' 'branch -D' 'branch -f' 'branch -M' 'branch -m' 'branch -u' 'branch -[!-]*[dD]*'
+  'branch -[dD]?*'
+  'checkout -' 'checkout --conflict*' 'checkout --detach' 'checkout --force' 'checkout --merge'
+  'checkout --orphan' 'checkout --ours' 'checkout --patch' 'checkout --theirs' 'checkout -B'
+  'checkout -f' 'checkout -m' 'checkout -p' 'checkout .' 'checkout ./' 'checkout :/'
+  'diff --color-words*' 'diff --diff-filter*' 'diff --function-context' 'diff --ignore-all-space'
+  'diff --ignore-blank-lines' 'diff --ignore-space-at-eol' 'diff --ignore-space-change'
+  'diff --no-index' 'diff --word-diff*' 'diff -b' 'diff -G*' 'diff -R' 'diff -S*' 'diff -W'
+  'diff -w'
+  'fetch --all' 'fetch --dry-run' 'fetch --multiple' 'fetch --tags' 'fetch -t'
   'grep --after-context*' 'grep --all-match' 'grep --and' 'grep --before-context*' 'grep --cached'
   'grep --column' 'grep --context*' 'grep --count' 'grep --file' 'grep --file=*'
   'grep --files-without-match' 'grep --function-context' 'grep --invert-match' 'grep --max-count*'
@@ -232,17 +300,46 @@ NO_MCP_TOOL_FORMS=(
   'grep --open-files-in-pager*' 'grep --or' 'grep --perl-regexp' 'grep --recurse-submodules'
   'grep --show-function' 'grep --text' 'grep --textconv' 'grep --untracked' 'grep --word-regexp'
   'grep -[!-]*[0-9ABCLOPWacfmopvw]*' 'grep -[0-9ABCLOPWacfmopvw]*'
-  'ls-remote --tags' 'ls-remote -t'
-  'pull --no-ff' 'pull --rebase*' 'pull -r'
-  'push --all' 'push --delete' 'push --mirror' 'push --prune' 'push --tags' 'push -d'
-  'rebase --edit-todo' 'rebase --exec*' 'rebase --interactive' 'rebase --onto*' 'rebase --quit'
-  'rebase --skip' 'rebase -i' 'rebase -x'
-  'restore --patch' 'restore -p'
-  'rev-parse --abbrev-ref' 'rev-parse --absolute-git-dir' 'rev-parse --git-*' 'rev-parse --is-*' 'rev-parse --local-env-vars'
-  'rev-parse --show-*'
-  'stash --patch' 'stash -p' 'stash apply' 'stash branch' 'stash clear' 'stash create' 'stash drop'
-  'stash store'
-  'switch -' 'switch --detach' 'switch --orphan' 'switch -d'
+  'log --after*' 'log --all' 'log --ancestry-path*' 'log --author*' 'log --before*'
+  'log --branches*' 'log --cherry*' 'log --committer*' 'log --diff-filter*' 'log --first-parent'
+  'log --follow' 'log --grep*' 'log --left-right' 'log --max-parents*' 'log --merges'
+  'log --min-parents*' 'log --name-only' 'log --name-status' 'log --no-merges' 'log --numstat'
+  'log --patch' 'log --remotes*' 'log --reverse' 'log --shortstat' 'log --since*' 'log --skip*'
+  'log --stat*' 'log --tags*' 'log --until*' 'log --walk-reflogs' 'log -g' 'log -G*' 'log -L*'
+  'log -p' 'log -S*' 'log -u'
+  'ls-files --deleted' 'ls-files --eol' 'ls-files --killed' 'ls-files --modified' 'ls-files --stage'
+  'ls-files --unmerged' 'ls-files --with-tree*' 'ls-files -[!-]*[dkmstu]*' 'ls-files -[dkmstu]*'
+  'ls-remote --get-url' 'ls-remote --symref' 'ls-remote --tags' 'ls-remote -t'
+  'ls-tree --long' 'ls-tree -d' 'ls-tree -l'
+  'merge-base --all' 'merge-base --fork-point' 'merge-base --independent' 'merge-base --octopus'
+  'mv --dry-run' 'mv --force' 'mv -[!-]*[fkn]*' 'mv -[fkn]*'
+  'pull --all' 'pull --allow-unrelated-histories' 'pull --autostash' 'pull --no-commit'
+  'pull --no-ff' 'pull --rebase*' 'pull --squash' 'pull --strategy*' 'pull -r' 'pull -s' 'pull -X*'
+  'push --all' 'push --delete' 'push --dry-run' 'push --follow-tags' 'push --mirror'
+  'push --no-verify' 'push --prune' 'push --push-option*' 'push --recurse-submodules*'
+  'push --signed*' 'push --tags' 'push -d' 'push -n' 'push -o'
+  'rebase --autosquash' 'rebase --autostash' 'rebase --committer-date-is-author-date'
+  'rebase --edit-todo' 'rebase --exec*' 'rebase --force-rebase' 'rebase --ignore-date'
+  'rebase --interactive' 'rebase --keep-base' 'rebase --no-ff' 'rebase --no-verify' 'rebase --onto*'
+  'rebase --quit' 'rebase --rebase-merges*' 'rebase --reset-author-date' 'rebase --root'
+  'rebase --signoff' 'rebase --skip' 'rebase --strategy*' 'rebase --update-refs' 'rebase -f'
+  'rebase -i' 'rebase -r' 'rebase -s' 'rebase -x' 'rebase -X*'
+  'restore --conflict*' 'restore --merge' 'restore --ours' 'restore --patch' 'restore --theirs'
+  'restore -m' 'restore -p' 'restore .' 'restore ./' 'restore :/'
+  'rev-parse --abbrev-ref' 'rev-parse --absolute-git-dir' 'rev-parse --after*' 'rev-parse --all'
+  'rev-parse --before*' 'rev-parse --branches*' 'rev-parse --disambiguate*' 'rev-parse --git-*'
+  'rev-parse --glob*' 'rev-parse --is-*' 'rev-parse --local-env-vars' 'rev-parse --parseopt'
+  'rev-parse --path-format*' 'rev-parse --remotes*' 'rev-parse --resolve-git-dir'
+  'rev-parse --shared-index-path' 'rev-parse --show-*' 'rev-parse --since*' 'rev-parse --sq*'
+  'rev-parse --symbolic*' 'rev-parse --tags*' 'rev-parse --until*'
+  'rm --dry-run' 'rm --force' 'rm .' 'rm ./' 'rm :/' 'rm -[!-]*[fn]*' 'rm -[fn]*'
+  'show :*'
+  'stash --all' 'stash --index' 'stash --keep-index' 'stash --patch' 'stash --pathspec-from-file*'
+  'stash --staged' 'stash -a' 'stash -k' 'stash -p' 'stash -S' 'stash apply' 'stash branch'
+  'stash clear' 'stash create' 'stash drop' 'stash store'
+  'switch -' 'switch --conflict*' 'switch --detach' 'switch --discard-changes' 'switch --force'
+  'switch --force-create' 'switch --merge' 'switch --orphan' 'switch -C' 'switch -d' 'switch -f'
+  'switch -m'
 )
 
 # Git subcommand, or subcommand plus one of its arguments, -> the git MCP tool that does that
@@ -258,7 +355,6 @@ declare -A GIT_MCP_TOOLS=(
   ['branch -d']='mcp__git__delete_branch'
   ['checkout']='mcp__git__switch'
   ['checkout --']='mcp__git__restore'
-  ['checkout -B']='mcp__git__create_branch'
   ['checkout -b']='mcp__git__create_branch'
   ['commit']='mcp__git__commit'
   ['commit --amend']='mcp__git__amend_message (it replaces only the message, and is refused while anything is staged)'
@@ -273,7 +369,7 @@ declare -A GIT_MCP_TOOLS=(
   ['merge-base']='mcp__git__compare'
   ['mv']='mcp__git__mv'
   ['pull']='mcp__git__fast_forward'
-  ['push']='mcp__git__push (set its force_with_lease parameter for a force push)'
+  ['push']='mcp__git__push (it pushes only the current branch to origin; set force_with_lease for a force push)'
   ['rebase']='mcp__git__rebase_on_main'
   ['rebase --abort']='mcp__git__rebase_abort'
   ['rebase --continue']='mcp__git__rebase_continue'
@@ -287,7 +383,6 @@ declare -A GIT_MCP_TOOLS=(
   ['status']='mcp__git__status'
   ['switch']='mcp__git__switch'
   ['switch --create']='mcp__git__create_branch'
-  ['switch -C']='mcp__git__create_branch'
   ['switch -c']='mcp__git__create_branch'
 )
 
@@ -341,7 +436,8 @@ mcp_tool_for() {
   fi
   names_other_target "$sub" "$@" && return 1
   answers_after_target "$sub" "$@" || return 1
-  answers_amend "$sub" "$@" || return 1
+  answers_commit "$sub" "$@" || return 1
+  answers_branch "$sub" "$@" || return 1
   for arg in "$@"; do
     for pattern in "${NO_MCP_TOOL_FORMS[@]}"; do
       # shellcheck disable=SC2053  # the right-hand side is a glob pattern on purpose
@@ -383,6 +479,8 @@ refuse_git_call() {
   fi
   tool=$(mcp_tool_for "$sub" "${words[@]:$((j + 1))}") \
     && block_retry "${RAW_GIT_REFUSED} - git ${sub} is not permitted; use ${tool} from the git MCP server instead"
+  has_some_mcp_tool "$sub" \
+    && block "${RAW_GIT_REFUSED} - this form of git ${sub} has no git MCP equivalent, so it is not available to agents; use the git MCP server's tools (mcp__git__*) for the operations they cover"
   block "${RAW_GIT_REFUSED} - git ${sub} has no git MCP tool, so the operation is not available to agents; use the git MCP server's tools (mcp__git__*) for the operations they cover"
 }
 
