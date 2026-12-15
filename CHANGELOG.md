@@ -108,6 +108,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): podman removals, prune and run: no bash fallback; PODMAN_WRITES removed
 - .NET rewrite (#252): an item whose checkout the pre-check cannot restore is skipped for the tick
 - Agent prompts, instructions and docs point agents at the git MCP tools, not raw git (#2111)
+- .NET rewrite (#252): plan-approval predicates lose their jq; no answer is unknown; PREDICATES gone
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
