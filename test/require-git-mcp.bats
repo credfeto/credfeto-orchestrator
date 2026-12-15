@@ -242,7 +242,6 @@ EOF"
         ['git branch -d old']='delete_branch'
         ['git checkout -b feat/x']='create_branch'
         ['git checkout main']='switch'
-        ['git commit --amend -m x']='amend_message'
         ['git grep -n TODO']='grep'
         ['git ls-files']='ls_files'
         ['git ls-remote origin']='ls_remote'
@@ -345,7 +344,6 @@ EOF"
     # Sort order: alphabetical by key, ascending, case-insensitive
     local -A expected=(
         ['git branch --delete old']='delete_branch'
-        ['git branch -D old']='delete_branch'
         ['git checkout -- README.md']='restore'
         ['git checkout -B feat/x']='create_branch'
         ['git config --get-all user.email']='identity'
@@ -377,9 +375,10 @@ EOF"
         "git branch --copy a b" "git branch --edit-description" "git branch --force a HEAD" \
         "git branch --move a b" "git branch --set-upstream-to=origin/a" "git branch --unset-upstream" \
         "git branch -C a b" "git branch -c a b" "git branch -f a HEAD" "git branch -M a b" \
-        "git branch -m a b" "git branch -u origin/a" \
+        "git branch -m a b" "git branch -u origin/a" "git branch -D old" \
         "git checkout -" "git checkout --detach HEAD" "git checkout --orphan x" \
         "git checkout --patch x" "git checkout -p x" \
+        "git checkout -- ." "git checkout ./" "git checkout HEAD -- :/" \
         "git diff --no-index a b" \
         "git fetch --all" "git fetch --multiple" "git fetch --tags" "git fetch -t" \
         "git grep --after-context=3 x" "git grep --all-match -e x -e y" "git grep -e x --and -e y" \
@@ -430,13 +429,49 @@ EOF"
     done
 }
 
+@test "a pull naming a ref after origin gets the generic refusal, since fast_forward only moves to the upstream" {
+    local command
+    for command in \
+        "git pull origin main" \
+        "git pull origin feat/x" \
+        "git pull --ff-only origin main"; do
+        assert_command_refused_generically "${command}" 'mcp__git__fast_forward'
+    done
+}
+
+@test "git commit --amend with only a message names amend_message and its limits" {
+    local command
+    for command in \
+        "git commit --amend -m x" \
+        "git commit -m x --amend" \
+        "git commit --amend --message=x" \
+        "git commit --amend --message x" \
+        "git commit --amend -mx"; do
+        assert_command_names "${command}" 'mcp__git__amend_message (it replaces only the message, and is refused while anything is staged) from the git MCP server instead'
+    done
+}
+
+@test "git commit --amend with anything but a message gets the generic refusal" {
+    local command
+    for command in \
+        "git commit --amend" \
+        "git commit --amend --no-edit" \
+        "git commit --amend -am x" \
+        "git commit --amend -a -m x" \
+        "git commit --amend -m x README.md" \
+        "git commit --amend -C HEAD" \
+        "git commit --amend -m"; do
+        assert_command_refused_generically "${command}" 'mcp__git__amend_message'
+    done
+}
+
 @test "a fetch, ls-remote, pull, push or rebase naming origin or origin/main still names its tool" {
     local command
     # Sort order: alphabetical by key, ascending, case-insensitive
     local -A expected=(
         ['git fetch --prune origin']='fetch'
         ['git ls-remote origin']='ls_remote'
-        ['git pull origin feat/x']='fast_forward'
+        ['git pull origin']='fast_forward'
         ['git push -u origin HEAD']='push'
         ['git rebase origin/main']='rebase_on_main'
     )
@@ -452,6 +487,7 @@ EOF"
         ['git -c core.quotePath=false grep x']='grep'
         ['git add -A']='add'
         ['git apply x.patch']='apply'
+        ['git checkout -- .gitignore']='restore'
         ['git checkout -- x']='restore'
         ['git diff --stat']='diff'
         ['git grep --files-with-matches x']='grep'

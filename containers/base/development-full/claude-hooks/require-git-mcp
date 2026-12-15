@@ -121,7 +121,8 @@ declare -A EXACT_GIT_MCP_TOOLS=(
 # argument names anything else (`git push upstream`, `git rebase main`), the tool would act on
 # a different remote or base, so the call gets the generic refusal. An option's separate value
 # (`git fetch --depth 1`) reads as that argument too and is refused generically; that errs
-# towards no hint, never towards a wrong one.
+# towards no hint, never towards a wrong one. The non-option arguments after the target are
+# checked by answers_after_target.
 # Sort order: alphabetical by key, ascending, case-insensitive
 declare -A ONLY_TARGET=(
   ['fetch']='origin'
@@ -145,16 +146,67 @@ names_other_target() {
   return 1
 }
 
+# $1 is a git subcommand, the rest its arguments: false when a non-option argument after the
+# ONLY_TARGET target asks for something the subcommand's tool cannot do. mcp__git__fast_forward
+# moves only to the branch's own upstream, so `git pull origin main` (which merges main) is not
+# answered.
+answers_after_target() {
+  local sub="$1" arg seen_target=0
+  shift
+  [ -n "${ONLY_TARGET[$sub]+set}" ] || return 0
+  for arg in "$@"; do
+    [[ "$arg" == -* ]] && continue
+    if [ "$seen_target" -eq 0 ]; then
+      seen_target=1
+      continue
+    fi
+    case "$sub" in
+      pull) return 1 ;;
+    esac
+  done
+  return 0
+}
+
+# $1 is a git subcommand, the rest its arguments: false when `git commit --amend` asks for more
+# than mcp__git__amend_message does. That tool only replaces HEAD's message, so the call keeps
+# its hint only when it gives a message and every argument besides --amend is part of one (-m or
+# --message, with its value). A bare --amend opens an editor and folds in what is staged, and
+# --no-edit, -a, a path or any other option folds changes in or reuses a message.
+answers_amend() {
+  local sub="$1" arg after_message=0 message=0
+  shift
+  [ "$sub" = "commit" ] || return 0
+  in_list --amend "$@" || return 0
+  for arg in "$@"; do
+    if [ "$after_message" -eq 1 ]; then
+      after_message=0
+      continue
+    fi
+    case "$arg" in
+      --amend) ;;
+      -m | --message)
+        after_message=1
+        message=1
+        ;;
+      -m?* | --message=*) message=1 ;;
+      *) return 1 ;;
+    esac
+  done
+  [ "$message" -eq 1 ] && [ "$after_message" -eq 0 ]
+}
+
 # "<subcommand> <argument>" glob patterns for forms that the subcommand's tool in GIT_MCP_TOOLS
 # cannot answer, because the argument asks for something the tool has no parameter for (another
-# action, a hunk, a reverse patch, tags, a repository path, or for grep untracked, index or
-# non-repository files, context lines, counts, a match limit, inverted, whole-word, Perl or
-# boolean matching, a pattern file, a depth limit or a pager). Checked against every argument
+# action, a hunk, a reverse patch, tags, a repository path, a force delete, the repository root,
+# which mcp__git__restore refuses, or for grep untracked, index or non-repository files, context
+# lines, counts, a match limit, inverted, whole-word, Perl or boolean matching, a pattern file, a
+# depth limit or a pager). Checked against every argument
 # before GIT_MCP_TOOLS, so the call gets the generic refusal rather than a hint whose retry would
 # do something else. Entries are literal words or word globs; another remote or base is
-# ONLY_TARGET's job, and a form told apart only by some other positional argument (a commit or
-# path for checkout, a new branch name for branch, a single ref for rev-list --count) keeps its
-# tool's hint, since telling those apart would mean parsing every option's value.
+# ONLY_TARGET's job (with answers_after_target for the arguments after it), `commit --amend` is
+# answers_amend's, and a form told apart only by some other positional argument (a commit or path
+# for checkout, a new branch name for branch, a single ref for rev-list --count) keeps its tool's
+# hint, since telling those apart would mean parsing every option's value.
 # mcp__git__grep covers -e, -E, -F, -G, -i, -I, -l, -n, -q, -r, --name-only, a tree-ish and
 # pathspecs, and -h, -H, -z, --full-name, --color, --heading, --break and --threads change only how
 # the same matches are printed, so those keep the hint. grep's short options bundle (`-nA2`), so
@@ -167,9 +219,10 @@ NO_MCP_TOOL_FORMS=(
   'add --interactive' 'add --patch' 'add -i' 'add -p'
   'apply --reverse' 'apply -R'
   'branch --copy' 'branch --edit-description' 'branch --force' 'branch --move'
-  'branch --set-upstream-to*' 'branch --unset-upstream' 'branch -C' 'branch -c' 'branch -f'
-  'branch -M' 'branch -m' 'branch -u'
+  'branch --set-upstream-to*' 'branch --unset-upstream' 'branch -C' 'branch -c' 'branch -D'
+  'branch -f' 'branch -M' 'branch -m' 'branch -u'
   'checkout -' 'checkout --detach' 'checkout --orphan' 'checkout --patch' 'checkout -p'
+  'checkout .' 'checkout ./' 'checkout :/'
   'diff --no-index'
   'fetch --all' 'fetch --multiple' 'fetch --tags' 'fetch -t'
   'grep --after-context*' 'grep --all-match' 'grep --and' 'grep --before-context*' 'grep --cached'
@@ -202,14 +255,13 @@ declare -A GIT_MCP_TOOLS=(
   ['apply']='mcp__git__apply'
   ['branch']='mcp__git__branches'
   ['branch --delete']='mcp__git__delete_branch'
-  ['branch -D']='mcp__git__delete_branch'
   ['branch -d']='mcp__git__delete_branch'
   ['checkout']='mcp__git__switch'
   ['checkout --']='mcp__git__restore'
   ['checkout -B']='mcp__git__create_branch'
   ['checkout -b']='mcp__git__create_branch'
   ['commit']='mcp__git__commit'
-  ['commit --amend']='mcp__git__amend_message'
+  ['commit --amend']='mcp__git__amend_message (it replaces only the message, and is refused while anything is staged)'
   ['diff']='mcp__git__diff'
   ['fetch']='mcp__git__fetch'
   ['grep']='mcp__git__grep'
@@ -288,6 +340,8 @@ mcp_tool_for() {
     return 0
   fi
   names_other_target "$sub" "$@" && return 1
+  answers_after_target "$sub" "$@" || return 1
+  answers_amend "$sub" "$@" || return 1
   for arg in "$@"; do
     for pattern in "${NO_MCP_TOOL_FORMS[@]}"; do
       # shellcheck disable=SC2053  # the right-hand side is a glob pattern on purpose
