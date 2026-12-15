@@ -16,7 +16,7 @@ public static class PodmanRunArguments
         throwOnInvalidBytes: true
     );
 
-    // Reads every argument; refuses (bash then runs the container) when there is none, when the last is not ended by a
+    // Reads every argument; refuses (the container is not run) when there is none, when the last is not ended by a
     // NUL, or when one is not UTF-8, since it could not be handed to podman as it came
     public static async ValueTask<IReadOnlyList<string>> ReadAsync(Stream input, CancellationToken cancellationToken)
     {

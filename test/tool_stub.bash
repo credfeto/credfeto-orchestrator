@@ -132,6 +132,21 @@
 #                                          exits 0, else 1. Both exit 2 (a usage error) for any other arguments,
 #                                          --dry-run among them, which the shell no longer passes. The writes
 #                                          themselves are tested in C# (test/fixtures/podman-writes-parity.json)
+#   podman remove-container --name <n> [--hide-output], prune-images and remove-secrets --name <n>...
+#                                          run podman rm -f "<n>" (its stdout and stderr passed through, both hidden
+#                                          with --hide-output), podman image prune --force and podman secret rm of every
+#                                          name (both hidden) as lib/podman ran them in bash before the tool always did
+#                                          (slice 95); remove-container exits 0 when podman exits 0, else 1, the other
+#                                          two always 0. Each exits 2 (a usage error) for any other arguments, --dry-run
+#                                          among them. The writes themselves are tested in C#
+#                                          (test/fixtures/podman-writes-parity.json)
+#   podman run-container --timeout <d> --kill-after <k> --logged-arguments <n> --status-file <f>
+#                                          reads the NUL-ended podman arguments on stdin, writes "started" to <f>, runs
+#                                          timeout --kill-after=<k> <d> podman <arguments> with /dev/null as stdin and
+#                                          its own stdout and stderr, as lib/podman ran it in bash before the tool always
+#                                          did (slice 95), appends timeout's status to <f> and exits with it. It exits 2
+#                                          (a usage error, <f> untouched) for any other arguments, --dry-run among them.
+#                                          The run itself is tested in C# (test/fixtures/podman-run-parity.json)
 #   podman result-text, result-error-text, result-terminal-reason, result-api-error-status, result-is-error,
 #   result-type-check, result-object-check, denials-summary and denied-command-names
 #                                          run the jq -r program lib/podman ran over the --result file before the tool
@@ -895,6 +910,72 @@ case "$1 ${2:-}" in
             podman secret create "$4" - < "${stdin_file}" || exit 1
         fi
         exit 0
+        ;;
+    "podman remove-container" | "podman prune-images" | "podman remove-secrets")
+        # The three writes as lib/podman ran them in bash before the tool always did (slice 95), so a test's podman stub
+        # is asked as before; the writes themselves are tested in C# (test/fixtures/podman-writes-parity.json)
+        names=()
+        hide=0
+        for ((i = 2; i < ${#args[@]}; i++)); do
+            case "${args[i]}" in
+                --name)
+                    [ "$((i + 1))" -lt "${#args[@]}" ] || names=(--)
+                    names+=("${args[i + 1]:-}")
+                    i=$((i + 1))
+                    ;;
+                --hide-output) [ "$2" = remove-container ] && hide=$((hide + 1)) || names=(-- --) ;;
+                *) names=(-- --) ;;
+            esac
+        done
+        if { [ "$2" = prune-images ] && [ "$#" -ne 2 ]; } \
+            || { [ "$2" = remove-container ] && { [ "${#names[@]}" -ne 1 ] || [ "${hide}" -gt 1 ]; }; } \
+            || { [ "$2" = remove-secrets ] && [ "${#names[@]}" -eq 0 ]; } \
+            || [ "${names[0]:-}" = -- ]; then
+            printf 'credfeto-orchestrator: podman %s: unexpected arguments: %s\n' "$2" "${*:3}" >&2
+            exit 2
+        fi
+        case "$2" in
+            remove-container)
+                if [ "${hide}" = 1 ]; then
+                    podman rm -f "${names[0]}" < /dev/null > /dev/null 2>&1 || exit 1
+                else
+                    podman rm -f "${names[0]}" < /dev/null || exit 1
+                fi
+                ;;
+            prune-images) podman image prune --force < /dev/null > /dev/null 2>&1 ;;
+            remove-secrets) podman secret rm "${names[@]}" < /dev/null > /dev/null 2>&1 ;;
+        esac
+        exit 0
+        ;;
+    "podman run-container")
+        # The container run as lib/podman ran it in bash before the tool always did (slice 95): the podman arguments
+        # NUL-ended on stdin, "started" and then timeout's status in the status file; the run itself is tested in C#
+        # (test/fixtures/podman-run-parity.json)
+        declare -A opt=()
+        bad=0
+        for ((i = 2; i < ${#args[@]}; i += 2)); do
+            case "${args[i]}" in
+                --timeout | --kill-after | --logged-arguments | --status-file)
+                    if [ "$((i + 1))" -ge "${#args[@]}" ] || [ -n "${opt[${args[i]#--}]+set}" ]; then
+                        bad=1
+                    else
+                        opt["${args[i]#--}"]="${args[i + 1]}"
+                    fi
+                    ;;
+                *) bad=1 ;;
+            esac
+        done
+        if [ "${bad}" = 1 ] || [ "${#opt[@]}" -ne 4 ]; then
+            printf 'credfeto-orchestrator: podman run-container: unexpected arguments: %s\n' "${*:3}" >&2
+            exit 2
+        fi
+        run_args=()
+        mapfile -d '' -t run_args < "${stdin_file}"
+        printf 'started\n' > "${opt[status-file]}" || exit 125
+        timeout --kill-after="${opt[kill-after]}" "${opt[timeout]}" podman "${run_args[@]}" < /dev/null
+        status=$?
+        printf '%s\n' "${status}" >> "${opt[status-file]}"
+        exit "${status}"
         ;;
     "podman container-exists" | "podman has-container" | "podman container-running" | "podman image-exists" \
         | "podman image-sha")

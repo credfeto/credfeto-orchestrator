@@ -60,7 +60,7 @@ public sealed class PodmanRun
         }
         catch (Exception exception) when (exception is PodmanException or OperationCanceledException)
         {
-            // timeout never started: an empty status file sends bash to its own version
+            // timeout never started: an empty status file is no answer, and bash returns 125 without running it
             await WriteStatusAsync(
                 path: options.StatusFile,
                 text: string.Empty,

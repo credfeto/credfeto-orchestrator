@@ -577,22 +577,24 @@ write_marker_run_body() {
     [ "$(tool_stub_call_count podman has-container)" = 1 ]
 }
 
-@test "a failed pre-check's launch prunes, pulls, sweeps its secrets and removes its container through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on (#252)" {
+@test "a failed pre-check's launch prunes, pulls, sweeps its secrets, runs and removes its container through the tool (#252)" {
     setup_precheck_repo
     stub_precheck_podman
     write_marker_run_body 137
     # shellcheck disable=SC2016  # the body is a script for the stub, expanded when it runs
-    make_stub_multiline fake-orchestrator "$(_podman_reads_to_tool_stub)" 'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_args"; exit 0'
+    make_stub_multiline fake-orchestrator "$(_podman_reads_to_tool_stub)" \
+        'printf "%s\n" "$*" >> "${TEST_TMP}/cmd_args"' \
+        '[ "$2" != run-container ] || exec '"$(printf '%q' "${STUB_BIN}/orchestrator-tool-stub")"' "$@"' \
+        'exit 0'
     ORCHESTRATOR_CMD=fake-orchestrator
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
 
     ensure_precheck_result "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> /dev/null
 
     [ "${PRECHECK_STATUS}" = "timeout" ]
     # The launch's pre-flight (ensure_agent_container_ready) asks for the prune and the pull,
-    # prepare_claude_container_args for the removal of the secrets each launch sweeps, and the run, all live (no write
-    # has a dry run of its own since slice 93 of ~109); this stand-in writes no status file, so the run is no answer
-    # and bash runs the container
+    # prepare_claude_container_args for the removal of the secrets each launch sweeps, then the run (which the tool
+    # stub runs as bash did) and the removal of the timed-out container, all through the tool (no write has a bash
+    # version since slice 95 of ~109)
     [ "$(grep -v '^podman run-container ' "${TEST_TMP}/cmd_args")" = "podman prune-images
 podman pull-image --image ${ORCHESTRATOR_IMAGE}
 podman remove-secrets --name claude-oauth-${OWNER} --name gh-enterprise-token
@@ -606,13 +608,12 @@ podman remove-container --name orchestrator-${OWNER} --hide-output" ]
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
 }
 
-@test "the pre-check's container runs through the tool when ORCHESTRATOR_DOTNET_PODMAN_WRITES is on (#252)" {
+@test "the pre-check's container runs through the tool (#252)" {
     setup_precheck_repo
     stub_precheck_podman
     write_run_body 'printf "→ orchestrator-precheck: running pre-commit-check\n"' 'printf "a hook failed\n" >&2' 'exit 1'
     make_podman_run_tool_stub
     ORCHESTRATOR_CMD=fake-orchestrator
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
 
     ensure_precheck_result "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> "${TEST_TMP}/stderr"
 
@@ -624,7 +625,25 @@ podman remove-container --name orchestrator-${OWNER} --hide-output" ]
     [ "$(tr '\0' '\n' < "${TEST_TMP}/tool_stdin" | tail -n 2)" = "${ORCHESTRATOR_IMAGE}
 --version" ]
     grep -rqF "a hook failed" "${SESSION_BASE_DIR}"
-    [ "$(grep -c "running podman in bash instead" "${TEST_TMP}/stderr")" = "0" ]
+    [ "$(grep -c "the run not done" "${TEST_TMP}/stderr")" = "0" ]
+}
+
+@test "a pre-check run the tool gives no answer for is an error, never cached, and no container starts (#252)" {
+    setup_precheck_repo
+    stub_precheck_podman
+    write_run_body 'printf "→ orchestrator-precheck: running pre-commit-check\n"' 'exit 0'
+    tool_stub_answer 3 "" podman run-container
+    tool_stub_answer 1 "" podman has-container
+
+    ensure_precheck_result "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> "${TEST_TMP}/stderr"
+
+    [ "${PRECHECK_STATUS}" = "error" ]
+    [ "${PRECHECK_ERROR}" = "pre-commit-check did not start in the agent image (exit 125)" ]
+    grep -qF "podman run-container failed (exit 3); the run not done" "${TEST_TMP}/stderr"
+    [ "$(podman_run_count)" = "0" ]
+    [ ! -f "${SESSION_BASE_DIR}/PullRequest_7.precheck" ]
+    [ "$(tool_stub_call_count podman run-container)" = 1 ]
+    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
 }
 
 # --- the check could not run ------------------------------------------------------------------

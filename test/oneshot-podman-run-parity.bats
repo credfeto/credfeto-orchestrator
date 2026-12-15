@@ -10,11 +10,15 @@
 # they can hold bytes that are not UTF-8; repeat appends one long argument), what the podman stand-in (stub) prints,
 # does and returns, and what bash's run returned (status), left in the files (stdout, stderr), gave podman as arguments
 # (argv_sha256) and as stdin (stdin). The real timeout runs; podman is the stand-in, so no container runs. dry_run is
-# the line the tool logs for a case it answers when asked with --dry-run. This file checks the shell function against
-# the fixture, and Credfeto.Orchestrator.Podman.Tests (src/) runs the tool's run-container with the same stand-in and
-# checks it against the same file. A case marked "refuses" is one the tool must refuse, so bash runs it. A case marked
-# timeout_dependent is compared with the recorded results only where timeout --version prints the version they were
-# recorded with (a CI runner's timeout may be another build).
+# the line the tool logged for a case it answers when asked with --dry-run, which the shell no longer asks for. This
+# file checks the shell function against the fixture, and Credfeto.Orchestrator.Podman.Tests (src/) runs the tool's
+# run-container with the same stand-in and checks it against the same file. A case marked "refuses" is one the tool
+# must refuse: since slice 95 of ~109 the run has no bash version, so the shell warns that the run was not done,
+# returns 125 and runs no podman. The cases (recorded from the bash it had before) run through ORCHESTRATOR_PARITY_CMD
+# and are left out when it is not set, as in CI, which has no tool on PATH; on a tree from before slice 95
+# (_podman_run_has_bash) they run its bash with the switch off, and only there can the fixture be regenerated. A
+# case marked timeout_dependent is compared with the recorded results only where timeout --version prints the version
+# they were recorded with (a CI runner's timeout may be another build).
 #
 # To regenerate the recorded results after a change to the cases, run the last test with PODMAN_RUN_PARITY_REGENERATE
 # set to the file to write; it keeps the fixture's cases and records what the shell function returns and leaves.
@@ -125,12 +129,15 @@ _podman_run_parity_results() {
         '{status: $status, stdout: $stdout, stderr: $stderr, argv_sha256: $argv_sha256, stdin: $stdin}'
 }
 
-# Runs every case, as the caller has set the switches, and prints one line for each that differs from the fixture. $2
-# says what the tool is to do: "off" (switched off: the function prints nothing of its own but bash's report of a job
-# that ended on a signal), "live" (the tool runs
-# exactly the "answers" cases, printing nothing of its own; a "refuses" case warns and bash runs it) or "dry" (an
-# "answers" case logs its dry_run line, a "refuses" case warns that the dry run failed; bash then runs both). The run's
-# results must be those recorded in every mode.
+# Whether run_container_with_timeout still has its bash version (a tree from before slice 95 of ~109)
+_podman_run_has_bash() {
+    declare -f _podman_tool_ran | grep -q 'running podman in bash'
+}
+
+# Runs every case and prints one line for each that differs from the fixture. $2 says how: "off" (a tree from before
+# slice 95 of ~109, switched off: the function prints nothing of its own but bash's report of a job that ended on a
+# signal) or "tool" (through ORCHESTRATOR_CMD: an "answers" case returns and leaves what is recorded, printing nothing
+# of its own; a "refuses" case returns 125, warns that the run was not done and runs no podman).
 _check_podman_run_parity_cases() {
     local root="$1" mode="$2" count index name tool results expected own same_version recorded_version
     local failures=0
@@ -149,7 +156,16 @@ _check_podman_run_parity_cases() {
         results=$(_podman_run_parity_results "${root}/case" "${index}")
         expected=$(jq -c --argjson i "${index}" \
             '.cases[$i] | {status, stdout, stderr, argv_sha256, stdin}' "${PODMAN_RUN_FIXTURE}")
-        if [ "${same_version}" = true ] || [ "$(_podman_run_case "${index}" '.timeout_dependent // false')" != true ]; then
+        if [ "${mode}:${tool}" = tool:refuses ]; then
+            # what the tool printed when it refused is in the files; what matters is that nothing ran
+            results=$(jq -c '{status, argv_sha256, stdin}' <<< "${results}")
+            expected='{"status":125,"argv_sha256":"","stdin":""}'
+            if [ "${results}" != "${expected}" ]; then
+                printf 'case %d (%s): left %s, expected %s\n' "${index}" "${name}" "${results}" "${expected}"
+                failures=$((failures + 1))
+            fi
+        elif [ "${same_version}" = true ] \
+            || [ "$(_podman_run_case "${index}" '.timeout_dependent // false')" != true ]; then
             if [ "${results}" != "${expected}" ]; then
                 printf 'case %d (%s): left %s, expected %s\n' "${index}" "${name}" "${results}" "${expected}"
                 failures=$((failures + 1))
@@ -159,28 +175,15 @@ _check_podman_run_parity_cases() {
         # has around the run; the tool exits with timeout's status instead, so bash has nothing to report there
         own=$(grep -Ev 'lib/podman: line [0-9]+: +[0-9]+ ' "${root}/stderr" | _podman_run_parity_escape)
         case "${mode}:${tool}" in
-            off:* | live:answers)
+            off:* | tool:answers)
                 if [ -n "${own}" ]; then
                     printf 'case %d (%s): printed [%s] of its own\n' "${index}" "${name}" "${own}"
                     failures=$((failures + 1))
                 fi
                 ;;
-            live:refuses)
-                if ! grep -q 'run-container failed (exit 3); running podman in bash instead' "${root}/stderr"; then
-                    printf 'case %d (%s): the tool did not refuse it: [%s]\n' "${index}" "${name}" "${own}"
-                    failures=$((failures + 1))
-                fi
-                ;;
-            dry:answers)
-                if [ "${own}" != "$(_podman_run_case "${index}" '.dry_run' | _podman_run_parity_escape)\\n" ]; then
-                    printf 'case %d (%s): logged [%s], expected [%s]\n' "${index}" "${name}" "${own}" \
-                        "$(_podman_run_case "${index}" '.dry_run')"
-                    failures=$((failures + 1))
-                fi
-                ;;
-            dry:refuses)
-                if ! grep -q -- '--dry-run failed (exit 3); running podman in bash' "${root}/stderr"; then
-                    printf 'case %d (%s): the tool did not refuse the dry run: [%s]\n' "${index}" "${name}" "${own}"
+            tool:refuses)
+                if ! grep -q 'run-container failed (exit 3); the run not done$' "${root}/stderr"; then
+                    printf 'case %d (%s): no warning that the tool refused it: [%s]\n' "${index}" "${name}" "${own}"
                     failures=$((failures + 1))
                 fi
                 ;;
@@ -189,10 +192,12 @@ _check_podman_run_parity_cases() {
     [ "${failures}" -eq 0 ]
 }
 
+# On a tree from before slice 95 of ~109 the cases run its bash with the switch off.
 @test "the container run returns and leaves what the fixture records for every podman run parity case (#252)" {
+    _podman_run_has_bash || skip "the container run has no bash version since slice 95 of ~109"
     local root="${BATS_TEST_TMPDIR}/root"
     mkdir -p "${root}"
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
+    printf -v "ORCHESTRATOR_DOTNET_PODMAN_""WRITES" '%s' 0
     run _check_podman_run_parity_cases "${root}" off
     if [ "${status}" -ne 0 ]; then
         printf '%s\n' "${output}"
@@ -201,20 +206,20 @@ _check_podman_run_parity_cases() {
 }
 
 # The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
-# as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), live,
-# with the run's former own dry-run setting left at 1, which changes nothing since slice 93 of ~109, and in the area's
-# dry run. Skipped when it is not set, as in CI, which has no tool on PATH.
-@test "every podman run parity case returns and leaves the same through ORCHESTRATOR_CMD when switched on (#252)" {
+# as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), with
+# the deleted switch and dry-run settings left set, which change nothing since slice 95 of ~109. Skipped when it is not
+# set, as in CI, which has no tool on PATH.
+@test "every podman run parity case returns and leaves the same through ORCHESTRATOR_CMD (#252)" {
     [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
-    local root="${BATS_TEST_TMPDIR}/root" pass mode
+    _podman_run_has_bash && skip "the container run still has its bash version on this tree"
+    local root="${BATS_TEST_TMPDIR}/root" pass name
     mkdir -p "${root}"
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
-    local leftover_value
-    for pass in "0 0 live" "0 1 live" "1 0 dry"; do
-        read -r ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN leftover_value mode <<< "${pass}"
-        printf -v "ORCHESTRATOR_DOTNET_PODMAN_RUN_""DRY_RUN" '%s' "${leftover_value}"
-        run _check_podman_run_parity_cases "${root}" "${mode}"
+    for pass in 0 1; do
+        for name in WRITES WRITES_DRY_RUN RUN_DRY_RUN; do
+            printf -v "ORCHESTRATOR_DOTNET_PODMAN_${name}" '%s' "${pass}"
+        done
+        run _check_podman_run_parity_cases "${root}" tool
         if [ "${status}" -ne 0 ]; then
             printf '%s: %s\n' "${pass}" "${output}"
         fi
@@ -247,10 +252,11 @@ _check_podman_run_parity_cases() {
 # write.
 @test "regenerate the podman run parity fixture when PODMAN_RUN_PARITY_REGENERATE is set (#252)" {
     [ -n "${PODMAN_RUN_PARITY_REGENERATE:-}" ] || skip "PODMAN_RUN_PARITY_REGENERATE is not set"
+    _podman_run_has_bash || skip "the fixture records the bash run, which needs a tree from before slice 95 of ~109"
     local root="${BATS_TEST_TMPDIR}/root" count index results="${BATS_TEST_TMPDIR}/results"
     mkdir -p "${root}"
     _podman_run_parity_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
+    printf -v "ORCHESTRATOR_DOTNET_PODMAN_""WRITES" '%s' 0
     count=$(jq '.cases | length' "${PODMAN_RUN_FIXTURE}")
     : > "${results}"
     for ((index = 0; index < count; index++)); do
