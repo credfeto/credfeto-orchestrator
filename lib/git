@@ -9,8 +9,7 @@
 # checkout of a PR branch), the stash push and drop, the clones and the rules checkout's update and the pre-check's
 # detached checkout always ask it too (_git_tool_did, no switch, dry run or git fallback since slice 90 of ~109): a
 # write the tool gives no answer for is a failed write, and each caller fails closed. The push after a non-agentic
-# rebase, the clean after each session and the pre-check's restore are handed to it with
-# ORCHESTRATOR_DOTNET_GIT_WRITES=1 (_git_tool_wrote), and run in bash otherwise.
+# rebase, the clean after each session and the pre-check's restore do too, since slice 94 of ~109.
 
 # Maps a host file path to its container-internal equivalent.
 # Paths under REPO_WORK_DIR map to CONTAINER_REPO_PATH; paths under RULES_DIR
@@ -133,51 +132,15 @@ _git_tool_answers() {
     return 1
 }
 
-# Runs one of the lib/git writes that still have a bash version through Credfeto.Orchestrator.Cmd
-# (ORCHESTRATOR_DOTNET_GIT_WRITES=1, #252): the push after a non-agentic rebase (push-with-lease), the clean after each
-# session (clean-ignored) and the pre-check's restore (restore-checkout). Returns 0 when the tool did it, leaving the
-# status the shell function returns in git_tool_status (the caller declares it local). The tool runs the same git
-# commands, with git's stdout and stderr passed straight through, and exits with the function's own status: 0, 1, 128
-# or 129. Any other status (2 a usage error, 3 a write it cannot do exactly as bash would, 125 git could not be run,
-# 126 or 127 the tool is missing, 130 and above a signal) warns and returns 1, and the caller runs its bash version: a
-# push whose lease no longer holds, a clean with nothing left to clean and a restore already done change nothing, so
-# that ends where bash alone would. A binary whose capability list lacks the command is not asked (returns 1).
-# With ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 the tool is asked with --dry-run: it logs on stderr the git commands
-# it would run and changes nothing, and this returns 1 so bash does the write (warning first when the dry run failed).
-# None of the three has a dry run of its own (the push since slice 91 of ~109, the clean and the restore since slice 92
-# of ~109): only the area dry run makes one a dry run.
-# The other git writes always ask the tool through _git_tool_did.
-_git_tool_wrote() {
-    local command="$1" status dry_run="${ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN}"
-    shift
-    orchestrator_cmd_supports git "${command}" || return 1
-    if [ "${dry_run}" = 1 ]; then
-        "${ORCHESTRATOR_CMD}" git "${command}" "$@" --dry-run < /dev/null
-        status=$?
-        if [ "${status}" -ne 0 ]; then
-            warn "${ORCHESTRATOR_CMD} git ${command} --dry-run failed (exit ${status}); running git in bash"
-        fi
-        return 1
-    fi
-    "${ORCHESTRATOR_CMD}" git "${command}" "$@" < /dev/null
-    status=$?
-    case "${status}" in
-        0 | 1 | 128 | 129)
-            git_tool_status=${status}
-            return 0
-            ;;
-    esac
-    warn "${ORCHESTRATOR_CMD} git ${command} failed (exit ${status}); running git in bash instead"
-    return 1
-}
-
-# Runs one of the lib/git writes that have no bash version through Credfeto.Orchestrator.Cmd and returns 0 when the
-# tool answered, leaving the shell function's status in git_tool_status (the caller declares it local): the origin
-# remote's reset (reset-origin-remote), fetch --prune (fetch-prune), the branch switches (checkout-branch), the rebase
-# onto origin/main (rebase-onto), the tracking checkout of a PR branch (checkout-tracking-branch), the stash push and
-# drop (stash-push, stash-drop), the clones (clone), the rules checkout's update (pull-ff-only) and the pre-check's
-# detached checkout (checkout-detached). Since slice 90 of ~109 these always ask the tool: there is no switch, no
-# capability check, no dry run and no git run in bash. The tool runs the same git commands, with git's stdout and
+# Runs one of the lib/git writes through Credfeto.Orchestrator.Cmd and returns 0 when the tool answered, leaving the
+# shell function's status in git_tool_status (the caller declares it local): the origin remote's reset
+# (reset-origin-remote), fetch --prune (fetch-prune), the branch switches (checkout-branch), the rebase onto
+# origin/main (rebase-onto), the tracking checkout of a PR branch (checkout-tracking-branch), the push after a
+# non-agentic rebase (push-with-lease), the stash push and drop (stash-push, stash-drop), the clones (clone), the rules
+# checkout's update (pull-ff-only), the clean after each session (clean-ignored), the pre-check's detached checkout
+# (checkout-detached) and its restore (restore-checkout). These always ask the tool (since slice 90 of ~109, and the
+# push, the clean and the restore since slice 94 of ~109): there is no switch, no capability check, no dry run and no
+# git run in bash. The tool runs the same git commands, with git's stdout and
 # stderr passed straight through, and exits with the function's own status: 0, 1, 128 or 129. Any other status (2 a
 # usage error, 3 a write it refuses: an argument that is not UTF-8, a local config name that is not plain printable
 # ASCII, a clone parent it cannot make as mkdir -p would; 125 git could not be run, 126 or 127 the tool is missing,
@@ -205,6 +168,9 @@ _git_tool_did() {
         clone) what="the clone" ;;
         pull-ff-only) what="the pull" ;;
         checkout-detached) what="the detached checkout" ;;
+        push-with-lease) what="the push" ;;
+        clean-ignored) what="the clean" ;;
+        restore-checkout) what="the restore" ;;
         *) what="the ${command}" ;;
     esac
     warn "${ORCHESTRATOR_CMD} git ${command} failed (exit ${status}); ${what} not done"
@@ -291,17 +257,13 @@ checkout_tracking_branch() {
     return "${git_tool_status}"
 }
 
-# Pushes the checkout's branch to its upstream with git push --force-with-lease (the push after a rebase), git's stdout
-# and stderr shown, and returns git's status. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool pushes (_git_tool_wrote),
-# and bash pushes, with a warning, when the tool gives no answer; with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 it only
-# logs the push, and bash pushes. Since slice 91 of ~109 the push has no dry run of its own.
+# Pushes the checkout's branch to its upstream with git push --force-with-lease (the push after a rebase, through the
+# tool: git push-with-lease, _git_tool_did), git's stdout and stderr shown, and returns git's status. Returns 1, with a
+# warning, when the tool gives no answer (since slice 94 of ~109 there is no bash version): nothing was pushed.
 push_with_lease() {
     local git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
-        && _git_tool_wrote push-with-lease --repo "${REPO_WORK_DIR}"; then
-        return "${git_tool_status}"
-    fi
-    git -C "${REPO_WORK_DIR}" push --force-with-lease
+    _git_tool_did push-with-lease --repo "${REPO_WORK_DIR}" || return 1
+    return "${git_tool_status}"
 }
 
 # Returns 0 when force-pushing the checkout's local branch $1 to origin loses nothing: origin has no such branch, or
@@ -376,18 +338,14 @@ pull_fast_forward() {
     return "${git_tool_status}"
 }
 
-# Removes the files and directories git ignores from the checkout (git clean -fdX, git's stdout and stderr shown) and
-# returns git's status: the clean after every session (oneshot), so build output a session left never reaches the
-# next one. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool cleans (_git_tool_wrote), and bash cleans, with a warning,
-# when the tool gives no answer; with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 it only logs the clean, and bash cleans.
-# Since slice 92 of ~109 the clean has no dry run of its own.
+# Removes the files and directories git ignores from the checkout (git clean -fdX, git's stdout and stderr shown,
+# through the tool: git clean-ignored, _git_tool_did) and returns git's status: the clean after every session
+# (oneshot), so build output a session left never reaches the next one. Returns 1, with a warning, when the tool gives
+# no answer (since slice 94 of ~109 there is no bash version): nothing was cleaned.
 clean_ignored_files() {
     local git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
-        && _git_tool_wrote clean-ignored --repo "${REPO_WORK_DIR}"; then
-        return "${git_tool_status}"
-    fi
-    git -C "${REPO_WORK_DIR}" clean -fdX
+    _git_tool_did clean-ignored --repo "${REPO_WORK_DIR}" || return 1
+    return "${git_tool_status}"
 }
 
 # Checks the checkout out detached at the commit in $1 (git checkout -q --detach <commit>, git's stderr hidden,
@@ -403,18 +361,13 @@ checkout_detached() {
 # Puts the checkout back on the branch or commit in $1 after the pre-check (ensure_precheck_result, lib/podman): the
 # changes the hooks' fixers made are thrown away (git reset -q --hard) and the ignored build output is removed (git
 # clean -q -fdX), both with git's stderr hidden and their status ignored, then git checkout -q <ref>, its stderr
-# hidden, whose status this returns. With ORCHESTRATOR_DOTNET_GIT_WRITES=1 the tool does it (_git_tool_wrote), and bash
-# does, with a warning, when the tool gives no answer; with ORCHESTRATOR_DOTNET_GIT_WRITES_DRY_RUN=1 it only logs the
-# three commands, and bash runs them. Since slice 92 of ~109 the restore has no dry run of its own.
+# hidden, whose status this returns (through the tool: git restore-checkout, _git_tool_did). Returns 1, with a warning,
+# when the tool gives no answer (since slice 94 of ~109 there is no bash version): the checkout is not known to be
+# back where it was, so the caller must not start a session on it.
 restore_checkout() {
     local ref="$1" git_tool_status
-    if [ "${ORCHESTRATOR_DOTNET_GIT_WRITES}" = 1 ] \
-        && _git_tool_wrote restore-checkout --repo "${REPO_WORK_DIR}" --ref "${ref}"; then
-        return "${git_tool_status}"
-    fi
-    git -C "${REPO_WORK_DIR}" reset -q --hard 2> /dev/null || true
-    git -C "${REPO_WORK_DIR}" clean -q -fdX 2> /dev/null || true
-    git -C "${REPO_WORK_DIR}" checkout -q "${ref}" 2> /dev/null
+    _git_tool_did restore-checkout --repo "${REPO_WORK_DIR}" --ref "${ref}" || return 1
+    return "${git_tool_status}"
 }
 
 # Outputs the branch the checkout is on (git branch --show-current: nothing for a detached HEAD) and returns git's

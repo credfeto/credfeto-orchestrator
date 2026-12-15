@@ -1,6 +1,6 @@
 namespace Credfeto.Orchestrator.Git;
 
-// The lib/git writes the tool runs itself (ORCHESTRATOR_DOTNET_GIT_WRITES)
+// The lib/git writes the tool runs itself: every one, with no bash version since slice 94 of ~109
 public enum GitWrite
 {
     RESET_ORIGIN_REMOTE,

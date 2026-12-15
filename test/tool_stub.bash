@@ -95,19 +95,20 @@
 #                                          matches in its own locale). The reads themselves are tested in C#
 #                                          (test/fixtures/git-parity.json)
 #   git reset-origin-remote, fetch-prune, checkout-branch, rebase-onto, checkout-tracking-branch, stash-push,
-#   stash-drop, clone, pull-ff-only and checkout-detached
+#   stash-drop, clone, pull-ff-only, checkout-detached, push-with-lease, clean-ignored and restore-checkout
 #                                          run the git commands lib/git ran in bash before the tool always did them
-#                                          (slice 90), with git -C <--repo> (clone: mkdir -p of --repo's parent, exit 3
-#                                          when that fails, then git clone <--url> <--repo>), git's stdout and stderr
-#                                          passed through as the bash showed them (--hide-errors throws git's stderr
-#                                          away), and exit with the status the bash function returned: git's own;
-#                                          reset-origin-remote first unsets the --local url.*.insteadOf and
-#                                          url.*.pushInsteadOf rules as clean_local_git_url_rewrites did and exits 0;
-#                                          rebase-onto --abort-on-failure and checkout-tracking-branch abort or fall back
-#                                          to --fallback after a failure and exit 1. Each exits 3 for an empty --repo and
-#                                          2 (a usage error) for any other arguments, --dry-run among them, which the
-#                                          shell no longer passes. The writes themselves are tested in C#
-#                                          (test/fixtures/git-writes-parity.json)
+#                                          (slice 90; the last three since slice 94), with git -C <--repo> (clone:
+#                                          mkdir -p of --repo's parent, exit 3 when that fails, then git clone <--url>
+#                                          <--repo>), git's stdout and stderr passed through as the bash showed them
+#                                          (--hide-errors throws git's stderr away), and exit with the status the bash
+#                                          function returned: git's own; reset-origin-remote first unsets the --local
+#                                          url.*.insteadOf and url.*.pushInsteadOf rules as clean_local_git_url_rewrites
+#                                          did and exits 0; rebase-onto --abort-on-failure and checkout-tracking-branch
+#                                          abort or fall back to --fallback after a failure and exit 1; restore-checkout
+#                                          resets and cleans, ignoring their status, before its checkout. Each exits 3
+#                                          for an empty --repo and 2 (a usage error) for any other arguments, --dry-run
+#                                          among them, which the shell no longer passes. The writes themselves are
+#                                          tested in C# (test/fixtures/git-writes-parity.json)
 #   podman background-stall, diagnostic-refusal, tool-denied-quit, review-result-marker and clean-review
 #                                          judge the message on stdin (less the one newline the here-string adds)
 #                                          with the patterns and markers given, as bash regexes matched in any case,
@@ -1362,10 +1363,10 @@ case "$1 ${2:-}" in
         ;;
     "git reset-origin-remote" | "git fetch-prune" | "git checkout-branch" | "git rebase-onto" \
         | "git checkout-tracking-branch" | "git stash-push" | "git stash-drop" | "git clone" | "git pull-ff-only" \
-        | "git checkout-detached")
-        # The ten writes as lib/git ran them in bash before the tool always did (slice 90), so tests with a real
-        # checkout, or a git stub, see the same git commands; the writes themselves are tested in C#
-        # (test/fixtures/git-writes-parity.json)
+        | "git checkout-detached" | "git push-with-lease" | "git clean-ignored" | "git restore-checkout")
+        # The writes as lib/git ran them in bash before the tool always did (slice 90, the last three since slice 94),
+        # so tests with a real checkout, or a git stub, see the same git commands; the writes themselves are tested in
+        # C# (test/fixtures/git-writes-parity.json)
         case "$2" in
             reset-origin-remote | clone) values=" repo url " flags=" " ;;
             fetch-prune) values=" repo " flags=" hide-errors " ;;
@@ -1376,6 +1377,8 @@ case "$1 ${2:-}" in
             stash-drop) values=" repo ref " flags=" " ;;
             pull-ff-only) values=" repo " flags=" " ;;
             checkout-detached) values=" repo commit " flags=" " ;;
+            push-with-lease | clean-ignored) values=" repo " flags=" " ;;
+            restore-checkout) values=" repo ref " flags=" " ;;
         esac
         declare -A opt=()
         for ((i = 2; i < ${#args[@]}; i++)); do
@@ -1451,6 +1454,13 @@ case "$1 ${2:-}" in
                 ;;
             pull-ff-only) exec git -C "${repo}" pull --ff-only ;;
             checkout-detached) exec git -C "${repo}" checkout -q --detach "${opt[commit]}" 2> /dev/null ;;
+            push-with-lease) exec git -C "${repo}" push --force-with-lease ;;
+            clean-ignored) exec git -C "${repo}" clean -fdX ;;
+            restore-checkout)
+                git -C "${repo}" reset -q --hard 2> /dev/null || true
+                git -C "${repo}" clean -q -fdX 2> /dev/null || true
+                exec git -C "${repo}" checkout -q "${opt[ref]}" 2> /dev/null
+                ;;
         esac
         ;;
     git\ *)

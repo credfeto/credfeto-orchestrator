@@ -63,7 +63,6 @@ _warnings() {
 
 @test "a self-installed binary lacking a payload kind is still asked for it, and the notifier sends nothing (#2095)" {
     local payload status=0
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     printf 'discord payload work-item\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
@@ -79,7 +78,7 @@ _warnings() {
 }
 
 @test "a self-installed binary that predates --capabilities is asked for nothing else, and the run names every area on (#2095)" {
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     ORCHESTRATOR_DOTNET_PREDICATES=1
     _install_stand_in old
 
@@ -87,28 +86,27 @@ _warnings() {
 
     [ "${status}" -eq 0 ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so git, predicate run in bash this run" ]]
+    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so podman, predicate run in bash this run" ]]
     [[ "${stderr}" != *Usage* ]]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
 @test "the missing-commands line names only the commands of areas that are on, never discord (#2095)" {
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
-    printf 'discord payload work-item\ngit push-with-lease\nstate marker\n' > "${TEST_TMP}/lacks"
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    printf 'discord payload work-item\ngit push-with-lease\npodman remove-container\nstate marker\n' > "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "${status}" -eq 0 ]
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks git push-with-lease, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"lacks podman remove-container, so those run in bash this run" ]]
 }
 
 @test "a git query the self-installed binary lacks is still asked, and with no answer it fails closed, running no git (#252)" {
     local repo="${TEST_TMP}/repo"
     git init -q -b main "${repo}"
     git -C "${repo}" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
     REPO_WORK_DIR="${repo}"
     printf 'git head-sha\n' > "${TEST_TMP}/lacks"
     _install_stand_in
@@ -381,20 +379,21 @@ _run_predicate_cycle() {
     local repo="${TEST_TMP}/repo" command
     git init -q -b main "${repo}"
     git -C "${repo}" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
-    ORCHESTRATOR_DOTNET_GIT_WRITES=1
+    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     REPO_WORK_DIR="${repo}"
     OWNER=org
     REPO=repo
     for command in reset-origin-remote fetch-prune checkout-branch rebase-onto checkout-tracking-branch stash-push \
-        stash-drop clone pull-ff-only checkout-detached clean-ignored; do
+        stash-drop clone pull-ff-only checkout-detached push-with-lease clean-ignored restore-checkout; do
         printf 'git %s\n' "${command}" >> "${TEST_TMP}/lacks"
     done
+    printf 'podman remove-container\n' >> "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks git clean-ignored, so those run in bash this run" ]]
+    [[ "$(_warnings)" == *"lacks podman remove-container, so those run in bash this run" ]]
     check_orchestrator_cmd_capabilities 2> /dev/null
     make_stub git 'printf "%s\n" "$*" >> "${TEST_TMP}/git_args"'
     run --separate-stderr reset_origin_remote
@@ -419,10 +418,19 @@ _run_predicate_cycle() {
     [ "${status}" -eq 1 ]
     run --separate-stderr checkout_detached HEAD
     [ "${status}" -eq 1 ]
+    run --separate-stderr push_with_lease
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git push-with-lease failed (exit 2); the push not done"* ]]
+    run --separate-stderr clean_ignored_files
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git clean-ignored failed (exit 2); the clean not done"* ]]
+    run --separate-stderr restore_checkout main
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git restore-checkout failed (exit 2); the restore not done"* ]]
     [ ! -e "${TEST_TMP}/git_args" ]
     [ ! -e "${TEST_TMP}/clone" ]
     for command in reset-origin-remote fetch-prune checkout-branch rebase-onto checkout-tracking-branch stash-push \
-        stash-drop clone pull-ff-only checkout-detached; do
+        stash-drop clone pull-ff-only checkout-detached push-with-lease clean-ignored restore-checkout; do
         grep -q "^git ${command} " "${TEST_TMP}/calls"
     done
 }
