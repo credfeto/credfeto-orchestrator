@@ -55,10 +55,10 @@ NARROW_ALLOW_ONLY_NAMES=(set)
     blocklist_names=$(grep -vE '^[[:space:]]*(#|$)' "${BLOCKLIST}" | cut -f1 | sort -u)
     # Whole-command denies only - Bash(name), Bash(name *), or the no-space
     # Bash(name*) style also used elsewhere in this same deny array. A
-    # narrow, args-scoped deny like Bash(git config --add *) does NOT mean
-    # "git" itself needs no allow entry (git still needs one for its other,
-    # permitted invocations); only a deny that blocks the bare command
-    # outright, e.g. Bash(sqlcmd *), does.
+    # narrow, args-scoped deny like Bash(dotnet tool install*) does NOT mean
+    # "dotnet" itself needs no allow entry (dotnet still needs one for its
+    # other, permitted invocations); only a deny that blocks the bare command
+    # outright, e.g. Bash(sqlcmd *) or Bash(git *), does.
     #
     # NOTE for whoever implements #1315 (per-tool argument scoping for
     # high-risk denied/allowed tools): a future narrow allow override
@@ -70,9 +70,9 @@ NARROW_ALLOW_ONLY_NAMES=(set)
     deny_names=$(jq -r '.permissions.deny[]' "${SETTINGS}" | sed -nE 's/^Bash\(([^ )*]+)( ?\*)?\)$/\1/p' | sort -u)
     # Extraction excludes '*' from the name (so a no-space Bash(name*) allow
     # entry isn't captured as "name*") and strips any leading path (so a
-    # path-qualified entry like Bash(/usr/bin/git status) - a form
+    # path-qualified entry like Bash(/usr/bin/ls -la) - a form
     # command-allowlist's own header documents as legitimate, matched by
-    # basename - reduces to "git" instead of "/usr/bin/git").
+    # basename - reduces to "ls" instead of "/usr/bin/ls").
     settings_allow_names=$(jq -r '.permissions.allow[]' "${SETTINGS}" | sed -nE 's/^Bash\(([^ )*]+).*/\1/p' | sed -E 's|.*/||' | sort -u)
 
     # A name genuinely needs a permissions.allow entry only if command-allowlist
@@ -139,6 +139,26 @@ NARROW_ALLOW_ONLY_NAMES=(set)
     grep -qxF "$(printf 'gh\t%s' 'is not permitted - raw gh is not available to agents; use the cfwf MCP tools (mcp__cfwf__*)')" "${BLOCKLIST}"
     run grep -E '^cfwf([[:space:]]|$)' "${BLOCKLIST}"
     [ "${status}" -ne 0 ]
+}
+
+# Raw git is denied to the agent's Bash tool the way raw gh is (#2111): every git operation goes
+# through the git MCP tools. require-git-mcp names the tool for each subcommand; the blocklist
+# entry is the hook layer's own refusal, naming mcp__git__*.
+@test "raw git is denied to the agent by both layers, and the git MCP tools are allowed (#2111)" {
+    [ -s "${SETTINGS}" ] || { echo "SETTINGS not found or empty: ${SETTINGS}" >&2; return 1; }
+
+    local deny_entries allow_entries git_allow
+    deny_entries=$(jq -r '.permissions.deny[]' "${SETTINGS}")
+    allow_entries=$(jq -r '.permissions.allow[]' "${SETTINGS}")
+    printf '%s\n' "${deny_entries}" | grep -qxF 'Bash(git)'
+    printf '%s\n' "${deny_entries}" | grep -qxF 'Bash(git *)'
+    git_allow=$(printf '%s\n' "${allow_entries}" | grep -E '^Bash\(([^ )]*/)?git([ )*]|$)' || true)
+    [ -z "${git_allow}" ] || { echo "permissions.allow still allows raw git:" >&2; echo "${git_allow}" >&2; return 1; }
+    printf '%s\n' "${allow_entries}" | grep -qxF 'mcp__git__*'
+
+    run grep -E '^[[:space:]]*git[[:space:]]' "${ALLOWLIST}"
+    [ "${status}" -ne 0 ]
+    grep -qxF "$(printf 'git\t%s' 'is not permitted - raw git is not available to agents; use the git MCP tools (mcp__git__*)')" "${BLOCKLIST}"
 }
 
 # enforce-allowed-dirs treats a command with no valid classification as unclassified and blocks

@@ -202,7 +202,7 @@ copy_dotdir() {
         fi
         die "Failed to remove existing ${dst}"
     fi
-    if ! cp -r "${src}" "${dst}"; then
+    if ! cp -R "${src}" "${dst}"; then
         if [ -n "${known_hosts_backup}" ]; then
             die "Failed to copy ${src} to ${dst} - known_hosts backup preserved at ${known_hosts_backup}, restore it manually"
         fi
@@ -302,7 +302,7 @@ copy_config_dir() {
     info "Copying .config/${rel_path}/..."
     mkdir -p "${owner_config_dir}" || die "Failed to create ${owner_config_dir}"
     rm -rf "${dst}" || die "Failed to remove existing ${dst}"
-    cp -r "${src}" "${dst}" || die "Failed to copy ${src} to ${dst}"
+    cp -R "${src}" "${dst}" || die "Failed to copy ${src} to ${dst}"
     chown -R "${owner}:${owner}" "${dst}" || die "Failed to chown ${dst}"
     chmod 700 "${dst}" || die "Failed to set permissions on ${dst}"
     find "${dst}" -type f -exec chmod 600 {} + || die "Failed to set file permissions in ${dst}"

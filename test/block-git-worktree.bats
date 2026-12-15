@@ -406,7 +406,7 @@ run_hook_enter_worktree() {
     ln -s "$(command -v cat)" "${STUB_BIN}/nobase64/cat"
     local payload
     payload=$(jq -n --arg cmd 'git worktree add ../foo' '{tool_input: {command: $cmd}}')
-    run bash -c 'printf "%s" "$1" | PATH="$2" "$3"' _ "$payload" "${STUB_BIN}/nobase64" "$HOOK"
+    run_hook_payload_with_path "${payload}" "${STUB_BIN}/nobase64"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'base64 is not available'* ]]
 }

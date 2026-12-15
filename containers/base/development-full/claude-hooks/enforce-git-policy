@@ -41,11 +41,13 @@
 #     dedicated handling. Hardcoded here (not a data file like
 #     command-allowlist) since this hook is its only consumer and the real
 #     enforcement is this hook's own AST-based parse - unlike
-#     claude-managed-settings.json's permissions.allow, which does plain text
+#     claude-managed-settings.json's permission rules, which do plain text
 #     matching and can't reliably identify "the real subcommand" for a tool
-#     whose subcommand follows a wildcarded -C <dir>, so that layer is kept
-#     coarse (bare Bash(git -C *)) and this hook is the sole place that
-#     enforces subcommand scope.
+#     whose subcommand follows a wildcarded -C <dir>, so this hook is the
+#     sole place that enforces subcommand scope. In the agent container
+#     those rules deny Bash(git) and Bash(git *) outright and
+#     require-git-mcp refuses every raw git call, so there this gate only
+#     backs them up.
 #   * Exemptions from the `-C` requirement, kept deliberately narrow — do
 #     not widen without re-reading the PR #1159/#1105 bypass history above:
 #       - `git clone ...` — creates a new repo, doesn't read an existing one.

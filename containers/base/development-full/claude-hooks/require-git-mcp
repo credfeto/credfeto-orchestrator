@@ -1,0 +1,546 @@
+#!/usr/bin/env bash
+# Refuses every Bash command that runs git, in every directory, and names the
+# git MCP tool (mcp__git__*) that does the same job. Agents reach git only
+# through the git MCP server; claude-managed-settings.json denies Bash(git)
+# and Bash(git *), and this hook holds the same rule for the shapes those
+# text patterns cannot see. command-blocklist refuses git too, with one
+# message for every subcommand; this hook is listed first in the Bash chain,
+# before reject-obfuscated-commands and enforce-allowed-dirs, so the refusal
+# names the mcp__git__* tool for the subcommand (#2111). It assumes no earlier
+# hook has run.
+# Exit 2 = blocked, 0 = allowed.
+#
+# A call runs git when its command word is `git` or a path ending in /git
+# (`/usr/bin/git`, `./git`), wherever the call sits: after `cd x &&`, `;`,
+# `||` or a pipe, inside `$(...)`, backticks or `<(...)`, in a loop or
+# subshell, or inside an unquoted heredoc's command substitution. Behind a
+# wrapper (WRAPPERS below, plus the argument runners in ARGUMENT_RUNNERS) any
+# later word that is git counts, because a wrapper takes its own options and
+# values first (`timeout 30 git`, `env A=b git`, `sudo -u x git`,
+# `xargs -0 git add`). So the hook refuses any command whose words, once the
+# wrappers are unwrapped, include a git invocation, even when the command
+# that would really run is not git: `xargs grep git log` is refused with
+# "use mcp__git__log", not the "xargs is not permitted" refusal
+# reject-obfuscated-commands would give. This is deliberate: the command is
+# refused either way, and this way the refusal names the git MCP tool.
+# `find ... -exec git` (and -execdir, -ok, -okdir) runs git too. A git word
+# anywhere else is an ordinary argument (`echo git`, `grep git file`), and a
+# quoted heredoc body is data.
+#
+# Words resolve with the literal_value rule block-dotnet-tool-install and
+# enforce-background-for-long-running-commands use: a plain literal (unquoted
+# backslash escapes decoded, as bash decodes them) or one layer of static
+# quoting is its text, so `"git"` and `g\it` are git. Anything else is opaque.
+# An opaque command word is left to reject-obfuscated-commands, which refuses
+# every non-literal command name.
+#
+# Once a call is git, it is always refused: a whole call in
+# EXACT_GIT_MCP_TOOLS, a subcommand in GIT_MCP_TOOLS, or a read of a setting
+# mcp__git__identity returns (IDENTITY_CONFIG_KEYS and IDENTITY_VARS), gets a
+# fix-and-retry message naming its MCP tool; a form in NO_MCP_TOOL_FORMS, one
+# naming a remote, base or ref its ONLY_TARGET tool cannot work on, a commit
+# or branch form answers_commit or answers_branch rejects (forms the
+# subcommand's tool cannot answer), any other `git config` or `git var` read,
+# and a missing, option-only, opaque or unmapped subcommand, each get an
+# outright refusal, since no permitted form exists for them. That refusal says
+# "this form of git <sub> has no git MCP equivalent" when some other form of
+# the subcommand has a tool, and "git <sub> has no git MCP tool" otherwise.
+#
+# Fails closed: jq or shfmt missing, or the command not parsing as shell,
+# blocks the command.
+
+# Byte-exact pattern semantics regardless of the host locale.
+export LC_ALL=C
+
+# The message says the command never ran (not "blocked mid-run") because a denial is easy to
+# misread as "started, now wait for it" - which then waits forever, since a denied call never
+# started in the first place (#1281).
+# Two denial classes (#1538). block: no permitted form exists, so the agent stops and reports
+# the message verbatim rather than reaching the same outcome another way. block_retry: the
+# reason names the exact form to retry in, which for this hook is always the named mcp__git__*
+# tool, and only that form may be retried.
+block() {
+  printf 'Blocked outright (command did not run - stop and report this message verbatim, do not wait for it; do not reach the same outcome by another tool, language, container or file rewrite): %s\n' "$1" >&2
+  exit 2
+}
+
+block_retry() {
+  printf 'Blocked (command did not run - fix and retry only in the exact form this message names, do not wait for it): %s\n' "$1" >&2
+  exit 2
+}
+
+in_list() {
+  local needle="$1" item
+  shift
+  for item in "$@"; do
+    [ "$needle" = "$item" ] && return 0
+  done
+  return 1
+}
+
+# Sort order: the order of the "Wrapper commands" section of command-blocklist, which this
+# mirrors (the same copy the other hooks carry).
+WRAPPERS=(env nice command sudo doas exec nohup stdbuf builtin setsid timeout ionice taskset chroot nsenter flock watch time)
+
+# Commands that run another command named among their arguments without being a WRAPPERS
+# entry in the other hooks' shared copy.
+# Sort order: alphabetical, ascending, case-insensitive
+ARGUMENT_RUNNERS=(xargs)
+
+# find options whose next word is a command find runs.
+# Sort order: alphabetical, ascending, case-insensitive
+FIND_EXEC_OPTIONS=(-exec -execdir -ok -okdir)
+
+# $1 is a command name, $2 a word: true when the word is that name or a path ending in /name.
+is_cmd_word() {
+  [ "$2" = "$1" ] || [[ "$2" == */"$1" ]]
+}
+
+# Whole call (subcommand and every argument, space-joined) -> the git MCP tool that answers
+# exactly that call, for subcommands whose tool answers only one fixed form: mcp__git__origin
+# reports only the origin remote, mcp__git__fast_forward only moves to the branch's own
+# upstream, and mcp__git__status names only the current branch and its upstream. Tried before
+# GIT_MCP_TOOLS; any other form of merge and remote has no key there, and `rev-parse
+# --abbrev-ref` is in NO_MCP_TOOL_FORMS, so they get the generic refusal (`git remote get-url
+# upstream`, `git merge --ff-only main`, `git rev-parse --abbrev-ref origin/HEAD`).
+# `git remote -v` lists every remote, but in an agent checkout origin is the one that matters,
+# so it names mcp__git__origin with the origin-only limit spelled out.
+# Sort order: alphabetical by key, ascending, case-insensitive
+declare -A EXACT_GIT_MCP_TOOLS=(
+  ['merge --ff-only']='mcp__git__fast_forward'
+  ['merge --ff-only @{u}']='mcp__git__fast_forward'
+  ['merge --ff-only @{upstream}']='mcp__git__fast_forward'
+  ['remote --verbose']='mcp__git__origin (it reports the origin remote only)'
+  ['remote -v']='mcp__git__origin (it reports the origin remote only)'
+  ['remote get-url origin']='mcp__git__origin'
+  ['rev-parse --abbrev-ref @{u}']='mcp__git__status'
+  ['rev-parse --abbrev-ref @{upstream}']='mcp__git__status'
+  ['rev-parse --abbrev-ref HEAD']='mcp__git__status'
+)
+
+# Subcommand -> the only remote or base its tool works on: mcp__git__fetch, mcp__git__ls_remote,
+# mcp__git__fast_forward and mcp__git__push have no remote parameter and use origin, and
+# mcp__git__rebase_on_main always rebases onto origin/main. When the call's first non-option
+# argument names anything else (`git push upstream`, `git rebase main`), the tool would act on
+# a different remote or base, so the call gets the generic refusal. An option's separate value
+# (`git fetch --depth 1`) reads as that argument too and is refused generically; that errs
+# towards no hint, never towards a wrong one. The non-option arguments after the target are
+# checked by answers_after_target.
+# Sort order: alphabetical by key, ascending, case-insensitive
+declare -A ONLY_TARGET=(
+  ['fetch']='origin'
+  ['ls-remote']='origin'
+  ['pull']='origin'
+  ['push']='origin'
+  ['rebase']='origin/main'
+)
+
+# $1 is a git subcommand, the rest its arguments: true when the subcommand is in ONLY_TARGET
+# and its first non-option argument names something other than that target.
+names_other_target() {
+  local sub="$1" arg
+  shift
+  [ -n "${ONLY_TARGET[$sub]+set}" ] || return 1
+  for arg in "$@"; do
+    [[ "$arg" == -* ]] && continue
+    [ "$arg" != "${ONLY_TARGET[$sub]}" ]
+    return
+  done
+  return 1
+}
+
+# $1 is a git subcommand, the rest its arguments: false when a non-option argument after the
+# ONLY_TARGET target asks for something the subcommand's tool cannot do.
+# - pull: mcp__git__fast_forward moves only to the branch's own upstream, so `git pull origin
+#   main` (which merges main) is not answered.
+# - rebase: mcp__git__rebase_on_main rebases the current branch, so `git rebase origin/main
+#   <branch>` (which switches first) is not answered.
+# - push: mcp__git__push pushes only the current branch to the branch of the same name, so one
+#   plain branch name (almost always the current branch) or HEAD keeps the hint, which spells out
+#   that limit; a refspec (src:dst, +src or a refs/ path) or a second ref is not answered.
+# - fetch: mcp__git__fetch fetches every origin branch, which covers a plain branch name, but not
+#   a refspec that writes a local ref (src:dst, +src), a ref outside refs/heads or `tag <name>`.
+# - ls-remote: mcp__git__ls_remote takes one branch name, so a second pattern, a refs/ path or a
+#   glob is not answered.
+answers_after_target() {
+  local sub="$1" arg seen_target=0 after=0
+  shift
+  [ -n "${ONLY_TARGET[$sub]+set}" ] || return 0
+  for arg in "$@"; do
+    [[ "$arg" == -* ]] && continue
+    if [ "$seen_target" -eq 0 ]; then
+      seen_target=1
+      continue
+    fi
+    after=$((after + 1))
+    case "$sub" in
+      pull | rebase) return 1 ;;
+      push) [[ "$after" -gt 1 || "$arg" == *:* || "$arg" == +* || "$arg" == refs/* ]] && return 1 ;;
+      fetch) [[ "$arg" == *:* || "$arg" == +* || "$arg" == refs/* || "$arg" == tag ]] && return 1 ;;
+      ls-remote) [[ "$after" -gt 1 || "$arg" == refs/* || "$arg" == *[*?[]* ]] && return 1 ;;
+    esac
+  done
+  return 0
+}
+
+# $1 is a git subcommand, the rest its arguments: false when `git commit` asks for more than
+# mcp__git__commit or mcp__git__amend_message does. mcp__git__commit commits what is staged with
+# a message, and mcp__git__amend_message only replaces HEAD's message; both sign the commit and
+# run the hooks. So the call keeps its hint only when every argument is --amend, a message (-m,
+# --message, -F or --file, with its value), a signing option (-S, --gpg-sign) or -q/--quiet; -a, a
+# path, --no-verify, --fixup, -C, --author, --allow-empty or any other option asks for something
+# else. With --amend a message is required too: a bare --amend opens an editor and folds in what
+# is staged, and --no-edit folds changes in keeping the message.
+answers_commit() {
+  local sub="$1" arg after_message=0 message=0
+  shift
+  [ "$sub" = "commit" ] || return 0
+  for arg in "$@"; do
+    if [ "$after_message" -eq 1 ]; then
+      after_message=0
+      continue
+    fi
+    case "$arg" in
+      --amend | -q | --quiet | -S | -S?* | --gpg-sign | --gpg-sign=*) ;;
+      -m | --message | -F | --file)
+        after_message=1
+        message=1
+        ;;
+      -m?* | --message=* | -F?* | --file=*) message=1 ;;
+      *) return 1 ;;
+    esac
+  done
+  [ "$after_message" -eq 0 ] || return 1
+  in_list --amend "$@" || return 0
+  [ "$message" -eq 1 ]
+}
+
+# $1 is a git subcommand, the rest its arguments: false when `git branch` asks for more than its
+# tool does. With -d or --delete (mcp__git__delete_branch), every other argument must be a branch
+# name: -r would delete a remote-tracking branch and -f would force it. Otherwise
+# (mcp__git__branches, which only lists), no argument may be a non-option word, so `git branch
+# <name>` (which creates one) and `git branch --list <pattern>` are not answered. An option's
+# separate value (`--sort committerdate`) reads as such a word too, which errs towards no hint.
+answers_branch() {
+  local sub="$1" arg
+  shift
+  [ "$sub" = "branch" ] || return 0
+  if in_list -d "$@" || in_list --delete "$@"; then
+    for arg in "$@"; do
+      [[ "$arg" == -* && "$arg" != -d && "$arg" != --delete ]] && return 1
+    done
+    return 0
+  fi
+  for arg in "$@"; do
+    [[ "$arg" == -* ]] || return 1
+  done
+  return 0
+}
+
+# $1 is a git subcommand: true when some form of it has a git MCP tool, so the generic refusal
+# says that only this form has none, rather than that the subcommand has no tool.
+has_some_mcp_tool() {
+  local sub="$1" key
+  case "$sub" in config | var) return 0 ;; esac
+  for key in "${!GIT_MCP_TOOLS[@]}" "${!EXACT_GIT_MCP_TOOLS[@]}"; do
+    [ "$key" = "$sub" ] && return 0
+    [[ "$key" == "$sub "* ]] && return 0
+  done
+  return 1
+}
+
+# "<subcommand> <argument>" glob patterns for forms that the subcommand's tool in GIT_MCP_TOOLS
+# cannot answer, because the argument asks for something the tool has no parameter for or that it
+# refuses: another action, a hunk, a reverse patch, tags, a repository path, a dry run (which the
+# tool would run for real), a force (delete, move, remove, switch or reset of an existing branch),
+# skipped hooks (--no-verify), a conflict side or merge, the repository root (mcp__git__restore
+# and mcp__git__rm refuse it), an index-only path (`show :path`), a merge strategy, a history
+# filter or per-commit patch for log, a whitespace or pickaxe filter for diff, a file state filter
+# for ls-files, or for grep untracked, index or non-repository files, context lines, counts, a
+# match limit, inverted, whole-word, Perl or boolean matching, a pattern file, a depth limit or a
+# pager. Checked against every argument before GIT_MCP_TOOLS, so the call gets the generic refusal
+# rather than a hint whose retry would do something else. Entries are literal words or word globs;
+# another remote or base is ONLY_TARGET's job (with answers_after_target for the arguments after
+# it), commit's options are answers_commit's, a `git branch` argument is answers_branch's,
+# and a form told apart only by some other positional argument (a commit or path for checkout, a
+# single ref for rev-list --count) keeps its tool's hint, since telling those apart would mean
+# parsing every option's value.
+# mcp__git__grep covers -e, -E, -F, -G, -i, -I, -l, -n, -q, -r, --name-only, a tree-ish and
+# pathspecs, and -h, -H, -z, --full-name, --color, --heading, --break and --threads change only how
+# the same matches are printed, so those keep the hint. grep's short options bundle (`-nA2`), so
+# its last two entries refuse any short-option word holding a letter or digit for an option the
+# tool lacks: the first where that letter follows another (`-nA2`, `-ic`), the second where it
+# comes first (`-A`, `-c`, `-3`); a value attached to -e (`-epath`) can match too, which errs
+# towards no hint, never towards a wrong one. The add, branch, ls-files, mv and rm pairs of short
+# option globs work the same way (`-Af`, `-df`, `-om`, `-fk`, `-rf`).
+# Sort order: by subcommand, then alphabetical, ascending, case-insensitive, with each
+# subcommand's glob entries last
+NO_MCP_TOOL_FORMS=(
+  'add --dry-run' 'add --force' 'add --intent-to-add' 'add --interactive' 'add --patch'
+  'add --update' 'add -i' 'add -p' 'add -[!-]*[Nfnu]*' 'add -[Nfnu]*'
+  'apply --3way' 'apply --cached' 'apply --numstat' 'apply --reject' 'apply --reverse'
+  'apply --stat' 'apply --summary' 'apply -3' 'apply -R'
+  'branch --contains*' 'branch --copy' 'branch --edit-description' 'branch --force'
+  'branch --merged*' 'branch --move' 'branch --no-contains*' 'branch --no-merged*'
+  'branch --points-at*' 'branch --set-upstream-to*' 'branch --unset-upstream' 'branch -C'
+  'branch -c' 'branch -D' 'branch -f' 'branch -M' 'branch -m' 'branch -u' 'branch -[!-]*[dD]*'
+  'branch -[dD]?*'
+  'checkout -' 'checkout --conflict*' 'checkout --detach' 'checkout --force' 'checkout --merge'
+  'checkout --orphan' 'checkout --ours' 'checkout --patch' 'checkout --theirs' 'checkout -B'
+  'checkout -f' 'checkout -m' 'checkout -p' 'checkout .' 'checkout ./' 'checkout :/'
+  'diff --color-words*' 'diff --diff-filter*' 'diff --function-context' 'diff --ignore-all-space'
+  'diff --ignore-blank-lines' 'diff --ignore-space-at-eol' 'diff --ignore-space-change'
+  'diff --no-index' 'diff --word-diff*' 'diff -b' 'diff -G*' 'diff -R' 'diff -S*' 'diff -W'
+  'diff -w'
+  'fetch --all' 'fetch --dry-run' 'fetch --multiple' 'fetch --tags' 'fetch -t'
+  'grep --after-context*' 'grep --all-match' 'grep --and' 'grep --before-context*' 'grep --cached'
+  'grep --column' 'grep --context*' 'grep --count' 'grep --file' 'grep --file=*'
+  'grep --files-without-match' 'grep --function-context' 'grep --invert-match' 'grep --max-count*'
+  'grep --max-depth*' 'grep --no-index' 'grep --no-recursive' 'grep --not' 'grep --only-matching'
+  'grep --open-files-in-pager*' 'grep --or' 'grep --perl-regexp' 'grep --recurse-submodules'
+  'grep --show-function' 'grep --text' 'grep --textconv' 'grep --untracked' 'grep --word-regexp'
+  'grep -[!-]*[0-9ABCLOPWacfmopvw]*' 'grep -[0-9ABCLOPWacfmopvw]*'
+  'log --after*' 'log --all' 'log --ancestry-path*' 'log --author*' 'log --before*'
+  'log --branches*' 'log --cherry*' 'log --committer*' 'log --diff-filter*' 'log --first-parent'
+  'log --follow' 'log --grep*' 'log --left-right' 'log --max-parents*' 'log --merges'
+  'log --min-parents*' 'log --name-only' 'log --name-status' 'log --no-merges' 'log --numstat'
+  'log --patch' 'log --remotes*' 'log --reverse' 'log --shortstat' 'log --since*' 'log --skip*'
+  'log --stat*' 'log --tags*' 'log --until*' 'log --walk-reflogs' 'log -g' 'log -G*' 'log -L*'
+  'log -p' 'log -S*' 'log -u'
+  'ls-files --deleted' 'ls-files --eol' 'ls-files --killed' 'ls-files --modified' 'ls-files --stage'
+  'ls-files --unmerged' 'ls-files --with-tree*' 'ls-files -[!-]*[dkmstu]*' 'ls-files -[dkmstu]*'
+  'ls-remote --get-url' 'ls-remote --symref' 'ls-remote --tags' 'ls-remote -t'
+  'ls-tree --long' 'ls-tree -d' 'ls-tree -l'
+  'merge-base --all' 'merge-base --fork-point' 'merge-base --independent' 'merge-base --octopus'
+  'mv --dry-run' 'mv --force' 'mv -[!-]*[fkn]*' 'mv -[fkn]*'
+  'pull --all' 'pull --allow-unrelated-histories' 'pull --autostash' 'pull --no-commit'
+  'pull --no-ff' 'pull --rebase*' 'pull --squash' 'pull --strategy*' 'pull -r' 'pull -s' 'pull -X*'
+  'push --all' 'push --delete' 'push --dry-run' 'push --follow-tags' 'push --mirror'
+  'push --no-verify' 'push --prune' 'push --push-option*' 'push --recurse-submodules*'
+  'push --signed*' 'push --tags' 'push -d' 'push -n' 'push -o'
+  'rebase --autosquash' 'rebase --autostash' 'rebase --committer-date-is-author-date'
+  'rebase --edit-todo' 'rebase --exec*' 'rebase --force-rebase' 'rebase --ignore-date'
+  'rebase --interactive' 'rebase --keep-base' 'rebase --no-ff' 'rebase --no-verify' 'rebase --onto*'
+  'rebase --quit' 'rebase --rebase-merges*' 'rebase --reset-author-date' 'rebase --root'
+  'rebase --signoff' 'rebase --skip' 'rebase --strategy*' 'rebase --update-refs' 'rebase -f'
+  'rebase -i' 'rebase -r' 'rebase -s' 'rebase -x' 'rebase -X*'
+  'restore --conflict*' 'restore --merge' 'restore --ours' 'restore --patch' 'restore --theirs'
+  'restore -m' 'restore -p' 'restore .' 'restore ./' 'restore :/'
+  'rev-parse --abbrev-ref' 'rev-parse --absolute-git-dir' 'rev-parse --after*' 'rev-parse --all'
+  'rev-parse --before*' 'rev-parse --branches*' 'rev-parse --disambiguate*' 'rev-parse --git-*'
+  'rev-parse --glob*' 'rev-parse --is-*' 'rev-parse --local-env-vars' 'rev-parse --parseopt'
+  'rev-parse --path-format*' 'rev-parse --remotes*' 'rev-parse --resolve-git-dir'
+  'rev-parse --shared-index-path' 'rev-parse --show-*' 'rev-parse --since*' 'rev-parse --sq*'
+  'rev-parse --symbolic*' 'rev-parse --tags*' 'rev-parse --until*'
+  'rm --dry-run' 'rm --force' 'rm .' 'rm ./' 'rm :/' 'rm -[!-]*[fn]*' 'rm -[fn]*'
+  'show :*'
+  'stash --all' 'stash --index' 'stash --keep-index' 'stash --patch' 'stash --pathspec-from-file*'
+  'stash --staged' 'stash -a' 'stash -k' 'stash -p' 'stash -S' 'stash apply' 'stash branch'
+  'stash clear' 'stash create' 'stash drop' 'stash store'
+  'switch -' 'switch --conflict*' 'switch --detach' 'switch --discard-changes' 'switch --force'
+  'switch --force-create' 'switch --merge' 'switch --orphan' 'switch -C' 'switch -d' 'switch -f'
+  'switch -m'
+)
+
+# Git subcommand, or subcommand plus one of its arguments, -> the git MCP tool that does that
+# job. A "<subcommand> <argument>" key is tried for each argument first, then the bare
+# subcommand. `show <ref>:<path>` stands for any `git show` argument naming a file at a ref.
+# Keys are quoted: shfmt misparses a bare hyphenated subscript as a subtraction.
+# Sort order: alphabetical by key, ascending, case-insensitive
+declare -A GIT_MCP_TOOLS=(
+  ['add']='mcp__git__add'
+  ['apply']='mcp__git__apply'
+  ['branch']='mcp__git__branches'
+  ['branch --delete']='mcp__git__delete_branch'
+  ['branch -d']='mcp__git__delete_branch'
+  ['checkout']='mcp__git__switch'
+  ['checkout --']='mcp__git__restore'
+  ['checkout -b']='mcp__git__create_branch'
+  ['commit']='mcp__git__commit'
+  ['commit --amend']='mcp__git__amend_message (it replaces only the message, and is refused while anything is staged)'
+  ['diff']='mcp__git__diff'
+  ['fetch']='mcp__git__fetch'
+  ['grep']='mcp__git__grep'
+  ['log']='mcp__git__log'
+  ['ls-files']='mcp__git__ls_files'
+  ['ls-remote']='mcp__git__ls_remote'
+  ['ls-tree']='mcp__git__ls_tree'
+  ['ls-tree -r']='mcp__git__ls_files (set its ref parameter)'
+  ['merge-base']='mcp__git__compare'
+  ['mv']='mcp__git__mv'
+  ['pull']='mcp__git__fast_forward'
+  ['push']='mcp__git__push (it pushes only the current branch to origin; set force_with_lease for a force push)'
+  ['rebase']='mcp__git__rebase_on_main'
+  ['rebase --abort']='mcp__git__rebase_abort'
+  ['rebase --continue']='mcp__git__rebase_continue'
+  ['restore']='mcp__git__restore'
+  ['rev-list --count']='mcp__git__compare'
+  ['rev-parse']='mcp__git__rev_parse'
+  ['rm']='mcp__git__rm'
+  ['show']='mcp__git__show_commit'
+  ['show <ref>:<path>']='mcp__git__show_file'
+  ['stash']='the stash tools (mcp__git__stash_push, mcp__git__stash_list, mcp__git__stash_show, mcp__git__stash_pop)'
+  ['status']='mcp__git__status'
+  ['switch']='mcp__git__switch'
+  ['switch --create']='mcp__git__create_branch'
+  ['switch -c']='mcp__git__create_branch'
+)
+
+# The settings mcp__git__identity reads, lower-case: a `git config --get` or `--get-all` of one
+# of these names that tool, and any other key gets the generic refusal, since no tool reads it.
+# git config section and variable names are case-insensitive, so the key is lower-cased before
+# the lookup (`core.hooksPath` matches `core.hookspath`).
+# Sort order: alphabetical, ascending, case-insensitive
+IDENTITY_CONFIG_KEYS=(commit.gpgsign core.hookspath user.email user.name user.signingkey)
+
+# The `git var` variables mcp__git__identity answers: each is built from user.name and
+# user.email. Any other variable (GIT_EDITOR, GIT_PAGER, `-l`) gets the generic refusal.
+# Sort order: alphabetical, ascending, case-insensitive
+IDENTITY_VARS=(GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT)
+
+# $1 is a git subcommand, the rest its arguments: true when the call reads only what
+# mcp__git__identity returns. For config, the key is the first non-option word after --get or
+# --get-all, so `git config --global --get user.name` matches too.
+reads_identity() {
+  local sub="$1" arg after_get=0
+  shift
+  case "$sub" in
+    config)
+      for arg in "$@"; do
+        if [ "$after_get" -eq 1 ] && [[ "$arg" != -* ]]; then
+          in_list "${arg,,}" "${IDENTITY_CONFIG_KEYS[@]}"
+          return
+        fi
+        case "$arg" in --get | --get-all) after_get=1 ;; esac
+      done
+      return 1
+      ;;
+    var) [ "$#" -eq 1 ] && in_list "$1" "${IDENTITY_VARS[@]}" ;;
+    *) return 1 ;;
+  esac
+}
+
+RAW_GIT_REFUSED='raw git is refused for agents in every directory'
+
+mcp_tool_for() {
+  local sub="$1" arg key pattern
+  shift
+  if reads_identity "$sub" "$@"; then
+    printf '%s' 'mcp__git__identity'
+    return 0
+  fi
+  key="${sub} $*"
+  if [ -n "${EXACT_GIT_MCP_TOOLS[$key]+set}" ]; then
+    printf '%s' "${EXACT_GIT_MCP_TOOLS[$key]}"
+    return 0
+  fi
+  names_other_target "$sub" "$@" && return 1
+  answers_after_target "$sub" "$@" || return 1
+  answers_commit "$sub" "$@" || return 1
+  answers_branch "$sub" "$@" || return 1
+  for arg in "$@"; do
+    for pattern in "${NO_MCP_TOOL_FORMS[@]}"; do
+      # shellcheck disable=SC2053  # the right-hand side is a glob pattern on purpose
+      [[ "${sub} ${arg}" == $pattern ]] && return 1
+    done
+  done
+  for arg in "$@"; do
+    key="${sub} ${arg}"
+    [ "$sub" = "show" ] && [[ "$arg" != -* && "$arg" == *:* ]] && key='show <ref>:<path>'
+    if [ -n "${GIT_MCP_TOOLS[$key]+set}" ]; then
+      printf '%s' "${GIT_MCP_TOOLS[$key]}"
+      return 0
+    fi
+  done
+  [ -n "${GIT_MCP_TOOLS[$sub]+set}" ] || return 1
+  printf '%s' "${GIT_MCP_TOOLS[$sub]}"
+}
+
+# $1 is the index of the git word in the words array of the call being checked.
+refuse_git_call() {
+  local j=$(($1 + 1)) sub tool
+  # Skip git's global options before the subcommand, the same walk
+  # enforce-background-for-long-running-commands uses to find it.
+  while :; do
+    case "${words[$j]:-}" in
+      -c | -C | --config-env) j=$((j + 2)) ;;
+      -p | -P | --paginate | --no-pager | --bare | --no-optional-locks | \
+        --literal-pathspecs | --no-literal-pathspecs | --glob-pathspecs | --noglob-pathspecs | \
+        --icase-pathspecs | --no-advice | --no-lazy-fetch | --no-replace-objects | \
+        --config-env=* | --git-dir=* | --work-tree=* | --namespace=* | --attr-source=* | --exec-path=*)
+        j=$((j + 1))
+        ;;
+      *) break ;;
+    esac
+  done
+  sub="${words[$j]:-}"
+  if [ -z "$sub" ] || [ "$sub" = "$OPAQUE_MARKER" ] || [[ "$sub" == -* ]]; then
+    block "${RAW_GIT_REFUSED} - git with no plain subcommand is not available to agents; use the git MCP server's tools (mcp__git__*) for the operations they cover"
+  fi
+  tool=$(mcp_tool_for "$sub" "${words[@]:$((j + 1))}") \
+    && block_retry "${RAW_GIT_REFUSED} - git ${sub} is not permitted; use ${tool} from the git MCP server instead"
+  has_some_mcp_tool "$sub" \
+    && block "${RAW_GIT_REFUSED} - this form of git ${sub} has no git MCP equivalent, so it is not available to agents; use the git MCP server's tools (mcp__git__*) for the operations they cover"
+  block "${RAW_GIT_REFUSED} - git ${sub} has no git MCP tool, so the operation is not available to agents; use the git MCP server's tools (mcp__git__*) for the operations they cover"
+}
+
+# The opaque marker the jq extraction below emits for a word it cannot resolve.
+OPAQUE_MARKER=$'\x01'
+
+command -v jq > /dev/null 2>&1 || block 'jq is not available to parse the tool payload - failing closed'
+
+raw_cmd=$(jq -r '.tool_input.command // .command // ""') || block 'tool payload could not be parsed - failing closed'
+
+[ -z "$raw_cmd" ] && exit 0
+
+command -v shfmt > /dev/null 2>&1 || block 'shfmt is not available to parse the command - failing closed'
+
+ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command could not be parsed as shell - failing closed'
+
+# One tab-joined line per CallExpr, the extraction block-dotnet-tool-install uses: a word that
+# resolves (see the header) is its text; anything else, and an empty word or one holding a raw
+# tab, newline or CR (which would split on the tab join and shift every later index), is the
+# \x01 marker. This hook runs before reject-obfuscated-commands, whose Layer 0 refuses a real
+# \x01 byte, so one can reach this hook; it can only be taken for the marker, which never makes a
+# word git and, as a subcommand, refuses outright, so it can only refuse a call, never let one
+# through.
+calls=$(printf '%s' "$ast" | jq -r '
+  def literal_value:
+    if (.Parts | length) != 1 then null
+    else
+      .Parts[0] as $p |
+      if ($p.Dollar // false) then null
+      elif $p.Type == "Lit" then ($p.Value | if . == null then null else gsub("\\\\(?<c>.)"; "\(.c)") end)
+      elif $p.Type == "SglQuoted" then $p.Value
+      elif $p.Type == "DblQuoted" and (($p.Parts // []) | length) == 1 and ($p.Parts[0].Type == "Lit")
+        then $p.Parts[0].Value
+      else null
+      end
+    end;
+  .. | objects | select(.Type? == "CallExpr") | select((.Args // [] | length) > 0) |
+  [ .Args[] | literal_value as $w |
+    if $w == null or $w == "" or ($w | explode | any(. == 9 or . == 10 or . == 13)) then "\u0001" else $w end
+  ] |
+  join("\t")') || block 'command AST could not be analysed - failing closed'
+
+while IFS= read -r call_line; do
+  [ -z "$call_line" ] && continue
+  IFS=$'\t' read -ra words <<< "$call_line"
+  cmd="${words[0]}"
+
+  is_cmd_word git "$cmd" && refuse_git_call 0
+
+  if in_list "$cmd" "${WRAPPERS[@]}" "${ARGUMENT_RUNNERS[@]}"; then
+    for ((i = 1; i < ${#words[@]}; i++)); do
+      is_cmd_word git "${words[$i]}" && refuse_git_call "$i"
+    done
+  fi
+
+  if is_cmd_word find "$cmd"; then
+    for ((i = 1; i + 1 < ${#words[@]}; i++)); do
+      in_list "${words[$i]}" "${FIND_EXEC_OPTIONS[@]}" && is_cmd_word git "${words[$((i + 1))]}" && refuse_git_call $((i + 1))
+    done
+  fi
+done <<< "$calls"
+
+exit 0

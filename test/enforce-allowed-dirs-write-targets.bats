@@ -11,8 +11,8 @@ SOURCE_HOOK_DIR="${REPO_ROOT}/containers/base/development-full/claude-hooks"
 
 # Each test gets a private copy of the hook next to its own command-allowlist (the shipped one,
 # plus pushd, which reject-obfuscated-commands rejects but the hook's cd-family handling still
-# covers, and gh, which is off the shipped list since raw gh was denied to agents (#1805) but
-# whose write handling the hook keeps as a second layer) and an allowed-dirs listing the sandbox repo, HOME, a source directory SRC and a private
+# covers, and gh and git, which are off the shipped list since raw gh and raw git were denied to
+# agents (#1805, #2111) but whose write handling the hook keeps as a second layer) and an allowed-dirs listing the sandbox repo, HOME, a source directory SRC and a private
 # TMPDIR, all inside the sandbox, so a protected path is reported as a configuration write rather
 # than as outside the roots, and TEST_TMP/outside is outside every root wherever the sandbox lives.
 setup() {
@@ -25,7 +25,7 @@ setup() {
     mkdir -p "${HOOK_DIR}"
     cp "${SOURCE_HOOK_DIR}/enforce-allowed-dirs" "${HOOK}"
     cp "${SOURCE_HOOK_DIR}/command-allowlist" "${HOOK_DIR}/command-allowlist"
-    printf '%s\n' 'pushd read-only' 'gh writer' >> "${HOOK_DIR}/command-allowlist"
+    printf '%s\n' 'pushd read-only' 'gh writer' 'git writer' >> "${HOOK_DIR}/command-allowlist"
     printf '%s\n' "${TEST_TMP}/repo" "${HOME}" "${SRC}" "${TMPDIR}" > "${HOOK_DIR}/allowed-dirs"
 }
 
@@ -2238,33 +2238,17 @@ DASH_STREAM_COMMANDS=(
     assert_each 0 '' "cp a sub/" "mv a b" "ln -s a sub/link" "cp -t sub a" "cp -tbsub a" "ln -s -tbsub a"
 }
 
-# Builds a PATH directory holding only the named tools (plus cat, which reads the payload), so
-# a hook run with that PATH finds every tool except the ones left out.
-path_with_only() {
-    local dir tool
-    dir="${STUB_BIN}/only-$(IFS=-; printf '%s' "$*")"
-    mkdir -p "${dir}"
-    for tool in cat "$@"; do
-        ln -sf "$(command -v "${tool}")" "${dir}/${tool}"
-    done
-    printf '%s' "${dir}"
-}
-
-run_payload_with_path() {
-    run bash -c 'cd "$4" && printf "%s" "$1" | PATH="$2" "$(command -v bash)" "$3"' _ "$1" "$2" "${HOOK}" "${3:-${PWD}}"
-}
-
 @test "missing realpath is blocked for the file tools (fail closed)" {
-    run_payload_with_path '{"tool_name":"Write","tool_input":{"file_path":"/x"}}' "$(path_with_only jq)"
+    run_hook_payload_with_path '{"tool_name":"Write","tool_input":{"file_path":"/x"}}' "$(path_with_only jq)"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'realpath is not available'* ]]
 }
 
 @test "missing shfmt or realpath is blocked for a Bash command (fail closed)" {
-    run_payload_with_path '{"tool_input":{"command":"ls"}}' "$(path_with_only jq realpath)"
+    run_hook_payload_with_path '{"tool_input":{"command":"ls"}}' "$(path_with_only jq realpath)"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'shfmt is not available'* ]]
-    run_payload_with_path '{"tool_input":{"command":"ls"}}' "$(path_with_only jq shfmt)"
+    run_hook_payload_with_path '{"tool_input":{"command":"ls"}}' "$(path_with_only jq shfmt)"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'realpath is not available'* ]]
 }
@@ -2276,19 +2260,19 @@ run_payload_with_path() {
     # shellcheck disable=SC2016  # literal $1 - the stub script reads its own arguments
     printf '#!/bin/sh\n[ "$1" = "-ms" ] && exit 1\nexec %s "$@"\n' "${real}" > "${dir}/realpath"
     chmod +x "${dir}/realpath"
-    run_payload_with_path '{"tool_input":{"command":"cd sub && ls"}}' "${dir}" "${TEST_TMP}/repo"
+    run_hook_payload_with_path '{"tool_input":{"command":"cd sub && ls"}}' "${dir}" "${TEST_TMP}/repo"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *"cd target 'sub' could not be resolved"* ]] || { echo "got: ${output}" >&2; return 1; }
     # Fails only the landing resolution, the one realpath -m call made on exactly <repo>/sub.
     # shellcheck disable=SC2016  # literal $1/$3 - the stub script reads its own arguments
     printf '#!/bin/sh\n[ "$1" = "-m" ] && [ "$3" = "%s" ] && exit 1\nexec %s "$@"\n' "${TEST_TMP}/repo/sub" "${real}" > "${dir}/realpath"
-    run_payload_with_path '{"tool_input":{"command":"cd sub && ls"}}' "${dir}" "${TEST_TMP}/repo"
+    run_hook_payload_with_path '{"tool_input":{"command":"cd sub && ls"}}' "${dir}" "${TEST_TMP}/repo"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *"cd target 'sub' could not be resolved"* ]] || { echo "got: ${output}" >&2; return 1; }
 }
 
 @test "missing jq is blocked (fail closed)" {
-    run_payload_with_path '{}' "$(path_with_only)"
+    run_hook_payload_with_path '{}' "$(path_with_only)"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'jq is not available'* ]]
 }

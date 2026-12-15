@@ -96,7 +96,7 @@ teardown() {
 @test "an allowed-dirs.local left in the checkout's claude-hooks dir is never installed" {
     allow_sudo
     SOURCE_HOOKS_DIR="${TEST_TMP}/claude-hooks"
-    cp -r "${REPO_DIR}/containers/base/development-full/claude-hooks" "${SOURCE_HOOKS_DIR}"
+    cp -R "${REPO_DIR}/containers/base/development-full/claude-hooks" "${SOURCE_HOOKS_DIR}"
     printf '/\n' > "${SOURCE_HOOKS_DIR}/allowed-dirs.local"
     main
 
@@ -109,7 +109,7 @@ teardown() {
 @test "a secret-files.local left in the checkout's claude-hooks dir is never installed" {
     allow_sudo
     SOURCE_HOOKS_DIR="${TEST_TMP}/claude-hooks"
-    cp -r "${REPO_DIR}/containers/base/development-full/claude-hooks" "${SOURCE_HOOKS_DIR}"
+    cp -R "${REPO_DIR}/containers/base/development-full/claude-hooks" "${SOURCE_HOOKS_DIR}"
     printf 'nothing-matches-this\n' > "${SOURCE_HOOKS_DIR}/secret-files.local"
     main
 
@@ -886,11 +886,9 @@ kb_token_privacy_predicates() {
     jq -r '.permissions.allow[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__changelog__*'
 }
 
-@test "the managed settings allow every git MCP tool and still allow raw git (#2067)" {
+@test "the managed settings allow every git MCP tool and deny none of them (#2067)" {
     jq -r '.permissions.allow[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'mcp__git__*'
     [ "$(jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -c '^mcp__git__')" -eq 0 ]
-    [ "$(jq -r '.permissions.deny[]' "${SOURCE_MANAGED_SETTINGS}" | grep -cE '^Bash\(git( \*)?\)$')" -eq 0 ]
-    jq -r '.permissions.allow[]' "${SOURCE_MANAGED_SETTINGS}" | grep -qxF 'Bash(git -C *)'
 }
 
 @test "the managed settings allow every codegraph MCP tool and deny none of them" {
@@ -1127,10 +1125,15 @@ run_dockerfile_mcp_checks() {
 @test "the Dockerfile sanity block fails the build unless raw gh is denied by both layers, Bash(cfwf *) is not allowed and cfwf-task-wait is (#1805, #2174, #2176)" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
     grep -qF 'jq -e '"'"'(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf-task-wait *)"))' "${dockerfile}"
-    grep -qF 'cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF gh' "${dockerfile}"
-    grep -qF "! grep -qE '^[[:space:]]*gh[[:space:]]' /etc/claude-code/hooks/command-allowlist" "${dockerfile}"
     # gh itself stays installed: cfwf runs it as its own subprocess.
     grep -qE 'for cmd in git gh ' "${dockerfile}"
+}
+
+@test "the Dockerfile sanity block fails the build unless raw gh and git are on command-blocklist and off command-allowlist (#1805, #2111)" {
+    local dockerfile="${SOURCE_DIR}/Dockerfile"
+    grep -qF 'for raw in gh git; do' "${dockerfile}"
+    grep -qF "cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF \"\${raw}\"" "${dockerfile}"
+    grep -qF "! grep -qE \"^[[:space:]]*\${raw}[[:space:]]\" /etc/claude-code/hooks/command-allowlist" "${dockerfile}"
 }
 
 @test "the Dockerfile installs cfwf-task-wait root-owned beside cfwf and fails the build when it is missing (#2176)" {
@@ -1200,7 +1203,7 @@ install_snapshot() {
 
 reset_install() {
     rm -rf "${CLAUDE_MANAGED_DIR}" "${HOME}/.claude" "${SUDO_LOG}"
-    rm -f "${CFWF_BIN_DIR}"/*
+    rm -f "${CFWF_BIN_DIR:?}"/*
 }
 
 @test "install-claude-hooks ignores every argument and does the same full install as with none" {
@@ -1340,10 +1343,11 @@ reset_install() {
     [ "${status}" -eq 1 ]
 }
 
-@test "the Bash chain runs enforce-allowed-dirs straight after reject-obfuscated-commands" {
-    run jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[0:2][] | .command' "${SOURCE_MANAGED_SETTINGS}"
+@test "the Bash chain runs require-git-mcp first, then reject-obfuscated-commands and enforce-allowed-dirs straight after it (#2111)" {
+    run jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[0:3][] | .command' "${SOURCE_MANAGED_SETTINGS}"
     [ "${status}" -eq 0 ]
-    [ "${output}" = "/etc/claude-code/hooks/reject-obfuscated-commands
+    [ "${output}" = "/etc/claude-code/hooks/require-git-mcp
+/etc/claude-code/hooks/reject-obfuscated-commands
 /etc/claude-code/hooks/enforce-allowed-dirs" ]
 }
 

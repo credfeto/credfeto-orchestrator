@@ -190,7 +190,7 @@ run_raw_payload() {
 
 @test "missing jq is blocked (fail closed)" {
     mkdir -p "${STUB_BIN}/nojq"
-    run bash -c 'printf "%s" "{}" | PATH="$1" "$(command -v bash)" "$2"' _ "${STUB_BIN}/nojq" "${HOOK}"
+    run_hook_payload_with_path '{}' "${STUB_BIN}/nojq"
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'jq is not available'* ]]
 }
