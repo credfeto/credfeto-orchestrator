@@ -23,7 +23,7 @@
 ARG COMPOSITE_ACTION_LINT_UPSTREAM=https://github.com/bettermarks/composite-action-lint.git
 ARG COMPOSITE_ACTION_LINT_REF=master
 ARG COMPOSITE_ACTION_LINT_CACHE_BUST
-FROM golang:1.24-bookworm AS composite-action-lint-builder
+FROM golang:1.27-bookworm AS composite-action-lint-builder
 ARG COMPOSITE_ACTION_LINT_UPSTREAM
 ARG COMPOSITE_ACTION_LINT_REF
 ARG COMPOSITE_ACTION_LINT_CACHE_BUST
