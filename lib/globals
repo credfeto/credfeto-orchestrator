@@ -195,8 +195,8 @@ ORCHESTRATOR_CMD_UNLISTED_OPTIONS=""
 # PODMAN_WRITES, with their area dry runs off, in slice 66 of ~70; SELF_INSTALL and FINGERPRINTS are gone since
 # slice 67 of ~70, DISCORD since slice 68 of ~70, GITHUB since slice 69 of ~95, CHECKS since slice 70 of ~95, PROMPTS
 # since slice 71 of ~95, DISCOVERY since slice 75 of ~98, AGENTS since slice 78 of ~100, GIT since slice 79 of
-# ~100, PODMAN since slice 81 of ~101, STATE since slice 88 of ~108, GIT_WRITES since slice 94 of ~109). The list is
-# empty until a new switch joins it.
+# ~100, PODMAN since slice 81 of ~101, STATE since slice 88 of ~108, GIT_WRITES since slice 94 of ~109,
+# PODMAN_WRITES since slice 95 of ~109). The list is empty until a new switch joins it.
 # See docs/development/dotnet-test-bed.md.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_SET_IN_ENV=" $(compgen -v ORCHESTRATOR_DOTNET_ | tr '\n' ' ')"
@@ -208,41 +208,23 @@ ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=()
 ORCHESTRATOR_DOTNET_PREDICATES="${ORCHESTRATOR_DOTNET_PREDICATES:-1}"
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES: the lib/podman writes that still have a bash version (remove_container: the
-# podman rm -f of a leftover agent container, of a failed pre-check's container and of a timed-out agent container;
-# cleanup_dangling_images: the podman image prune --force; remove_podman_secrets: the podman secret rm of the launch's
-# secrets; run_container_with_timeout: the timeout ... podman run of the agent session and of the pre-check, its
-# arguments, the prompt among them, passed to the tool on stdin and never logged), which the tool runs itself with the
-# same podman commands. With ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 as well, the tool only logs the podman
-# commands it would run and changes nothing, and bash runs them, so the tool's plan can be watched before it is let
-# act; since slice 93 of ~109 none of these writes has a dry run of its own. The image pull (pull_image) and the secret's creation (create_secret, the secret passed from bash's pipe
-# straight to podman, never read by the tool) follow neither: since slice 89 of ~109 they always run through the tool,
-# with no switch, no dry run and no bash version, and a pull or creation the tool gives no answer for fails.
-# shellcheck disable=SC2034  # read by lib/podman after sourcing
-ORCHESTRATOR_DOTNET_PODMAN_WRITES="${ORCHESTRATOR_DOTNET_PODMAN_WRITES:-1}"
-# shellcheck disable=SC2034  # read by lib/podman after sourcing
-ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN:-0}"
-
 # Where the self-install (see ORCHESTRATOR_CMD above) installs from. The feed URL is the
 # flat container (PackageBaseAddress) and the registration URL the registration base (RegistrationsBaseUrl) of a
 # NuGet v3 feed: nuget.org by default, or the NuGet mirror. The channel is prerelease (the newest version whose
 # pre-release tag is exactly -main, never a branch or pull request build) or stable (the newest with no
 # pre-release tag); ORCHESTRATOR_CMD_VERSION pins a version instead. The resolved version is cached for
 # ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES, and a version that failed its checks is retried after the same time.
-# Switch-on (#252): PREDICATES
-# and PODMAN_WRITES default to 1, but only where there is a tool to call. With no
-# ORCHESTRATOR_CMD on the PATH or installed (a host before its first self-install, or a test), each of them that took
-# its default goes back to 0, so bash answers as before; one the environment set is left alone. The run after the
-# self-install finds the installed binary and keeps them on. The writes with no switch (the git writes since slices 90
-# and 94 of ~109, the image pull and the secret's creation since slice 89) fail there instead, each with a warning.
+# Switch-on (#252): PREDICATES defaults to 1, but only where there is a tool to call. With no
+# ORCHESTRATOR_CMD on the PATH or installed (a host before its first self-install, or a test), it goes back to 0 when
+# it took its default, so bash answers as before; one the environment set is left alone. The run after the
+# self-install finds the installed binary and keeps it on. The writes with no switch (the git writes since slices 90
+# and 94 of ~109, the image pull and the secret's creation since slice 89, the other podman writes since slice 95)
+# fail there instead, each with a warning.
 if ! command -v "${ORCHESTRATOR_CMD}" > /dev/null 2>&1; then
-    for _dotnet_switch in PREDICATES PODMAN_WRITES; do
-        case "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" in
-            *" ORCHESTRATOR_DOTNET_${_dotnet_switch} "*) ;;
-            *) printf -v "ORCHESTRATOR_DOTNET_${_dotnet_switch}" '%s' 0 ;;
-        esac
-    done
-    unset _dotnet_switch
+    case "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" in
+        *" ORCHESTRATOR_DOTNET_PREDICATES "*) ;;
+        *) ORCHESTRATOR_DOTNET_PREDICATES=0 ;;
+    esac
 fi
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_CMD_PACKAGE_ID="credfeto.orchestrator.cmd.linux-x64"

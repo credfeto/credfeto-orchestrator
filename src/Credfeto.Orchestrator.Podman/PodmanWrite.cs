@@ -1,6 +1,6 @@
 namespace Credfeto.Orchestrator.Podman;
 
-// The lib/podman writes the tool runs itself (ORCHESTRATOR_DOTNET_PODMAN_WRITES)
+// The lib/podman writes the tool runs itself: every one, with no bash version since slice 95 of ~109
 public enum PodmanWrite
 {
     REMOVE_CONTAINER,

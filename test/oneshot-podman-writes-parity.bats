@@ -13,15 +13,18 @@
 # it is called "quiet", the podman calls it may make with what each prints and returns, and what the function printed
 # (stdout and stderr, printf %b text), returned (status) and called (calls) in bash, and for create_secret what podman
 # read on stdin (stdin, printf %b text). podman is the stand-in of
-# test/fixtures/podman-parity.json: no real container or image is touched. dry_run is the line the tool logs for a case
-# it answers when asked with --dry-run. This file checks the shell function against the fixture, and
-# Credfeto.Orchestrator.Podman.Tests (src/) runs the tool's write with the same stand-in and checks it against the same
-# file. A case marked "refuses" is one the tool must refuse, so bash does it.
-# Since slice 89 of ~109 pull_image and create_secret have no bash version: they always ask the tool (_podman_tool_did),
-# so their cases (recorded from the bash they had before) run through ORCHESTRATOR_PARITY_CMD in every test, and are
-# left out of the switched-off test when it is not set. A "refuses" case of theirs now returns 1 with a warning, podman
-# never called and the secret never read. The regenerate test needs a tree from before slice 89, where they still
-# have their bash (_podman_writes_have_pull_bash).
+# test/fixtures/podman-parity.json: no real container or image is touched. dry_run is the line the tool logged for a
+# case it answers when asked with --dry-run, which the shell no longer asks for. This file checks the shell function
+# against the fixture, and Credfeto.Orchestrator.Podman.Tests (src/) runs the tool's write with the same stand-in and
+# checks it against the same file. A case marked "refuses" is one the tool must refuse.
+# Since slice 89 of ~109 pull_image and create_secret, and since slice 95 of ~109 remove_container,
+# cleanup_dangling_images and remove_podman_secrets, have no bash version: they always ask the tool (_podman_tool_did),
+# so their cases (recorded from the bash they had before) run through ORCHESTRATOR_PARITY_CMD, and are left out when it
+# is not set. A "refuses" case now warns that the write was not done, podman never called and no secret read, and
+# returns 1 (remove_container, pull_image, create_secret) or 0 (cleanup_dangling_images, remove_podman_secrets). On a
+# tree from before slice 95 (_podman_writes_have_bash) the other three still run their bash with the switch off. The
+# regenerate test needs a tree from before slice 89, where every write still has its bash
+# (_podman_writes_have_pull_bash).
 #
 # To regenerate the recorded results after a change to the cases, run the last test with PODMAN_WRITES_PARITY_REGENERATE
 # set to the file to write; it keeps the fixture's cases and records what the shell prints, returns and calls.
@@ -144,14 +147,21 @@ _podman_writes_parity_calls() {
 # pull_image tests the writes switch): only such a tree can regenerate the fixture or run them switched off without
 # the tool
 _podman_writes_have_pull_bash() {
-    declare -f pull_image | grep -q ORCHESTRATOR_DOTNET_PODMAN_WRITES
+    declare -f pull_image | grep -q "ORCHESTRATOR_DOTNET_PODMAN_""WRITES"
 }
 
-# Whether function $1 always asks the tool on this tree (pull_image and create_secret since slice 89 of ~109)
+# Whether remove_container, cleanup_dangling_images and remove_podman_secrets still have their bash version (a tree
+# from before slice 95 of ~109, which still has _podman_tool_wrote)
+_podman_writes_have_bash() {
+    declare -F _podman_tool_wrote > /dev/null
+}
+
+# Whether function $1 always asks the tool on this tree (pull_image and create_secret since slice 89 of ~109, the
+# other three since slice 95 of ~109)
 _podman_writes_tool_only() {
     case "$1" in
         pull_image | create_secret) ! _podman_writes_have_pull_bash ;;
-        *) return 1 ;;
+        *) ! _podman_writes_have_bash ;;
     esac
 }
 
@@ -183,29 +193,16 @@ WRAPPER
     : > "$1/asked"
     printf '%s' "${wrapper}"
 }
-
-# Whether the tool is asked with --dry-run for a case of function $1 as the caller has set the dry-run setting (as
-# _podman_tool_wrote decides): every write with ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 (since slice 93 of ~109 no
-# write has a dry run of its own), except the pull and the secret's creation (since slice 89 of ~109 never: they
-# always run live)
-_podman_writes_parity_is_dry() {
-    _podman_writes_tool_only "$1" && return 1
-    [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 1 ]
-}
-
-# Runs every case, as the caller has set the switches, and prints one line for each whose output, status, stderr or
-# podman calls differ from the fixture. $2 says what the tool is to do: "off" (switched off: stderr as recorded) or
-# "on", where each case is "live" or "dry" as the dry-run settings make it (_podman_writes_parity_is_dry). Live, the
-# tool must do exactly the "answers" cases, with stderr as recorded; in a dry run it only logs: for an "answers" case
-# its dry_run line comes first, then the stderr bash left, and a "refuses" case warns that the dry run failed.
-# podman's calls, and what podman read on stdin, must be those recorded in every mode: the tool refuses before it calls
-# podman (and before anything reads stdin), and a dry run calls none.
-# A case of a function that always asks the tool (_podman_writes_tool_only) is "did" in both modes: it runs through
+#  Runs every case and prints one line for each whose output, status, stderr or podman calls differ from the fixture. A
+# case of a function that always asks the tool (_podman_writes_tool_only) is "did": it runs through
 # ORCHESTRATOR_PARITY_CMD (skipped when that is not set), which must be asked exactly once; an "answers" case prints,
-# returns and calls as recorded, with stderr as recorded, and a "refuses" case returns 1, prints nothing on stdout,
-# warns that the tool failed with exit 3 and the write was not done, and calls no podman, which reads no secret.
+# returns and calls as recorded, with stderr as recorded, and a "refuses" case returns 1 (0 for cleanup_dangling_images
+# and remove_podman_secrets), prints nothing on stdout, warns that the tool failed with exit 3 and the write was not
+# done, and calls no podman, which reads no secret. On a tree from before slice 95 of ~109 the other cases run their
+# bash with the switch off
+# (stderr as recorded).
 _check_podman_writes_parity_cases() {
-    local root="$1" mode="$2" count index name tool result expected expected_status expected_stderr stderr calls
+    local root="$1" mode=off count index name tool result expected expected_status expected_stderr stderr calls
     local failures=0 warned kind function command asked_before asked counting="" skipped=0 expected_calls expected_stdin
     count=$(jq '.cases | length' "${PODMAN_WRITES_FIXTURE}")
     [ "${count}" -gt 0 ] || return 1
@@ -213,9 +210,6 @@ _check_podman_writes_parity_cases() {
     if [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ]; then
         mkdir -p "${root}/counting"
         counting=$(_podman_writes_counting_cmd "${root}/counting")
-        if [ "${mode}" = on ]; then
-            ORCHESTRATOR_CMD="${counting}"
-        fi
     fi
     for ((index = 0; index < count; index++)); do
         name=$(_podman_writes_case "${index}" '.name')
@@ -228,11 +222,6 @@ _check_podman_writes_parity_cases() {
                 skipped=$((skipped + 1))
                 continue
             fi
-        elif [ "${mode}" = on ]; then
-            kind=live
-            if _podman_writes_parity_is_dry "${function}"; then
-                kind=dry
-            fi
         fi
         expected=$(
             printf '%b' "$(_podman_writes_case "${index}" '.stdout')"
@@ -243,6 +232,9 @@ _check_podman_writes_parity_cases() {
         if [ "${kind}" = did ] && [ "${tool}" = refuses ]; then
             expected=x
             expected_status=1
+            if [ "${function}" = remove_podman_secrets ] || [ "${function}" = cleanup_dangling_images ]; then
+                expected_status=0
+            fi
         fi
         asked_before=0
         if [ -n "${counting}" ]; then
@@ -283,34 +275,6 @@ _check_podman_writes_parity_cases() {
                     failures=$((failures + 1))
                 fi
                 ;;
-            live)
-                warned=answers
-                if grep -q 'running podman in bash instead' "${root}/stderr"; then
-                    warned=refuses
-                fi
-                if [ "${warned}" != "${tool}" ]; then
-                    printf 'case %d (%s): the tool %s it, not %s\n' "${index}" "${name}" "${warned}" "${tool}"
-                    failures=$((failures + 1))
-                fi
-                if [ "${warned}" = answers ] && [ "${stderr}" != "${expected_stderr}" ]; then
-                    printf 'case %d (%s): stderr [%s], expected [%s]\n' "${index}" "${name}" "${stderr}" \
-                        "${expected_stderr}"
-                    failures=$((failures + 1))
-                fi
-                ;;
-            dry)
-                if [ "${tool}" = answers ]; then
-                    expected_stderr="$(_podman_writes_case "${index}" '.dry_run' | _podman_writes_parity_escape)\\n${expected_stderr}"
-                    if [ "${stderr}" != "${expected_stderr}" ]; then
-                        printf 'case %d (%s): stderr [%s], expected [%s]\n' "${index}" "${name}" "${stderr}" \
-                            "${expected_stderr}"
-                        failures=$((failures + 1))
-                    fi
-                elif ! grep -q -- '--dry-run failed (exit 3); running podman in bash' "${root}/stderr"; then
-                    printf 'case %d (%s): the tool did not refuse the dry run\n' "${index}" "${name}"
-                    failures=$((failures + 1))
-                fi
-                ;;
             *)
                 if [ "${stderr}" != "${expected_stderr}" ]; then
                     printf 'case %d (%s): stderr [%s], expected [%s]\n' "${index}" "${name}" "${stderr}" \
@@ -337,47 +301,22 @@ _check_podman_writes_parity_cases() {
         fi
     done
     if [ "${skipped}" -gt 0 ]; then
-        printf '# %d pull_image/create_secret cases left out: ORCHESTRATOR_PARITY_CMD is not set\n' "${skipped}" >&3
+        printf '# %d cases left out: ORCHESTRATOR_PARITY_CMD is not set\n' "${skipped}" >&3
     fi
     [ "${failures}" -eq 0 ]
 }
 
-# Switched off. pull_image and create_secret have no switch since slice 89 of ~109: on such a tree their cases run
-# through ORCHESTRATOR_PARITY_CMD when it is set and are left out when it is not.
+# Since slice 95 of ~109 every case runs through ORCHESTRATOR_PARITY_CMD when it is set and is left out when it is not
+# (CI has no tool on PATH); on an older tree the writes that still have bash run it with their switch off.
 @test "each podman write prints, returns and calls what the fixture records for every podman writes parity case (#252)" {
     local root="${BATS_TEST_TMPDIR}/root"
     mkdir -p "${root}"
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
+    printf -v "ORCHESTRATOR_DOTNET_PODMAN_""WRITES" '%s' 0
     run _check_podman_writes_parity_cases "${root}" off
     if [ "${status}" -ne 0 ]; then
         printf '%s\n' "${output}"
     fi
     [ "${status}" -eq 0 ]
-}
-
-# The end-to-end check the plan asks for before each phase's PR: the same cases through the freshly built tool, given
-# as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of src/Credfeto.Orchestrator.Cmd), live
-# and in the area's dry run, each also with the writes' former own dry-run settings left at 1, which change nothing
-# since slice 93 of ~109 (the passes set the area's dry run, then those leftovers). Skipped when it is not set, as in
-# CI, which has no tool on PATH. Since slice 89 of ~109 the pull and the secret's creation run live in every pass.
-@test "every podman writes parity case prints, returns and calls the same through ORCHESTRATOR_CMD when switched on (#252)" {
-    [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
-    local root="${BATS_TEST_TMPDIR}/root" pass
-    mkdir -p "${root}"
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
-    local leftover_value leftover
-    for pass in "0 0" "0 1" "1 0" "1 1"; do
-        read -r ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN leftover_value <<< "${pass}"
-        for leftover in REMOVE PRUNE SECRET_REMOVE; do
-            printf -v "ORCHESTRATOR_DOTNET_PODMAN_${leftover}_""DRY_RUN" '%s' "${leftover_value}"
-        done
-        run _check_podman_writes_parity_cases "${root}" on
-        if [ "${status}" -ne 0 ]; then
-            printf '%s: %s\n' "${pass}" "${output}"
-        fi
-        [ "${status}" -eq 0 ]
-    done
 }
 
 @test "the podman writes parity fixture covers each write, answered and refused where it can refuse (#252)" {
@@ -412,7 +351,7 @@ _check_podman_writes_parity_cases() {
     local root="${BATS_TEST_TMPDIR}/root" count index result results="${BATS_TEST_TMPDIR}/results"
     mkdir -p "${root}"
     _podman_writes_parity_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
+    printf -v "ORCHESTRATOR_DOTNET_PODMAN_""WRITES" '%s' 0
     count=$(jq '.cases | length' "${PODMAN_WRITES_FIXTURE}")
     : > "${results}"
     for ((index = 0; index < count; index++)); do

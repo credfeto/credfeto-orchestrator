@@ -123,23 +123,27 @@ state link-pivot-dir --issue-dir ${SESSION_BASE_DIR}/transcripts/Issue_3 --pr-di
     [ "${status}" -eq 1 ]
 }
 
-@test "PODMAN_WRITES defaults to on where ORCHESTRATOR_CMD is found, with its area dry run off, and the environment wins either way (#252)" {
+@test "oneshot has no switch for the podman writes, and nothing in lib/ reads one or runs podman for them (#252)" {
+    local switch="ORCHESTRATOR_DOTNET_""PODMAN_WRITES"
     mkdir -p "${TEST_TMP}/toolbin"
     printf '#!/bin/sh\nexit 0\n' > "${TEST_TMP}/toolbin/credfeto-orchestrator"
     chmod +x "${TEST_TMP}/toolbin/credfeto-orchestrator"
-    local read_switches='source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}"'
-    run env -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN -u ORCHESTRATOR_CMD \
-        PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    run env -u ORCHESTRATOR_CMD -u "${switch}" -u "${switch}_DRY_RUN" PATH="${TEST_TMP}/toolbin:${PATH}" \
+        bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s" "${'"${switch}"'-unset}" "${'"${switch}"'_DRY_RUN-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "10" ]
-    run env -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PODMAN_WRITES=0 \
-        PATH="${TEST_TMP}/toolbin:${PATH}" bash -c "${read_switches}"
+    [ "${output}" = "unsetunset" ]
+    run env -u ORCHESTRATOR_CMD -u "${switch}" -u "${switch}_DRY_RUN" \
+        bash -c 'source "'"${REPO_ROOT}"'/oneshot"; printf "%s%s" "${'"${switch}"'-unset}" "${'"${switch}"'_DRY_RUN-unset}"'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "00" ]
-    run env -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN -u ORCHESTRATOR_CMD ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 \
-        bash -c "${read_switches}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "10" ]
+    [ "${output}" = "unsetunset" ]
+    run grep -rnE "${switch}([^_]|\$)|${switch}_DRY_RUN" "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
+    [ "${status}" -eq 1 ]
+    # The removal, the prune, the secret removal and the run start no podman or timeout of their own, and their bash
+    # helper is gone
+    [ "$(declare -f remove_container cleanup_dangling_images remove_podman_secrets run_container_with_timeout \
+        | grep -cwE 'podman|timeout')" = 0 ]
+    run grep -rn '_podman_tool_wrote' "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
+    [ "${status}" -eq 1 ]
 }
 
 @test "fingerprint_pr_json hands the PR JSON, trusted logins and inline review comments to ORCHESTRATOR_CMD (#252)" {

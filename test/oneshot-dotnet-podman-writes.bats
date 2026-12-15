@@ -4,16 +4,14 @@
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 # shellcheck disable=SC2329  # stand-in functions defined in test bodies are called by the functions under test
 
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES (#252): on by default where ORCHESTRATOR_CMD is found; when on, the lib/podman writes
-# that still have a bash version (remove_container, the podman rm -f of a leftover agent container, of a failed
-# pre-check's container and of a timed-out agent container; cleanup_dangling_images, the podman image prune --force;
-# remove_podman_secrets, the podman secret rm of the launch's secrets) ask ORCHESTRATOR_CMD podman to do them, take its
-# status when it is the function's own (0 or 1) and run their bash version, with a warning, when it is not. With
-# ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1 the tool is asked with --dry-run and bash always does the write. Since
-# slice 93 of ~109 the removal, the prune and the secret removal have no dry run of their own.
-# pull_image, the podman pull of the agent image, and create_secret, the podman secret create of each launch secret,
-# always ask the tool since slice 89 of ~109 (podman pull-image, podman create-secret): no switch, no capability check,
-# no dry run and no podman in bash; a tool that gives no answer warns and the write fails (1).
+# The lib/podman writes (#252) always ask ORCHESTRATOR_CMD podman to do them: remove_container, the podman rm -f of a
+# leftover agent container, of a failed pre-check's container and of a timed-out agent container (remove-container);
+# cleanup_dangling_images, the podman image prune --force (prune-images); remove_podman_secrets, the podman secret rm of
+# the launch's secrets (remove-secrets), since slice 95 of ~109; pull_image, the podman pull of the agent image
+# (pull-image), and create_secret, the podman secret create of each launch secret (create-secret), since slice 89 of
+# ~109. None has a switch, a capability check, a dry run or a podman in bash: they take the tool's status when it is
+# the function's own (0 or 1), and a tool that gives no answer warns that the write was not done, which fails
+# remove_container, pull_image and create_secret (1) and leaves cleanup_dangling_images and remove_podman_secrets at 0.
 # test/oneshot-podman-writes-parity.bats checks what both sides do. No real container or image is ever touched: podman
 # is a stand-in throughout.
 
@@ -66,66 +64,39 @@ make_podman_image_stub() {
         exit 0'
 }
 
-_live() {
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
+# The deleted switch and dry-run settings (slice 95 of ~109 and before), named in pieces to keep them out of git grep
+_LEFTOVER_SETTINGS=("ORCHESTRATOR_DOTNET_PODMAN_""WRITES" "ORCHESTRATOR_DOTNET_PODMAN_WRITES_""DRY_RUN"
+    "ORCHESTRATOR_DOTNET_PODMAN_REMOVE_""DRY_RUN" "ORCHESTRATOR_DOTNET_PODMAN_PRUNE_""DRY_RUN"
+    "ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_""DRY_RUN" "ORCHESTRATOR_DOTNET_PODMAN_RUN_""DRY_RUN")
+
+# Sets every deleted setting to $1, or unsets them all when $1 is "unset"
+_set_leftovers() {
+    local name
+    for name in "${_LEFTOVER_SETTINGS[@]}"; do
+        if [ "$1" = unset ]; then
+            unset "${name}"
+        else
+            printf -v "${name}" '%s' "$1"
+        fi
+    done
 }
 
-@test "with no ORCHESTRATOR_CMD, ORCHESTRATOR_DOTNET_PODMAN_WRITES falls back to off; its dry run defaults to off, and the removal's, prune's and secret removal's own dry runs are gone (#252)" {
-    local remove_dry_run="ORCHESTRATOR_DOTNET_PODMAN_REMOVE_""DRY_RUN" prune_dry_run="ORCHESTRATOR_DOTNET_PODMAN_PRUNE_""DRY_RUN"
-    local secret_dry_run="ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_""DRY_RUN"
-    run env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
-        -u "${remove_dry_run}" -u "${prune_dry_run}" -u "${secret_dry_run}" \
-        REMOVED_REMOVE_SETTING="${remove_dry_run}" REMOVED_PRUNE_SETTING="${prune_dry_run}" \
-        REMOVED_SECRET_SETTING="${secret_dry_run}" bash -c \
-        'source "'"${REPO_ROOT}"'/oneshot"; printf "%s %s %s %s %s" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES}" \
-            "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" "${!REMOVED_REMOVE_SETTING-unset}" \
-            "${!REMOVED_PRUNE_SETTING-unset}" "${!REMOVED_SECRET_SETTING-unset}"'
+@test "the podman writes' switch and its dry runs are gone: lib/globals sets none of them, with or without ORCHESTRATOR_CMD (#252)" {
+    local names="${_LEFTOVER_SETTINGS[*]}"
+    run env -u ORCHESTRATOR_CMD LEFTOVERS="${names}" bash -c \
+        'source "'"${REPO_ROOT}"'/oneshot"; for n in ${LEFTOVERS}; do printf "%s " "${!n-unset}"; done'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0 0 unset unset unset" ]
+    [ "${output}" = "unset unset unset unset unset unset " ]
+    make_stub fake-orchestrator 'exit 0'
+    run env ORCHESTRATOR_CMD=fake-orchestrator LEFTOVERS="${names}" bash -c \
+        'source "'"${REPO_ROOT}"'/oneshot"; for n in ${LEFTOVERS}; do printf "%s " "${!n-unset}"; done'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "unset unset unset unset unset unset " ]
 }
 
-@test "remove_container never runs ORCHESTRATOR_CMD while ORCHESTRATOR_DOTNET_PODMAN_WRITES is off, dry run or not (#252)" {
+@test "remove_container hands the name to ORCHESTRATOR_CMD podman remove-container (#252)" {
     make_podman_writes_cmd_stub
     make_podman_rm_stub
-    local dry_run
-    for dry_run in 0 1; do
-        ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
-        ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
-        run --separate-stderr remove_container orchestrator-org
-        [ "${status}" -eq 0 ]
-        [ -z "${output}" ]
-        [ "${stderr}" = "orchestrator-org
-podman stderr" ]
-        run --separate-stderr remove_container "a name" quiet
-        [ "${status}" -eq 0 ]
-        [ -z "${output}" ]
-        [ -z "${stderr}" ]
-    done
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "rm -f orchestrator-org
-rm -f a name
-rm -f orchestrator-org
-rm -f a name" ]
-}
-
-@test "remove_container returns 1 for any podman failure, shown or quiet, while switched off (#252)" {
-    make_podman_rm_stub
-    local exit_code
-    for exit_code in 1 2 125 137; do
-        printf '%s' "${exit_code}" > "${TEST_TMP}/podman_status"
-        run --separate-stderr remove_container orchestrator-org
-        [ "${status}" -eq 1 ]
-        run --separate-stderr remove_container orchestrator-org quiet
-        [ "${status}" -eq 1 ]
-        [ -z "${stderr}" ]
-    done
-}
-
-@test "remove_container hands the name to ORCHESTRATOR_CMD podman remove-container when switched on (#252)" {
-    make_podman_writes_cmd_stub
-    make_podman_rm_stub
-    _live
     remove_container orchestrator-org 2> /dev/null
     remove_container "a name" quiet 2> /dev/null
     remove_container "" 2> /dev/null
@@ -138,7 +109,6 @@ remove-container --name " ]
 @test "remove_container returns the tool's own status without running podman, the tool's stdout sent to stderr (#252)" {
     make_podman_writes_cmd_stub
     make_podman_rm_stub
-    _live
     local exit_code
     for exit_code in 0 1; do
         printf '%s' "${exit_code}" > "${TEST_TMP}/status"
@@ -154,121 +124,79 @@ tool stderr" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "remove_container runs podman in bash, with a warning, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
+@test "remove_container warns and fails, running no podman, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
     make_podman_writes_cmd_stub
     make_podman_rm_stub
-    _live
     local exit_code
     for exit_code in 2 3 125 130 143; do
         printf '%s' "${exit_code}" > "${TEST_TMP}/status"
         run --separate-stderr remove_container orchestrator-org
-        [ "${status}" -eq 0 ]
-        [[ "${stderr}" == *"fake-orchestrator podman remove-container failed (exit ${exit_code}); running podman in bash instead"* ]]
-        [[ "${stderr}" == *$'orchestrator-org\npodman stderr' ]]
-        printf '1' > "${TEST_TMP}/podman_status"
+        [ "${status}" -eq 1 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "tool stdout
+tool stderr
+
+! fake-orchestrator podman remove-container failed (exit ${exit_code}); the removal not done" ]
         run --separate-stderr remove_container orchestrator-org quiet
         [ "${status}" -eq 1 ]
-        [[ "${stderr}" == *"running podman in bash instead" ]]
-        rm -f "${TEST_TMP}/podman_status"
+        [[ "${stderr}" == *"fake-orchestrator podman remove-container failed (exit ${exit_code}); the removal not done" ]]
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr remove_container orchestrator-org quiet
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"no-such-tool podman remove-container failed (exit 127); running podman in bash instead"* ]]
-    [ "$(grep -c '^rm -f orchestrator-org$' "${TEST_TMP}/podman_args")" -eq 11 ]
-}
-
-@test "remove_container is live by default: the tool removes the container and bash runs no podman (#252)" {
-    make_podman_writes_cmd_stub
-    make_podman_rm_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    # The writes' dry run keeps the default lib/globals gave it
-    [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 0 ]
-    run --separate-stderr remove_container orchestrator-org
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-    [ "${stderr}" = "tool stdout
-tool stderr" ]
-    run --separate-stderr remove_container orchestrator-org quiet
-    [ "${status}" -eq 0 ]
-    [ "${stderr}" = "tool stdout
-tool stderr" ]
-    [ "$(_asked_writes)" = "remove-container --name orchestrator-org
-remove-container --name orchestrator-org --hide-output" ]
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"/no-such-tool podman remove-container failed (exit 127); the removal not done" ]]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "remove_container is a dry run only while the writes' dry run is on, whatever a leftover removal dry run setting says (#252)" {
+@test "the removal, the prune and the secret removal are never dry runs, whatever a leftover switch or dry-run setting says (#252)" {
     make_podman_writes_cmd_stub
     make_podman_rm_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    local writes_dry_run value flag leftover="ORCHESTRATOR_DOTNET_PODMAN_REMOVE_""DRY_RUN"
-    for writes_dry_run in 0 1; do
-        for value in 0 1 yes '' unset; do
-            rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/podman_args"
-            ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${writes_dry_run}"
-            if [ "${value}" = unset ]; then
-                unset "${leftover}"
-            else
-                printf -v "${leftover}" '%s' "${value}"
-            fi
-            flag=""
-            if [ "${writes_dry_run}" = 1 ]; then
-                flag=" --dry-run"
-            fi
-            remove_container orchestrator-org quiet 2> /dev/null
-            [ "$(_asked_writes)" = "remove-container --name orchestrator-org --hide-output${flag}" ]
-            if [ "${writes_dry_run}" = 1 ]; then
-                [ "$(cat "${TEST_TMP}/podman_args")" = "rm -f orchestrator-org" ]
-            else
-                [ ! -f "${TEST_TMP}/podman_args" ]
-            fi
-        done
+    local value
+    for value in 0 1 yes '' unset; do
+        rm -f "${TEST_TMP}/cmd_args"
+        _set_leftovers "${value}"
+        remove_container orchestrator-org quiet 2> /dev/null
+        cleanup_dangling_images 2> /dev/null
+        remove_podman_secrets claude-oauth-org 2> /dev/null
+        [ "$(_asked_writes)" = "remove-container --name orchestrator-org --hide-output
+prune-images
+remove-secrets --name claude-oauth-org" ]
+    done
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "remove_container, the prune and the secret removal ask the tool whatever its capability list names (#252)" {
+    make_podman_writes_cmd_stub
+    make_podman_rm_stub
+    ORCHESTRATOR_CMD_CHECKED=1
+    local capabilities
+    for capabilities in $'\n''podman container-exists'$'\n' $'\n' \
+        $'\n''podman remove-container'$'\n''podman prune-images'$'\n''podman remove-secrets'$'\n'; do
+        rm -f "${TEST_TMP}/cmd_args"
+        ORCHESTRATOR_CMD_CAPABILITIES="${capabilities}"
+        run --separate-stderr remove_container orchestrator-org quiet
+        [ "${status}" -eq 0 ]
+        run --separate-stderr cleanup_dangling_images
+        run --separate-stderr remove_podman_secrets claude-oauth-org
+        [ "$(_asked_writes)" = "remove-container --name orchestrator-org --hide-output
+prune-images
+remove-secrets --name claude-oauth-org" ]
+    done
+    [ ! -f "${TEST_TMP}/podman_args" ]
+}
+
+@test "the capability check names neither podman nor git as a switched area, whatever a leftover writes switch says (#252)" {
+    local value
+    for value in 1 0 unset; do
+        _set_leftovers "${value}"
+        run _orchestrator_cmd_area_on podman
+        [ "${status}" -eq 1 ]
+        run _orchestrator_cmd_area_on git
+        [ "${status}" -eq 1 ]
     done
 }
 
-@test "a dry run that fails warns, and bash still removes the container with podman's own status (#252)" {
-    make_podman_writes_cmd_stub
-    make_podman_rm_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
-    printf '3' > "${TEST_TMP}/status"
-    printf '2' > "${TEST_TMP}/podman_status"
-    run --separate-stderr remove_container orchestrator-org
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"fake-orchestrator podman remove-container --dry-run failed (exit 3); running podman in bash"* ]]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "rm -f orchestrator-org" ]
-}
-
-@test "remove_container asks the tool only when its capability list names the command (#252)" {
-    make_podman_writes_cmd_stub
-    make_podman_rm_stub
-    _live
-    ORCHESTRATOR_CMD_CHECKED=1
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman container-exists'$'\n'
-    run --separate-stderr remove_container orchestrator-org quiet
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    [ ! -f "${TEST_TMP}/cmd_args" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "rm -f orchestrator-org" ]
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman remove-container'$'\n'
-    run --separate-stderr remove_container orchestrator-org quiet
-    [ "$(_asked_writes)" = "remove-container --name orchestrator-org --hide-output" ]
-}
-
-@test "the capability check names podman only while ORCHESTRATOR_DOTNET_PODMAN_WRITES is on, and git never (#252)" {
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    _orchestrator_cmd_area_on podman
-    run _orchestrator_cmd_area_on git
-    [ "${status}" -eq 1 ]
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
-    run _orchestrator_cmd_area_on podman
-    [ "${status}" -eq 1 ]
-    run _orchestrator_cmd_area_on git
-    [ "${status}" -eq 1 ]
-}
-
-@test "ensure_agent_container_ready removes a leftover container through the tool when switched on (#252)" {
+@test "ensure_agent_container_ready removes a leftover container through the tool, and dies when it is not removed (#252)" {
     make_podman_writes_cmd_stub
     make_podman_rm_stub
     agent_container_exists() { return 0; }
@@ -278,7 +206,6 @@ remove-container --name orchestrator-org --hide-output" ]
     prune_codegraph_indexes() { return 0; }
     pull_agent_image_once() { return 0; }
     notify_discord_claude_error() { printf '%s\n' "$*" >> "${TEST_TMP}/notified"; }
-    _live
     run --separate-stderr ensure_agent_container_ready orchestrator-org Issue 7
     [ "${status}" -eq 0 ]
     [[ "${stderr}" == *"Removing leftover (non-running) container orchestrator-org from a previous run"* ]]
@@ -291,12 +218,21 @@ remove-container --name orchestrator-org --hide-output" ]
     [[ "${stderr}" == *"Failed to remove leftover container orchestrator-org"* ]]
     grep -q "Failed to remove leftover container orchestrator-org" "${TEST_TMP}/notified"
     [ ! -f "${TEST_TMP}/podman_args" ]
+    # The tool gives no answer: the removal is not done, so the launch dies the same way
+    rm -f "${TEST_TMP}/notified"
+    printf '3' > "${TEST_TMP}/status"
+    run --separate-stderr ensure_agent_container_ready orchestrator-org Issue 7
+    [ "${status}" -ne 0 ]
+    [[ "${stderr}" == *"fake-orchestrator podman remove-container failed (exit 3); the removal not done"* ]]
+    [[ "${stderr}" == *"Failed to remove leftover container orchestrator-org"* ]]
+    grep -q "Failed to remove leftover container orchestrator-org" "${TEST_TMP}/notified"
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "run_claude_fresh removes a timed-out agent container through the tool when switched on (#252)" {
+@test "run_claude_fresh removes a timed-out agent container through the tool, and still dies when it is not removed (#252)" {
     make_podman_writes_cmd_stub
     make_podman_rm_stub
-    timeout() { return 124; }
+    run_container_with_timeout() { return 124; }
     validate_bind_mounts() { return 0; }
     notify_discord_claude_error() { return 0; }
     record_session_outcome() { return 0; }
@@ -304,23 +240,25 @@ remove-container --name orchestrator-org --hide-output" ]
     PODMAN_CONTAINER_NAME=orchestrator-org
     AGENT_TIMEOUT_SECS=1
     AGENT_TIMEOUT_MINUTES=1
-    _live
-    printf '1' > "${TEST_TMP}/status"
-    run --separate-stderr run_claude_fresh "${TEST_TMP}/result.json" Issue 7
-    [ "${status}" -ne 0 ]
-    [[ "${stderr}" == *"timed out after 1 minutes"* ]]
-    # The run itself is asked for its dry run (on by default) before bash's timeout runs it
-    [ "$(_asked_writes | grep -v '^run-container ')" = "remove-container --name orchestrator-org --hide-output" ]
+    local exit_code
+    for exit_code in 1 3; do
+        rm -f "${TEST_TMP}/cmd_args"
+        printf '%s' "${exit_code}" > "${TEST_TMP}/status"
+        run --separate-stderr run_claude_fresh "${TEST_TMP}/result.json" Issue 7
+        [ "${status}" -ne 0 ]
+        [[ "${stderr}" == *"timed out after 1 minutes"* ]]
+        [ "$(_asked_writes)" = "remove-container --name orchestrator-org --hide-output" ]
+    done
+    [[ "${stderr}" == *"fake-orchestrator podman remove-container failed (exit 3); the removal not done"* ]]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "with the switch off cleanup_dangling_images never runs ORCHESTRATOR_CMD, while pull_image always asks it, dry run or not (#252)" {
+@test "pull_image and cleanup_dangling_images always ask ORCHESTRATOR_CMD, whatever a leftover switch or dry-run setting says (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
-    local dry_run
-    for dry_run in 0 1; do
-        ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
-        ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
+    local value
+    for value in 0 1 unset; do
+        _set_leftovers "${value}"
         run --separate-stderr pull_image ghcr.io/credfeto/agent:latest
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
@@ -329,29 +267,17 @@ tool stderr" ]
         run --separate-stderr cleanup_dangling_images
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
-        [ -z "${stderr}" ]
+        [ "${stderr}" = "tool stdout
+tool stderr" ]
     done
-    [ "$(_asked_writes)" = "pull-image --image ghcr.io/credfeto/agent:latest
-pull-image --image ghcr.io/credfeto/agent:latest" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "image prune --force
-image prune --force" ]
+    [ "$(_asked_writes | sort | uniq -c | sed 's/^ *//')" = "3 prune-images
+3 pull-image --image ghcr.io/credfeto/agent:latest" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "cleanup_dangling_images returns 0 for any podman failure while switched off (#252)" {
-    make_podman_image_stub
-    local exit_code
-    for exit_code in 1 2 125 137; do
-        printf '%s' "${exit_code}" > "${TEST_TMP}/podman_status"
-        run --separate-stderr cleanup_dangling_images
-        [ "${status}" -eq 0 ]
-        [ -z "${stderr}" ]
-    done
-}
-
-@test "pull_image and cleanup_dangling_images hand their writes to ORCHESTRATOR_CMD podman when switched on (#252)" {
+@test "pull_image and cleanup_dangling_images hand their writes to ORCHESTRATOR_CMD podman (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
-    _live
     pull_image ghcr.io/credfeto/agent:latest 2> /dev/null
     pull_image "an image" 2> /dev/null
     pull_image "" 2> /dev/null
@@ -366,7 +292,6 @@ pull-image --image an image" ]
 @test "pull_image returns the tool's own status, cleanup_dangling_images 0, without running podman, the tool's stdout sent to stderr (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
-    _live
     local exit_code
     for exit_code in 0 1; do
         printf '%s' "${exit_code}" > "${TEST_TMP}/status"
@@ -384,10 +309,9 @@ tool stderr" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "pull_image warns and fails, running no podman, when ORCHESTRATOR_CMD refuses, fails or is missing; cleanup_dangling_images still prunes in bash (#252)" {
+@test "pull_image warns and fails, and cleanup_dangling_images warns and returns 0, running no podman, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
-    _live
     local exit_code
     for exit_code in 2 3 125 130 143; do
         printf '%s' "${exit_code}" > "${TEST_TMP}/status"
@@ -400,8 +324,10 @@ tool stderr
 ! fake-orchestrator podman pull-image failed (exit ${exit_code}); the pull not done" ]
         run --separate-stderr cleanup_dangling_images
         [ "${status}" -eq 0 ]
-        [[ "${stderr}" == *"fake-orchestrator podman prune-images failed (exit ${exit_code}); running podman in bash instead" ]]
-        [[ "${stderr}" != *"podman stderr"* ]]
+        [ "${stderr}" = "tool stdout
+tool stderr
+
+! fake-orchestrator podman prune-images failed (exit ${exit_code}); the prune not done" ]
     done
     ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
     run --separate-stderr pull_image agent
@@ -409,62 +335,16 @@ tool stderr
     [[ "${stderr}" == *"/no-such-tool podman pull-image failed (exit 127); the pull not done" ]]
     run --separate-stderr cleanup_dangling_images
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"no-such-tool podman prune-images failed (exit 127); running podman in bash instead"* ]]
-    [ "$(grep -c '^pull' "${TEST_TMP}/podman_args")" -eq 0 ]
-    [ "$(grep -c '^image prune --force$' "${TEST_TMP}/podman_args")" -eq 6 ]
-}
-
-@test "the prune is live by default: the tool prunes and bash runs no podman (#252)" {
-    make_podman_writes_cmd_stub
-    make_podman_image_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    # The writes' dry run keeps the default lib/globals gave it
-    [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 0 ]
-    run --separate-stderr cleanup_dangling_images
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-    [ "${stderr}" = "tool stdout
-tool stderr" ]
-    [ "$(_asked_writes)" = "prune-images" ]
+    [[ "${stderr}" == *"/no-such-tool podman prune-images failed (exit 127); the prune not done" ]]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "the prune is a dry run only while the writes' dry run is on, whatever a leftover prune dry run setting says (#252)" {
+@test "the pull has no dry run: a leftover dry-run setting leaves it live, never --dry-run (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    local writes_dry_run value flag leftover="ORCHESTRATOR_DOTNET_PODMAN_PRUNE_""DRY_RUN"
-    for writes_dry_run in 0 1; do
-        for value in 0 1 yes '' unset; do
-            rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/podman_args"
-            ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${writes_dry_run}"
-            if [ "${value}" = unset ]; then
-                unset "${leftover}"
-            else
-                printf -v "${leftover}" '%s' "${value}"
-            fi
-            flag=""
-            if [ "${writes_dry_run}" = 1 ]; then
-                flag=" --dry-run"
-            fi
-            cleanup_dangling_images 2> /dev/null
-            [ "$(_asked_writes)" = "prune-images${flag}" ]
-            if [ "${writes_dry_run}" = 1 ]; then
-                [ "$(cat "${TEST_TMP}/podman_args")" = "image prune --force" ]
-            else
-                [ ! -f "${TEST_TMP}/podman_args" ]
-            fi
-        done
-    done
-}
-
-@test "the pull has no dry run: the writes' dry run leaves it live, never --dry-run (#252)" {
-    make_podman_writes_cmd_stub
-    make_podman_image_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     local dry_run
     for dry_run in 0 1 yes; do
-        ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
+        _set_leftovers "${dry_run}"
         printf '1' > "${TEST_TMP}/status"
         run --separate-stderr pull_image agent
         [ "${status}" -eq 1 ]
@@ -479,23 +359,9 @@ tool stderr" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "a prune dry run that fails warns, and bash still prunes (#252)" {
+@test "pull_image and cleanup_dangling_images ask the tool whatever its capability list names (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
-    printf '3' > "${TEST_TMP}/status"
-    printf '2' > "${TEST_TMP}/podman_status"
-    run --separate-stderr cleanup_dangling_images
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator podman prune-images --dry-run failed (exit 3); running podman in bash" ]]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "image prune --force" ]
-}
-
-@test "cleanup_dangling_images asks the tool only when its capability list names the command, pull_image whatever it lists (#252)" {
-    make_podman_writes_cmd_stub
-    make_podman_image_stub
-    _live
     ORCHESTRATOR_CMD_CHECKED=1
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman remove-container'$'\n'
     run --separate-stderr pull_image agent
@@ -503,18 +369,14 @@ tool stderr" ]
     [ "${stderr}" = "tool stdout
 tool stderr" ]
     run --separate-stderr cleanup_dangling_images
-    [ -z "${stderr}" ]
-    [ "$(_asked_writes)" = "pull-image --image agent" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "image prune --force" ]
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman pull-image'$'\n''podman prune-images'$'\n'
-    run --separate-stderr pull_image agent
-    run --separate-stderr cleanup_dangling_images
+    [ "${stderr}" = "tool stdout
+tool stderr" ]
     [ "$(_asked_writes)" = "pull-image --image agent
-pull-image --image agent
 prune-images" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "pull_agent_image_once pulls through the tool when switched on, and falls back to the cached image when the tool says the pull failed (#252)" {
+@test "pull_agent_image_once pulls through the tool, and falls back to the cached image when the tool says the pull failed (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
     pull_duration_exceeds_baseline() { return 1; }
@@ -523,7 +385,6 @@ prune-images" ]
     notify_discord_pull_failed() { printf '%s\n' "$*" >> "${TEST_TMP}/notified"; }
     ORCHESTRATOR_IMAGE=ghcr.io/credfeto/agent:latest
     ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=0
-    _live
     pull_agent_image_once Issue 7 2> "${TEST_TMP}/stderr"
     [ "${ORCHESTRATOR_IMAGE_PULLED_THIS_RUN}" = 1 ]
     [ "$(_asked_writes)" = "pull-image --image ghcr.io/credfeto/agent:latest" ]
@@ -570,7 +431,7 @@ prune-images" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "ensure_agent_container_ready prunes and pulls through the tool when switched on (#252)" {
+@test "ensure_agent_container_ready prunes and pulls through the tool (#252)" {
     make_podman_writes_cmd_stub
     make_podman_image_stub
     agent_container_exists() { return 1; }
@@ -580,7 +441,6 @@ prune-images" ]
     record_pull_duration() { return 0; }
     ORCHESTRATOR_IMAGE=ghcr.io/credfeto/agent:latest
     ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=0
-    _live
     run --separate-stderr ensure_agent_container_ready orchestrator-org Issue 7
     [ "${status}" -eq 0 ]
     [ "$(_asked_writes)" = "prune-images
@@ -605,60 +465,43 @@ _test_secret() {
     printf 'not-a-real\tsecret\nsecond line'
 }
 
-@test "with the switch off remove_podman_secrets never runs ORCHESTRATOR_CMD, while create_secret always asks it with the secret on stdin, dry run or not (#252)" {
+@test "remove_podman_secrets and create_secret always ask ORCHESTRATOR_CMD, the secret on stdin, whatever a leftover switch or dry-run setting says (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
-    local dry_run
-    for dry_run in 0 1; do
-        ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
-        ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
+    local value
+    for value in 0 1 unset; do
+        _set_leftovers "${value}"
         run --separate-stderr remove_podman_secrets claude-oauth-org "gh enterprise"
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
-        [ -z "${stderr}" ]
+        [ "${stderr}" = "tool stdout
+tool stderr" ]
         _test_secret > "${TEST_TMP}/secret"
         run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
         [ "${status}" -eq 0 ]
         [ "${output}" = "tool stdout" ]
         [ "${stderr}" = "tool stderr" ]
     done
-    [ "$(_asked_writes)" = "create-secret --name claude-oauth-org
-create-secret --name claude-oauth-org" ]
-    [ "$(cat "${TEST_TMP}/tool_stdin")" = "$(_test_secret)$(_test_secret)" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org gh enterprise
-secret rm claude-oauth-org gh enterprise" ]
+    [ "$(_asked_writes | sort | uniq -c | sed 's/^ *//')" = "3 create-secret --name claude-oauth-org
+3 remove-secrets --name claude-oauth-org --name gh enterprise" ]
+    [ "$(cat "${TEST_TMP}/tool_stdin")" = "$(_test_secret)$(_test_secret)$(_test_secret)" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
     [ ! -f "${TEST_TMP}/podman_stdin" ]
-}
-
-@test "remove_podman_secrets returns 0 for any podman failure while switched off (#252)" {
-    make_podman_secret_stub
-    local exit_code
-    for exit_code in 1 2 125 137; do
-        printf '%s' "${exit_code}" > "${TEST_TMP}/podman_status"
-        run --separate-stderr remove_podman_secrets claude-oauth-org
-        [ "${status}" -eq 0 ]
-        [ -z "${stderr}" ]
-    done
 }
 
 @test "remove_podman_secret does nothing for an empty name and removes one name through remove_podman_secrets (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
-    _live
     remove_podman_secret "" 2> /dev/null
     [ ! -f "${TEST_TMP}/cmd_args" ]
     remove_podman_secret claude-oauth-org 2> /dev/null
     [ "$(_asked_writes)" = "remove-secrets --name claude-oauth-org" ]
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=0
-    remove_podman_secret "" 2> /dev/null
-    remove_podman_secret claude-oauth-org 2> /dev/null
-    [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
 @test "remove_podman_secrets hands every name to ORCHESTRATOR_CMD podman remove-secrets and returns 0 (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
-    _live
     local exit_code
     for exit_code in 0 1; do
         printf '%s' "${exit_code}" > "${TEST_TMP}/status"
@@ -676,7 +519,6 @@ remove-secrets --name  --name claude-oauth-org --name gh enterprise" ]
 @test "create_secret hands the secret to ORCHESTRATOR_CMD podman create-secret on stdin, its stdout kept, and returns its status (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
-    _live
     local exit_code
     for exit_code in 0 1; do
         printf '%s' "${exit_code}" > "${TEST_TMP}/status"
@@ -692,17 +534,19 @@ create-secret --name claude oauth" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "create_secret warns and fails, running no podman and reading no secret, when ORCHESTRATOR_CMD refuses, fails or is missing; remove_podman_secrets still removes in bash (#252)" {
+@test "create_secret warns and fails, and remove_podman_secrets warns and returns 0, running no podman and reading no secret, when ORCHESTRATOR_CMD refuses, fails or is missing (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
-    _live
     local exit_code
     _test_secret > "${TEST_TMP}/secret"
     for exit_code in 2 3 125 130 143; do
         printf '%s' "${exit_code}" > "${TEST_TMP}/status"
         run --separate-stderr remove_podman_secrets claude-oauth-org
         [ "${status}" -eq 0 ]
-        [[ "${stderr}" == *"fake-orchestrator podman remove-secrets failed (exit ${exit_code}); running podman in bash instead" ]]
+        [ "${stderr}" = "tool stdout
+tool stderr
+
+! fake-orchestrator podman remove-secrets failed (exit ${exit_code}); the secrets' removal not done" ]
         run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
         [ "${status}" -eq 1 ]
         [ "${output}" = "tool stdout" ]
@@ -716,66 +560,21 @@ create-secret --name claude oauth" ]
     [ -z "${output}" ]
     [[ "${stderr}" == *"/no-such-tool podman create-secret failed (exit 127); the secret's creation not done" ]]
     run --separate-stderr remove_podman_secrets claude-oauth-org
-    [[ "${stderr}" == *"no-such-tool podman remove-secrets failed (exit 127); running podman in bash instead"* ]]
-    [ "$(grep -c '^secret rm claude-oauth-org$' "${TEST_TMP}/podman_args")" -eq 6 ]
-    [ "$(grep -c '^secret create' "${TEST_TMP}/podman_args")" -eq 0 ]
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"/no-such-tool podman remove-secrets failed (exit 127); the secrets' removal not done" ]]
+    [ ! -f "${TEST_TMP}/podman_args" ]
     # Neither the tool nor podman read the secret
     [ ! -f "${TEST_TMP}/tool_stdin" ]
     [ ! -f "${TEST_TMP}/podman_stdin" ]
 }
 
-@test "the secret removal is live by default: the tool removes the secrets and bash runs no podman (#252)" {
+@test "the secret's creation has no dry run: every leftover dry-run setting leaves it live, the secret on the tool's stdin, never --dry-run (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    # The writes' dry run keeps the default lib/globals gave it
-    [ "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}" = 0 ]
-    run --separate-stderr remove_podman_secrets claude-oauth-org gh-enterprise-token
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-    [ "${stderr}" = "tool stdout
-tool stderr" ]
-    [ "$(_asked_writes)" = "remove-secrets --name claude-oauth-org --name gh-enterprise-token" ]
-    [ ! -f "${TEST_TMP}/podman_args" ]
-}
-
-@test "the secret removal is a dry run only while the writes' dry run is on, whatever a leftover secret removal dry run setting says (#252)" {
-    make_podman_writes_cmd_stub
-    make_podman_secret_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    local writes_dry_run value flag leftover="ORCHESTRATOR_DOTNET_PODMAN_SECRET_REMOVE_""DRY_RUN"
-    for writes_dry_run in 0 1; do
-        for value in 0 1 yes '' unset; do
-            rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/podman_args"
-            ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${writes_dry_run}"
-            if [ "${value}" = unset ]; then
-                unset "${leftover}"
-            else
-                printf -v "${leftover}" '%s' "${value}"
-            fi
-            flag=""
-            if [ "${writes_dry_run}" = 1 ]; then
-                flag=" --dry-run"
-            fi
-            remove_podman_secrets claude-oauth-org 2> /dev/null
-            [ "$(_asked_writes)" = "remove-secrets --name claude-oauth-org${flag}" ]
-            if [ "${writes_dry_run}" = 1 ]; then
-                [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org" ]
-            else
-                [ ! -f "${TEST_TMP}/podman_args" ]
-            fi
-        done
-    done
-}
-
-@test "the secret's creation has no dry run: every dry-run setting leaves it live, the secret on the tool's stdin, never --dry-run (#252)" {
-    make_podman_writes_cmd_stub
-    make_podman_secret_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
     _test_secret > "${TEST_TMP}/secret"
     local dry_run
     for dry_run in 0 1 yes; do
-        ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN="${dry_run}"
+        _set_leftovers "${dry_run}"
         printf '1' > "${TEST_TMP}/status"
         run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
         [ "${status}" -eq 1 ]
@@ -788,22 +587,9 @@ tool stderr" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
-@test "a secret removal's dry run that fails warns, and bash still removes the secrets (#252)" {
+@test "remove_podman_secrets and create_secret ask the tool whatever its capability list names (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
-    ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1
-    printf '3' > "${TEST_TMP}/status"
-    run --separate-stderr remove_podman_secrets claude-oauth-org
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"fake-orchestrator podman remove-secrets --dry-run failed (exit 3); running podman in bash" ]]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org" ]
-}
-
-@test "remove_podman_secrets asks the tool only when its capability list names the command, create_secret whatever it lists (#252)" {
-    make_podman_writes_cmd_stub
-    make_podman_secret_stub
-    _live
     ORCHESTRATOR_CMD_CHECKED=1
     ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman remove-container'$'\n'
     _test_secret > "${TEST_TMP}/secret"
@@ -812,22 +598,17 @@ tool stderr" ]
     [ "${output}" = "tool stdout" ]
     [ "${stderr}" = "tool stderr" ]
     run --separate-stderr remove_podman_secrets claude-oauth-org
-    [ -z "${stderr}" ]
-    [ "$(_asked_writes)" = "create-secret --name claude-oauth-org" ]
-    [ "$(cat "${TEST_TMP}/podman_args")" = "secret rm claude-oauth-org" ]
-    ORCHESTRATOR_CMD_CAPABILITIES=$'\n''podman create-secret'$'\n''podman remove-secrets'$'\n'
-    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
-    run --separate-stderr remove_podman_secrets claude-oauth-org
+    [ "${stderr}" = "tool stdout
+tool stderr" ]
     [ "$(_asked_writes)" = "create-secret --name claude-oauth-org
-create-secret --name claude-oauth-org
 remove-secrets --name claude-oauth-org" ]
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }
 
 @test "create_podman_secret pipes the token to the tool and adds the --secret argument, and dies when the tool says podman failed (#252)" {
     make_podman_writes_cmd_stub
     make_podman_secret_stub
     notify_discord_claude_error() { printf '%s\n' "$*" >> "${TEST_TMP}/notified"; }
-    _live
     PODMAN_RUN_ARGS=()
     create_podman_secret Issue 7 claude-oauth-org "not-a-real-token" "type=env,target=X" "Claude OAuth token" \
         > /dev/null 2>&1
@@ -849,7 +630,6 @@ create-secret --name claude-oauth-org" ]
     make_podman_writes_cmd_stub
     make_podman_secret_stub
     notify_discord_claude_error() { printf '%s\n' "$*" >> "${TEST_TMP}/notified"; }
-    _live
     local exit_code
     for exit_code in 2 3 125; do
         printf '%s' "${exit_code}" > "${TEST_TMP}/status"
@@ -872,6 +652,6 @@ create-secret --name claude-oauth-org" ]
     [[ "${stderr}" == *"Failed to create Podman secret for Claude OAuth token"* ]]
     [ "$(grep -c "Failed to create Podman secret for Claude OAuth token" "${TEST_TMP}/notified")" -eq 4 ]
     [ ! -f "${TEST_TMP}/tool_stdin" ]
-    # The removal before it ran in bash after the tool's failure; nothing created a secret
-    [ "$(grep -c '^secret create' "${TEST_TMP}/podman_args")" -eq 0 ]
+    # Neither the removal before it nor the creation ran podman
+    [ ! -f "${TEST_TMP}/podman_args" ]
 }

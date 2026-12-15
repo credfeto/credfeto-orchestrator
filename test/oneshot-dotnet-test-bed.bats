@@ -4,7 +4,9 @@
 # The .NET test bed (#2164): for an owner in ORCHESTRATOR_DOTNET_TESTBED_OWNERS, apply_dotnet_test_bed_defaults sets
 # each switch in ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS, except one the environment set, and leaves any other owner on
 # the lib/globals defaults. The real list is empty once every switch is on by default (slice 66 of ~70), so these
-# tests set a fixture list, the write areas in dry run as the test bed last ran them, after sourcing oneshot.
+# tests set a fixture list after sourcing oneshot: PREDICATES, the one switch left, and a stand-in write switch with
+# its dry run (EXAMPLE_WRITES, declared as lib/globals declared the deleted write switches, default 0), the write area
+# in dry run as the test bed last ran them.
 
 bats_require_minimum_version 1.5.0
 
@@ -17,14 +19,16 @@ switches_after() {
     local owner="$1"
     shift
     env -u ORCHESTRATOR_DOTNET_PREDICATES \
-        -u ORCHESTRATOR_DOTNET_PODMAN_WRITES -u ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN \
+        -u ORCHESTRATOR_DOTNET_EXAMPLE_WRITES -u ORCHESTRATOR_DOTNET_EXAMPLE_WRITES_DRY_RUN \
         -u ORCHESTRATOR_DOTNET_TESTBED_OWNERS "$@" \
         bash -c 'source "'"${REPO_ROOT}"'/oneshot"
+            ORCHESTRATOR_DOTNET_EXAMPLE_WRITES="${ORCHESTRATOR_DOTNET_EXAMPLE_WRITES:-0}"
+            ORCHESTRATOR_DOTNET_EXAMPLE_WRITES_DRY_RUN="${ORCHESTRATOR_DOTNET_EXAMPLE_WRITES_DRY_RUN:-0}"
             ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=(ORCHESTRATOR_DOTNET_PREDICATES=1
-                ORCHESTRATOR_DOTNET_PODMAN_WRITES=1 ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=1)
+                ORCHESTRATOR_DOTNET_EXAMPLE_WRITES=1 ORCHESTRATOR_DOTNET_EXAMPLE_WRITES_DRY_RUN=1)
             apply_dotnet_test_bed_defaults "'"${owner}"'" >/dev/null 2>&1
             for n in PREDICATES \
-                PODMAN_WRITES PODMAN_WRITES_DRY_RUN; do
+                EXAMPLE_WRITES EXAMPLE_WRITES_DRY_RUN; do
                 v="ORCHESTRATOR_DOTNET_${n}"
                 printf "%s=%s " "${n}" "${!v}"
             done'
@@ -33,43 +37,43 @@ switches_after() {
 @test "a test-bed owner gets every listed switch (#2164)" {
     run switches_after funfair-tech
     [ "${status}" -eq 0 ]
-    [ "${output}" = "PREDICATES=1 PODMAN_WRITES=1 PODMAN_WRITES_DRY_RUN=1 " ]
+    [ "${output}" = "PREDICATES=1 EXAMPLE_WRITES=1 EXAMPLE_WRITES_DRY_RUN=1 " ]
 }
 
 @test "any other owner keeps the lib/globals defaults (#2164)" {
     run switches_after credfeto
     [ "${status}" -eq 0 ]
-    [ "${output}" = "PREDICATES=0 PODMAN_WRITES=0 PODMAN_WRITES_DRY_RUN=0 " ]
+    [ "${output}" = "PREDICATES=0 EXAMPLE_WRITES=0 EXAMPLE_WRITES_DRY_RUN=0 " ]
 }
 
 @test "no owner keeps the lib/globals defaults (#2164)" {
     run switches_after ""
     [ "${status}" -eq 0 ]
-    [ "${output}" = "PREDICATES=0 PODMAN_WRITES=0 PODMAN_WRITES_DRY_RUN=0 " ]
+    [ "${output}" = "PREDICATES=0 EXAMPLE_WRITES=0 EXAMPLE_WRITES_DRY_RUN=0 " ]
 }
 
 @test "a switch the environment sets to 0 stays 0 for a test-bed owner (#2164)" {
-    run switches_after funfair-tech ORCHESTRATOR_DOTNET_PREDICATES=0 ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN=0
+    run switches_after funfair-tech ORCHESTRATOR_DOTNET_PREDICATES=0 ORCHESTRATOR_DOTNET_EXAMPLE_WRITES_DRY_RUN=0
     [ "${status}" -eq 0 ]
-    [ "${output}" = "PREDICATES=0 PODMAN_WRITES=1 PODMAN_WRITES_DRY_RUN=0 " ]
+    [ "${output}" = "PREDICATES=0 EXAMPLE_WRITES=1 EXAMPLE_WRITES_DRY_RUN=0 " ]
 }
 
 @test "a switch the environment sets to 1 stays 1 for any other owner (#2164)" {
-    run switches_after credfeto ORCHESTRATOR_DOTNET_PODMAN_WRITES=1
+    run switches_after credfeto ORCHESTRATOR_DOTNET_EXAMPLE_WRITES=1
     [ "${status}" -eq 0 ]
-    [ "${output}" = "PREDICATES=0 PODMAN_WRITES=1 PODMAN_WRITES_DRY_RUN=0 " ]
+    [ "${output}" = "PREDICATES=0 EXAMPLE_WRITES=1 EXAMPLE_WRITES_DRY_RUN=0 " ]
 }
 
 @test "an empty ORCHESTRATOR_DOTNET_TESTBED_OWNERS turns the test bed off (#2164)" {
     run switches_after funfair-tech ORCHESTRATOR_DOTNET_TESTBED_OWNERS=
     [ "${status}" -eq 0 ]
-    [ "${output}" = "PREDICATES=0 PODMAN_WRITES=0 PODMAN_WRITES_DRY_RUN=0 " ]
+    [ "${output}" = "PREDICATES=0 EXAMPLE_WRITES=0 EXAMPLE_WRITES_DRY_RUN=0 " ]
 }
 
 @test "ORCHESTRATOR_DOTNET_TESTBED_OWNERS can name another owner (#2164)" {
     run switches_after acme ORCHESTRATOR_DOTNET_TESTBED_OWNERS="other acme"
     [ "${status}" -eq 0 ]
-    [[ "${output}" == "PREDICATES=1 PODMAN_WRITES=1 "* ]]
+    [[ "${output}" == "PREDICATES=1 EXAMPLE_WRITES=1 "* ]]
 }
 
 @test "every test-bed default names a switch lib/globals declares, and none turns off a dry run that defaults to 1 (#2164)" {
@@ -96,7 +100,7 @@ switches_after() {
     run bash -c 'source "'"${REPO_ROOT}"'/oneshot"
         printf "%s|" "${#ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS[@]}"
         apply_dotnet_test_bed_defaults funfair-tech
-        printf "%s" "${ORCHESTRATOR_DOTNET_PODMAN_WRITES_DRY_RUN}"'
+        printf "%s" "${ORCHESTRATOR_DOTNET_PREDICATES}"'
     [ "${status}" -eq 0 ]
     [ "${output}" = "0|0" ]
 }
