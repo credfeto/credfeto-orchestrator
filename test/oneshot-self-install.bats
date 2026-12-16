@@ -184,12 +184,12 @@ _assert_kept_with_warning() {
     [ "${output}" = "/opt/tool|1" ]
 }
 
-@test "main runs the self-install before it reads .env and before anything else runs the tool (#252)" {
+@test "main runs the self-install before it checks the tools, reads .env or anything else runs the tool (#252)" {
     local body
     body=$(declare -f main)
     [[ "${body}" == *"self_install_orchestrator_cmd"* ]]
     local before="${body%%self_install_orchestrator_cmd*}"
-    [[ "${before}" == *"check_required_tools"* ]]
+    [[ "${before}" != *"check_required_tools"* ]]
     [[ "${before}" != *"load_env_config"* ]]
     [[ "${before}" != *"notify_discord_self_update_stale"* ]]
     [[ "${before}" != *"validate_config"* ]]

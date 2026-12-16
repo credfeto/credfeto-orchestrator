@@ -221,14 +221,15 @@ main() {
     # The .NET test bed's switch defaults (#2164, lib/self-install), as soon as the owner is known and before the
     # self-install and the first tool call.
     apply_dotnet_test_bed_defaults "${owner_filter}"
-    check_required_tools
 
-    # The .NET tool's self-install (#252, lib/self-install), before anything runs ORCHESTRATOR_CMD: load_env_config
-    # below reads .env through the tool, so on a host with no tool yet this is what installs it. It never stops the
+    # The .NET tool's self-install (#252, lib/self-install), before anything runs ORCHESTRATOR_CMD: check_required_tools
+    # and load_env_config below ask the tool, so on a host with no tool yet this is what installs it. It never stops the
     # tick: a failure warns and keeps the installed binary.
     self_install_orchestrator_cmd
     # Once a run, before the first tool call: which commands the installed binary has (#2095, lib/self-install)
     check_orchestrator_cmd_capabilities
+    # The tools oneshot needs, through the tool (lib/core, since slice 98 of ~109), so it runs after the self-install
+    check_required_tools
     load_env_config
 
     # head_sha is the code that runs; checkout_sha is the checkout the service unit updates. They differ only in a
