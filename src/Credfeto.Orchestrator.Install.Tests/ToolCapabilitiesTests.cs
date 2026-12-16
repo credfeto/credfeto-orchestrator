@@ -90,6 +90,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("checks has-running-check-runs")]
     [InlineData("checks next-phase")]
     [InlineData("checks required-check-names")]
+    [InlineData("config disk-space")]
     [InlineData("config env")]
     [InlineData("config required-tools")]
     [InlineData("config validate")]

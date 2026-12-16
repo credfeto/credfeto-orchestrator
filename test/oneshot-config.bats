@@ -1097,33 +1097,59 @@ ENVEOF
 
 # --- disk_space_available_kb --------------------------------------------------
 
-@test "disk_space_available_kb outputs a numeric value" {
-    make_stub df 'printf "Filesystem 1K-blocks Used Available Use%% Mounted on\ntmpfs 4096000 1024 4094976 1%% /\n"'
-    hash df
+@test "disk_space_available_kb asks the tool with WORK and HOME and prints its number (#252)" {
+    WORK="${TEST_TMP}/work"
+    tool_stub_answer 0 '20971520' config disk-space
+    run disk_space_available_kb
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "20971520" ]
+    [ "$(tool_stub_calls)" = "config disk-space --work ${TEST_TMP}/work --home ${HOME}" ]
+}
+
+@test "disk_space_available_kb passes an unset WORK and HOME as empty (#252)" {
+    tool_stub_answer 0 '' config disk-space
+    without_work_or_home() {
+        unset WORK HOME
+        disk_space_available_kb
+    }
+    run without_work_or_home
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    [ "$(tool_stub_calls)" = "config disk-space --work  --home " ]
+}
+
+@test "disk_space_available_kb prints nothing when the tool has no number (#252)" {
+    tool_stub_answer 0 '' config disk-space
+    run disk_space_available_kb
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+}
+
+@test "disk_space_available_kb dies when the tool gives no answer (#252)" {
+    local tool_status
+    for tool_status in 1 2 3 127; do
+        tool_stub_answer "${tool_status}" '' config disk-space
+        run disk_space_available_kb
+        [ "${status}" -ne 0 ]
+        [[ "${output}" == *"config disk-space gave no answer"* ]]
+    done
+}
+
+@test "disk_space_available_kb dies on an answer it does not apply (#252)" {
+    local answer
+    for answer in '-5' '-' 'x' '12 34' $'1\n2' ' 1' '1.5' '١٢'; do
+        tool_stub_answer 0 "${answer}" config disk-space
+        run disk_space_available_kb
+        [ "${status}" -ne 0 ]
+        [[ "${output}" == *"config disk-space printed a line oneshot does not apply"* ]]
+    done
+}
+
+@test "disk_space_available_kb with the stub's df replay reads a number for a directory (#252)" {
+    WORK="${TEST_TMP}"
     run disk_space_available_kb
     [ "${status}" -eq 0 ]
     [[ "${output}" =~ ^[0-9]+$ ]]
-}
-
-@test "disk_space_available_kb uses WORK path when it exists" {
-    mkdir -p "${TEST_TMP}/work"
-    WORK="${TEST_TMP}/work"
-    local df_log="${TEST_TMP}/df_calls"
-    make_stub df "printf '%s\n' \"\$*\" >> ${df_log}; printf 'Filesystem 1K-blocks Used Available Use%% Mounted on\ntmpfs 4096000 1024 20971520 1%% /\n'"
-    hash df
-    run disk_space_available_kb
-    [ "${status}" -eq 0 ]
-    grep -q "${TEST_TMP}/work" "${df_log}"
-}
-
-@test "disk_space_available_kb falls back to HOME when WORK does not exist" {
-    WORK="${TEST_TMP}/nonexistent"
-    local df_log="${TEST_TMP}/df_calls"
-    make_stub df "printf '%s\n' \"\$*\" >> ${df_log}; printf 'Filesystem 1K-blocks Used Available Use%% Mounted on\ntmpfs 4096000 1024 20971520 1%% /\n'"
-    hash df
-    run disk_space_available_kb
-    [ "${status}" -eq 0 ]
-    grep -q "${HOME}" "${df_log}"
 }
 
 # --- check_disk_space ---------------------------------------------------------
@@ -1161,6 +1187,35 @@ ENVEOF
     run check_disk_space
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Could not determine available disk space"* ]]
+}
+
+@test "check_disk_space applies the tool's number to the threshold (#252)" {
+    tool_stub_answer 0 '10485759' config disk-space
+    run check_disk_space
+    [ "${status}" -ne 0 ]
+    tool_stub_answer 0 '10485760' config disk-space
+    run check_disk_space
+    [ "${status}" -eq 0 ]
+}
+
+@test "check_disk_space stops the run when the tool gives no answer (#252)" {
+    tool_stub_answer 3 '' config disk-space
+    run check_disk_space
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"config disk-space gave no answer"* ]]
+    [[ "${output}" != *"proceeding"* ]]
+}
+
+@test "notify_discord_low_disk_space stops the run when the tool gives no answer (#252)" {
+    DISCORD_WEBHOOK_URL="https://discord.example.com/webhook"
+    local curl_log="${TEST_TMP}/curl_log"
+    make_stub curl "printf 'called\n' >> ${curl_log}"
+    hash curl
+    tool_stub_answer 3 '' config disk-space
+    run notify_discord_low_disk_space owner
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"config disk-space gave no answer"* ]]
+    [ ! -f "${curl_log}" ]
 }
 
 @test "load_env_config reads DISCORD_WEBHOOK_BLOCKED_ISSUE and DISCORD_WEBHOOK_BLOCKED_PR (#2167)" {

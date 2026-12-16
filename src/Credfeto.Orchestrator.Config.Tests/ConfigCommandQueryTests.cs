@@ -80,6 +80,55 @@ public sealed class ConfigCommandQueryTests : TestBase, IDisposable
     }
 
     [Fact]
+    public async Task TheDiskSpaceOfAWorkDirectoryIsOneNumberAsync()
+    {
+        (int status, string output, _) = await this.RunAsync([
+            "config",
+            "disk-space",
+            "--work",
+            this._root,
+            "--home",
+            Path.Combine(this._root, "missing"),
+        ]);
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Matches(expectedRegexPattern: "^[0-9]+\n$", actualString: output);
+    }
+
+    [Fact]
+    public async Task NoDiskSpaceToReadPrintsNothingAsync()
+    {
+        (int status, string output, _) = await this.RunAsync([
+            "config",
+            "disk-space",
+            "--work",
+            string.Empty,
+            "--home",
+            Path.Combine(this._root, "missing"),
+        ]);
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+    }
+
+    [Theory]
+    [InlineData("--work")]
+    [InlineData("--home")]
+    public async Task ADiskSpaceValueThatIsNotUtf8IsRefusedAsync(string option)
+    {
+        (int status, string output, string error) = await this.RunAsync([
+            "config",
+            "disk-space",
+            option,
+            "/tmp/\uFFFD",
+        ]);
+
+        Assert.Equal(expected: ConfigCommandRunner.Refused, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.False(condition: string.IsNullOrEmpty(error), userMessage: "the refusal is explained");
+    }
+
+    [Fact]
     public async Task ANewlineInTheOwnerIsRefusedAsync()
     {
         (int status, string output, _) = await this.RunAsync([
@@ -98,6 +147,11 @@ public sealed class ConfigCommandQueryTests : TestBase, IDisposable
     }
 
     [Theory]
+    [InlineData("config disk-space extra")]
+    [InlineData("config disk-space --work")]
+    [InlineData("config disk-space --work a --work b")]
+    [InlineData("config disk-space --home a --home b")]
+    [InlineData("config disk-space --path a")]
     [InlineData("config required-tools extra")]
     [InlineData("config required-tools --path")]
     [InlineData("config required-tools --path a --path b")]
@@ -120,6 +174,9 @@ public sealed class ConfigCommandQueryTests : TestBase, IDisposable
     }
 
     [Theory]
+    [InlineData("config disk-space")]
+    [InlineData("config disk-space --work  --home ")]
+    [InlineData("config disk-space --home /h --work /w")]
     [InlineData("config required-tools")]
     [InlineData("config required-tools --path  --home ")]
     [InlineData("config validate --config-dir /c --uid 1000 --gh-proxy --missing GIT_SIGNING_KEY --owner o")]
