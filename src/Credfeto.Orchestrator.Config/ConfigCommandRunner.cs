@@ -9,8 +9,9 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Config;
 
 // credfeto-orchestrator config env: reads orchestrator/.env as load_env_config (lib/core) read it and prints the
-// lines it applies (EnvFileAnswer), the value bytes untouched; config required-tools and config validate answer
-// check_required_tools and validate_config (RequiredTools, ConfigValidation)
+// lines it applies (EnvFileAnswer), the value bytes untouched; config required-tools, config validate and config
+// disk-space answer check_required_tools, validate_config and disk_space_available_kb (RequiredTools,
+// ConfigValidation, DiskSpace)
 public sealed class ConfigCommandRunner
 {
     public const int Usage = 2;
@@ -36,7 +37,8 @@ public sealed class ConfigCommandRunner
     private const char NEWLINE = '\n';
 
     private const string USAGE = """
-        Usage: credfeto-orchestrator config env
+        Usage: credfeto-orchestrator config disk-space [--work <WORK>] [--home <HOME>]
+               credfeto-orchestrator config env
                credfeto-orchestrator config required-tools [--path <PATH>] [--home <HOME>]
                credfeto-orchestrator config validate --config-dir <dir> --uid <uid> [--owner <owner>]
                    [--missing GIT_USER_NAME|GIT_USER_EMAIL|GIT_SIGNING_KEY]... [--gh-proxy]
@@ -59,11 +61,15 @@ public sealed class ConfigCommandRunner
         and prints "error <message>" for each problem, with "hint <text>" after a missing .env; each --missing names
         a setting that is empty. Nothing printed means the config is valid.
 
+        disk-space prints the space free to a user who is not root on the file system holding --work (--home when
+        --work is empty or not a directory), in KiB rounded up, as the Available column of oneshot's df -k showed it,
+        or nothing when df showed no number there (nothing at the path, or a count df shows as negative or unknown).
+
         Exit codes: 0 success; 2 a usage error; 3 a refusal, with nothing printed: for env, the file is a regular file
         that could not be read, its path is not UTF-8, or GH_HOST holds a character outside ASCII (bash lower-cases
         those by the locale); for required-tools, a value that is not UTF-8 or a PATH element starting with a ~ that
         bash would expand some other way (~user, ~+, ~-, or HOME unset or empty); for validate, a directory or owner
-        that is not UTF-8 or holds a newline.
+        that is not UTF-8 or holds a newline; for disk-space, a value that is not UTF-8.
         """;
 
     private readonly Func<string, string?> _getVariable;
@@ -105,6 +111,12 @@ public sealed class ConfigCommandRunner
         {
             return command.Query switch
             {
+                ConfigCommandParser.DiskSpace => await DiskSpaceAsync(
+                    command: command,
+                    output: output,
+                    error: error,
+                    cancellationToken: cancellationToken
+                ),
                 ConfigCommandParser.RequiredTools => await RequiredToolsAsync(
                     command: command,
                     output: output,
@@ -202,6 +214,42 @@ public sealed class ConfigCommandRunner
                 lines: [MISSING_PREFIX + missing],
                 cancellationToken: cancellationToken
             );
+        }
+
+        return 0;
+    }
+
+    private static async ValueTask<int> DiskSpaceAsync(
+        ConfigCommand command,
+        Stream output,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        string home = command.Home ?? string.Empty;
+
+        if (
+            command.Work.Contains(REPLACEMENT_CHARACTER, StringComparison.Ordinal)
+            || home.Contains(REPLACEMENT_CHARACTER, StringComparison.Ordinal)
+        )
+        {
+            return await RefuseAsync(
+                error: error,
+                message: "WORK or HOME is not UTF-8",
+                cancellationToken: cancellationToken
+            );
+        }
+
+        if (!OperatingSystem.IsLinux())
+        {
+            return await RefuseAsync(error: error, message: NOT_LINUX, cancellationToken: cancellationToken);
+        }
+
+        string? available = DiskSpace.AvailableKibibytes(DiskSpace.CheckPath(work: command.Work, home: home));
+
+        if (available is not null)
+        {
+            await WriteLinesAsync(output: output, lines: [available], cancellationToken: cancellationToken);
         }
 
         return 0;

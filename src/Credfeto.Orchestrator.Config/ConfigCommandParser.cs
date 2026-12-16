@@ -4,12 +4,15 @@ using System.Linq;
 
 namespace Credfeto.Orchestrator.Config;
 
+// config disk-space [--work <WORK>] [--home <HOME>]
 // config env
 // config required-tools [--path <PATH>] [--home <HOME>]
 // config validate --config-dir <dir> --uid <uid> [--owner <owner>] [--missing <setting>]... [--gh-proxy]
 public static class ConfigCommandParser
 {
     public const string Verb = "config";
+
+    public const string DiskSpace = "disk-space";
 
     public const string Env = "env";
 
@@ -20,6 +23,8 @@ public static class ConfigCommandParser
     private const string PATH = "--path";
 
     private const string HOME = "--home";
+
+    private const string WORK = "--work";
 
     private const string CONFIG_DIRECTORY = "--config-dir";
 
@@ -32,7 +37,7 @@ public static class ConfigCommandParser
     private const string GH_PROXY = "--gh-proxy";
 
     // Every query; the tool's --capabilities lists them
-    public static IReadOnlyList<string> Names { get; } = [Env, RequiredTools, Validate];
+    public static IReadOnlyList<string> Names { get; } = [DiskSpace, Env, RequiredTools, Validate];
 
     public static bool IsVerb(IReadOnlyList<string> args)
     {
@@ -48,18 +53,29 @@ public static class ConfigCommandParser
     {
         if (args.Count < 2 || !IsVerb(args))
         {
-            error = $"expected: {Verb} {Env}|{RequiredTools}|{Validate}";
+            error = $"expected: {Verb} {DiskSpace}|{Env}|{RequiredTools}|{Validate}";
 
             return null;
         }
 
         return args[1] switch
         {
+            DiskSpace => ParseDiskSpace(args: args, error: out error),
             Env => ParseEnv(args: args, error: out error),
             RequiredTools => ParseRequiredTools(args: args, error: out error),
             Validate => ParseValidate(args: args, error: out error),
             _ => Fail($"unknown {Verb} query: {args[1]}", error: out error),
         };
+    }
+
+    private static ConfigCommand? ParseDiskSpace(IReadOnlyList<string> args, out string error)
+    {
+        if (!TryParseValues(args: args, first: WORK, second: HOME, values: out string?[] values, error: out error))
+        {
+            return null;
+        }
+
+        return new(Query: DiskSpace) { Work = values[0] ?? string.Empty, Home = values[1] ?? string.Empty };
     }
 
     private static ConfigCommand? ParseEnv(IReadOnlyList<string> args, out string error)
@@ -76,36 +92,60 @@ public static class ConfigCommandParser
 
     private static ConfigCommand? ParseRequiredTools(IReadOnlyList<string> args, out string error)
     {
-        string? path = null;
-        string? home = null;
+        if (!TryParseValues(args: args, first: PATH, second: HOME, values: out string?[] values, error: out error))
+        {
+            return null;
+        }
+
+        return new(Query: RequiredTools) { Path = values[0], Home = values[1] };
+    }
+
+    // A query's "<option> <value>" pairs after the first two words: first and second, each at most once and either
+    // allowed an empty value; values holds them in that order, null for one not given
+    private static bool TryParseValues(
+        IReadOnlyList<string> args,
+        string first,
+        string second,
+        out string?[] values,
+        out string error
+    )
+    {
+        values = new string?[2];
 
         for (int index = 2; index < args.Count; index += 2)
         {
             if (index + 1 >= args.Count)
             {
-                return Fail($"{args[index]} needs a value", error: out error);
+                error = $"{args[index]} needs a value";
+
+                return false;
             }
 
-            string value = args[index + 1];
+            int slot = Slot(name: args[index], first: first, second: second);
 
-            switch (args[index])
+            if (slot < 0 || values[slot] is not null)
             {
-                case PATH when path is null:
-                    path = value;
+                error = $"unexpected argument: {args[index]}";
 
-                    break;
-                case HOME when home is null:
-                    home = value;
-
-                    break;
-                default:
-                    return Fail($"unexpected argument: {args[index]}", error: out error);
+                return false;
             }
+
+            values[slot] = args[index + 1];
         }
 
         error = string.Empty;
 
-        return new(Query: RequiredTools) { Path = path, Home = home };
+        return true;
+    }
+
+    private static int Slot(string name, string first, string second)
+    {
+        if (StringComparer.Ordinal.Equals(x: name, y: first))
+        {
+            return 0;
+        }
+
+        return StringComparer.Ordinal.Equals(x: name, y: second) ? 1 : -1;
     }
 
     private static ConfigCommand? ParseValidate(IReadOnlyList<string> args, out string error)
