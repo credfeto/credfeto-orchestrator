@@ -679,6 +679,69 @@ write_validate_config_fixture() {
 
 # --- load_env_config ------------------------------------------------------
 
+@test "load_env_config asks the tool to read .env, once (#252)" {
+    load_env_config
+    [ "$(tool_stub_calls)" = "config env" ]
+}
+
+@test "load_env_config applies the set lines the tool prints (#252)" {
+    tool_stub_answer 0 $'set GIT_USER_NAME=Bot \\ name\nset DISCORD_WEBHOOK_URL_SLOW_PULL=https://hook/2=x\nset ORCHESTRATOR_SKIP_REPOS=\n' config env
+    ORCHESTRATOR_SKIP_REPOS="from the environment"
+    load_env_config
+    [ "${GIT_USER_NAME}" = 'Bot \ name' ]
+    [ "${DISCORD_WEBHOOK_URL_SLOW_PULL}" = "https://hook/2=x" ]
+    [ -z "${ORCHESTRATOR_SKIP_REPOS}" ]
+}
+
+@test "load_env_config exports only what the tool's export lines name (#252)" {
+    tool_stub_answer 0 $'set GIT_USER_NAME=Bot\nexport GH_HOST=proxy.example\nexport GH_ENTERPRISE_TOKEN=tok\n' config env
+    unset GH_HOST GH_ENTERPRISE_TOKEN GH_TOKEN GIT_USER_NAME
+    load_env_config
+    [ "$(bash -c 'printf "%s|%s|%s|%s" "${GH_HOST-unset}" "${GH_ENTERPRISE_TOKEN-unset}" "${GH_TOKEN-unset}" "${GIT_USER_NAME-unset}"')" \
+        = "proxy.example|tok|unset|unset" ]
+}
+
+@test "load_env_config warns with the tool's warn lines, in order (#252)" {
+    tool_stub_answer 0 $'warn first warning\nset GIT_USER_NAME=Bot\nwarn second warning\n' config env
+    run --separate-stderr load_env_config
+    [ "${status}" -eq 0 ]
+    [ "$(grep '^! ' <<< "${stderr}")" = $'! first warning\n! second warning' ]
+}
+
+@test "load_env_config dies when the tool gives no answer (#252)" {
+    local tool_status
+    for tool_status in 1 2 3 127; do
+        tool_stub_answer "${tool_status}" 'set GIT_USER_NAME=Bot' config env
+        GIT_USER_NAME="before"
+        run load_env_config
+        [ "${status}" -ne 0 ]
+        [[ "${output}" == *"config env gave no answer"* ]]
+    done
+}
+
+@test "load_env_config dies on a line it does not apply (#252)" {
+    local answer
+    for answer in 'set GH_TOKEN=leak' 'set PATH=/tmp' 'export DISCORD_WEBHOOK_URL=x' 'export KB_MCP_TOKEN=x' \
+        'set GIT_USER_NAME' 'export GH_HOST' 'unset GIT_USER_NAME' 'GIT_USER_NAME=x' 'set =x' 'warn'; do
+        tool_stub_answer 0 "${answer}" config env
+        run load_env_config
+        [ "${status}" -ne 0 ]
+        [[ "${output}" == *"printed a line oneshot does not apply"* ]]
+        [[ "${output}" != *"leak"* ]]
+    done
+}
+
+@test "main installs the tool before it reads .env through it (#252)" {
+    setup_main_mocks
+    self_install_orchestrator_cmd() { printf 'self-install\n' >> "${TEST_TMP}/order"; }
+    check_orchestrator_cmd_capabilities() { printf 'capabilities\n' >> "${TEST_TMP}/order"; }
+    load_env_config() { printf 'load-env\n' >> "${TEST_TMP}/order"; }
+    fetch_all_priorities() { printf '[]\n'; }
+    run main
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${TEST_TMP}/order")" = $'self-install\ncapabilities\nload-env' ]
+}
+
 @test "load_env_config sets DISCORD_WEBHOOK_URL from env file" {
     mkdir -p "${XDG_CONFIG_HOME}/orchestrator"
     printf 'DISCORD_WEBHOOK=https://discord.example.com/webhook/123\n' \
