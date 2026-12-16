@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Orchestrator.Agents;
 using Credfeto.Orchestrator.Commands;
+using Credfeto.Orchestrator.Config;
 using Credfeto.Orchestrator.Discord;
 using Credfeto.Orchestrator.Discovery;
 using Credfeto.Orchestrator.Fingerprints;
@@ -97,6 +98,11 @@ public static class Program
             return RunTextVerbAsync(args: args, cancellationToken: cancellationToken);
         }
 
+        if (ConfigCommandParser.IsVerb(args))
+        {
+            return RunConfigAsync(args: args, cancellationToken: cancellationToken);
+        }
+
         if (GitCommandParser.IsVerb(args))
         {
             return RunGitAsync(args: args, cancellationToken: cancellationToken);
@@ -147,6 +153,19 @@ public static class Program
                     cancellationToken: cancellationToken
                 )
                 .AsTask();
+    }
+
+    // config has its own runner: it writes the .env value bytes to stdout untouched, not through Console.Out
+    private static async Task<int> RunConfigAsync(string[] args, CancellationToken cancellationToken)
+    {
+        await using Stream output = Console.OpenStandardOutput();
+
+        return await new ConfigCommandRunner(Environment.GetEnvironmentVariable).RunAsync(
+            args: args,
+            output: output,
+            error: Console.Error,
+            cancellationToken: cancellationToken
+        );
     }
 
     // git has its own runner: it writes the bytes git printed to stdout untouched, not through Console.Out; a write

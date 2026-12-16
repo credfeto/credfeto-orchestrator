@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Credfeto.Orchestrator.Agents;
 using Credfeto.Orchestrator.Commands;
+using Credfeto.Orchestrator.Config;
 using Credfeto.Orchestrator.Discord;
 using Credfeto.Orchestrator.Git;
 using Credfeto.Orchestrator.Podman;
@@ -36,6 +37,7 @@ public static class ToolCapabilities
             .. Prefixed(verb: AgentCommandParser.Verb, names: AgentCommandParser.Names),
             .. Prefixed(verb: ChecksCommandParser.Verb, names: ChecksCommandParser.Names),
             .. Prefixed(verb: ChecksReadCommandParser.Verb, names: ChecksReadCommandParser.Names),
+            .. Prefixed(verb: ConfigCommandParser.Verb, names: ConfigCommandParser.Names),
             .. Prefixed(verb: DiscordCommandParser.Verb, names: DiscordTextCommandParser.Names),
             .. Prefixed(
                 verb: DiscordCommandParser.Verb + SEPARATOR + DiscordCommandParser.Payload,

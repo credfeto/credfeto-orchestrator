@@ -91,6 +91,7 @@
   <ItemGroup>
     <ProjectReference Include="../Credfeto.Orchestrator.Agents/Credfeto.Orchestrator.Agents.csproj" />
     <ProjectReference Include="../Credfeto.Orchestrator.Commands/Credfeto.Orchestrator.Commands.csproj" />
+    <ProjectReference Include="../Credfeto.Orchestrator.Config/Credfeto.Orchestrator.Config.csproj" />
     <ProjectReference Include="../Credfeto.Orchestrator.Discord/Credfeto.Orchestrator.Discord.csproj" />
     <ProjectReference Include="../Credfeto.Orchestrator.Discovery/Credfeto.Orchestrator.Discovery.csproj" />
     <ProjectReference Include="../Credfeto.Orchestrator.Fingerprints/Credfeto.Orchestrator.Fingerprints.csproj" />

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Credfeto.Orchestrator.Agents;
 using Credfeto.Orchestrator.Commands;
+using Credfeto.Orchestrator.Config;
 using Credfeto.Orchestrator.Discord;
 using Credfeto.Orchestrator.Git;
 using Credfeto.Orchestrator.Podman;
@@ -64,7 +65,9 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         ];
 
         Assert.Equal(
-            expected: "agent|checks|discord|discovery|fingerprint|git|github|podman|predicate|prompt|state".Split('|'),
+            expected: "agent|checks|config|discord|discovery|fingerprint|git|github|podman|predicate|prompt|state".Split(
+                '|'
+            ),
             actual: verbs
         );
     }
@@ -87,6 +90,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("checks has-running-check-runs")]
     [InlineData("checks next-phase")]
     [InlineData("checks required-check-names")]
+    [InlineData("config env")]
     [InlineData("discord payload work-item")]
     [InlineData("discord truncate")]
     [InlineData("git checkout-tracking-branch")]
@@ -245,6 +249,10 @@ public sealed partial class ToolCapabilitiesTests : TestBase
                 return error;
             case PodmanCommandParser.Verb:
                 _ = PodmanCommandParser.Parse(args: args, error: out error);
+
+                return error;
+            case ConfigCommandParser.Verb:
+                _ = ConfigCommandParser.TryParse(args: args, error: out error);
 
                 return error;
             case PredicateCommandParser.Verb:
