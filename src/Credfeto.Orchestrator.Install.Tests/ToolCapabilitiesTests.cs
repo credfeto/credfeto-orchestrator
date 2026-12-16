@@ -91,6 +91,8 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("checks next-phase")]
     [InlineData("checks required-check-names")]
     [InlineData("config env")]
+    [InlineData("config required-tools")]
+    [InlineData("config validate")]
     [InlineData("discord payload work-item")]
     [InlineData("discord truncate")]
     [InlineData("git checkout-tracking-branch")]

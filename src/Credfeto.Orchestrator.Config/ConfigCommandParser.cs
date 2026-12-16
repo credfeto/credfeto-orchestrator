@@ -1,17 +1,38 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Credfeto.Orchestrator.Config;
 
 // config env
+// config required-tools [--path <PATH>] [--home <HOME>]
+// config validate --config-dir <dir> --uid <uid> [--owner <owner>] [--missing <setting>]... [--gh-proxy]
 public static class ConfigCommandParser
 {
     public const string Verb = "config";
 
-    private const string ENV = "env";
+    public const string Env = "env";
+
+    public const string RequiredTools = "required-tools";
+
+    public const string Validate = "validate";
+
+    private const string PATH = "--path";
+
+    private const string HOME = "--home";
+
+    private const string CONFIG_DIRECTORY = "--config-dir";
+
+    private const string UID = "--uid";
+
+    private const string OWNER = "--owner";
+
+    private const string MISSING = "--missing";
+
+    private const string GH_PROXY = "--gh-proxy";
 
     // Every query; the tool's --capabilities lists them
-    public static IReadOnlyList<string> Names { get; } = [ENV];
+    public static IReadOnlyList<string> Names { get; } = [Env, RequiredTools, Validate];
 
     public static bool IsVerb(IReadOnlyList<string> args)
     {
@@ -20,15 +41,178 @@ public static class ConfigCommandParser
 
     public static bool TryParse(IReadOnlyList<string> args, out string error)
     {
-        if (args.Count == 2 && IsVerb(args) && StringComparer.Ordinal.Equals(x: args[1], y: ENV))
+        return Parse(args: args, error: out error) is not null;
+    }
+
+    public static ConfigCommand? Parse(IReadOnlyList<string> args, out string error)
+    {
+        if (args.Count < 2 || !IsVerb(args))
+        {
+            error = $"expected: {Verb} {Env}|{RequiredTools}|{Validate}";
+
+            return null;
+        }
+
+        return args[1] switch
+        {
+            Env => ParseEnv(args: args, error: out error),
+            RequiredTools => ParseRequiredTools(args: args, error: out error),
+            Validate => ParseValidate(args: args, error: out error),
+            _ => Fail($"unknown {Verb} query: {args[1]}", error: out error),
+        };
+    }
+
+    private static ConfigCommand? ParseEnv(IReadOnlyList<string> args, out string error)
+    {
+        if (args.Count != 2)
+        {
+            return Fail($"expected: {Verb} {Env}, and nothing else", error: out error);
+        }
+
+        error = string.Empty;
+
+        return new(Query: Env);
+    }
+
+    private static ConfigCommand? ParseRequiredTools(IReadOnlyList<string> args, out string error)
+    {
+        string? path = null;
+        string? home = null;
+
+        for (int index = 2; index < args.Count; index += 2)
+        {
+            if (index + 1 >= args.Count)
+            {
+                return Fail($"{args[index]} needs a value", error: out error);
+            }
+
+            string value = args[index + 1];
+
+            switch (args[index])
+            {
+                case PATH when path is null:
+                    path = value;
+
+                    break;
+                case HOME when home is null:
+                    home = value;
+
+                    break;
+                default:
+                    return Fail($"unexpected argument: {args[index]}", error: out error);
+            }
+        }
+
+        error = string.Empty;
+
+        return new(Query: RequiredTools) { Path = path, Home = home };
+    }
+
+    private static ConfigCommand? ParseValidate(IReadOnlyList<string> args, out string error)
+    {
+        ValidateOptions options = new();
+
+        int index = 2;
+
+        while (index < args.Count)
+        {
+            string name = args[index];
+
+            if (StringComparer.Ordinal.Equals(x: name, y: GH_PROXY) && !options.GhProxy)
+            {
+                options.GhProxy = true;
+                index++;
+
+                continue;
+            }
+
+            if (index + 1 >= args.Count)
+            {
+                return Fail($"{name} needs a value", error: out error);
+            }
+
+            if (!options.Take(name: name, value: args[index + 1], error: out error))
+            {
+                return null;
+            }
+
+            index += 2;
+        }
+
+        if (options.ConfigDirectory is null || options.Uid is null)
+        {
+            return Fail($"{Verb} {Validate} needs {CONFIG_DIRECTORY} and {UID}", error: out error);
+        }
+
+        error = string.Empty;
+
+        return new(Query: Validate)
+        {
+            ConfigDirectory = options.ConfigDirectory,
+            Uid = options.Uid,
+            Owner = options.Owner,
+            Missing = options.Missing,
+            GhProxy = options.GhProxy,
+        };
+    }
+
+    private static ConfigCommand? Fail(string message, out string error)
+    {
+        error = message;
+
+        return null;
+    }
+
+    private sealed class ValidateOptions
+    {
+        public string? ConfigDirectory { get; private set; }
+
+        public string? Uid { get; private set; }
+
+        public string? Owner { get; private set; }
+
+        public bool GhProxy { get; set; }
+
+        public List<string> Missing { get; } = [];
+
+        public bool Take(string name, string value, out string error)
         {
             error = string.Empty;
 
-            return true;
+            switch (name)
+            {
+                case CONFIG_DIRECTORY when this.ConfigDirectory is null:
+                    this.ConfigDirectory = value;
+
+                    return true;
+                case UID when this.Uid is null && IsDigits(value):
+                    this.Uid = value;
+
+                    return true;
+                case OWNER when this.Owner is null && value.Length != 0:
+                    this.Owner = value;
+
+                    return true;
+                case MISSING
+                    when IsSetting(value) && !this.Missing.Exists(m => StringComparer.Ordinal.Equals(x: m, y: value)):
+                    this.Missing.Add(value);
+
+                    return true;
+                default:
+                    error = $"unexpected argument: {name} {value}";
+
+                    return false;
+            }
         }
 
-        error = $"expected: {Verb} {ENV}, and nothing else";
+        private static bool IsDigits(string value)
+        {
+            return value.Length != 0 && value.All(c => c is >= '0' and <= '9');
+        }
 
-        return false;
+        private static bool IsSetting(string value)
+        {
+            return ConfigValidation.Settings.Any(setting => StringComparer.Ordinal.Equals(x: setting, y: value));
+        }
     }
 }
