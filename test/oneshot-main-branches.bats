@@ -1694,6 +1694,8 @@ main_assigned_pr() {
 
 @test "main dies at startup when GIT_SIGNING_KEY is set but absent from the keyring" {
     check_required_tools() { return 0; }
+    # No self-install: it would put a downloaded tool in place of the stub, and .env is read through the tool
+    self_install_orchestrator_cmd() { return 0; }
     make_stub gpg 'exit 1'
     mkdir -p "${XDG_CONFIG_HOME}/orchestrator" "${XDG_CONFIG_HOME}/gh"
     printf 'GIT_USER_NAME=Test User\nGIT_USER_EMAIL=test@example.com\nGIT_SIGNING_KEY=ABCD1234\n' \

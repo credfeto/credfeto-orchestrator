@@ -222,6 +222,13 @@ main() {
     # self-install and the first tool call.
     apply_dotnet_test_bed_defaults "${owner_filter}"
     check_required_tools
+
+    # The .NET tool's self-install (#252, lib/self-install), before anything runs ORCHESTRATOR_CMD: load_env_config
+    # below reads .env through the tool, so on a host with no tool yet this is what installs it. It never stops the
+    # tick: a failure warns and keeps the installed binary.
+    self_install_orchestrator_cmd
+    # Once a run, before the first tool call: which commands the installed binary has (#2095, lib/self-install)
+    check_orchestrator_cmd_capabilities
     load_env_config
 
     # head_sha is the code that runs; checkout_sha is the checkout the service unit updates. They differ only in a
@@ -242,13 +249,12 @@ main() {
     # surfacing it short of manually reading journalctl (#1298). A confirmed positive count here
     # means this checkout is definitely stale; refuse to run this tick on stale code rather than
     # silently continuing. An inconclusive result (git_commits_behind returns 1 — e.g. origin/main
-    # doesn't exist yet because a fetch has never succeeded, or the .NET tool gave no answer: this runs
-    # before the self-install below, so on a host with no tool installed yet it warns and is
-    # inconclusive, #252) must never block a run. Checked here,
-    # right after load_env_config (the only earlier dependency — notify_discord_self_update_stale
-    # needs DISCORD_WEBHOOK_URL), rather than later: a stale checkout should refuse before paying
-    # for the gpg keyring probe, ssh-agent preload, cgroup setup, and disk-space check below, only
-    # to throw all of that away on this exit anyway.
+    # doesn't exist yet because a fetch has never succeeded, or the .NET tool gave no answer, #252)
+    # must never block a run. Checked here,
+    # right after load_env_config (notify_discord_self_update_stale needs DISCORD_WEBHOOK_URL; that in
+    # turn needs the tool, so the self-install runs first), rather than later: a stale checkout should
+    # refuse before paying for the gpg keyring probe, ssh-agent preload, cgroup setup, and disk-space
+    # check below, only to throw all of that away on this exit anyway.
     #
     # Scoped to the systemd path only, via ORCHESTRATOR_SELF_UPDATE_MANAGED (a variable
     # the service unit lib/systemd-units generates declares explicitly, alongside its other Environment=
@@ -269,12 +275,6 @@ main() {
         notify_discord_self_update_stale "${owner_filter}" "${checkout_sha}" "${behind_count}"
         exit 1
     fi
-
-    # The .NET tool's self-install (#252, lib/self-install), before
-    # anything runs ORCHESTRATOR_CMD. It never stops the tick: a failure warns and keeps the installed binary.
-    self_install_orchestrator_cmd
-    # Once a run, before the first tool call: which commands the installed binary has (#2095, lib/self-install)
-    check_orchestrator_cmd_capabilities
 
     validate_config "${owner_filter}"
     if [ -n "${GIT_SIGNING_KEY}" ]; then
