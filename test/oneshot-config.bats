@@ -281,6 +281,59 @@ write_validate_config_fixture() {
     [[ "${output}" == *"${tf} is unsafe (wrong mode: permissions 644)"* ]]
 }
 
+@test "validate_config asks the tool with the config dir, uid and owner, naming only the empty settings (#252)" {
+    write_validate_config_fixture
+    GIT_USER_EMAIL=""
+    GH_HOST=""
+    GH_ENTERPRISE_TOKEN="secret-proxy-token"
+    tool_stub_answer 0 '' config validate
+    run validate_config credfeto
+    [ "${status}" -eq 0 ]
+    [ "$(tool_stub_calls)" = "config validate --config-dir ${XDG_CONFIG_HOME} --uid ${EUID} --owner credfeto --missing GIT_USER_EMAIL" ]
+    [[ "$(tool_stub_calls)" != *"secret"* ]]
+}
+
+@test "validate_config tells the tool gh has a proxy only when GH_HOST and GH_ENTERPRISE_TOKEN are both set (#252)" {
+    write_validate_config_fixture
+    GH_HOST="proxy.example"
+    GH_ENTERPRISE_TOKEN="secret-proxy-token"
+    tool_stub_answer 0 '' config validate
+    run validate_config ""
+    [ "${status}" -eq 0 ]
+    [ "$(tool_stub_calls)" = "config validate --config-dir ${XDG_CONFIG_HOME} --uid ${EUID} --gh-proxy" ]
+}
+
+@test "validate_config shows every error and hint the tool prints, then dies once (#252)" {
+    write_validate_config_fixture
+    tool_stub_answer 0 $'error first problem\nhint how to fix it\nerror second problem\n' config validate
+    run --separate-stderr validate_config credfeto
+    [ "${status}" -ne 0 ]
+    [[ "${stderr}" == *$'✗ first problem\n  how to fix it\n\n✗ second problem\n'* ]]
+    [[ "${stderr}" == *"Config validation failed"* ]]
+}
+
+@test "validate_config dies when the tool gives no answer (#252)" {
+    write_validate_config_fixture
+    local tool_status
+    for tool_status in 1 2 3 127; do
+        tool_stub_answer "${tool_status}" '' config validate
+        run validate_config credfeto
+        [ "${status}" -ne 0 ]
+        [[ "${output}" == *"config validate gave no answer"* ]]
+    done
+}
+
+@test "validate_config dies on a line it does not apply, and on a hint before any error (#252)" {
+    write_validate_config_fixture
+    local answer
+    for answer in 'warn x' 'errors x' 'error' 'hint first' $'hint first\nerror x' ' error x' 'ok'; do
+        tool_stub_answer 0 "${answer}" config validate
+        run validate_config credfeto
+        [ "${status}" -ne 0 ]
+        [[ "${output}" == *"config validate printed a line oneshot does not apply"* ]]
+    done
+}
+
 # --- host_to_container_path ---------------------------------------------------
 
 @test "host_to_container_path maps REPO_WORK_DIR to CONTAINER_REPO_PATH" {
@@ -317,55 +370,54 @@ write_validate_config_fixture() {
 
 # --- tool checks -----------------------------------------------------------
 
-@test "check_required_tools dies when a required tool is missing" {
-    # Override the shell builtin used for presence checks so that a chosen tool
-    # reports as absent, deterministically and without altering the real system.
-    command() {
-        if [ "$1" = "-v" ] && [ "$2" = "podman" ]; then
-            return 1
-        fi
-        builtin command "$@"
-    }
-    run check_required_tools
-    [ "${status}" -ne 0 ]
-    [[ "${output}" == *"Required tool not found: podman"* ]]
-}
-
-@test "check_required_tools dies when timeout is missing" {
-    make_stub curl 'exit 0'
-    make_stub jq 'exit 0'
-    make_stub podman 'exit 0'
-    make_stub gh 'exit 0'
-    make_stub git 'exit 0'
-    make_stub awk 'exit 0'
-    make_stub grep 'exit 0'
-    make_stub flock 'exit 0'
-    # shellcheck disable=SC2329
-    command() {
-        if [ "$1" = "-v" ] && [ "$2" = "timeout" ]; then
-            return 1
-        fi
-        builtin command "$@"
-    }
-    export -f command
-    run check_required_tools
-    [ "${status}" -ne 0 ]
-    [[ "${output}" == *"Required tool not found: timeout"* ]]
-}
-
-@test "check_required_tools succeeds when all tools are present" {
-    make_stub curl 'exit 0'
-    make_stub jq 'exit 0'
-    make_stub podman 'exit 0'
-    make_stub gh 'exit 0'
-    make_stub git 'exit 0'
-    make_stub awk 'exit 0'
-    make_stub grep 'exit 0'
-    make_stub flock 'exit 0'
-    make_stub sha256sum 'exit 0'
-    make_stub timeout 'exit 0'
+@test "check_required_tools asks the tool with PATH and HOME, and passes when it reports nothing missing (#252)" {
+    tool_stub_answer 0 '' config required-tools
     run check_required_tools
     [ "${status}" -eq 0 ]
+    [ "$(tool_stub_calls)" = "config required-tools --path ${PATH} --home ${HOME}" ]
+}
+
+@test "check_required_tools leaves out an unset HOME and keeps an empty PATH element (#252)" {
+    tool_stub_answer 0 '' config required-tools
+    check_without_home() {
+        unset HOME
+        PATH="${PATH}:"
+        check_required_tools
+    }
+    run check_without_home
+    [ "${status}" -eq 0 ]
+    [[ "$(tool_stub_calls)" == "config required-tools --path "*":" ]]
+    [[ "$(tool_stub_calls)" != *"--home"* ]]
+}
+
+@test "check_required_tools names the tool the tool reports missing (#252)" {
+    local name
+    for name in curl jq podman gh git awk grep flock timeout "sha256sum or shasum"; do
+        tool_stub_answer 0 "missing ${name}" config required-tools
+        run check_required_tools
+        [ "${status}" -ne 0 ]
+        [[ "${output}" == *"Required tool not found: ${name}"* ]]
+    done
+}
+
+@test "check_required_tools dies when the tool gives no answer (#252)" {
+    local tool_status
+    for tool_status in 1 2 3 127; do
+        tool_stub_answer "${tool_status}" '' config required-tools
+        run check_required_tools
+        [ "${status}" -ne 0 ]
+        [[ "${output}" == *"config required-tools gave no answer"* ]]
+    done
+}
+
+@test "check_required_tools dies on an answer it does not apply (#252)" {
+    local answer
+    for answer in 'missing other' 'missing' 'missing sha256sum' $'missing curl\nmissing jq' 'ok' ' missing curl'; do
+        tool_stub_answer 0 "${answer}" config required-tools
+        run check_required_tools
+        [ "${status}" -ne 0 ]
+        [[ "${output}" == *"config required-tools printed a line oneshot does not apply"* ]]
+    done
 }
 
 # --- AGENT_TIMEOUT_MINUTES validation (#1103) -------------------------------
@@ -731,15 +783,16 @@ write_validate_config_fixture() {
     done
 }
 
-@test "main installs the tool before it reads .env through it (#252)" {
+@test "main installs the tool before it checks the tools and reads .env through it (#252)" {
     setup_main_mocks
     self_install_orchestrator_cmd() { printf 'self-install\n' >> "${TEST_TMP}/order"; }
     check_orchestrator_cmd_capabilities() { printf 'capabilities\n' >> "${TEST_TMP}/order"; }
+    check_required_tools() { printf 'required-tools\n' >> "${TEST_TMP}/order"; }
     load_env_config() { printf 'load-env\n' >> "${TEST_TMP}/order"; }
     fetch_all_priorities() { printf '[]\n'; }
     run main
     [ "${status}" -eq 0 ]
-    [ "$(cat "${TEST_TMP}/order")" = $'self-install\ncapabilities\nload-env' ]
+    [ "$(cat "${TEST_TMP}/order")" = $'self-install\ncapabilities\nrequired-tools\nload-env' ]
 }
 
 @test "load_env_config sets DISCORD_WEBHOOK_URL from env file" {

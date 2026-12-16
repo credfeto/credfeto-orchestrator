@@ -10,6 +10,8 @@ checks priority-for-labels
 checks required-check-names
 checks session-progress-reason
 config env
+config required-tools
+config validate
 discord item-field
 discord item-status
 discord item-status-log

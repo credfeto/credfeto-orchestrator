@@ -19,6 +19,14 @@
 #                                          before the tool did (slice 97) and prints the set, warn and export lines
 #                                          the tool prints, exit 0 (nothing for a missing file). The read itself is
 #                                          tested in C# (Credfeto.Orchestrator.Config.Tests)
+#   config required-tools [--path <p>] [--home <h>]
+#                                          looks for the tools with command -v, as check_required_tools did before the
+#                                          tool did (slice 98), under the PATH and HOME given (PATH unset without
+#                                          --path), and prints "missing <name>" for the first it does not find, exit 0
+#   config validate --config-dir <d> --uid <u> [--owner <o>] [--missing <name>]... [--gh-proxy]
+#                                          checks the files as validate_config did before the tool did (slice 98) and
+#                                          prints its error and hint lines, exit 0. The checks themselves are tested in
+#                                          C# (Credfeto.Orchestrator.Config.Tests)
 #   predicate pr-annotate-required-checks  prints its stdin unchanged, exit 0
 #   predicate pr-latest-trusted-comment-timestamp, predicate pr-unaddressed-trusted-comments
 #                                          print nothing (no trusted comment), exit 0
@@ -395,6 +403,79 @@ case "$1 ${2:-}" in
             [ "${gh_host}" != api.github.com ] || gh_host=github.com
             printf 'export GH_HOST=%s\nexport GH_ENTERPRISE_TOKEN=%s\n' "${gh_host}" "${gh_token}"
             [ "${gh_host}" != github.com ] || printf 'export GH_TOKEN=%s\n' "${gh_token}"
+        fi
+        exit 0
+        ;;
+    "config required-tools")
+        # check_required_tools as lib/core ran it before the tool did (slice 98)
+        (
+            unset PATH HOME
+            for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+                case "${args[i]}" in
+                    --path) PATH="${args[i + 1]}" ;;
+                    --home) HOME="${args[i + 1]}" ;;
+                esac
+            done
+            for tool in curl jq podman gh git awk grep flock timeout; do
+                if ! command -v "${tool}" > /dev/null 2>&1; then
+                    printf 'missing %s\n' "${tool}"
+                    exit 0
+                fi
+            done
+            if ! command -v sha256sum > /dev/null 2>&1 && ! command -v shasum > /dev/null 2>&1; then
+                printf 'missing sha256sum or shasum\n'
+            fi
+            exit 0
+        )
+        exit $?
+        ;;
+    "config validate")
+        # validate_config's checks as lib/core ran them before the tool did (slice 98), printing the lines the tool prints
+        config_dir=""
+        uid=""
+        owner=""
+        missing=" "
+        gh_proxy=""
+        for ((i = 2; i < ${#args[@]}; i++)); do
+            case "${args[i]}" in
+                --config-dir) config_dir="${args[++i]}" ;;
+                --uid) uid="${args[++i]}" ;;
+                --owner) owner="${args[++i]}" ;;
+                --missing) missing+="${args[++i]} " ;;
+                --gh-proxy) gh_proxy=1 ;;
+            esac
+        done
+        if [ ! -f "${config_dir}/orchestrator/.env" ]; then
+            printf 'error %s/orchestrator/.env is missing\n' "${config_dir}"
+            printf 'hint Create it with: GIT_USER_NAME, GIT_USER_EMAIL, GIT_SIGNING_KEY, DISCORD_WEBHOOK\n'
+        else
+            for setting in GIT_USER_NAME GIT_USER_EMAIL GIT_SIGNING_KEY; do
+                [[ "${missing}" != *" ${setting} "* ]] \
+                    || printf 'error %s is not set in %s/orchestrator/.env\n' "${setting}" "${config_dir}"
+            done
+        fi
+        if [ -z "${gh_proxy}" ] && [ ! -f "${config_dir}/gh/hosts.yml" ]; then
+            printf "error %s/gh/hosts.yml is missing — run 'gh auth login' first\n" "${config_dir}"
+        fi
+        if [ -n "${owner}" ]; then
+            token_file="${config_dir}/orchestrator/tokens/${owner}"
+            if [ ! -f "${token_file}" ]; then
+                printf 'error %s is missing — create it with the Claude OAuth token (chmod 600)\n' "${token_file}"
+            else
+                problem=""
+                if [ -L "${token_file}" ]; then
+                    problem=symlink
+                elif [ "$(stat -c '%u' "${token_file}")" != "${uid}" ]; then
+                    problem="wrong owner: uid $(stat -c '%u' "${token_file}"), expected uid ${uid}"
+                else
+                    case "$(stat -c '%a' "${token_file}")" in
+                        600 | 400) ;;
+                        *) problem="wrong mode: permissions $(stat -c '%a' "${token_file}")" ;;
+                    esac
+                fi
+                [ -z "${problem}" ] || printf 'error %s is unsafe (%s) — must be a regular file you own with permissions 600 (run: chmod 600 %s)\n' \
+                    "${token_file}" "${problem}" "${token_file}"
+            fi
         fi
         exit 0
         ;;

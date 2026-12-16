@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Orchestrator.State;
@@ -8,7 +9,8 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Config;
 
 // credfeto-orchestrator config env: reads orchestrator/.env as load_env_config (lib/core) read it and prints the
-// lines it applies (EnvFileAnswer), the value bytes untouched
+// lines it applies (EnvFileAnswer), the value bytes untouched; config required-tools and config validate answer
+// check_required_tools and validate_config (RequiredTools, ConfigValidation)
 public sealed class ConfigCommandRunner
 {
     public const int Usage = 2;
@@ -27,8 +29,17 @@ public sealed class ConfigCommandRunner
 
     private const char REPLACEMENT_CHARACTER = '�';
 
+    private const string MISSING_PREFIX = "missing ";
+
+    private const string NOT_LINUX = "the files can only be checked on Linux";
+
+    private const char NEWLINE = '\n';
+
     private const string USAGE = """
         Usage: credfeto-orchestrator config env
+               credfeto-orchestrator config required-tools [--path <PATH>] [--home <HOME>]
+               credfeto-orchestrator config validate --config-dir <dir> --uid <uid> [--owner <owner>]
+                   [--missing GIT_USER_NAME|GIT_USER_EMAIL|GIT_SIGNING_KEY]... [--gh-proxy]
 
         env reads ${XDG_CONFIG_HOME:-$HOME/.config}/orchestrator/.env as oneshot's load_env_config reads it and prints
         what it applies, one line each, in the file's order: "set NAME=value" for a setting, "warn <message>" where it
@@ -37,9 +48,22 @@ public sealed class ConfigCommandRunner
         api.github.com as github.com), GH_ENTERPRISE_TOKEN and, for github.com, GH_TOKEN, when the file sets both
         GH_HOST and GH_TOKEN. A file that is not there, or not a regular file, prints nothing.
 
-        Exit codes: 0 success; 2 a usage error; 3 the file is a regular file that could not be read, its path is not
-        UTF-8, or GH_HOST holds a character outside ASCII (bash lower-cases those by the locale); nothing is printed
-        then.
+        required-tools looks the tools oneshot needs up in --path as bash's command -v does (no --path: PATH unset,
+        nothing is found) and prints "missing <name>" for the first one it cannot find, "missing sha256sum or shasum"
+        when neither digest tool is there, or nothing when every tool is found. --home is HOME, for a PATH element
+        that starts with ~.
+
+        validate checks the files oneshot's validate_config checks under --config-dir (orchestrator/.env,
+        gh/hosts.yml unless --gh-proxy says GH_HOST and GH_ENTERPRISE_TOKEN are set, and, with --owner, the token
+        file orchestrator/tokens/<owner>, which must be a regular file, not a link, owned by --uid, mode 600 or 400)
+        and prints "error <message>" for each problem, with "hint <text>" after a missing .env; each --missing names
+        a setting that is empty. Nothing printed means the config is valid.
+
+        Exit codes: 0 success; 2 a usage error; 3 a refusal, with nothing printed: for env, the file is a regular file
+        that could not be read, its path is not UTF-8, or GH_HOST holds a character outside ASCII (bash lower-cases
+        those by the locale); for required-tools, a value that is not UTF-8 or a PATH element starting with a ~ that
+        bash would expand some other way (~user, ~+, ~-, or HOME unset or empty); for validate, a directory or owner
+        that is not UTF-8 or holds a newline.
         """;
 
     private readonly Func<string, string?> _getVariable;
@@ -67,7 +91,9 @@ public sealed class ConfigCommandRunner
         CancellationToken cancellationToken
     )
     {
-        if (!ConfigCommandParser.TryParse(args: args, error: out string problem))
+        ConfigCommand? command = ConfigCommandParser.Parse(args: args, error: out string problem);
+
+        if (command is null)
         {
             await error.WriteLineAsync($"{PROGRAM}: {problem}".AsMemory(), cancellationToken);
             await error.WriteLineAsync(USAGE.AsMemory(), cancellationToken);
@@ -77,44 +103,22 @@ public sealed class ConfigCommandRunner
 
         try
         {
-            string path = EnvFilePath(this._getVariable);
-
-            if (path.Contains(REPLACEMENT_CHARACTER, StringComparison.Ordinal))
+            return command.Query switch
             {
-                return await RefuseAsync(
+                ConfigCommandParser.RequiredTools => await RequiredToolsAsync(
+                    command: command,
+                    output: output,
                     error: error,
-                    message: "the .env path is not UTF-8",
                     cancellationToken: cancellationToken
-                );
-            }
-
-            if (!StateFile.IsRegularFile(path))
-            {
-                return 0;
-            }
-
-            byte[] content = StateFile.ReadAsCat(path: path, failed: out bool failed);
-
-            if (failed)
-            {
-                return await RefuseAsync(
+                ),
+                ConfigCommandParser.Validate => await ValidateAsync(
+                    command: command,
+                    output: output,
                     error: error,
-                    message: $"{path} could not be read",
                     cancellationToken: cancellationToken
-                );
-            }
-
-            byte[]? answer = EnvFileAnswer.Answer(content: content, refusal: out string refusal);
-
-            if (answer is null)
-            {
-                return await RefuseAsync(error: error, message: refusal, cancellationToken: cancellationToken);
-            }
-
-            await output.WriteAsync(answer, cancellationToken);
-            await output.FlushAsync(cancellationToken);
-
-            return 0;
+                ),
+                _ => await this.EnvAsync(output: output, error: error, cancellationToken: cancellationToken),
+            };
         }
         catch (OperationCanceledException)
         {
@@ -124,6 +128,140 @@ public sealed class ConfigCommandRunner
         {
             return await RefuseAsync(error: error, message: exception.Message, cancellationToken: cancellationToken);
         }
+    }
+
+    private async ValueTask<int> EnvAsync(Stream output, TextWriter error, CancellationToken cancellationToken)
+    {
+        string path = EnvFilePath(this._getVariable);
+
+        if (path.Contains(REPLACEMENT_CHARACTER, StringComparison.Ordinal))
+        {
+            return await RefuseAsync(
+                error: error,
+                message: "the .env path is not UTF-8",
+                cancellationToken: cancellationToken
+            );
+        }
+
+        if (!StateFile.IsRegularFile(path))
+        {
+            return 0;
+        }
+
+        byte[] content = StateFile.ReadAsCat(path: path, failed: out bool failed);
+
+        if (failed)
+        {
+            return await RefuseAsync(
+                error: error,
+                message: $"{path} could not be read",
+                cancellationToken: cancellationToken
+            );
+        }
+
+        byte[]? answer = EnvFileAnswer.Answer(content: content, refusal: out string refusal);
+
+        if (answer is null)
+        {
+            return await RefuseAsync(error: error, message: refusal, cancellationToken: cancellationToken);
+        }
+
+        await output.WriteAsync(answer, cancellationToken);
+        await output.FlushAsync(cancellationToken);
+
+        return 0;
+    }
+
+    private static async ValueTask<int> RequiredToolsAsync(
+        ConfigCommand command,
+        Stream output,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return await RefuseAsync(error: error, message: NOT_LINUX, cancellationToken: cancellationToken);
+        }
+
+        string? missing = RequiredTools.FirstMissing(
+            path: command.Path,
+            home: command.Home,
+            refusal: out string refusal
+        );
+
+        if (missing is null)
+        {
+            return await RefuseAsync(error: error, message: refusal, cancellationToken: cancellationToken);
+        }
+
+        if (missing.Length != 0)
+        {
+            await WriteLinesAsync(
+                output: output,
+                lines: [MISSING_PREFIX + missing],
+                cancellationToken: cancellationToken
+            );
+        }
+
+        return 0;
+    }
+
+    private static async ValueTask<int> ValidateAsync(
+        ConfigCommand command,
+        Stream output,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!IsLineSafe(command.ConfigDirectory) || command.Owner is not null && !IsLineSafe(command.Owner))
+        {
+            return await RefuseAsync(
+                error: error,
+                message: "the config directory or owner is not UTF-8 or holds a newline",
+                cancellationToken: cancellationToken
+            );
+        }
+
+        if (!OperatingSystem.IsLinux())
+        {
+            return await RefuseAsync(error: error, message: NOT_LINUX, cancellationToken: cancellationToken);
+        }
+
+        IReadOnlyList<string> lines = ConfigValidation.Lines(
+            configDirectory: command.ConfigDirectory,
+            uid: command.Uid,
+            owner: command.Owner,
+            missing: command.Missing,
+            ghProxy: command.GhProxy
+        );
+
+        await WriteLinesAsync(output: output, lines: lines, cancellationToken: cancellationToken);
+
+        return 0;
+    }
+
+    private static bool IsLineSafe(string value)
+    {
+        return !value.Contains(REPLACEMENT_CHARACTER, StringComparison.Ordinal)
+            && !value.Contains(NEWLINE, StringComparison.Ordinal);
+    }
+
+    private static async ValueTask WriteLinesAsync(
+        Stream output,
+        IReadOnlyList<string> lines,
+        CancellationToken cancellationToken
+    )
+    {
+        StringBuilder text = new();
+
+        foreach (string line in lines)
+        {
+            text.Append(line).Append(NEWLINE);
+        }
+
+        await output.WriteAsync(Encoding.UTF8.GetBytes(text.ToString()), cancellationToken);
+        await output.FlushAsync(cancellationToken);
     }
 
     private static async ValueTask<int> RefuseAsync(

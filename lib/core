@@ -43,15 +43,26 @@ is_ai_agent() {
     [ "${CLAUDECODE}" = "1" ]
 }
 
+# Checks the tools oneshot needs are on the PATH: curl jq podman gh git awk grep flock timeout, and sha256sum or
+# shasum. The .NET tool looks (#252, `config required-tools`, since slice 98 of ~109), as `command -v` looked: given
+# PATH and HOME as this shell has them (each left out when unset), it prints nothing when it found them all, or
+# "missing <name>" for the first it did not find. The tool is required: main runs this after the self-install and the
+# capability check, and a tool that gives no answer (not installed, too old to know the command, a PATH it cannot
+# search as bash would) or prints anything else stops the run.
 check_required_tools() {
-    local tool
-    for tool in curl jq podman gh git awk grep flock timeout; do
-        command -v "${tool}" >/dev/null 2>&1 || die "Required tool not found: ${tool}"
-    done
-
-    if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
-        die "Required tool not found: sha256sum or shasum"
-    fi
+    local args=(config required-tools) answer
+    [ -z "${PATH+set}" ] || args+=(--path "${PATH}")
+    [ -z "${HOME+set}" ] || args+=(--home "${HOME}")
+    answer=$("${ORCHESTRATOR_CMD}" "${args[@]}") \
+        || die "Could not check the required tools: ${ORCHESTRATOR_CMD} config required-tools gave no answer"
+    case "${answer}" in
+        "") return 0 ;;
+        "missing curl" | "missing jq" | "missing podman" | "missing gh" | "missing git" | "missing awk" \
+            | "missing grep" | "missing flock" | "missing timeout" | "missing sha256sum or shasum")
+            die "Required tool not found: ${answer#missing }"
+            ;;
+    esac
+    die "Could not check the required tools: ${ORCHESTRATOR_CMD} config required-tools printed a line oneshot does not apply"
 }
 
 # Reads stdin and writes a SHA-256 digest to stdout.
@@ -234,54 +245,47 @@ _apply_env_config_line() {
     return 1
 }
 
-# Validates that all required config files exist and are populated correctly.
-# Collects all errors and dies once at the end so every problem is visible at once.
+# Validates that all required config files exist and are populated correctly, through the .NET tool (#252,
+# `config validate`, since slice 98 of ~109): given the config directory, the uid that must own the token file, the
+# owner (when there is one), which of GIT_USER_NAME, GIT_USER_EMAIL and GIT_SIGNING_KEY are empty, and whether GH_HOST
+# and GH_ENTERPRISE_TOKEN are both set (gh then needs no hosts.yml), it prints one "error <message>" line per problem,
+# each optionally followed by a "hint <text>" line, and nothing when the config is valid. The values themselves never
+# reach the tool. Every problem is shown before the run dies once at the end, so all are visible at once. The tool is
+# required: one that gives no answer (not installed, too old to know the command, a path it cannot read as bash
+# would) or prints any other line, or a hint before any error, stops the run.
 # Must be called after load_env_config so GIT_* variables are already populated.
 validate_config() {
+    local LC_ALL=C
     local owner_filter="$1"
     local config_dir="${XDG_CONFIG_HOME:-${HOME}/.config}"
-    local errors=0
-
-    if [ ! -f "${config_dir}/orchestrator/.env" ]; then
-        printf '\n✗ %s\n' "${config_dir}/orchestrator/.env is missing" >&2
-        printf '  Create it with: GIT_USER_NAME, GIT_USER_EMAIL, GIT_SIGNING_KEY, DISCORD_WEBHOOK\n' >&2
-        errors=$((errors + 1))
-    else
-        [ -n "${GIT_USER_NAME}" ] || {
-            printf '\n✗ %s\n' "GIT_USER_NAME is not set in ${config_dir}/orchestrator/.env" >&2
-            errors=$((errors + 1))
-        }
-        [ -n "${GIT_USER_EMAIL}" ] || {
-            printf '\n✗ %s\n' "GIT_USER_EMAIL is not set in ${config_dir}/orchestrator/.env" >&2
-            errors=$((errors + 1))
-        }
-        [ -n "${GIT_SIGNING_KEY}" ] || {
-            printf '\n✗ %s\n' "GIT_SIGNING_KEY is not set in ${config_dir}/orchestrator/.env" >&2
-            errors=$((errors + 1))
-        }
-    fi
-
+    local args=(config validate --config-dir "${config_dir}" --uid "${EUID}") answer line errors=0
+    [ -z "${owner_filter}" ] || args+=(--owner "${owner_filter}")
+    [ -n "${GIT_USER_NAME}" ] || args+=(--missing GIT_USER_NAME)
+    [ -n "${GIT_USER_EMAIL}" ] || args+=(--missing GIT_USER_EMAIL)
+    [ -n "${GIT_SIGNING_KEY}" ] || args+=(--missing GIT_SIGNING_KEY)
     # gh needs either the local credential store or a proxy token from .env.
-    if [ -z "${GH_HOST:-}" ] || [ -z "${GH_ENTERPRISE_TOKEN:-}" ]; then
-        if [ ! -f "${config_dir}/gh/hosts.yml" ]; then
-            printf '\n✗ %s\n' "${config_dir}/gh/hosts.yml is missing — run 'gh auth login' first" >&2
-            errors=$((errors + 1))
-        fi
+    if [ -n "${GH_HOST:-}" ] && [ -n "${GH_ENTERPRISE_TOKEN:-}" ]; then
+        args+=(--gh-proxy)
     fi
-
-    if [ -n "${owner_filter}" ]; then
-        local token_file="${config_dir}/orchestrator/tokens/${owner_filter}"
-        if [ ! -f "${token_file}" ]; then
-            printf '\n✗ %s\n' "${token_file} is missing — create it with the Claude OAuth token (chmod 600)" >&2
-            errors=$((errors + 1))
-        else
-            local problem
-            problem=$(token_file_problem "${token_file}" "${EUID}")
-            if [ -n "${problem}" ]; then
-                printf '\n✗ %s\n' "${token_file} is unsafe (${problem}) — must be a regular file you own with permissions 600 (run: chmod 600 ${token_file})" >&2
-                errors=$((errors + 1))
-            fi
-        fi
+    answer=$("${ORCHESTRATOR_CMD}" "${args[@]}") \
+        || die "Could not validate the config in ${config_dir}: ${ORCHESTRATOR_CMD} config validate gave no answer"
+    if [ -n "${answer}" ]; then
+        while IFS= read -r line; do
+            case "${line}" in
+                "error "*)
+                    printf '\n✗ %s\n' "${line#error }" >&2
+                    errors=$((errors + 1))
+                    continue
+                    ;;
+                "hint "*)
+                    if [ "${errors}" -gt 0 ]; then
+                        printf '  %s\n' "${line#hint }" >&2
+                        continue
+                    fi
+                    ;;
+            esac
+            die "Could not validate the config in ${config_dir}: ${ORCHESTRATOR_CMD} config validate printed a line oneshot does not apply"
+        done <<< "${answer}"
     fi
 
     [ "${errors}" -eq 0 ] || die "Config validation failed — fix the above and re-run"
