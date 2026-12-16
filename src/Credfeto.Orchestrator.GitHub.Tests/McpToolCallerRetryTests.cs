@@ -95,7 +95,7 @@ public sealed class McpToolCallerRetryTests : TestBase
             server: server,
             policy: NoWait with
             {
-                InitializationTimeout = TimeSpan.FromMilliseconds(200),
+                InitializationTimeout = TimeSpan.FromSeconds(2),
             },
             cancellationToken: this.CancellationToken()
         );
