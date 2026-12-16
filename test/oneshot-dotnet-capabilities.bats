@@ -4,8 +4,9 @@
 # shellcheck disable=SC2016  # stand-in binary bodies are expanded when they run, not here
 
 # The self-installed tool older than the bash checkout (#2095): check_orchestrator_cmd_capabilities (lib/self-install)
-# asks the installed binary for --capabilities once a run, and orchestrator_cmd_supports sends a call to it only when
-# it lists the command; any other call runs in bash, as with its area off, and the run logs one line at most. Discord
+# asks the installed binary for --capabilities once a run, and leaves the options it does not list out of the calls
+# that take them. No call runs in bash instead any more: slice 96 of ~109 deleted the PREDICATES switch,
+# the last, so the plan-approval predicates join the commands below, and the check logs nothing. Discord
 # (since slice 68 of ~70), the git reads (since slice 79 of ~100), the podman queries and session-outcome text
 # heuristics (since slice 80 of ~101), the Claude result reads (since slice 81 of ~101), the per-item state counter
 # and marker reads (since slice 82 of ~105), the last diagnostic, pre-check result, pull-duration baseline and
@@ -14,8 +15,9 @@
 # daily digest and project cache writes (since slice 86 of ~108), the pre-check, last diagnostic, pull-duration,
 # pre-flight and session-denials records (since slice 87 of ~108), the per-item state directories (since slice 88
 # of ~108, which deleted the state area's switch), the image pull and the secret's creation (since slice 89 of
-# ~109) and the git writes other than the push, the clean and the pre-check's restore (since slice 90 of ~109) have no
-# bash to run instead, so the binary is asked for them whatever it lists. The
+# ~109), the git writes (since slices 90 and 94 of ~109), the other podman writes (since slice 95 of ~109) and the
+# plan-approval predicates (since slice 96 of ~109) have no bash to run instead, so the binary is asked for them
+# whatever it lists. The
 # stand-in binaries here print a full usage text to stderr for any command they lack, as the real tool does, so a
 # test sees it if one is ever asked.
 
@@ -77,29 +79,25 @@ _warnings() {
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities"$'\n'"discord payload work-item --color 3066993 --title Title --url https://example.invalid/1 --repository owner/repo --type Issue --status In Progress --substatus  --priority Medium --progress 1 --overall 2" ]
 }
 
-@test "a self-installed binary that predates --capabilities is asked for nothing else, and the run names every area on (#2095)" {
-    ORCHESTRATOR_DOTNET_PREDICATES=1
+@test "a self-installed binary that predates --capabilities, or lacks commands, is asked for nothing else and nothing is logged (#252)" {
     _install_stand_in old
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "${status}" -eq 0 ]
-    [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so predicate run in bash this run" ]]
-    [[ "${stderr}" != *Usage* ]]
+    [ -z "${stderr}" ]
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
-}
 
-@test "the missing-commands line names only the commands of areas that are on, never discord (#2095)" {
-    ORCHESTRATOR_DOTNET_PREDICATES=1
-    printf 'discord payload work-item\ngit push-with-lease\npodman remove-container\npredicate issue-has-plan-comment\nstate marker\n' > "${TEST_TMP}/lacks"
+    rm -f "${TEST_TMP}/calls"
+    printf 'discord payload work-item\ngit push-with-lease\npodman remove-container\npredicate issue-has-plan-comment\nstate marker\n' \
+        > "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
     [ "${status}" -eq 0 ]
-    [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks predicate issue-has-plan-comment, so those run in bash this run" ]]
+    [ -z "${stderr}" ]
+    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
 }
 
 @test "a git query the self-installed binary lacks is still asked, and with no answer it fails closed, running no git (#252)" {
@@ -120,19 +118,27 @@ _warnings() {
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities"$'\n'"git head-sha --repo ${repo}" ]
 }
 
-@test "a plan-approval predicate the self-installed binary lacks is answered by jq, not reported as a tool failure (#2095)" {
-    ORCHESTRATOR_DOTNET_PREDICATES=1
-    printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
+@test "a plan-approval predicate the self-installed binary lacks is still asked, and with no answer it is unknown, never false and never jq (#252)" {
+    local command
+    printf 'predicate issue-has-plan-comment\npredicate issue-has-human-plan-approval\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
+    make_stub jq 'printf "jq ran\n" >> "${TEST_TMP}/jq_ran"; exit 0'
 
-    run --separate-stderr issue_json_has_plan_comment '{"comments":[{"body":"## Implementation Plan"}]}'
-
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    run --separate-stderr issue_json_has_plan_comment '{"comments":[{"body":"hello"}]}'
-    [ "${status}" -eq 1 ]
-    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
+    for command in issue-has-plan-comment issue-has-human-plan-approval; do
+        if [ "${command}" = issue-has-plan-comment ]; then
+            run --separate-stderr issue_json_has_plan_comment '{"comments":[{"body":"## Implementation Plan"}]}'
+        else
+            run --separate-stderr issue_json_has_human_plan_approval '{"comments":[{"body":"## Implementation Plan"}]}' me ''
+        fi
+        [ "${status}" -eq 2 ]
+        [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd predicate ${command} gave no answer (exit 2); taking its answer as unknown" ]]
+        [[ "${stderr}" != *Usage* ]]
+    done
+    [ ! -s "${TEST_TMP}/check-stderr" ]
+    [ ! -e "${TEST_TMP}/jq_ran" ]
+    [ "$(grep -c '^predicate issue-has-plan-comment$' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -c '^predicate issue-has-human-plan-approval --me me --trusted-file ' "${TEST_TMP}/calls")" -eq 1 ]
 }
 
 @test "orchestrator_cmd_supports lets every command through until a binary was checked (#2095)" {
@@ -148,25 +154,17 @@ _warnings() {
     declare -f main | grep -A1 '^ *self_install_orchestrator_cmd;$' | grep -q '^ *check_orchestrator_cmd_capabilities;$'
 }
 
-@test "every command lib/ checks with orchestrator_cmd_supports by name is in the committed capability list (#2095)" {
-    local line count=0
+@test "no command in lib/ is checked with orchestrator_cmd_supports by name any more: none runs in bash instead (#252)" {
     [ "$(head -n 1 "${CAPABILITIES_FILE}")" = "credfeto-orchestrator capabilities 1" ]
-    while IFS= read -r line; do
-        if ! grep -qxF -- "${line}" "${CAPABILITIES_FILE}"; then
-            printf 'not in the capability list: %s\n' "${line}" >&2
-            return 1
-        fi
-        count=$((count + 1))
-    done < <(grep -ohE 'orchestrator_cmd_supports [a-z]+ [a-z-]+( [a-z-]+)?(;| \|\|)' "${REPO_ROOT}"/lib/* \
-        | sed -E 's/^orchestrator_cmd_supports //; s/(;| \|\|)$//' | sort -u)
-    [ "${count}" -ge 2 ]
+    run grep -lE 'orchestrator_cmd_supports [a-z]+ [a-z-]+' "${REPO_ROOT}"/lib/* "${REPO_ROOT}/oneshot"
+    [ "${status}" -eq 1 ]
+    grep -qxF 'predicate issue-has-plan-comment' "${CAPABILITIES_FILE}"
+    grep -qxF 'predicate issue-has-human-plan-approval' "${CAPABILITIES_FILE}"
 }
 
 @test "a podman query, text heuristic or Claude result read the self-installed binary lacks is still asked, and with no answer it fails closed (#252)" {
     local file="${TEST_TMP}/result.json"
     printf '%s' '{"type":"result","result":"Done."}' > "${file}"
-    # The plan-approval predicates' switch puts an area on, so the binary's list is read and checked
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     printf 'podman background-stall\npodman container-exists\npodman result-text\npodman result-type-check\n' \
         > "${TEST_TMP}/lacks"
     _install_stand_in
@@ -194,11 +192,10 @@ _warnings() {
     [ "$(grep -cx "podman result-type-check --result ${file}" "${TEST_TMP}/calls")" -eq 1 ]
 }
 
-# One run's worth of a plan-approval predicate, which ORCHESTRATOR_DOTNET_PREDICATES still switches and which checks the
-# binary's capabilities (orchestrator_cmd_supports predicate issue-has-plan-comment), answering with jq when it lacks
-# it: the once-a-run check, then issue_json_has_plan_comment of an Issue with a plan and of one without, each in a
-# subshell, printing one line per Issue: its name and the predicate's status. jq answers 0 then 1; the stand-in binary
-# exits 0 for any command it lists, so a tool answer shows as 0 for both.
+# One run's worth of a plan-approval predicate: the once-a-run check, then issue_json_has_plan_comment of an Issue with
+# a plan and of one without, each in a subshell, printing one line per Issue: its name and the predicate's status. The
+# stand-in binary exits 0 for any command it lists, so a tool answer shows as 0 for both; for one it lacks it exits 2
+# (a usage error), which shows as 2, unknown, for both.
 _run_predicate_cycle() {
     local name json status
     check_orchestrator_cmd_capabilities
@@ -211,58 +208,39 @@ _run_predicate_cycle() {
     done
 }
 
-@test "a self-installed binary lacking a switched predicate is never asked it, and the run logs it in one line (#2095)" {
-    local expected
-    ORCHESTRATOR_DOTNET_PREDICATES=1
-    printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
-    _install_stand_in
-    expected=$(ORCHESTRATOR_DOTNET_PREDICATES=0 _run_predicate_cycle)
-    [ "${expected}" = $'planned 0\nunplanned 1' ]
-    rm -f "${TEST_TMP}/calls"
+@test "a plan-approval predicate is asked of a self-installed binary that lacks it, or predates --capabilities, and is unknown for each Issue, logging no lacks line (#252)" {
+    local kind
+    for kind in listed old; do
+        printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
+        rm -f "${TEST_TMP}/calls"
+        _install_stand_in "${kind}"
 
-    run --separate-stderr _run_predicate_cycle
+        run --separate-stderr _run_predicate_cycle
 
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${expected}" ]
-    [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main is older than this checkout and lacks predicate issue-has-plan-comment, so those run in bash this run" ]]
-    [[ "${stderr}" != *Usage* ]]
-    [[ "${stderr}" != *expected:* ]]
-    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
+        [ "${status}" -eq 0 ]
+        [ "${output}" = $'planned 2\nunplanned 2' ]
+        [ "$(_warnings | grep -c 'gave no answer (exit 2); taking its answer as unknown')" -eq 2 ]
+        [ "$(_warnings | wc -l)" -eq 2 ]
+        [[ "${stderr}" != *Usage* ]]
+        [[ "${stderr}" != *"run in bash"* ]]
+        [ "$(grep -c "^predicate issue-has-plan-comment" "${TEST_TMP}/calls")" -eq 2 ]
+    done
 }
 
-@test "a self-installed binary that predates --capabilities is never asked a switched predicate (#2095)" {
-    local expected
-    ORCHESTRATOR_DOTNET_PREDICATES=1
-    _install_stand_in old
-    expected=$(ORCHESTRATOR_DOTNET_PREDICATES=0 _run_predicate_cycle)
-    rm -f "${TEST_TMP}/calls"
-
-    run --separate-stderr _run_predicate_cycle
-
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${expected}" ]
-    [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"Credfeto.Orchestrator.Cmd 9.9.9-main does not list its capabilities (it is older than this checkout), so predicate run in bash this run" ]]
-    [[ "${stderr}" != *Usage* ]]
-    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
-}
-
-@test "a self-installed binary that lists the switched predicates is asked them, and nothing is logged (#2095)" {
-    ORCHESTRATOR_DOTNET_PREDICATES=1
+@test "a self-installed binary that lists the plan-approval predicates is asked them, and nothing is logged (#2095)" {
     _install_stand_in
 
     run --separate-stderr _run_predicate_cycle
 
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
-    # The tool answered both (the stand-in says yes to anything), so jq answered neither
+    # The tool answered both (the stand-in says yes to anything)
     [ "${output}" = $'planned 0\nunplanned 0' ]
+    [ "$(head -n 1 "${TEST_TMP}/calls")" = "--capabilities" ]
     [ "$(grep -c "^predicate issue-has-plan-comment" "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "an ORCHESTRATOR_CMD the environment set is never probed and is asked as before (#2095)" {
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
@@ -274,18 +252,7 @@ _run_predicate_cycle() {
     [ "$(grep -c '^predicate issue-has-plan-comment' "${TEST_TMP}/calls")" -eq 2 ]
 }
 
-@test "with every ORCHESTRATOR_DOTNET area off the installed binary is still asked for its capabilities, logging nothing (#252)" {
-    _install_stand_in
-
-    run --separate-stderr _run_predicate_cycle
-
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    [ "${output}" = $'planned 0\nunplanned 1' ]
-    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities" ]
-}
-
-@test "with every ORCHESTRATOR_DOTNET area off a binary that predates --capabilities logs nothing, and gets no option line (#252)" {
+@test "a binary that predates --capabilities logs nothing, and gets no option line (#252)" {
     _install_stand_in old
 
     run --separate-stderr check_orchestrator_cmd_capabilities
@@ -298,8 +265,6 @@ _run_predicate_cycle() {
 }
 
 @test "the option lines a binary lacks are never named in the missing-commands line (#252)" {
-    # The plan-approval predicates' switch puts an area on, so a missing command would be named
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     grep -e ' --' "${CAPABILITIES_FILE}" > "${TEST_TMP}/lacks"
     _install_stand_in
 
@@ -323,18 +288,15 @@ _run_predicate_cycle() {
 
 @test "the per-item state directories are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail closed (#252)" {
     local switch="ORCHESTRATOR_DOTNET_""STATE"
-    # The deleted switch, set in the environment, turns no area on; the plan-approval predicates' switch puts an area
-    # on, so the binary's list is read and checked
+    # The deleted switch, set in the environment, sends nothing to bash
     export "${switch}=1"
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     SESSION_BASE_DIR="${TEST_TMP}/item-state/owner/repo"
     printf 'state ensure-item-dir\nstate link-pivot-dir\npredicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
-    [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks predicate issue-has-plan-comment, so those run in bash this run" ]]
+    [ -z "${stderr}" ]
     check_orchestrator_cmd_capabilities 2> /dev/null
     run --separate-stderr ensure_item_state_dir "${SESSION_BASE_DIR}/transcripts/PullRequest_7"
     [ "${status}" -eq 1 ]
@@ -352,7 +314,6 @@ _run_predicate_cycle() {
 }
 
 @test "the podman writes are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail (#252)" {
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"'
     printf '%s\n' 'podman pull-image' 'podman create-secret' 'podman remove-container' 'podman prune-images' \
         'podman remove-secrets' 'podman run-container' 'predicate issue-has-plan-comment' > "${TEST_TMP}/lacks"
@@ -360,8 +321,7 @@ _run_predicate_cycle() {
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
-    [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks predicate issue-has-plan-comment, so those run in bash this run" ]]
+    [ -z "${stderr}" ]
     check_orchestrator_cmd_capabilities 2> /dev/null
     run --separate-stderr pull_image img:latest
     [ "${status}" -eq 1 ]
@@ -398,7 +358,6 @@ _run_predicate_cycle() {
     local repo="${TEST_TMP}/repo" command
     git init -q -b main "${repo}"
     git -C "${repo}" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     REPO_WORK_DIR="${repo}"
     OWNER=org
     REPO=repo
@@ -411,8 +370,7 @@ _run_predicate_cycle() {
 
     run --separate-stderr check_orchestrator_cmd_capabilities
 
-    [ "$(_warnings | wc -l)" -eq 1 ]
-    [[ "$(_warnings)" == *"lacks predicate issue-has-plan-comment, so those run in bash this run" ]]
+    [ -z "${stderr}" ]
     check_orchestrator_cmd_capabilities 2> /dev/null
     make_stub git 'printf "%s\n" "$*" >> "${TEST_TMP}/git_args"'
     run --separate-stderr reset_origin_remote
@@ -456,8 +414,6 @@ _run_predicate_cycle() {
 
 @test "a project cache read the self-installed binary lacks is still asked, and with no answer it is unknown, reading nothing in bash (#252)" {
     local status=0
-    # The plan-approval predicates' switch puts an area on, so the binary's list is read and checked
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     OWNER=owner
     REPO_FULL=owner/repo
     mkdir -p "${SESSION_BASE_DIR}"
@@ -481,8 +437,6 @@ _run_predicate_cycle() {
 }
 
 @test "a counter, marker, digest, project cache or record write the self-installed binary lacks is still asked, and with no answer it is taken as not made, nothing written in bash (#252)" {
-    # The plan-approval predicates' switch puts an area on, so the binary's list is read and checked
-    ORCHESTRATOR_DOTNET_PREDICATES=1
     OWNER=owner
     REPO_FULL=owner/repo
     printf 'state save-project-cache\nstate mark\nstate save-digest-marker\nstate save-infra-failures\nstate save-precheck-result\n' \
