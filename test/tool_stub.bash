@@ -15,6 +15,10 @@
 # A call is answered by the oldest unused one-call answer (tool_stub_answer_once), else the newest standing answer
 # (tool_stub_answer, tool_stub_answer_run), whose words are the call's first arguments. With none, the stub
 # answers as a tool that knows nothing:
+#   config disk-space --work <w> --home <h>
+#                                          reads df -k's Available column for WORK, or HOME when WORK is empty or not a
+#                                          directory, as disk_space_available_kb did before the tool did (slice 99), and
+#                                          prints it when it is a number, exit 0. The read itself is tested in C#
 #   config env                             reads orchestrator/.env with the parse lib/core's load_env_config ran
 #                                          before the tool did (slice 97) and prints the set, warn and export lines
 #                                          the tool prints, exit 0 (nothing for a missing file). The read itself is
@@ -352,6 +356,22 @@ for answer in $(ls -1 "${TOOL_STUB_DIR}/answers" | sort -rn); do
     fi
 done
 case "$1 ${2:-}" in
+    "config disk-space")
+        # disk_space_available_kb as lib/core ran it before the tool did (slice 99), printing only a number, as the tool does
+        work=""
+        home=""
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            case "${args[i]}" in
+                --work) work="${args[i + 1]}" ;;
+                --home) home="${args[i + 1]}" ;;
+            esac
+        done
+        check_path="${work:-${home}}"
+        [ -d "${check_path}" ] || check_path="${home}"
+        available=$(df -k "${check_path}" 2> /dev/null | awk 'NR==2{print $4}')
+        [[ ! "${available}" =~ ^[0-9]+$ ]] || printf '%s\n' "${available}"
+        exit 0
+        ;;
     "config env")
         # load_env_config's parse as lib/core ran it before the tool did (slice 97), printing the lines the tool
         # prints; the read itself is tested in C# (Credfeto.Orchestrator.Config.Tests)

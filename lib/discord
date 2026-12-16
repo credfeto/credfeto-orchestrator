@@ -513,7 +513,7 @@ notify_discord_low_disk_space() {
     local owner="${1:-}"
 
     local available_kb available_gb threshold_gb
-    available_kb=$(disk_space_available_kb)
+    available_kb=$(disk_space_available_kb) || exit 1 # disk_space_available_kb has said why
     available_gb=$(( ${available_kb:-0} / 1024 / 1024 ))
     threshold_gb=$(( MIN_DISK_SPACE_KB / 1024 / 1024 ))
 
