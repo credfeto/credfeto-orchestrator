@@ -81,6 +81,12 @@ public static partial class UnixFiles
     // lseek's SEEK_HOLE
     private const int SEEK_HOLE = 4;
 
+    // struct statvfs on 64-bit Linux (glibc): f_bsize at 0, f_frsize at 8, f_bavail at 32, 112 bytes in all; the
+    // buffer leaves room to spare
+    private const int FILE_SYSTEM_BUFFER_SIZE = 256;
+    private const int FRAGMENT_SIZE_OFFSET = 8;
+    private const int AVAILABLE_OFFSET = 32;
+
     // 0777, as mkdir makes a directory: the umask takes away from it
     private const uint NEW_DIRECTORY_MODE = 0x1FF;
 
@@ -650,6 +656,28 @@ public static partial class UnixFiles
         return [.. bytes];
     }
 
+    // statvfs(2), which follows links, as df's get_fs_usage (gnulib fsusage.c) asks it about the file system holding a
+    // path: the block size df counts in (f_frsize, or f_bsize when that is 0) and the blocks free to a user who is not
+    // root (f_bavail); false when the call fails, or in a 32-bit process, whose struct is laid out differently
+    public static bool FileSystemSpace(ReadOnlySpan<byte> path, out ulong blockSize, out ulong available)
+    {
+        Span<byte> buffer = stackalloc byte[FILE_SYSTEM_BUFFER_SIZE];
+
+        if (!Environment.Is64BitProcess || StatVfsBytes(path: Terminated(path), buffer: buffer) != 0)
+        {
+            blockSize = 0;
+            available = 0;
+
+            return false;
+        }
+
+        ulong fragmentSize = MemoryMarshal.Read<ulong>(buffer[FRAGMENT_SIZE_OFFSET..]);
+        blockSize = fragmentSize != 0 ? fragmentSize : MemoryMarshal.Read<ulong>(buffer);
+        available = MemoryMarshal.Read<ulong>(buffer[AVAILABLE_OFFSET..]);
+
+        return true;
+    }
+
     private static byte[] Terminated(ReadOnlySpan<byte> path)
     {
         byte[] terminated = new byte[path.Length + 1];
@@ -661,6 +689,10 @@ public static partial class UnixFiles
     [LibraryImport("libc", EntryPoint = "statx", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial int StatxBytes(int directory, byte[] path, int flags, uint mask, Span<byte> buffer);
+
+    [LibraryImport("libc", EntryPoint = "statvfs", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int StatVfsBytes(byte[] path, Span<byte> buffer);
 
     [LibraryImport("libc", EntryPoint = "openat", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

@@ -11,6 +11,8 @@ public sealed record ConfigCommand(string Query)
 
     public string? Home { get; init; }
 
+    public string Work { get; init; } = string.Empty;
+
     public string ConfigDirectory { get; init; } = string.Empty;
 
     public string Uid { get; init; } = string.Empty;
