@@ -11,6 +11,8 @@ namespace Credfeto.Orchestrator.Commands;
 //     [--apps <logins>] [--attempts <n>] [--delay-secs <n>]
 // discovery github-incident --url <url> [--component <name>]... [--serious-impact <impact>]...
 //     [--outage-status <status>]...
+// discovery github-gate --url <url> [--component <name>]... [--serious-impact <impact>]...
+//     [--outage-status <status>]...
 // discovery work-items (the priorities list on stdin)
 // discovery work-list [--owner <owner>] (the priorities list on stdin)
 // discovery item-gates [--skip-repos <list>] (the priorities list on stdin)
@@ -67,7 +69,7 @@ public static class DiscoveryCommandParser
     private const int DEFAULT_DELAY_SECS = 2;
 
     private const string READS =
-        "priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
+        "priorities, trusted-logins, github-incident, github-gate, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
         + "board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, "
         + "github-response-names, feed-response-field, project-status-field, project-status-conversion or "
         + "issue-number-by-title";
@@ -80,6 +82,7 @@ public static class DiscoveryCommandParser
         ["priorities"] = DiscoveryRead.PRIORITIES,
         ["trusted-logins"] = DiscoveryRead.TRUSTED_LOGINS,
         ["github-incident"] = DiscoveryRead.GITHUB_INCIDENT,
+        ["github-gate"] = DiscoveryRead.GITHUB_GATE,
         ["work-items"] = DiscoveryRead.WORK_ITEMS,
         ["work-list"] = DiscoveryRead.WORK_LIST,
         ["item-gates"] = DiscoveryRead.ITEM_GATES,
@@ -110,7 +113,7 @@ public static class DiscoveryCommandParser
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
             error =
-                "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
+                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
                 + "|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field"
                 + "|github-response-names|feed-response-field|project-status-field|project-status-conversion"
                 + "|issue-number-by-title [options]";
@@ -163,6 +166,7 @@ public static class DiscoveryCommandParser
             or DiscoveryRead.PROJECT_STATUS_FIELD
             or DiscoveryRead.PROJECT_STATUS_CONVERSION
             or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => Board(read: read.Value, options: options, error: out error),
+            DiscoveryRead.GITHUB_GATE => GitHubGate(options),
             _ => GitHubIncident(options: options, error: out error),
         };
     }
@@ -665,6 +669,23 @@ public static class DiscoveryCommandParser
             return null;
         }
 
+        return HealthRead(read: DiscoveryRead.GITHUB_INCIDENT, url: url, options: options);
+    }
+
+    // The gate decides what main does with the status, so a URL it cannot read (empty, or not absolute) is not a usage
+    // error but a status that could not be read, as github_incident_open's return 2 made it in main; the runner answers
+    // for it
+    private static DiscoveryCommand GitHubGate(Dictionary<string, List<string>> options)
+    {
+        return HealthRead(
+            read: DiscoveryRead.GITHUB_GATE,
+            url: Optional(options: options, option: URL),
+            options: options
+        );
+    }
+
+    private static DiscoveryCommand HealthRead(DiscoveryRead read, string url, Dictionary<string, List<string>> options)
+    {
         GitHubHealthRules rules = new(
             Components: List(options: options, option: COMPONENT, fallback: GitHubHealthRules.Default.Components),
             SeriousImpacts: List(
@@ -680,7 +701,7 @@ public static class DiscoveryCommandParser
         );
 
         return new(
-            Read: DiscoveryRead.GITHUB_INCIDENT,
+            Read: read,
             Endpoint: url,
             User: null,
             Retry: new(Attempts: DEFAULT_ATTEMPTS, Delay: TimeSpan.FromSeconds(DEFAULT_DELAY_SECS)),

@@ -165,6 +165,120 @@ public sealed class DiscoveryCommandRunnerTests : TestBase
         );
     }
 
+    [Theory]
+    [InlineData(
+        """{"incidents":[{"name":"Down","impact":"major","created_at":"t","components":[{"name":"Issues"}]}]}""",
+        "skip GitHub incident open (Down, since t) \u2014 skipping work this tick\n"
+    )]
+    [InlineData(
+        """{"incidents":[{"name":"Slow","impact":"minor","created_at":"t","components":[{"name":"Issues"}]}]}""",
+        "warn GitHub incident open (Slow, since t, Issues: unknown) \u2014 minor, continuing\n"
+    )]
+    [InlineData(
+        """{"components":[{"name":"Issues","status":"partial_outage"}],"incidents":[{"name":"Slow","impact":"minor","cre"""
+            + """ated_at":"t","components":[{"name":"Issues"}]}]}""",
+        "skip GitHub incident open (Slow, since t) \u2014 skipping work this tick\n"
+    )]
+    [InlineData(
+        """{"incidents":[{"name":"A\tB","impact":"minor","created_at":"1\n2","components":[{"name":"Issues"}]}]}""",
+        "warn GitHub incident open (A B, since 1 2, Issues: unknown) \u2014 minor, continuing\n"
+    )]
+    [InlineData(
+        """{"incidents":[{"name":"Copilot is slow","impact":"major","created_at":"t","comp"""
+            + """onents":[{"name":"Copilot"}]}]}""",
+        ""
+    )]
+    [InlineData("""{"incidents":[]}""", "")]
+    public async Task TheGitHubGatePrintsMainsDecisionAsync(string status, string output)
+    {
+        Result result = await RunAsync(
+            urls: new(status),
+            args: ["discovery", "github-gate", "--url", STATUS],
+            mcp: null,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: new(ExitCode: ExitCodes.Success, Output: output, Error: ""), actual: result);
+    }
+
+    [Theory]
+    [InlineData(null, "credfeto-orchestrator: " + STATUS + " could not be read: refused\n")]
+    [InlineData("not json", "credfeto-orchestrator: the status is not the expected JSON: ")]
+    [InlineData("""{"incidents":{}}""", "credfeto-orchestrator: the status is not the expected JSON: ")]
+    public async Task AStatusThatCannotBeReadIsAWarningAndTheProblemIsReportedAsync(string? status, string error)
+    {
+        Result result = await RunAsync(
+            urls: status is null ? new() : new(status),
+            args: ["discovery", "github-gate", "--url", STATUS],
+            mcp: null,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: ExitCodes.Success, actual: result.ExitCode);
+        Assert.Equal(
+            expected: "warn Could not read GitHub status from "
+                + STATUS
+                + " \u2014 carrying on as if GitHub is healthy\n",
+            actual: result.Output
+        );
+        Assert.StartsWith(
+            expectedStartString: error,
+            actualString: result.Error,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    // github_incident_open could not use these URLs either, so main warned that the status could not be read
+    [Theory]
+    [InlineData("summary.json")]
+    [InlineData("")]
+    public async Task AUrlTheGateCannotReadIsAWarningAsync(string url)
+    {
+        FakeUrlReader urls = new("""{"incidents":[]}""");
+        Result result = await RunAsync(
+            urls: urls,
+            args: ["discovery", "github-gate", "--url", url],
+            mcp: null,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(
+            expected: new(
+                ExitCode: ExitCodes.Success,
+                Output: "warn Could not read GitHub status from "
+                    + url
+                    + " \u2014 carrying on as if GitHub is healthy\n",
+                Error: "credfeto-orchestrator: --url must be an absolute URL\n"
+            ),
+            actual: result
+        );
+        Assert.Empty(urls.Requests);
+    }
+
+    [Theory]
+    [InlineData("https://status.example/\uFFFD")]
+    [InlineData("https://status.example/a\nb")]
+    public async Task AUrlMainCouldNotNameIsRefusedAsync(string url)
+    {
+        FakeUrlReader urls = new("""{"incidents":[]}""");
+        Result result = await RunAsync(
+            urls: urls,
+            args: ["discovery", "github-gate", "--url", url],
+            mcp: null,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(
+            expected: new(
+                ExitCode: ExitCodes.Refused,
+                Output: "",
+                Error: "credfeto-orchestrator: refusing the status URL, which is not UTF-8 or holds a line break\n"
+            ),
+            actual: result
+        );
+        Assert.Empty(urls.Requests);
+    }
+
     [Fact]
     public async Task AnInvalidDiscoveryCommandIsAUsageErrorAsync()
     {

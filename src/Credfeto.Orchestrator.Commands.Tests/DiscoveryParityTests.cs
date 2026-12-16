@@ -1172,23 +1172,7 @@ public sealed class DiscoveryParityTests : TestBase
             index: index,
             cancellationToken: this.CancellationToken()
         );
-        List<string> args = ["discovery", "github-incident", "--url", STATUS_URL];
-
-        if (parity.TryGetProperty(propertyName: "components", out JsonElement components))
-        {
-            // a case may name its own components, as github_packages_incident_open does (slice 73 of ~98)
-            foreach (string component in DiscoveryParityFixture.Texts(components))
-            {
-                args.AddRange(["--component", component]);
-            }
-        }
-        else
-        {
-            await this.AddListAsync(args: args, option: "--component", list: "components");
-        }
-
-        await this.AddListAsync(args: args, option: "--serious-impact", list: "seriousImpacts");
-        await this.AddListAsync(args: args, option: "--outage-status", list: "outageStatuses");
+        List<string> args = await this.GitHubHealthArgsAsync(parity: parity, read: "github-incident");
         FakeUrlReader urls = new(DiscoveryParityFixture.OptionalText(element: parity, name: "body"));
 
         Result result = await this.RunAsync(urls: urls, mcp: Unused(), args: args);
@@ -1207,6 +1191,33 @@ public sealed class DiscoveryParityTests : TestBase
             output: status is 0 or 3 ? result.Output : string.Empty
         );
         Assert.Equal(expected: STATUS_URL, actual: Assert.Single(urls.Requests).Url.OriginalString);
+    }
+
+    // main's decision from github_incident_open's answer, as it made it before the tool did (slice 100 of ~110): skip
+    // on 0, warn on 3 and 2, nothing on 1, the line split at its first tabs as ${line%%$'\t'*} and ${line#*$'\t'} did
+    [Theory]
+    [MemberData(nameof(GitHubHealthCasesAsync))]
+    public async Task TheGitHubGateDecidesAsTheShellDidAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.GitHubHealth,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+        List<string> args = await this.GitHubHealthArgsAsync(parity: parity, read: "github-gate");
+        FakeUrlReader urls = new(DiscoveryParityFixture.OptionalText(element: parity, name: "body"));
+
+        Result result = await this.RunAsync(urls: urls, mcp: Unused(), args: args);
+
+        string decision = ShellGateDecision(
+            status: parity.GetProperty("status").GetInt32(),
+            line: DiscoveryParityFixture.Text(element: parity, name: "output")
+        );
+
+        Assert.Equal(
+            expected: name + ": 0 " + decision,
+            actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture) + " " + result.Output
+        );
     }
 
     [Theory]
@@ -1352,6 +1363,64 @@ public sealed class DiscoveryParityTests : TestBase
     private static ScriptedMcpToolCaller Unused()
     {
         return new(failures: int.MaxValue, result: string.Empty);
+    }
+
+    private async Task<List<string>> GitHubHealthArgsAsync(JsonElement parity, string read)
+    {
+        List<string> args = ["discovery", read, "--url", STATUS_URL];
+
+        if (parity.TryGetProperty(propertyName: "components", out JsonElement components))
+        {
+            // a case may name its own components, as github_packages_incident_open does (slice 73 of ~98)
+            foreach (string component in DiscoveryParityFixture.Texts(components))
+            {
+                args.AddRange(["--component", component]);
+            }
+        }
+        else
+        {
+            await this.AddListAsync(args: args, option: "--component", list: "components");
+        }
+
+        await this.AddListAsync(args: args, option: "--serious-impact", list: "seriousImpacts");
+        await this.AddListAsync(args: args, option: "--outage-status", list: "outageStatuses");
+
+        return args;
+    }
+
+    private static string ShellGateDecision(int status, string line)
+    {
+        string[] first = line.Split(separator: '\t', count: 2);
+        string name = first[0];
+        string rest = first.Length == 2 ? first[1] : line;
+
+        if (status == 1)
+        {
+            return string.Empty;
+        }
+
+        if (status == 0)
+        {
+            return "skip GitHub incident open (" + name + ", since " + rest + ") \u2014 skipping work this tick";
+        }
+
+        if (status == 2)
+        {
+            return "warn Could not read GitHub status from "
+                + STATUS_URL
+                + " \u2014 carrying on as if GitHub is healthy";
+        }
+
+        string[] second = rest.Split(separator: '\t', count: 2);
+        string tail = second.Length == 2 ? second[1] : rest;
+
+        return "warn GitHub incident open ("
+            + name
+            + ", since "
+            + second[0]
+            + ", "
+            + tail
+            + ") \u2014 minor, continuing";
     }
 
     private async Task AddListAsync(List<string> args, string option, string list)

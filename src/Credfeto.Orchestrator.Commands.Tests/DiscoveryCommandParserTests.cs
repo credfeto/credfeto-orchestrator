@@ -104,6 +104,43 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Fact]
+    public static void TheGitHubGateTakesTheGitHubIncidentsOptions()
+    {
+        DiscoveryCommand? command = Parse(
+            "discovery",
+            "github-gate",
+            "--url",
+            "file:///tmp/status.json",
+            "--component",
+            "Issues",
+            "--serious-impact",
+            "critical"
+        );
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: DiscoveryRead.GITHUB_GATE, actual: command.Read);
+        Assert.Equal(expected: "file:///tmp/status.json", actual: command.Endpoint);
+        Assert.Equal(expected: ["Issues"], actual: command.Rules.Components);
+        Assert.Equal(expected: ["critical"], actual: command.Rules.SeriousImpacts);
+        Assert.Same(expected: GitHubHealthRules.Default.OutageStatuses, actual: command.Rules.OutageStatuses);
+    }
+
+    // main warned that the status could not be read when github_incident_open could not use the URL, so the gate
+    // answers for a missing, empty or relative URL rather than refusing to run
+    [Theory]
+    [InlineData("discovery|github-gate", "")]
+    [InlineData("discovery|github-gate|--url|", "")]
+    [InlineData("discovery|github-gate|--url|summary.json", "summary.json")]
+    public static void TheGitHubGateTakesAnyUrl(string args, string endpoint)
+    {
+        DiscoveryCommand? command = Parse(args.Split('|'));
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: DiscoveryRead.GITHUB_GATE, actual: command.Read);
+        Assert.Equal(expected: endpoint, actual: command.Endpoint);
+    }
+
+    [Fact]
     public static void AGitHubIncidentListGivenReplacesItsDefault()
     {
         DiscoveryCommand? command = Parse(
@@ -418,15 +455,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field, project-status-field, project-status-conversion or issue-number-by-title",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, github-gate, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field, project-status-field, project-status-conversion or issue-number-by-title",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
@@ -437,6 +474,8 @@ public sealed class DiscoveryCommandParserTests : TestBase
     [InlineData("--repo is required", "discovery|trusted-logins|--owner|org")]
     [InlineData("--url is required", "discovery|github-incident")]
     [InlineData("--url must be an absolute URL", "discovery|github-incident|--url|summary.json")]
+    [InlineData("unknown option '--user'", "discovery|github-gate|--user|me")]
+    [InlineData("--url needs a value", "discovery|github-gate|--url")]
     [InlineData("unknown option '--url'", "discovery|work-items|--url|https://feed.example/p")]
     [InlineData("unknown option '--user'", "discovery|work-list|--user|me")]
     [InlineData("--owner needs a value", "discovery|work-list|--owner")]

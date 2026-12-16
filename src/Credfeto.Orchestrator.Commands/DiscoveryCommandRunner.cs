@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,6 +12,9 @@ namespace Credfeto.Orchestrator.Commands;
 // function's return code
 public sealed class DiscoveryCommandRunner
 {
+    // U+FFFD stands for bytes of the URL that were not UTF-8; a line break would split the gate's one-line answer
+    private static readonly SearchValues<char> UnprintableInUrl = SearchValues.Create("\uFFFD\n");
+
     private readonly IGitHubIncidentGate _health;
     private readonly IPriorityFeed _priorities;
     private readonly ITrustedLoginsReader _trustedLogins;
@@ -85,8 +89,16 @@ public sealed class DiscoveryCommandRunner
                 message: "the GitHub response reads read the GitHub response on stdin: call BoardWriteRead",
                 paramName: nameof(command)
             ),
-            _ => this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken),
+            _ => this.GitHubHealthAsync(command: command, cancellationToken: cancellationToken),
         };
+    }
+
+    // The two reads of GitHub's status page: github-gate's decision for main, or github-incident's raw answer
+    private ValueTask<DiscoveryOutcome> GitHubHealthAsync(DiscoveryCommand command, CancellationToken cancellationToken)
+    {
+        return command.Read == DiscoveryRead.GITHUB_GATE
+            ? this.GitHubGateAsync(command: command, cancellationToken: cancellationToken)
+            : this.GitHubIncidentAsync(command: command, cancellationToken: cancellationToken);
     }
 
     // read_work_item_fields' four fields an item, each ended by a NUL, or exit 3 where the shell's count of the list
@@ -411,5 +423,48 @@ public sealed class DiscoveryCommandRunner
             GitHubIncidentKind.NONE => new(ExitCode: ExitCodes.NoIncident, Printed: string.Empty),
             _ => new(ExitCode: ExitCodes.Failure, Printed: string.Empty, Problem: incident.Problem),
         };
+    }
+
+    // main's GitHub health gate (slice 100 of ~110): the status read and judged as github-incident reads and judges it,
+    // and the decision main made from github_incident_open's answer, as one line (GitHubGateAnswer), exit 0. A status
+    // that cannot be read still fails open, its problem reported on stderr as github-incident reports it. A URL that is
+    // not UTF-8 or holds a line break is refused (exit 3): the URL main printed in its warning could not be printed
+    // back byte for byte, or would end the line
+    private async ValueTask<DiscoveryOutcome> GitHubGateAsync(
+        DiscoveryCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        string endpoint = command.Endpoint;
+
+        if (endpoint.AsSpan().IndexOfAny(UnprintableInUrl) >= 0)
+        {
+            return new(
+                ExitCode: ExitCodes.Refused,
+                Printed: string.Empty,
+                Problem: "refusing the status URL, which is not UTF-8 or holds a line break"
+            );
+        }
+
+        if (!Uri.TryCreate(uriString: endpoint, uriKind: UriKind.Absolute, result: out Uri? url))
+        {
+            return new(
+                ExitCode: ExitCodes.Success,
+                Printed: GitHubGateAnswer.Unreadable(endpoint),
+                Problem: "--url must be an absolute URL"
+            );
+        }
+
+        GitHubIncident incident = await this._health.CheckAsync(
+            url: url,
+            rules: command.Rules,
+            cancellationToken: cancellationToken
+        );
+
+        return new(
+            ExitCode: ExitCodes.Success,
+            Printed: GitHubGateAnswer.Decide(incident: incident, url: endpoint),
+            Problem: incident.Kind == GitHubIncidentKind.UNREADABLE ? incident.Problem : null
+        );
     }
 }

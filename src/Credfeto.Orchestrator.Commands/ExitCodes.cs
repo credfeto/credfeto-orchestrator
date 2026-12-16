@@ -18,6 +18,9 @@ public static class ExitCodes
     // discovery github-incident: no incident is open on a used component (github_incident_open returns 1)
     public const int NoIncident = 4;
 
+    // discovery github-gate: the status URL is not UTF-8 or holds a line break, so main's warning could not name it
+    public const int Refused = 3;
+
     // A predicate's answer is false, or the read found nothing
     public const int No = 3;
 
