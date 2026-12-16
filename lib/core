@@ -291,20 +291,27 @@ validate_config() {
     [ "${errors}" -eq 0 ] || die "Config validation failed — fix the above and re-run"
 }
 
-# Outputs available disk space in kilobytes for the filesystem containing WORK (or HOME).
-# Outputs nothing when df output cannot be parsed.
+# Outputs the space free, in KiB, on the file system holding WORK (HOME when WORK is unset, empty or not a
+# directory), as the Available column of df -k shows it, or nothing when it cannot be read. The tool reads it
+# (#252, slice 99 of ~109: credfeto-orchestrator config disk-space). Dies when the tool gives no answer or prints
+# anything but a number; its callers run it in $(...), where die ends only the subshell, so they exit with it.
 disk_space_available_kb() {
-    local check_path="${WORK:-${HOME}}"
-    [ -d "${check_path}" ] || check_path="${HOME}"
-    df -k "${check_path}" 2>/dev/null | awk 'NR==2{print $4}'
+    local answer
+    answer=$("${ORCHESTRATOR_CMD}" config disk-space --work "${WORK:-}" --home "${HOME:-}") \
+        || die "Could not read the available disk space: ${ORCHESTRATOR_CMD} config disk-space gave no answer"
+    local LC_ALL=C
+    [[ "${answer}" =~ ^[0-9]*$ ]] \
+        || die "Could not read the available disk space: ${ORCHESTRATOR_CMD} config disk-space printed a line oneshot does not apply"
+    [ -z "${answer}" ] || printf '%s\n' "${answer}"
 }
 
 # Returns 0 when sufficient disk space is available (>= MIN_DISK_SPACE_KB).
 # Returns 1 when space is below the threshold.
 # Warns and returns 0 when available space cannot be determined.
+# Exits 1 when the tool gives no answer (disk_space_available_kb has said why).
 check_disk_space() {
     local available_kb
-    available_kb=$(disk_space_available_kb)
+    available_kb=$(disk_space_available_kb) || exit 1
     if ! [[ "${available_kb}" =~ ^[0-9]+$ ]]; then
         warn "Could not determine available disk space — proceeding"
         return 0
