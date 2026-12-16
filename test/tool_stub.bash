@@ -15,6 +15,10 @@
 # A call is answered by the oldest unused one-call answer (tool_stub_answer_once), else the newest standing answer
 # (tool_stub_answer, tool_stub_answer_run), whose words are the call's first arguments. With none, the stub
 # answers as a tool that knows nothing:
+#   config env                             reads orchestrator/.env with the parse lib/core's load_env_config ran
+#                                          before the tool did (slice 97) and prints the set, warn and export lines
+#                                          the tool prints, exit 0 (nothing for a missing file). The read itself is
+#                                          tested in C# (Credfeto.Orchestrator.Config.Tests)
 #   predicate pr-annotate-required-checks  prints its stdin unchanged, exit 0
 #   predicate pr-latest-trusted-comment-timestamp, predicate pr-unaddressed-trusted-comments
 #                                          print nothing (no trusted comment), exit 0
@@ -340,6 +344,60 @@ for answer in $(ls -1 "${TOOL_STUB_DIR}/answers" | sort -rn); do
     fi
 done
 case "$1 ${2:-}" in
+    "config env")
+        # load_env_config's parse as lib/core ran it before the tool did (slice 97), printing the lines the tool
+        # prints; the read itself is tested in C# (Credfeto.Orchestrator.Config.Tests)
+        env_file="${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/.env"
+        [ -f "${env_file}" ] || exit 0
+        gh_token=""
+        gh_host=""
+        while IFS= read -r env_line || [ -n "${env_line}" ]; do
+            case "${env_line}" in
+                DISCORD_WEBHOOK=* | DISCORD_WEBHOOK_BLOCKED=* | DISCORD_WEBHOOK_BLOCKED_ISSUE=* | DISCORD_WEBHOOK_BLOCKED_PR=* \
+                    | DISCORD_WEBHOOK_AWAITING_APPROVAL=* | DISCORD_WEBHOOK_PERMISSIONS=* | DISCORD_WEBHOOK_SLOW_PULL=* \
+                    | GH_TOKEN=* | GH_HOST=* | GIT_USER_NAME=* | GIT_USER_EMAIL=* | GIT_SIGNING_KEY=* | WHITELISTED_USERS=* \
+                    | TRUSTED_APPS=* | CI_CHECK_TIMEOUT_MINUTES=* | KB_MCP_TOKEN=* | ORCHESTRATOR_CONTAINER_MEMORY=* \
+                    | ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB=* | ORCHESTRATOR_SKIP_REPOS=*)
+                    env_name="${env_line%%=*}"
+                    val="${env_line#*=}"
+                    val="${val%$'\r'}"
+                    case "${val}" in
+                        '"'*'"') val="${val#?}"; val="${val%?}" ;;
+                        "'"*"'") val="${val#?}"; val="${val%?}" ;;
+                    esac
+                    case "${env_name}" in
+                        DISCORD_WEBHOOK*) printf 'set DISCORD_WEBHOOK_URL%s=%s\n' "${env_name#DISCORD_WEBHOOK}" "${val}" ;;
+                        GH_TOKEN) gh_token="${val}" ;;
+                        GH_HOST) gh_host="${val}" ;;
+                        CI_CHECK_TIMEOUT_MINUTES)
+                            if [[ "${val}" =~ ^[1-9][0-9]*$ ]]; then
+                                printf 'set %s=%s\n' "${env_name}" "${val}"
+                            else
+                                printf "warn CI_CHECK_TIMEOUT_MINUTES must be a positive integer; ignoring '%s'\n" "${val}"
+                            fi
+                            ;;
+                        KB_MCP_TOKEN)
+                            case "${val}" in
+                                *[!A-Za-z0-9._~+/=-]*)
+                                    printf 'warn KB_MCP_TOKEN in .env holds characters a bearer token cannot contain; ignoring it\n'
+                                    printf 'set KB_MCP_TOKEN=\n'
+                                    ;;
+                                *) printf 'set KB_MCP_TOKEN=%s\n' "${val}" ;;
+                            esac
+                            ;;
+                        *) printf 'set %s=%s\n' "${env_name}" "${val}" ;;
+                    esac
+                    ;;
+            esac
+        done < "${env_file}"
+        if [ -n "${gh_host}" ] && [ -n "${gh_token}" ]; then
+            gh_host="${gh_host,,}"
+            [ "${gh_host}" != api.github.com ] || gh_host=github.com
+            printf 'export GH_HOST=%s\nexport GH_ENTERPRISE_TOKEN=%s\n' "${gh_host}" "${gh_token}"
+            [ "${gh_host}" != github.com ] || printf 'export GH_TOKEN=%s\n' "${gh_token}"
+        fi
+        exit 0
+        ;;
     "predicate pr-annotate-required-checks")
         cat "${stdin_file}"
         exit 0
