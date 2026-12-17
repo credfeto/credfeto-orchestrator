@@ -44,6 +44,38 @@ github_incident_open() {
     return 2
 }
 
+# The GitHub health gate at the start of a tick (#1846, #1964). `ORCHESTRATOR_CMD discovery github-gate` (#252, slice 100
+# of ~110) reads and judges the status as github_incident_open does, given GITHUB_STATUS_URL and the three lists, and
+# prints the decision main made from github_incident_open's answer, on one line: "skip <message>" while a serious
+# incident is open on a used component, "warn <message>" for a minor one or when the status could not be read
+# (unreachable, timed out or not the expected JSON: the gate fails open, so a githubstatus.com problem never stops the
+# fleet on its own), and nothing when no incident is open on a used component. The message is logged with warn.
+# Returns 1 to skip the tick and 0 to carry on. Dies when the tool gives no answer or prints a line oneshot does not
+# apply: the tick never goes ahead on a guess.
+github_health_gate() {
+    local answer item
+    local -a args=(github-gate --url "${GITHUB_STATUS_URL}")
+    for item in "${GITHUB_HEALTH_COMPONENTS[@]}"; do args+=(--component "${item}"); done
+    for item in "${GITHUB_HEALTH_SERIOUS_IMPACTS[@]}"; do args+=(--serious-impact "${item}"); done
+    for item in "${GITHUB_HEALTH_OUTAGE_STATUSES[@]}"; do args+=(--outage-status "${item}"); done
+    answer=$(_discovery_with_orchestrator_cmd "${args[@]}") \
+        || die "Could not check GitHub's status: ${ORCHESTRATOR_CMD} discovery github-gate gave no answer"
+    local LC_ALL=C
+    case "${answer}" in
+        "") return 0 ;;
+        *$'\n'*) ;;
+        "skip "*)
+            warn "${answer#skip }"
+            return 1
+            ;;
+        "warn "*)
+            warn "${answer#warn }"
+            return 0
+            ;;
+    esac
+    die "Could not check GitHub's status: ${ORCHESTRATOR_CMD} discovery github-gate printed a line oneshot does not apply"
+}
+
 # The registry gate (#1965). Returns 0 when the repository $1 (owner/name), whose work clone is $2,
 # is a container repository: the clone tracks a file named Dockerfile* or Containerfile* at any
 # depth. git ls-files decides it, so untracked files do not count and no API call is made. Returns 1

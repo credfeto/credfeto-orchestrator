@@ -36,6 +36,8 @@ public sealed class CommandRunner
                    [--creator <login>] [--apps <logins>] [--attempts <n>] [--delay-secs <n>]
                credfeto-orchestrator discovery github-incident --url <url> [--component <name>]...
                    [--serious-impact <impact>]... [--outage-status <status>]...
+               credfeto-orchestrator discovery github-gate --url <url> [--component <name>]...
+                   [--serious-impact <impact>]... [--outage-status <status>]...
                credfeto-orchestrator discovery work-items
                credfeto-orchestrator discovery work-list [--owner <owner>]
                credfeto-orchestrator discovery item-gates [--skip-repos <list>]
@@ -92,7 +94,11 @@ public sealed class CommandRunner
         --creator; github-incident the githubstatus.com
         incident a session would be stopped by (exit 0) or warned about (exit 3), judged by the
         --component, --serious-impact and --outage-status lists (lib/globals' lists by default), exit 4
-        when there is none and 1 when the status cannot be read; work-items reads the priorities list on
+        when there is none and 1 when the status cannot be read; github-gate reads and judges the status as
+        github-incident does and prints oneshot's decision on one line: skip and the message for an incident a session
+        would be stopped by, warn and the message for one it would only be warned about or for a status that cannot
+        be read, and nothing when there is none (exit 3, refusing, for a --url that is not UTF-8 or holds a line
+        break); work-items reads the priorities list on
         stdin and prints, for each item in order, its id, itemType, repository and priority as the shell's
         $(jq -r '.<field>') gives them, each ended by a NUL (exit 3, refusing, for a list the shell must read
         itself); work-list reads the priorities list on stdin and prints how many items it holds and, with

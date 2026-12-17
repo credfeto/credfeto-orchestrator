@@ -94,6 +94,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("config env")]
     [InlineData("config required-tools")]
     [InlineData("config validate")]
+    [InlineData("discovery github-gate")]
     [InlineData("discord payload work-item")]
     [InlineData("discord truncate")]
     [InlineData("git checkout-tracking-branch")]

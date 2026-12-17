@@ -112,6 +112,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): oneshot reads orchestrator/.env through the tool; the self-install runs first
 - .NET rewrite (#252): oneshot checks its tools and config through the tool, after the self-install
 - .NET rewrite (#252): oneshot reads the free disk space through the tool instead of df
+- .NET rewrite (#252): the GitHub health gate decides through the tool; no answer stops the run
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip

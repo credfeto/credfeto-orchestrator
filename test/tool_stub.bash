@@ -78,6 +78,9 @@
 #                                          curl, trusted-logins asks gh for the collaborators), exit 3 where jq fails
 #                                          on the input (1 for an unreachable feed or collaborators read, 4 for no
 #                                          incident). The reads themselves are tested in C# (test/fixtures/discovery-parity.json)
+#   discovery github-gate                  judges the status as github-incident does and prints the decision oneshot's main
+#                                          made from github_incident_open's answer before the tool did (slice 100): skip
+#                                          or warn and main's message, or nothing for no incident, exit 0
 #   discovery pr-fields, pr-fields-for --me <login> and issue-fields [--me <login>]
 #                                          print read_pr_fields' 20 (21 with --me) and read_issue_fields' 4 fields,
 #                                          each ended by a NUL, worked out with jq stand-ins of the jq calls the shell
@@ -882,7 +885,7 @@ case "$1 ${2:-}" in
         ;;
     "discovery work-list" | "discovery work-items" | "discovery item-gates" | "discovery queued-items" \
         | "discovery standoff-candidates" | "discovery priorities" | "discovery trusted-logins" \
-        | "discovery github-incident")
+        | "discovery github-incident" | "discovery github-gate")
         # These stand-ins answer as a minimal tool would, with the jq programs and checks the shell ran before the tool
         # did, so the main loop's tests can run; the reads themselves are tested in C#
         # (Credfeto.Orchestrator.Commands.Tests DiscoveryParityTests, test/fixtures/discovery-parity.json)
@@ -999,9 +1002,11 @@ case "$1 ${2:-}" in
                 done
                 exit 1
                 ;;
-            github-incident)
-                status_json=$(curl --silent --fail --location "${opt[url]:-}" 2> /dev/null) || exit 1
-                result=$(printf '%s' "${status_json}" | jq -er \
+            github-incident | github-gate)
+                incident_rc=0
+                result=""
+                status_json=$(curl --silent --fail --location "${opt[url]:-}" 2> /dev/null) || incident_rc=1
+                [ "${incident_rc}" -ne 0 ] || result=$(printf '%s' "${status_json}" | jq -er \
                     --argjson used "$(jq -cn '$ARGS.positional' --args "${components[@]+"${components[@]}"}")" \
                     --argjson impacts "$(jq -cn '$ARGS.positional' --args "${impacts[@]+"${impacts[@]}"}")" \
                     --argjson outages "$(jq -cn '$ARGS.positional' --args "${outages[@]+"${outages[@]}"}")" '
@@ -1025,11 +1030,32 @@ case "$1 ${2:-}" in
                         | if length == 0 then ""
                           elif any(.[]; .serious) then first(.[] | select(.serious)) | "serious\t\(.name)\t\(.created)"
                           else first | "minor\t\(.name)\t\(.created)\t\(.component): \(.state)" end
-                    else error("unexpected status JSON") end' 2> /dev/null) || exit 1
-                [ -n "${result}" ] || exit 4
-                printf '%s\n' "${result#*$'\t'}"
-                [ "${result%%$'\t'*}" = serious ] && exit 0
-                exit 3
+                    else error("unexpected status JSON") end' 2> /dev/null) || incident_rc=1
+                if [ "${incident_rc}" -eq 0 ]; then
+                    if [ -z "${result}" ]; then
+                        incident_rc=4
+                    elif [ "${result%%$'\t'*}" != serious ]; then
+                        incident_rc=3
+                    fi
+                fi
+                incident_line="${result#*$'\t'}"
+                if [ "$2" = github-incident ]; then
+                    if [ "${incident_rc}" -eq 0 ] || [ "${incident_rc}" -eq 3 ]; then
+                        printf '%s\n' "${incident_line}"
+                    fi
+                    exit "${incident_rc}"
+                fi
+                # github-gate: main's decision as it made it before the tool did (slice 100)
+                incident_rest="${incident_line#*$'\t'}"
+                case "${incident_rc}" in
+                    0) printf 'skip GitHub incident open (%s, since %s) — skipping work this tick\n' \
+                        "${incident_line%%$'\t'*}" "${incident_rest}" ;;
+                    3) printf 'warn GitHub incident open (%s, since %s, %s) — minor, continuing\n' \
+                        "${incident_line%%$'\t'*}" "${incident_rest%%$'\t'*}" "${incident_rest#*$'\t'}" ;;
+                    1) printf 'warn Could not read GitHub status from %s — carrying on as if GitHub is healthy\n' \
+                        "${opt[url]:-}" ;;
+                esac
+                exit 0
                 ;;
         esac
         ;;
