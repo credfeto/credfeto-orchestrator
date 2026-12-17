@@ -34,11 +34,6 @@ public sealed class DiscoveryCommandRunner
     {
         return command.Read switch
         {
-            DiscoveryRead.PRIORITIES => this.PrioritiesAsync(command: command, cancellationToken: cancellationToken),
-            DiscoveryRead.TRUSTED_LOGINS => this.TrustedLoginsAsync(
-                command: command,
-                cancellationToken: cancellationToken
-            ),
             DiscoveryRead.WORK_ITEMS => throw new ArgumentException(
                 message: "work-items reads the list on stdin: call WorkItems",
                 paramName: nameof(command)
@@ -88,6 +83,22 @@ public sealed class DiscoveryCommandRunner
             or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => throw new ArgumentException(
                 message: "the GitHub response reads read the GitHub response on stdin: call BoardWriteRead",
                 paramName: nameof(command)
+            ),
+            _ => this.NetworkReadAsync(command: command, cancellationToken: cancellationToken),
+        };
+    }
+
+    // The reads that ask the network: the priorities feed (alone, or as main's work list), the trusted logins and
+    // GitHub's status page
+    private ValueTask<DiscoveryOutcome> NetworkReadAsync(DiscoveryCommand command, CancellationToken cancellationToken)
+    {
+        return command.Read switch
+        {
+            DiscoveryRead.PRIORITIES => this.PrioritiesAsync(command: command, cancellationToken: cancellationToken),
+            DiscoveryRead.WORK_QUEUE => this.WorkQueueAsync(command: command, cancellationToken: cancellationToken),
+            DiscoveryRead.TRUSTED_LOGINS => this.TrustedLoginsAsync(
+                command: command,
+                cancellationToken: cancellationToken
             ),
             _ => this.GitHubHealthAsync(command: command, cancellationToken: cancellationToken),
         };
@@ -335,6 +346,49 @@ public sealed class DiscoveryCommandRunner
             : new(ExitCode: ExitCodes.Success, Printed: fields);
     }
 
+    // main's work list (WorkQueueAnswer), exit 0: a feed that could not be read, or answered with something other than the
+    // expected JSON, is an answer too ("unreachable" or "unparseable" and the URL asked), its problem reported on stderr
+    // as discovery priorities reports it, since main warns, alerts and stops on each in its own way. A list main could
+    // not read on (filter and count, the items' fields or their gates) is exit 3: main ends the tick
+    private async ValueTask<DiscoveryOutcome> WorkQueueAsync(
+        DiscoveryCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        PriorityFeedResult result = await this._priorities.FetchAsync(
+            url: command.Endpoint,
+            user: command.User,
+            retry: command.Retry,
+            cancellationToken: cancellationToken
+        );
+
+        if (result.Status != PriorityFeedStatus.FETCHED)
+        {
+            DiscoveryOutcome failed = FeedFailure(result: result, attempts: command.Retry.Attempts);
+            string status =
+                result.Status == PriorityFeedStatus.UNPARSEABLE
+                    ? WorkQueueAnswer.UNPARSEABLE
+                    : WorkQueueAnswer.UNREACHABLE;
+
+            return failed with
+            {
+                ExitCode = ExitCodes.Success,
+                Printed = WorkQueueAnswer.Failed(status: status, feed: result.Feed),
+            };
+        }
+
+        string? printed = WorkQueueAnswer.Render(
+            items: result.Items,
+            owner: command.Owner,
+            skipRepos: command.SkipRepos,
+            problem: out string problem
+        );
+
+        return printed is null
+            ? new(ExitCode: ExitCodes.Unparseable, Printed: string.Empty, Problem: problem)
+            : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
     // jq -c prints the filtered feed with a newline, and nothing for a body without a JSON value
     private async ValueTask<DiscoveryOutcome> PrioritiesAsync(
         DiscoveryCommand command,
@@ -348,26 +402,32 @@ public sealed class DiscoveryCommandRunner
             cancellationToken: cancellationToken
         );
 
-        return result.Status switch
+        if (result.Status != PriorityFeedStatus.FETCHED)
         {
-            PriorityFeedStatus.FETCHED => new(
-                ExitCode: ExitCodes.Success,
-                Printed: result.Items is null ? string.Empty : result.Items + "\n"
-            ),
-            PriorityFeedStatus.UNPARSEABLE => new(
+            return FeedFailure(result: result, attempts: command.Retry.Attempts);
+        }
+
+        return new(ExitCode: ExitCodes.Success, Printed: result.Items is null ? string.Empty : result.Items + "\n");
+    }
+
+    // The feed's two failures as discovery priorities reports them: exit 3 when the feed answered with something other than the expected JSON,
+    // exit 1 when it could not be read after every attempt
+    private static DiscoveryOutcome FeedFailure(PriorityFeedResult result, int attempts)
+    {
+        return result.Status == PriorityFeedStatus.UNPARSEABLE
+            ? new(
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
                 Problem: $"the priorities feed at {result.Feed} is not the expected JSON: {result.Problem}"
-            ),
-            _ => new(
+            )
+            : new(
                 ExitCode: ExitCodes.Failure,
                 Printed: string.Empty,
                 Problem: string.Create(
                     provider: CultureInfo.InvariantCulture,
-                    $"the priorities feed at {result.Feed} could not be read after {command.Retry.Attempts} attempt(s): "
+                    $"the priorities feed at {result.Feed} could not be read after {attempts} attempt(s): "
                 ) + result.Problem
-            ),
-        };
+            );
     }
 
     // get_trusted_logins prints the array without a newline

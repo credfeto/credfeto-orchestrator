@@ -60,6 +60,7 @@ discovery standoff-candidates
 discovery trusted-logins
 discovery work-items
 discovery work-list
+discovery work-queue
 fingerprint issue
 fingerprint pr
 git autostashes-beyond-keep

@@ -13,6 +13,8 @@ namespace Credfeto.Orchestrator.Commands;
 //     [--outage-status <status>]...
 // discovery github-gate --url <url> [--component <name>]... [--serious-impact <impact>]...
 //     [--outage-status <status>]...
+// discovery work-queue --url <url> [--user <login>] [--owner <owner>] [--skip-repos <list>] [--attempts <n>]
+//     [--delay-secs <n>]
 // discovery work-items (the priorities list on stdin)
 // discovery work-list [--owner <owner>] (the priorities list on stdin)
 // discovery item-gates [--skip-repos <list>] (the priorities list on stdin)
@@ -69,7 +71,7 @@ public static class DiscoveryCommandParser
     private const int DEFAULT_DELAY_SECS = 2;
 
     private const string READS =
-        "priorities, trusted-logins, github-incident, github-gate, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
+        "priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
         + "board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, "
         + "github-response-names, feed-response-field, project-status-field, project-status-conversion or "
         + "issue-number-by-title";
@@ -83,6 +85,7 @@ public static class DiscoveryCommandParser
         ["trusted-logins"] = DiscoveryRead.TRUSTED_LOGINS,
         ["github-incident"] = DiscoveryRead.GITHUB_INCIDENT,
         ["github-gate"] = DiscoveryRead.GITHUB_GATE,
+        ["work-queue"] = DiscoveryRead.WORK_QUEUE,
         ["work-items"] = DiscoveryRead.WORK_ITEMS,
         ["work-list"] = DiscoveryRead.WORK_LIST,
         ["item-gates"] = DiscoveryRead.ITEM_GATES,
@@ -113,7 +116,7 @@ public static class DiscoveryCommandParser
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
             error =
-                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
+                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
                 + "|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field"
                 + "|github-response-names|feed-response-field|project-status-field|project-status-conversion"
                 + "|issue-number-by-title [options]";
@@ -141,9 +144,25 @@ public static class DiscoveryCommandParser
             return null;
         }
 
+        return Command(read: read.Value, options: options, error: out error);
+    }
+
+    // The read's command from its options, or null with the reason
+    private static DiscoveryCommand? Command(
+        DiscoveryRead read,
+        Dictionary<string, List<string>> options,
+        out string error
+    )
+    {
+        error = string.Empty;
+
         return read switch
         {
-            DiscoveryRead.PRIORITIES => Priorities(options: options, error: out error),
+            DiscoveryRead.PRIORITIES or DiscoveryRead.WORK_QUEUE => Feed(
+                read: read,
+                options: options,
+                error: out error
+            ),
             DiscoveryRead.TRUSTED_LOGINS => TrustedLogins(options: options, error: out error),
             DiscoveryRead.WORK_ITEMS => WorkItems,
             DiscoveryRead.WORK_LIST => WorkList(options),
@@ -165,7 +184,7 @@ public static class DiscoveryCommandParser
             or DiscoveryRead.FEED_RESPONSE_FIELD
             or DiscoveryRead.PROJECT_STATUS_FIELD
             or DiscoveryRead.PROJECT_STATUS_CONVERSION
-            or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => Board(read: read.Value, options: options, error: out error),
+            or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => Board(read: read, options: options, error: out error),
             DiscoveryRead.GITHUB_GATE => GitHubGate(options),
             _ => GitHubIncident(options: options, error: out error),
         };
@@ -223,6 +242,7 @@ public static class DiscoveryCommandParser
         return read switch
         {
             DiscoveryRead.PRIORITIES => [URL, USER, ATTEMPTS, DELAY_SECS],
+            DiscoveryRead.WORK_QUEUE => [URL, USER, OWNER, SKIP_REPOS, ATTEMPTS, DELAY_SECS],
             DiscoveryRead.TRUSTED_LOGINS => [REPO, OWNER, WHITELIST, CREATOR, APPS, ATTEMPTS, DELAY_SECS],
             DiscoveryRead.WORK_ITEMS => [],
             DiscoveryRead.WORK_LIST => [OWNER],
@@ -287,6 +307,31 @@ public static class DiscoveryCommandParser
         error = string.Empty;
 
         return options;
+    }
+
+    // The priorities feed, or main's whole work list read from it (work-queue): the feed's options, and work-queue's
+    // owner (an empty or missing one keeps every item) and ORCHESTRATOR_SKIP_REPOS (empty when missing)
+    private static DiscoveryCommand? Feed(
+        DiscoveryRead read,
+        Dictionary<string, List<string>> options,
+        out string error
+    )
+    {
+        DiscoveryCommand? feed = Priorities(options: options, error: out error);
+
+        if (feed is null || read != DiscoveryRead.WORK_QUEUE)
+        {
+            return feed;
+        }
+
+        string owner = Optional(options: options, option: OWNER);
+
+        return feed with
+        {
+            Read = DiscoveryRead.WORK_QUEUE,
+            Owner = owner.Length == 0 ? null : owner,
+            SkipRepos = Optional(options: options, option: SKIP_REPOS),
+        };
     }
 
     private static DiscoveryCommand? Priorities(Dictionary<string, List<string>> options, out string error)

@@ -85,6 +85,98 @@ public sealed class DiscoveryCommandRunnerTests : TestBase
     }
 
     [Fact]
+    public async Task TheWorkQueueIsTheOwnersListItsFieldsAndGatesAsync()
+    {
+        Result result = await RunAsync(
+            urls: new(
+                """{"priorities":[{"id":1,"itemType":"Issue","repository":"o/r","priority":2,"status":"Open","isOnHold":false},"""
+                    + """{"id":2,"itemType":"Issue","repository":"x/r","priority":1,"status":"Open","isOnHold":false},"""
+                    + """{"id":"3","itemType":"Task","repository":"o/s","priority":1,"status":"Draft","isOnHold":false}]}"""
+            ),
+            args: ["discovery", "work-queue", "--url", FEED, "--user", "me", "--owner", "o", "--skip-repos", "o/s bad"],
+            mcp: null,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(
+            expected: new(
+                ExitCode: 0,
+                Output: "ok\02\0"
+                    + """[{"id":1,"itemType":"Issue","repository":"o/r","priority":2,"status":"Open","isOnHold":false},"""
+                    + """{"id":"3","itemType":"Task","repository":"o/s","priority":1,"status":"Draft","isOnHold":false}]"""
+                    + "\01\0bad\01\0Issue\0o/r\02\03\0Task\0o/s\01\0ok\0bad-type\0",
+                Error: ""
+            ),
+            actual: result
+        );
+    }
+
+    [Fact]
+    public async Task AnEmptyWorkQueueStopsAfterTheIgnoredEntryCountAsync()
+    {
+        Result result = await RunAsync(
+            urls: new("""{"priorities":[{"id":2,"repository":"x/r","status":"Open","isOnHold":false}]}"""),
+            args: ["discovery", "work-queue", "--url", FEED, "--owner", "o", "--skip-repos", "bad"],
+            mcp: null,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: new(ExitCode: 0, Output: "ok\00\0[]\00\0", Error: ""), actual: result);
+    }
+
+    [Fact]
+    public async Task AWorkQueueFeedThatCannotBeReadIsAnAnswerAndTheProblemIsReportedAsync()
+    {
+        Result unreachable = await RunAsync(
+            urls: new(null, null),
+            args: ["discovery", "work-queue", "--url", FEED, "--user", "a b", "--attempts", "2", "--delay-secs", "0"],
+            mcp: null,
+            cancellationToken: this.CancellationToken()
+        );
+        Result unparseable = await RunAsync(
+            urls: new("[]"),
+            args: ["discovery", "work-queue", "--url", FEED],
+            mcp: null,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 0, actual: unreachable.ExitCode);
+        Assert.Equal(expected: $"unreachable\0{FEED}?user=a%20b\0", actual: unreachable.Output);
+        Assert.StartsWith(
+            expectedStartString: $"credfeto-orchestrator: the priorities feed at {FEED}?user=a%20b could not be read "
+                + "after 2 attempt(s): ",
+            actualString: unreachable.Error,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Equal(expected: 0, actual: unparseable.ExitCode);
+        Assert.Equal(expected: $"unparseable\0{FEED}\0", actual: unparseable.Output);
+        Assert.StartsWith(
+            expectedStartString: $"credfeto-orchestrator: the priorities feed at {FEED} is not the expected JSON: ",
+            actualString: unparseable.Error,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AWorkListMainCannotFilterExitsThreeAndSaysWhyAsync()
+    {
+        Result result = await RunAsync(
+            urls: new("""{"priorities":[{"id":1,"repository":5,"status":"Open","isOnHold":false}]}"""),
+            args: ["discovery", "work-queue", "--url", FEED, "--owner", "o"],
+            mcp: null,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: ExitCodes.Unparseable, actual: result.ExitCode);
+        Assert.Equal(expected: string.Empty, actual: result.Output);
+        Assert.StartsWith(
+            expectedStartString: "credfeto-orchestrator: cannot filter and count the work list: ",
+            actualString: result.Error,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public async Task TrustedLoginsArePrintedWithoutANewlineAsync()
     {
         Result result = await RunAsync(

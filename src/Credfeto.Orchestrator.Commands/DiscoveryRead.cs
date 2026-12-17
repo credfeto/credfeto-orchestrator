@@ -6,6 +6,7 @@ public enum DiscoveryRead
     TRUSTED_LOGINS,
     GITHUB_INCIDENT,
     GITHUB_GATE,
+    WORK_QUEUE,
     WORK_ITEMS,
     WORK_LIST,
     ITEM_GATES,
