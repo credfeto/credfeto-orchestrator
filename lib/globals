@@ -48,7 +48,7 @@ GITHUB_PACKAGES_INCIDENT_NAME=""
 # Repositories the main loop leaves alone (#2137): every issue and pull request in an owner/name listed
 # here is skipped before any per-item work. Spaces or commas separate entries, matched
 # case-insensitively; an entry that is not owner/name is ignored with a warning (the tool's item gates,
-# read_item_gates in lib/github). Set in the
+# read_work_queue in lib/github). Set in the
 # environment or in orchestrator/.env (load_env_config); empty, the default, skips nothing.
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_SKIP_REPOS="${ORCHESTRATOR_SKIP_REPOS:-}"
@@ -109,9 +109,9 @@ FINGERPRINT_SCHEMA_VERSION=2
 # board-write responses and collaborator reads, lib/github-status's auto-merge reads, lib/state's rate-limit tracker
 # reads and lib/github's label names always ask the tool (`discovery board-*`, `github-response-*`,
 # `issue-number-by-title`); a response it cannot read is a failed read, and gh keeps every call.
-# The main loop's discovery reads (slice 73 of ~98): the priorities feed (fetch_all_priorities), the trusted logins
-# (get_trusted_logins), the GitHub health gate (github_incident_open), the work list's owner filter and count
-# (read_work_list), per-item fields (read_work_item_fields) and gates (read_item_gates), the Issue stand-off's
+# The main loop's discovery reads (slice 73 of ~98): the work list (read_work_queue: the priorities feed, its owner
+# filter and count, per-item fields and gates in one read since slice 101 of ~110), the trusted logins
+# (get_trusted_logins), the GitHub health gate (github_incident_open), the Issue stand-off's
 # candidate PRs (standoff_candidates) and dirty_branch_owned_by_queued_item's queue read (queued_items_in_repo) always
 # ask the tool (`discovery <read>`); a failed read is a failure each caller handles without guessing.
 # The fields the loop reads from each pull request (read_pr_fields) and Issue (read_issue_fields) it fetches (slice 74
@@ -843,7 +843,7 @@ WHITELISTED_USERS=""
 TRUSTED_APPS=""
 # Cached JSON array of trusted logins for the current repo context; reset by set_repo_context.
 _TRUSTED_LOGINS_JSON=""
-# The work list's fields for the item scan (read_work_item_fields, lib/github, from the tool): each item's id,
+# The work list's fields for the item scan (read_work_queue, lib/github, from the tool): each item's id,
 # itemType, repository and priority, four entries an item, in priorities order.
 _WORK_ITEM_FIELDS=()
 # The fields the main loop reads from the pull request it has just fetched (read_pr_fields, lib/github, from the
@@ -879,7 +879,7 @@ _ISSUE_FIELDS_ME=""
 # Whether that Issue carries Blocked as issue_json_has_blocked_label decides it (true/false), from the same read of
 # the tool, which prints it after the assignee answer; empty when no read filled it (#252).
 _ISSUE_FIELDS_BLOCKED=""
-# The item scan's per-item gates from the tool (read_item_gates, lib/github): one of ok, bad-id, bad-type,
+# The item scan's per-item gates from the tool (read_work_queue, lib/github): one of ok, bad-id, bad-type,
 # bad-repo or skip-setting an item, in priorities order, the
 # ORCHESTRATOR_SKIP_REPOS entries that are not owner/name, whether item_gate has warned about those yet, and
 # the gate item_gate sets for the current item.
@@ -887,7 +887,7 @@ _ITEM_GATES=()
 _ITEM_GATES_IGNORED=()
 _ITEM_GATES_WARNED=0
 _ITEM_GATE=""
-# The work list for the item scan (read_work_list, lib/github): the priorities list after the --owner
+# The work list for the item scan (read_work_queue, lib/github): the priorities list after the --owner
 # filter, and how many items it holds.
 _WORK_LIST_JSON=""
 _WORK_LIST_COUNT=""

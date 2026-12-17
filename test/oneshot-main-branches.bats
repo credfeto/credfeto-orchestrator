@@ -729,7 +729,7 @@ make_dirty_branch_checkout() {
     setup_main_mocks
     recover_orphaned_branch() { return 0; }
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -751,7 +751,7 @@ make_dirty_branch_checkout() {
     recover_orphaned_branch() { return 1; }
     stub_plan_already_self_heal_marked
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -775,7 +775,7 @@ make_dirty_branch_checkout() {
     recover_orphaned_branch() { return 1; }
     resolve_resumable_issue_branch() { printf 'chore/42-fix\n'; return 0; }
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -798,7 +798,7 @@ make_dirty_branch_checkout() {
     resolve_resumable_issue_branch() { return 1; }
     stub_plan_already_self_heal_marked
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -822,7 +822,7 @@ make_dirty_branch_checkout() {
     recover_orphaned_branch() { return 1; }
     resolve_resumable_issue_branch() { return 1; }
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -848,7 +848,7 @@ make_dirty_branch_checkout() {
     recover_orphaned_branch() { return 1; }
     resolve_resumable_issue_branch() { return 1; }
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -881,7 +881,7 @@ make_dirty_branch_checkout() {
     issue_plan_approved() { printf 'true'; }
     issue_plan_approved_or_later() { printf 'true'; }
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -909,7 +909,7 @@ make_dirty_branch_checkout() {
     issue_plan_approved() { printf 'true'; }
     issue_plan_approved_or_later() { printf 'true'; }
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -940,7 +940,7 @@ make_dirty_branch_checkout() {
     # none here) stop it being worked. That an unrelated PR is ignored by those two is covered by
     # their own tests above.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":1310,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -961,7 +961,7 @@ make_dirty_branch_checkout() {
     # and has only the owner's commits, so find_human_taken_over_pr_for_issue returns it. The
     # Issue is skipped for that one reason, under the one label.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":317,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -986,7 +986,7 @@ make_dirty_branch_checkout() {
     recover_orphaned_branch() { return 1; }
     resolve_resumable_issue_branch() { return 1; }
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1018,7 +1018,7 @@ make_dirty_branch_checkout() {
     mkdir -p "${SESSION_BASE_DIR}"
     touch "${SESSION_BASE_DIR}/Issue_42.plan-block"
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1053,7 +1053,7 @@ make_dirty_branch_checkout() {
     mkdir -p "${SESSION_BASE_DIR}"
     touch "${SESSION_BASE_DIR}/Issue_42.plan-block"
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1083,7 +1083,7 @@ make_dirty_branch_checkout() {
     mkdir -p "${SESSION_BASE_DIR}"
     touch "${SESSION_BASE_DIR}/Issue_42.plan-block"
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1117,7 +1117,7 @@ make_dirty_branch_checkout() {
     local captured_arg7="${TEST_TMP}/build-issue-claude-md-arg7"
     build_issue_claude_md() { printf '%s\n' "$7" > "${captured_arg7}"; printf 'mock-issue-claude-md\n'; }
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1146,7 +1146,7 @@ make_dirty_branch_checkout() {
     mkdir -p "${SESSION_BASE_DIR}"
     touch "${SESSION_BASE_DIR}/Issue_42.background-stall"
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1172,7 +1172,7 @@ make_dirty_branch_checkout() {
     local captured_arg8="${TEST_TMP}/build-issue-claude-md-arg8-false"
     build_issue_claude_md() { printf '%s\n' "$8" > "${captured_arg8}"; printf 'mock-issue-claude-md\n'; }
 
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1208,7 +1208,7 @@ make_dirty_branch_checkout() {
     # means a stub referencing a same-named test-body variable would see main()'s (still-empty)
     # local instead of this one once main() declares its locals.
     local fixture_issue_json='{"title":"T","body":"B","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}'
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1245,7 +1245,7 @@ make_dirty_branch_checkout() {
 
     # Named to avoid colliding with main()'s own "local issue_json" (bash dynamic scoping).
     local fixture_issue_json='{"title":"T","body":"B","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}'
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1287,7 +1287,7 @@ make_dirty_branch_checkout() {
 
 @test "main skips the whole repository when its Workflow board could not be converted, and still works another repository (#1519)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/broken","priority":1,"status":"Open","isOnHold":false},{"id":165,"itemType":"Issue","repository":"org/broken","priority":2,"status":"Open","isOnHold":false},{"id":200,"itemType":"Issue","repository":"org/fine","priority":3,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1310,7 +1310,7 @@ make_dirty_branch_checkout() {
 
 @test "main stands off an issue whose PR a human has taken over (#1131)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1327,7 +1327,7 @@ make_dirty_branch_checkout() {
 
 @test "main still works another issue in the same repo after a human-driven stand-off (#1131)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":200,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1352,7 +1352,7 @@ make_dirty_branch_checkout() {
 
 @test "main skips the item (not the run) when the human-takeover check fails transiently (#1131)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1369,7 +1369,7 @@ make_dirty_branch_checkout() {
 
 @test "main stands off a human-driven PR from the priorities feed without marking the repo active (#1131)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}\n'; }
@@ -1391,7 +1391,7 @@ make_dirty_branch_checkout() {
 
 @test "main marks the repo active when the human-driven check fails, so issues stay serialized (#1134)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}\n'; }
@@ -1407,7 +1407,7 @@ make_dirty_branch_checkout() {
 
 @test "main tags a human-driven PR for investigation when its issue is no longer open (#1134)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1426,7 +1426,7 @@ make_dirty_branch_checkout() {
 
 @test "main clears the closed-takeover marker when the issue is observed open again (#1134)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1443,7 +1443,7 @@ make_dirty_branch_checkout() {
 
 @test "main does not write the closed-takeover marker when tagging fails completely (#1134)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1462,7 +1462,7 @@ make_dirty_branch_checkout() {
 
 @test "main stands off an issue assigned only to a human (#1142)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1479,7 +1479,7 @@ make_dirty_branch_checkout() {
 
 @test "main processes an issue assigned to the bot (#1142)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1495,7 +1495,7 @@ make_dirty_branch_checkout() {
 
 @test "main processes an unassigned issue (#1142)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1511,7 +1511,7 @@ make_dirty_branch_checkout() {
 
 @test "main processes an issue assigned to both the bot and a human (#1142)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1527,7 +1527,7 @@ make_dirty_branch_checkout() {
 
 @test "main stands off a PR assigned only to a human (#1142)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[{"login":"alice"}]}\n'; }
@@ -1548,7 +1548,7 @@ make_dirty_branch_checkout() {
 
 @test "main processes a PR assigned to the bot (#1142)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[{"login":"testuser"}]}\n'; }
@@ -1563,7 +1563,7 @@ make_dirty_branch_checkout() {
 
 @test "main processes an unassigned PR (#1142)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }
@@ -1578,7 +1578,7 @@ make_dirty_branch_checkout() {
 
 @test "main processes a PR assigned to both the bot and a human (#1142)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[{"login":"alice"},{"login":"testuser"}]}\n'; }
@@ -1598,7 +1598,7 @@ main_assigned_pr() {
     PR_HEAD="$1" PR_LABELS="$2" PR_ASSIGNEES="$3" PR_CROSS="${4:-false}" PR_TRUSTED="${5:-[\"credfeto\"]}"
     setup_main_mocks
     get_trusted_logins() { printf '%s\n' "${PR_TRUSTED}"; }
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":%s,"headRefName":"%s","headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"isCrossRepository":%s,"assignees":%s}\n' "${PR_LABELS}" "${PR_HEAD}" "${PR_CROSS}" "${PR_ASSIGNEES}"; }
@@ -1661,7 +1661,7 @@ main_assigned_pr() {
 
 @test "main marks the repo active when a feed PR's state fetch fails, keeping issues serialized (#1134)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json() { return 1; }
@@ -1674,7 +1674,7 @@ main_assigned_pr() {
 
 @test "main does not repeat the closed-issue takeover check once the marker exists (#1134)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1724,7 +1724,7 @@ main_assigned_pr() {
 @test "main exits cleanly without launching work when disk space is low" {
     setup_main_mocks
     check_disk_space() { return 1; }
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     local claude_log="${TEST_TMP}/claude_log"
@@ -1739,7 +1739,7 @@ main_assigned_pr() {
 @test "main notifies Discord when disk space is low" {
     setup_main_mocks
     check_disk_space() { return 1; }
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     local discord_log="${TEST_TMP}/discord_log"
@@ -1753,7 +1753,7 @@ main_assigned_pr() {
 @test "main proceeds normally when disk space is sufficient" {
     setup_main_mocks
     check_disk_space() { return 0; }
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1771,7 +1771,7 @@ main_assigned_pr() {
     setup_main_mocks
     export ORCHESTRATOR_SELF_UPDATE_MANAGED="1"
     git_commits_behind() { printf '3'; return 0; }
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     local discord_log="${TEST_TMP}/discord_log"
@@ -1794,7 +1794,7 @@ main_assigned_pr() {
     # descended from an unrelated systemd --user session would have that set too, which is
     # exactly the false-positive this variable exists to avoid (#1298 review).
     git_commits_behind() { printf '3'; return 0; }
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     local discord_log="${TEST_TMP}/discord_log"
@@ -1813,7 +1813,7 @@ main_assigned_pr() {
     setup_main_mocks
     export ORCHESTRATOR_SELF_UPDATE_MANAGED="1"
     git_commits_behind() { printf '0'; return 0; }
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1829,7 +1829,7 @@ main_assigned_pr() {
     setup_main_mocks
     export ORCHESTRATOR_SELF_UPDATE_MANAGED="1"
     git_commits_behind() { return 1; }
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1844,7 +1844,7 @@ main_assigned_pr() {
 # A pinned re-run (#2253, lib/pinned-exec) runs from a worktree of the tool's commit, which is behind origin/main on
 # purpose: the stale check looks at the checkout the unit updates (ORCHESTRATOR_CHECKOUT_DIR) instead.
 _main_proceeds_mocks() {
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -1965,7 +1965,7 @@ _setup_stale_pr_branch() {
 
 @test "main skips an item whose gate cannot be decided, counting an error (#252)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     item_gate() { _ITEM_GATE=""; }
@@ -1982,7 +1982,7 @@ _setup_stale_pr_branch() {
 
 @test "main skips an issue whose state cannot be read rather than treat it as closed (#252)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -2000,7 +2000,7 @@ _setup_stale_pr_branch() {
 
 @test "main skips an issue whose assignees cannot be read (#252)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -2018,7 +2018,7 @@ _setup_stale_pr_branch() {
 
 @test "main skips a PR whose assignees cannot be read, and the rest of its repository (#252)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }
@@ -2038,7 +2038,7 @@ _setup_stale_pr_branch() {
 
 @test "main skips an Issue whose fields the tool cannot read, never taking it for a closed one (#252)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -2055,7 +2055,7 @@ _setup_stale_pr_branch() {
 
 @test "main skips an Issue's open PR whose fields the tool cannot read, and the rest of its repository, without tagging anything (#252)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":11,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
     find_open_nonblocked_pr_for_repo() { printf '5'; }
@@ -2075,7 +2075,7 @@ _setup_stale_pr_branch() {
 
 @test "main skips a PR whose fields the tool cannot read, and the rest of its repository (#252)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }

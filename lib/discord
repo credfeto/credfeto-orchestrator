@@ -167,7 +167,7 @@ build_discord_work_item_payload() {
 # Sends a Discord embed notification for an item's state this tick: starting/resuming real work,
 # or (since #1375) observed parked waiting on something external. Arguments: msg_type
 # (start|resume|waiting), item_type, item_id, item_title, priority_rank (the priorities feed's
-# own numeric .priority for this item — see fetch_all_priorities in lib/github — mapped to a tier
+# own numeric .priority for this item — see read_work_queue in lib/github — mapped to a tier
 # name via priority_name_for_rank for the Priority field; #1375), branch_name (a PR's own head
 # branch, used to enrich Sub-status with round-progress detail via
 # enrich_substatus_with_round_progress — #1375; empty/omitted for an Issue, which has no round-
@@ -729,7 +729,7 @@ build_discord_priorities_unreachable_payload() {
         --attempts "${attempts}"
 }
 
-# Sends a Discord embed notification when fetch_all_priorities exhausts all retry attempts,
+# Sends a Discord embed notification when read_work_queue exhausts all retry attempts,
 # i.e. the priorities API itself is unreachable, distinct from a single item's GitHub calls
 # failing. Without this, a sustained priorities-API outage dies loudly in the journal but
 # produces no visible alert, so an outage can run for hours with nobody notified (#1171).

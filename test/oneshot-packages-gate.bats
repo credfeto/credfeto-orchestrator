@@ -47,11 +47,11 @@ setup_registry_main() {
     : > "${CALLS}"
     _GH_ME="testuser"
     if [ "${item_type}" = "PullRequest" ]; then
-        fetch_all_priorities() {
+        priorities_feed_stub() {
             printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
         }
     else
-        fetch_all_priorities() {
+        priorities_feed_stub() {
             printf '%s\n' '[{"id":5,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
         }
     fi

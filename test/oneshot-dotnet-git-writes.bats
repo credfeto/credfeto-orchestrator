@@ -750,7 +750,7 @@ restore-checkout --repo ${REPO_WORK_DIR} --ref main" ]
 @test "main hands the clean after a session to the tool (#252)" {
     setup_main_mocks
     make_git_writes_cmd_stub
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }

@@ -156,8 +156,6 @@ declare -g pr_has_unaddressed_comment
     [ ! -f "${TEST_TMP}/fp_called" ]
 }
 
-# --- fetch_all_priorities -----------------------------------------------------
-
 # --- find_open_nonblocked_pr_for_repo -----------------------------------------
 # The tool lists the agent's and the PR create bot's open PRs (github own-open-prs, which leaves out a
 # Blocked one unless asked) and reads each candidate's commit authors (github pr-commit-authors); the

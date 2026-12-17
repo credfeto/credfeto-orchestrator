@@ -12,7 +12,7 @@ load oneshot_helper
 
 @test "main --owner filters priorities to only items from that owner" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":2,"itemType":"Issue","repository":"other/repo2","priority":2,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -76,7 +76,7 @@ load oneshot_helper
 
 @test "main without --owner processes items from all owners" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":2,"itemType":"Issue","repository":"other/repo2","priority":2,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -544,9 +544,9 @@ write_validate_config_fixture() {
 
 # --- repository name validation -----------------------------------------------
 
-@test "main dies loudly (does not report success) when fetch_all_priorities ultimately fails (#1089)" {
+@test "main dies loudly (does not report success) when the priorities feed ultimately fails (#1089)" {
     setup_main_mocks
-    fetch_all_priorities() { return 1; }
+    priorities_feed_stub() { return 1; }
 
     run main
     [ "${status}" -ne 0 ]
@@ -555,9 +555,9 @@ write_validate_config_fixture() {
     [[ "${output}" != *"No open work items"* ]]
 }
 
-@test "main notifies Discord before dying when fetch_all_priorities ultimately fails (#1171)" {
+@test "main notifies Discord before dying when the priorities feed ultimately fails (#1171)" {
     setup_main_mocks
-    fetch_all_priorities() { return 1; }
+    priorities_feed_stub() { return 1; }
     local discord_log="${TEST_TMP}/discord_log"
     notify_discord_priorities_unreachable() { printf 'notified\n' >> "${discord_log}"; }
 
@@ -566,9 +566,9 @@ write_validate_config_fixture() {
     [ -f "${discord_log}" ]
 }
 
-@test "main does NOT notify Discord when fetch_all_priorities fails to parse (rc 2, not unreachable) (#1171)" {
+@test "main does NOT notify Discord when the priorities feed fails to parse (rc 2, not unreachable) (#1171)" {
     setup_main_mocks
-    fetch_all_priorities() { return 2; }
+    priorities_feed_stub() { return 2; }
     local discord_log="${TEST_TMP}/discord_log"
     notify_discord_priorities_unreachable() { printf 'notified\n' >> "${discord_log}"; }
 
@@ -582,7 +582,7 @@ write_validate_config_fixture() {
     setup_main_mocks
     unset _GH_ME
     resolve_gh_me() { _GH_ME="resolved-login"; return 0; }
-    fetch_all_priorities() { printf 'me=%s\n' "${_GH_ME:-}" > "${TEST_TMP}/fetch_log"; printf '[]\n'; }
+    priorities_feed_stub() { printf 'me=%s\n' "${_GH_ME:-}" > "${TEST_TMP}/fetch_log"; printf '[]\n'; }
 
     run main
     [ "${status}" -eq 0 ]
@@ -593,7 +593,7 @@ write_validate_config_fixture() {
     setup_main_mocks
     unset _GH_ME
     resolve_gh_me() { return 1; }
-    fetch_all_priorities() { printf 'called\n' > "${TEST_TMP}/fetch_log"; printf '[]\n'; }
+    priorities_feed_stub() { printf 'called\n' > "${TEST_TMP}/fetch_log"; printf '[]\n'; }
 
     run main
     [ "${status}" -eq 0 ]
@@ -604,16 +604,17 @@ write_validate_config_fixture() {
 
 @test "main dies loudly when the priorities item count cannot be determined (#1089)" {
     setup_main_mocks
-    fetch_all_priorities() { printf 'not valid json\n'; }
+    priorities_feed_stub() { printf 'not valid json\n'; }
 
     run main
     [ "${status}" -ne 0 ]
-    [[ "${output}" == *"Failed to filter and count the priorities by owner"* ]]
+    [[ "${output}" == *"Failed to read the work list from priorities"* ]]
+    [[ "${output}" != *"No open work items"* ]]
 }
 
 @test "main skips (does not die on) a malformed repository name from priorities API (path traversal) (#1090)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"../evil/path","priority":1,"status":"Open","isOnHold":false}]'
     }
     invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
@@ -627,7 +628,7 @@ write_validate_config_fixture() {
 
 @test "main skips (does not die on) a repository name with no slash from priorities API (#1090)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"noslash","priority":1,"status":"Open","isOnHold":false}]'
     }
     invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
@@ -641,7 +642,7 @@ write_validate_config_fixture() {
 
 @test "main accepts a well-formed owner/repo name from priorities API" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/my-repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -656,7 +657,7 @@ write_validate_config_fixture() {
 
 @test "main skips an Issue and does not die when the PR lookup fails transiently (#1085)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/my-repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { return 1; }
@@ -673,7 +674,7 @@ write_validate_config_fixture() {
 @test "main accepts a repo name starting with underscore from priorities API" {
     # GitHub allows repo names like _git_ignore_patterns — must not die with "Malformed"
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"isaacs/_git_ignore_patterns","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -688,7 +689,7 @@ write_validate_config_fixture() {
 
 @test "main skips (does not die on) a non-numeric id from priorities API (#1090)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":"not-a-number","itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
@@ -702,7 +703,7 @@ write_validate_config_fixture() {
 
 @test "main skips (does not die on) an unexpected itemType from priorities API (#1090)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Discussion","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
@@ -716,7 +717,7 @@ write_validate_config_fixture() {
 
 @test "main skips (does not die on) a non-numeric open PR number from GitHub (#1090)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf 'not-a-number\n'; }
@@ -789,7 +790,7 @@ write_validate_config_fixture() {
     check_orchestrator_cmd_capabilities() { printf 'capabilities\n' >> "${TEST_TMP}/order"; }
     check_required_tools() { printf 'required-tools\n' >> "${TEST_TMP}/order"; }
     load_env_config() { printf 'load-env\n' >> "${TEST_TMP}/order"; }
-    fetch_all_priorities() { printf '[]\n'; }
+    priorities_feed_stub() { printf '[]\n'; }
     run main
     [ "${status}" -eq 0 ]
     [ "$(cat "${TEST_TMP}/order")" = $'self-install\ncapabilities\nrequired-tools\nload-env' ]

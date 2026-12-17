@@ -119,6 +119,32 @@ setup_main_mocks() {
     run_daily_digest_rollover()        { return 0; }
     check_disk_space()                 { return 0; }
     sync_pr_labels_from_linked_issues() { return 0; }
+    # The work list (read_work_queue) comes from the tool stub's discovery work-queue stand-in (test/tool_stub.bash).
+    # A test gives its own feed by defining priorities_feed_stub, which prints the open, non-on-hold items as the
+    # feed's filter would, or returns 1 for an unreachable feed and 2 for an unparseable one; the stand-in then reads
+    # that list in place of the feed.
+    _work_queue_answer() {
+        local items url="${PRIORITIES_URL}" feed_rc=0 i
+        local -a args=("$@")
+        if ! declare -F priorities_feed_stub > /dev/null; then
+            _discovery_with_orchestrator_cmd work-queue "$@"
+            return
+        fi
+        for ((i = 0; i + 1 < ${#args[@]}; i++)); do
+            if [ "${args[i]}" = --user ]; then
+                url+="?user=$(jq -rn --arg u "${args[i + 1]}" '$u|@uri')"
+            fi
+        done
+        items=$(priorities_feed_stub) || feed_rc=$?
+        case "${feed_rc}" in
+            0)
+                printf '%s' "${items}" | TOOL_STUB_WORK_QUEUE_FEED=stdin \
+                    ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" discovery work-queue "$@"
+                ;;
+            2) printf 'unparseable\0%s\0' "${url}" ;;
+            *) printf 'unreachable\0%s\0' "${url}" ;;
+        esac
+    }
 }
 
 # Stubs an Issue's plan-comment state as "posted, awaiting approval, but already self-heal-marked":
@@ -177,7 +203,7 @@ stub_podman_run_logging_args() {
 # main mocks for Issue 10, open and not Blocked, pivoting to PR 99; the caller stubs the PR's state.
 setup_main_pivot_mocks() {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf '99\n'; }

@@ -177,6 +177,50 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Fact]
+    public static void AWorkQueueTakesTheFeedLoginOwnerSkipListAndRetrySettings()
+    {
+        DiscoveryCommand? command = Parse(
+            "discovery",
+            "work-queue",
+            "--url",
+            "https://feed.example/priorities",
+            "--user",
+            "me",
+            "--owner",
+            "credfeto",
+            "--skip-repos",
+            "--a/b, c/d",
+            "--attempts",
+            "5",
+            "--delay-secs",
+            "0"
+        );
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: DiscoveryRead.WORK_QUEUE, actual: command.Read);
+        Assert.Equal(expected: "https://feed.example/priorities", actual: command.Endpoint);
+        Assert.Equal(expected: "me", actual: command.User);
+        Assert.Equal(expected: "credfeto", actual: command.Owner);
+        Assert.Equal(expected: "--a/b, c/d", actual: command.SkipRepos);
+        Assert.Equal(expected: new(Attempts: 5, Delay: TimeSpan.Zero), actual: command.Retry);
+    }
+
+    [Theory]
+    [InlineData("discovery|work-queue|--url|https://feed.example/p")]
+    [InlineData("discovery|work-queue|--url|https://feed.example/p|--user||--owner||--skip-repos|")]
+    public static void AWorkQueueWithoutALoginOwnerSkipListOrRetrySettingsUsesNoneAndTheDefaults(string args)
+    {
+        DiscoveryCommand? command = Parse(args.Split('|'));
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: DiscoveryRead.WORK_QUEUE, actual: command.Read);
+        Assert.Null(command.User);
+        Assert.Null(command.Owner);
+        Assert.Equal(expected: string.Empty, actual: command.SkipRepos);
+        Assert.Equal(expected: DefaultRetry, actual: command.Retry);
+    }
+
+    [Fact]
     public static void ItemGatesTakeAnOptionalSkipList()
     {
         DiscoveryCommand? none = Parse("discovery", "item-gates");
@@ -455,15 +499,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, github-gate, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field, project-status-field, project-status-conversion or issue-number-by-title",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field, project-status-field, project-status-conversion or issue-number-by-title",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
@@ -481,6 +525,11 @@ public sealed class DiscoveryCommandParserTests : TestBase
     [InlineData("--owner needs a value", "discovery|work-list|--owner")]
     [InlineData("unknown option '--owner'", "discovery|item-gates|--owner|o")]
     [InlineData("--skip-repos needs a value", "discovery|item-gates|--skip-repos")]
+    [InlineData("--url is required", "discovery|work-queue")]
+    [InlineData("--url is required", "discovery|work-queue|--owner|o")]
+    [InlineData("--owner needs a value", "discovery|work-queue|--url|https://feed.example/p|--owner")]
+    [InlineData("unknown option '--repo'", "discovery|work-queue|--url|https://feed.example/p|--repo|o/r")]
+    [InlineData("unknown option '--me'", "discovery|work-queue|--url|https://feed.example/p|--me|bot")]
     [InlineData("--issue is required", "discovery|standoff-candidates|--trusted|[]")]
     [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12")]
     [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12|--trusted|")]

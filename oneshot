@@ -83,7 +83,7 @@ source "${ONESHOT_DIR}/lib/pinned-exec" \
 # exec_pinned_oneshot is declared in lib/pinned-exec.
 # host_to_container_path and set_repo_context are declared in lib/git.
 
-# get_trusted_logins, require_trusted_logins, fetch_all_priorities,
+# get_trusted_logins, require_trusted_logins, read_work_queue,
 # resolve_gh_me, list_bot_created_open_prs, fetch_pr_fields_json, json_has_commit_author_identity,
 # find_open_nonblocked_pr_for_repo, pr_has_bot_authored_commit, find_human_taken_over_pr_for_issue,
 # resolve_resumable_issue_branch, pr_has_dependency_label,
@@ -325,24 +325,25 @@ main() {
     # invited to is workable on this tick's scan; a failure only warns.
     accept_owner_repo_invitations "${owner_filter}"
 
-    local items_json item_count fetch_rc
-    # Resolve the login here, not only inside fetch_all_priorities' command substitution, so
-    # _GH_ME stays cached for the rest of the run. A failure is not fatal: the feed is then
-    # fetched without the user parameter, and later per-item lookups retry the resolution.
+    local items_json item_count queue_rc=0
+    # Resolve the login here, before the tool is asked, so _GH_ME stays cached for the rest of the run. A failure is
+    # not fatal: the feed is then fetched without the user parameter, and later per-item lookups retry the resolution.
     resolve_gh_me || warn "Fetching priorities without the user parameter"
     info "Fetching priorities from ${PRIORITIES_URL}..."
-    items_json=$(fetch_all_priorities)
-    fetch_rc=$?
-    if [ "${fetch_rc}" -ne 0 ]; then
-        # rc 1 = genuinely unreachable after retries; rc 2 = API answered but the body failed
-        # to parse — only the former is a connectivity outage worth a Discord alert.
-        [ "${fetch_rc}" -eq 1 ] && notify_discord_priorities_unreachable "${owner_filter}"
-        die "Failed to fetch priorities from ${PRIORITIES_URL}"
-    fi
-
-    # The owner's items and how many there are, from the tool; a list it cannot filter and count ends the
-    # tick, as a failed jq filter or count did (#252).
-    read_work_list "${items_json}" "${owner_filter}" || die "Failed to filter and count the priorities by owner"
+    # The owner's items, how many there are, every item's id, itemType, repository and priority (four array entries
+    # an item) and every item's gate (ok, or why the loop skips it before touching anything), read in one call of
+    # the tool (slice 101 of ~110 of #252). A list it cannot read ends the tick: no item is worked on a guess.
+    read_work_queue "${owner_filter}" || queue_rc=$?
+    case "${queue_rc}" in
+        0) ;;
+        1|2)
+            # rc 1 = genuinely unreachable after retries; rc 2 = API answered but the body failed
+            # to parse — only the former is a connectivity outage worth a Discord alert.
+            [ "${queue_rc}" -eq 1 ] && notify_discord_priorities_unreachable "${owner_filter}"
+            die "Failed to fetch priorities from ${PRIORITIES_URL}"
+            ;;
+        *) die "Failed to read the work list from priorities" ;;
+    esac
     items_json="${_WORK_LIST_JSON}"
     item_count="${_WORK_LIST_COUNT}"
     if [ "${item_count}" -eq 0 ]; then
@@ -355,12 +356,6 @@ main() {
     fi
 
     info "Found ${item_count} open work item(s) — scanning for actionable work..."
-
-    # Every item's id, itemType, repository and priority, four array entries an item, and every item's gate (ok,
-    # or why the loop skips it before touching anything), read once here by the tool. A list it cannot read ends
-    # the tick: no item is worked on a guess (#252).
-    read_work_item_fields "${items_json}" "${item_count}" || die "Failed to read the work items from priorities JSON"
-    read_item_gates "${items_json}" "${item_count}" || die "Failed to check the work items from priorities JSON"
 
     local -a skip_repos=()
     declare -gA reported_rate_limited=()

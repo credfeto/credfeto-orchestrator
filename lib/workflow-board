@@ -1111,7 +1111,7 @@ coarse_status_for_substatus() {
 # Low, 2 Medium, 3 High, 4 Urgent, 5 Security) to the same tier-name vocabulary
 # priority_for_labels below produces, for display in the Discord "start/resume" notification
 # (#1375). This is the item's REAL priority — the one the priorities feed itself used to decide
-# this item was worth working on this tick (oneshot's item_priority, see fetch_all_priorities in
+# this item was worth working on this tick (oneshot's item_priority, see read_work_queue in
 # lib/github) — unlike priority_for_labels, which only ever approximates it from whatever labels
 # happen to be on the item and was never actually the same value (#1375 found the two had quietly
 # diverged: notify_discord_work_item computed its Priority field from labels alone, discarding

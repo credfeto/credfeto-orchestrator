@@ -85,7 +85,7 @@ stub_pr_json_pre_post() {
 # post-session re-read are exercised end to end.
 setup_unchanged_direct_draft_pr() {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     get_trusted_logins() { printf '["credfeto","testuser"]\n'; }
@@ -180,7 +180,7 @@ setup_unchanged_direct_draft_pr() {
 
 @test "main alerts on an Issue session that quit after a tool denial, with no progress information" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -198,7 +198,7 @@ setup_unchanged_direct_draft_pr() {
 
 @test "main records the session outcome before saving the counters, so a counter write that dies still leaves the record" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -218,7 +218,7 @@ setup_unchanged_direct_draft_pr() {
 
 @test "main does not alert on an Issue session with denials that did not quit" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -234,7 +234,7 @@ setup_unchanged_direct_draft_pr() {
 
 @test "main runs the daily digest rollover for its owner even when there is no work" {
     setup_main_mocks
-    fetch_all_priorities() { printf '[]\n'; }
+    priorities_feed_stub() { printf '[]\n'; }
     local rollover_log="${TEST_TMP}/rollover.log"
     run_daily_digest_rollover() { printf 'owner=%s\n' "$1" >> "${rollover_log}"; }
 
@@ -408,7 +408,7 @@ fix it' predicate pr-unaddressed-trusted-comments
     tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     get_trusted_logins() { printf '["credfeto","testuser"]\n'; }
@@ -630,7 +630,7 @@ fix it' predicate pr-unaddressed-trusted-comments
     tool_stub_answer 0 '- credfeto (comment, 2026-10-01T12:00:00Z):
 Did you fix the reference errors?' predicate pr-unaddressed-trusted-comments
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { draft_pr5_json '[{"author":{"login":"credfeto"},"createdAt":"2026-10-01T12:00:00Z","body":"Did you fix the reference errors?"}]'; }

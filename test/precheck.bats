@@ -746,7 +746,7 @@ STUBEOF
 setup_main_precheck_pr() {
     setup_main_mocks
     local merge_state="${1:-CLEAN}"
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     eval "fetch_pr_json() { printf '%s\n' '{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc123\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"${merge_state}\"}'; }"
@@ -813,7 +813,7 @@ setup_main_precheck_pr() {
 setup_main_precheck_issue() {
     setup_main_mocks
     local approved="$1"
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }

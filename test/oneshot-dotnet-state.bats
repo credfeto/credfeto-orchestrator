@@ -588,7 +588,7 @@ state clear" ]
 
 @test "main skips an Issue whose runaway-blocked marker the tool cannot remove, resetting nothing (#252)" {
     _main_pr_then_issue_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     item_confirmed_not_blocked_live() { return 0; }
@@ -606,7 +606,7 @@ state clear" ]
 
 @test "main skips a Blocked Issue with no plan whose blocked-replan marker the tool cannot write, without re-planning it (#252)" {
     _main_pr_then_issue_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     issue_json_has_blocked_label() { return 0; }
@@ -743,7 +743,7 @@ _main_pr_json() {
 # main mocks for PR 5 in org/repo, then Issue 10 in the same repository; invoke_claude logs the item it is given
 _main_pr_then_issue_mocks() {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { _main_pr_json CLEAN; }
@@ -771,7 +771,7 @@ _main_pr_then_issue_mocks() {
 
 @test "main skips an Issue whose runaway-blocked marker the tool cannot read, neither resetting nor taking it for blocked (#252)" {
     _main_pr_then_issue_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     notify_discord_blocked_item() { printf 'notified blocked\n'; }
@@ -810,7 +810,7 @@ _main_pr_then_issue_mocks() {
 
 @test "main skips an item whose invocation counters the tool cannot read, before notifying or launching anything (#252)" {
     _main_pr_then_issue_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     notify_discord_work_item() { printf 'notified %s\n' "$1"; }
@@ -830,7 +830,7 @@ _main_pr_then_issue_mocks() {
     local merge_state
     for merge_state in DIRTY CLEAN; do
         _main_pr_then_issue_mocks
-        fetch_all_priorities() {
+        priorities_feed_stub() {
             printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
         }
         eval "fetch_pr_json() { _main_pr_json ${merge_state}; }"
@@ -854,7 +854,7 @@ _main_pr_then_issue_mocks() {
 
 @test "main neither re-invokes nor blocks an unchanged Issue whose idle budget the tool cannot read (#252)" {
     _main_pr_then_issue_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fingerprint_issue_json() { printf 'same-fp\n'; }
@@ -873,7 +873,7 @@ _main_pr_then_issue_mocks() {
 
 @test "main applies no plan self-heal Blocked when the tool cannot read the plan-block marker (#252)" {
     _main_pr_then_issue_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fingerprint_issue_json() { printf 'same-fp\n'; }
@@ -892,7 +892,7 @@ _main_pr_then_issue_mocks() {
 
 @test "main keeps the invocation counters when the tool cannot read them after a non-agentic rebase (#252)" {
     _main_pr_then_issue_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { _main_pr_json BEHIND; }
@@ -913,7 +913,7 @@ _main_pr_then_issue_mocks() {
     local kind
     for kind in name-conflict entrypoint; do
         _main_pr_then_issue_mocks
-        fetch_all_priorities() {
+        priorities_feed_stub() {
             printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
         }
         eval "invoke_claude() { PREFLIGHT_FAILURE_KIND=${kind}; return 2; }"
@@ -934,7 +934,7 @@ _main_pr_then_issue_mocks() {
 
 @test "main still runs the session when the tool cannot read the background-stall marker, without the stall warning (#252)" {
     _main_pr_then_issue_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     build_issue_claude_md() {
@@ -955,7 +955,7 @@ _main_pr_then_issue_mocks() {
     _main_pr_then_issue_mocks
     is_owner_rate_limited() { _tool_is_owner_rate_limited; }
     set_repo_context() { OWNER="${1%%/*}"; REPO_FULL="$1"; REPO_WORK_DIR="/work/$1"; }
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     notify_discord_work_item() { printf 'notified %s #%s\n' "$2" "$3"; }
@@ -974,7 +974,7 @@ _main_pr_then_issue_mocks() {
     [ -f "${ORCHESTRATOR_STATE_DIR}/org/rate-limit" ]
 
     # The next owner's item is still picked up
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":2,"itemType":"Issue","repository":"other/repo","priority":2,"status":"Open","isOnHold":false}]'
     }
     run main
@@ -1044,7 +1044,7 @@ _every_tool_read() {
 
 @test "main skips no item for a self-installed binary built before the reads took --ctype and --collate (#252)" {
     _main_pr_then_issue_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     _published_tool_self_installed
