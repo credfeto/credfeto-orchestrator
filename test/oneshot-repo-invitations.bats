@@ -124,5 +124,5 @@ setup_invitations() {
 @test "main accepts the owner's invitations after the GitHub health gate and before the priorities fetch (#2185)" {
     local body
     body=$(declare -f main)
-    [[ "${body}" == *"github_incident_open"*"accept_owner_repo_invitations \"\${owner_filter}\""*"fetch_all_priorities"* ]]
+    [[ "${body}" == *"github_health_gate"*"accept_owner_repo_invitations \"\${owner_filter}\""*"fetch_all_priorities"* ]]
 }

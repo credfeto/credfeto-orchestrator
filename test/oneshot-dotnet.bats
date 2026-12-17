@@ -1358,6 +1358,64 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     [ "${output}" = $'PRs slow\tt\tIssues: degraded_performance' ]
 }
 
+@test "github_health_gate hands the status URL and lib/globals' lists to ORCHESTRATOR_CMD discovery github-gate (#252)" {
+    make_orchestrator_discovery_stub
+    GITHUB_STATUS_URL=https://status.example.test/summary.json
+    GITHUB_HEALTH_COMPONENTS=("Git Operations" "Issues")
+    GITHUB_HEALTH_SERIOUS_IMPACTS=(major)
+    GITHUB_HEALTH_OUTAGE_STATUSES=(major_outage)
+    : > "${TEST_TMP}/discovery_output"
+    run github_health_gate
+    [ "${status}" -eq 0 ]
+    [ -z "${output}" ]
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|github-gate|--url|https://status.example.test/summary.json|--component|Git Operations|--component|Issues|--serious-impact|major|--outage-status|major_outage|" ]
+}
+
+@test "github_health_gate logs the tool's message and skips the tick on skip, carries on on warn (#252)" {
+    make_orchestrator_discovery_stub
+
+    printf 'skip GitHub incident open (Git is down, since t) — skipping work this tick\n' > "${TEST_TMP}/discovery_output"
+    run --separate-stderr github_health_gate
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [ "${stderr}" = '! GitHub incident open (Git is down, since t) — skipping work this tick' ]
+
+    printf 'warn Could not read GitHub status from u — carrying on as if GitHub is healthy\n' > "${TEST_TMP}/discovery_output"
+    run --separate-stderr github_health_gate
+    [ "${status}" -eq 0 ]
+    [ "${stderr}" = '! Could not read GitHub status from u — carrying on as if GitHub is healthy' ]
+}
+
+@test "github_health_gate stops the run when the tool gives no answer or one it does not apply (#252)" {
+    make_orchestrator_discovery_stub
+    local rc answer
+
+    for rc in 1 2 3 4 130; do
+        printf 'skip x\n' > "${TEST_TMP}/discovery_output"
+        printf '%s' "${rc}" > "${TEST_TMP}/discovery_rc"
+        run github_health_gate
+        if [ "${status}" -ne 1 ] || [[ "${output}" != *"discovery github-gate gave no answer"* ]]; then
+            printf 'tool exit %s gave rc %s, output %s\n' "${rc}" "${status}" "${output}" >&2
+            return 1
+        fi
+    done
+
+    printf '0' > "${TEST_TMP}/discovery_rc"
+    for answer in 'skip' 'warn' 'continue' 'Skip x' ' skip x' $'skip x\nwarn y' $'warn y\n\nskip x' 'GitHub incident open'; do
+        printf '%s\n' "${answer}" > "${TEST_TMP}/discovery_output"
+        run github_health_gate
+        if [ "${status}" -ne 1 ] || [[ "${output}" != *"discovery github-gate printed a line oneshot does not apply"* ]]; then
+            printf 'answer %q gave rc %s, output %s\n' "${answer}" "${status}" "${output}" >&2
+            return 1
+        fi
+    done
+
+    ORCHESTRATOR_CMD=no-such-orchestrator-command
+    run github_health_gate
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"discovery github-gate gave no answer"* ]]
+}
+
 @test "github_incident_open maps ORCHESTRATOR_CMD discovery's answers to its own and fails open when the tool fails (#252)" {
     make_orchestrator_discovery_stub
 

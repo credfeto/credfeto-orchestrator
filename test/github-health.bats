@@ -153,15 +153,35 @@ setup_gate_main() {
     grep -qx 'fetch_all_priorities' "${CALLS}"
 }
 
+@test "main asks the tool for the gate's decision once a tick (#252, slice 100 of ~110)" {
+    setup_gate_main
+    use_status_fixture "$(incident_json "Incident with Git Operations" "Git Operations" "2026-11-04T10:15:00Z")"
+
+    run main
+    [ "${status}" -eq 0 ]
+    [ "$(tool_stub_call_count discovery github-gate)" -eq 1 ]
+    [ "$(tool_stub_call_count discovery github-incident)" -eq 0 ]
+}
+
+@test "main stops the run when the tool gives the gate no answer (#252, slice 100 of ~110)" {
+    setup_gate_main
+    tool_stub_answer 1 '' discovery github-gate
+
+    run main
+    [ "${status}" -ne 0 ]
+    [[ "${output}" == *"Could not check GitHub's status: "*"discovery github-gate gave no answer"* ]]
+    [ ! -s "${CALLS}" ]
+}
+
 @test "main checks GitHub's status before resolving the login or fetching priorities" {
     setup_gate_main
-    github_incident_open() {
-        printf 'github_incident_open\n' >>"${CALLS}"
-        return 1
+    github_health_gate() {
+        printf 'github_health_gate\n' >>"${CALLS}"
+        return 0
     }
 
     run main
     [ "${status}" -eq 0 ]
-    [ "$(head -n 1 "${CALLS}")" = "github_incident_open" ]
+    [ "$(head -n 1 "${CALLS}")" = "github_health_gate" ]
     grep -qx 'fetch_all_priorities' "${CALLS}"
 }
