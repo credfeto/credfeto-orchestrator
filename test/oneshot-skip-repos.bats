@@ -18,7 +18,7 @@ setup_skip_main() {
     : > "${CALLS}"
     _GH_ME="testuser"
     ITEM_JSON="[{\"id\":5,\"itemType\":\"${item_type}\",\"repository\":\"${repo}\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]"
-    fetch_all_priorities() { printf '%s\n' "${ITEM_JSON}"; }
+    priorities_feed_stub() { printf '%s\n' "${ITEM_JSON}"; }
     fetch_pr_json() {
         printf 'fetch_pr_json\n' >> "${CALLS}"
         printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/5-thing","comments":[],"reviews":[],"statusCheckRollup":[],"files":[{"path":"a.cs"}],"isCrossRepository":false,"assignees":[]}\n'

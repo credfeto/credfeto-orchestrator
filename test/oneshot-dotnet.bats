@@ -575,150 +575,122 @@ make_orchestrator_discovery_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-# A stand-in for `discovery work-items`: records its arguments and stdin, prints
-# ${TEST_TMP}/work_items_output (NUL-separated fields) and exits with ${TEST_TMP}/discovery_rc.
-make_orchestrator_work_items_stub() {
+# A stand-in for `discovery work-queue`: records its arguments and stdin, prints ${TEST_TMP}/work_queue_output
+# (NUL-separated fields) and exits with ${TEST_TMP}/discovery_rc.
+make_orchestrator_work_queue_stub() {
     make_stub_multiline fake-orchestrator \
         'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
         'cat > "${TEST_TMP}/cmd_stdin"' \
-        '[ -f "${TEST_TMP}/work_items_output" ] && cat "${TEST_TMP}/work_items_output"' \
+        '[ -f "${TEST_TMP}/work_queue_output" ] && cat "${TEST_TMP}/work_queue_output"' \
         'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-@test "read_work_item_fields hands the work list to ORCHESTRATOR_CMD discovery work-items on stdin (#252)" {
-    make_orchestrator_work_items_stub
-    local items='[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"},{"id":2}]'
-    printf '1\0Issue\0o/r\0High\0002\0null\0two\nlines\0null\0' > "${TEST_TMP}/work_items_output"
-    read_work_item_fields "${items}" 2
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|work-items|" ]
-    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${items}" ]
-    [ "${#_WORK_ITEM_FIELDS[@]}" -eq 8 ]
-    [ "${_WORK_ITEM_FIELDS[4]}" = "2" ]
-    [ "${_WORK_ITEM_FIELDS[6]}" = $'two\nlines' ]
-    [ "${_WORK_ITEM_FIELDS[7]}" = "null" ]
+# work_queue_answer <fields>: the work-queue stand-in prints <fields>, each | there a NUL.
+work_queue_answer() {
+    printf '%s' "$1" | tr '|' '\0' > "${TEST_TMP}/work_queue_output"
 }
 
-@test "read_work_item_fields fails, the array empty, when ORCHESTRATOR_CMD discovery work-items fails or miscounts (#252)" {
-    make_orchestrator_work_items_stub
-    local items='[{"id":1,"itemType":"Issue","repository":"o/r","priority":"High"}]' rc
-
-    for rc in 3 1; do
-        printf '%s' "${rc}" > "${TEST_TMP}/discovery_rc"
-        run --separate-stderr read_work_item_fields "${items}" 1
-        [ "${status}" -eq 1 ]
-        [[ "${stderr}" == *"discovery work-items failed (exit ${rc}) — cannot read the work items"* ]]
-    done
-
-    printf '0' > "${TEST_TMP}/discovery_rc"
-    printf '1\0Issue\0' > "${TEST_TMP}/work_items_output"
-    run --separate-stderr read_work_item_fields "${items}" 1
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"printed 2 field(s) for 1 item(s) — cannot read the work items"* ]]
-
-    read_work_item_fields "${items}" 1 2> /dev/null || true
-    [ "${#_WORK_ITEM_FIELDS[@]}" -eq 0 ]
-}
-
-# A stand-in for `discovery work-list`: records its arguments and stdin, prints
-# ${TEST_TMP}/work_list_output and exits with ${TEST_TMP}/discovery_rc.
-make_orchestrator_work_list_stub() {
-    make_stub_multiline fake-orchestrator \
-        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
-        'cat > "${TEST_TMP}/cmd_stdin"' \
-        '[ -f "${TEST_TMP}/work_list_output" ] && cat "${TEST_TMP}/work_list_output"' \
-        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
-    export ORCHESTRATOR_CMD=fake-orchestrator
-}
-
-@test "read_work_list hands the work list and owner to ORCHESTRATOR_CMD discovery work-list on stdin (#252)" {
-    make_orchestrator_work_list_stub
-    local items='[{"repository":"o/r"},{"repository":"x/r"}]'
-    printf '1\n[{"repository":"o/r","from":"tool"}]\n' > "${TEST_TMP}/work_list_output"
-    read_work_list "${items}" o
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|work-list|--owner|o|" ]
-    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${items}" ]
-    [ "${_WORK_LIST_COUNT}" = "1" ]
-    [ "${_WORK_LIST_JSON}" = '[{"repository":"o/r","from":"tool"}]' ]
-
-    printf '7\n' > "${TEST_TMP}/work_list_output"
-    read_work_list "${items}" ""
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|work-list|" ]
-    [ "${_WORK_LIST_COUNT}" = "7" ]
-    [ "${_WORK_LIST_JSON}" = "${items}" ]
-}
-
-@test "read_work_list fails when ORCHESTRATOR_CMD discovery work-list fails or answers badly (#252)" {
-    make_orchestrator_work_list_stub
-    local items='[{"repository":"o/r"},{"repository":"x/r"}]' answer rc
-
-    for rc in 3 1; do
-        printf '%s' "${rc}" > "${TEST_TMP}/discovery_rc"
-        run --separate-stderr read_work_list "${items}" o
-        [ "${status}" -eq 1 ]
-        [[ "${stderr}" == *"discovery work-list failed (exit ${rc}) — cannot filter and count the work list"* ]]
-    done
-
-    printf '0' > "${TEST_TMP}/discovery_rc"
-    for answer in '1' 'one\n[]' '1\n[]\n[]' '1\n'; do
-        printf '%b' "${answer}" > "${TEST_TMP}/work_list_output"
-        run --separate-stderr read_work_list "${items}" o
-        [ "${status}" -eq 1 ]
-        [[ "${stderr}" == *"discovery work-list printed an answer the shell cannot read"* ]]
-    done
-    printf '2\n[]\n' > "${TEST_TMP}/work_list_output"
-    run --separate-stderr read_work_list "${items}" ""
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"discovery work-list printed an answer the shell cannot read"* ]]
-}
-
-# A stand-in for `discovery item-gates`: records its arguments and stdin, prints
-# ${TEST_TMP}/item_gates_output and exits with ${TEST_TMP}/discovery_rc.
-make_orchestrator_item_gates_stub() {
-    make_stub_multiline fake-orchestrator \
-        'printf "%s\n" "$@" > "${TEST_TMP}/cmd_args"' \
-        'cat > "${TEST_TMP}/cmd_stdin"' \
-        '[ -f "${TEST_TMP}/item_gates_output" ] && cat "${TEST_TMP}/item_gates_output"' \
-        'exit "$(cat "${TEST_TMP}/discovery_rc" 2> /dev/null || echo 0)"'
-    export ORCHESTRATOR_CMD=fake-orchestrator
-}
-
-@test "read_item_gates hands the work list and ORCHESTRATOR_SKIP_REPOS to ORCHESTRATOR_CMD discovery item-gates (#252)" {
-    make_orchestrator_item_gates_stub
+@test "read_work_queue hands the feed URL, login, owner, ORCHESTRATOR_SKIP_REPOS and retry settings to ORCHESTRATOR_CMD discovery work-queue (#252)" {
+    make_orchestrator_work_queue_stub
+    _GH_ME='a b'
     ORCHESTRATOR_SKIP_REPOS='o/r, bad'
-    local items='[{"id":1},{"id":2},{"id":3}]'
-    printf '2\0bad\0\0ok\0skip-setting\0bad-id\0' > "${TEST_TMP}/item_gates_output"
-    read_item_gates "${items}" 3
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|item-gates|--skip-repos|o/r, bad|" ]
-    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${items}" ]
-    [ "${_ITEM_GATES[*]}" = "ok skip-setting bad-id" ]
+    PRIORITIES_FETCH_RETRY_ATTEMPTS=4
+    PRIORITIES_FETCH_RETRY_DELAY_SECS=0
+    work_queue_answer $'ok|2|[{"id":1},{"id":2}]|2|bad||1|Issue|o/r|High|2|null|two\nlines|null|ok|bad-type|'
+    read_work_queue o
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|work-queue|--url|${PRIORITIES_URL}|--user|a b|--owner|o|--skip-repos|o/r, bad|--attempts|4|--delay-secs|0|" ]
+    [ ! -s "${TEST_TMP}/cmd_stdin" ]
+    [ "${_WORK_LIST_COUNT}" = 2 ]
+    [ "${_WORK_LIST_JSON}" = '[{"id":1},{"id":2}]' ]
     [ "${#_ITEM_GATES_IGNORED[@]}" -eq 2 ]
     [ "${_ITEM_GATES_IGNORED[0]}" = bad ]
     [ -z "${_ITEM_GATES_IGNORED[1]}" ]
+    [ "${#_WORK_ITEM_FIELDS[@]}" -eq 8 ]
+    [ "${_WORK_ITEM_FIELDS[0]}" = 1 ]
+    [ "${_WORK_ITEM_FIELDS[4]}" = 2 ]
+    [ "${_WORK_ITEM_FIELDS[6]}" = $'two\nlines' ]
+    [ "${_WORK_ITEM_FIELDS[7]}" = null ]
+    [ "${_ITEM_GATES[*]}" = "ok bad-type" ]
+    [ "${_ITEM_GATES_WARNED}" = 0 ]
+
+    unset _GH_ME
+    GH_USER_RETRY_ATTEMPTS=1
+    GH_USER_RETRY_DELAY_SECS=0
+    ORCHESTRATOR_SKIP_REPOS=''
+    # The login read goes to the tool too; this stand-in only answers work-queue, so the login is made to fail
+    fetch_current_login() { return 1; }
+    work_queue_answer 'ok|0||0|'
+    read_work_queue "" 2> /dev/null
+    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|work-queue|--url|${PRIORITIES_URL}|--skip-repos||--attempts|4|--delay-secs|0|" ]
+    [ "${_WORK_LIST_COUNT}" = 0 ]
+    [ -z "${_WORK_LIST_JSON}" ]
+    [ "${#_WORK_ITEM_FIELDS[@]}" -eq 0 ]
+    [ "${#_ITEM_GATES[@]}" -eq 0 ]
+    [ "${#_ITEM_GATES_IGNORED[@]}" -eq 0 ]
 }
 
-@test "read_item_gates fails, both arrays empty, when ORCHESTRATOR_CMD discovery item-gates fails or answers badly (#252)" {
-    make_orchestrator_item_gates_stub
-    local answer rc
+@test "read_work_queue returns 1 for an unreachable feed and 2 for an unparseable one, each with the fetch's warning (#252)" {
+    make_orchestrator_work_queue_stub
+    _GH_ME=testuser
+    PRIORITIES_FETCH_RETRY_ATTEMPTS=2
 
-    for rc in 3 1; do
+    work_queue_answer 'unreachable|https://feed.example/p?user=testuser|'
+    run --separate-stderr read_work_queue ""
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"Failed to fetch priorities from https://feed.example/p?user=testuser after 2 attempt(s)"* ]]
+
+    work_queue_answer 'unparseable|https://feed.example/p?user=testuser|'
+    run --separate-stderr read_work_queue ""
+    [ "${status}" -eq 2 ]
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"Failed to parse priorities JSON from https://feed.example/p?user=testuser"* ]]
+}
+
+@test "read_work_queue returns 3, every global empty, when ORCHESTRATOR_CMD discovery work-queue fails or answers badly (#252)" {
+    make_orchestrator_work_queue_stub
+    _GH_ME=testuser
+    local answer rc=0
+    local good='ok|1|[{"id":1}]|0|1|Issue|o/r|High|ok|'
+
+    for rc in 3 1 2; do
         printf '%s' "${rc}" > "${TEST_TMP}/discovery_rc"
-        run --separate-stderr read_item_gates '[{"id":1}]' 1
-        [ "${status}" -eq 1 ]
-        [[ "${stderr}" == *"discovery item-gates failed (exit ${rc}) — cannot check the work items"* ]]
+        work_queue_answer "${good}"
+        run --separate-stderr read_work_queue ""
+        [ "${status}" -eq 3 ]
+        [[ "${stderr}" == *"discovery work-queue failed (exit ${rc}) — cannot read the work list"* ]]
     done
 
     printf '0' > "${TEST_TMP}/discovery_rc"
-    for answer in '' 'x\0ok\0' '0\0' '0\0ok\0ok\0' '1\0ok\0' '0\0maybe\0' '2\0a\0ok\0'; do
-        printf '%b' "${answer}" > "${TEST_TMP}/item_gates_output"
-        run --separate-stderr read_item_gates '[{"id":1}]' 1
-        [ "${status}" -eq 1 ]
-        [[ "${stderr}" == *"discovery item-gates printed an answer the shell cannot read"* ]]
+    for answer in '' 'unreachable|' 'unreachable|a|b|' 'unparseable|' 'maybe|a|' 'ok|' 'ok|x|[]|0|' 'ok|0|[]|' \
+        'ok|0|[]|1|bad|' 'ok|0|[]|0|ok|' 'ok|1|[{"id":1}]|0|1|Issue|o/r|High|' \
+        'ok|1|[{"id":1}]|0|1|Issue|o/r|High|maybe|' 'ok|1|[{"id":1}]|0|1|Issue|o/r|High|ok|ok|' \
+        'ok|1|[{"id":1}]|x|1|Issue|o/r|High|ok|' 'OK|1|[{"id":1}]|0|1|Issue|o/r|High|ok|' \
+        'ok|-1|[]|0|' 'ok|1|[{"id":1}]|-0|1|Issue|o/r|High|ok|'; do
+        work_queue_answer "${answer}"
+        run --separate-stderr read_work_queue ""
+        [ "${status}" -eq 3 ]
+        [[ "${stderr}" == *"discovery work-queue printed an answer the shell cannot read — cannot read the work list"* ]]
     done
-    printf '0\0maybe\0' > "${TEST_TMP}/item_gates_output"
-    read_item_gates '[{"id":1}]' 1 2> /dev/null || true
+
+    work_queue_answer "${good}"
+    read_work_queue ""
+    [ "${_ITEM_GATES[*]}" = ok ]
+    rc=0
+    work_queue_answer 'ok|1|[{"id":1}]|0|1|Issue|o/r|High|maybe|'
+    read_work_queue "" 2> /dev/null || rc=$?
+    [ "${rc}" -eq 3 ]
+    [ -z "${_WORK_LIST_JSON}" ]
+    [ -z "${_WORK_LIST_COUNT}" ]
+    [ "${#_WORK_ITEM_FIELDS[@]}" -eq 0 ]
     [ "${#_ITEM_GATES[@]}" -eq 0 ]
     [ "${#_ITEM_GATES_IGNORED[@]}" -eq 0 ]
+
+    ORCHESTRATOR_CMD=no-such-orchestrator-command
+    run --separate-stderr read_work_queue ""
+    [ "${status}" -eq 3 ]
+    [ -z "${output}" ]
 }
 
 @test "item_gate takes the tool's gate and warns about ignored ORCHESTRATOR_SKIP_REPOS entries once, at the first item that reaches the setting (#252)" {
@@ -1234,50 +1206,6 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     commits_json_has_author_identity() { return 1; }
     run pr_is_human_driven "${pr}" '["alice"]'
     [ "${status}" -eq 2 ]
-}
-
-@test "fetch_all_priorities hands the feed URL, login and retry settings to ORCHESTRATOR_CMD discovery (#252)" {
-    make_orchestrator_discovery_stub
-    make_stub curl 'exit 1'
-    _GH_ME='a b'
-    PRIORITIES_FETCH_RETRY_ATTEMPTS=4
-    PRIORITIES_FETCH_RETRY_DELAY_SECS=0
-    printf '[{"id":1}]\n' > "${TEST_TMP}/discovery_output"
-    run --separate-stderr fetch_all_priorities
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '[{"id":1}]' ]
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|priorities|--url|${PRIORITIES_URL}|--user|a b|--attempts|4|--delay-secs|0|" ]
-
-    unset _GH_ME
-    GH_USER_RETRY_ATTEMPTS=1
-    GH_USER_RETRY_DELAY_SECS=0
-    # The login read goes to the tool too; this stand-off only answers discovery, so the login is made to fail
-    fetch_current_login() { return 1; }
-    run --separate-stderr fetch_all_priorities
-    [ "${status}" -eq 0 ]
-    [ "$(tr '\n' '|' < "${TEST_TMP}/cmd_args")" = "discovery|priorities|--url|${PRIORITIES_URL}|--attempts|4|--delay-secs|0|" ]
-}
-
-@test "fetch_all_priorities maps ORCHESTRATOR_CMD discovery's failures to its own return codes and warnings (#252)" {
-    make_orchestrator_discovery_stub
-    _GH_ME=testuser
-    PRIORITIES_FETCH_RETRY_ATTEMPTS=2
-
-    printf '3' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr fetch_all_priorities
-    [ "${status}" -eq 2 ]
-    [ -z "${output}" ]
-    [[ "${stderr}" == *"Failed to parse priorities JSON from ${PRIORITIES_URL}?user=testuser"* ]]
-
-    printf '1' > "${TEST_TMP}/discovery_rc"
-    run --separate-stderr fetch_all_priorities
-    [ "${status}" -eq 1 ]
-    [ -z "${output}" ]
-    [[ "${stderr}" == *"Failed to fetch priorities from ${PRIORITIES_URL}?user=testuser after 2 attempt(s)"* ]]
-
-    ORCHESTRATOR_CMD=no-such-orchestrator-command
-    run -1 --separate-stderr fetch_all_priorities
-    [ -z "${output}" ]
 }
 
 @test "get_trusted_logins hands the repository, owner, whitelist, PR bot and retry settings to ORCHESTRATOR_CMD discovery (#252)" {

@@ -45,8 +45,8 @@ setup_gate_main() {
         _GH_ME=testuser
         return 0
     }
-    fetch_all_priorities() {
-        printf 'fetch_all_priorities\n' >>"${CALLS}"
+    priorities_feed_stub() {
+        printf 'priorities_feed_stub\n' >>"${CALLS}"
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     invoke_claude() {
@@ -108,7 +108,7 @@ setup_gate_main() {
     [[ "${output}" != *"skipping work this tick"* ]]
     [[ "${output}" == *"GitHub incident open (Incident with Pull Requests, since 2026-11-16T11:59:40Z, Pull Requests: degraded_performance) — minor, continuing"* ]]
     [ "$(grep -c 'minor, continuing' <<<"${output}")" -eq 1 ]
-    grep -qx 'fetch_all_priorities' "${CALLS}"
+    grep -qx 'priorities_feed_stub' "${CALLS}"
 }
 
 @test "main skips all work while a minor incident has a used component in partial outage" {
@@ -129,7 +129,7 @@ setup_gate_main() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"skipping work this tick"* ]]
-    grep -qx 'fetch_all_priorities' "${CALLS}"
+    grep -qx 'priorities_feed_stub' "${CALLS}"
 }
 
 @test "main carries on (fails open) when the status endpoint cannot be reached" {
@@ -140,7 +140,7 @@ setup_gate_main() {
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"skipping work this tick"* ]]
     [[ "${output}" == *"Could not read GitHub status"* ]]
-    grep -qx 'fetch_all_priorities' "${CALLS}"
+    grep -qx 'priorities_feed_stub' "${CALLS}"
 }
 
 @test "main carries on (fails open) when the status endpoint returns invalid JSON" {
@@ -150,7 +150,7 @@ setup_gate_main() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"skipping work this tick"* ]]
-    grep -qx 'fetch_all_priorities' "${CALLS}"
+    grep -qx 'priorities_feed_stub' "${CALLS}"
 }
 
 @test "main asks the tool for the gate's decision once a tick (#252, slice 100 of ~110)" {
@@ -183,5 +183,5 @@ setup_gate_main() {
     run main
     [ "${status}" -eq 0 ]
     [ "$(head -n 1 "${CALLS}")" = "github_health_gate" ]
-    grep -qx 'fetch_all_priorities' "${CALLS}"
+    grep -qx 'priorities_feed_stub' "${CALLS}"
 }

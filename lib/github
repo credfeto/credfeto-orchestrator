@@ -111,41 +111,91 @@ require_trusted_logins() {
     return 1
 }
 
-# Outputs all open, non-on-hold priority items as a JSON array sorted by priority.
-# Retries transient fetch failures a few times before giving up. Returns 1 (does NOT die,
-# does NOT exit the shell) when every attempt fails to connect — the caller must check this
-# explicitly and die itself, because a swallowed failure here previously fell through to a "No
-# actionable work items found" success report, masking a priorities-API outage as a healthy idle
-# run (#1089). Returns 2 when the API answered but the response body failed to parse (a distinct
-# condition from unreachability — the caller must not report this as a connectivity outage).
-# When the current GitHub login resolves (resolve_gh_me), it is URL-encoded and sent as the
-# optional `user` query parameter so the feed can leave out items assigned to other users; when
-# it cannot be resolved the feed is fetched without it, so an identity-lookup blip never fails
-# the fetch. This runs inside the caller's command substitution, so the caller should resolve
-# the login first to keep _GH_ME cached for the rest of the run.
-# The fetch, its retries and the filter are made by `ORCHESTRATOR_CMD discovery priorities` (#252), which exits 0, 1
-# or 3 for the 0, 1 and 2 above; any other failure of the tool is taken as unreachable.
-fetch_all_priorities() {
-    local url="${PRIORITIES_URL}" encoded_user cmd_rc=0
-    local -a user_args=()
+# Reads the work list main scans for one tick, in one call of the tool (`ORCHESTRATOR_CMD discovery work-queue`,
+# slice 101 of ~110 of #252): it fetches the open, non-on-hold priority items from PRIORITIES_URL (retrying
+# PRIORITIES_FETCH_RETRY_ATTEMPTS times, PRIORITIES_FETCH_RETRY_DELAY_SECS apart), keeps <owner>'s items (all of
+# them when <owner> is empty), and reads each item's id, itemType, repository and priority and its gate against
+# ORCHESTRATOR_SKIP_REPOS. When the current GitHub login resolves (resolve_gh_me) it is sent as --user, so the feed
+# can leave out items assigned to other users; when it cannot be resolved the feed is fetched without it, so an
+# identity-lookup blip never fails the fetch.
+# The tool answers with fields each ended by a NUL: ok, the count, the list as compact JSON, the count of
+# ORCHESTRATOR_SKIP_REPOS entries that are not owner/name and those entries, then (only when the count is not 0)
+# four fields an item and one gate an item; or unreachable or unparseable and the feed URL it asked.
+# Sets _WORK_LIST_JSON, _WORK_LIST_COUNT, _WORK_ITEM_FIELDS, _ITEM_GATES and _ITEM_GATES_IGNORED and returns 0 on
+# ok. Returns 1 when every attempt failed to read the feed and 2 when the feed answered with something other than
+# the expected JSON, each with its warning; the caller must die itself, because a swallowed failure here
+# previously fell through to a "No actionable work items found" success report, masking a priorities-API outage
+# as a healthy idle run (#1089), and only 1 is an outage worth an alert. Returns 3 with a warning, every global
+# empty, when the tool fails or gives an answer the shell cannot read: the caller ends the tick rather than guess.
+read_work_queue() {
+    local owner="$1" answer_file cmd_rc=0 count ignored gate
+    local -a user_args=() owner_args=() answer=()
+    _WORK_LIST_JSON=""
+    _WORK_LIST_COUNT=""
+    _WORK_ITEM_FIELDS=()
+    _ITEM_GATES=()
+    _ITEM_GATES_IGNORED=()
+    _ITEM_GATES_WARNED=0
 
-    if resolve_gh_me && encoded_user=$(jq -rn --arg u "${_GH_ME}" '$u|@uri') && [ -n "${encoded_user}" ]; then
-        url="${PRIORITIES_URL}?user=${encoded_user}"
+    if resolve_gh_me && [ -n "${_GH_ME}" ]; then
         user_args=(--user "${_GH_ME}")
     fi
-
-    _discovery_with_orchestrator_cmd priorities --url "${PRIORITIES_URL}" ${user_args[@]+"${user_args[@]}"} \
+    if [ -n "${owner}" ]; then
+        owner_args=(--owner "${owner}")
+    fi
+    answer_file=$(mktemp) || return 3
+    _work_queue_answer --url "${PRIORITIES_URL}" ${user_args[@]+"${user_args[@]}"} \
+        ${owner_args[@]+"${owner_args[@]}"} --skip-repos "${ORCHESTRATOR_SKIP_REPOS}" \
         --attempts "${PRIORITIES_FETCH_RETRY_ATTEMPTS}" --delay-secs "${PRIORITIES_FETCH_RETRY_DELAY_SECS}" \
-        || cmd_rc=$?
-    case "${cmd_rc}" in
-        0) return 0 ;;
-        3)
-            warn "Failed to parse priorities JSON from ${url}"
+        > "${answer_file}" || cmd_rc=$?
+    [ "${cmd_rc}" -ne 0 ] || mapfile -d '' -t answer < "${answer_file}"
+    rm -f "${answer_file}"
+    if [ "${cmd_rc}" -ne 0 ]; then
+        warn "${ORCHESTRATOR_CMD} discovery work-queue failed (exit ${cmd_rc}) — cannot read the work list"
+        return 3
+    fi
+    case "${answer[0]-}:${#answer[@]}" in
+        unreachable:2)
+            warn "Failed to fetch priorities from ${answer[1]} after ${PRIORITIES_FETCH_RETRY_ATTEMPTS} attempt(s)"
+            return 1
+            ;;
+        unparseable:2)
+            warn "Failed to parse priorities JSON from ${answer[1]}"
             return 2
             ;;
     esac
-    warn "Failed to fetch priorities from ${url} after ${PRIORITIES_FETCH_RETRY_ATTEMPTS} attempt(s)"
-    return 1
+    count="${answer[1]-}"
+    ignored="${answer[3]-}"
+    if [ "${answer[0]-}" = ok ] && [[ "${count}" =~ ^[0-9]+$ ]] && [[ "${ignored}" =~ ^[0-9]+$ ]] \
+        && { [ "${count}" -ne 0 ] || [ "${ignored}" -eq 0 ]; } \
+        && [ "${#answer[@]}" -eq $((4 + ignored + count * 5)) ]; then
+        _ITEM_GATES=("${answer[@]:$((4 + ignored + count * 4))}")
+        for gate in "${_ITEM_GATES[@]+"${_ITEM_GATES[@]}"}"; do
+            case "${gate}" in
+                ok|bad-id|bad-type|bad-repo|skip-setting) ;;
+                *)
+                    _ITEM_GATES=()
+                    break
+                    ;;
+            esac
+        done
+        if [ "${#_ITEM_GATES[@]}" -eq "${count}" ]; then
+            _WORK_LIST_JSON="${answer[2]}"
+            _WORK_LIST_COUNT="${count}"
+            _ITEM_GATES_IGNORED=("${answer[@]:4:ignored}")
+            _WORK_ITEM_FIELDS=("${answer[@]:$((4 + ignored)):$((count * 4))}")
+            return 0
+        fi
+    fi
+    warn "${ORCHESTRATOR_CMD} discovery work-queue printed an answer the shell cannot read — cannot read the work list"
+    _ITEM_GATES=()
+    return 3
+}
+
+# Prints `ORCHESTRATOR_CMD discovery work-queue`'s answer for read_work_queue, the options passed through; the
+# main tests answer through it (test/oneshot_helper.bash).
+_work_queue_answer() {
+    _discovery_with_orchestrator_cmd work-queue "$@"
 }
 
 # Prints the login the GitHub token authenticates as (empty when GitHub gives none); returns
@@ -210,79 +260,12 @@ accept_owner_repo_invitations() {
 }
 
 # Runs one work-discovery command of Credfeto.Orchestrator.Cmd (#252):
-# the priorities feed, the trusted logins (whose collaborators read asks the cfwf MCP server at
+# main's work list (read_work_queue), the trusted logins (whose collaborators read asks the cfwf MCP server at
 # ORCHESTRATOR_CFWF_MCP_URL, as _github_read_with_orchestrator_cmd does) or the GitHub health gate.
 # Arguments: the command's name and options. Its output and exit status are passed through;
 # test/fixtures/discovery-parity.json holds the cases the tool is tested against.
 _discovery_with_orchestrator_cmd() {
     ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" discovery "$@" < /dev/null
-}
-
-# Sets _WORK_LIST_JSON to the priorities list <items_json> after the --owner filter <owner> (the list
-# itself when <owner> is empty) and _WORK_LIST_COUNT to how many items it holds, for the main loop. The tool
-# filters and counts the list (`ORCHESTRATOR_CMD discovery work-list [--owner <owner>]`, the list on stdin) as
-# jq -c '[.[] | select(.repository | startswith($owner + "/"))]' and jq 'length' did: it prints the count on one
-# line and, with an owner, the filtered list as compact JSON on the next. Returns 1 with a warning when the tool
-# fails (where jq could not filter or count the list) or prints something the shell cannot read; the main loop then
-# ends the tick, as it did when jq failed (#252).
-read_work_list() {
-    local items_json="$1" owner="$2" answer cmd_rc=0 count list
-    local -a owner_args=()
-    if [ -n "${owner}" ]; then
-        owner_args=(--owner "${owner}")
-    fi
-
-    answer=$(printf '%s' "${items_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
-        "${ORCHESTRATOR_CMD}" discovery work-list ${owner_args[@]+"${owner_args[@]}"}) || cmd_rc=$?
-    if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery work-list failed (exit ${cmd_rc}) — cannot filter and count the work list"
-        return 1
-    fi
-    count="${answer%%$'\n'*}"
-    list="${items_json}"
-    if [ -n "${owner}" ]; then
-        list="${answer#*$'\n'}"
-        if [ "${list}" = "${answer}" ] || [ -z "${list}" ] || [[ "${list}" == *$'\n'* ]]; then
-            count=""
-        fi
-    elif [ "${count}" != "${answer}" ]; then
-        count=""
-    fi
-    if [[ "${count}" =~ ^[0-9]+$ ]]; then
-        _WORK_LIST_JSON="${list}"
-        _WORK_LIST_COUNT="${count}"
-        return 0
-    fi
-    warn "${ORCHESTRATOR_CMD} discovery work-list printed an answer the shell cannot read — cannot filter and count the work list"
-    return 1
-}
-
-# Fills _WORK_ITEM_FIELDS with the main loop's per-item fields for the priorities list <items_json> of <item_count>
-# items: for each item, in order, what $(jq -r '.id'), '.itemType', '.repository' and '.priority' gave, four entries
-# an item. The tool reads the list once (`ORCHESTRATOR_CMD discovery work-items`, the list on stdin, each field ended
-# by a NUL). Returns 1 with a warning, the array empty, when the tool fails or prints the wrong number of fields; the
-# main loop then ends the tick rather than guess at any item (#252).
-read_work_item_fields() {
-    local items_json="$1" item_count="$2" fields_file cmd_rc=0
-    _WORK_ITEM_FIELDS=()
-
-    fields_file=$(mktemp) || return 1
-    printf '%s' "${items_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
-        "${ORCHESTRATOR_CMD}" discovery work-items > "${fields_file}" || cmd_rc=$?
-    if [ "${cmd_rc}" -eq 0 ]; then
-        mapfile -d '' -t _WORK_ITEM_FIELDS < "${fields_file}"
-    fi
-    rm -f "${fields_file}"
-    if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery work-items failed (exit ${cmd_rc}) — cannot read the work items"
-        return 1
-    fi
-    if [ "${#_WORK_ITEM_FIELDS[@]}" -eq $((item_count * 4)) ]; then
-        return 0
-    fi
-    warn "${ORCHESTRATOR_CMD} discovery work-items printed ${#_WORK_ITEM_FIELDS[@]} field(s) for ${item_count} item(s) — cannot read the work items"
-    _WORK_ITEM_FIELDS=()
-    return 1
 }
 
 # Fills _PR_FIELDS with the fields the main loop reads from a pull request it has just fetched (<pr_json>,
@@ -463,55 +446,7 @@ _discovery_assignee_answer() {
     printf '%s' "${answers[index]}"
 }
 
-# Fills _ITEM_GATES with the main loop's per-item gate for the priorities list <items_json> of <item_count>
-# items: ok, bad-id (the id is not a whole number), bad-type (neither Issue nor PullRequest), bad-repo (not
-# owner/name) or skip-setting (listed in ORCHESTRATOR_SKIP_REPOS), one an item in order, and _ITEM_GATES_IGNORED with
-# the ORCHESTRATOR_SKIP_REPOS entries that are not owner/name. The tool reads the list once (`ORCHESTRATOR_CMD
-# discovery item-gates --skip-repos <setting>`, the list on stdin; it prints the ignored-entry count, those entries
-# and the gates, each ended by a NUL). Returns 1 with a warning, both arrays empty, when the tool fails or answers
-# badly; the main loop then ends the tick rather than guess at any item (#252).
-read_item_gates() {
-    local items_json="$1" item_count="$2" gates_file cmd_rc=0 ignored_count gate
-    local -a answer=()
-    _ITEM_GATES=()
-    _ITEM_GATES_IGNORED=()
-    _ITEM_GATES_WARNED=0
-
-    gates_file=$(mktemp) || return 1
-    printf '%s' "${items_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
-        "${ORCHESTRATOR_CMD}" discovery item-gates --skip-repos "${ORCHESTRATOR_SKIP_REPOS}" > "${gates_file}" \
-        || cmd_rc=$?
-    if [ "${cmd_rc}" -eq 0 ]; then
-        mapfile -d '' -t answer < "${gates_file}"
-    fi
-    rm -f "${gates_file}"
-    if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery item-gates failed (exit ${cmd_rc}) — cannot check the work items"
-        return 1
-    fi
-    ignored_count="${answer[0]-}"
-    if [[ "${ignored_count}" =~ ^[0-9]+$ ]] && [ "${#answer[@]}" -eq $((1 + ignored_count + item_count)) ]; then
-        _ITEM_GATES=("${answer[@]:$((1 + ignored_count))}")
-        for gate in "${_ITEM_GATES[@]+"${_ITEM_GATES[@]}"}"; do
-            case "${gate}" in
-                ok|bad-id|bad-type|bad-repo|skip-setting) ;;
-                *)
-                    _ITEM_GATES=()
-                    break
-                    ;;
-            esac
-        done
-        if [ "${#_ITEM_GATES[@]}" -eq "${item_count}" ]; then
-            _ITEM_GATES_IGNORED=("${answer[@]:1:ignored_count}")
-            return 0
-        fi
-    fi
-    warn "${ORCHESTRATOR_CMD} discovery item-gates printed an answer the shell cannot read — cannot check the work items"
-    _ITEM_GATES=()
-    return 1
-}
-
-# Sets _ITEM_GATE for item <index> (from 0) of the work list from _ITEM_GATES (read_item_gates), or to empty when it
+# Sets _ITEM_GATE for item <index> (from 0) of the work list from _ITEM_GATES (read_work_queue), or to empty when it
 # holds no gate for the item, which the main loop skips. The first item whose gate reaches the ORCHESTRATOR_SKIP_REPOS
 # check (ok or skip-setting) prints the warnings for the setting's entries that are not owner/name.
 item_gate() {

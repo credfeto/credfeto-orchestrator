@@ -615,7 +615,7 @@ _setup_clean_review_main() {
     _WF_PROJECT_ID="PVT_test"
     discover_or_create_workflow_project() { return 0; }
     sync_pr_workflow_status_from_linked_issues() { return 0; }
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf '99\n'; }

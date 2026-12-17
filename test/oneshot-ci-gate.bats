@@ -316,7 +316,7 @@ load oneshot_helper
 @test "main defers agent invocation when PR has pending CI checks within timeout" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -334,7 +334,7 @@ load oneshot_helper
 @test "main blocks PR and posts complaint when CI checks exceed timeout" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -359,7 +359,7 @@ load oneshot_helper
 
 @test "main skips (does not die on) a transient fetch_pr_json failure in the direct-PR path (#1090)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { return 1; }
@@ -374,7 +374,7 @@ load oneshot_helper
 
 @test "main invokes agent when PR CI checks are all COMPLETED" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -389,7 +389,7 @@ load oneshot_helper
 
 @test "main skips (does not die on, and does not hand off to agent for) a get_trusted_logins failure in the direct-PR path (#1094)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -406,7 +406,7 @@ load oneshot_helper
 
 @test "main skips (does not die on, and does not hand off to agent for) a fetch_pr_review_comments failure in the direct-PR path (#1127)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -424,7 +424,7 @@ load oneshot_helper
 
 @test "main skips (does not die on, and does not hand off to agent for) a fetch_pr_review_comments failure in the Issue-to-PR pivot path (#1127)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf '99\n'; }
@@ -445,7 +445,7 @@ load oneshot_helper
 
 @test "main skips (does not die on, and does not hand off to agent for) a fetch_pr_issue_comments failure in the direct-PR path (#1309)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -463,7 +463,7 @@ load oneshot_helper
 
 @test "main skips (does not die on, and does not hand off to agent for) a fetch_pr_issue_comments failure in the Issue-to-PR pivot path (#1309)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf '99\n'; }
@@ -484,7 +484,7 @@ load oneshot_helper
 
 @test "main blocks a PR and does not invoke claude when its invocation total is at the runaway cap (#1093)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -507,7 +507,7 @@ load oneshot_helper
 
 @test "main posts the PR-runaway reason as the comment body and to Discord when at the runaway cap (#1140 review)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -529,7 +529,7 @@ load oneshot_helper
 
 @test "main includes the last session's diagnostic in the PR-runaway Blocked comment when one was recorded (#1448)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -550,7 +550,7 @@ load oneshot_helper
 
 @test "main still blocks and warns loudly when the runaway-blocked marker cannot be written (#1093 review)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -582,7 +582,7 @@ load oneshot_helper
 
 @test "main resets a PR's invocation counter when observed un-blocked after hitting the runaway cap (#1093)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     # No Blocked label — a human has already cleared it — but the guard file still holds the
@@ -613,7 +613,7 @@ load oneshot_helper
     # verified write and shows no Blocked label. The live re-check must catch this and treat the
     # tick as still blocked — no reset, no agent invocation, no re-post of the runaway comment.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -642,7 +642,7 @@ load oneshot_helper
     # something other than oneshot's own backstop, e.g. the code-review workflow's "3+ rounds"
     # rule — hence no pre-existing marker) while its invocation total already sits at the cap.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":116,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[{"name":"Blocked"}],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}\n'; }
@@ -664,7 +664,7 @@ load oneshot_helper
     # at the cap (writes the marker); a human then clears the label; tick 2 must reset the counter
     # and actually invoke the agent instead of instantly re-blocking with zero new activity.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":116,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[{"name":"Blocked"}],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}\n'; }
@@ -700,7 +700,7 @@ load oneshot_helper
     # oneshot must notice on its own, without a human clearing the label — no agent work happens
     # this tick, the PR is simply freed up for the next tick to pick up normally.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":463,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[{"name":"Blocked"}],"headRefOid":"abc","comments":[{"body":"Missing pgrep in the container. <!-- orchestrator:env-block image-sha=abc1234 -->"}],"reviews":[],"statusCheckRollup":[]}\n'; }
@@ -721,7 +721,7 @@ load oneshot_helper
 
 @test "main leaves an environment-diagnosed PR blocked when no newer agent image has been built (#1118)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":463,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[{"name":"Blocked"}],"headRefOid":"abc","comments":[{"body":"Missing pgrep in the container. <!-- orchestrator:env-block image-sha=abc1234 -->"}],"reviews":[],"statusCheckRollup":[]}\n'; }
@@ -742,7 +742,7 @@ load oneshot_helper
 @test "main stops auto-unblocking an environment-diagnosed PR once MAX_PR_ENV_AUTO_UNBLOCKS is reached (#1118)" {
     tool_stub_answer 0 abc1234 predicate pr-env-block-image-sha
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":463,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[{"name":"Blocked"}],"headRefOid":"abc","comments":[{"body":"Missing pgrep in the container. <!-- orchestrator:env-block image-sha=abc1234 -->"}],"reviews":[],"statusCheckRollup":[]}\n'; }
@@ -764,7 +764,7 @@ load oneshot_helper
 
 @test "main does not die and does not save when the post-run PR fingerprint compute fails (#1091)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -784,7 +784,7 @@ load oneshot_helper
 
 @test "main saves neither fingerprint when the PR succeeds but the linked issue's compute fails (atomicity, #1091)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf '5\n'; }
@@ -807,7 +807,7 @@ load oneshot_helper
 
 @test "main does not die and does not save when the post-run Issue fingerprint compute fails (#1091)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -825,7 +825,7 @@ load oneshot_helper
 
 @test "main blocks an Issue and does not invoke claude when its invocation total is at the runaway cap (#1093)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -847,7 +847,7 @@ load oneshot_helper
 
 @test "main posts the Issue-runaway reason as the comment body and to Discord when at the runaway cap (#1140 review)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -868,7 +868,7 @@ load oneshot_helper
 
 @test "main includes the last session's diagnostic in the Issue-runaway Blocked comment when one was recorded (#1448)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -888,7 +888,7 @@ load oneshot_helper
 
 @test "main invokes agent and increments the invocation counter for an Issue below the runaway cap (#1093)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -904,7 +904,7 @@ load oneshot_helper
 
 @test "main resets an Issue's invocation counter when observed un-blocked after hitting the runaway cap (#1093)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -931,7 +931,7 @@ load oneshot_helper
 @test "main does not reset or invoke the agent for an Issue when a stale read-after-write lags behind an already-verified Blocked label (#1310)" {
     # Issue-side counterpart of the PR stale-read regression above.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
@@ -956,7 +956,7 @@ load oneshot_helper
 
 @test "main skips (does not die on, and does not hand off to agent for) a transient repo-fetch failure (#1090)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -975,7 +975,7 @@ load oneshot_helper
 @test "main blocks unchanged PR when CI has been pending past timeout in direct-PR path" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1000,7 +1000,7 @@ load oneshot_helper
 
 @test "main blocks unchanged PR with idle budget exhausted and a failed required check in direct-PR path" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1021,7 +1021,7 @@ load oneshot_helper
 
 @test "main blocks unchanged PR with idle budget exhausted and an unaddressed review request in direct-PR path (#1083)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"reviewDecision":"CHANGES_REQUESTED","statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1042,7 +1042,7 @@ load oneshot_helper
 
 @test "main blocks unchanged PR with idle budget exhausted and no known blocking reason in direct-PR path (#1463)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1065,7 +1065,7 @@ load oneshot_helper
     # A draft PR whose fingerprint hasn't changed must still be re-invoked while under the idle
     # cap, exactly like a non-draft PR — draft status alone must not change this.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":true,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1091,7 +1091,7 @@ load oneshot_helper
     # unchanged (confirmed live on PR #1473, whose own idle budget was exhausted by exactly
     # this race one minute before its CI run actually finished).
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     local _pr_json_call_file="${TEST_TMP}/_pr_json_calls"
@@ -1128,7 +1128,7 @@ load oneshot_helper
     stub_pending_ci_checks_from_rollup
     tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":true,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1153,7 +1153,7 @@ load oneshot_helper
     stub_pending_ci_checks_from_rollup
     tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":true,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1185,7 +1185,7 @@ load oneshot_helper
 
 @test "main invokes the agent and charges the idle budget as before when the head-commit check-run lookup fails, with a warning, in direct-PR path (#1860)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":true,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1212,7 +1212,7 @@ load oneshot_helper
     # moving during the session is real progress and must reset the idle counter to 0 (confirmed
     # live: PR #799 in funfair-server-common was falsely Blocked after only three such advances).
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":true,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1247,7 +1247,7 @@ load oneshot_helper
     # trusted-filtered pr_json_latest_trusted_comment_timestamp/fetch_pr_latest_trusted_comment_timestamp
     # machinery the codebase already relies on elsewhere, not a raw unfiltered comment count.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":true,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1271,7 +1271,7 @@ load oneshot_helper
     # Regression guard: a session that made literally no progress (same board substatus, no new
     # trusted comment activity, CI not pending) must still charge the idle budget as before #1474.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":true,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1293,7 +1293,7 @@ load oneshot_helper
 
 @test "main blocks unchanged draft PR with idle budget exhausted and a failed required check in direct-PR path (#1447)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":true,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1317,7 +1317,7 @@ load oneshot_helper
     # idle-exhausted draft PR now gets the no-progress escalation instead of being silently
     # skipped — the same treatment a non-draft PR gets in this exact case (#1463).
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":true,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1340,7 +1340,7 @@ load oneshot_helper
     tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","autoMergeRequest":{"enabledAt":"now"}}\n'; }
@@ -1359,7 +1359,7 @@ load oneshot_helper
     # guard on the new hoisted terminal check, a PR that's actually waiting on a rebase (not
     # genuinely settled) could be misclassified as "nothing to do".
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"BEHIND","autoMergeRequest":{"enabledAt":"now"}}\n'; }
@@ -1392,7 +1392,7 @@ load oneshot_helper
     # Settled means no agent session, not no rebase: a base that requires up-to-date branches never
     # merges a BEHIND PR, so it takes the same non-agentic rebase as any other BEHIND PR (#1889).
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '%s\n' '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"BEHIND","autoMergeRequest":{"enabledAt":"now"}}'; }
@@ -1436,7 +1436,7 @@ load oneshot_helper
     tool_stub_answer 0 "" predicate pr-needs-review-approval
     tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '%s\n' '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"BEHIND","autoMergeRequest":{"enabledAt":"now"}}'; }
@@ -1458,7 +1458,7 @@ load oneshot_helper
     tool_stub_answer 0 "" predicate pr-is-terminal
     tool_stub_answer 0 "" predicate pr-needs-review-approval
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '%s\n' '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS","isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","autoMergeRequest":{"enabledAt":"now"}}'; }
@@ -1503,7 +1503,7 @@ load oneshot_helper
     tool_stub_answer_once 0 "" predicate pr-is-terminal
     tool_stub_answer 0 '- credfeto (comment, 2026-08-12T10:05:07Z):' predicate pr-unaddressed-trusted-comments
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fingerprint_pr_json() { printf 'fp-new\n'; }
@@ -1540,7 +1540,7 @@ load oneshot_helper
 
 @test "main charges the idle budget for an unchanged BEHIND PR that is not handed off when its re-run makes no progress (#1654)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     # Review required but no auto-merge: not handed off, so it is re-run, and the non-agentic rebase
@@ -1563,7 +1563,7 @@ load oneshot_helper
 
 @test "main still re-runs an unchanged DIRTY PR, even a handed-off one, and charges a session that resolves nothing (#1654)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     # Auto-merge on and review required, as a handed-off PR: DIRTY is never settled, because its
@@ -1589,7 +1589,7 @@ load oneshot_helper
 
 @test "main blocks an unchanged DIRTY PR with the merge-conflict reason once its idle budget is exhausted, without invoking the agent (#1654)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY"}\n'; }
@@ -1614,7 +1614,7 @@ load oneshot_helper
 
 @test "main resets the idle budget when the session on an unchanged BEHIND PR pushes a rebase (#1654)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     local _pr_json_call_file="${TEST_TMP}/_pr_json_calls"
@@ -1645,7 +1645,7 @@ load oneshot_helper
 
 @test "main resets the idle budget when the non-agentic rebase of an unchanged BEHIND PR succeeds (#1654, #1664)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"BEHIND"}\n'; }
@@ -1666,7 +1666,7 @@ load oneshot_helper
 
 @test "main rebases an auto-merge-armed PR on the first tick its merge state is UNKNOWN and it is behind its base (#1701, #2055)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"depends/update","baseRefName":"main","comments":[],"reviews":[],"reviewDecision":"APPROVED","statusCheckRollup":[],"mergeable":"UNKNOWN","mergeStateStatus":"UNKNOWN","autoMergeRequest":{"enabledAt":"now"}}\n'; }
@@ -1689,7 +1689,7 @@ load oneshot_helper
     tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"depends/update","baseRefName":"main","comments":[],"reviews":[],"reviewDecision":"APPROVED","statusCheckRollup":[],"mergeable":"UNKNOWN","mergeStateStatus":"UNKNOWN","autoMergeRequest":{"enabledAt":"now"}}\n'; }
@@ -1720,7 +1720,7 @@ load oneshot_helper
     tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"depends/update","baseRefName":"main","comments":[],"reviews":[],"reviewDecision":"APPROVED","statusCheckRollup":[],"mergeable":"UNKNOWN","mergeStateStatus":"UNKNOWN","autoMergeRequest":{"enabledAt":"now"}}\n'; }
@@ -1741,7 +1741,7 @@ load oneshot_helper
 
 @test "main hands a dirty checkout on an UNKNOWN PR's own branch that is behind its base to the agent as BEHIND, so it rebases first (#2055)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"fix/7-thing","baseRefName":"main","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"UNKNOWN","mergeStateStatus":"UNKNOWN","files":[],"isCrossRepository":false}\n'; }
@@ -1773,7 +1773,7 @@ load oneshot_helper
     # (auto-merge armed, nothing failed/pending). Neither skip must win — the comment has never
     # actually been read by a real agent.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T10:05:07Z"}],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","autoMergeRequest":{"enabledAt":"now"}}\n'; }
@@ -1796,7 +1796,7 @@ load oneshot_helper
     tool_stub_answer 0 2026-08-12T10:05:07Z predicate pr-latest-trusted-comment-timestamp
     tool_stub_answer 0 '- credfeto (comment, 2026-08-12T10:05:07Z):' predicate pr-unaddressed-trusted-comments
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T10:05:07Z"}],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"BEHIND"}\n'; }
@@ -1814,7 +1814,7 @@ load oneshot_helper
 
 @test "main still performs a non-agentic rebase for a BEHIND PR whose trusted comment was already seen by a prior agent invocation (#1307)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T07:26:12Z"}],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"BEHIND"}\n'; }
@@ -1832,7 +1832,7 @@ load oneshot_helper
 
 @test "main does not record last-agent-comment-seen after a non-agentic rebase (#1307)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"BEHIND"}\n'; }
@@ -1853,7 +1853,7 @@ load oneshot_helper
     tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","autoMergeRequest":{"enabledAt":"now"}}\n'; }
@@ -1871,7 +1871,7 @@ load oneshot_helper
 
 @test "main records last-agent-comment-seen after a genuine agent invocation (#1307)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1891,7 +1891,7 @@ load oneshot_helper
     # idle-exhausted escalation checks — it may force one extra look, but once the idle budget is
     # genuinely spent the failed-check escalation must still fire, not silently churn forever.
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T10:05:07Z"}],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","autoMergeRequest":{"enabledAt":"now"}}\n'; }
@@ -1917,7 +1917,7 @@ load oneshot_helper
     tool_stub_answer 0 2026-08-12T10:05:07Z predicate pr-latest-trusted-comment-timestamp
     tool_stub_answer 0 '- credfeto (comment, 2026-08-12T10:05:07Z):' predicate pr-unaddressed-trusted-comments
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[{"author":{"login":"credfeto"},"updatedAt":"2026-08-12T10:05:07Z"}],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","autoMergeRequest":{"enabledAt":"now"},"reviewDecision":"REVIEW_REQUIRED"}\n'; }
@@ -1935,7 +1935,7 @@ load oneshot_helper
 @test "main blocks PR and posts complaint when CI checks exceed timeout in Issue-to-PR pivot path" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf '7\n'; }
@@ -1964,7 +1964,7 @@ load oneshot_helper
 
 @test "main clears CI pending state file when direct-PR CI timeout fires" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -1989,7 +1989,7 @@ load oneshot_helper
 @test "main preserves CI pending state file when the timeout escalation's label cannot be verified (#1092)" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -2017,7 +2017,7 @@ load oneshot_helper
 
 @test "main clears CI pending state file when Issue-to-PR CI timeout fires" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf '7\n'; }
@@ -2047,7 +2047,7 @@ load oneshot_helper
     tool_stub_answer 0 "" predicate pr-has-only-passed-checks
     tool_stub_answer 0 "" predicate pr-is-terminal
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     # Auto-merge enabled makes the unchanged, CI-green PR terminal so it is skipped (CI pending
@@ -2072,7 +2072,7 @@ load oneshot_helper
 @test "main preserves CI pending state file when direct-PR is skipped while CI still pending" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -2092,7 +2092,7 @@ load oneshot_helper
 @test "main preserves CI pending state file when Issue-to-PR pivot skips due to both FPs unchanged while CI still pending" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf '7\n'; }
@@ -2118,7 +2118,7 @@ load oneshot_helper
 @test "main clears CI pending state file when work-block CI timeout fires (fingerprint changed)" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -2145,7 +2145,7 @@ load oneshot_helper
 @test "main defers unchanged BEHIND PR without invoking agent while CI is pending (direct-PR path)" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null,"isRequired":true}],"mergeable":"MERGEABLE","mergeStateStatus":"BEHIND"}\n'; }
@@ -2163,7 +2163,7 @@ load oneshot_helper
 @test "main defers unchanged draft PR in Issue-to-PR path without invoking agent while CI is pending" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf '7\n'; }

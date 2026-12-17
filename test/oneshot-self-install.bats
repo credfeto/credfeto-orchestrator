@@ -194,7 +194,7 @@ _assert_kept_with_warning() {
     [[ "${before}" != *"notify_discord_self_update_stale"* ]]
     [[ "${before}" != *"validate_config"* ]]
     [[ "${before}" != *"preload_ssh_keys"* ]]
-    [[ "${before}" != *"fetch_all_priorities"* ]]
+    [[ "${before}" != *"read_work_queue"* ]]
 }
 
 @test "the prerelease channel installs the newest -main version, never a branch or pull request build (#252)" {

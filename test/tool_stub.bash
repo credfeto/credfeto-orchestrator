@@ -72,8 +72,8 @@
 #                                          --jq filter for the gh reads), as a minimal tool would, exit 0; exit 3 when
 #                                          jq cannot read it. The reads themselves are tested in C#
 #                                          (test/fixtures/board-*-parity.json, github-responses-parity.json)
-#   discovery work-list, work-items, item-gates, queued-items, standoff-candidates, priorities, trusted-logins and
-#   github-incident                        answer with the jq programs and checks lib/github and lib/github-health ran
+#   discovery work-list, work-items, item-gates, work-queue, queued-items, standoff-candidates, priorities,
+#   trusted-logins and github-incident     answer with the jq programs and checks lib/github and lib/github-health ran
 #                                          before the tool did (priorities and github-incident read their URL with
 #                                          curl, trusted-logins asks gh for the collaborators), exit 3 where jq fails
 #                                          on the input (1 for an unreachable feed or collaborators read, 4 for no
@@ -305,6 +305,39 @@ for ((i = 0; i + 1 < ${#args[@]}; i++)); do
         --*-file) cat -- "${args[i + 1]}" > "${TOOL_STUB_DIR}/file.${n}.${args[i]#--}" 2> /dev/null ;;
     esac
 done
+# discovery item-gates' answer for the list in file $1 (the skip-repos option and the fields program are the caller's),
+# which discovery work-queue's answer holds too; returns 1 when jq cannot read the list
+stub_item_gates() {
+    jq -j "${fields}" "$1" > /dev/null 2>&1 || return 1
+    mapfile -d '' -t f < <(jq -j "${fields}" "$1" 2> /dev/null)
+    declare -a ignored=() skipped=() raw=()
+    IFS=$' \t\n,' read -r -d '' -a raw <<< "${opt[skip-repos]:-}" || true
+    repo_pattern='^[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9_][a-zA-Z0-9._-]*$'
+    for entry in "${raw[@]+"${raw[@]}"}"; do
+        if [[ "${entry}" =~ ${repo_pattern} ]]; then
+            skipped+=("${entry,,}")
+        else
+            ignored+=("${entry}")
+        fi
+    done
+    printf '%s\0' "${#ignored[@]}"
+    [ "${#ignored[@]}" -eq 0 ] || printf '%s\0' "${ignored[@]}"
+    for ((k = 0; k + 3 < ${#f[@]}; k += 4)); do
+        gate=ok
+        if [[ ! "${f[k]}" =~ ^[0-9]+$ ]]; then
+            gate=bad-id
+        elif [ "${f[k + 1]}" != Issue ] && [ "${f[k + 1]}" != PullRequest ]; then
+            gate=bad-type
+        elif [[ ! "${f[k + 2]}" =~ ${repo_pattern} ]]; then
+            gate=bad-repo
+        else
+            for entry in "${skipped[@]+"${skipped[@]}"}"; do
+                [ "${entry}" = "${f[k + 2],,}" ] && gate=skip-setting
+            done
+        fi
+        printf '%s\0' "${gate}"
+    done
+}
 # The published tool's state options (see the header)
 if [ "$1" = --capabilities ] && [ -f "${TOOL_STUB_DIR}/published" ]; then
     grep -v -e ' --' "${TOOL_STUB_CAPABILITIES}"
@@ -885,7 +918,7 @@ case "$1 ${2:-}" in
         ;;
     "discovery work-list" | "discovery work-items" | "discovery item-gates" | "discovery queued-items" \
         | "discovery standoff-candidates" | "discovery priorities" | "discovery trusted-logins" \
-        | "discovery github-incident" | "discovery github-gate")
+        | "discovery github-incident" | "discovery github-gate" | "discovery work-queue")
         # These stand-ins answer as a minimal tool would, with the jq programs and checks the shell ran before the tool
         # did, so the main loop's tests can run; the reads themselves are tested in C#
         # (Credfeto.Orchestrator.Commands.Tests DiscoveryParityTests, test/fixtures/discovery-parity.json)
@@ -919,35 +952,55 @@ case "$1 ${2:-}" in
                 exit 0
                 ;;
             item-gates)
-                jq -j "${fields}" "${stdin_file}" > /dev/null 2>&1 || exit 3
-                mapfile -d '' -t f < <(jq -j "${fields}" "${stdin_file}" 2> /dev/null)
-                declare -a ignored=() skipped=() raw=()
-                IFS=$' \t\n,' read -r -d '' -a raw <<< "${opt[skip-repos]:-}" || true
-                repo_pattern='^[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9_][a-zA-Z0-9._-]*$'
-                for entry in "${raw[@]+"${raw[@]}"}"; do
-                    if [[ "${entry}" =~ ${repo_pattern} ]]; then
-                        skipped+=("${entry,,}")
-                    else
-                        ignored+=("${entry}")
+                stub_item_gates "${stdin_file}" || exit 3
+                exit 0
+                ;;
+            work-queue)
+                # Main's tests hand the feed on stdin with TOOL_STUB_WORK_QUEUE_FEED=stdin (test/oneshot_helper.bash);
+                # otherwise the feed is read with curl as the priorities stand-in reads it
+                url="${opt[url]:-}"
+                if [ -n "${opt[user]:-}" ]; then
+                    url+="?user=$(jq -rn --arg u "${opt[user]}" '$u|@uri')"
+                fi
+                if [ "${TOOL_STUB_WORK_QUEUE_FEED:-}" = stdin ]; then
+                    list=$(cat "${stdin_file}")
+                else
+                    list=""
+                    fetched=0
+                    for ((attempt = 1; attempt <= ${opt[attempts]:-1}; attempt++)); do
+                        if body=$(curl --silent --fail --connect-timeout 10 --max-time 60 "${url}" 2> /dev/null); then
+                            fetched=1
+                            break
+                        fi
+                    done
+                    if [ "${fetched}" -eq 0 ]; then
+                        printf 'unreachable\0%s\0' "${url}"
+                        exit 0
                     fi
-                done
-                printf '%s\0' "${#ignored[@]}"
-                [ "${#ignored[@]}" -eq 0 ] || printf '%s\0' "${ignored[@]}"
-                for ((k = 0; k + 3 < ${#f[@]}; k += 4)); do
-                    gate=ok
-                    if [[ ! "${f[k]}" =~ ^[0-9]+$ ]]; then
-                        gate=bad-id
-                    elif [ "${f[k + 1]}" != Issue ] && [ "${f[k + 1]}" != PullRequest ]; then
-                        gate=bad-type
-                    elif [[ ! "${f[k + 2]}" =~ ${repo_pattern} ]]; then
-                        gate=bad-repo
-                    else
-                        for entry in "${skipped[@]+"${skipped[@]}"}"; do
-                            [ "${entry}" = "${f[k + 2],,}" ] && gate=skip-setting
-                        done
+                    if ! list=$(printf '%s' "${body}" | jq -c '[.priorities[]
+                        | select((.status == "Open" or .status == "Draft") and .isOnHold == false)]' 2> /dev/null); then
+                        printf 'unparseable\0%s\0' "${url}"
+                        exit 0
                     fi
-                    printf '%s\0' "${gate}"
-                done
+                fi
+                if [ -n "${opt[owner]:-}" ]; then
+                    list=$(printf '%s' "${list}" | jq -c --arg owner "${opt[owner]}" \
+                        '[.[] | select(.repository | startswith($owner + "/"))]' 2> /dev/null) || exit 3
+                fi
+                count=$(printf '%s' "${list}" | jq 'length' 2> /dev/null)
+                [[ "${count}" =~ ^[0-9]+$ ]] || exit 3
+                printf 'ok\0%s\0%s\0' "${count}" "${list}"
+                if [ "${count}" -eq 0 ]; then
+                    printf '0\0'
+                    exit 0
+                fi
+                list_file="${TOOL_STUB_DIR}/work-queue.${n}"
+                printf '%s' "${list}" > "${list_file}"
+                stub_item_gates "${list_file}" > "${list_file}.gates" || exit 3
+                mapfile -d '' -t g < "${list_file}.gates"
+                printf '%s\0' "${g[@]:0:$((${#g[@]} - count))}"
+                jq -j "${fields}" "${list_file}" 2> /dev/null || exit 3
+                printf '%s\0' "${g[@]:$((${#g[@]} - count))}"
                 exit 0
                 ;;
             queued-items)

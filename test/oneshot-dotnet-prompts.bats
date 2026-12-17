@@ -205,7 +205,7 @@ container-log=/log" ]
 
 @test "main skips a pull request whose CLAUDE.md the tool cannot build, with no session and no board sync, and goes on (#252)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -223,7 +223,7 @@ container-log=/log" ]
 
 @test "main skips an issue whose launch prompt the tool cannot build, with no session (#252)" {
     setup_main_mocks
-    fetch_all_priorities() {
+    priorities_feed_stub() {
         printf '%s\n' '[{"id":6,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     # No open PR of the agent's in the repository, so the Issue reaches its session
