@@ -957,6 +957,52 @@ public sealed class DiscoveryParityTests : TestBase
         return stateFile;
     }
 
+    public static Task<TheoryData<int, string>> IssueStandOffCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.IssueStandOff);
+    }
+
+    // The goldens are what oneshot's main decided with lib/github's read_issue_fields and issue_assigned_to_another
+    // before the tool did (slice 104 of ~110): assigned or none, or fails where read_issue_fields' read failed on the
+    // Issue (exit 3), which main never asks about
+    [Theory]
+    [MemberData(nameof(IssueStandOffCasesAsync))]
+    public async Task TheIssueStandOffMatchesTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.IssueStandOff,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Result result = await this.RunAsync(
+            urls: new(),
+            mcp: Unused(),
+            args: ["discovery", "issue-standoff", "--me", DiscoveryParityFixture.Text(element: parity, name: "me")],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "issue")
+        );
+
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "fails"))
+        {
+            Assert.Equal(
+                expected: name + ": 3",
+                actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            Assert.Equal(expected: string.Empty, actual: result.Output);
+
+            return;
+        }
+
+        Assert.Equal(
+            expected: name + ": 0",
+            actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(
+            expected: name + ": " + DiscoveryParityFixture.Text(element: parity, name: "verdict"),
+            actual: name + ": " + result.Output
+        );
+    }
+
     public static Task<TheoryData<int, string>> IssueFieldsCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.IssueFields);

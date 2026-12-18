@@ -62,8 +62,8 @@ public sealed class DiscoveryCommandRunner
                 message: "pr-standoff and pr-ci-gate read the pull request on stdin: call PrStandOff or PrCiGate",
                 paramName: nameof(command)
             ),
-            DiscoveryRead.ISSUE_FIELDS => throw new ArgumentException(
-                message: "issue-fields reads the Issue on stdin: call IssueFields",
+            DiscoveryRead.ISSUE_FIELDS or DiscoveryRead.ISSUE_STANDOFF => throw new ArgumentException(
+                message: "issue-fields and issue-standoff read the Issue on stdin: call IssueFields or IssueStandOff",
                 paramName: nameof(command)
             ),
             DiscoveryRead.QUEUED_ITEMS => throw new ArgumentException(
@@ -397,6 +397,21 @@ public sealed class DiscoveryCommandRunner
                 Problem: "cannot read the Issue's fields: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: fields);
+    }
+
+    // Whether main stands off the Issue (Discovery.IssueStandOff): one word and a newline, or exit 3 where
+    // read_issue_fields' read fails on it, which main never asks about
+    public static DiscoveryOutcome IssueStandOff(string issue, string me)
+    {
+        string? answer = Discovery.IssueStandOff.Decide(issue: issue, me: me, problem: out string problem);
+
+        return answer is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "cannot decide the Issue stand-off: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: answer);
     }
 
     // main's work list (WorkQueueAnswer), exit 0: a feed that could not be read, or answered with something other than the

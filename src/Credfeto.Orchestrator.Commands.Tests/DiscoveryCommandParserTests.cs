@@ -412,6 +412,19 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Theory]
+    [InlineData("bot", "discovery|issue-standoff|--me|bot")]
+    [InlineData("second", "discovery|issue-standoff|--me|first|--me|second")]
+    public static void IssueStandOffTakesTheLogin(string expected, string args)
+    {
+        DiscoveryCommand? command = DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error);
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(expected: DiscoveryRead.ISSUE_STANDOFF, actual: command.Read);
+        Assert.Equal(expected: expected, actual: command.User);
+    }
+
+    [Theory]
     [InlineData("o/r", "discovery|queued-items|--repo|o/r")]
     [InlineData("o/second", "discovery|queued-items|--repo|o/first|--repo|o/second")]
     public static void QueuedItemsTakeTheRepository(string expected, string args)
@@ -589,15 +602,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|issue-standoff|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|issue-standoff|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field, project-status-field, project-status-conversion or issue-number-by-title",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, issue-standoff, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field, project-status-field, project-status-conversion or issue-number-by-title",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
@@ -650,6 +663,9 @@ public sealed class DiscoveryCommandParserTests : TestBase
         "discovery|pr-ci-gate|--state-file|f|--now|5|--timeout-minutes|+3"
     )]
     [InlineData("unknown option '--me'", "discovery|pr-ci-gate|--state-file|f|--now|5|--timeout-minutes|3|--me|bot")]
+    [InlineData("--me is required", "discovery|issue-standoff")]
+    [InlineData("--me is required", "discovery|issue-standoff|--me|")]
+    [InlineData("unknown option '--email'", "discovery|issue-standoff|--me|bot|--email|x")]
     [InlineData("--issue is required", "discovery|standoff-candidates|--trusted|[]")]
     [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12")]
     [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12|--trusted|")]
