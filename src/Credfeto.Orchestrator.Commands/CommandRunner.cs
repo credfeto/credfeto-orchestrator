@@ -45,6 +45,8 @@ public sealed class CommandRunner
                    [--me <login>] [--creator <login>]
                credfeto-orchestrator discovery pr-fields
                credfeto-orchestrator discovery pr-fields-for --me <login>
+               credfeto-orchestrator discovery pr-standoff --me <login> [--email <email>] [--creator <login>]
+                   [--trusted-users <json>]
                credfeto-orchestrator discovery issue-fields [--me <login>]
                credfeto-orchestrator discovery queued-items --repo <owner/repo>
                credfeto-orchestrator discovery board-approved-items --option-id <id>
@@ -122,6 +124,14 @@ public sealed class CommandRunner
         each ended by a NUL (exit 3, refusing, for JSON the shell must read itself); pr-fields-for prints the same
         fields and then true or false for whether the pull request is assigned to someone other than --me, logins
         compared without regard to ASCII case (exit 3, refusing, for JSON or a login the shell must read itself);
+        pr-standoff reads a pull request's JSON on stdin and prints on one line whether main stands off it:
+        human-driven when --me authored none of its commits (by login, or by --email for a commit whose login has not
+        resolved) and either --me or --creator opened it or a --trusted-users login other than --me committed to it,
+        a same-repository depends/ or dependabot/ branch never being one, nor a "dependencies" label on one --me did
+        not open; else assigned when it is assigned to someone other than --me, unless it is such a branch whose
+        assignees, leaving out --me and --creator, are all --trusted-users people; authorship-unknown when jq would
+        fail on its author or commits, or --trusted-users is not one JSON text; else none (exit 3, refusing, for JSON
+        the shell must read itself);
         issue-fields reads an Issue's JSON on stdin and prints its state and title (empty when missing) as the shell's
         $(jq -r) calls give them, then true or false for whether it is assigned to someone other than --me, as the
         stand-off's jq -e test decides it (empty without --me), each ended by a NUL (exit 3, refusing, for JSON or a
@@ -395,7 +405,8 @@ public sealed class CommandRunner
         }
     }
 
-    // work-items, work-list, item-gates, queued-items and standoff-candidates read their list, pr-fields and pr-fields-for its pull
+    // work-items, work-list, item-gates, queued-items and standoff-candidates read their list, pr-fields, pr-fields-for and
+    // pr-standoff its pull
     // request, issue-fields its Issue and the board reads the GitHub response, on stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
@@ -429,6 +440,7 @@ public sealed class CommandRunner
             DiscoveryRead.ITEM_GATES => DiscoveryCommandRunner.ItemGates(items: items, skipRepos: command.SkipRepos),
             DiscoveryRead.PR_FIELDS => DiscoveryCommandRunner.PrFields(items),
             DiscoveryRead.PR_FIELDS_FOR => DiscoveryCommandRunner.PrFields(pr: items, me: command.User),
+            DiscoveryRead.PR_STANDOFF => PrStandOff(command: command, bytes: bytes, pr: items),
             DiscoveryRead.ISSUE_FIELDS => DiscoveryCommandRunner.IssueFields(issue: items, me: command.User),
             DiscoveryRead.QUEUED_ITEMS => DiscoveryCommandRunner.QueuedItems(
                 items: items,
@@ -460,6 +472,17 @@ public sealed class CommandRunner
         };
     }
 
+    // pr-standoff: the pull request as jq reads it (<pr>) and as the commits-have-author-identity predicate reads it
+    private static DiscoveryOutcome PrStandOff(DiscoveryCommand command, byte[] bytes, string pr)
+    {
+        return DiscoveryCommandRunner.PrStandOff(
+            pr: pr,
+            commitsText: Utf8.GetString(bytes),
+            request: command.PrStandOff
+                ?? throw new ArgumentException(message: "pr-standoff needs its request", paramName: nameof(command))
+        );
+    }
+
     // The discovery reads that read their input on stdin
     // The reads of what gh's --jq filter prints (BoardWrites.ResponseField, BoardWrites.SetupIssueNumber,
     // GitHubResponses.ResponseField), whose responses gh reads itself
@@ -481,6 +504,7 @@ public sealed class CommandRunner
                 or DiscoveryRead.STANDOFF_CANDIDATES
                 or DiscoveryRead.PR_FIELDS
                 or DiscoveryRead.PR_FIELDS_FOR
+                or DiscoveryRead.PR_STANDOFF
                 or DiscoveryRead.ISSUE_FIELDS
                 or DiscoveryRead.QUEUED_ITEMS
                 or DiscoveryRead.BOARD_APPROVED_ITEMS

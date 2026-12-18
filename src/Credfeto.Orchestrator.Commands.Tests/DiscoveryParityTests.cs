@@ -791,6 +791,70 @@ public sealed class DiscoveryParityTests : TestBase
         Assert.Equal(expected: name + ": " + expected, actual: name + ": " + fields[^2]);
     }
 
+    public static Task<TheoryData<int, string>> PrStandOffCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.PrStandOff);
+    }
+
+    // The goldens are what oneshot's main decided with lib/github's pr_is_human_driven and pr_json_assigned_to_another
+    // under jq 1.8.2 before the tool did (slice 102 of ~110); trustedUsers is what trusted_users_from printed, null
+    // when it failed, so the shell passes no --trusted-users
+    [Theory]
+    [MemberData(nameof(PrStandOffCasesAsync))]
+    public async Task ThePullRequestStandOffMatchesTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.PrStandOff,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+        List<string> args =
+        [
+            "discovery",
+            "pr-standoff",
+            "--me",
+            DiscoveryParityFixture.Text(element: parity, name: "me"),
+            "--email",
+            DiscoveryParityFixture.Text(element: parity, name: "email"),
+            "--creator",
+            DiscoveryParityFixture.Text(element: parity, name: "creator"),
+        ];
+
+        if (parity.GetProperty("trustedUsers").ValueKind == JsonValueKind.String)
+        {
+            args.Add("--trusted-users");
+            args.Add(DiscoveryParityFixture.Text(element: parity, name: "trustedUsers"));
+        }
+
+        Result result = await this.RunAsync(
+            urls: new(),
+            mcp: Unused(),
+            args: [.. args],
+            stdin: DiscoveryParityFixture.Text(element: parity, name: "pr")
+        );
+
+        if (StringComparer.Ordinal.Equals(x: DiscoveryParityFixture.Text(element: parity, name: "tool"), y: "fails"))
+        {
+            // jq fails on it, so read_pr_fields fails and main never asks about it
+            Assert.Equal(
+                expected: name + ": 3",
+                actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+            );
+            Assert.Equal(expected: string.Empty, actual: result.Output);
+
+            return;
+        }
+
+        Assert.Equal(
+            expected: name + ": 0",
+            actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(
+            expected: name + ": " + DiscoveryParityFixture.Text(element: parity, name: "verdict"),
+            actual: name + ": " + result.Output
+        );
+    }
+
     public static Task<TheoryData<int, string>> IssueFieldsCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.IssueFields);
