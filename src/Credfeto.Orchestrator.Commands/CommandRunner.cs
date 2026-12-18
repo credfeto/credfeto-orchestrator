@@ -47,6 +47,8 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery pr-fields-for --me <login>
                credfeto-orchestrator discovery pr-standoff --me <login> [--email <email>] [--creator <login>]
                    [--trusted-users <json>]
+               credfeto-orchestrator discovery pr-ci-gate --state-file <path> [--head-sha <oid>] --now <seconds>
+                   --timeout-minutes <n>
                credfeto-orchestrator discovery issue-fields [--me <login>]
                credfeto-orchestrator discovery queued-items --repo <owner/repo>
                credfeto-orchestrator discovery board-approved-items --option-id <id>
@@ -132,6 +134,11 @@ public sealed class CommandRunner
         assignees, leaving out --me and --creator, are all --trusted-users people; authorship-unknown when jq would
         fail on its author or commits, or --trusted-users is not one JSON text; else none (exit 3, refusing, for JSON
         the shell must read itself);
+        pr-ci-gate reads a pull request's JSON on stdin and prints on one line what main does about its CI checks:
+        clear when none is pending; pending when one is and the clock in --state-file ("<head> <seconds>") for
+        --head-sha has not reached --timeout-minutes, or there is no --head-sha; pending-restart when one is and the
+        clock starts again at --now (the file is missing, empty, for another head commit or its time is not a number);
+        timed-out when one is and --timeout-minutes have passed since the file's time;
         issue-fields reads an Issue's JSON on stdin and prints its state and title (empty when missing) as the shell's
         $(jq -r) calls give them, then true or false for whether it is assigned to someone other than --me, as the
         stand-off's jq -e test decides it (empty without --me), each ended by a NUL (exit 3, refusing, for JSON or a
@@ -405,8 +412,8 @@ public sealed class CommandRunner
         }
     }
 
-    // work-items, work-list, item-gates, queued-items and standoff-candidates read their list, pr-fields, pr-fields-for and
-    // pr-standoff its pull
+    // work-items, work-list, item-gates, queued-items and standoff-candidates read their list, pr-fields, pr-fields-for,
+    // pr-standoff and pr-ci-gate its pull
     // request, issue-fields its Issue and the board reads the GitHub response, on stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
@@ -441,6 +448,7 @@ public sealed class CommandRunner
             DiscoveryRead.PR_FIELDS => DiscoveryCommandRunner.PrFields(items),
             DiscoveryRead.PR_FIELDS_FOR => DiscoveryCommandRunner.PrFields(pr: items, me: command.User),
             DiscoveryRead.PR_STANDOFF => PrStandOff(command: command, bytes: bytes, pr: items),
+            DiscoveryRead.PR_CI_GATE => PrCiGate(command: command, bytes: bytes),
             DiscoveryRead.ISSUE_FIELDS => DiscoveryCommandRunner.IssueFields(issue: items, me: command.User),
             DiscoveryRead.QUEUED_ITEMS => DiscoveryCommandRunner.QueuedItems(
                 items: items,
@@ -470,6 +478,16 @@ public sealed class CommandRunner
                     )
             ),
         };
+    }
+
+    // pr-ci-gate: the pull request as the pr-has-pending-ci-checks predicate reads it
+    private static DiscoveryOutcome PrCiGate(DiscoveryCommand command, byte[] bytes)
+    {
+        return DiscoveryCommandRunner.PrCiGate(
+            pr: Utf8.GetString(bytes),
+            request: command.PrCiGate
+                ?? throw new ArgumentException(message: "pr-ci-gate needs its request", paramName: nameof(command))
+        );
     }
 
     // pr-standoff: the pull request as jq reads it (<pr>) and as the commits-have-author-identity predicate reads it
@@ -505,6 +523,7 @@ public sealed class CommandRunner
                 or DiscoveryRead.PR_FIELDS
                 or DiscoveryRead.PR_FIELDS_FOR
                 or DiscoveryRead.PR_STANDOFF
+                or DiscoveryRead.PR_CI_GATE
                 or DiscoveryRead.ISSUE_FIELDS
                 or DiscoveryRead.QUEUED_ITEMS
                 or DiscoveryRead.BOARD_APPROVED_ITEMS

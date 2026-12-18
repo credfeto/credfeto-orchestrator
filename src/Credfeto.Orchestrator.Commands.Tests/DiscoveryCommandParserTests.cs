@@ -306,6 +306,55 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Fact]
+    public static void PrCiGateTakesTheStateFileHeadCommitAndClock()
+    {
+        DiscoveryCommand? bare = Parse(
+            "discovery",
+            "pr-ci-gate",
+            "--state-file",
+            "/s/PullRequest_5.pending_ci",
+            "--now",
+            "0",
+            "--timeout-minutes",
+            "30"
+        );
+        DiscoveryCommand? full = Parse(
+            "discovery",
+            "pr-ci-gate",
+            "--state-file",
+            "f",
+            "--head-sha",
+            "abc",
+            "--now",
+            "1700000000",
+            "--timeout-minutes",
+            "99999999999999999999"
+        );
+
+        Assert.NotNull(bare);
+        Assert.Equal(expected: DiscoveryRead.PR_CI_GATE, actual: bare.Read);
+        Assert.Equal(
+            expected: new PrCiGateRequest(
+                StateFile: "/s/PullRequest_5.pending_ci",
+                HeadSha: "",
+                Now: 0,
+                TimeoutMinutes: 30
+            ),
+            actual: bare.PrCiGate
+        );
+        Assert.NotNull(full);
+        Assert.Equal(
+            expected: new PrCiGateRequest(
+                StateFile: "f",
+                HeadSha: "abc",
+                Now: 1700000000,
+                TimeoutMinutes: long.MaxValue
+            ),
+            actual: full.PrCiGate
+        );
+    }
+
+    [Fact]
     public static void WorkItemsTakeNoOptions()
     {
         DiscoveryCommand? command = Parse("discovery", "work-items");
@@ -540,15 +589,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|project-status-field|project-status-conversion|issue-number-by-title [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field, project-status-field, project-status-conversion or issue-number-by-title",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field, project-status-field, project-status-conversion or issue-number-by-title",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
@@ -574,6 +623,33 @@ public sealed class DiscoveryCommandParserTests : TestBase
     [InlineData("--me is required", "discovery|pr-standoff")]
     [InlineData("--me is required", "discovery|pr-standoff|--me|")]
     [InlineData("unknown option '--trusted'", "discovery|pr-standoff|--me|bot|--trusted|[]")]
+    [InlineData("--state-file is required", "discovery|pr-ci-gate|--now|5|--timeout-minutes|30")]
+    [InlineData("--state-file is required", "discovery|pr-ci-gate|--state-file||--now|5|--timeout-minutes|30")]
+    [InlineData("--now must be a whole number of seconds", "discovery|pr-ci-gate|--state-file|f|--timeout-minutes|30")]
+    [InlineData("--now must be a whole number of seconds", "discovery|pr-ci-gate|--state-file|f|--now|05")]
+    [InlineData("--now must be a whole number of seconds", "discovery|pr-ci-gate|--state-file|f|--now|-5")]
+    [InlineData("--now must be a whole number of seconds", "discovery|pr-ci-gate|--state-file|f|--now|1e3")]
+    [InlineData(
+        "--now must be a whole number of seconds",
+        "discovery|pr-ci-gate|--state-file|f|--now|9223372036854775808|--timeout-minutes|30"
+    )]
+    [InlineData(
+        "--timeout-minutes must be a whole number of minutes from 1",
+        "discovery|pr-ci-gate|--state-file|f|--now|5"
+    )]
+    [InlineData(
+        "--timeout-minutes must be a whole number of minutes from 1",
+        "discovery|pr-ci-gate|--state-file|f|--now|5|--timeout-minutes|0"
+    )]
+    [InlineData(
+        "--timeout-minutes must be a whole number of minutes from 1",
+        "discovery|pr-ci-gate|--state-file|f|--now|5|--timeout-minutes|030"
+    )]
+    [InlineData(
+        "--timeout-minutes must be a whole number of minutes from 1",
+        "discovery|pr-ci-gate|--state-file|f|--now|5|--timeout-minutes|+3"
+    )]
+    [InlineData("unknown option '--me'", "discovery|pr-ci-gate|--state-file|f|--now|5|--timeout-minutes|3|--me|bot")]
     [InlineData("--issue is required", "discovery|standoff-candidates|--trusted|[]")]
     [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12")]
     [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12|--trusted|")]

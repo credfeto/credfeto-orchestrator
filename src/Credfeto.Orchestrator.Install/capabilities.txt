@@ -50,6 +50,7 @@ discovery github-response-names
 discovery issue-fields
 discovery issue-number-by-title
 discovery item-gates
+discovery pr-ci-gate
 discovery pr-fields
 discovery pr-fields-for
 discovery pr-standoff

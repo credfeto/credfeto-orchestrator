@@ -23,6 +23,8 @@ namespace Credfeto.Orchestrator.Commands;
 // discovery pr-fields-for --me <login> (the pull request on stdin)
 // discovery pr-standoff --me <login> [--email <email>] [--creator <login>] [--trusted-users <json>] (the pull request
 //     on stdin)
+// discovery pr-ci-gate --state-file <path> [--head-sha <oid>] --now <seconds> --timeout-minutes <n> (the pull request
+//     on stdin)
 // discovery issue-fields [--me <login>] (the Issue on stdin)
 // discovery queued-items --repo <owner/repo> (the priorities list on stdin)
 // discovery board-approved-items --option-id <id> (a page of the Workflow board's items on stdin)
@@ -69,13 +71,17 @@ public static class DiscoveryCommandParser
     private const string COUNT = "--count";
     private const string EMAIL = "--email";
     private const string TRUSTED_USERS = "--trusted-users";
+    private const string STATE_FILE = "--state-file";
+    private const string HEAD_SHA = "--head-sha";
+    private const string NOW = "--now";
+    private const string TIMEOUT_MINUTES = "--timeout-minutes";
 
     // lib/globals' defaults for PRIORITIES_FETCH_RETRY_* and GH_COLLABORATORS_RETRY_*
     private const int DEFAULT_ATTEMPTS = 3;
     private const int DEFAULT_DELAY_SECS = 2;
 
     private const string READS =
-        "priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
+        "priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
         + "board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, "
         + "github-response-names, feed-response-field, project-status-field, project-status-conversion or "
         + "issue-number-by-title";
@@ -97,6 +103,7 @@ public static class DiscoveryCommandParser
         ["pr-fields"] = DiscoveryRead.PR_FIELDS,
         ["pr-fields-for"] = DiscoveryRead.PR_FIELDS_FOR,
         ["pr-standoff"] = DiscoveryRead.PR_STANDOFF,
+        ["pr-ci-gate"] = DiscoveryRead.PR_CI_GATE,
         ["issue-fields"] = DiscoveryRead.ISSUE_FIELDS,
         ["queued-items"] = DiscoveryRead.QUEUED_ITEMS,
         ["board-approved-items"] = DiscoveryRead.BOARD_APPROVED_ITEMS,
@@ -121,7 +128,7 @@ public static class DiscoveryCommandParser
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
             error =
-                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
+                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
                 + "|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field"
                 + "|github-response-names|feed-response-field|project-status-field|project-status-conversion"
                 + "|issue-number-by-title [options]";
@@ -176,6 +183,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.PR_FIELDS => PrFields,
             DiscoveryRead.PR_FIELDS_FOR => PrFieldsFor(options: options, error: out error),
             DiscoveryRead.PR_STANDOFF => PrStandOff(options: options, error: out error),
+            DiscoveryRead.PR_CI_GATE => PrCiGate(options: options, error: out error),
             DiscoveryRead.ISSUE_FIELDS => IssueFields(options),
             DiscoveryRead.QUEUED_ITEMS => QueuedItems(options: options, error: out error),
             DiscoveryRead.BOARD_APPROVED_ITEMS
@@ -257,6 +265,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.PR_FIELDS => [],
             DiscoveryRead.PR_FIELDS_FOR => [ME],
             DiscoveryRead.PR_STANDOFF => [ME, EMAIL, CREATOR, TRUSTED_USERS],
+            DiscoveryRead.PR_CI_GATE => [STATE_FILE, HEAD_SHA, NOW, TIMEOUT_MINUTES],
             DiscoveryRead.ISSUE_FIELDS => [ME],
             DiscoveryRead.QUEUED_ITEMS => [REPO],
             DiscoveryRead.BOARD_APPROVED_ITEMS => [OPTION_ID],
@@ -415,6 +424,96 @@ public static class DiscoveryCommandParser
                 TrustedUsers: trustedUsers
             ),
         };
+    }
+
+    // The pull request comes on stdin; --state-file, --now and --timeout-minutes are required, --head-sha is empty when
+    // missing (the shell leaves it out when pr_field head-sha gave nothing)
+    private static DiscoveryCommand? PrCiGate(Dictionary<string, List<string>> options, out string error)
+    {
+        string? stateFile = Required(options: options, option: STATE_FILE, error: out error);
+
+        if (stateFile is null)
+        {
+            return null;
+        }
+
+        long? now = Seconds(options: options, option: NOW, error: out error);
+
+        if (now is null)
+        {
+            return null;
+        }
+
+        long? timeout = Minutes(options: options, option: TIMEOUT_MINUTES, error: out error);
+
+        if (timeout is null)
+        {
+            return null;
+        }
+
+        return WorkItems with
+        {
+            Read = DiscoveryRead.PR_CI_GATE,
+            PrCiGate = new(
+                StateFile: stateFile,
+                HeadSha: Optional(options: options, option: HEAD_SHA),
+                Now: now.Value,
+                TimeoutMinutes: timeout.Value
+            ),
+        };
+    }
+
+    // A required time in seconds since the epoch, as date +%s prints it: 0, or ASCII digits with no leading 0 that fit
+    // a signed 64-bit integer
+    private static long? Seconds(Dictionary<string, List<string>> options, string option, out string error)
+    {
+        string value = Optional(options: options, option: option);
+
+        if (
+            value.Length != 0
+            && (value.Length == 1 || value[0] != '0')
+            && value.All(char.IsAsciiDigit)
+            && long.TryParse(
+                s: value,
+                style: NumberStyles.None,
+                provider: CultureInfo.InvariantCulture,
+                result: out long seconds
+            )
+        )
+        {
+            error = string.Empty;
+
+            return seconds;
+        }
+
+        error = $"{option} must be a whole number of seconds";
+
+        return null;
+    }
+
+    // A required number of minutes as lib/globals lets CI_CHECK_TIMEOUT_MINUTES be (ASCII digits, the first not 0); one
+    // too large for a signed 64-bit integer is the largest, which no elapsed time reaches
+    private static long? Minutes(Dictionary<string, List<string>> options, string option, out string error)
+    {
+        string value = Optional(options: options, option: option);
+
+        if (value.Length == 0 || value[0] == '0' || !value.All(char.IsAsciiDigit))
+        {
+            error = $"{option} must be a whole number of minutes from 1";
+
+            return null;
+        }
+
+        error = string.Empty;
+
+        return long.TryParse(
+            s: value,
+            style: NumberStyles.None,
+            provider: CultureInfo.InvariantCulture,
+            result: out long minutes
+        )
+            ? minutes
+            : long.MaxValue;
     }
 
     // The Issue comes on stdin; --me is the login the assignee answer is for (User), with no answer when it is missing.

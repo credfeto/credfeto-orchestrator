@@ -58,8 +58,8 @@ public sealed class DiscoveryCommandRunner
                 message: "pr-fields-for reads the pull request on stdin: call PrFields",
                 paramName: nameof(command)
             ),
-            DiscoveryRead.PR_STANDOFF => throw new ArgumentException(
-                message: "pr-standoff reads the pull request on stdin: call PrStandOff",
+            DiscoveryRead.PR_STANDOFF or DiscoveryRead.PR_CI_GATE => throw new ArgumentException(
+                message: "pr-standoff and pr-ci-gate read the pull request on stdin: call PrStandOff or PrCiGate",
                 paramName: nameof(command)
             ),
             DiscoveryRead.ISSUE_FIELDS => throw new ArgumentException(
@@ -312,6 +312,31 @@ public sealed class DiscoveryCommandRunner
                 Problem: "cannot pick the stand-off candidates: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
+    // What main does about the pull request's CI checks (Discovery.PrCiGate): one word and a newline. <pr> is the pull
+    // request as the pr-has-pending-ci-checks predicate reads it
+    public static DiscoveryOutcome PrCiGate(string pr, PrCiGateRequest request)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "pr-ci-gate reads the pull request's state file as the shell does, which needs Linux"
+            );
+        }
+
+        return new(
+            ExitCode: ExitCodes.Success,
+            Printed: Discovery.PrCiGate.Decide(
+                pr: pr,
+                stateFile: request.StateFile,
+                headSha: request.HeadSha,
+                now: request.Now,
+                timeoutMinutes: request.TimeoutMinutes
+            )
+        );
     }
 
     // Whether main stands off the pull request (Discovery.PrStandOff): one word and a newline, or exit 3 where
