@@ -94,6 +94,12 @@
 #                                          pr_json_assigned_to_another), exit 0; exit 3 when the input is not one JSON
 #                                          object or null. The decision itself is tested in C#
 #                                          (test/fixtures/discovery-parity.json, prStandOff)
+#   discovery pr-ci-gate --state-file <f> [--head-sha <oid>] --now <s> --timeout-minutes <m>
+#                                          asks the stub itself `predicate pr-has-pending-ci-checks` with its stdin (so a
+#                                          test's answer for that predicate decides pending) and prints clear when it
+#                                          answers no; else the clock ci_checks_timed_out kept before the tool did
+#                                          (slice 103 of ~110): pending, pending-restart or timed-out, exit 0. The
+#                                          decision itself is tested in C# (test/fixtures/pr-ci-gate-parity.json)
 #   discovery feed-response-field --field <f>
 #                                          reads the feed response on stdin with the self-install's bootstrap jq
 #                                          filters (lib/self-install), exit 0; exit 3 when jq fails on it
@@ -876,6 +882,38 @@ case "$1 ${2:-}" in
             fi
         fi
         printf '%s\n' "${verdict}"
+        exit 0
+        ;;
+    "discovery pr-ci-gate")
+        # A stand-in of main's CI gate before the tool decided it (slice 103 of ~110): pr_json_has_pending_ci_checks, then
+        # ci_checks_timed_out's clock, so the main loop's tests can run; the decision itself is tested in C#
+        # (DiscoveryPrCiGateParityTests, test/fixtures/pr-ci-gate-parity.json)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        if ! "$0" predicate pr-has-pending-ci-checks < "${stdin_file}" > /dev/null 2>&1; then
+            printf 'clear\n'
+            exit 0
+        fi
+        head="${opt[head-sha]-}"
+        if [ -z "${head}" ]; then
+            printf 'pending\n'
+            exit 0
+        fi
+        saved=""
+        [ ! -f "${opt[state-file]}" ] || saved=$(cat "${opt[state-file]}")
+        started="${saved##* }"
+        if [ -z "${saved}" ] || [ "${saved%% *}" != "${head}" ] || [[ ! "${started}" =~ ^[0-9]+$ ]] \
+            || [[ "${started}" =~ ^0[0-9]*[89] ]]; then
+            printf 'pending-restart\n'
+            exit 0
+        fi
+        if [ $(((opt[now] - started) / 60)) -ge "${opt[timeout-minutes]}" ]; then
+            printf 'timed-out\n'
+        else
+            printf 'pending\n'
+        fi
         exit 0
         ;;
     "discovery feed-response-field")

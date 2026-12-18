@@ -1117,9 +1117,8 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     }
     annotate_pr_json_head_check_runs "${decoy}" 5 org/repo > /dev/null
     [ "$(cat "${TEST_TMP}/asked_head")" = "${sha}" ]
-    run ci_checks_timed_out 42
-    [ "${status}" -ne 0 ]
-    [[ "$(cat "$(pr_head_oid_file_path 42)")" == "${sha} "* ]]
+    pr_ci_gate 42 "${decoy}"
+    [[ "$(tool_stub_calls)" == *"discovery pr-ci-gate --state-file $(pr_head_oid_file_path 42) --head-sha ${sha} --now "* ]]
 
     pr_json_has_only_passed_checks() { return 1; }
     fetch_pr_required_check_names() { printf '[]'; }
@@ -1172,8 +1171,9 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     run annotate_pr_json_head_check_runs "${pr}" 5 org/repo
     [ "${output}" = "${pr}" ]
     [ ! -f "${TEST_TMP}/asked_head" ]
-    run ci_checks_timed_out 42
-    [ "${status}" -eq 1 ]
+    pr_ci_gate 42 "${pr}"
+    [[ "$(tool_stub_calls)" == *"discovery pr-ci-gate --state-file "* ]]
+    [[ "$(tool_stub_calls)" != *"--head-sha"* ]]
 
     pr_json_has_only_passed_checks() { return 1; }
     fetch_pr_required_check_names() { printf '[]'; }

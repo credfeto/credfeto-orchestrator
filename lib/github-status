@@ -1058,7 +1058,7 @@ issue_blocked_without_plan_needs_replan() {
 # are pending even though no rollup entry stands for them. The same flag is set when the required
 # names are known and one of them has no rollup entry (#1847). Right after a push that is a short
 # wait. For a required workflow whose paths filter this PR does not match it never ends, but GitHub
-# will not merge such a PR either, so the ci_checks_timed_out escalation to a human is the right
+# will not merge such a PR either, so pr_ci_gate's timed-out escalation to a human is the right
 # outcome. Also returns 0 when annotate_pr_json_head_check_runs set headCheckRunsRunning: a check
 # run on the PR's head commit is still running, whether or not the rollup shows it (#1860).
 pr_json_has_pending_ci_checks() {
@@ -1075,7 +1075,7 @@ pr_json_has_pending_ci_checks() {
 # cannot be read. pr_json is printed unchanged, with no API call, when it is already CI-pending or
 # names no head commit. A failed lookup is warned about (with PR #item_id) and leaves pr_json
 # unchanged, so CI is judged from the rollup alone, as before, and a GitHub blip cannot hide a PR
-# for ever. A run that never finishes keeps the PR pending until ci_checks_timed_out escalates it.
+# for ever. A run that never finishes keeps the PR pending until pr_ci_gate's clock escalates it.
 # The caller has just run read_pr_fields on this same pr_json, so the head commit comes from pr_field head-sha; with no
 # read to take it from, pr_json is printed unchanged, as for one that names no head commit (#252).
 annotate_pr_json_head_check_runs() {

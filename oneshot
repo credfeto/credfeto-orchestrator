@@ -755,18 +755,30 @@ main() {
                 # pivoted PR with pending CI never actually got notified).
                 # A check run still running on the head commit, even one the rollup does not show,
                 # also counts as pending CI (#1860); see annotate_pr_json_head_check_runs.
+                # The tool decides whether CI is pending and, from the PR's CI-pending clock, whether it has
+                # been for too long (pr_ci_gate, lib/fingerprints, since slice 103 of ~110 of #252).
                 pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${open_pr}" "${item_repo}")
-                if pr_json_has_pending_ci_checks "${pr_json}"; then
-                    if ci_checks_timed_out "${open_pr}"; then
-                        block_pr_for_ci_timeout "${open_pr}" "${item_repo}"
-                    else
-                        info "PR #${open_pr} in ${item_repo}: CI checks pending — deferring"
-                        notify_discord_pr_waiting "${open_pr}" "${pr_json}" "${item_priority}" "Waiting on CI"
-                    fi
-                    count_unchanged=$((count_unchanged + 1))
-                    item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "CI checks pending")")
-                    continue
-                fi
+                pr_ci_gate "${open_pr}" "${pr_json}"
+                case "${_PR_CI_GATE}" in
+                    pending | timed-out)
+                        if [ "${_PR_CI_GATE}" = timed-out ]; then
+                            block_pr_for_ci_timeout "${open_pr}" "${item_repo}"
+                        else
+                            info "PR #${open_pr} in ${item_repo}: CI checks pending — deferring"
+                            notify_discord_pr_waiting "${open_pr}" "${pr_json}" "${item_priority}" "Waiting on CI"
+                        fi
+                        count_unchanged=$((count_unchanged + 1))
+                        item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "CI checks pending")")
+                        continue
+                        ;;
+                    clear) ;;
+                    *)
+                        warn "Failed to determine whether the CI checks of PR #${open_pr} in ${item_repo} are pending — skipping this item for now"
+                        count_error=$((count_error + 1))
+                        item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "failed to determine whether CI checks are pending - skipping this item for now")")
+                        continue
+                        ;;
+                esac
                 clear_pr_ci_pending_state "${open_pr}"
 
                 # A BEHIND PR is settled only when it is handed off and waits on nothing but a human review
@@ -1379,23 +1391,36 @@ main() {
             # below ever got a chance to fire (confirmed live on credfeto-changlog-manager#359,
             # #1256).
             # See the matching comment on the issue-pivot path above (#1860).
+            # The tool decides whether CI is pending and, from the PR's CI-pending clock, whether it has been for
+            # too long (pr_ci_gate, lib/fingerprints, since slice 103 of ~110 of #252). A PR it cannot answer for is
+            # skipped this tick, its repository still serialised.
             pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${item_id}" "${item_repo}")
-            if pr_json_has_pending_ci_checks "${pr_json}"; then
-                if ci_checks_timed_out "${item_id}"; then
-                    block_pr_for_ci_timeout "${item_id}" "${item_repo}"
-                else
-                    info "PR #${item_id} in ${item_repo}: CI checks pending — deferring"
-                    # notify_discord_pr_waiting's own discover_or_create_workflow_project call is
-                    # idempotent/cached — see the fuller comment where the active-work notify call
-                    # does the same, further down — so calling it again here (it may already have
-                    # run for this item, e.g. via the Issue path above) just means a cheap cache
-                    # hit, not a second GraphQL lookup.
-                    notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on CI"
-                fi
-                count_unchanged=$((count_unchanged + 1))
-                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "CI checks pending")")
-                continue
-            fi
+            pr_ci_gate "${item_id}" "${pr_json}"
+            case "${_PR_CI_GATE}" in
+                pending | timed-out)
+                    if [ "${_PR_CI_GATE}" = timed-out ]; then
+                        block_pr_for_ci_timeout "${item_id}" "${item_repo}"
+                    else
+                        info "PR #${item_id} in ${item_repo}: CI checks pending — deferring"
+                        # notify_discord_pr_waiting's own discover_or_create_workflow_project call is
+                        # idempotent/cached — see the fuller comment where the active-work notify call
+                        # does the same, further down — so calling it again here (it may already have
+                        # run for this item, e.g. via the Issue path above) just means a cheap cache
+                        # hit, not a second GraphQL lookup.
+                        notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on CI"
+                    fi
+                    count_unchanged=$((count_unchanged + 1))
+                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "CI checks pending")")
+                    continue
+                    ;;
+                clear) ;;
+                *)
+                    warn "Failed to determine whether the CI checks of PR #${item_id} in ${item_repo} are pending — skipping this item for now"
+                    count_error=$((count_error + 1))
+                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to determine whether CI checks are pending - skipping this item for now")")
+                    continue
+                    ;;
+            esac
             clear_pr_ci_pending_state "${item_id}"
 
             # A BEHIND PR is settled only when it is handed off and waits on nothing but a human review
@@ -1564,7 +1589,7 @@ main() {
 
             # No CI-pending check here (deliberately, #1375 review): item_type only ever becomes
             # "PullRequest" via the direct-PR path or the pivot path above, and both already check
-            # pr_json_has_pending_ci_checks and `continue` before item_type is set to
+            # pr_ci_gate and `continue` before item_type is set to
             # "PullRequest" — so by this point CI is always already non-pending for this pr_json. A
             # duplicate check used to sit here (and was where the pivot's own #1375 "waiting"
             # notification was mistakenly wired up) but could never actually fire; removed rather
