@@ -855,6 +855,108 @@ public sealed class DiscoveryParityTests : TestBase
         );
     }
 
+    public static Task<TheoryData<int, string>> PrCiGateCasesAsync()
+    {
+        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.PrCiGate);
+    }
+
+    // The goldens are what oneshot's main did with lib/github-status' pr_json_has_pending_ci_checks and
+    // lib/fingerprints' ci_checks_timed_out before the tool decided it (slice 103 of ~110): clear, pending, timed-out,
+    // or pending-restart where the shell wrote "<head> <now>" to the state file. Where the shell's arithmetic failed on
+    // the saved time and ended main (bashAborted), the tool starts the clock again. stateKind is what
+    // PullRequest_5.pending_ci is: none, file (stateHex its bytes), dir, link (to a file holding stateHex), dangling (a
+    // link to nothing) or linkdir
+    [Theory]
+    [MemberData(nameof(PrCiGateCasesAsync))]
+    public async Task ThePullRequestCiGateMatchesTheShellVersionAsync(int index, string name)
+    {
+        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
+            collection: DiscoveryParityFixture.PrCiGate,
+            index: index,
+            cancellationToken: this.CancellationToken()
+        );
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("pr-ci-gate-parity.");
+
+        try
+        {
+            string stateFile = await this.PrCiGateStateFileAsync(directory: directory.FullName, parity: parity);
+            List<string> args = ["discovery", "pr-ci-gate", "--state-file", stateFile];
+            string head = DiscoveryParityFixture.Text(element: parity, name: "head");
+
+            if (head.Length != 0)
+            {
+                args.AddRange(["--head-sha", head]);
+            }
+
+            args.AddRange([
+                "--now",
+                DiscoveryParityFixture.Text(element: parity, name: "now"),
+                "--timeout-minutes",
+                DiscoveryParityFixture.Text(element: parity, name: "timeout"),
+            ]);
+
+            Result result = await this.RunAsync(
+                urls: new(),
+                mcp: Unused(),
+                args: [.. args],
+                stdin: DiscoveryParityFixture.Text(element: parity, name: "pr")
+            );
+
+            Assert.Equal(
+                expected: name + ": 0 " + DiscoveryParityFixture.Text(element: parity, name: "answer"),
+                actual: name + ": " + result.ExitCode.ToString(CultureInfo.InvariantCulture) + " " + result.Output
+            );
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    // Lays out PullRequest_5.pending_ci in <directory> as the case's stateKind says and returns its path
+    private async Task<string> PrCiGateStateFileAsync(string directory, JsonElement parity)
+    {
+        string stateFile = Path.Combine(path1: directory, path2: "PullRequest_5.pending_ci");
+        string target = Path.Combine(path1: directory, path2: "target");
+        byte[] content = Convert.FromHexString(DiscoveryParityFixture.Text(element: parity, name: "stateHex"));
+
+        switch (DiscoveryParityFixture.Text(element: parity, name: "stateKind"))
+        {
+            case "file":
+                await File.WriteAllBytesAsync(
+                    path: stateFile,
+                    bytes: content,
+                    cancellationToken: this.CancellationToken()
+                );
+
+                break;
+            case "dir":
+                Directory.CreateDirectory(stateFile);
+
+                break;
+            case "link":
+                await File.WriteAllBytesAsync(
+                    path: target,
+                    bytes: content,
+                    cancellationToken: this.CancellationToken()
+                );
+                File.CreateSymbolicLink(path: stateFile, pathToTarget: target);
+
+                break;
+            case "dangling":
+                File.CreateSymbolicLink(path: stateFile, pathToTarget: target);
+
+                break;
+            case "linkdir":
+                Directory.CreateDirectory(target);
+                File.CreateSymbolicLink(path: stateFile, pathToTarget: target);
+
+                break;
+        }
+
+        return stateFile;
+    }
+
     public static Task<TheoryData<int, string>> IssueFieldsCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.IssueFields);

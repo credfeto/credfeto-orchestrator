@@ -20,7 +20,9 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 // lib/project-status's reads of the Workflow board (ProjectStatusFields) are test/fixtures/project-status-parity.json
 // and the board conversion's reads (ProjectStatusConversion) are test/fixtures/project-status-conversion-parity.json;
 // since slice 75 of ~98 lib/project-status has no jq and the self-install keeps its jq only as the bootstrap reader,
-// so this suite is what checks them too
+// so this suite is what checks them too. main's pull request CI gate (PrCiGate) is
+// test/fixtures/pr-ci-gate-parity.json, recorded from the shell's pr_json_has_pending_ci_checks and ci_checks_timed_out
+// before the tool decided it (slice 103 of ~110)
 internal static class DiscoveryParityFixture
 {
     public const string GitHubHealth = "githubHealth";
@@ -34,6 +36,7 @@ internal static class DiscoveryParityFixture
     public const string IssueFields = "issueFields";
     public const string PrAssignment = "prAssignment";
     public const string PrStandOff = "prStandOff";
+    public const string PrCiGate = "prCiGate";
     public const string BlockedLabel = "blockedLabel";
     public const string PrMergeFields = "prMergeFields";
     public const string PrRoutingFields = "prRoutingFields";
@@ -59,6 +62,7 @@ internal static class DiscoveryParityFixture
     private const string FEED_RESPONSES_RESOURCE_NAME = "feed-responses-parity.json";
     private const string PROJECT_STATUS_RESOURCE_NAME = "project-status-parity.json";
     private const string PROJECT_STATUS_CONVERSION_RESOURCE_NAME = "project-status-conversion-parity.json";
+    private const string PR_CI_GATE_RESOURCE_NAME = "pr-ci-gate-parity.json";
 
     private static readonly IReadOnlySet<string> BoardCollections = new HashSet<string>(
         collection: [BoardApprovedPages, BoardStatusPages, BoardItemCards],
@@ -149,6 +153,11 @@ internal static class DiscoveryParityFixture
 
     private static string ResourceFor(string collection)
     {
+        if (StringComparer.Ordinal.Equals(x: collection, y: PrCiGate))
+        {
+            return PR_CI_GATE_RESOURCE_NAME;
+        }
+
         if (StringComparer.Ordinal.Equals(x: collection, y: ProjectStatusConversion))
         {
             return PROJECT_STATUS_CONVERSION_RESOURCE_NAME;

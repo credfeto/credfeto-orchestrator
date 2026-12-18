@@ -54,6 +54,27 @@ public static class BashArithmetic
         return true;
     }
 
+    // $((value)) for a value of ASCII digits only, as bash reads it (octal after a leading 0, wrapping modulo 2^64), or
+    // false for an empty value, any other byte, or an 8 or 9 in an octal value (bash's "value too great for base")
+    public static bool TryValue(ReadOnlySpan<byte> value, out long result)
+    {
+        result = 0;
+
+        if (value.IsEmpty || value.IndexOfAnyExceptInRange(lowInclusive: (byte)'0', highInclusive: (byte)'9') >= 0)
+        {
+            return false;
+        }
+
+        if (!TryNumber(number: value, value: out ulong parsed))
+        {
+            return false;
+        }
+
+        result = unchecked((long)parsed);
+
+        return true;
+    }
+
     // strlong over ASCII digits: octal after a leading 0 (a 0 alone is 0), else decimal, wrapping as bash's intmax_t
     // arithmetic does; false for a digit too great for the base
     private static bool TryNumber(ReadOnlySpan<byte> number, out ulong value)

@@ -79,17 +79,9 @@ load oneshot_helper
     [ "${status}" -eq 0 ]
 }
 
-@test "load_pr_head_oid returns empty string when no state file exists" {
-    run load_pr_head_oid 42
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-}
-
-@test "save_pr_head_oid and load_pr_head_oid round-trip the OID and timestamp" {
+@test "save_pr_head_oid writes the OID and timestamp the tool reads back" {
     save_pr_head_oid 42 "deadbeef" "1700000000"
-    run load_pr_head_oid 42
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "deadbeef 1700000000" ]
+    [ "$(cat "$(pr_head_oid_file_path 42)")" = "deadbeef 1700000000" ]
 }
 
 @test "load_pr_last_agent_comment_seen returns empty string when no state file exists (#1307)" {
@@ -243,74 +235,97 @@ load oneshot_helper
     [ ! -f "$(pr_unknown_merge_state_file_path 42)" ]
 }
 
-@test "ci_checks_timed_out returns false and writes state on first call for a new OID" {
-    local pr_json='{"headRefOid":"abc123","statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null}]}'
+@test "pr_ci_gate asks the tool with the PR on stdin, its state file, head commit, the time and the timeout (slice 103 of ~110)" {
+    local pr_json='{"headRefOid":"abc123","statusCheckRollup":[]}' answer
+    CI_CHECK_TIMEOUT_MINUTES=45
     read_pr_fields "${pr_json}"
-    run ci_checks_timed_out 42
-    [ "${status}" -ne 0 ]
-    local state_file
-    state_file=$(pr_head_oid_file_path 42)
-    [ -f "${state_file}" ]
-    [[ "$(cat "${state_file}")" == "abc123 "* ]]
+    for answer in clear pending timed-out; do
+        tool_stub_answer_once 0 "${answer}"$'\n' discovery pr-ci-gate
+        pr_ci_gate 42 "${pr_json}"
+        [ "${_PR_CI_GATE}" = "${answer}" ]
+    done
+    [ "$(tool_stub_call_count discovery pr-ci-gate)" -eq 3 ]
+    [[ "$(tool_stub_calls)" == *"discovery pr-ci-gate --state-file $(pr_head_oid_file_path 42) --head-sha abc123 --now "[0-9]*" --timeout-minutes 45"* ]]
+    local first
+    first=$(grep -n '^discovery pr-ci-gate ' "${TOOL_STUB_DIR}/calls" | head -1 | cut -d: -f1)
+    [ "$(tool_stub_stdin "${first}")" = "${pr_json}" ]
+    [ ! -f "$(pr_head_oid_file_path 42)" ]
 }
 
-@test "ci_checks_timed_out returns false when elapsed time is below CI_CHECK_TIMEOUT_MINUTES" {
-    local pr_json='{"headRefOid":"abc123","statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null}]}'
+@test "pr_ci_gate saves the head commit and the time it passed when the tool restarts the clock (slice 103 of ~110)" {
+    local pr_json='{"headRefOid":"abc123","statusCheckRollup":[]}'
+    tool_stub_answer 0 $'pending-restart\n' discovery pr-ci-gate
+    read_pr_fields "${pr_json}"
+    pr_ci_gate 42 "${pr_json}"
+    [ "${_PR_CI_GATE}" = pending ]
     local now
-    now=$(date +%s)
-    save_pr_head_oid 42 "abc123" "${now}"
-    CI_CHECK_TIMEOUT_MINUTES=60
-    read_pr_fields "${pr_json}"
-    run ci_checks_timed_out 42
-    [ "${status}" -ne 0 ]
+    now=$(sed -n 's/.* --now \([0-9]*\) .*/\1/p' "${TOOL_STUB_DIR}/calls")
+    [ -n "${now}" ]
+    [ "$(cat "$(pr_head_oid_file_path 42)")" = "abc123 ${now}" ]
 }
 
-@test "ci_checks_timed_out returns true when elapsed time exceeds CI_CHECK_TIMEOUT_MINUTES" {
-    local pr_json='{"headRefOid":"abc123","statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null}]}'
-    local old_time
-    old_time=$(( $(date +%s) - 7200 ))
-    save_pr_head_oid 42 "abc123" "${old_time}"
-    CI_CHECK_TIMEOUT_MINUTES=60
+@test "pr_ci_gate passes no head commit when the PR names none (slice 103 of ~110)" {
+    local pr_json='{"statusCheckRollup":[]}'
+    tool_stub_answer 0 $'pending\n' discovery pr-ci-gate
     read_pr_fields "${pr_json}"
-    run ci_checks_timed_out 42
+    pr_ci_gate 42 "${pr_json}"
+    [ "${_PR_CI_GATE}" = pending ]
+    [[ "$(tool_stub_calls)" != *"--head-sha"* ]]
+}
+
+@test "pr_ci_gate warns and answers unknown when the tool fails or prints anything else (slice 103 of ~110)" {
+    local pr_json='{"headRefOid":"abc123","statusCheckRollup":[]}' answer
+    read_pr_fields "${pr_json}"
+    tool_stub_answer_once 3 "" discovery pr-ci-gate
+    run --separate-stderr pr_ci_gate 42 "${pr_json}"
     [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"discovery pr-ci-gate failed (exit 3) — cannot tell whether the pull request's CI checks are pending"* ]]
+    for answer in "" $'pending' $'pending\n\n' $'pending-restart\nx\n' $'settled\n' $'clear\ntimed-out\n'; do
+        tool_stub_answer_once 0 "${answer}" discovery pr-ci-gate
+        _PR_CI_GATE=""
+        pr_ci_gate 42 "${pr_json}" 2> "${TEST_TMP}/err"
+        [ "${_PR_CI_GATE}" = unknown ]
+        grep -q "discovery pr-ci-gate printed an answer the shell cannot read" "${TEST_TMP}/err"
+    done
+    [ ! -f "$(pr_head_oid_file_path 42)" ]
 }
 
-@test "ci_checks_timed_out resets the clock and returns false when the OID changes" {
-    local pr_json='{"headRefOid":"new-oid","statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null}]}'
-    local old_time
-    old_time=$(( $(date +%s) - 7200 ))
-    save_pr_head_oid 42 "old-oid" "${old_time}"
+@test "the tool stub's pr-ci-gate keeps the clock ci_checks_timed_out kept (slice 103 of ~110)" {
+    local pr_json='{"headRefOid":"abc123","statusCheckRollup":[]}' now
+    now=$(date +%s)
     CI_CHECK_TIMEOUT_MINUTES=60
     read_pr_fields "${pr_json}"
-    run ci_checks_timed_out 42
-    [ "${status}" -ne 0 ]
-    local state_file
-    state_file=$(pr_head_oid_file_path 42)
-    [[ "$(cat "${state_file}")" == "new-oid "* ]]
+    pr_ci_gate 42 "${pr_json}"
+    [ "${_PR_CI_GATE}" = clear ]
+    tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
+    pr_ci_gate 42 "${pr_json}"
+    [ "${_PR_CI_GATE}" = pending ]
+    [[ "$(cat "$(pr_head_oid_file_path 42)")" == "abc123 "* ]]
+    save_pr_head_oid 42 "abc123" "$((now - 7200))"
+    pr_ci_gate 42 "${pr_json}"
+    [ "${_PR_CI_GATE}" = timed-out ]
+    save_pr_head_oid 42 "old-oid" "$((now - 7200))"
+    pr_ci_gate 42 "${pr_json}"
+    [ "${_PR_CI_GATE}" = pending ]
+    [[ "$(cat "$(pr_head_oid_file_path 42)")" == "abc123 "* ]]
 }
 
-@test "ci_checks_timed_out returns false and writes no state when headRefOid is absent" {
-    local pr_json='{"statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null}]}'
-    read_pr_fields "${pr_json}"
-    run ci_checks_timed_out 42
-    [ "${status}" -ne 0 ]
-    local state_file
-    state_file=$(pr_head_oid_file_path 42)
-    [ ! -f "${state_file}" ]
-}
+@test "main skips a PR whose CI gate the tool cannot answer, with an error count and its repository still active (slice 103 of ~110)" {
+    tool_stub_answer 3 "" discovery pr-ci-gate
+    setup_main_mocks
+    priorities_feed_stub() {
+        printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":6,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]'
+    }
+    fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
+    fingerprint_pr_json() { printf 'fp-new\n'; }
+    load_pr_fingerprint()  { printf 'fp-old\n'; }
+    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
 
-@test "ci_checks_timed_out returns false and resets state when state file has no space (corrupted)" {
-    local pr_json='{"headRefOid":"abc123","statusCheckRollup":[{"name":"ci","status":"IN_PROGRESS","conclusion":null}]}'
-    local state_file
-    state_file=$(pr_head_oid_file_path 42)
-    mkdir -p "${SESSION_BASE_DIR}"
-    printf 'abc123' > "${state_file}"
-    CI_CHECK_TIMEOUT_MINUTES=60
-    read_pr_fields "${pr_json}"
-    run ci_checks_timed_out 42
-    [ "${status}" -ne 0 ]
-    [[ "$(cat "${state_file}")" == "abc123 "* ]]
+    run main
+    [ "${status}" -eq 0 ]
+    [ ! -f "${TEST_TMP}/claude_log" ]
+    [[ "${output}" == *"Failed to determine whether the CI checks of PR #5 in org/repo are pending — skipping this item for now"* ]]
+    [[ "${output}" == *"Skipping Issue #6 in org/repo — repo already has active work"* ]]
 }
 
 @test "main defers agent invocation when PR has pending CI checks within timeout" {

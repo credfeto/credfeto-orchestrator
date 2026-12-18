@@ -115,6 +115,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): the GitHub health gate decides through the tool; no answer stops the run
 - .NET rewrite (#252): the work list is read in one tool call; no answer stops the run
 - .NET rewrite (#252): the tool decides a PR's human and assignee stand-off; no answer skips it
+- .NET rewrite (#252): the tool decides a PR's CI wait and timeout; no answer skips it
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
