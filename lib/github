@@ -1099,80 +1099,49 @@ pr_json_assigned_to_another() {
     return 2
 }
 
-# Decides whether an open PR from the priorities feed is being driven by a human rather than the
-# bot (#1131): the bot has authored no commits on it, AND it is either a PR the bot itself
-# created (the issue workflow's draft PR, since taken over; "the bot" here is the AI agent account
-# or the PR create bot, PR_CREATOR_LOGIN, which opens that PR) or it contains commits authored by
-# a trusted human login.
-# Check order matters (#1134): a PR the bot CREATED with zero bot commits is a human takeover
-# regardless of its labels — issue-label sync can put a dependencies-ish label on any bot PR, so
-# the label must not be consulted first (that was the substring-exemption regression).  Only for
-# PRs the bot did NOT create does the "dependencies" label exempt the PR from the stand-off:
-# dependency PRs (dependabot and similar) contain no bot commits by design, carry customised
-# label variants like "npm dependencies" (hence a case-insensitive substring match), and must
-# not be treated as a human takeover even after a trusted human pushes a conflict fix (which
-# prompt they then get is decided separately, by branch, in pr_should_use_dependency_prompt).
-# The external dependency-bump tooling (credfeto-batch-updates) always pushes to a
-# "depends/..." branch and normally has its PR opened under "app/github-actions", so it never
-# hits the author-check below. It can, rarely, end up opened under the bot's own login instead
-# (observed on credfeto-enum-source-generation#118) — with zero bot commits yet (the bot has
-# never touched it), that would otherwise look identical to a real human takeover. Unlike a
-# label, the "depends/" and "dependabot/" prefixes (pr_field dependency-branch) are set once
-# at push time by the bump tooling and are never retroactively applied by label-sync, so checking
-# them ahead of the author check cannot reopen the #1134 hole: human/bot feature branches use
-# "fix/", "feat/", "perf/", etc., never these prefixes. A fork PR never counts (the branch name is
-# the fork author's choice); see pr_field dependency-branch.
-# Operates entirely on the caller's pr_json — fetch_pr_json already includes author, commits and
-# headRefName (#1134) — so the only remote failure mode is the identity lookup.
-# Returns 0 (human-driven — stand off), 1 (not human-driven — process normally), or 2 when the
-# identity lookup fails or jq cannot read the PR's author or commits (caller should skip the item for this tick).
-# The caller has just run read_pr_fields on this same pr_json, so the branch and label answers come from pr_field
-# dependency-branch and dependency-label; with no read to take them from it returns 2 (#252).
-pr_is_human_driven() {
-    local pr_json="$1" trusted_logins="$2" trusted_users dependency_branch dependency_label
-
-    resolve_gh_me || return 2
-
-    if commits_json_has_author_identity "${pr_json}" "${_GH_ME}" "${GIT_USER_EMAIL}"; then
-        return 1
+# Decides whether main stands off an open pull request it has just read (<pr_json>, after read_pr_fields), in one call
+# of the tool (`ORCHESTRATOR_CMD discovery pr-standoff`, slice 102 of ~110 of #252), and sets _PR_STANDOFF to the
+# answer:
+#   human-driven        a human is developing it (#1131): the bot (_GH_ME, or by GIT_USER_EMAIL a commit whose login
+#                       has not resolved, #1294) authored none of its commits, and either the bot or the PR create bot
+#                       (PR_CREATOR_LOGIN) opened it (the issue workflow's draft PR, since taken over) or a trusted human
+#                       committed to it. A dependency PR never is: by its same-repository depends/ or dependabot/
+#                       branch (pr_field dependency-branch, set once at push time, so checked ahead of the author), or,
+#                       for a PR the bot did not open, by a "dependencies" label in any case (#1134: issue-label sync can
+#                       put such a label on any bot PR, so it is not consulted for one). Only the trusted people in
+#                       <trusted_logins> (get_trusted_logins' list) count (trusted_users_from, #2181), none when that
+#                       read fails; a trusted human's commit is seen by its resolved login only.
+#   assigned            it is assigned to someone other than _GH_ME (#1142), and is not a dependency PR adopted by
+#                       trusted maintainers (#1977: leaving out _GH_ME and the PR create bot, #1981, it has an assignee
+#                       and all are trusted people; pr_json_is_owner_adopted_dependency_pr)
+#   none                main works it
+#   authorship-unknown  who is developing it cannot be told: the login lookup fails (resolve_gh_me), jq would fail on
+#                       its author or commits, or the tool fails or answers with anything else (with a warning). The
+#                       caller skips the item for this tick.
+pr_standoff_verdict() {
+    local pr_json="$1" trusted_logins="$2" trusted_users answer cmd_rc=0
+    local -a trusted_args=()
+    _PR_STANDOFF=authorship-unknown
+    resolve_gh_me || return 0
+    if trusted_users=$(trusted_users_from "${trusted_logins}"); then
+        trusted_args=(--trusted-users "${trusted_users}")
     fi
-
-    dependency_branch=$(pr_field dependency-branch) || return 2
-    if [ "${dependency_branch}" = true ]; then
-        return 1
+    answer=$(printf '%s' "${pr_json}" | "${ORCHESTRATOR_CMD}" discovery pr-standoff --me "${_GH_ME}" \
+        --email "${GIT_USER_EMAIL:-}" --creator "${PR_CREATOR_LOGIN:-prpixie}" \
+        ${trusted_args[@]+"${trusted_args[@]}"} && printf x) || cmd_rc=$?
+    if [ "${cmd_rc}" -ne 0 ]; then
+        warn "${ORCHESTRATOR_CMD} discovery pr-standoff failed (exit ${cmd_rc}) — cannot tell who is developing the pull request"
+        return 0
     fi
-
-    local jq_rc=0
-    printf '%s' "${pr_json}" | jq -e --arg me "${_GH_ME}" --arg creator "${PR_CREATOR_LOGIN:-prpixie}" \
-        "${_JQ_DEF_OWN_PR_AUTHOR}"' own_pr_author' > /dev/null 2>&1 || jq_rc=$?
-    case "${jq_rc}" in
-        0) return 0 ;;
-        1) ;;
-        *) return 2 ;;
+    case "${answer}" in
+        human-driven$'\n'x | assigned$'\n'x | none$'\n'x | authorship-unknown$'\n'x)
+            _PR_STANDOFF="${answer%$'\n'x}"
+            ;;
+        *)
+            warn "${ORCHESTRATOR_CMD} discovery pr-standoff printed an answer the shell cannot read — cannot tell who is developing the pull request"
+            ;;
     esac
-
-    dependency_label=$(pr_field dependency-label) || return 2
-    if [ "${dependency_label}" = true ]; then
-        return 1
-    fi
-
-    # NOTE: this scan keys on resolved .login only, unlike the bot's own identity check above —
-    # a trusted human's commit whose login hasn't resolved yet is invisible here, reintroducing
-    # the #1294 lag window for non-bot trusted identities (#1294 review). Not fixed here: unlike
-    # the bot's own GIT_USER_EMAIL, there is no "trusted emails" list anywhere in this codebase
-    # to fall back to (get_trusted_logins/WHITELISTED_USERS only ever carry logins) - closing
-    # this gap would need a genuinely new data source, not a threading-through of an existing one.
-    # A trusted human: the trusted Apps (get_trusted_apps) are not people (#2181)
-    trusted_users=$(trusted_users_from "${trusted_logins}") || return 1
-    jq_rc=0
-    printf '%s' "${pr_json}" | jq -e --arg me "${_GH_ME}" --argjson trusted "${trusted_users}" '
-        [(.commits // [])[] | (.authors // [])[] | .login // empty]
-        | any(. as $l | $l != $me and (($trusted | index($l)) != null))
-    ' > /dev/null 2>&1 || jq_rc=$?
-    case "${jq_rc}" in
-        0 | 1) return "${jq_rc}" ;;
-    esac
-    return 2
+    return 0
 }
 
 # Copies labels from all closing issues linked to a PR onto the PR, adding any that are missing.

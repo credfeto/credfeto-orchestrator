@@ -58,6 +58,10 @@ public sealed class DiscoveryCommandRunner
                 message: "pr-fields-for reads the pull request on stdin: call PrFields",
                 paramName: nameof(command)
             ),
+            DiscoveryRead.PR_STANDOFF => throw new ArgumentException(
+                message: "pr-standoff reads the pull request on stdin: call PrStandOff",
+                paramName: nameof(command)
+            ),
             DiscoveryRead.ISSUE_FIELDS => throw new ArgumentException(
                 message: "issue-fields reads the Issue on stdin: call IssueFields",
                 paramName: nameof(command)
@@ -308,6 +312,30 @@ public sealed class DiscoveryCommandRunner
                 Problem: "cannot pick the stand-off candidates: " + problem
             )
             : new(ExitCode: ExitCodes.Success, Printed: printed);
+    }
+
+    // Whether main stands off the pull request (Discovery.PrStandOff): one word and a newline, or exit 3 where
+    // read_pr_fields' read fails on it, which main never asks about. <pr> is the pull request as jq reads it,
+    // <commitsText> as the commits-have-author-identity predicate reads it
+    public static DiscoveryOutcome PrStandOff(string pr, string commitsText, PrStandOffRequest request)
+    {
+        string? answer = Discovery.PrStandOff.Decide(
+            pr: pr,
+            commitsText: commitsText,
+            me: request.Me,
+            email: request.Email,
+            creator: request.Creator,
+            trustedUsers: request.TrustedUsers,
+            problem: out string problem
+        );
+
+        return answer is null
+            ? new(
+                ExitCode: ExitCodes.Unparseable,
+                Printed: string.Empty,
+                Problem: "cannot decide the pull request stand-off: " + problem
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: answer);
     }
 
     // read_pr_fields' twenty fields of the pull request, each ended by a NUL, or exit 3 where jq fails on it, so the

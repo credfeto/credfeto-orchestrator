@@ -8486,6 +8486,4192 @@
       "tool": "answers"
     }
   ],
+  "prStandOff": [
+    {
+      "name": "slice 102 f000-0: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"PrPixie\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f000-12: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"PrPixie\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f000-2: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"PrPixie\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f000-52: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"PrPixie\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f000-8: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"PrPixie\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f001-0: none",
+      "pr": "{\"labels\":[{\"name\":\"Dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f001-12: none",
+      "pr": "{\"labels\":[{\"name\":\"Dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f001-2: none",
+      "pr": "{\"labels\":[{\"name\":\"Dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f001-52: none",
+      "pr": "{\"labels\":[{\"name\":\"Dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f001-8: none",
+      "pr": "{\"labels\":[{\"name\":\"Dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f002-0: none",
+      "pr": "{\"labels\":[{\"name\":\"npm dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f002-12: none",
+      "pr": "{\"labels\":[{\"name\":\"npm dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f002-2: none",
+      "pr": "{\"labels\":[{\"name\":\"npm dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f002-52: none",
+      "pr": "{\"labels\":[{\"name\":\"npm dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f002-8: none",
+      "pr": "{\"labels\":[{\"name\":\"npm dependencies\"}],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f003-0: human-driven",
+      "pr": "{\"labels\":[{\"name\":\"update-dependencies-major\"}],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f003-12: human-driven",
+      "pr": "{\"labels\":[{\"name\":\"update-dependencies-major\"}],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f003-2: human-driven",
+      "pr": "{\"labels\":[{\"name\":\"update-dependencies-major\"}],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f003-52: human-driven",
+      "pr": "{\"labels\":[{\"name\":\"update-dependencies-major\"}],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f003-8: human-driven",
+      "pr": "{\"labels\":[{\"name\":\"update-dependencies-major\"}],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f004-0: fields-fail",
+      "pr": "not json",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f004-12: fields-fail",
+      "pr": "not json",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f004-2: fields-fail",
+      "pr": "not json",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f004-52: fields-fail",
+      "pr": "not json",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f004-8: fields-fail",
+      "pr": "not json",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f005-0: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f005-12: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f005-2: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f005-52: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f005-8: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f006-0: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":null,\"email\":\"bot@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f006-12: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":null,\"email\":\"bot@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f006-2: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":null,\"email\":\"bot@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f006-52: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":null,\"email\":\"bot@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f006-8: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":null,\"email\":\"bot@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f007-0: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"humanuser\",\"email\":\"someone@example.com\"},{\"login\":\"humanuser\",\"email\":\"bot@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f007-12: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"humanuser\",\"email\":\"someone@example.com\"},{\"login\":\"humanuser\",\"email\":\"bot@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f007-2: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"humanuser\",\"email\":\"someone@example.com\"},{\"login\":\"humanuser\",\"email\":\"bot@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f007-52: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"humanuser\",\"email\":\"someone@example.com\"},{\"login\":\"humanuser\",\"email\":\"bot@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f007-8: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"humanuser\",\"email\":\"someone@example.com\"},{\"login\":\"humanuser\",\"email\":\"bot@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f008-0: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":null,\"email\":\"someone-else@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f008-12: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":null,\"email\":\"someone-else@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f008-2: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":null,\"email\":\"someone-else@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f008-52: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":null,\"email\":\"someone-else@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f008-8: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":null,\"email\":\"someone-else@example.com\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f009-0: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f009-12: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f009-2: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f009-52: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f009-8: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f010-0: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"prpixie\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f010-12: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"prpixie\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f010-2: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"prpixie\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f010-52: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"prpixie\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f010-8: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"prpixie\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f011-0: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"prpixie\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f011-12: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"prpixie\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f011-2: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"prpixie\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f011-52: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"prpixie\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f011-8: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"prpixie\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f012-0: none",
+      "pr": "{\"labels\":[],\"headRefName\":\"depends/update-funfair.codeanalysis/7.2.6.2145\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f012-12: none",
+      "pr": "{\"labels\":[],\"headRefName\":\"depends/update-funfair.codeanalysis/7.2.6.2145\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f012-2: none",
+      "pr": "{\"labels\":[],\"headRefName\":\"depends/update-funfair.codeanalysis/7.2.6.2145\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f012-52: none",
+      "pr": "{\"labels\":[],\"headRefName\":\"depends/update-funfair.codeanalysis/7.2.6.2145\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f012-8: none",
+      "pr": "{\"labels\":[],\"headRefName\":\"depends/update-funfair.codeanalysis/7.2.6.2145\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f013-0: human-driven",
+      "pr": "{\"labels\":[{\"name\":\"dependencies\"}],\"headRefName\":\"fix/123-something\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f013-12: human-driven",
+      "pr": "{\"labels\":[{\"name\":\"dependencies\"}],\"headRefName\":\"fix/123-something\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f013-2: human-driven",
+      "pr": "{\"labels\":[{\"name\":\"dependencies\"}],\"headRefName\":\"fix/123-something\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f013-52: human-driven",
+      "pr": "{\"labels\":[{\"name\":\"dependencies\"}],\"headRefName\":\"fix/123-something\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f013-8: human-driven",
+      "pr": "{\"labels\":[{\"name\":\"dependencies\"}],\"headRefName\":\"fix/123-something\",\"author\":{\"login\":\"testuser\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f014-0: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"someone-else\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f014-12: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"someone-else\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f014-2: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"someone-else\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f014-52: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"someone-else\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f014-8: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"someone-else\"},\"commits\":[{\"authors\":[{\"login\":\"credfeto\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f015-0: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f015-12: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f015-2: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f015-52: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f015-8: none",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"app/dependabot\"},\"commits\":[{\"authors\":[{\"login\":\"app/dependabot\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f016-0: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f016-12: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f016-2: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f016-52: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f016-8: human-driven",
+      "pr": "{\"labels\":[],\"author\":{\"login\":\"testuser\"},\"commits\":[]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f017-0: assigned",
+      "pr": "{\"headRefName\":\"dependabot/nuget/x-1.0.1\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f017-12: none",
+      "pr": "{\"headRefName\":\"dependabot/nuget/x-1.0.1\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f017-2: assigned",
+      "pr": "{\"headRefName\":\"dependabot/nuget/x-1.0.1\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f017-52: none",
+      "pr": "{\"headRefName\":\"dependabot/nuget/x-1.0.1\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f017-8: assigned",
+      "pr": "{\"headRefName\":\"dependabot/nuget/x-1.0.1\",\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f018-0: assigned",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"isCrossRepository\":false,\"assignees\":[{\"login\":\"ALICE\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f018-12: assigned",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"isCrossRepository\":false,\"assignees\":[{\"login\":\"ALICE\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f018-2: assigned",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"isCrossRepository\":false,\"assignees\":[{\"login\":\"ALICE\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f018-52: none",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"isCrossRepository\":false,\"assignees\":[{\"login\":\"ALICE\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f018-8: assigned",
+      "pr": "{\"headRefName\":\"depends/update-x/1.2.3\",\"isCrossRepository\":false,\"assignees\":[{\"login\":\"ALICE\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f019-0: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f019-12: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f019-2: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f019-52: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f019-8: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"alice\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f020-0: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f020-12: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f020-2: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f020-52: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f020-8: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f021-0: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f021-12: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f021-2: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f021-52: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f021-8: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"mallory\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f022-0: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f022-12: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f022-2: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f022-52: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f022-8: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f023-0: none",
+      "pr": "{\"headRefName\":\"depends/x\"}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f023-12: none",
+      "pr": "{\"headRefName\":\"depends/x\"}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f023-2: none",
+      "pr": "{\"headRefName\":\"depends/x\"}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f023-52: none",
+      "pr": "{\"headRefName\":\"depends/x\"}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f023-8: none",
+      "pr": "{\"headRefName\":\"depends/x\"}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f024-0: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":true,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f024-12: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":true,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f024-2: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":true,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f024-52: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":true,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f024-8: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"isCrossRepository\":true,\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f025-0: assigned",
+      "pr": "{\"headRefName\":\"feat/x\",\"labels\":[{\"name\":\"dependencies\"}],\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f025-12: assigned",
+      "pr": "{\"headRefName\":\"feat/x\",\"labels\":[{\"name\":\"dependencies\"}],\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f025-2: assigned",
+      "pr": "{\"headRefName\":\"feat/x\",\"labels\":[{\"name\":\"dependencies\"}],\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f025-52: assigned",
+      "pr": "{\"headRefName\":\"feat/x\",\"labels\":[{\"name\":\"dependencies\"}],\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f025-8: assigned",
+      "pr": "{\"headRefName\":\"feat/x\",\"labels\":[{\"name\":\"dependencies\"}],\"assignees\":[{\"login\":\"credfeto\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f026-0: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"TestUser\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f026-12: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"TestUser\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f026-2: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"TestUser\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f026-52: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"TestUser\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f026-8: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"TestUser\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f027-0: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"Copilot-Pull-Request-Reviewer\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f027-12: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"Copilot-Pull-Request-Reviewer\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f027-2: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"Copilot-Pull-Request-Reviewer\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f027-52: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"Copilot-Pull-Request-Reviewer\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f027-8: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"credfeto\"},{\"login\":\"Copilot-Pull-Request-Reviewer\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f028-0: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"github-advanced-security[bot]\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f028-12: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"github-advanced-security[bot]\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f028-2: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"github-advanced-security[bot]\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f028-52: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"github-advanced-security[bot]\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f028-8: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"github-advanced-security[bot]\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f029-0: assigned",
+      "pr": "{\"assignees\":[{\"login\":\"human\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f029-12: assigned",
+      "pr": "{\"assignees\":[{\"login\":\"human\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f029-2: assigned",
+      "pr": "{\"assignees\":[{\"login\":\"human\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f029-52: assigned",
+      "pr": "{\"assignees\":[{\"login\":\"human\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f029-8: assigned",
+      "pr": "{\"assignees\":[{\"login\":\"human\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f030-0: none",
+      "pr": "{\"assignees\":[{\"login\":\"TESTUSER\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f030-12: none",
+      "pr": "{\"assignees\":[{\"login\":\"TESTUSER\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f030-2: none",
+      "pr": "{\"assignees\":[{\"login\":\"TESTUSER\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f030-52: none",
+      "pr": "{\"assignees\":[{\"login\":\"TESTUSER\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f030-8: none",
+      "pr": "{\"assignees\":[{\"login\":\"TESTUSER\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f031-0: none",
+      "pr": "{}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f031-12: none",
+      "pr": "{}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f031-2: none",
+      "pr": "{}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f031-52: none",
+      "pr": "{}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f031-8: none",
+      "pr": "{}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f032-0: none",
+      "pr": "null",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f032-12: none",
+      "pr": "null",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f032-2: none",
+      "pr": "null",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f032-52: none",
+      "pr": "null",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f032-8: none",
+      "pr": "null",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f033-0: fields-fail",
+      "pr": "[]",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f033-12: fields-fail",
+      "pr": "[]",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f033-2: fields-fail",
+      "pr": "[]",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f033-52: fields-fail",
+      "pr": "[]",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f033-8: fields-fail",
+      "pr": "[]",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f034-0: fields-fail",
+      "pr": "5",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f034-12: fields-fail",
+      "pr": "5",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f034-2: fields-fail",
+      "pr": "5",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f034-52: fields-fail",
+      "pr": "5",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f034-8: fields-fail",
+      "pr": "5",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f035-0: fields-fail",
+      "pr": "{} {}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f035-12: fields-fail",
+      "pr": "{} {}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f035-2: fields-fail",
+      "pr": "{} {}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f035-52: fields-fail",
+      "pr": "{} {}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f035-8: fields-fail",
+      "pr": "{} {}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f036-0: human-driven",
+      "pr": "\ufeff{\"author\":{\"login\":\"testuser\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f036-12: human-driven",
+      "pr": "\ufeff{\"author\":{\"login\":\"testuser\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f036-2: human-driven",
+      "pr": "\ufeff{\"author\":{\"login\":\"testuser\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f036-52: human-driven",
+      "pr": "\ufeff{\"author\":{\"login\":\"testuser\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f036-8: human-driven",
+      "pr": "\ufeff{\"author\":{\"login\":\"testuser\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f037-0: fields-fail",
+      "pr": "{\"author\":{\"login\":\"te\\ud800stuser\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f037-12: fields-fail",
+      "pr": "{\"author\":{\"login\":\"te\\ud800stuser\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f037-2: fields-fail",
+      "pr": "{\"author\":{\"login\":\"te\\ud800stuser\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f037-52: fields-fail",
+      "pr": "{\"author\":{\"login\":\"te\\ud800stuser\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f037-8: fields-fail",
+      "pr": "{\"author\":{\"login\":\"te\\ud800stuser\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 f038-0: authorship-unknown",
+      "pr": "{\"author\":5}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f038-12: authorship-unknown",
+      "pr": "{\"author\":5}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f038-2: authorship-unknown",
+      "pr": "{\"author\":5}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f038-52: authorship-unknown",
+      "pr": "{\"author\":5}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f038-8: authorship-unknown",
+      "pr": "{\"author\":5}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f039-0: authorship-unknown",
+      "pr": "{\"author\":{\"login\":5}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f039-12: authorship-unknown",
+      "pr": "{\"author\":{\"login\":5}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f039-2: authorship-unknown",
+      "pr": "{\"author\":{\"login\":5}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f039-52: authorship-unknown",
+      "pr": "{\"author\":{\"login\":5}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f039-8: authorship-unknown",
+      "pr": "{\"author\":{\"login\":5}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f040-0: none",
+      "pr": "{\"author\":{\"login\":false},\"commits\":[{\"authors\":[{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f040-12: none",
+      "pr": "{\"author\":{\"login\":false},\"commits\":[{\"authors\":[{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f040-2: none",
+      "pr": "{\"author\":{\"login\":false},\"commits\":[{\"authors\":[{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f040-52: human-driven",
+      "pr": "{\"author\":{\"login\":false},\"commits\":[{\"authors\":[{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f040-8: none",
+      "pr": "{\"author\":{\"login\":false},\"commits\":[{\"authors\":[{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f041-0: none",
+      "pr": "{\"commits\":5,\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f041-12: authorship-unknown",
+      "pr": "{\"commits\":5,\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f041-2: authorship-unknown",
+      "pr": "{\"commits\":5,\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f041-52: authorship-unknown",
+      "pr": "{\"commits\":5,\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f041-8: none",
+      "pr": "{\"commits\":5,\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f042-0: none",
+      "pr": "{\"commits\":[5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f042-12: authorship-unknown",
+      "pr": "{\"commits\":[5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f042-2: authorship-unknown",
+      "pr": "{\"commits\":[5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f042-52: authorship-unknown",
+      "pr": "{\"commits\":[5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f042-8: none",
+      "pr": "{\"commits\":[5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f043-0: none",
+      "pr": "{\"commits\":[{\"authors\":[5]}],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f043-12: authorship-unknown",
+      "pr": "{\"commits\":[{\"authors\":[5]}],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f043-2: authorship-unknown",
+      "pr": "{\"commits\":[{\"authors\":[5]}],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f043-52: authorship-unknown",
+      "pr": "{\"commits\":[{\"authors\":[5]}],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f043-8: none",
+      "pr": "{\"commits\":[{\"authors\":[5]}],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f044-0: none",
+      "pr": "{\"commits\":[{\"authors\":[{\"login\":\"alice\"}]},5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f044-12: authorship-unknown",
+      "pr": "{\"commits\":[{\"authors\":[{\"login\":\"alice\"}]},5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f044-2: authorship-unknown",
+      "pr": "{\"commits\":[{\"authors\":[{\"login\":\"alice\"}]},5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f044-52: authorship-unknown",
+      "pr": "{\"commits\":[{\"authors\":[{\"login\":\"alice\"}]},5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f044-8: none",
+      "pr": "{\"commits\":[{\"authors\":[{\"login\":\"alice\"}]},5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f045-0: none",
+      "pr": "{\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]},5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f045-12: authorship-unknown",
+      "pr": "{\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]},5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f045-2: authorship-unknown",
+      "pr": "{\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]},5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f045-52: authorship-unknown",
+      "pr": "{\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]},5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f045-8: none",
+      "pr": "{\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]},5],\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f046-0: none",
+      "pr": "{\"commits\":{\"a\":{\"authors\":[{\"login\":\"alice\"}]}},\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f046-12: none",
+      "pr": "{\"commits\":{\"a\":{\"authors\":[{\"login\":\"alice\"}]}},\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f046-2: none",
+      "pr": "{\"commits\":{\"a\":{\"authors\":[{\"login\":\"alice\"}]}},\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f046-52: human-driven",
+      "pr": "{\"commits\":{\"a\":{\"authors\":[{\"login\":\"alice\"}]}},\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 f046-8: none",
+      "pr": "{\"commits\":{\"a\":{\"authors\":[{\"login\":\"alice\"}]}},\"author\":{\"login\":\"x\"}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t000a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t000b: authorship-unknown",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t000c: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t000d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t001a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t001b: authorship-unknown",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t001c: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t001d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t002a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "\"ali\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t002b: authorship-unknown",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "\"ali\"",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t002c: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "\"ali\"",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t002d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "\"ali\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t003a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[1,\"alice\",null]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t003b: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[1,\"alice\",null]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t003c: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[1,\"alice\",null]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t003d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[1,null]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t004a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"ALICE\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t004b: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"ALICE\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t004c: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"ALICE\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t004d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t005a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[[\"alice\"]]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t005b: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[[\"alice\"]]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t005c: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[[\"alice\"]]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t005d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[[\"alice\"]]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t006a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"testuser\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t006b: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"testuser\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t006c: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"testuser\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t006d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"testuser\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t007a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]\n[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t007b: authorship-unknown",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]\n[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t007c: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]\n[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t007d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]\n[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t008a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t008b: authorship-unknown",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t008c: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t008d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t009a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "5",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t009b: authorship-unknown",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "5",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t009c: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "5",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t009d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "5",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t010a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "null",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t010b: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "null",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t010c: assigned",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "null",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t010d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "null",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t011a: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"alice\"},{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"alice\",\"prpixie\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t011b: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":5}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"alice\",\"prpixie\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t011c: none",
+      "pr": "{\"headRefName\":\"depends/x\",\"assignees\":[{\"login\":\"alice\"}],\"commits\":[{\"authors\":[{\"login\":\"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"alice\",\"prpixie\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 t011d: none",
+      "pr": "{\"author\":{\"login\":\"x\"},\"commits\":[{\"authors\":[{\"login\":\"testuser\"},{\"login\":\"alice\"}]}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"prpixie\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00000: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"labels\": [{}, {\"name\": 5}], \"commits\": [{\"authors\": []}, {\"authors\": [{\"login\": [\"alice\"], \"email\": 5}, {\"login\": \"\", \"email\": \"\"}]}, {\"authors\": [{\"login\": null, \"email\": \"\"}]}], \"assignees\": [{\"login\": 5}, {\"login\": \"mallory\"}]}",
+      "me": "TestUser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00010: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"labels\": []}",
+      "me": "testuser",
+      "email": "",
+      "creator": "maker",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00030: none",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": null, \"isCrossRepository\": true, \"commits\": {\"k\": {\"authors\": [{\"login\": false, \"email\": \"bot@example.com\"}, {\"login\": \"app/dependabot\"}]}}}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00040: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"\"}, \"commits\": [{\"authors\": [{\"login\": \"b\\u00f6b\", \"email\": \"BOT@EXAMPLE.COM\"}]}, {}]}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00050: human-driven",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"labels\": [5], \"commits\": [{\"authors\": [{\"login\": [\"alice\"]}]}, {}], \"assignees\": [{\"login\": false}]}",
+      "me": "TestUser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00060: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"feat/1-x\", \"labels\": [{\"name\": 5}], \"commits\": [{\"authors\": [{\"login\": \"app/dependabot\"}, {\"login\": \"b\\u00f6b\", \"email\": \"someone@example.com\"}]}], \"assignees\": [{\"login\": {\"x\": 1}}]}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00080: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": \"\", \"assignees\": 5}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00090: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"commits\": [{\"authors\": null}], \"assignees\": [{\"login\": {\"x\": 1}}, {}, {\"login\": \"app/dependabot\"}]}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00100: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"commits\": [{\"authors\": {}}]}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00110: human-driven",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"PrPixie\"}, \"isCrossRepository\": true, \"commits\": [], \"assignees\": [{\"login\": {\"x\": 1}}, {\"login\": \"copilot-pull-request-reviewer\"}]}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00120: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": 5, \"isCrossRepository\": false, \"labels\": [{\"name\": \"NPM Dependencies\"}], \"commits\": {\"k\": {\"authors\": [5, {\"login\": \"b\u00f6b\", \"email\": \"Bot@Example.COM\"}]}}, \"assignees\": [{\"login\": false}, {\"login\": 5}, {\"login\": 5}]}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00130: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"feat/1-x\", \"isCrossRepository\": \"yes\", \"commits\": [{\"authors\": \"x\"}], \"assignees\": [{\"login\": \"copilot-pull-request-reviewer\"}, {\"login\": \"b\\u00f6b\"}]}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00140: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"Depends/x\", \"commits\": [{\"authors\": [{\"login\": false, \"email\": 5}, {\"login\": \"MAKER\", \"email\": null}]}], \"assignees\": [{\"login\": \"app/dependabot\"}, null, {\"login\": \"maker\"}]}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00150: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": false}, \"headRefName\": \"Depends/x\", \"commits\": [{\"authors\": [{\"login\": \"\", \"email\": null}]}, {\"authors\": {}}], \"assignees\": [{\"login\": \"\"}, {\"login\": null}, {\"login\": \"alice\"}]}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00170: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"labels\": [], \"commits\": [{\"authors\": [{\"login\": \"github-advanced-security[bot]\", \"email\": 5}, {\"login\": 5, \"email\": 5}]}, {\"authors\": \"x\"}, {\"authors\": [{\"login\": \"PRPIXIE\", \"email\": \"\"}]}]}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "[5]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00180: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"someone\"}, \"headRefName\": 5, \"commits\": [{\"authors\": [{\"login\": \"app/dependabot\", \"email\": \"\"}]}, {\"authors\": [{\"login\": [\"alice\"]}, {\"login\": false}]}, {\"authors\": [{\"login\": \"github-advanced-security[bot]\"}, {\"login\": \"copilot-pull-request-reviewer\"}]}]}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00190: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"github-advanced-security[bot]\"}, \"headRefName\": \"dependabot/nuget/y\", \"isCrossRepository\": false, \"labels\": [{\"name\": \"bug\"}], \"commits\": [{\"authors\": [{\"login\": \"b\\u00f6b\", \"email\": \"someone@example.com\"}, {\"login\": \"BOT\", \"email\": \"\"}]}, {\"authors\": []}, {\"authors\": []}], \"assignees\": [{\"login\": 5}, {\"login\": \"someone\"}]}",
+      "me": "bot",
+      "email": "",
+      "creator": "PrPixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00200: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": [\"alice\"]}, \"headRefName\": \"depends/x\", \"labels\": [5, {\"name\": \"dependencies\"}], \"commits\": [{\"authors\": [5, {\"login\": 5}]}, {\"authors\": [{\"login\": \"\", \"email\": null}, {\"login\": \"testuser\"}]}]}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00210: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": \"x\", \"commits\": [{\"authors\": []}, {\"authors\": [{\"login\": \"TESTUSER\", \"email\": 5}, {\"login\": \"someone\"}]}], \"assignees\": [{\"login\": \"PrPixie\"}, {\"login\": \"alice\"}]}",
+      "me": "testuser",
+      "email": "",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00220: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"labels\": [{\"name\": \"dependencies\"}], \"commits\": [{\"authors\": [{\"login\": \"CredFeto\", \"email\": \"\"}, {\"login\": \"\"}]}, {\"authors\": [{\"login\": \"\", \"email\": \"\"}]}, {}], \"assignees\": []}",
+      "me": "testuser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00230: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": null, \"isCrossRepository\": false, \"labels\": [5, {\"name\": 5}], \"commits\": []}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00240: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"\", \"labels\": [{\"name\": \"NPM Dependencies\"}, 5], \"commits\": [{\"authors\": []}, {\"authors\": [{\"email\": \"\"}]}]}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "maker",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00250: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"labels\": [], \"commits\": [], \"assignees\": [{\"login\": false}]}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00260: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"feat/1-x\", \"labels\": [{\"name\": \"NPM Dependencies\"}], \"assignees\": [{\"login\": false}]}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00270: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": \"feat/1-x\", \"labels\": [5, {}], \"commits\": [{\"authors\": [{\"login\": \"b\\u00f6b\"}, {\"login\": \"app/dependabot\", \"email\": \"bot@example.com\"}]}, {\"authors\": [{\"login\": \"copilot-pull-request-reviewer\", \"email\": \"bot@example.com\"}, {\"login\": null, \"email\": \"someone@example.com\"}]}], \"assignees\": [{\"login\": null}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00280: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": null, \"labels\": [{\"name\": \"NPM Dependencies\"}], \"commits\": [{\"authors\": []}, {\"authors\": []}], \"assignees\": [{\"login\": \"PrPixie\"}, {\"login\": \"BOT\"}, {\"login\": [\"alice\"]}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00290: human-driven",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"TestUser\"}, \"isCrossRepository\": \"yes\", \"labels\": [{\"name\": \"NPM Dependencies\"}], \"commits\": [{\"authors\": []}, {\"authors\": [{\"email\": \"\"}]}]}",
+      "me": "TestUser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00310: none",
+      "pr": "{\"state\": \"OPEN\", \"commits\": [{\"authors\": []}, {\"authors\": [{\"login\": \"\", \"email\": \"bot@example.com\"}, {\"login\": null}]}], \"assignees\": [{\"login\": \"BOT\"}, {\"login\": \"CredFeto\"}, {\"login\": false}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00320: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"labels\": [], \"commits\": [{\"authors\": [{\"login\": \"CredFeto\", \"email\": null}, {\"email\": \"\"}]}], \"assignees\": [5, {\"login\": 5}]}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00330: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"someone\"}, \"labels\": [], \"commits\": [{\"authors\": [{\"login\": \"b\\u00f6b\"}]}, {\"authors\": [5, {\"login\": [\"alice\"]}]}, {\"authors\": \"x\"}], \"assignees\": [{\"login\": \"CredFeto\"}, {\"login\": \"app/dependabot\"}, {\"login\": \"TestUser\"}]}",
+      "me": "TestUser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00340: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": \"depends/x\", \"isCrossRepository\": true, \"labels\": [], \"commits\": [{\"authors\": [{\"login\": 5}]}, {\"authors\": 5}]}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "maker",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00350: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"commits\": [{\"authors\": [{\"login\": \"credfeto\"}]}], \"assignees\": [{\"login\": 5}, {\"login\": \"credfeto\"}]}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00360: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"labels\": [], \"commits\": [{\"authors\": []}], \"assignees\": [{\"login\": \"b\u00f6b\"}]}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00370: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": null, \"isCrossRepository\": null, \"commits\": [{\"authors\": []}, 5, {\"authors\": [{\"login\": \"PRPIXIE\"}]}]}",
+      "me": "TestUser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00390: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"isCrossRepository\": true, \"commits\": [], \"assignees\": [{\"login\": \"alice\"}, {\"login\": {\"x\": 1}}, {\"login\": \"mallory\"}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00400: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"copilot-pull-request-reviewer\"}, \"headRefName\": \"Depends/x\", \"labels\": [{\"name\": \"dependencies\"}, {\"name\": \"NPM Dependencies\"}], \"commits\": [5]}",
+      "me": "testuser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00410: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"labels\": [{\"name\": 5}, {\"name\": 5}], \"commits\": [{\"authors\": [{\"login\": \"credfeto\"}]}, {\"authors\": [{\"login\": \"copilot-pull-request-reviewer\"}]}], \"assignees\": [{\"login\": false}]}",
+      "me": "bot",
+      "email": "",
+      "creator": "PrPixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00420: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": \"Depends/x\", \"isCrossRepository\": null, \"labels\": [{\"name\": \"bug\"}], \"commits\": [{\"authors\": 5}, {\"authors\": []}, {\"authors\": [{\"login\": \"alice\", \"email\": \"\"}, {\"login\": \"copilot-pull-request-reviewer\", \"email\": \"\"}]}], \"assignees\": [{\"login\": \"PRPIXIE\"}, \"x\", {\"login\": \"copilot-pull-request-reviewer\"}]}",
+      "me": "testuser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00430: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"dependabot/nuget/y\", \"isCrossRepository\": false, \"commits\": [], \"assignees\": []}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00440: human-driven",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"MAKER\"}, \"headRefName\": \"feat/1-x\", \"labels\": [5, {}], \"commits\": [], \"assignees\": [{\"login\": \"b\\u00f6b\"}]}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00450: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"\"}, \"headRefName\": \"feat/1-x\", \"labels\": null, \"commits\": [{\"authors\": {}}], \"assignees\": [{\"login\": 5}, {\"login\": {\"x\": 1}}, {\"login\": \"PrPixie\"}]}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00460: fields-fail",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"feat/1-x\", \"commits\": [{\"authors\": []}], \"assignees\": [{\"login\": \"maker\"}]} {\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"feat/1-x\", \"commits\": [{\"authors\": []}], \"assignees\": [{\"login\": \"maker\"}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 102 z00470: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"copilot-pull-request-reviewer\"}, \"isCrossRepository\": false, \"commits\": {}, \"assignees\": [{\"login\": \"b\u00f6t\"}]}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00480: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"labels\": [{\"name\": \"NPM Dependencies\"}], \"commits\": []}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00490: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"labels\": [5]}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00500: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"isCrossRepository\": false, \"labels\": [{}, {\"name\": \"dependencies\"}], \"commits\": [{\"authors\": [{\"login\": [\"alice\"], \"email\": \"\"}]}, {\"authors\": [{\"login\": \"someone\", \"email\": \"Bot@Example.COM\"}]}, {\"authors\": null}], \"assignees\": []}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00510: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"commits\": [{\"authors\": [{\"login\": [\"alice\"], \"email\": \"Bot@Example.COM\"}]}], \"assignees\": [{\"login\": \"alice\"}]}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00520: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": 5}, \"isCrossRepository\": false, \"commits\": []}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00530: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": \"depends/x\", \"isCrossRepository\": null, \"labels\": [{\"name\": \"dependencies\"}, {\"name\": 5}], \"commits\": []}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00540: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"Depends/x\", \"labels\": [{}], \"assignees\": []}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00550: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"\", \"labels\": [5]}",
+      "me": "testuser",
+      "email": "",
+      "creator": "PrPixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00560: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"TESTUSER\"}, \"headRefName\": \"Depends/x\", \"labels\": [{\"name\": \"dependencies\"}, {\"name\": 5}], \"commits\": [{\"authors\": [{\"login\": \"credfeto\", \"email\": \"\"}]}, {\"authors\": [{\"email\": \"BOT@EXAMPLE.COM\"}]}], \"assignees\": [{\"login\": \"github-advanced-security[bot]\"}]}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00570: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": \"x\", \"headRefName\": \"dependabot/nuget/y\", \"labels\": [{\"name\": \"NPM Dependencies\"}], \"commits\": [{\"authors\": [{\"login\": \"app/dependabot\"}, {\"login\": \"someone\", \"email\": \"Bot@Example.COM\"}]}]}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[\"CREDFETO\",\"ALICE\",\"testuser\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00580: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": \"x\", \"headRefName\": 5, \"assignees\": [{\"login\": \"testuser\"}, {\"login\": \"prpixie\"}]}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[\"CREDFETO\",\"ALICE\",\"testuser\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00590: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": \"x\", \"headRefName\": 5, \"labels\": [{\"name\": \"dependencies\"}, 5], \"commits\": [{\"authors\": [{\"login\": \"PRPIXIE\"}, {\"login\": \"\"}]}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": "[5]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00600: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"feat/1-x\", \"labels\": [{\"name\": \"Blocked\"}, {\"name\": 5}], \"commits\": [{\"authors\": \"x\"}, {\"authors\": []}], \"assignees\": [{\"login\": \"copilot-pull-request-reviewer\"}, {\"login\": 5}]}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00610: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"b\u00f6b\"}, \"headRefName\": 5, \"labels\": [{\"name\": 5}], \"commits\": [{\"authors\": [{\"login\": \"bot\", \"email\": \"BOT@EXAMPLE.COM\"}, 5]}, {\"authors\": []}], \"assignees\": [{\"login\": \"mallory\"}]}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00620: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"labels\": [], \"commits\": []}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"CREDFETO\",\"ALICE\",\"testuser\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00630: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"copilot-pull-request-reviewer\"}, \"isCrossRepository\": false, \"assignees\": [{\"login\": \"bot\"}, {\"login\": \"PRPIXIE\"}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00650: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": \"Depends/x\", \"isCrossRepository\": true, \"commits\": [{\"authors\": 5}], \"assignees\": [{\"login\": {\"x\": 1}}, {\"login\": \"app/dependabot\"}]}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00660: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": null, \"isCrossRepository\": false, \"labels\": 5, \"commits\": [], \"assignees\": [\"x\"]}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": "[\"CREDFETO\",\"ALICE\",\"testuser\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00670: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": null}, \"headRefName\": \"dependabot/nuget/y\", \"labels\": [], \"commits\": [{\"authors\": [{\"login\": \"TESTUSER\"}]}], \"assignees\": [{\"login\": \"github-advanced-security[bot]\"}, {\"login\": \"CredFeto\"}, {\"login\": null}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00680: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": [\"alice\"]}, \"commits\": [{\"authors\": []}, {\"authors\": []}]}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00690: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"b\\u00f6b\"}, \"headRefName\": \"dependabot/nuget/y\", \"labels\": [], \"commits\": [{\"authors\": []}], \"assignees\": [null]}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00710: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"feat/1-x\", \"labels\": [{\"name\": 5}, {\"name\": \"dependencies\"}], \"commits\": [], \"assignees\": [{\"login\": \"\"}]}",
+      "me": "bot",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00720: none",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"depends/x\", \"commits\": [5, {\"authors\": [{\"login\": [\"alice\"], \"email\": null}]}], \"assignees\": []}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00730: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"someone\"}, \"isCrossRepository\": null, \"labels\": [{\"name\": \"NPM Dependencies\"}, {\"name\": \"Blocked\"}], \"commits\": [], \"assignees\": []}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[5]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00740: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": false}, \"labels\": [{\"name\": \"NPM Dependencies\"}, {\"name\": 5}], \"commits\": [{}, {\"authors\": []}, {\"authors\": [{\"login\": [\"alice\"]}]}], \"assignees\": []}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00750: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"isCrossRepository\": true, \"commits\": [{\"authors\": 5}, {\"authors\": null}, {\"authors\": [{\"login\": \"\", \"email\": null}, {\"login\": \"bot\"}]}], \"assignees\": [{\"login\": \"PRPIXIE\"}, {\"login\": \"mallory\"}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00760: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": [\"alice\"]}, \"labels\": [{\"name\": \"bug\"}, {}], \"commits\": [], \"assignees\": []}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00770: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"assignees\": [{\"login\": \"b\\u00f6b\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00780: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"github-advanced-security[bot]\"}, \"headRefName\": \"dependabot/nuget/y\", \"isCrossRepository\": null, \"labels\": [], \"commits\": []}",
+      "me": "TestUser",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00790: human-driven",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"MAKER\"}, \"headRefName\": \"\", \"labels\": [{}, {\"name\": \"dependencies\"}], \"commits\": [{\"authors\": []}], \"assignees\": []}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00800: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"\", \"labels\": [{\"name\": 5}, {\"name\": \"Blocked\"}], \"assignees\": [{\"login\": \"PRPIXIE\"}, {\"login\": false}]}",
+      "me": "testuser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"CREDFETO\",\"testuser\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00810: none",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"Depends/x\", \"labels\": [], \"assignees\": []}",
+      "me": "TestUser",
+      "email": "",
+      "creator": "maker",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00820: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"commits\": [{\"authors\": 5}, {\"authors\": [{\"login\": \"b\\u00f6t\"}, {\"login\": \"alice\"}]}]}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00830: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"depends/x\", \"labels\": [{\"name\": \"dependencies\"}, {\"name\": \"dependencies\"}], \"commits\": [{\"authors\": []}, {\"authors\": [\"x\"]}], \"assignees\": [{\"login\": \"PRPIXIE\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00840: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": [\"alice\"]}, \"headRefName\": \"dependabot/nuget/y\", \"isCrossRepository\": true, \"commits\": [{\"authors\": []}, {\"authors\": [{\"login\": \"someone\", \"email\": \"\"}]}, {\"authors\": [{\"login\": \"credfeto\"}]}], \"assignees\": [{\"login\": \"BOT\"}, {\"login\": \"github-advanced-security[bot]\"}]}",
+      "me": "bot",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00850: none",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"Depends/x\", \"labels\": [{\"name\": \"bug\"}]}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00860: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"Depends/x\", \"labels\": [{}, {}], \"commits\": [{\"authors\": 5}, {\"authors\": [{\"login\": \"b\u00f6b\"}, {}]}, {\"authors\": []}]}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": "\"alice\"",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00870: none",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"feat/1-x\", \"isCrossRepository\": null, \"labels\": [{\"name\": \"bug\"}], \"commits\": [{\"authors\": [{\"login\": \"alice\"}]}, {\"authors\": []}, {\"authors\": [{\"login\": \"app/dependabot\", \"email\": \"\"}, {\"login\": \"copilot-pull-request-reviewer\", \"email\": null}]}], \"assignees\": [{\"login\": 5}]}",
+      "me": "bot",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00880: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": {\"x\": 1}}, \"headRefName\": 5, \"isCrossRepository\": \"yes\", \"commits\": [{\"authors\": []}, {\"authors\": []}]}",
+      "me": "testuser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00900: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"app/dependabot\"}, \"labels\": [{\"name\": \"NPM Dependencies\"}, {\"name\": \"dependencies\"}], \"commits\": []}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00910: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"credfeto\"}, \"isCrossRepository\": false, \"assignees\": []}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00920: human-driven",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"PrPixie\"}, \"labels\": [{}, {}], \"commits\": {\"k\": {}}}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00930: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"github-advanced-security[bot]\"}, \"headRefName\": \"feat/1-x\", \"assignees\": [\"x\"]}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00940: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"BOT\"}, \"headRefName\": \"dependabot/nuget/y\", \"labels\": [], \"commits\": [{\"authors\": []}], \"assignees\": [{\"login\": [\"alice\"]}]}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00950: human-driven",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"PrPixie\"}, \"headRefName\": \"\", \"labels\": [], \"commits\": {\"k\": {}}, \"assignees\": [{\"login\": \"b\\u00f6b\"}, {\"login\": \"CredFeto\"}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": "[5]",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00960: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": [\"alice\"]}, \"headRefName\": null, \"commits\": [{}, {\"authors\": [{\"login\": [\"alice\"], \"email\": \"\"}]}, {\"authors\": []}], \"assignees\": [{\"login\": \"\"}, {\"login\": \"someone\"}, {\"login\": \"b\u00f6b\"}]}",
+      "me": "testuser",
+      "email": "",
+      "creator": "maker",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00970: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"depends/x\", \"isCrossRepository\": false, \"labels\": [{\"name\": \"NPM Dependencies\"}], \"commits\": [{\"authors\": []}, {\"authors\": [{\"login\": \"PRPIXIE\", \"email\": \"bot@example.com\"}, {\"login\": 5, \"email\": \"bot@example.com\"}]}, {\"authors\": []}], \"assignees\": \"x\"}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"CREDFETO\",\"ALICE\",\"testuser\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00980: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"b\\u00f6b\"}, \"headRefName\": \"Depends/x\", \"isCrossRepository\": false, \"labels\": [{\"name\": 5}, {\"name\": \"bug\"}], \"commits\": [], \"assignees\": [{\"login\": \"PRPIXIE\"}]}",
+      "me": "bot",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z00990: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"labels\": [{\"name\": \"dependencies\"}, {\"name\": 5}], \"commits\": [{\"authors\": [{\"login\": {\"x\": 1}}]}, {\"authors\": [{\"login\": \"github-advanced-security[bot]\", \"email\": \"\"}]}], \"assignees\": []}",
+      "me": "TestUser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01000: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"\", \"commits\": [{\"authors\": [{\"login\": \"B\\u00d6T\", \"email\": \"\"}]}]}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01020: human-driven",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"prpixie\"}, \"commits\": [{\"authors\": [{\"login\": \"someone\"}, {\"login\": \"credfeto\"}]}, {\"authors\": [{\"login\": false, \"email\": \"Bot@Example.COM\"}, {\"login\": \"\"}]}, {\"authors\": [{\"login\": null, \"email\": \"someone@example.com\"}, []]}], \"assignees\": [{\"login\": {\"x\": 1}}, {\"login\": \"github-advanced-security[bot]\"}, {\"login\": \"b\\u00f6b\"}]}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01030: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"feat/1-x\", \"isCrossRepository\": \"yes\", \"labels\": [{}, {\"name\": \"bug\"}], \"commits\": [{\"authors\": []}], \"assignees\": [{\"login\": \"alice\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01040: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": \"x\", \"headRefName\": \"Depends/x\", \"isCrossRepository\": null, \"labels\": [], \"commits\": [{\"authors\": [{\"login\": \"\"}, {\"login\": \"b\u00f6t\"}]}, {\"authors\": [{\"login\": \"alice\", \"email\": \"\"}, {\"login\": {\"x\": 1}}]}, {\"authors\": []}], \"assignees\": [{\"login\": \"b\u00f6b\"}]}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01050: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"\", \"labels\": [{\"name\": 5}], \"commits\": false, \"assignees\": []}",
+      "me": "bot",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01060: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"commits\": [{\"authors\": []}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": "\"alice\"",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01070: none",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"Depends/x\", \"commits\": [{\"authors\": [{\"login\": \"\", \"email\": \"BOT@EXAMPLE.COM\"}, {\"login\": 5, \"email\": null}]}, {\"authors\": [null]}], \"assignees\": [{\"login\": \"testuser\"}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01080: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"isCrossRepository\": \"yes\", \"labels\": [], \"commits\": [{\"authors\": [{\"email\": 5}]}]}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01090: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"feat/1-x\", \"commits\": [{\"authors\": [{\"login\": \"credfeto\"}]}], \"assignees\": [{}, {\"login\": \"b\u00f6b\"}, {\"login\": 5}]}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01100: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"labels\": [{\"name\": \"dependencies\"}], \"commits\": {\"k\": {\"authors\": [{\"login\": \"PRPIXIE\"}, {\"login\": 5, \"email\": \"BOT@EXAMPLE.COM\"}]}}, \"assignees\": {}}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01110: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"Depends/x\", \"isCrossRepository\": true, \"labels\": [{\"name\": \"NPM Dependencies\"}], \"commits\": [{\"authors\": [{\"login\": \"github-advanced-security[bot]\", \"email\": \"BOT@EXAMPLE.COM\"}]}, {\"authors\": []}, {\"authors\": [{\"login\": \"\"}, {\"login\": \"b\\u00f6b\", \"email\": 5}]}]}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01120: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": null, \"labels\": [], \"commits\": [{\"authors\": []}, {\"authors\": []}], \"assignees\": []}",
+      "me": "TestUser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01130: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": false}, \"headRefName\": null, \"isCrossRepository\": false, \"commits\": [{\"authors\": [{\"login\": \"bot\", \"email\": \"someone@example.com\"}]}], \"assignees\": [{\"login\": \"app/dependabot\"}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01150: human-driven",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"BOT\"}, \"isCrossRepository\": true, \"commits\": [{\"authors\": [{\"login\": 5}, {\"login\": null, \"email\": \"someone@example.com\"}]}, {\"authors\": [{\"login\": \"someone\"}, {\"login\": 5}]}], \"assignees\": [{\"login\": \"\"}]}",
+      "me": "bot",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "human-driven",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01160: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": false}, \"labels\": [{\"name\": \"dependencies\"}], \"commits\": [{\"authors\": [{\"login\": \"github-advanced-security[bot]\"}, {\"login\": false}]}], \"assignees\": [{\"login\": \"TESTUSER\"}]}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01170: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"copilot-pull-request-reviewer\"}, \"headRefName\": \"depends/x\", \"isCrossRepository\": null, \"labels\": [{\"name\": \"dependencies\"}], \"commits\": [{\"authors\": [{\"login\": \"b\u00f6b\", \"email\": \"\"}]}, {\"authors\": [{\"login\": \"copilot-pull-request-reviewer\", \"email\": \"Bot@Example.COM\"}]}], \"assignees\": [{}]}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01180: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": false}, \"isCrossRepository\": false, \"commits\": [{\"authors\": [{\"login\": \"CredFeto\", \"email\": \"bot@example.com\"}, {\"login\": \"alice\"}]}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01190: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"mallory\"}, \"commits\": [], \"assignees\": [{\"login\": \"someone\"}]}",
+      "me": "TestUser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"alice\",5]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01200: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"Depends/x\", \"commits\": [{\"authors\": {}}]}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[\"CREDFETO\",\"ALICE\",\"testuser\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01210: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": null, \"isCrossRepository\": true, \"labels\": [], \"assignees\": []}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01220: none",
+      "pr": "{\"state\": \"OPEN\", \"labels\": [5], \"commits\": []}",
+      "me": "bot",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01230: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"feat/1-x\", \"commits\": [{\"authors\": [[], {\"login\": [\"alice\"], \"email\": null}]}]}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01240: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"labels\": [5, {\"name\": 5}], \"commits\": [{\"authors\": []}, {\"authors\": [{\"login\": \"someone\", \"email\": null}, {\"login\": \"TESTUSER\"}]}, {\"authors\": []}], \"assignees\": [{\"login\": \"copilot-pull-request-reviewer\"}, {\"login\": \"TESTUSER\"}, {\"login\": {\"x\": 1}}]}",
+      "me": "testuser",
+      "email": "",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"CREDFETO\",\"ALICE\",\"testuser\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01250: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"\", \"labels\": [{\"name\": 5}, {\"name\": \"Blocked\"}], \"commits\": [{\"authors\": 5}], \"assignees\": 5}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01270: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"depends/x\", \"commits\": [], \"assignees\": [{\"login\": null}, {\"login\": \"mallory\"}]}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01280: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"CredFeto\"}, \"headRefName\": \"feat/1-x\", \"commits\": [{\"authors\": [{\"login\": \"b\u00f6b\"}, {\"login\": \"credfeto\"}]}, {\"authors\": []}], \"assignees\": [{\"login\": \"MAKER\"}, {\"login\": \"bot\"}]}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": "{\"a\":\"alice\"}",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01290: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"depends/x\", \"labels\": [{\"name\": \"NPM Dependencies\"}, 5], \"assignees\": [{\"login\": 5}]}",
+      "me": "b\u00f6t",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01300: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"commits\": null, \"assignees\": {}}",
+      "me": "TestUser",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01310: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"labels\": [{\"name\": \"NPM Dependencies\"}], \"commits\": \"x\", \"assignees\": []}",
+      "me": "TestUser",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01330: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"PrPixie\"}, \"headRefName\": \"feat/1-x\", \"labels\": [{}, {\"name\": \"bug\"}], \"commits\": [{\"authors\": [{\"login\": \"b\\u00f6t\", \"email\": \"\"}]}, {\"authors\": []}, {\"authors\": [{\"login\": \"copilot-pull-request-reviewer\", \"email\": \"Bot@Example.COM\"}, {\"login\": \"\"}]}]}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01340: assigned",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"dependabot/nuget/y\", \"commits\": [{\"authors\": [{\"login\": \"b\\u00f6t\"}, {\"login\": \"github-advanced-security[bot]\"}]}], \"assignees\": [{\"login\": false}, {\"login\": \"someone\"}]}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01350: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"commits\": [{}, {\"authors\": [{\"login\": \"alice\", \"email\": null}]}, 5], \"assignees\": []}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"CREDFETO\",\"ALICE\",\"testuser\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01360: none",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"Depends/x\", \"labels\": [], \"commits\": [{\"authors\": []}, {\"authors\": []}], \"assignees\": [{\"login\": \"PRPIXIE\"}, \"x\", {\"login\": \"b\u00f6t\"}]}",
+      "me": "b\u00f6t",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01370: none",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"depends/x\", \"isCrossRepository\": null, \"labels\": [{\"name\": \"Blocked\"}], \"commits\": [{\"authors\": [{\"login\": \"PrPixie\"}]}], \"assignees\": [{\"login\": {\"x\": 1}}, {\"login\": {\"x\": 1}}]}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01380: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"labels\": [{\"name\": \"NPM Dependencies\"}, 5], \"commits\": []}",
+      "me": "TestUser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01390: none",
+      "pr": "{\"state\": \"OPEN\", \"headRefName\": \"depends/x\", \"isCrossRepository\": \"yes\", \"labels\": 5, \"commits\": [{\"authors\": [{\"login\": null, \"email\": null}]}]}",
+      "me": "testuser",
+      "email": "",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01400: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": [\"alice\"]}, \"headRefName\": \"dependabot/nuget/y\", \"labels\": [{\"name\": \"bug\"}, {\"name\": 5}], \"commits\": [{\"authors\": \"x\"}, {\"authors\": [{\"login\": \"github-advanced-security[bot]\", \"email\": null}, {\"email\": \"Bot@Example.COM\"}]}, {}], \"assignees\": \"x\"}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "maker",
+      "trustedUsers": "[\"credfeto\",\"alice\"]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01410: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"labels\": [{\"name\": \"dependencies\"}], \"commits\": [{\"authors\": []}]}",
+      "me": "TestUser",
+      "email": "bot@example.com",
+      "creator": "PrPixie",
+      "trustedUsers": null,
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01420: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": [\"alice\"]}, \"labels\": [], \"commits\": null}",
+      "me": "TestUser",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01430: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"feat/1-x\", \"labels\": [], \"commits\": []}",
+      "me": "bot",
+      "email": "bot@example.com",
+      "creator": "prpixie",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01440: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {}, \"headRefName\": \"depends/x\", \"isCrossRepository\": \"yes\", \"commits\": []}",
+      "me": "testuser",
+      "email": "bot@example.com",
+      "creator": "maker",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01450: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": \"feat/1-x\", \"labels\": [{\"name\": \"bug\"}, {\"name\": \"NPM Dependencies\"}], \"commits\": [], \"assignees\": [{\"login\": \"TESTUSER\"}, {\"login\": \"PRPIXIE\"}]}",
+      "me": "testuser",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": null,
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01460: authorship-unknown",
+      "pr": "{\"state\": \"OPEN\", \"author\": 5, \"headRefName\": \"feat/1-x\", \"isCrossRepository\": null, \"labels\": [{\"name\": \"NPM Dependencies\"}], \"commits\": [{\"authors\": []}, {\"authors\": []}, {\"authors\": []}], \"assignees\": null}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "prpixie",
+      "trustedUsers": "[\"credfeto\"]",
+      "verdict": "authorship-unknown",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01470: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": {\"login\": \"\"}, \"headRefName\": \"\", \"assignees\": {}}",
+      "me": "b\u00f6t",
+      "email": "",
+      "creator": "maker",
+      "trustedUsers": "[]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01480: none",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"headRefName\": \"feat/1-x\", \"isCrossRepository\": true, \"labels\": [{\"name\": \"Blocked\"}], \"commits\": [{\"authors\": [{\"login\": \"TestUser\", \"email\": null}, {\"login\": null, \"email\": null}]}, {\"authors\": [{\"login\": \"CredFeto\"}, {\"login\": \"\"}]}], \"assignees\": [{\"login\": {\"x\": 1}}]}",
+      "me": "TestUser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 102 z01490: assigned",
+      "pr": "{\"state\": \"OPEN\", \"author\": null, \"labels\": [], \"commits\": [], \"assignees\": [{\"login\": \"\"}]}",
+      "me": "testuser",
+      "email": "Bot@Example.COM",
+      "creator": "prpixie",
+      "trustedUsers": "\"alice\"",
+      "verdict": "assigned",
+      "tool": "answers"
+    }
+  ],
   "blockedLabel": [
     {
       "name": "no labels field",

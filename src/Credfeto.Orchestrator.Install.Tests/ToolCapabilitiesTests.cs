@@ -96,6 +96,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("config validate")]
     [InlineData("discovery github-gate")]
     [InlineData("discovery work-queue")]
+    [InlineData("discovery pr-standoff")]
     [InlineData("discord payload work-item")]
     [InlineData("discord truncate")]
     [InlineData("git checkout-tracking-branch")]

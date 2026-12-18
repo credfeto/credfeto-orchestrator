@@ -21,6 +21,8 @@ namespace Credfeto.Orchestrator.Commands;
 // discovery standoff-candidates --issue <n> --trusted <json> [--me <login>] [--creator <login>] (the open PRs on stdin)
 // discovery pr-fields (the pull request on stdin)
 // discovery pr-fields-for --me <login> (the pull request on stdin)
+// discovery pr-standoff --me <login> [--email <email>] [--creator <login>] [--trusted-users <json>] (the pull request
+//     on stdin)
 // discovery issue-fields [--me <login>] (the Issue on stdin)
 // discovery queued-items --repo <owner/repo> (the priorities list on stdin)
 // discovery board-approved-items --option-id <id> (a page of the Workflow board's items on stdin)
@@ -65,13 +67,15 @@ public static class DiscoveryCommandParser
     private const string FIELD = "--field";
     private const string TITLE = "--title";
     private const string COUNT = "--count";
+    private const string EMAIL = "--email";
+    private const string TRUSTED_USERS = "--trusted-users";
 
     // lib/globals' defaults for PRIORITIES_FETCH_RETRY_* and GH_COLLABORATORS_RETRY_*
     private const int DEFAULT_ATTEMPTS = 3;
     private const int DEFAULT_DELAY_SECS = 2;
 
     private const string READS =
-        "priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
+        "priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
         + "board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, "
         + "github-response-names, feed-response-field, project-status-field, project-status-conversion or "
         + "issue-number-by-title";
@@ -92,6 +96,7 @@ public static class DiscoveryCommandParser
         ["standoff-candidates"] = DiscoveryRead.STANDOFF_CANDIDATES,
         ["pr-fields"] = DiscoveryRead.PR_FIELDS,
         ["pr-fields-for"] = DiscoveryRead.PR_FIELDS_FOR,
+        ["pr-standoff"] = DiscoveryRead.PR_STANDOFF,
         ["issue-fields"] = DiscoveryRead.ISSUE_FIELDS,
         ["queued-items"] = DiscoveryRead.QUEUED_ITEMS,
         ["board-approved-items"] = DiscoveryRead.BOARD_APPROVED_ITEMS,
@@ -116,7 +121,7 @@ public static class DiscoveryCommandParser
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
             error =
-                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
+                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
                 + "|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field"
                 + "|github-response-names|feed-response-field|project-status-field|project-status-conversion"
                 + "|issue-number-by-title [options]";
@@ -170,6 +175,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.STANDOFF_CANDIDATES => StandOffCandidates(options: options, error: out error),
             DiscoveryRead.PR_FIELDS => PrFields,
             DiscoveryRead.PR_FIELDS_FOR => PrFieldsFor(options: options, error: out error),
+            DiscoveryRead.PR_STANDOFF => PrStandOff(options: options, error: out error),
             DiscoveryRead.ISSUE_FIELDS => IssueFields(options),
             DiscoveryRead.QUEUED_ITEMS => QueuedItems(options: options, error: out error),
             DiscoveryRead.BOARD_APPROVED_ITEMS
@@ -250,6 +256,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.STANDOFF_CANDIDATES => [ISSUE, ME, CREATOR, TRUSTED],
             DiscoveryRead.PR_FIELDS => [],
             DiscoveryRead.PR_FIELDS_FOR => [ME],
+            DiscoveryRead.PR_STANDOFF => [ME, EMAIL, CREATOR, TRUSTED_USERS],
             DiscoveryRead.ISSUE_FIELDS => [ME],
             DiscoveryRead.QUEUED_ITEMS => [REPO],
             DiscoveryRead.BOARD_APPROVED_ITEMS => [OPTION_ID],
@@ -381,6 +388,33 @@ public static class DiscoveryCommandParser
         string? me = Required(options: options, option: ME, error: out error);
 
         return me is null ? null : WorkItems with { Read = DiscoveryRead.PR_FIELDS_FOR, User = me };
+    }
+
+    // The pull request comes on stdin; --me is required, --email and --creator are empty when missing, and a missing
+    // --trusted-users is null (trusted_users_from failed, so no trusted user counts), which an empty one is not
+    private static DiscoveryCommand? PrStandOff(Dictionary<string, List<string>> options, out string error)
+    {
+        string? me = Required(options: options, option: ME, error: out error);
+
+        if (me is null)
+        {
+            return null;
+        }
+
+        string? trustedUsers = options.TryGetValue(key: TRUSTED_USERS, value: out List<string>? trusted)
+            ? trusted[^1]
+            : null;
+
+        return WorkItems with
+        {
+            Read = DiscoveryRead.PR_STANDOFF,
+            PrStandOff = new(
+                Me: me,
+                Email: Optional(options: options, option: EMAIL),
+                Creator: Optional(options: options, option: CREATOR),
+                TrustedUsers: trustedUsers
+            ),
+        };
     }
 
     // The Issue comes on stdin; --me is the login the assignee answer is for (User), with no answer when it is missing.

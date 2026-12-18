@@ -299,7 +299,7 @@ public static class PrFields
     // Whether jq -e '((.headRefName // "") | test("^(depends|dependabot)/")) and ((.isCrossRepository // false) | not)'
     // succeeds: jq's ^ anchors at the start of the string and the test is case-sensitive; test fails on anything but a
     // string, and a failing jq -e is false
-    private static bool IsDependencyBranch(JqValue value)
+    internal static bool IsDependencyBranch(JqValue value)
     {
         JqValue branch = JqOps.Alternative(
             value: JqOps.Field(value: value, name: "headRefName"),
@@ -321,7 +321,7 @@ public static class PrFields
     // Whether jq -e '[(.labels // [])[] | .name | ascii_downcase] | any(contains("dependencies"))' succeeds: labels that
     // cannot be iterated, a label that is not an object or null, or a name that is not a string make jq fail, and a
     // failing jq -e is false
-    private static bool HasDependencyLabel(JqValue value)
+    internal static bool HasDependencyLabel(JqValue value)
     {
         try
         {
@@ -351,6 +351,12 @@ public static class PrFields
         return JqFormatter.ToJson(
             JqOps.Alternative(value: JqOps.Field(value: value, name: "comments"), fallback: JqValue.EmptyArray)
         );
+    }
+
+    // The pull request as read_pr_fields' read takes it (Parse), for the stand-off (PrStandOff)
+    internal static JqValue? ReadValue(string pr, out string problem)
+    {
+        return Parse(pr: pr, problem: out problem);
     }
 
     // The pull request as jq reads it, or null with the reason where jq fails: it is not one JSON text, or jq cannot

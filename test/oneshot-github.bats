@@ -501,13 +501,6 @@ stub_open_prs_and_commits() {
     [ "${output}" = "Some_Bot" ]
 }
 
-@test "pr_is_human_driven compares the PR author without regard to case (#1517)" {
-    _GH_ME="testuser"
-    read_pr_fields '{"labels":[],"author":{"login":"PrPixie"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"PrPixie"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
-}
-
 @test "list_bot_created_open_prs follows an overridden PR_CREATOR_LOGIN (#1517)" {
     _GH_ME="testuser"
     PR_CREATOR_LOGIN="other-bot"
@@ -587,35 +580,6 @@ STUBEOF
     run resolve_resumable_issue_branch 42
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
-}
-
-# --- pr_is_human_driven (#1131) -------------------------------------------------
-# Operates on the caller's pr_json (author/commits included by fetch_pr_json, #1134) — no gh
-# fetch of its own; the stubs below exist only to prove no call happens or to fail resolve_gh_me.
-
-@test "pr_is_human_driven exempts a dependencies-labelled dependency PR even after a trusted human pushed to it" {
-    _GH_ME="testuser"
-    # No gh call should be needed — everything comes from the passed pr_json.
-    make_stub gh 'exit 1'
-    read_pr_fields '{"labels":[{"name":"Dependencies"}],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-    run pr_is_human_driven '{"labels":[{"name":"Dependencies"}],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_is_human_driven exempts customised dependency label variants like 'npm dependencies' (#1134)" {
-    _GH_ME="testuser"
-    read_pr_fields '{"labels":[{"name":"npm dependencies"}],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"app/dependabot"}]}]}'
-    run pr_is_human_driven '{"labels":[{"name":"npm dependencies"}],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"app/dependabot"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_is_human_driven stands off a taken-over bot PR regardless of a dependencies-ish label (#1134)" {
-    _GH_ME="testuser"
-    # Issue-label sync can put any label on a bot-created PR — a takeover must win over the
-    # label exemption (the author check runs first).
-    read_pr_fields '{"labels":[{"name":"update-dependencies-major"}],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-    run pr_is_human_driven '{"labels":[{"name":"update-dependencies-major"}],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
 }
 
 # --- resolve_gh_me (#1085) ----------------------------------------------------
@@ -987,13 +951,6 @@ esac'
     [ "${status}" -eq 2 ]
     run pr_json_assigned_to_another '{"assignees":[]}' testuser '[]'
     [ "${status}" -eq 1 ]
-}
-
-@test "pr_is_human_driven returns 2 when the pull request's fields cannot be read (#252)" {
-    _GH_ME=testuser
-    if read_pr_fields 'not json' 2> /dev/null; then false; fi
-    run pr_is_human_driven 'not json' '["credfeto"]'
-    [ "${status}" -eq 2 ]
 }
 
 @test "dirty_branch_owned_by_queued_item returns 2, with a warning, when the queue cannot be read (#252)" {

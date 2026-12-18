@@ -87,6 +87,13 @@
 #                                          ran before the tool did (Blocked: a label named blocked in any case), exit 0;
 #                                          exit 3 when jq fails on the input. The reads themselves are tested in C#
 #                                          (test/fixtures/discovery-parity.json)
+#   discovery pr-standoff --me <login> [--email <e>] [--creator <login>] [--trusted-users <json>]
+#                                          prints human-driven, assigned, none or authorship-unknown and a newline,
+#                                          worked out with the jq programs and checks main's PR stand-off ran before
+#                                          the tool did (pr_is_human_driven, the commits-have-author-identity predicate,
+#                                          pr_json_assigned_to_another), exit 0; exit 3 when the input is not one JSON
+#                                          object or null. The decision itself is tested in C#
+#                                          (test/fixtures/discovery-parity.json, prStandOff)
 #   discovery feed-response-field --field <f>
 #                                          reads the feed response on stdin with the self-install's bootstrap jq
 #                                          filters (lib/self-install), exit 0; exit 3 when jq fails on it
@@ -807,6 +814,68 @@ case "$1 ${2:-}" in
             + (if $hasme == "1" then [try ([(.assignees // [])[] | .login // "" | ascii_downcase] as $l
                 | ($l | length > 0) and ($l | index($me | ascii_downcase) == null)) catch false | b] else [] end)
             | .[] | . + "\u0000"' "${stdin_file}" 2> /dev/null || exit 3
+        exit 0
+        ;;
+    "discovery pr-standoff")
+        # A stand-in of the checks main's PR stand-off ran before the tool did (slice 102 of ~110), so the main loop's
+        # tests can run; the decision itself is tested in C# (DiscoveryParityTests, test/fixtures/discovery-parity.json)
+        declare -A opt=()
+        hastrusted=0
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+            [ "${args[i]}" != --trusted-users ] || hastrusted=1
+        done
+        jq -s -e 'length == 1 and (.[0] | type == "object" or type == "null")' "${stdin_file}" > /dev/null 2>&1 || exit 3
+        pr_jq() {
+            jq -e --arg me "${opt[me]:-}" --arg email "${opt[email]:-}" --arg creator "${opt[creator]:-}" "$@" \
+                "${stdin_file}" > /dev/null 2>&1
+        }
+        # shellcheck disable=SC2016
+        identity='[(.commits // [])[] | ((.authors // []) | map(.login // "") | map(select(. != ""))) as $r
+            | ($r | index($me) != null) or (($email != "") and ($r | length == 0)
+                and ((.authors // []) | any((.email // "" | ascii_downcase) == ($email | ascii_downcase))))] | any'
+        dependency_branch='((.headRefName // "") | test("^(depends|dependabot)/")) and ((.isCrossRepository // false) | not)'
+        verdict=""
+        if ! pr_jq "${identity}" && ! pr_jq "${dependency_branch}"; then
+            rc=0
+            # shellcheck disable=SC2016
+            pr_jq '((.author.login // "") | ascii_downcase) as $l | ($l == ($me | ascii_downcase) or $l == ($creator | ascii_downcase))' \
+                || rc=$?
+            case "${rc}" in
+                0) verdict=human-driven ;;
+                1)
+                    if [ "${hastrusted}" = 1 ] \
+                        && ! pr_jq '[(.labels // [])[] | .name | ascii_downcase] | any(contains("dependencies"))'; then
+                        rc=0
+                        # shellcheck disable=SC2016
+                        pr_jq --argjson trusted "${opt[trusted-users]}" '[(.commits // [])[] | (.authors // [])[] | .login // empty]
+                            | any(. as $l | $l != $me and (($trusted | index($l)) != null))' || rc=$?
+                        case "${rc}" in
+                            0) verdict=human-driven ;;
+                            1) ;;
+                            *) verdict=authorship-unknown ;;
+                        esac
+                    fi
+                    ;;
+                *) verdict=authorship-unknown ;;
+            esac
+        fi
+        if [ -z "${verdict}" ]; then
+            verdict=none
+            # shellcheck disable=SC2016
+            if ! { [ "${hastrusted}" = 1 ] && pr_jq "${dependency_branch}" \
+                && pr_jq --argjson trusted "${opt[trusted-users]}" '([$trusted[] | strings | ascii_downcase
+                    | select(endswith("[bot]") | not)] - [($me | ascii_downcase), ($creator | ascii_downcase),
+                    "copilot-pull-request-reviewer", ""]) as $adopters
+                    | ([(.assignees // [])[] | .login // "" | ascii_downcase]
+                        - ([$me, $creator] | map(ascii_downcase) - [""])) as $logins
+                    | ($logins | length > 0) and all($logins[]; . as $login | $adopters | index($login) != null)'; } \
+                && pr_jq '[(.assignees // [])[] | .login // "" | ascii_downcase] as $l
+                    | ($l | length > 0) and ($l | index($me | ascii_downcase) == null)'; then
+                verdict=assigned
+            fi
+        fi
+        printf '%s\n' "${verdict}"
         exit 0
         ;;
     "discovery feed-response-field")

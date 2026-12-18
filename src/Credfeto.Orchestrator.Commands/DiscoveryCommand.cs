@@ -11,7 +11,8 @@ namespace Credfeto.Orchestrator.Commands;
 // logins and trusted logins (null for every other read); Repository is the queued items' --repo (empty for every other
 // read); BoardId is the Workflow board reads' --option-id (board-approved-items) or --project-id (board-item-card,
 // board-collaborator-invite), board-response-field's --field or board-setup-issue's --title, empty for every other
-// read; BoardCount is board-collaborator-invite's --count (0 for every other read)
+// read; BoardCount is board-collaborator-invite's --count (0 for every other read); PrStandOff is the pull request
+// stand-off's logins, email and trusted users (null for every other read)
 [DebuggerDisplay("Read={Read}, Endpoint={Endpoint}")]
 public sealed record DiscoveryCommand(
     DiscoveryRead Read,
@@ -25,5 +26,6 @@ public sealed record DiscoveryCommand(
     StandOffRequest? StandOff = null,
     string Repository = "",
     string BoardId = "",
-    int BoardCount = 0
+    int BoardCount = 0,
+    PrStandOffRequest? PrStandOff = null
 );

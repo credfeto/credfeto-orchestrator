@@ -115,16 +115,6 @@ stub_pr_merged() {
     read_pr_fields '{"headRefName":"depends/x","isCrossRepository":false}'
     run pr_field dependency-branch
     [ "${output}" = true ]
-    _GH_ME="testuser"
-    local fork same
-    fork='{"headRefName":"depends/x","isCrossRepository":true,"author":{"login":"alice"},"commits":[{"authors":[{"login":"alice"}]}]}'
-    same='{"headRefName":"depends/x","isCrossRepository":false,"author":{"login":"alice"},"commits":[{"authors":[{"login":"alice"}]}]}'
-    read_pr_fields "${fork}"
-    run pr_is_human_driven "${fork}" '["alice"]'
-    [ "${status}" -eq 0 ]
-    read_pr_fields "${same}"
-    run pr_is_human_driven "${same}" '["alice"]'
-    [ "${status}" -eq 1 ]
 }
 
 @test "pr_should_use_dependency_prompt never applies to a PR from a fork, whatever its branch is called" {
@@ -414,113 +404,6 @@ main_dependency_flag() {
 @test "main gives a depends/ PR from a fork the full flow" {
     main_dependency_flag "depends/dotnet/10.0.1" '[{"path":"global.json"}]' true > "${TEST_TMP}/flag"
     [ "$(tail -1 "${TEST_TMP}/flag")" = "false" ]
-}
-
-@test "pr_is_human_driven returns 1 when the bot has authored a commit" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
-    _GH_ME="testuser"
-    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"testuser"}]}]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"testuser"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_is_human_driven returns 1 when login is unresolved but GIT_USER_EMAIL matches (#1294)" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
-    _GH_ME="testuser"
-    GIT_USER_EMAIL="bot@example.com"
-    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":null,"email":"bot@example.com"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_is_human_driven still returns 0 for a human takeover even if a co-author email matches GIT_USER_EMAIL (spoofing guard, #1294 review)" {
-    # A human taking over a bot-created PR could add a "Co-Authored-By" trailer carrying the
-    # bot's own commit-author email (trivially copyable from the bot's git history) without ever
-    # controlling the bot's GitHub account. The resolved login on that commit is genuinely the
-    # human's own — the human-takeover verdict must not flip back to "still bot-driven" just
-    # because an unauthenticated email string happens to match.
-    _GH_ME="testuser"
-    GIT_USER_EMAIL="bot@example.com"
-    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"humanuser","email":"someone@example.com"},{"login":"humanuser","email":"bot@example.com"}]}]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"humanuser","email":"someone@example.com"},{"login":"humanuser","email":"bot@example.com"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_is_human_driven still detects a bot-created taken-over PR when the sole commit's email does not match GIT_USER_EMAIL (#1294)" {
-    # Regression guard: the email fallback must not swallow the existing "zero bot commits"
-    # takeover signal (author.login == bot, but no commit — bot or otherwise-matching-email —
-    # was ever authored by the bot) into a false "still bot-driven" verdict.
-    _GH_ME="testuser"
-    GIT_USER_EMAIL="bot@example.com"
-    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":null,"email":"someone-else@example.com"}]}]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":null,"email":"someone-else@example.com"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_is_human_driven returns 0 for a bot-created PR with zero bot commits (taken over)" {
-    _GH_ME="testuser"
-    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_is_human_driven returns 0 for a PR opened by the PR create bot with zero bot commits (taken over) (#1517)" {
-    _GH_ME="testuser"
-    read_pr_fields '{"labels":[],"author":{"login":"prpixie"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"prpixie"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_is_human_driven returns 1 for a PR opened by the PR create bot that has the AI agent's commits (#1517)" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
-    _GH_ME="testuser"
-    read_pr_fields '{"labels":[],"author":{"login":"prpixie"},"commits":[{"authors":[{"login":"testuser"}]}]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"prpixie"},"commits":[{"authors":[{"login":"testuser"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_is_human_driven exempts a not-yet-claimed dependency-bump PR opened under the bot's own login (credfeto-enum-source-generation#118)" {
-    _GH_ME="testuser"
-    # The bump tooling's commit is authored by the trusted owner login, and this one rare case
-    # got opened under the bot's own account instead of the usual app/github-actions — with zero
-    # bot commits yet, that would otherwise look identical to a real takeover. The "depends/"
-    # branch — set once at push time, never by label-sync — must win instead.
-    read_pr_fields '{"labels":[],"headRefName":"depends/update-funfair.codeanalysis/7.2.6.2145","author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-    run pr_is_human_driven '{"labels":[],"headRefName":"depends/update-funfair.codeanalysis/7.2.6.2145","author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_is_human_driven still stands off a taken-over bot PR on a non-depends branch (#1134 guard)" {
-    _GH_ME="testuser"
-    # A real feature-branch takeover must not be exempted just because it also carries a
-    # dependencies-ish label — the branch-name exemption above must not widen this hole.
-    read_pr_fields '{"labels":[{"name":"dependencies"}],"headRefName":"fix/123-something","author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-    run pr_is_human_driven '{"labels":[{"name":"dependencies"}],"headRefName":"fix/123-something","author":{"login":"testuser"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_is_human_driven returns 0 when a trusted human authored commits on a non-bot PR" {
-    _GH_ME="testuser"
-    read_pr_fields '{"labels":[],"author":{"login":"someone-else"},"commits":[{"authors":[{"login":"credfeto"}]}]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"someone-else"},"commits":[{"authors":[{"login":"credfeto"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_is_human_driven returns 1 for an untrusted automation PR (dependabot-style, unlabelled)" {
-    _GH_ME="testuser"
-    read_pr_fields '{"labels":[],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"app/dependabot"}]}]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"app/dependabot"},"commits":[{"authors":[{"login":"app/dependabot"}]}]}' '["credfeto"]'
-    [ "${status}" -eq 1 ]
-}
-
-@test "pr_is_human_driven returns 2 when the identity lookup fails" {
-    _GH_ME=""
-    GH_USER_RETRY_ATTEMPTS=1
-    GH_USER_RETRY_DELAY_SECS=0
-    make_stub gh 'exit 1'
-    read_pr_fields '{"labels":[],"author":{"login":"testuser"},"commits":[]}'
-    run pr_is_human_driven '{"labels":[],"author":{"login":"testuser"},"commits":[]}' '["credfeto"]'
-    [ "${status}" -eq 2 ]
 }
 
 # --- main() skip_repos integration tests -------------------------------------
