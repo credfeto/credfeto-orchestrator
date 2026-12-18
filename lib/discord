@@ -3,7 +3,7 @@
 # priorities-unreachable, blocked-item, PR-needs-approval, Claude container error,
 # permission-denials, session-stalled, daily session digest, and rate-limited notices. Also the
 # shared item-URL builder they use, and the payload builders (build_discord_*_payload) most of
-# them post, which the .NET tool builds (#252), as it does the item-status log, the no-work breakdown,
+# them post, which the .NET tool builds (#252), as it does the item-status log, the no-work breakdown and title,
 # truncate_for_display, discord_text_slice and the item JSON field reads (discord_item_field). They have no jq path
 # since slice 68 of ~70: where this file's comments say jq, the tool does what that jq program did, and it reads text
 # that is not UTF-8 as jq did, each bad sequence a U+FFFD.
@@ -309,6 +309,44 @@ _build_no_work_item_breakdown() {
         --length-unit "$(_discord_length_unit)" <<< "${items_json}"
 }
 
+# Prints the title of notify_discord_no_work's notice for the tick's counts, in this order: owner, count_blocked,
+# count_unchanged, count_active_repo, count_not_open, count_error, count_human_driven (#252). The tool builds it:
+# "[owner] " when there is an owner, "No actionable work items found.", then in brackets each count bash's
+# [ "$n" -gt 0 ] takes as greater than zero, as "<label>: <count>" exactly as it was given. Returns 1, printing
+# nothing, with a warning, when the tool fails, refuses (an owner that is not UTF-8 or holds U+FFFD) or is missing, or prints anything
+# but one line of that shape: the caller then sends no notice. The notice is only a report, never what the tick does,
+# so the run carries on.
+_no_work_title() {
+    local owner="$1" answer title rest prefix=""
+    [ -z "${owner}" ] || prefix="[${owner}] "
+    # The x keeps the tool's newline, so an answer with more or fewer lines is never mistaken for one
+    answer=$(_discord_text_from_tool no-work-title --owner "${owner}" --blocked "$2" --unchanged "$3" \
+        --active-repo "$4" --not-open "$5" --errors "$6" --human-driven "$7" < /dev/null && printf x) || return 1
+    title=${answer%$'\n'x}
+    rest=${title#"${prefix}No actionable work items found."}
+    if [ "${title}" = "${answer}" ] || [ "${rest}" = "${title}" ] || ! _no_work_title_detail "${rest}"; then
+        warn "${ORCHESTRATOR_CMD} discord no-work-title printed a title the shell cannot read"
+        return 1
+    fi
+    printf '%s' "${title}"
+}
+
+# Whether text is what follows the no-work title's headline: nothing, or " (" then one or more
+# "<label>: <count>" joined by ", " (labels blocked, unchanged, repo-active, not-open, errors, human-driven, in that
+# order, each at most once; a count is what bash's test reads as a number: white space, an optional sign, digits,
+# white space) then ")"
+_no_work_title_detail() {
+    local text="$1" label
+    [ -n "${text}" ] || return 0
+    [ "${text:0:2}" = " (" ] && [ "${text: -1}" = ")" ] || return 1
+    text="${text:2:${#text}-3}, "
+    for label in blocked unchanged repo-active not-open errors human-driven; do
+        [[ "${text}" =~ ^${label}:\ [[:space:]]*[-+]?[0-9]+[[:space:]]*,\ (.*)$ ]] || continue
+        text="${BASH_REMATCH[1]}"
+    done
+    [ -z "${text}" ]
+}
+
 # Prints the no-work payload notify_discord_no_work posts, built from the values it hands to jq, in this order:
 # title, description. The tool builds it (_discord_payload_from_tool).
 build_discord_no_work_payload() {
@@ -336,21 +374,11 @@ notify_discord_no_work() {
     local count_error="${6:-0}"
     local count_human_driven="${7:-0}"
     local items_json="${8:-[]}"
-    local prefix title detail description payload
-    if [ -n "${owner}" ]; then
-        prefix="[${owner}] "
-    else
-        prefix=""
-    fi
-    title="${prefix}No actionable work items found."
-    detail=""
-    [ "${count_blocked}" -gt 0 ]     && detail="${detail:+${detail}, }blocked: ${count_blocked}"
-    [ "${count_unchanged}" -gt 0 ]   && detail="${detail:+${detail}, }unchanged: ${count_unchanged}"
-    [ "${count_active_repo}" -gt 0 ] && detail="${detail:+${detail}, }repo-active: ${count_active_repo}"
-    [ "${count_not_open}" -gt 0 ]    && detail="${detail:+${detail}, }not-open: ${count_not_open}"
-    [ "${count_error}" -gt 0 ]       && detail="${detail:+${detail}, }errors: ${count_error}"
-    [ "${count_human_driven}" -gt 0 ] && detail="${detail:+${detail}, }human-driven: ${count_human_driven}"
-    [ -n "${detail}" ] && title="${title} (${detail})"
+    local title description payload
+
+    title=$(_no_work_title "${owner}" "${count_blocked}" "${count_unchanged}" "${count_active_repo}" \
+        "${count_not_open}" "${count_error}" "${count_human_driven}") \
+        || { warn "Discord: failed to build the no-work title"; return 0; }
 
     description="$(_build_no_work_item_breakdown "${items_json}")"
 
