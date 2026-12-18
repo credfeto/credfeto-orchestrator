@@ -24,6 +24,7 @@ public static class DiscordTexts
                 defaultRepo: options[DiscordTextCommandParser.DefaultRepo],
                 unit: NoWorkBreakdown.ParseUnit(options[DiscordTextCommandParser.LengthUnit])
             ),
+            DiscordTextKind.NO_WORK_TITLE => NoWorkTitle.Build(options),
             DiscordTextKind.SLICE => DisplayTruncation.Slice(
                 text: DiscordTextInput.RawText(input),
                 maxLength: options[DiscordTextCommandParser.MaxLength]

@@ -7,6 +7,7 @@ public enum DiscordTextKind
     ITEM_STATUS,
     ITEM_STATUS_LOG,
     NO_WORK_BREAKDOWN,
+    NO_WORK_TITLE,
     SLICE,
     TRUNCATE,
 }

@@ -9,7 +9,7 @@ namespace Credfeto.Orchestrator.Discord;
 
 // credfeto-orchestrator discord payload ...: prints the webhook payload a lib/discord builder prints, byte for byte as
 // jq --null-input prints it; posting it, and every dedup marker, stays in bash. discord item-status, item-status-log,
-// no-work-breakdown and truncate print what the lib/discord text function of that name prints.
+// no-work-breakdown, no-work-title and truncate print what the lib/discord text function of that name prints.
 public static class DiscordCommandRunner
 {
     public const int Usage = 2;
@@ -31,6 +31,8 @@ public static class DiscordCommandRunner
                credfeto-orchestrator discord item-status --type <t> --id <i> --repo <r> --reason <text>
                credfeto-orchestrator discord item-status-log < entries
                credfeto-orchestrator discord no-work-breakdown --default-repo <r> --length-unit <unit> < items
+               credfeto-orchestrator discord no-work-title --owner <o> --blocked <n> --unchanged <n> --active-repo <n>
+                                     --not-open <n> --errors <n> --human-driven <n>
                credfeto-orchestrator discord slice --max-length <n> < text
                credfeto-orchestrator discord truncate --max-length <n> < text
 
@@ -61,7 +63,9 @@ public static class DiscordCommandRunner
         The text commands print what the lib/discord function prints: item-status the compact item-status object
         (record_item_status), item-status-log the entries on stdin as one compact array (serialize_item_status_log),
         no-work-breakdown the no-work notice's item lines for the items JSON on stdin (_build_no_work_item_breakdown,
-        --default-repo being REPO_FULL and --length-unit characters or bytes, as bash's ${#var} counts in its locale)
+        --default-repo being REPO_FULL and --length-unit characters or bytes, as bash's ${#var} counts in its locale),
+        no-work-title the no-work notice's title for the tick's counts (notify_discord_no_work: "[owner] " when
+        --owner is not empty, then each count bash's [ "$n" -gt 0 ] takes as greater than zero, as it was given)
         and truncate the text on stdin cut to --max-length code points with the truncation notice
         (truncate_for_display). Their stdin is what the function hands jq, followed by the one newline a here-string
         adds, which is dropped.
@@ -69,11 +73,11 @@ public static class DiscordCommandRunner
         Text that is not UTF-8 is read as jq 1.8.2 reads it, every bad sequence replaced with U+FFFD: an --arg
         value's bytes come from the process's own command line, and truncate and slice read stdin in jq's raw reads.
 
-        Exit codes: 0 printed; 2 a usage error; 3 the text cannot be built exactly as jq would build it (an
-        --argjson value or JSON input that is not UTF-8, a number that is not a plain JSON integer, JSON jq might
-        read differently or would fail on, a summary that is not compact JSON or that the jq program would fail on,
-        or a message that takes too long to mask), so lib/discord fails as it would if jq failed; 125 the text could
-        not be written.
+        Exit codes: 0 printed; 2 a usage error; 3 the text cannot be built exactly as jq would build it (an --argjson
+        value or JSON input that is not UTF-8, a no-work-title --owner that is not UTF-8 or holds U+FFFD, a number that
+        is not a plain JSON integer, JSON jq might read differently or would fail on, a summary that is not compact JSON
+        or that the jq program would fail on, or a message that takes too long to mask), so lib/discord fails as it
+        would if jq failed; 125 the text could not be written.
         """;
 
     public static ValueTask<int> RunAsync(

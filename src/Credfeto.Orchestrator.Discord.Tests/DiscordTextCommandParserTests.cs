@@ -19,6 +19,13 @@ public sealed class DiscordTextCommandParserTests : TestBase
         "length-unit",
         "bytes"
     )]
+    [InlineData(
+        "discord|no-work-title|--owner|o|--blocked|1|--unchanged|0|--active-repo|0|--not-open|0|--errors|0"
+            + "|--human-driven|2",
+        DiscordTextKind.NO_WORK_TITLE,
+        "human-driven",
+        "2"
+    )]
     [InlineData("discord|truncate|--max-length|900", DiscordTextKind.TRUNCATE, "max-length", "900")]
     [InlineData("discord|slice|--max-length|240", DiscordTextKind.SLICE, "max-length", "240")]
     [InlineData("discord|item-field|--field|title", DiscordTextKind.ITEM_FIELD, "field", "title")]
@@ -30,7 +37,10 @@ public sealed class DiscordTextCommandParserTests : TestBase
         Assert.NotNull(command);
         Assert.Equal(expected: kind, actual: command.Kind);
         Assert.Equal(expected: value, actual: command.Options[option]);
-        Assert.Equal(expected: kind != DiscordTextKind.ITEM_STATUS, actual: command.ReadsInput);
+        Assert.Equal(
+            expected: kind is not (DiscordTextKind.ITEM_STATUS or DiscordTextKind.NO_WORK_TITLE),
+            actual: command.ReadsInput
+        );
         Assert.Equal(expected: string.Empty, actual: error);
     }
 
@@ -69,7 +79,8 @@ public sealed class DiscordTextCommandParserTests : TestBase
     )]
     [InlineData(
         "discord|payload|no-work",
-        "expected: discord item-field|item-status|item-status-log|no-work-breakdown|slice|truncate --<option> <value> ..."
+        "expected: discord item-field|item-status|item-status-log|no-work-breakdown|no-work-title|slice|truncate"
+            + " --<option> <value> ..."
     )]
     public static void AnythingElseIsAUsageError(string args, string expected)
     {
@@ -84,6 +95,7 @@ public sealed class DiscordTextCommandParserTests : TestBase
     [InlineData("discord|slice", true)]
     [InlineData("discord|item-field", true)]
     [InlineData("discord|item-status", true)]
+    [InlineData("discord|no-work-title", true)]
     [InlineData("discord|payload", false)]
     [InlineData("discord", false)]
     [InlineData("state|truncate", false)]
