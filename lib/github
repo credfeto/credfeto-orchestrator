@@ -354,25 +354,21 @@ pr_field() {
 }
 
 # Fills _ISSUE_FIELDS with what the main loop reads from an Issue it has just fetched (<issue_json>,
-# fetch_issue_json's JSON): $(jq -r '.state'), $(jq -r '.title // empty') and, when _GH_ME is resolved, true or false
-# for whether the Issue is assigned to someone else, as the stand-off's jq -e test decides it for that login (empty
-# otherwise); _ISSUE_FIELDS_ME holds the login it was asked about, and _ISSUE_FIELDS_BLOCKED true or false for whether
-# it carries Blocked. The tool reads them once (`ORCHESTRATOR_CMD discovery issue-fields [--me <login>]`, the Issue on
-# stdin, each field ended by a NUL). Returns 1 with a warning, the array left empty, when the tool fails (exit 3 for
+# fetch_issue_json's JSON): $(jq -r '.state'), $(jq -r '.title // empty') and an empty assignee answer (none is asked
+# for: issue_standoff_verdict asks the tool whether main stands off the Issue, slice 104 of ~110), and
+# _ISSUE_FIELDS_BLOCKED true or false for whether it carries Blocked. The tool reads them once (`ORCHESTRATOR_CMD
+# discovery issue-fields`, the Issue on stdin, each field ended by a NUL). Returns 1 with a warning, the array left empty, when the tool fails (exit 3 for
 # input jq fails on), prints the wrong number of fields or cannot tell whether a label means Blocked: the caller then
 # skips the item for this tick, so an Issue it cannot read never passes for a closed or unassigned one. The read is
 # tested in C# (test/fixtures/discovery-parity.json); there is no jq fallback (slice 74 of ~98, #252).
 read_issue_fields() {
-    local issue_json="$1" fields_file cmd_rc=0 me="${_GH_ME}"
-    local -a args=(discovery issue-fields)
+    local issue_json="$1" fields_file cmd_rc=0
     _ISSUE_FIELDS=()
-    _ISSUE_FIELDS_ME=""
     _ISSUE_FIELDS_BLOCKED=""
 
-    [ -z "${me}" ] || args+=(--me "${me}")
     fields_file=$(mktemp) || return 1
     printf '%s' "${issue_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
-        "${ORCHESTRATOR_CMD}" "${args[@]}" > "${fields_file}" || cmd_rc=$?
+        "${ORCHESTRATOR_CMD}" discovery issue-fields > "${fields_file}" || cmd_rc=$?
     if [ "${cmd_rc}" -eq 0 ]; then
         mapfile -d '' -t _ISSUE_FIELDS < "${fields_file}"
     fi
@@ -386,7 +382,6 @@ read_issue_fields() {
     else
         _ISSUE_FIELDS_BLOCKED="${_ISSUE_FIELDS[3]}"
         _ISSUE_FIELDS=("${_ISSUE_FIELDS[@]:0:3}")
-        _ISSUE_FIELDS_ME="${me}"
         return 0
     fi
     _ISSUE_FIELDS=()
@@ -407,28 +402,39 @@ issue_field() {
     printf '%s' "${_ISSUE_FIELDS[index]}"
 }
 
-# Whether the Issue <issue_json> is assigned to someone other than <me> (returns 0): it has assignees and <me> is not
-# one of them, as the stand-off's jq -e test decides it. Returns 1 when it is not, and 2 when it cannot be read (the
-# caller skips the item rather than work an Issue a human may hold). The answer comes from _ISSUE_FIELDS when
-# read_issue_fields asked the tool about this same login, otherwise the tool is asked again about <me>
-# (`discovery issue-fields --me <me>`) (#1142, #252).
-issue_assigned_to_another() {
-    local issue_json="$1" me="$2" answer
-    [ -n "${me}" ] || return 2
-    if [ "${#_ISSUE_FIELDS[@]}" -eq 3 ] && [ "${_ISSUE_FIELDS_ME}" = "${me}" ]; then
-        answer="${_ISSUE_FIELDS[2]}"
-    else
-        answer=$(_discovery_assignee_answer 2 "${issue_json}" discovery issue-fields --me "${me}") || return 2
+# Decides whether main stands off an open Issue it has just read (<issue_json>, after read_issue_fields), in one call of
+# the tool (`ORCHESTRATOR_CMD discovery issue-standoff --me <login>`, slice 104 of ~110 of #252), and sets
+# _ISSUE_STANDOFF to the answer:
+#   assigned           it has assignees and the bot (_GH_ME) is not one of them, as the stand-off's jq -e test decided
+#                      it (#1142): a human owns it, so main stands off it rather than duplicate their work
+#   none               main works it
+#   me-unknown         the login lookup failed (resolve_gh_me), so the tool is not asked: main skips the item this tick
+#   assignees-unknown  the tool failed or answered with anything else (with a warning): main skips the item this tick,
+#                      rather than work an Issue a human may hold
+issue_standoff_verdict() {
+    local issue_json="$1" answer cmd_rc=0
+    _ISSUE_STANDOFF="me-unknown"
+    resolve_gh_me || return 0
+    _ISSUE_STANDOFF="assignees-unknown"
+    answer=$(printf '%s' "${issue_json}" | "${ORCHESTRATOR_CMD}" discovery issue-standoff --me "${_GH_ME}" \
+        && printf x) || cmd_rc=$?
+    if [ "${cmd_rc}" -ne 0 ]; then
+        warn "${ORCHESTRATOR_CMD} discovery issue-standoff failed (exit ${cmd_rc}) — cannot tell whether someone else holds the Issue"
+        return 0
     fi
     case "${answer}" in
-        true) return 0 ;;
-        false) return 1 ;;
+        assigned$'\n'x | none$'\n'x)
+            _ISSUE_STANDOFF="${answer%$'\n'x}"
+            ;;
+        *)
+            warn "${ORCHESTRATOR_CMD} discovery issue-standoff printed an answer the shell cannot read — cannot tell whether someone else holds the Issue"
+            ;;
     esac
-    return 2
+    return 0
 }
 
 # Prints field <index> (0-based) of what `ORCHESTRATOR_CMD <args...>` prints for <json> on stdin, fields ended by a
-# NUL, for an assignee answer the last read was not asked for (pr_json_assigned_to_another, issue_assigned_to_another).
+# NUL, for an assignee answer the last read was not asked for (pr_json_assigned_to_another).
 # Returns 1, printing nothing, when the tool fails or prints too few fields (#252).
 _discovery_assignee_answer() {
     local index="$1" json="$2" fields_file cmd_rc=0

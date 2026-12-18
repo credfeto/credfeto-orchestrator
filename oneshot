@@ -89,7 +89,7 @@ source "${ONESHOT_DIR}/lib/pinned-exec" \
 # resolve_resumable_issue_branch, pr_has_dependency_label,
 # pr_has_dependency_update_branch, pr_should_use_dependency_prompt, pr_json_is_owner_adopted_dependency_pr,
 # pr_json_assigned_to_another, dirty_branch_owned_by_queued_item,
-# and pr_standoff_verdict are declared in lib/github. ensure_rules_current, ensure_repo_current,
+# pr_standoff_verdict and issue_standoff_verdict are declared in lib/github. ensure_rules_current, ensure_repo_current,
 # checkout_item_branch, checkout_head_sha, dirty_branch_belongs_to_item, autostash_dirty_checkout,
 # prune_autostashes, recover_orphaned_branch, find_stale_issue_branch, try_nonagentic_rebase, checkout_current_branch,
 # checkout_has_uncommitted_changes, origin_branch_exists, checkout_porcelain_status, checkout_changed_file_count,
@@ -394,7 +394,7 @@ main() {
     local pr_required_checks pr_base_requires_checks pr_required_checks_lookup_failed pr_next_phase pr_unaddressed_comments_text
     local ensure_repo_current_status trusted_logins item_branch item_head_sha preflight_image_sha preflight_failures
     local dirty_owner dirty_owner_rc dirty_skip_reason
-    local standoff_pr standoff_rc assigned_rc closed_takeover_marker closed_pr_tagged_marker
+    local standoff_pr standoff_rc closed_takeover_marker closed_pr_tagged_marker
     local stale_issue_branch resumable_branch
     local background_stall
     local capped_reset_status pr_idle_status pr_advance_status issue_advance_status plan_block_status rate_limit_status
@@ -414,7 +414,6 @@ main() {
         _PR_FIELDS_MERGE=()
         _PR_FIELDS_ROUTING=()
         _ISSUE_FIELDS=()
-        _ISSUE_FIELDS_ME=""
         _ISSUE_FIELDS_BLOCKED=""
 
         # A single malformed entry from the priorities API must not brick every future cycle by
@@ -1046,26 +1045,29 @@ main() {
                 rearm_closed_issue_markers "${item_id}"
 
                 # Stand off if this issue is assigned to someone other than us — prevents
-                # duplicate work when a human owns the item (#1142).
-                if ! resolve_gh_me; then
-                    warn "Failed to determine current GitHub user for Issue #${item_id} in ${item_repo} — skipping this item for now"
-                    count_error=$((count_error + 1))
-                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to determine current GitHub user - skipping this item for now")")
-                    continue
-                fi
-                assigned_rc=0
-                issue_assigned_to_another "${issue_json}" "${_GH_ME}" || assigned_rc=$?
-                if [ "${assigned_rc}" -eq 0 ]; then
-                    info "Issue #${item_id} in ${item_repo} is assigned to another user — standing off"
-                    count_human_driven=$((count_human_driven + 1))
-                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "assigned to another user - standing off")")
-                    continue
-                elif [ "${assigned_rc}" -eq 2 ]; then
-                    warn "Failed to read the assignees of Issue #${item_id} in ${item_repo} — skipping this item for now"
-                    count_error=$((count_error + 1))
-                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue assignees - skipping this item for now")")
-                    continue
-                fi
+                # duplicate work when a human owns the item (#1142). The tool decides it (slice 104 of ~110, #252).
+                issue_standoff_verdict "${issue_json}"
+                case "${_ISSUE_STANDOFF}" in
+                    none) ;;
+                    assigned)
+                        info "Issue #${item_id} in ${item_repo} is assigned to another user — standing off"
+                        count_human_driven=$((count_human_driven + 1))
+                        item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "assigned to another user - standing off")")
+                        continue
+                        ;;
+                    me-unknown)
+                        warn "Failed to determine current GitHub user for Issue #${item_id} in ${item_repo} — skipping this item for now"
+                        count_error=$((count_error + 1))
+                        item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to determine current GitHub user - skipping this item for now")")
+                        continue
+                        ;;
+                    *)
+                        warn "Failed to read the assignees of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                        count_error=$((count_error + 1))
+                        item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue assignees - skipping this item for now")")
+                        continue
+                        ;;
+                esac
 
                 require_trusted_logins || continue
                 # Board approval must be checked BEFORE the fingerprint comparison below, not

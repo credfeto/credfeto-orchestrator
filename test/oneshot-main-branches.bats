@@ -2006,7 +2006,7 @@ _setup_stale_pr_branch() {
     find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
-    issue_assigned_to_another() { return 2; }
+    tool_stub_answer 3 "" discovery issue-standoff
     _GH_ME="testuser"
 
     run main
@@ -2014,6 +2014,25 @@ _setup_stale_pr_branch() {
     [[ "${output}" == *"Failed to read the assignees of Issue #10 in org/repo — skipping this item for now"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"errors: 1"* ]]
+}
+
+@test "main skips an issue when the current GitHub user cannot be determined, without asking the tool about its assignees (#252)" {
+    setup_main_mocks
+    priorities_feed_stub() {
+        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
+    }
+    find_open_nonblocked_pr_for_repo() { printf ''; }
+    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
+    issue_json_has_blocked_label() { return 1; }
+    resolve_gh_me() { return 1; }
+    _GH_ME=""
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Failed to determine current GitHub user for Issue #10 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" != *"Found actionable"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ "$(tool_stub_call_count discovery issue-standoff)" -eq 0 ]
 }
 
 @test "main skips a PR whose stand-off the tool cannot decide, and the rest of its repository (#252)" {

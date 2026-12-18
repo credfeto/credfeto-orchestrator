@@ -865,10 +865,9 @@ _PR_FIELDS_ROUTING=()
 # (#252).
 _PR_FIELDS_LABELS=()
 # The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
-# title as jq -r gives them and whether it is assigned to someone other than _ISSUE_FIELDS_ME, the login the tool was
-# asked about (from the tool; empty when no read filled it).
+# title as jq -r gives them and an empty assignee answer, as none is asked for since issue_standoff_verdict decides the
+# stand-off (from the tool; empty when no read filled it).
 _ISSUE_FIELDS=()
-_ISSUE_FIELDS_ME=""
 # Whether that Issue carries Blocked as issue_json_has_blocked_label decides it (true/false), from the same read of
 # the tool, which prints it after the assignee answer; empty when no read filled it (#252).
 _ISSUE_FIELDS_BLOCKED=""

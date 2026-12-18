@@ -94,6 +94,11 @@
 #                                          pr_json_assigned_to_another), exit 0; exit 3 when the input is not one JSON
 #                                          object or null. The decision itself is tested in C#
 #                                          (test/fixtures/discovery-parity.json, prStandOff)
+#   discovery issue-standoff --me <login>  prints assigned or none and a newline, worked out with the jq -e test main's
+#                                          Issue stand-off ran before the tool did (the Issue has assignees and --me is
+#                                          not one of them), exit 0; exit 3 when the input is not one JSON object or
+#                                          null. The decision itself is tested in C# (test/fixtures/discovery-parity.json,
+#                                          issueStandOff)
 #   discovery pr-ci-gate --state-file <f> [--head-sha <oid>] --now <s> --timeout-minutes <m>
 #                                          asks the stub itself `predicate pr-has-pending-ci-checks` with its stdin (so a
 #                                          test's answer for that predicate decides pending) and prints clear when it
@@ -882,6 +887,21 @@ case "$1 ${2:-}" in
             fi
         fi
         printf '%s\n' "${verdict}"
+        exit 0
+        ;;
+    "discovery issue-standoff")
+        # A stand-in of the jq -e test main's Issue stand-off ran before the tool did (slice 104 of ~110), so the main
+        # loop's tests can run; the decision itself is tested in C# (DiscoveryParityTests, test/fixtures/discovery-parity.json)
+        me=""
+        [ "${3:-}" != --me ] || me="${4:-}"
+        jq -s -e 'length == 1 and (.[0] | type == "object" or type == "null")' "${stdin_file}" > /dev/null 2>&1 || exit 3
+        # shellcheck disable=SC2016
+        if jq -e --arg me "${me}" '((.assignees // []) | length > 0) and ([(.assignees // [])[].login] | index($me) == null)' \
+            "${stdin_file}" > /dev/null 2>&1; then
+            printf 'assigned\n'
+        else
+            printf 'none\n'
+        fi
         exit 0
         ;;
     "discovery pr-ci-gate")

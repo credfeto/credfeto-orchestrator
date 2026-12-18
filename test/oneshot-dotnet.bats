@@ -999,56 +999,25 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     [[ "${stderr}" == *"discovery pr-fields-for printed 20 field(s), not 21"* ]]
 }
 
-@test "read_issue_fields hands the Issue to ORCHESTRATOR_CMD discovery issue-fields, with --me once _GH_ME is resolved (#252)" {
-    _GH_ME=""
+@test "read_issue_fields hands the Issue to ORCHESTRATOR_CMD discovery issue-fields, asking no assignee answer (#252)" {
+    _GH_ME=bot
     _answer_fields issue-fields -- CLOSED "Other title" "" false
     read_issue_fields "${_ISSUE_FIELDS_JSON}"
     [ "$(tool_stub_calls)" = "discovery issue-fields" ]
     [ "$(tool_stub_stdin 1)" = "${_ISSUE_FIELDS_JSON}" ]
     [ "$(issue_field state)" = CLOSED ]
     [ "$(issue_field title)" = "Other title" ]
-    [ -z "${_ISSUE_FIELDS_ME}" ]
     [ "${_ISSUE_FIELDS_BLOCKED}" = false ]
     run issue_field labels
     [ "${status}" -eq 2 ]
 
-    _GH_ME=bot
-    _answer_fields issue-fields --me bot -- OPEN "feat: x" true true
+    _GH_ME=""
+    _answer_fields issue-fields -- OPEN "feat: x" "" true
     read_issue_fields "${_ISSUE_FIELDS_JSON}"
-    [ "$(tool_stub_calls | tail -n 1)" = "discovery issue-fields --me bot" ]
-    [ "${_ISSUE_FIELDS_ME}" = bot ]
+    [ "$(tool_stub_calls | tail -n 1)" = "discovery issue-fields" ]
+    [ "$(issue_field state)" = OPEN ]
     [ "${_ISSUE_FIELDS_BLOCKED}" = true ]
-    issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
-    _ISSUE_FIELDS[2]=false
-    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
-    [ "${status}" -eq 1 ]
     [ "$(tool_stub_call_count discovery)" -eq 2 ]
-}
-
-@test "issue_assigned_to_another asks the tool again about a login the read did not ask about, and returns 2 when it cannot read the assignees (#252)" {
-    _ISSUE_FIELDS=(OPEN T "")
-    _ISSUE_FIELDS_ME=""
-    _answer_fields issue-fields --me bot -- OPEN T true false
-    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
-    [ "${status}" -eq 0 ]
-    [ "$(tool_stub_calls)" = "discovery issue-fields --me bot" ]
-    [ "$(tool_stub_stdin 1)" = "${_ISSUE_FIELDS_JSON}" ]
-    _answer_fields issue-fields --me bot -- OPEN T false false
-    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
-    [ "${status}" -eq 1 ]
-
-    tool_stub_answer 3 "" discovery issue-fields
-    run --separate-stderr issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
-    [ "${status}" -eq 2 ]
-    [[ "${stderr}" == *"cannot read the assignees"* ]]
-    _answer_fields issue-fields -- OPEN T
-    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
-    [ "${status}" -eq 2 ]
-    _answer_fields issue-fields -- OPEN T "" false
-    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" bot
-    [ "${status}" -eq 2 ]
-    run issue_assigned_to_another "${_ISSUE_FIELDS_JSON}" ""
-    [ "${status}" -eq 2 ]
 }
 
 @test "read_issue_fields fails, the array empty, when ORCHESTRATOR_CMD discovery issue-fields fails, miscounts or gives no Blocked answer (#252)" {
@@ -1366,6 +1335,71 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     ORCHESTRATOR_CMD=no-such-orchestrator-command
     run -2 --separate-stderr github_incident_open
     [ -z "${output}" ]
+}
+
+# --- issue_standoff_verdict (slice 104 of ~110) -----------------------------------------------
+# Which open Issues main stands off is the tool's decision (discovery issue-standoff), tested in C# against the old
+# shell's answers (test/fixtures/discovery-parity.json, issueStandOff); these test the bash around the call.
+
+@test "issue_standoff_verdict hands the Issue and the login to ORCHESTRATOR_CMD discovery issue-standoff (#252)" {
+    _GH_ME=bot
+    tool_stub_answer 0 $'none\n' discovery issue-standoff
+    issue_standoff_verdict '{"number":12}'
+    [ "${_ISSUE_STANDOFF}" = none ]
+    [ "$(tool_stub_calls)" = "discovery issue-standoff --me bot" ]
+    [ "$(tool_stub_stdin 1)" = '{"number":12}' ]
+}
+
+@test "issue_standoff_verdict takes each answer the tool gives (#252)" {
+    _GH_ME=bot
+    local answer
+    for answer in assigned none; do
+        tool_stub_answer 0 "${answer}"$'\n' discovery issue-standoff
+        issue_standoff_verdict '{}'
+        [ "${_ISSUE_STANDOFF}" = "${answer}" ]
+    done
+}
+
+@test "issue_standoff_verdict answers assignees-unknown, with a warning, when the tool fails or answers anything else (#252)" {
+    _GH_ME=bot
+    local answer
+    tool_stub_answer 3 "" discovery issue-standoff
+    issue_standoff_verdict '{}' > "${TEST_TMP}/out" 2>&1
+    [ "${_ISSUE_STANDOFF}" = assignees-unknown ]
+    grep -q "discovery issue-standoff failed (exit 3) — cannot tell whether someone else holds the Issue" "${TEST_TMP}/out"
+    tool_stub_answer 1 $'none\n' discovery issue-standoff
+    issue_standoff_verdict '{}' > "${TEST_TMP}/out" 2>&1
+    [ "${_ISSUE_STANDOFF}" = assignees-unknown ]
+    grep -q "discovery issue-standoff failed (exit 1)" "${TEST_TMP}/out"
+    for answer in "" none $'none\n\n' $'None\n' $'none \n' $'none\r\n' $'assigned\nnone\n' $'me-unknown\n' \
+        $'assignees-unknown\n' $'true\n'; do
+        tool_stub_answer 0 "${answer}" discovery issue-standoff
+        issue_standoff_verdict '{}' > "${TEST_TMP}/out" 2>&1
+        [ "${_ISSUE_STANDOFF}" = assignees-unknown ]
+        grep -q "discovery issue-standoff printed an answer the shell cannot read — cannot tell whether someone else holds the Issue" "${TEST_TMP}/out"
+    done
+}
+
+@test "issue_standoff_verdict answers me-unknown without asking the tool when the login cannot be resolved (#252)" {
+    _GH_ME=""
+    resolve_gh_me() { return 1; }
+    issue_standoff_verdict '{}'
+    [ "${_ISSUE_STANDOFF}" = me-unknown ]
+    [ "$(tool_stub_call_count discovery issue-standoff)" -eq 0 ]
+}
+
+@test "the tool stub's issue-standoff keeps the jq -e test the Issue stand-off ran (slice 104 of ~110)" {
+    _GH_ME=bot
+    issue_standoff_verdict '{"assignees":[{"login":"alice"}]}'
+    [ "${_ISSUE_STANDOFF}" = assigned ]
+    issue_standoff_verdict '{"assignees":[{"login":"alice"},{"login":"bot"}]}'
+    [ "${_ISSUE_STANDOFF}" = none ]
+    issue_standoff_verdict '{"assignees":[]}'
+    [ "${_ISSUE_STANDOFF}" = none ]
+    issue_standoff_verdict 'null'
+    [ "${_ISSUE_STANDOFF}" = none ]
+    issue_standoff_verdict 'not json' 2> /dev/null
+    [ "${_ISSUE_STANDOFF}" = assignees-unknown ]
 }
 
 # --- pr_standoff_verdict (slice 102 of ~110) --------------------------------------------------

@@ -940,13 +940,7 @@ esac'
 
 # --- fail closed when jq cannot read the item (#252, slice 72 of ~95) --------------------------------------------------
 
-@test "issue_assigned_to_another and pr_json_assigned_to_another return 2 when jq cannot read the item (#252)" {
-    run issue_assigned_to_another 'not json' testuser
-    [ "${status}" -eq 2 ]
-    run issue_assigned_to_another '{"assignees":[{"login":"alice"}]}' testuser
-    [ "${status}" -eq 0 ]
-    run issue_assigned_to_another '{"assignees":[]}' testuser
-    [ "${status}" -eq 1 ]
+@test "pr_json_assigned_to_another returns 2 when jq cannot read the item (#252)" {
     run pr_json_assigned_to_another 'not json' testuser '[]'
     [ "${status}" -eq 2 ]
     run pr_json_assigned_to_another '{"assignees":[]}' testuser '[]'
