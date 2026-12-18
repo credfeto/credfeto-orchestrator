@@ -349,8 +349,8 @@ _discord_text_calls() {
     [ "$(sed -n '/^payload$/,/^---$/p' "${TEST_TMP}/cmd_args")" = "$(printf '%s\n' payload no-work \
         --title '[org] No actionable work items found. (blocked: 1)' --description '- the tool breakdown' ---)" ]
     cmp "${TEST_TMP}/stdin-no-work-breakdown" <(printf '[{"type":"Issue","id":"1","repo":"o/r","reason":"x"}]\n')
-    grep -qx 'https://discord.example.com/hook' "${TEST_TMP}/cmd_args" && return 1
-    return 0
+    run grep -qx 'https://discord.example.com/hook' "${TEST_TMP}/cmd_args"
+    [ "${status}" -eq 1 ]
 }
 
 @test "notify_discord_no_work asks the tool for the title, handing it the owner and the counts with empty ones as 0 (#252)" {
