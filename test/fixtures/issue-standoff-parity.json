@@ -1,0 +1,2398 @@
+{
+  "issueStandOff": [
+    {
+      "name": "slice 104 0000: unassigned",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": []}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0001: no assignees key",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": []}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0002: assignees null",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": null}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0003: assigned to a human",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0004: assigned to the bot",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"bot\"}]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0005: assigned to the bot and a human",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}, {\"login\": \"bot\"}]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0006: bot login in another case",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"BOT\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0007: login null",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": null}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0008: login number",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": 5}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0009: assignee not an object",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [\"bot\"]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0010: assignee number",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [5]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0011: assignees a string",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0012: assignees an object",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": {\"login\": \"alice\"}}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0013: assignees false",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": false}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0014: assignees true",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": true}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0015: assignees zero",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": 0}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0016: assignees empty object",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": {}}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0017: closed and assigned",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0018: blocked and assigned",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0019: issue null",
+      "issue": "null",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0020: issue array",
+      "issue": "[]",
+      "me": "bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0021: issue string",
+      "issue": "\"x\"",
+      "me": "bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0022: issue number",
+      "issue": "5",
+      "me": "bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0023: not json",
+      "issue": "not json",
+      "me": "bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0024: empty",
+      "issue": "",
+      "me": "bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0025: two objects",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": []}{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}]}",
+      "me": "bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0026: duplicate assignees key, last wins",
+      "issue": "{\"assignees\":[{\"login\":\"alice\"}],\"assignees\":[]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0027: duplicate assignees key, last assigned",
+      "issue": "{\"assignees\":[],\"assignees\":[{\"login\":\"alice\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0028: lone surrogate login",
+      "issue": "{\"assignees\":[{\"login\":\"\\ud800\"}]}",
+      "me": "bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0029: NUL escape in login",
+      "issue": "{\"assignees\":[{\"login\":\"bot\\u0000\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0030: decomposed vs composed login",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"e\\u0301\"}]}",
+      "me": "\u00e9",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0031: same composed login",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"\u00e9\"}]}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0034: BOM",
+      "issue": "\ufeff{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": []}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0035: trailing newline",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0036: raw NUL byte",
+      "issue": "{\"assignees\":[{\"login\":\"alice\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0039: login with a space",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"a b\"}]}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0040: login with a tab",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"x\\ty\"}]}",
+      "me": "x\ty",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0041: bot app login",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"bot[bot]\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0042: nested login object",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": {\"x\": 1}}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0043: login array",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": [\"bot\"]}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0044: huge number login",
+      "issue": "{\"assignees\":[{\"login\":1e1000}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0045: many assignees, bot last",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"u0\"}, {\"login\": \"u1\"}, {\"login\": \"u2\"}, {\"login\": \"u3\"}, {\"login\": \"u4\"}, {\"login\": \"u5\"}, {\"login\": \"u6\"}, {\"login\": \"u7\"}, {\"login\": \"u8\"}, {\"login\": \"u9\"}, {\"login\": \"u10\"}, {\"login\": \"u11\"}, {\"login\": \"u12\"}, {\"login\": \"u13\"}, {\"login\": \"u14\"}, {\"login\": \"u15\"}, {\"login\": \"u16\"}, {\"login\": \"u17\"}, {\"login\": \"u18\"}, {\"login\": \"u19\"}, {\"login\": \"u20\"}, {\"login\": \"u21\"}, {\"login\": \"u22\"}, {\"login\": \"u23\"}, {\"login\": \"u24\"}, {\"login\": \"u25\"}, {\"login\": \"u26\"}, {\"login\": \"u27\"}, {\"login\": \"u28\"}, {\"login\": \"u29\"}, {\"login\": \"u30\"}, {\"login\": \"u31\"}, {\"login\": \"u32\"}, {\"login\": \"u33\"}, {\"login\": \"u34\"}, {\"login\": \"u35\"}, {\"login\": \"u36\"}, {\"login\": \"u37\"}, {\"login\": \"u38\"}, {\"login\": \"u39\"}, {\"login\": \"u40\"}, {\"login\": \"u41\"}, {\"login\": \"u42\"}, {\"login\": \"u43\"}, {\"login\": \"u44\"}, {\"login\": \"u45\"}, {\"login\": \"u46\"}, {\"login\": \"u47\"}, {\"login\": \"u48\"}, {\"login\": \"u49\"}, {\"login\": \"u50\"}, {\"login\": \"u51\"}, {\"login\": \"u52\"}, {\"login\": \"u53\"}, {\"login\": \"u54\"}, {\"login\": \"u55\"}, {\"login\": \"u56\"}, {\"login\": \"u57\"}, {\"login\": \"u58\"}, {\"login\": \"u59\"}, {\"login\": \"bot\"}]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0046: fuzz 0000",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": true}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0047: fuzz 0001",
+      "issue": "5",
+      "me": "dnyw4l3n13",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0048: fuzz 0002",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0049: fuzz 0003",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": true}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0050: fuzz 0004",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}, {\"login\": [\"bot\"]}, []]}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0051: fuzz 0005",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"\u00fcn\u00efcode\"}]}null",
+      "me": "a b",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0052: fuzz 0006",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"\"}]}",
+      "me": "Bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0053: fuzz 0007",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": {\"login\": \"alice\"}} ",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0054: fuzz 0008",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0055: fuzz 0009",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"\\u00e9\"}, {\"login\": \"dnyw4l3n13\"}, {\"login\": \"alice\"}, {\"login\": \"bot \"}]}",
+      "me": "bot[bot]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0056: fuzz 0010",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0057: fuzz 0011",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0058: fuzz 0012",
+      "issue": "{\"assignees\":",
+      "me": "alice",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0059: fuzz 0013",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"BOT\"}, {\"login\": \"testuser\"}, 5, {\"login\": \" bot\"}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0060: fuzz 0014",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": 1}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0061: fuzz 0015",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": 0}",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0062: fuzz 0016",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0063: fuzz 0017",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": {\"login\": \"alice\"}}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0064: fuzz 0018",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [[]]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0065: fuzz 0019",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": 0}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0066: fuzz 0020",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": []}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0067: fuzz 0021",
+      "issue": "\ufeff{\"number\": 12, \"state\": null, \"title\": \"\\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}]}",
+      "me": "bot[bot]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0068: fuzz 0022",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"\u2028\"}, {\"login\": \"\u00fcn\u00efcode\"}, {\"login\": {\"a\": 1}}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0069: fuzz 0023",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"dnyw4l3n13\"}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0070: fuzz 0024",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [[]]}null",
+      "me": "dnyw4l3n13",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0071: fuzz 0025",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"testuser\"}, {\"login\": [\"bot\"]}, {\"login\": {\"a\": 1}}]} ",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0072: fuzz 0026",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": false}]}",
+      "me": "Bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0073: fuzz 0027",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": [\"bot\"]}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0074: fuzz 0028",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"\u00fcn\u00efcode\"}, \"str\"]}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0075: fuzz 0029",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": []}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0076: fuzz 0030",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [[]]}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0077: fuzz 0031",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [[]]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0078: fuzz 0032",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"bot \"}]}",
+      "me": "alice",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0079: fuzz 0033",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"null\"}, {\"login\": \" bot\"}, {\"login\": \"Bot\"}, {\"login\": \"\u00e9\"}]}",
+      "me": "alice",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0080: fuzz 0034",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0081: fuzz 0035",
+      "issue": "true",
+      "me": "testuser",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0082: fuzz 0036",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [\"str\", {\"login\": \"-x\"}, {\"name\": \"bot\"}, {\"login\": \"BOT\"}]}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0083: fuzz 0037",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": {\"login\": \"alice\"}}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0084: fuzz 0038",
+      "issue": "\ufeff{\"number\": 12, \"state\": 5, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"BOT\"}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0085: fuzz 0039",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"dnyw4l3n13\"}]}",
+      "me": "Bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0086: fuzz 0040",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": 0}",
+      "me": "e\u0301",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0087: fuzz 0041",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": 1}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0088: fuzz 0042",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"e\\u0301\"}, {\"login\": \"alice\"}, {\"login\": \"bot \"}, {\"login\": 5}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0089: fuzz 0043",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": true}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0090: fuzz 0044",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0091: fuzz 0045",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": {}}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0092: fuzz 0046",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\", \"labels\": [], \"comments\": [], \"assignees\": false}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0093: fuzz 0047",
+      "issue": "\"s\"",
+      "me": "x\ty",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0094: fuzz 0048",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": [\"bot\"]}, {\"login\": \"\"}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0095: fuzz 0049",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": null}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0096: fuzz 0050",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0097: fuzz 0051",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"testuser\"}, {\"login\": {\"a\": 1}}]}",
+      "me": "a b",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0098: fuzz 0052",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": false}, {\"login\": \"dnyw4l3n13\"}, {\"login\": \"BOT\"}]}",
+      "me": "a b",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0099: fuzz 0053",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [[]]}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0100: fuzz 0054",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"\\u00e9\"}, {\"login\": \"dnyw4l3n13\"}]}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0101: fuzz 0055",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [null, {\"login\": [\"bot\"]}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0102: fuzz 0056",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"\\u2028\"}, {\"login\": 5}, {\"login\": \"-x\"}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0104: fuzz 0058",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": {}}",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0105: fuzz 0059",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"null\"}, {\"login\": \"bot \"}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0106: fuzz 0060",
+      "issue": "",
+      "me": "x\ty",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0107: fuzz 0061",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{}, {}]}",
+      "me": "alice",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0108: fuzz 0062",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": 5}, {\"login\": null}, {\"name\": \"bot\"}, {\"login\": [\"bot\"]}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0109: fuzz 0063",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"\u2028\"}, null, {\"login\": \"BOT\"}]}{}",
+      "me": "Bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0110: fuzz 0064",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": []}",
+      "me": "e\u0301",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0111: fuzz 0065",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"Bot\"}, {\"login\": \"bot\"}, {\"login\": \"\"}]}",
+      "me": "e\u0301",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0112: fuzz 0066",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"BOT\"}, \"str\", {\"login\": \"x\\ty\"}, {\"login\": {\"a\": 1}}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0113: fuzz 0067",
+      "issue": "{\"assignees\":",
+      "me": "Bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0114: fuzz 0068",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [5]}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0115: fuzz 0069",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": false}, {\"login\": \"BOT\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0116: fuzz 0070",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"bot\"}, {\"login\": \"\\u00fcn\\u00efcode\"}, {\"login\": \"\\u00fcn\\u00efcode\"}]}",
+      "me": "bot[bot]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0117: fuzz 0071",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}, {\"login\": \"BOT\"}, {\"login\": 1.5}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0118: fuzz 0072",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot[bot]\"}, {\"login\": \"null\"}, {\"login\": \"\\u00e9\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0119: fuzz 0073",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0120: fuzz 0074",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [[], {\"login\": 5}]}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0121: fuzz 0075",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot\"}, null, {\"login\": [\"bot\"]}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0122: fuzz 0076",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": [\"bot\"]}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0123: fuzz 0077",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"a b\"}, {\"login\": \"e\\u0301\"}, {\"login\": \"bot[bot]\"}, {\"login\": \"x\\ty\"}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0124: fuzz 0078",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"Bot\"}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0125: fuzz 0079",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \" bot\"}, {\"login\": \"BOT\"}, {\"login\": [\"bot\"]}]}",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0126: fuzz 0080",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"name\": \"bot\"}, {}]}",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0127: fuzz 0081",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": []}",
+      "me": "x\ty",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0128: fuzz 0082",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"testuser\"}, 5, {\"login\": \" bot\"}]}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0129: fuzz 0083",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot \"}, {\"login\": 1.5}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0130: fuzz 0084",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [[]]}",
+      "me": "alice",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0131: fuzz 0085",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": null}",
+      "me": "e\u0301",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0132: fuzz 0086",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": null, \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [[], {\"login\": \" bot\"}, {\"login\": \"bot\"}, {\"login\": 5}]}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0133: fuzz 0087",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": null}, {\"login\": \"x\\ty\"}, {\"login\": \"x\\ty\"}, []]}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0134: fuzz 0088",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"Blocked\"}], \"comments\": []}",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0135: fuzz 0089",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": true}",
+      "me": "x\ty",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0136: fuzz 0090",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": true}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0137: fuzz 0091",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"\\u00fcn\\u00efcode\"}, {\"login\": \"dnyw4l3n13\"}, {\"login\": \"\\u00fcn\\u00efcode\"}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0138: fuzz 0092",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": null}",
+      "me": "x\ty",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0139: fuzz 0093",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": false}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0140: fuzz 0094",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"-x\"}, {\"login\": \"null\"}, {\"login\": \"testuser\"}, {\"login\": \"x\\ty\"}]}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0141: fuzz 0095",
+      "issue": "[]",
+      "me": "bot[bot]",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0142: fuzz 0096",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": null}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0143: fuzz 0097",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": null}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0144: fuzz 0098",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"a b\"}]}",
+      "me": "\u00e9",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0145: fuzz 0099",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": null}, {\"login\": \"\"}, {\"login\": \"BOT\"}, {\"login\": \"alice\"}]}",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0146: fuzz 0100",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0147: fuzz 0101",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": {\"login\": \"alice\"}}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0148: fuzz 0102",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": true}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0149: fuzz 0103",
+      "issue": "nul",
+      "me": "alice",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0150: fuzz 0104",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "x\ty",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0151: fuzz 0105",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0152: fuzz 0106",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"BOT\"}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0153: fuzz 0107",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"\\u2028\"}, {\"login\": 1.5}, {\"login\": \"e\\u0301\"}]}",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0154: fuzz 0108",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"testuser\"}, [], {\"login\": 1.5}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0155: fuzz 0109",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": []}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0156: fuzz 0110",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [], \"comments\": [], \"assignees\": []}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0157: fuzz 0111",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [5, {\"login\": [\"bot\"]}, {\"login\": {\"a\": 1}}]}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0158: fuzz 0112",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot \"}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0159: fuzz 0113",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"-x\"}, {\"login\": \"e\\u0301\"}, {\"login\": {\"a\": 1}}, {\"login\": false}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0160: fuzz 0114",
+      "issue": "[]",
+      "me": "-x",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0161: fuzz 0115",
+      "issue": "5",
+      "me": "a b",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0162: fuzz 0116",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": []}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0163: fuzz 0117",
+      "issue": "[]",
+      "me": "-x",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0164: fuzz 0118",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"dnyw4l3n13\"}, {}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0165: fuzz 0119",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": 0}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0166: fuzz 0120",
+      "issue": "[]",
+      "me": "alice",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0167: fuzz 0121",
+      "issue": "\ufeff{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [[], {\"login\": null}, {}, {\"login\": true}]}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0168: fuzz 0122",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0169: fuzz 0123",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"testuser\"}]}",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0170: fuzz 0124",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0171: fuzz 0125",
+      "issue": "nul",
+      "me": "Bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0172: fuzz 0126",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": 1.5}, {\"login\": \" bot\"}, 5, {\"login\": \"BOT\"}]}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0173: fuzz 0127",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": 5}, {\"login\": 5}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0174: fuzz 0128",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0175: fuzz 0129",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"x\\ty\"}, {\"login\": \"-x\"}]}",
+      "me": "a b",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0176: fuzz 0130",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0177: fuzz 0131",
+      "issue": "5",
+      "me": "e\u0301",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0178: fuzz 0132",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0179: fuzz 0133",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": []}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0180: fuzz 0134",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [[]]}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0181: fuzz 0135",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": {\"login\": \"alice\"}}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0182: fuzz 0136",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": 1}",
+      "me": "e\u0301",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0183: fuzz 0137",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [[], {\"login\": \"testuser\"}, \"str\", {\"login\": \"bot\"}]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0184: fuzz 0138",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot \"}, {\"login\": \"-x\"}, {\"login\": \"bot[bot]\"}]}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0185: fuzz 0139",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [null]}",
+      "me": "\u00e9",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0186: fuzz 0140",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": {\"login\": \"alice\"}}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0187: fuzz 0141",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"BOT\"}]}",
+      "me": "bot[bot]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0188: fuzz 0142",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0189: fuzz 0143",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0190: fuzz 0144",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": []}",
+      "me": "e\u0301",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0191: fuzz 0145",
+      "issue": "[{}]",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0192: fuzz 0146",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"bot\"}]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0193: fuzz 0147",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"\u00e9\"}, {\"login\": \"\u00e9\"}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0194: fuzz 0148",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": 0}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0195: fuzz 0149",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot[bot]\"}, {\"name\": \"bot\"}, {\"login\": \"testuser\"}]}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0196: fuzz 0150",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}, {\"login\": \"testuser\"}, {\"login\": \"alice\"}]}",
+      "me": "Bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0197: fuzz 0151",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": []}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0198: fuzz 0152",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": {\"a\": 1}}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0199: fuzz 0153",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"bot\"}]}",
+      "me": "alice",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0200: fuzz 0154",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [], \"comments\": [], \"assignees\": false}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0201: fuzz 0155",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"\\u00fcn\\u00efcode\"}, {\"login\": [\"bot\"]}]}",
+      "me": "Bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0202: fuzz 0156",
+      "issue": "true",
+      "me": "e\u0301",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0203: fuzz 0157",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0204: fuzz 0158",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": null}",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0205: fuzz 0159",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"\"}, {\"login\": \"bot\"}]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0206: fuzz 0160",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [[]]}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0207: fuzz 0161",
+      "issue": "\ufeff{\"number\": 12, \"state\": 5, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": 5}, {\"login\": \"x\\ty\"}, {\"login\": \"\\u2028\"}, {\"login\": [\"bot\"]}]}",
+      "me": "bot[bot]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0208: fuzz 0162",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "alice",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0209: fuzz 0163",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": []}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0210: fuzz 0164",
+      "issue": "{\"assignees\":[{\"login\":\"\\ud83d\"}]}",
+      "me": "testuser",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0211: fuzz 0165",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": []}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0212: fuzz 0166",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \" bot\"}, {\"login\": \"-x\"}]}",
+      "me": "Bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0213: fuzz 0167",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": {}}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0214: fuzz 0168",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": true}, {\"login\": false}, {\"login\": 1.5}, {\"login\": {\"a\": 1}}]}",
+      "me": "alice",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0215: fuzz 0169",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"\u00e9\"}]}",
+      "me": "a b",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0216: fuzz 0170",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [\"str\", {\"login\": \"\u00e9\"}, null, {\"login\": \"x\\ty\"}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0217: fuzz 0171",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": []}",
+      "me": "e\u0301",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0218: fuzz 0172",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \" bot\"}, \"str\", {\"login\": \"testuser\"}, {\"login\": \"dnyw4l3n13\"}]}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0219: fuzz 0173",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": 1}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0220: fuzz 0174",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": {\"login\": \"alice\"}}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0221: fuzz 0175",
+      "issue": "true",
+      "me": "alice",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0222: fuzz 0176",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"dnyw4l3n13\"}, [], {\"login\": \"\"}, {\"login\": \"testuser\"}]}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0223: fuzz 0177",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [null, {\"login\": \"a b\"}]}",
+      "me": "e\u0301",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0224: fuzz 0178",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"\u00fcn\u00efcode\"}, {\"login\": \"bot \"}, {\"login\": \"e\u0301\"}, {\"login\": \"bot[bot]\"}]}",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0225: fuzz 0179",
+      "issue": "null",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0226: fuzz 0180",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0227: fuzz 0181",
+      "issue": "{}",
+      "me": "x\ty",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0228: fuzz 0182",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": false}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0229: fuzz 0183",
+      "issue": "[]",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0230: fuzz 0184",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"Bot\"}, {\"login\": \"dnyw4l3n13\"}, {\"login\": {\"a\": 1}}]}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0231: fuzz 0185",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"testuser\"}, {\"login\": \"\u2028\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0232: fuzz 0186",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"x\\ty\"}, \"str\", {\"login\": \"Bot\"}, {\"login\": \" bot\"}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0233: fuzz 0187",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [[]]}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0234: fuzz 0188",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": {\"login\": \"alice\"}}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0235: fuzz 0189",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"alice\"}]}",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0236: fuzz 0190",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [[]]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0237: fuzz 0191",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"BOT\"}, {\"login\": \"null\"}, {\"login\": \"\\u2028\"}, {\"login\": \"\"}]}null",
+      "me": "bot[bot]",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0238: fuzz 0192",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": true}, {\"login\": \"bot[bot]\"}, {\"login\": false}]}",
+      "me": "Bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0239: fuzz 0193",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": [\"bot\"]}, {\"login\": \"bot\"}, {\"login\": \"x\\ty\"}]}",
+      "me": "Bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0240: fuzz 0194",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"-x\"}, {\"login\": \"\"}, [], {\"login\": \"dnyw4l3n13\"}]}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0241: fuzz 0195",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0242: fuzz 0196",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0243: fuzz 0197",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": []}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0244: fuzz 0198",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0245: fuzz 0199",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": null}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0246: fuzz 0200",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"name\": \"bot\"}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0247: fuzz 0201",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": []}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0248: fuzz 0202",
+      "issue": "{",
+      "me": "Bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0249: fuzz 0203",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": true}, {\"login\": \"testuser\"}]}",
+      "me": "e\u0301",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0250: fuzz 0204",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [[], {\"login\": \"bot[bot]\"}, 5, {\"login\": true}]}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0251: fuzz 0205",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": 0}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0252: fuzz 0206",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [[]]}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0253: fuzz 0207",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": []}x",
+      "me": "alice",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0254: fuzz 0208",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0255: fuzz 0209",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"dnyw4l3n13\"}, {\"login\": \"alice\"}, {\"login\": \" bot\"}, {\"login\": \"testuser\"}]}x",
+      "me": "\u00e9",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0256: fuzz 0210",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"\\u2028\"}, {}]}",
+      "me": "bot[bot]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0257: fuzz 0211",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": {}}",
+      "me": "x\ty",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0258: fuzz 0212",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"null\"}, {\"login\": false}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0259: fuzz 0213",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{}, {\"login\": \"bot \"}]}",
+      "me": "\u00e9",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0260: fuzz 0214",
+      "issue": "\ufeff{\"number\": 12, \"state\": null, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"x\\ty\"}, {\"login\": \"-x\"}, {\"login\": \"testuser\"}, \"str\"]}",
+      "me": "x\ty",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0261: fuzz 0215",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [], \"comments\": []}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0262: fuzz 0216",
+      "issue": "\ufeff{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": true}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0263: fuzz 0217",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": null}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0264: fuzz 0218",
+      "issue": "\ufeff{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \" bot\"}, {}]}",
+      "me": "\u00e9",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0265: fuzz 0219",
+      "issue": "\"s\"",
+      "me": "Bot",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0266: fuzz 0220",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"BOT\"}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0267: fuzz 0221",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"dnyw4l3n13\"}]}",
+      "me": "e\u0301",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0268: fuzz 0222",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": [\"bot\"]}, {\"login\": null}, {\"login\": \"bot[bot]\"}, {}]}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0269: fuzz 0223",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0270: fuzz 0224",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"name\": \"bot\"}, null, {\"login\": 5}, {\"login\": \"bot[bot]\"}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0271: fuzz 0225",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [5, {\"login\": \"-x\"}, {\"login\": \"\u00fcn\u00efcode\"}, {\"login\": \"-x\"}]}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0272: fuzz 0226",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0273: fuzz 0227",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"BOT\"}, {\"login\": \"x\\ty\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0274: fuzz 0228",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": true}, {\"login\": false}, {\"login\": \"\u00fcn\u00efcode\"}]}",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0275: fuzz 0229",
+      "issue": "null",
+      "me": "dnyw4l3n13",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0276: fuzz 0230",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0277: fuzz 0231",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"a b\"}, {\"login\": \"dnyw4l3n13\"}]}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0278: fuzz 0232",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": 1.5}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0279: fuzz 0233",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": null}]}",
+      "me": "Bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0280: fuzz 0234",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": null}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0281: fuzz 0235",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"name\": \"bot\"}, {\"login\": \"alice\"}, {\"login\": \"testuser\"}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0282: fuzz 0236",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [[]]}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0283: fuzz 0237",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": {}}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0284: fuzz 0238",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"testuser\"}, {\"login\": \"testuser\"}, {\"login\": \"Bot\"}]}",
+      "me": "alice",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0285: fuzz 0239",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"a b\"}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0286: fuzz 0240",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": true}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0287: fuzz 0241",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0288: fuzz 0242",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": 1}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0289: fuzz 0243",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"\u00e9\"}, {\"login\": \"alice\"}, {\"login\": 5}]}{}",
+      "me": "alice",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0290: fuzz 0244",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": {}}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0291: fuzz 0245",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": {}}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0292: fuzz 0246",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0293: fuzz 0247",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0294: fuzz 0248",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": false}",
+      "me": "alice",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0295: fuzz 0249",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": {\"login\": \"alice\"}}",
+      "me": "a b",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0296: fuzz 0250",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": false}, {\"login\": false}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0297: fuzz 0251",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [null, {\"login\": \"e\u0301\"}, {\"login\": [\"bot\"]}, {\"login\": \"\u00fcn\u00efcode\"}]}",
+      "me": "Bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0298: fuzz 0252",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [null, {\"login\": \"testuser\"}, null, {\"login\": 1.5}]} ",
+      "me": "\u00e9",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0299: fuzz 0253",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": null}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0300: fuzz 0254",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [null, {\"login\": {\"a\": 1}}, {\"login\": \"BOT\"}, {\"login\": \"bot[bot]\"}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0301: fuzz 0255",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": null}",
+      "me": "\u00e9",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0302: fuzz 0256",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"Bot\"}, \"str\", {\"login\": \"\"}, {\"login\": \"bot \"}]}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0303: fuzz 0257",
+      "issue": "\ufeff{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \" bot\"}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0304: fuzz 0258",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"bot \"}, {\"login\": \"bot\"}]} ",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0305: fuzz 0259",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [null, {\"login\": \"dnyw4l3n13\"}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0306: fuzz 0260",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot \"}, {\"login\": \"\u2028\"}]}",
+      "me": "-x",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0307: fuzz 0261",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [[]]}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0308: fuzz 0262",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": 1}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0309: fuzz 0263",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": false}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0310: fuzz 0264",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"x\\ty\"}, {\"login\": \"BOT\"}]}",
+      "me": "a b",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0311: fuzz 0265",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": {}}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0312: fuzz 0266",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": {}}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0313: fuzz 0267",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": [null, 5, {\"login\": \"a b\"}, {\"login\": \"\u2028\"}]}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0314: fuzz 0268",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"bot\"}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0315: fuzz 0269",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": 1}",
+      "me": "Bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0316: fuzz 0270",
+      "issue": "\ufeff{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot[bot]\"}, {\"login\": \"\\u00e9\"}]}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0317: fuzz 0271",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [[], {\"login\": false}, {\"login\": \"bot \"}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0318: fuzz 0272",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"\\u00e9\"}, {\"login\": null}, {\"login\": \"\\u2028\"}, {\"login\": \"a b\"}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0319: fuzz 0273",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [[], {\"login\": \" bot\"}, {}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0320: fuzz 0274",
+      "issue": "\ufeff{\"number\": 12, \"state\": null, \"title\": null, \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0321: fuzz 0275",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot\"}, {\"login\": \"null\"}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0322: fuzz 0276",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": []}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0323: fuzz 0277",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": 5}, {\"login\": false}, {\"login\": \" bot\"}]}",
+      "me": "\u00e9",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0324: fuzz 0278",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "testuser",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0325: fuzz 0279",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": null, \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot\"}, {\"login\": \"BOT\"}, {\"login\": \"bot \"}]}",
+      "me": "testuser",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0326: fuzz 0280",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [null, {\"login\": \"\u00fcn\u00efcode\"}, {\"login\": true}, {\"login\": \"Bot\"}]}",
+      "me": "bot[bot]",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0327: fuzz 0281",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"a b\"}]}",
+      "me": "bot",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0328: fuzz 0282",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"bot \"}, {\"login\": \"Bot\"}, {\"login\": \"bot[bot]\"}, {\"login\": \"\u00fcn\u00efcode\"}]}",
+      "me": "alice",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0329: fuzz 0283",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": true}, {\"name\": \"bot\"}, {\"login\": [\"bot\"]}]}",
+      "me": "dnyw4l3n13",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0330: fuzz 0284",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\", \"labels\": [], \"comments\": [], \"assignees\": []}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0331: fuzz 0285",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [[], {\"login\": \" bot\"}, {\"login\": \"BOT\"}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0332: fuzz 0286",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": 0}",
+      "me": "e\u0301",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0333: fuzz 0287",
+      "issue": "{\"assignees\":[{\"login\":\"\\ud83d\"}]}",
+      "me": "\u00fcn\u00efcode",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0334: fuzz 0288",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"T\", \"labels\": [{\"name\": \"blocked\"}], \"comments\": [], \"assignees\": [{\"login\": \"e\u0301\"}, {\"login\": \"testuser\"}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0335: fuzz 0289",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\\u00e9\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"dnyw4l3n13\"}, {\"login\": \"\\u2028\"}, {\"login\": true}]}",
+      "me": "e\u0301",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0336: fuzz 0290",
+      "issue": "{\"number\": 12, \"state\": null, \"title\": \"T\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": \"-x\"}]}",
+      "me": "e\u0301",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0337: fuzz 0291",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"login\": \"\"}, {\"login\": false}]}",
+      "me": "x\ty",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0338: fuzz 0292",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": \"bot\"}",
+      "me": "-x",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0339: fuzz 0293",
+      "issue": "{\"assignees\":",
+      "me": "testuser",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0340: fuzz 0294",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"\u00e9\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"\u00fcn\u00efcode\"}, {\"login\": {\"a\": 1}}, {\"login\": \"a b\"}]}",
+      "me": "alice",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0341: fuzz 0295",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\u00e9\", \"labels\": [{\"name\": \"Blocked\"}], \"comments\": [], \"assignees\": false} ",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0342: fuzz 0296",
+      "issue": "[]",
+      "me": "testuser",
+      "verdict": "",
+      "tool": "fails"
+    },
+    {
+      "name": "slice 104 0343: fuzz 0297",
+      "issue": "{\"number\": 12, \"state\": 5, \"title\": \"T\", \"labels\": [{\"name\": 5}], \"comments\": [], \"assignees\": [{\"name\": \"bot\"}, {\"login\": false}, {\"login\": \"x\\ty\"}]}",
+      "me": "x\ty",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0345: fuzz 0299",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": \"\", \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": []}",
+      "me": "bot",
+      "verdict": "none",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0346: fuzz 0300",
+      "issue": "{\"number\": 12, \"state\": \"OPEN\", \"title\": null, \"labels\": [{\"name\": \"AI-Work\"}], \"comments\": [], \"assignees\": [{\"login\": true}, {\"login\": \"testuser\"}]}",
+      "me": "alice",
+      "verdict": "assigned",
+      "tool": "answers"
+    },
+    {
+      "name": "slice 104 0347: fuzz 0301",
+      "issue": "{\"number\": 12, \"state\": \"CLOSED\", \"title\": \"T\", \"labels\": [], \"comments\": [], \"assignees\": [{\"login\": \"\"}, {\"login\": false}, {\"login\": \"alice\"}, []]}",
+      "me": "bot[bot]",
+      "verdict": "none",
+      "tool": "answers"
+    }
+  ]
+}

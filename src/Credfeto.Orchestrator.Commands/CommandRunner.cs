@@ -50,6 +50,7 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery pr-ci-gate --state-file <path> [--head-sha <oid>] --now <seconds>
                    --timeout-minutes <n>
                credfeto-orchestrator discovery issue-fields [--me <login>]
+               credfeto-orchestrator discovery issue-standoff --me <login>
                credfeto-orchestrator discovery queued-items --repo <owner/repo>
                credfeto-orchestrator discovery board-approved-items --option-id <id>
                credfeto-orchestrator discovery board-item-statuses
@@ -142,9 +143,12 @@ public sealed class CommandRunner
         issue-fields reads an Issue's JSON on stdin and prints its state and title (empty when missing) as the shell's
         $(jq -r) calls give them, then true or false for whether it is assigned to someone other than --me, as the
         stand-off's jq -e test decides it (empty without --me), each ended by a NUL (exit 3, refusing, for JSON or a
-        login the shell must read itself); queued-items reads the priorities list on stdin and prints, one a line,
-        the itemType, id and whether it is on hold (true or false), tab-separated, of each item in --repo, in
-        order (exit 3, refusing, for a list the shell must read itself); board-approved-items and
+        login the shell must read itself); issue-standoff reads an Issue's JSON on stdin and prints on one line
+        whether main stands off it: assigned when it is assigned to someone other than --me, as the stand-off's
+        jq -e test decides it, else none (exit 3, refusing, for JSON issue-fields refuses); queued-items reads the
+        priorities list on stdin and prints, one a line, the itemType, id and whether it is on hold (true or false),
+        tab-separated, of each item in --repo, in order (exit 3, refusing, for a list the shell must read itself);
+        board-approved-items and
         board-item-statuses read one page of the Workflow board's items listing on stdin and print whether another
         page follows and its cursor, as the shell's head -1 and tail -1 of its jq pagination read give them, then
         (board-item-statuses) empty or listed, then each Issue's owner/repo/number with a field holding the
@@ -413,8 +417,8 @@ public sealed class CommandRunner
     }
 
     // work-items, work-list, item-gates, queued-items and standoff-candidates read their list, pr-fields, pr-fields-for,
-    // pr-standoff and pr-ci-gate its pull
-    // request, issue-fields its Issue and the board reads the GitHub response, on stdin; every other read ignores it
+    // pr-standoff and pr-ci-gate its pull request, issue-fields and issue-standoff its Issue and the board reads the
+    // GitHub response, on stdin; every other read ignores it
     private async ValueTask<DiscoveryOutcome> DiscoverAsync(
         DiscoveryCommand command,
         Stream input,
@@ -450,6 +454,7 @@ public sealed class CommandRunner
             DiscoveryRead.PR_STANDOFF => PrStandOff(command: command, bytes: bytes, pr: items),
             DiscoveryRead.PR_CI_GATE => PrCiGate(command: command, bytes: bytes),
             DiscoveryRead.ISSUE_FIELDS => DiscoveryCommandRunner.IssueFields(issue: items, me: command.User),
+            DiscoveryRead.ISSUE_STANDOFF => IssueStandOff(command: command, issue: items),
             DiscoveryRead.QUEUED_ITEMS => DiscoveryCommandRunner.QueuedItems(
                 items: items,
                 repository: command.Repository
@@ -478,6 +483,16 @@ public sealed class CommandRunner
                     )
             ),
         };
+    }
+
+    // issue-standoff: the Issue as jq reads it, for the login the parser required
+    private static DiscoveryOutcome IssueStandOff(DiscoveryCommand command, string issue)
+    {
+        return DiscoveryCommandRunner.IssueStandOff(
+            issue: issue,
+            me: command.User
+                ?? throw new ArgumentException(message: "issue-standoff needs --me", paramName: nameof(command))
+        );
     }
 
     // pr-ci-gate: the pull request as the pr-has-pending-ci-checks predicate reads it
@@ -525,6 +540,7 @@ public sealed class CommandRunner
                 or DiscoveryRead.PR_STANDOFF
                 or DiscoveryRead.PR_CI_GATE
                 or DiscoveryRead.ISSUE_FIELDS
+                or DiscoveryRead.ISSUE_STANDOFF
                 or DiscoveryRead.QUEUED_ITEMS
                 or DiscoveryRead.BOARD_APPROVED_ITEMS
                 or DiscoveryRead.BOARD_ITEM_STATUSES

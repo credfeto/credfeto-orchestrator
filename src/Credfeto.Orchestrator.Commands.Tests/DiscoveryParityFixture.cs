@@ -22,7 +22,9 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 // since slice 75 of ~98 lib/project-status has no jq and the self-install keeps its jq only as the bootstrap reader,
 // so this suite is what checks them too. main's pull request CI gate (PrCiGate) is
 // test/fixtures/pr-ci-gate-parity.json, recorded from the shell's pr_json_has_pending_ci_checks and ci_checks_timed_out
-// before the tool decided it (slice 103 of ~110)
+// before the tool decided it (slice 103 of ~110). main's Issue stand-off (IssueStandOff) is
+// test/fixtures/issue-standoff-parity.json, recorded from the shell's read_issue_fields and issue_assigned_to_another
+// before the tool decided it (slice 104 of ~110)
 internal static class DiscoveryParityFixture
 {
     public const string GitHubHealth = "githubHealth";
@@ -37,6 +39,7 @@ internal static class DiscoveryParityFixture
     public const string PrAssignment = "prAssignment";
     public const string PrStandOff = "prStandOff";
     public const string PrCiGate = "prCiGate";
+    public const string IssueStandOff = "issueStandOff";
     public const string BlockedLabel = "blockedLabel";
     public const string PrMergeFields = "prMergeFields";
     public const string PrRoutingFields = "prRoutingFields";
@@ -63,6 +66,7 @@ internal static class DiscoveryParityFixture
     private const string PROJECT_STATUS_RESOURCE_NAME = "project-status-parity.json";
     private const string PROJECT_STATUS_CONVERSION_RESOURCE_NAME = "project-status-conversion-parity.json";
     private const string PR_CI_GATE_RESOURCE_NAME = "pr-ci-gate-parity.json";
+    private const string ISSUE_STANDOFF_RESOURCE_NAME = "issue-standoff-parity.json";
 
     private static readonly IReadOnlySet<string> BoardCollections = new HashSet<string>(
         collection: [BoardApprovedPages, BoardStatusPages, BoardItemCards],
@@ -156,6 +160,11 @@ internal static class DiscoveryParityFixture
         if (StringComparer.Ordinal.Equals(x: collection, y: PrCiGate))
         {
             return PR_CI_GATE_RESOURCE_NAME;
+        }
+
+        if (StringComparer.Ordinal.Equals(x: collection, y: IssueStandOff))
+        {
+            return ISSUE_STANDOFF_RESOURCE_NAME;
         }
 
         if (StringComparer.Ordinal.Equals(x: collection, y: ProjectStatusConversion))

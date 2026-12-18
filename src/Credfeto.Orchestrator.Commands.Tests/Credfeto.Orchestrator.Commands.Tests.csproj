@@ -67,6 +67,7 @@
     <EmbeddedResource Include="../../test/fixtures/checks-reads-parity.json" LogicalName="checks-reads-parity.json" />
     <!-- The golden cases of main's pull request CI gate, recorded from the shell before the tool decided it -->
     <EmbeddedResource Include="../../test/fixtures/pr-ci-gate-parity.json" LogicalName="pr-ci-gate-parity.json" />
+    <EmbeddedResource Include="../../test/fixtures/issue-standoff-parity.json" LogicalName="issue-standoff-parity.json" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Credfeto.Orchestrator.Commands/Credfeto.Orchestrator.Commands.csproj" />

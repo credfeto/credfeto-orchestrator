@@ -26,6 +26,7 @@ namespace Credfeto.Orchestrator.Commands;
 // discovery pr-ci-gate --state-file <path> [--head-sha <oid>] --now <seconds> --timeout-minutes <n> (the pull request
 //     on stdin)
 // discovery issue-fields [--me <login>] (the Issue on stdin)
+// discovery issue-standoff --me <login> (the Issue on stdin)
 // discovery queued-items --repo <owner/repo> (the priorities list on stdin)
 // discovery board-approved-items --option-id <id> (a page of the Workflow board's items on stdin)
 // discovery board-item-statuses (a page of the Workflow board's items on stdin)
@@ -81,7 +82,7 @@ public static class DiscoveryCommandParser
     private const int DEFAULT_DELAY_SECS = 2;
 
     private const string READS =
-        "priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
+        "priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, issue-standoff, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
         + "board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, "
         + "github-response-names, feed-response-field, project-status-field, project-status-conversion or "
         + "issue-number-by-title";
@@ -105,6 +106,7 @@ public static class DiscoveryCommandParser
         ["pr-standoff"] = DiscoveryRead.PR_STANDOFF,
         ["pr-ci-gate"] = DiscoveryRead.PR_CI_GATE,
         ["issue-fields"] = DiscoveryRead.ISSUE_FIELDS,
+        ["issue-standoff"] = DiscoveryRead.ISSUE_STANDOFF,
         ["queued-items"] = DiscoveryRead.QUEUED_ITEMS,
         ["board-approved-items"] = DiscoveryRead.BOARD_APPROVED_ITEMS,
         ["board-item-statuses"] = DiscoveryRead.BOARD_ITEM_STATUSES,
@@ -128,7 +130,7 @@ public static class DiscoveryCommandParser
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
             error =
-                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
+                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|issue-standoff|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
                 + "|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field"
                 + "|github-response-names|feed-response-field|project-status-field|project-status-conversion"
                 + "|issue-number-by-title [options]";
@@ -185,6 +187,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.PR_STANDOFF => PrStandOff(options: options, error: out error),
             DiscoveryRead.PR_CI_GATE => PrCiGate(options: options, error: out error),
             DiscoveryRead.ISSUE_FIELDS => IssueFields(options),
+            DiscoveryRead.ISSUE_STANDOFF => IssueStandOff(options: options, error: out error),
             DiscoveryRead.QUEUED_ITEMS => QueuedItems(options: options, error: out error),
             DiscoveryRead.BOARD_APPROVED_ITEMS
             or DiscoveryRead.BOARD_ITEM_STATUSES
@@ -267,6 +270,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.PR_STANDOFF => [ME, EMAIL, CREATOR, TRUSTED_USERS],
             DiscoveryRead.PR_CI_GATE => [STATE_FILE, HEAD_SHA, NOW, TIMEOUT_MINUTES],
             DiscoveryRead.ISSUE_FIELDS => [ME],
+            DiscoveryRead.ISSUE_STANDOFF => [ME],
             DiscoveryRead.QUEUED_ITEMS => [REPO],
             DiscoveryRead.BOARD_APPROVED_ITEMS => [OPTION_ID],
             DiscoveryRead.BOARD_ITEM_STATUSES => [],
@@ -525,6 +529,15 @@ public static class DiscoveryCommandParser
             Read = DiscoveryRead.ISSUE_FIELDS,
             User = options.TryGetValue(key: ME, value: out List<string>? values) ? values[^1] : null,
         };
+    }
+
+    // The Issue comes on stdin; --me, required, is the bot's login the stand-off is decided for (User): the shell only
+    // asks once it has resolved one
+    private static DiscoveryCommand? IssueStandOff(Dictionary<string, List<string>> options, out string error)
+    {
+        string? me = Required(options: options, option: ME, error: out error);
+
+        return me is null ? null : WorkItems with { Read = DiscoveryRead.ISSUE_STANDOFF, User = me };
     }
 
     // The page of the board's items comes on stdin; there are no options
