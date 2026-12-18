@@ -89,7 +89,7 @@ source "${ONESHOT_DIR}/lib/pinned-exec" \
 # resolve_resumable_issue_branch, pr_has_dependency_label,
 # pr_has_dependency_update_branch, pr_should_use_dependency_prompt, pr_json_is_owner_adopted_dependency_pr,
 # pr_json_assigned_to_another, dirty_branch_owned_by_queued_item,
-# and pr_is_human_driven are declared in lib/github. ensure_rules_current, ensure_repo_current,
+# and pr_standoff_verdict are declared in lib/github. ensure_rules_current, ensure_repo_current,
 # checkout_item_branch, checkout_head_sha, dirty_branch_belongs_to_item, autostash_dirty_checkout,
 # prune_autostashes, recover_orphaned_branch, find_stale_issue_branch, try_nonagentic_rebase, checkout_current_branch,
 # checkout_has_uncommitted_changes, origin_branch_exists, checkout_porcelain_status, checkout_changed_file_count,
@@ -394,7 +394,7 @@ main() {
     local pr_required_checks pr_base_requires_checks pr_required_checks_lookup_failed pr_next_phase pr_unaddressed_comments_text
     local ensure_repo_current_status trusted_logins item_branch item_head_sha preflight_image_sha preflight_failures
     local dirty_owner dirty_owner_rc dirty_skip_reason
-    local standoff_pr standoff_rc human_driven_rc assigned_rc closed_takeover_marker closed_pr_tagged_marker
+    local standoff_pr standoff_rc assigned_rc closed_takeover_marker closed_pr_tagged_marker
     local stale_issue_branch resumable_branch
     local background_stall
     local capped_reset_status pr_idle_status pr_advance_status issue_advance_status plan_block_status rate_limit_status
@@ -1299,56 +1299,40 @@ main() {
             fi
 
             # Stand off PRs a human is driving (zero bot-authored commits on a bot-created or
-            # trusted-human-committed PR) — the human's session owns the branch.  Dependency PRs
-            # are exempt inside pr_is_human_driven and keep flowing to the takeover prompt.  The
-            # repo is deliberately NOT marked active, so its other issues stay workable (#1131).
-            human_driven_rc=0
-            pr_is_human_driven "${pr_json}" "${trusted_logins}" || human_driven_rc=$?
-            if [ "${human_driven_rc}" -eq 0 ]; then
-                info "PR #${item_id} in ${item_repo} is being developed by a human — standing off"
-                count_human_driven=$((count_human_driven + 1))
-                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "being developed by a human - standing off")")
-                continue
-            elif [ "${human_driven_rc}" -eq 2 ]; then
-                warn "Failed to determine commit authorship for PR #${item_id} in ${item_repo} — skipping this item for now"
-                count_error=$((count_error + 1))
-                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to determine commit authorship - skipping this item for now")")
-                skip_repos+=("${item_repo}")
-                continue
-            fi
-
-            # Stand off if this PR is assigned to someone other than us — prevents
-            # duplicate work when a human owns the item (#1142).  _GH_ME was resolved
-            # above by pr_is_human_driven; resolve_gh_me is a no-op if already set.
-            # A dependency PR whose assignees are all trusted maintainers (trusted_logins,
-            # fetched above, never a GitHub bot; _GH_ME and the PR create bot are left out as
-            # neutral, #1981) is the orchestrator's own
-            # (#1977, pr_json_is_owner_adopted_dependency_pr): that is how a maintainer adopts
-            # one, and the agent works it without changing its assignees. A dependency PR with
-            # any other assignee is stood off like any other:
-            # the agent's assign step is refused there (#1962), so a session could only stop
-            # at once, and each such session used to be charged against the idle budget.
-            if ! resolve_gh_me; then
-                warn "Failed to determine current GitHub user for PR #${item_id} in ${item_repo} — skipping this item for now"
-                count_error=$((count_error + 1))
-                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to determine current GitHub user - skipping this item for now")")
-                skip_repos+=("${item_repo}")
-                continue
-            fi
-            assigned_rc=0
-            pr_json_assigned_to_another "${pr_json}" "${_GH_ME}" "${trusted_logins}" || assigned_rc=$?
-            if [ "${assigned_rc}" -eq 0 ]; then
-                info "PR #${item_id} in ${item_repo} is assigned to another user — standing off"
-                count_human_driven=$((count_human_driven + 1))
-                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "assigned to another user - standing off")")
-                continue
-            elif [ "${assigned_rc}" -eq 2 ]; then
-                warn "Failed to read the assignees of PR #${item_id} in ${item_repo} — skipping this item for now"
-                count_error=$((count_error + 1))
-                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to read pr assignees - skipping this item for now")")
-                skip_repos+=("${item_repo}")
-                continue
-            fi
+            # trusted-human-committed PR) — the human's session owns the branch — and PRs assigned
+            # to someone other than us, which prevents duplicate work when a human owns the item
+            # (#1142); the tool decides which (pr_standoff_verdict). The repo is deliberately NOT
+            # marked active, so its other issues stay workable (#1131). Dependency PRs are exempt
+            # from the human check and keep flowing to the takeover prompt; one whose assignees are
+            # all trusted maintainers (never a GitHub bot; _GH_ME and the PR create bot are left out
+            # as neutral, #1981) is the orchestrator's own (#1977): that is how a maintainer adopts
+            # one, and the agent works it without changing its assignees. A dependency PR with any
+            # other assignee is stood off like any other: the agent's assign step is refused there
+            # (#1962), so a session could only stop at once. When the authorship cannot be told,
+            # the item is skipped and its repo serialized (#1134).
+            pr_standoff_verdict "${pr_json}" "${trusted_logins}"
+            case "${_PR_STANDOFF}" in
+                human-driven)
+                    info "PR #${item_id} in ${item_repo} is being developed by a human — standing off"
+                    count_human_driven=$((count_human_driven + 1))
+                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "being developed by a human - standing off")")
+                    continue
+                    ;;
+                assigned)
+                    info "PR #${item_id} in ${item_repo} is assigned to another user — standing off"
+                    count_human_driven=$((count_human_driven + 1))
+                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "assigned to another user - standing off")")
+                    continue
+                    ;;
+                none) ;;
+                *)
+                    warn "Failed to determine commit authorship for PR #${item_id} in ${item_repo} — skipping this item for now"
+                    count_error=$((count_error + 1))
+                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to determine commit authorship - skipping this item for now")")
+                    skip_repos+=("${item_repo}")
+                    continue
+                    ;;
+            esac
 
             # Non-blocked, open PR = active work for this repo.
             skip_repos+=("${item_repo}")

@@ -48,10 +48,10 @@ setup_main_mocks() {
     checkout_head_sha() { return 1; }
     pull_agent_image_once() { return 0; }
     make_stub podman 'exit 1'
-    # Default: no human-driven PRs anywhere (#1131) — tests that exercise the
-    # stand-off paths override these individually.
+    # Default: no human-taken-over PR for an Issue (#1131) — tests that exercise the
+    # stand-off paths override it individually. A PR's own stand-off (pr_standoff_verdict) is
+    # answered by the tool stub's discovery pr-standoff stand-in, from the PR JSON the test gives.
     find_human_taken_over_pr_for_issue() { return 1; }
-    pr_is_human_driven()                 { return 1; }
     # Default: the auto-merge-unsupported board fallback never matches (#1479) — matches every
     # pre-existing test's expectation byte-for-byte, since pr_json_is_terminal's behaviour before
     # this fallback existed is exactly what "no fallback match" reproduces. Tests exercising the

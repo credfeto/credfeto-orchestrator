@@ -1202,10 +1202,6 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     [ "${status}" -eq 1 ]
     run pr_json_is_owner_adopted_dependency_pr "${pr}" '["alice"]' bot
     [ "${status}" -eq 1 ]
-    resolve_gh_me() { _GH_ME=bot; }
-    commits_json_has_author_identity() { return 1; }
-    run pr_is_human_driven "${pr}" '["alice"]'
-    [ "${status}" -eq 2 ]
 }
 
 @test "get_trusted_logins hands the repository, owner, whitelist, PR bot and retry settings to ORCHESTRATOR_CMD discovery (#252)" {
@@ -1370,4 +1366,70 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     ORCHESTRATOR_CMD=no-such-orchestrator-command
     run -2 --separate-stderr github_incident_open
     [ -z "${output}" ]
+}
+
+# --- pr_standoff_verdict (slice 102 of ~110) --------------------------------------------------
+# Which pull requests main stands off is the tool's decision (discovery pr-standoff), tested in C# against the old
+# shell's answers (test/fixtures/discovery-parity.json, prStandOff); these test the bash around the call.
+
+@test "pr_standoff_verdict hands the pull request, login, email, PR create bot and trusted users to ORCHESTRATOR_CMD discovery pr-standoff (#252)" {
+    _GH_ME=bot
+    GIT_USER_EMAIL=bot@example.test
+    PR_CREATOR_LOGIN=maker
+    TRUSTED_APPS=helper-app
+    tool_stub_answer 0 $'none\n' discovery pr-standoff
+    pr_standoff_verdict '{"number":5}' '["alice","Helper-App"]'
+    [ "${_PR_STANDOFF}" = none ]
+    [ "$(tool_stub_calls | tail -n 1)" = 'discovery pr-standoff --me bot --email bot@example.test --creator maker --trusted-users ["alice"]' ]
+    [ "$(tool_stub_stdin "$(tool_stub_calls | wc -l)")" = '{"number":5}' ]
+}
+
+@test "pr_standoff_verdict leaves out --trusted-users when the trusted users cannot be read, and the PR create bot is prpixie when unset (#252)" {
+    _GH_ME=bot
+    GIT_USER_EMAIL=""
+    PR_CREATOR_LOGIN=""
+    tool_stub_answer 0 $'assigned\n' discovery pr-standoff
+    pr_standoff_verdict '{}' ''
+    [ "${_PR_STANDOFF}" = assigned ]
+    [ "$(tool_stub_calls | tail -n 1)" = "discovery pr-standoff --me bot --email  --creator prpixie" ]
+    pr_standoff_verdict '{}' 'not json'
+    [ "${_PR_STANDOFF}" = assigned ]
+    [ "$(tool_stub_calls | tail -n 1)" = "discovery pr-standoff --me bot --email  --creator prpixie" ]
+}
+
+@test "pr_standoff_verdict takes each answer the tool gives (#252)" {
+    _GH_ME=bot
+    local answer
+    for answer in human-driven assigned none authorship-unknown; do
+        tool_stub_answer 0 "${answer}"$'\n' discovery pr-standoff
+        pr_standoff_verdict '{}' '["alice"]'
+        [ "${_PR_STANDOFF}" = "${answer}" ]
+    done
+}
+
+@test "pr_standoff_verdict answers authorship-unknown, with a warning, when the tool fails or answers anything else (#252)" {
+    _GH_ME=bot
+    local answer
+    tool_stub_answer 3 "" discovery pr-standoff
+    pr_standoff_verdict '{}' '["alice"]' > "${TEST_TMP}/out" 2>&1
+    [ "${_PR_STANDOFF}" = authorship-unknown ]
+    grep -q "discovery pr-standoff failed (exit 3) — cannot tell who is developing the pull request" "${TEST_TMP}/out"
+    tool_stub_answer 1 $'none\n' discovery pr-standoff
+    pr_standoff_verdict '{}' '["alice"]' > "${TEST_TMP}/out" 2>&1
+    [ "${_PR_STANDOFF}" = authorship-unknown ]
+    grep -q "discovery pr-standoff failed (exit 1)" "${TEST_TMP}/out"
+    for answer in "" none $'none\n\n' $'None\n' $'none \n' $'none\r\n' $'human-driven\nnone\n' $'assignees-unknown\n'; do
+        tool_stub_answer 0 "${answer}" discovery pr-standoff
+        pr_standoff_verdict '{}' '["alice"]' > "${TEST_TMP}/out" 2>&1
+        [ "${_PR_STANDOFF}" = authorship-unknown ]
+        grep -q "discovery pr-standoff printed an answer the shell cannot read — cannot tell who is developing the pull request" "${TEST_TMP}/out"
+    done
+}
+
+@test "pr_standoff_verdict answers authorship-unknown without asking the tool when the login cannot be resolved (#252)" {
+    _GH_ME=""
+    resolve_gh_me() { return 1; }
+    pr_standoff_verdict '{}' '["alice"]'
+    [ "${_PR_STANDOFF}" = authorship-unknown ]
+    [ "$(tool_stub_call_count discovery pr-standoff)" -eq 0 ]
 }

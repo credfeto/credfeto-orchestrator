@@ -1374,7 +1374,7 @@ make_dirty_branch_checkout() {
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}\n'; }
     pr_json_has_blocked_label() { return 1; }
-    pr_is_human_driven()        { return 0; }
+    tool_stub_answer 0 $'human-driven\n' discovery pr-standoff
     find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 0; }
@@ -1396,7 +1396,7 @@ make_dirty_branch_checkout() {
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}\n'; }
     pr_json_has_blocked_label() { return 1; }
-    pr_is_human_driven()        { return 2; }
+    tool_stub_answer 0 $'authorship-unknown\n' discovery pr-standoff
 
     run main
     [ "${status}" -eq 0 ]
@@ -2016,14 +2016,14 @@ _setup_stale_pr_branch() {
     [[ "${output}" == *"errors: 1"* ]]
 }
 
-@test "main skips a PR whose assignees cannot be read, and the rest of its repository (#252)" {
+@test "main skips a PR whose stand-off the tool cannot decide, and the rest of its repository (#252)" {
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }
     pr_json_has_blocked_label() { return 1; }
-    pr_json_assigned_to_another() { return 2; }
+    tool_stub_answer 3 "" discovery pr-standoff
     find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
@@ -2031,7 +2031,8 @@ _setup_stale_pr_branch() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the assignees of PR #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"discovery pr-standoff failed (exit 3) — cannot tell who is developing the pull request"* ]]
+    [[ "${output}" == *"Failed to determine commit authorship for PR #5 in org/repo — skipping this item for now"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
