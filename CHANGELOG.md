@@ -117,6 +117,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): the tool decides a PR's human and assignee stand-off; no answer skips it
 - .NET rewrite (#252): the tool decides a PR's CI wait and timeout; no answer skips it
 - .NET rewrite (#252): the tool decides an Issue's other-assignee stand-off; no answer skips it
+- .NET rewrite (#252): the tool builds the no-work notice's title; no answer sends no notice
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
