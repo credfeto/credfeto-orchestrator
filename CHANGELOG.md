@@ -77,6 +77,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Set persist-credentials on checkout steps and clear zizmor findings in repo-owned workflows
 - Shellcheck SC2336, SC2337 and SC2115 findings in agent scripts and tests (#2111)
 ### Changed
+- .NET rewrite (#252): the tool decides oneshot's runaway backstop and a PR's first touch
 - .NET rewrite (#252): SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES are on by default
 - .NET rewrite (#252): GITHUB, PROMPTS, DISCOVERY and CHECKS are on by default
 - .NET rewrite (#252): STATE, AGENTS, GIT and PODMAN are on by default
