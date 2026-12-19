@@ -17,6 +17,7 @@ discord item-field
 discord item-status
 discord item-status-log
 discord no-work-breakdown
+discord no-work-title
 discord payload blocked-issue-replanning
 discord payload blocked-item
 discord payload board-conversion-failed

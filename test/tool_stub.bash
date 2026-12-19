@@ -50,6 +50,10 @@
 #   discord item-status --type ... --reason ...  prints the compact {type,id,repo,reason} object, exit 0
 #   discord item-status-log                prints the JSON entries on stdin as one compact array, exit 0
 #   discord no-work-breakdown              prints nothing (no item lines), exit 0
+#   discord no-work-title --owner <o> --blocked <n> ... --human-driven <n>
+#                                          prints "[o] " when o is not empty, "No actionable work items found.", then
+#                                          in brackets each count of plain digits above zero, exit 0 (the tool reads a
+#                                          count as bash's test does: tested in C#, test/fixtures/discord-no-work-title-*)
 #   checks has-blocked-label               exit 0 when a label on the JSON on stdin is named blocked in any case,
 #                                          else 1
 #   checks priority-for-labels             prints the highest of Security, Urgent, High, Medium and Low that a label
@@ -650,6 +654,22 @@ case "$1 ${2:-}" in
         exit $?
         ;;
     "discord no-work-breakdown") exit 0 ;;
+    "discord no-work-title")
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        detail=""
+        for pair in blocked:blocked unchanged:unchanged active-repo:repo-active not-open:not-open errors:errors \
+            human-driven:human-driven; do
+            value="${opt[${pair%%:*}]:-}"
+            if [[ "${value}" =~ ^[0-9]+$ ]] && [ "$((10#${value}))" -gt 0 ]; then
+                detail="${detail:+${detail}, }${pair#*:}: ${value}"
+            fi
+        done
+        printf '%sNo actionable work items found.%s\n' "${opt[owner]:+[${opt[owner]}] }" "${detail:+ (${detail})}"
+        exit 0
+        ;;
     checks\ *)
         # These stand-ins answer the way a minimal tool would, so the main loop's tests can run; the logic itself
         # is tested in C# (Credfeto.Orchestrator.Predicates.Tests, test/fixtures/checks-parity.json)

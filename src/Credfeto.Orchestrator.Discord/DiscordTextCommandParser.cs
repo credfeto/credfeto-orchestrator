@@ -5,8 +5,9 @@ using System.Linq;
 
 namespace Credfeto.Orchestrator.Discord;
 
-// discord item-field|item-status|item-status-log|no-work-breakdown|slice|truncate --<option> <value> ...: every option the command
-// takes, each once, in any order; a value may be empty, as the lib/discord function's argument may be
+// discord item-field|item-status|item-status-log|no-work-breakdown|no-work-title|slice|truncate --<option> <value> ...:
+// every option the command takes, each once, in any order; a value may be empty, as the lib/discord function's argument
+// may be
 public static class DiscordTextCommandParser
 {
     public const string Id = "id";
@@ -15,6 +16,13 @@ public static class DiscordTextCommandParser
     public const string LengthUnit = "length-unit";
     public const string MaxLength = "max-length";
     public const string Field = "field";
+    public const string Owner = "owner";
+    public const string Blocked = "blocked";
+    public const string Unchanged = "unchanged";
+    public const string ActiveRepo = "active-repo";
+    public const string NotOpen = "not-open";
+    public const string Errors = "errors";
+    public const string HumanDriven = "human-driven";
 
     private static readonly IReadOnlyDictionary<string, Definition> Commands = new Dictionary<string, Definition>(
         StringComparer.Ordinal
@@ -27,6 +35,10 @@ public static class DiscordTextCommandParser
         ),
         ["item-status-log"] = new(DiscordTextKind.ITEM_STATUS_LOG, []),
         ["no-work-breakdown"] = new(DiscordTextKind.NO_WORK_BREAKDOWN, [DefaultRepo, LengthUnit]),
+        ["no-work-title"] = new(
+            DiscordTextKind.NO_WORK_TITLE,
+            [Owner, Blocked, Unchanged, ActiveRepo, NotOpen, Errors, HumanDriven]
+        ),
         ["slice"] = new(DiscordTextKind.SLICE, [MaxLength]),
         ["truncate"] = new(DiscordTextKind.TRUNCATE, [MaxLength]),
     };

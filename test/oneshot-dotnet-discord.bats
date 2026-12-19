@@ -7,9 +7,10 @@
 # ORCHESTRATOR_DOTNET_DISCORD switch and the jq path are gone since slice 68 of ~70): they print it when the tool
 # gives one (exit 0) and warn and fail, printing nothing, when it does not, so the notifier sends nothing. Posting the
 # payload stays in bash, and the webhook URL never reaches the tool. The text functions record_item_status,
-# serialize_item_status_log, _build_no_work_item_breakdown, truncate_for_display, discord_text_slice and
-# discord_item_field likewise ask ORCHESTRATOR_CMD discord
-# item-status|item-status-log|no-work-breakdown|truncate|slice|item-field, handing long input over on stdin. What the
+# serialize_item_status_log, _build_no_work_item_breakdown, _no_work_title, truncate_for_display, discord_text_slice
+# and discord_item_field likewise ask ORCHESTRATOR_CMD discord
+# item-status|item-status-log|no-work-breakdown|no-work-title|truncate|slice|item-field, handing long input over on
+# stdin. What the
 # tool prints is tested in src/ (Credfeto.Orchestrator.Discord.Tests) against test/fixtures/discord-*.json; this file
 # tests only the bash around each call.
 
@@ -338,6 +339,7 @@ _discord_text_calls() {
     local payload_file="${TEST_TMP}/payload.json"
     _make_discord_text_cmd_stub
     printf -- '- the tool breakdown' > "${TEST_TMP}/answer-no-work-breakdown"
+    printf '[org] No actionable work items found. (blocked: 1)\n' > "${TEST_TMP}/answer-no-work-title"
     printf 'the tool payload' > "${TEST_TMP}/answer-payload"
     make_stub curl "while [ \"\$#\" -gt 0 ]; do if [ \"\$1\" = -d ]; then printf '%s' \"\$2\" > '${payload_file}'; fi; shift; done"
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
@@ -347,6 +349,79 @@ _discord_text_calls() {
     [ "$(sed -n '/^payload$/,/^---$/p' "${TEST_TMP}/cmd_args")" = "$(printf '%s\n' payload no-work \
         --title '[org] No actionable work items found. (blocked: 1)' --description '- the tool breakdown' ---)" ]
     cmp "${TEST_TMP}/stdin-no-work-breakdown" <(printf '[{"type":"Issue","id":"1","repo":"o/r","reason":"x"}]\n')
-    grep -qx 'https://discord.example.com/hook' "${TEST_TMP}/cmd_args" && return 1
-    return 0
+    run grep -qx 'https://discord.example.com/hook' "${TEST_TMP}/cmd_args"
+    [ "${status}" -eq 1 ]
+}
+
+@test "notify_discord_no_work asks the tool for the title, handing it the owner and the counts with empty ones as 0 (#252)" {
+    local payload_file="${TEST_TMP}/payload.json"
+    _make_discord_text_cmd_stub
+    printf 'No actionable work items found. (errors:  007 , human-driven: +2)\n' > "${TEST_TMP}/answer-no-work-title"
+    printf 'the tool payload' > "${TEST_TMP}/answer-payload"
+    make_stub curl "while [ \"\$#\" -gt 0 ]; do if [ \"\$1\" = -d ]; then printf '%s' \"\$2\" > '${payload_file}'; fi; shift; done"
+    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
+    run --separate-stderr notify_discord_no_work "" "" 0 x "" " 007 " "+2"
+    [ "${status}" -eq 0 ]
+    [ "$(sed -n '/^no-work-title$/,/^---$/p' "${TEST_TMP}/cmd_args")" = "$(printf '%s\n' no-work-title --owner '' \
+        --blocked 0 --unchanged 0 --active-repo x --not-open 0 --errors ' 007 ' --human-driven +2 ---)" ]
+    [ ! -s "${TEST_TMP}/stdin-no-work-title" ]
+    [ "$(sed -n '/^payload$/,/^---$/p' "${TEST_TMP}/cmd_args")" = "$(printf '%s\n' payload no-work \
+        --title 'No actionable work items found. (errors:  007 , human-driven: +2)' --description '' ---)" ]
+    [ "$(cat "${payload_file}")" = "the tool payload" ]
+}
+
+@test "notify_discord_no_work warns and posts nothing when the tool gives no title, a refusal or one the shell cannot read (#252)" {
+    local answer exit_status
+    _make_discord_text_cmd_stub
+    make_stub curl "printf 'posted\n' >> '${TEST_TMP}/posted'"
+    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
+    for exit_status in 1 2 3 125; do
+        printf '[o] No actionable work items found.\n' > "${TEST_TMP}/answer-no-work-title"
+        printf '%s' "${exit_status}" > "${TEST_TMP}/status-no-work-title"
+        run --separate-stderr notify_discord_no_work o 1 0 0 0 0 0
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"discord no-work-title failed (exit ${exit_status})"* ]]
+        [[ "${stderr}" == *"Discord: failed to build the no-work title"* ]]
+    done
+    rm -f "${TEST_TMP}/status-no-work-title"
+    for answer in '' 'No actionable work items found.' $'No actionable work items found.\n\n' \
+        $'[o] No actionable work items found.\nmore\n' $'[p] No actionable work items found.\n' \
+        $'No actionable work items found.\n' $'[o] No actionable work items found.(blocked: 1)\n' \
+        $'[o] No actionable work items found. (bogus: 1)\n' $'[o] No actionable work items found. (blocked: x)\n' \
+        $'[o] No actionable work items found. (unchanged: 1, blocked: 1)\n' \
+        $'[o] No actionable work items found. (blocked: 1, blocked: 1)\n' \
+        $'[o] No actionable work items found. (blocked: 1) \n' $'[o] No actionable work items found. ()\n' \
+        $'[o] No actionable work items found. (blocked: 1,)\n'; do
+        printf '%s' "${answer}" > "${TEST_TMP}/answer-no-work-title"
+        run --separate-stderr notify_discord_no_work o 1 0 0 0 0 0
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"discord no-work-title printed a title the shell cannot read"* ]]
+        [[ "${stderr}" == *"Discord: failed to build the no-work title"* ]]
+    done
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr notify_discord_no_work o 1 0 0 0 0 0
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"discord no-work-title failed (exit 127)"* ]]
+    [ ! -f "${TEST_TMP}/posted" ]
+}
+
+@test "notify_discord_no_work posts every title of the shape the tool prints (#252)" {
+    local payload_file="${TEST_TMP}/payload.json" title
+    printf 'the tool payload' > "${TEST_TMP}/answer-payload"
+    _make_discord_text_cmd_stub
+    make_stub curl "while [ \"\$#\" -gt 0 ]; do if [ \"\$1\" = -d ]; then printf '%s' \"\$2\" > '${payload_file}'; fi; shift; done"
+    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
+    for title in '[a b] No actionable work items found.' \
+        '[a b] No actionable work items found. (blocked: 1, unchanged: 2, repo-active: 3, not-open: 4, errors: 5, human-driven: 6)' \
+        $'[a b] No actionable work items found. (repo-active: \t\n+9223372036854775807\r, human-driven: -0)'; do
+        printf '%s\n' "${title}" > "${TEST_TMP}/answer-no-work-title"
+        rm -f "${TEST_TMP}/cmd_args" "${ORCHESTRATOR_STATE_DIR}"/.no_work_*
+        run --separate-stderr notify_discord_no_work "a b" 0 0 0 0 0 0
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" != *"cannot read"* ]]
+        [[ "${stderr}" != *"failed to build the no-work title"* ]]
+        grep -qx 'payload' "${TEST_TMP}/cmd_args"
+        [ -f "${payload_file}" ]
+        rm -f "${payload_file}"
+    done
 }

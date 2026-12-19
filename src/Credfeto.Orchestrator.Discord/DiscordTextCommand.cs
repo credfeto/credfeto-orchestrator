@@ -8,5 +8,5 @@ namespace Credfeto.Orchestrator.Discord;
 public sealed record DiscordTextCommand(DiscordTextKind Kind, IReadOnlyDictionary<string, string> Options)
 {
     // Whether the command reads its input on stdin, as the lib/discord function hands it over in a here-string
-    public bool ReadsInput => this.Kind != DiscordTextKind.ITEM_STATUS;
+    public bool ReadsInput => this.Kind is not (DiscordTextKind.ITEM_STATUS or DiscordTextKind.NO_WORK_TITLE);
 }
