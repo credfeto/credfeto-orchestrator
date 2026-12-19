@@ -1050,79 +1050,6 @@ STUBEOF
     [ "${status}" -ne 0 ]
 }
 
-# --- parse_reset_time ---------------------------------------------------------
-
-@test "parse_reset_time returns empty for non-matching input" {
-    run parse_reset_time "Some unrelated error message"
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-}
-
-@test "parse_reset_time converts 3pm UTC to correct unix timestamp" {
-    # Use UTC so the test is timezone-independent.
-    local result
-    result=$(parse_reset_time "You've hit your limit · resets 3pm (UTC)")
-    [ -n "${result}" ]
-    [[ "${result}" =~ ^[0-9]+$ ]]
-    # The result must be in the future (either today at 15:00 UTC or tomorrow).
-    local now_unix
-    now_unix=$(date +%s)
-    [ "${result}" -gt "${now_unix}" ]
-}
-
-@test "parse_reset_time converts 7:10pm UTC to correct unix timestamp" {
-    result=$(parse_reset_time "You've hit your limit · resets 7:10pm (UTC)")
-    [ -n "${result}" ]
-
-    now_unix=$(date +%s)
-    # Expected: today or tomorrow at 19:10:00 UTC
-    expected_unix=$(date -u -d "today 19:10:00" +%s)
-    if [ "${expected_unix}" -le "${now_unix}" ]; then
-        expected_unix=$(date -u -d "tomorrow 19:10:00" +%s)
-    fi
-    [ "${result}" -eq "${expected_unix}" ]
-}
-
-@test "parse_reset_time converts 12am UTC to hour 0 and returns future timestamp" {
-    local result
-    result=$(parse_reset_time "hit your limit · resets 12am (UTC)")
-    [ -n "${result}" ]
-    [[ "${result}" =~ ^[0-9]+$ ]]
-    local now_unix
-    now_unix=$(date +%s)
-    [ "${result}" -gt "${now_unix}" ]
-}
-
-@test "parse_reset_time converts 12pm UTC to hour 12 and returns future timestamp" {
-    local result
-    result=$(parse_reset_time "hit your limit · resets 12pm (UTC)")
-    [ -n "${result}" ]
-    [[ "${result}" =~ ^[0-9]+$ ]]
-    local now_unix
-    now_unix=$(date +%s)
-    [ "${result}" -gt "${now_unix}" ]
-}
-
-@test "parse_reset_time converts 'Jul 3, 10pm (UTC)' to correct unix timestamp" {
-    result=$(parse_reset_time "You've hit your limit · resets Jul 3, 10pm (UTC)")
-    [ -n "${result}" ]
-    expected_unix=$(date -u -d "Jul 3 22:00:00" +%s)
-    [ "${result}" -eq "${expected_unix}" ]
-}
-
-@test "parse_reset_time converts 'Jul 3, 10:30am (UTC)' to correct unix timestamp" {
-    result=$(parse_reset_time "You've hit your limit · resets Jul 3, 10:30am (UTC)")
-    [ -n "${result}" ]
-    expected_unix=$(date -u -d "Jul 3 10:30:00" +%s)
-    [ "${result}" -eq "${expected_unix}" ]
-}
-
-@test "parse_reset_time rejects timezone strings with dangerous characters" {
-    run parse_reset_time "resets 3pm (UTC;rm -rf /)"
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-}
-
 # --- handle_claude_is_error tmpfile cleanup -----------------------------------
 
 @test "handle_claude_is_error removes tmpfile before dying on rate-limit (429)" {
@@ -1378,7 +1305,7 @@ STUBEOF
 
 # --- report_unparseable_rate_limit --------------------------------------------
 
-@test "handle_claude_is_error does not call report_unparseable_rate_limit when parse_reset_time succeeds" {
+@test "handle_claude_is_error does not call report_unparseable_rate_limit when the tool reads a reset time" {
     # A parseable 429 message (resets 3pm UTC) → save_rate_limit is called, no GH issue raised.
     save_rate_limit()               { return 0; }
     notify_discord_rate_limited()   { return 0; }

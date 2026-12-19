@@ -162,6 +162,13 @@
 #                                          (review-result-marker prints CLEAN, FINDINGS or nothing, exit 0). --ctype
 #                                          and --collate are ignored (the stub matches in its own locale). The
 #                                          heuristics themselves are tested in C# (test/fixtures/podman-text-parity.json)
+#   podman rate-limit-resume --ctype <l> --collate <l> --now <epoch> --buffer <s>
+#                                          reads the Claude 429 message on stdin (less the here-string's newline) as
+#                                          handle_claude_is_error did before the tool did (parse_reset_time's regex,
+#                                          zone filter and 12-hour clock, the stub's own date -d, tomorrow when a time
+#                                          with no date is not after --now) and prints the reset time plus --buffer and a
+#                                          newline, exit 0, or nothing, exit 1. --ctype and --collate are ignored. The
+#                                          reading itself is tested in C# (test/fixtures/podman-rate-limit-parity.json)
 #   podman container-exists, has-container, container-running, image-exists and image-sha
 #                                          run the podman commands lib/podman ran before the tool did (podman inspect,
 #                                          podman container exists, the .State.Running inspect, podman image exists
@@ -1344,6 +1351,42 @@ case "$1 ${2:-}" in
                 exit 0
                 ;;
         esac
+        ;;
+    "podman rate-limit-resume")
+        # The resume time as handle_claude_is_error worked it out before the tool did, so the 429 tests keep their
+        # answers; the reading itself is tested in C# (RateLimitResumeParityTests, podman-rate-limit-parity.json)
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        text=$(
+            cat "${stdin_file}"
+            printf x
+        )
+        text=${text%x}
+        text=${text%$'\n'}
+        regex='resets (([A-Z][a-z]{2} [0-9]+), )?([0-9]+)(:[0-9]+)?(am|pm) \(([^)]+)\)'
+        [[ "${text}" =~ ${regex} ]] || exit 1
+        day_month="${BASH_REMATCH[2]:-today}"
+        hour="${BASH_REMATCH[3]}"
+        minutes="${BASH_REMATCH[4]#:}"
+        ampm="${BASH_REMATCH[5]}"
+        tz="${BASH_REMATCH[6]}"
+        [ -n "${minutes}" ] || minutes=00
+        case "${tz}" in
+            *[!a-zA-Z0-9/_+-]*) exit 1 ;;
+        esac
+        if [ "${ampm}" = pm ] && [ "${hour}" != 12 ]; then
+            hour=$((hour + 12))
+        elif [ "${ampm}" = am ] && [ "${hour}" = 12 ]; then
+            hour=0
+        fi
+        reset=$(TZ="${tz}" date -d "${day_month} ${hour}:${minutes}" +%s 2> /dev/null) || exit 1
+        if [ "${day_month}" = today ] && [ "${reset}" -le "${opt[now]}" ]; then
+            reset=$(TZ="${tz}" date -d "tomorrow ${hour}:${minutes}" +%s 2> /dev/null) || exit 1
+        fi
+        printf '%s\n' "$((reset + opt[buffer]))"
+        exit 0
         ;;
     "podman pull-image" | "podman create-secret")
         # The two writes as lib/podman ran them in bash before the tool always did (slice 89), so a test's podman stub
