@@ -569,6 +569,33 @@ load_issue_invocation_counts() {
     _load_invocation_counts Issue "$1" ISSUE_INVOCATION_TOTAL ISSUE_INVOCATION_IDLE
 }
 
+# Decides oneshot main's runaway backstop for the item it is about to work, in one call of the tool (state
+# runaway-backstop, through _state_tool_read; slice 106 of ~110 of #252), and sets _RUNAWAY_BACKSTOP to the answer:
+#   runaway      <total> has reached <max>, as bash's [ "$total" -ge "$max" ] read them (a side that is not a number
+#                makes it false): main marks the item Blocked (#1093)
+#   first-touch  a pull request with neither its invocation guard file nor its infra-failure guard file ([ ! -f ]):
+#                nothing was ever spent on it, so main initialises its board card (#1133 review)
+#   worked       neither
+#   unknown      the tool gave no answer (a tool without the read included) or printed anything else, with a warning:
+#                main skips the item this tick, rather than start a session past the cap
+# <total> is the item's invocation total (load_pr_invocation_counts or load_issue_invocation_counts), <max>
+# MAX_PR_TOTAL_INVOCATIONS or MAX_ISSUE_TOTAL_INVOCATIONS. An Issue is never first-touch here.
+runaway_backstop_verdict() {
+    local item_type="$1" item_id="$2" total="$3" max="$4" state_tool_output state_tool_status
+    _RUNAWAY_BACKSTOP="unknown"
+    _state_tool_read runaway-backstop --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
+        --total "${total}" --max "${max}" || return 0
+    case "${state_tool_status}:${state_tool_output}" in
+        0:runaway$'\n' | 0:first-touch$'\n' | 0:worked$'\n')
+            _RUNAWAY_BACKSTOP="${state_tool_output%$'\n'}"
+            ;;
+        *)
+            warn "${ORCHESTRATOR_CMD} state runaway-backstop printed an answer the shell cannot read — cannot tell whether ${item_type} #${item_id} has used up its invocations"
+            ;;
+    esac
+    return 0
+}
+
 # Persists the "<total> <idle>" counters for an Issue, as save_pr_invocation_counts does for a PR (state
 # save-invocations, through _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write them.
 save_issue_invocation_counts() {

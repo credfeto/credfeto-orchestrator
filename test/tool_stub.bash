@@ -207,6 +207,12 @@
 #                                          "0 0"; exit 0. marker exits 0 when <type>_<id>.<kind> is a file, else 1.
 #                                          --ctype and --collate are ignored. The reads themselves are tested in C#
 #                                          (test/fixtures/state-parity.json)
+#   state runaway-backstop                 oneshot main's runaway backstop as it ran in bash before the tool decided it
+#                                          (slice 106): runaway when [ --total -ge --max ], else first-touch for a
+#                                          PullRequest whose <type>_<id>.invocations and .infra-failures under
+#                                          --session-dir are both missing, else worked; a word and a newline, exit 0
+#                                          (exit 2 for another --type, as the tool's usage error). The decision itself
+#                                          is tested in C# (test/fixtures/state-backstop-parity.json)
 #   state rate-limit, pull-duration-baseline, last-diagnostic and precheck-result
 #                                          read the owner's file under --state-dir or the item's under --session-dir as
 #                                          lib/state read them in bash before the tool did: rate-limit exits 1 with no
@@ -1555,6 +1561,29 @@ case "$1 ${2:-}" in
                 fi
                 ;;
         esac
+        exit 0
+        ;;
+    "state runaway-backstop")
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        case "${opt[type]:-}" in
+            PullRequest | Issue) ;;
+            *)
+                printf 'credfeto-orchestrator: state runaway-backstop --type must be PullRequest or Issue\n' >&2
+                exit 2
+                ;;
+        esac
+        item_file="${opt[session-dir]:-}/${opt[type]}_${opt[id]:-}"
+        if [ "${opt[total]:-}" -ge "${opt[max]:-}" ] 2> /dev/null; then
+            printf 'runaway\n'
+        elif [ "${opt[type]}" = PullRequest ] && [ ! -f "${item_file}.invocations" ] \
+            && [ ! -f "${item_file}.infra-failures" ]; then
+            printf 'first-touch\n'
+        else
+            printf 'worked\n'
+        fi
         exit 0
         ;;
     "state rate-limit" | "state pull-duration-baseline" | "state last-diagnostic" | "state precheck-result")

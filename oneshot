@@ -1785,13 +1785,17 @@ main() {
         # PR_INVOCATION_TOTAL/ISSUE_INVOCATION_TOTAL set here rather than reloading (#1375 review)
         # — nothing between here and there mutates either guard file (the corresponding
         # save_*_invocation_counts calls happen only after invoke_claude, well after both).
-        local overall_text="" counts_status=0
+        local overall_text="" counts_status=0 backstop_total="" backstop_max=""
         if [ "${item_type}" = "PullRequest" ]; then
             load_pr_invocation_counts "${item_id}" || counts_status=$?
             overall_text="${PR_INVOCATION_TOTAL} / ${MAX_PR_TOTAL_INVOCATIONS}"
+            backstop_total="${PR_INVOCATION_TOTAL}"
+            backstop_max="${MAX_PR_TOTAL_INVOCATIONS}"
         elif [ "${item_type}" = "Issue" ]; then
             load_issue_invocation_counts "${item_id}" || counts_status=$?
             overall_text="${ISSUE_INVOCATION_TOTAL} / ${MAX_ISSUE_TOTAL_INVOCATIONS}"
+            backstop_total="${ISSUE_INVOCATION_TOTAL}"
+            backstop_max="${MAX_ISSUE_TOTAL_INVOCATIONS}"
         fi
         # Counters the tool could not read (unknown) skip the item this tick, before anything is notified or launched:
         # the runaway backstop below would start from zero, and the session's count would overwrite the real total.
@@ -1801,6 +1805,21 @@ main() {
             item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
             continue
         fi
+
+        # The runaway backstop below, and whether this is a PR's first touch, as the tool decides them from the counters
+        # just read and the item's guard files (runaway_backstop_verdict, lib/state; slice 106 of ~110 of #252). Asked
+        # here, before anything is notified or launched, so an answer the tool cannot give skips the item this tick as
+        # unreadable counters do: the backstop must never be passed on a guess.
+        runaway_backstop_verdict "${item_type}" "${item_id}" "${backstop_total}" "${backstop_max}"
+        case "${_RUNAWAY_BACKSTOP}" in
+            runaway | first-touch | worked) ;;
+            *)
+                warn "Skipping ${item_type} #${item_id} in ${item_repo}: could not tell whether it has used up its invocations — retrying next tick"
+                count_error=$((count_error + 1))
+                item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "could not decide the runaway backstop - skipping this item for now")")
+                continue
+                ;;
+        esac
 
         # Every run is a fresh single-phase session (no resume): the agent re-derives its
         # context from GitHub, does one workflow phase, and stops.  The orchestrator re-invokes
@@ -1825,14 +1844,14 @@ main() {
         # that every past attempt was a pre-flight/infra failure (#1133 review): those never
         # write the invocation-count guard file, so the infra-failure guard file is also checked
         # here to avoid re-declaring "first touch" (and re-resetting the board to "Not Started")
-        # on every single retry of a persistently failing container.
+        # on every single retry of a persistently failing container. The tool decided both above
+        # (_RUNAWAY_BACKSTOP: runaway, first-touch or worked).
         local pr_first_touch="false"
         if [ "${item_type}" = "PullRequest" ]; then
-            if [ ! -f "$(pr_invocation_guard_file_path "${item_id}")" ] \
-                && [ ! -f "$(infra_failure_guard_file_path "PullRequest" "${item_id}")" ]; then
+            if [ "${_RUNAWAY_BACKSTOP}" = "first-touch" ]; then
                 pr_first_touch="true"
             fi
-            if [ "${PR_INVOCATION_TOTAL}" -ge "${MAX_PR_TOTAL_INVOCATIONS}" ]; then
+            if [ "${_RUNAWAY_BACKSTOP}" = "runaway" ]; then
                 local pr_runaway_reason="This PR has been worked ${PR_INVOCATION_TOTAL} times by the automation without reaching a mergeable state. Blocking for a human to investigate."
                 pr_runaway_reason=$(append_last_diagnostic_to_reason "PullRequest" "${item_id}" "${pr_runaway_reason}")
                 warn "PR #${item_id} in ${item_repo} used ${PR_INVOCATION_TOTAL} agent invocations without converging — marking Blocked"
@@ -1848,7 +1867,7 @@ main() {
             # Issue-stays-Issue path (an Issue with no active PR that keeps being worked without
             # ever producing one). Once a PR exists the item pivots to "PullRequest" above and
             # the PR backstop takes over (#1093).
-            if [ "${ISSUE_INVOCATION_TOTAL}" -ge "${MAX_ISSUE_TOTAL_INVOCATIONS}" ]; then
+            if [ "${_RUNAWAY_BACKSTOP}" = "runaway" ]; then
                 local issue_runaway_reason="This issue has been worked ${ISSUE_INVOCATION_TOTAL} times by the automation without producing a mergeable pull request. Blocking for a human to investigate."
                 issue_runaway_reason=$(append_last_diagnostic_to_reason "Issue" "${item_id}" "${issue_runaway_reason}")
                 warn "Issue #${item_id} in ${item_repo} used ${ISSUE_INVOCATION_TOTAL} agent invocations without converging — marking Blocked"
