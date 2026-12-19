@@ -216,6 +216,9 @@ main() {
     # runs matches the tool. Right after the arguments are checked, before anything uses the tool or sets anything the
     # re-run would inherit (the test-bed switch defaults below, the .env's exported token). It does not return when it
     # re-runs; otherwise it logs why this checkout's code runs.
+    # Whether the tool's run started this oneshot (slice 109 of ~117 of #252, lib/pinned-exec): its re-run skips pinned
+    # execution, the self-install and the hand-over below, which the first pass already did.
+    take_run_exec_mark
     exec_pinned_oneshot "${main_args[@]}"
 
     # The .NET test bed's switch defaults (#2164, lib/self-install), as soon as the owner is known and before the
@@ -228,6 +231,10 @@ main() {
     self_install_orchestrator_cmd
     # Once a run, before the first tool call: which commands the installed binary has (#2095, lib/self-install)
     check_orchestrator_cmd_capabilities
+    # The tick through the tool (slice 109 of ~117 of #252, lib/pinned-exec): with ORCHESTRATOR_DOTNET_RUN=1 the
+    # self-installed tool runs this oneshot again and this does not return; switched off, or with no usable run, the
+    # tick carries on here in bash. Before anything the re-run would repeat: the tool checks, the .env, the stale check.
+    [ "${ONESHOT_RUN_REEXEC}" = 1 ] || exec_oneshot_through_tool "${main_args[@]}"
     # The tools oneshot needs, through the tool (lib/core, since slice 98 of ~109), so it runs after the self-install
     check_required_tools
     load_env_config

@@ -16,6 +16,7 @@ using Credfeto.Orchestrator.GitHub;
 using Credfeto.Orchestrator.Install;
 using Credfeto.Orchestrator.Podman;
 using Credfeto.Orchestrator.Predicates;
+using Credfeto.Orchestrator.Run;
 using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Cmd;
@@ -40,7 +41,11 @@ public static class Program
 
         using CancellationTokenSource shutdown = new();
 
-        Task<int> run = RunAsync(args: args, cancellationToken: shutdown.Token);
+        // run execs oneshot again (#252): synchronously, on this thread, before anything else starts, so nothing runs
+        // beside the exec and the signal mask it sets is the one oneshot gets
+        Task<int> run = RunCommandParser.IsVerb(args)
+            ? RunOneshotAsync(args: args, cancellationToken: shutdown.Token)
+            : RunAsync(args: args, cancellationToken: shutdown.Token);
 
         if (await Task.WhenAny(run, signalled.Task) != run)
         {
@@ -70,6 +75,14 @@ public static class Program
                 health: new GitHubIncidentGate(urls)
             )
         );
+    }
+
+    private static Task<int> RunOneshotAsync(string[] args, CancellationToken cancellationToken)
+    {
+        return RunCommandRunner
+            .CreateDefault(rawArguments: ProcessArguments.ReadOwn)
+            .RunAsync(args: args, output: Console.Out, error: Console.Error, cancellationToken: cancellationToken)
+            .AsTask();
     }
 
     private static void Signal(PosixSignalContext context, TaskCompletionSource signalled)

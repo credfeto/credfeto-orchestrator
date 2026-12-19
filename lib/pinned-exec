@@ -197,6 +197,7 @@ pinned_exec_report_gap() {
 # naming why this checkout's code runs. A re-run (ORCHESTRATOR_PINNED_EXEC set) and a run the unit did not start (loop,
 # a person, a test) return at once, saying nothing: a developer running a branch runs that branch's code.
 exec_pinned_oneshot() {
+    [ "${ONESHOT_RUN_REEXEC}" != 1 ] || return 0
     [ -n "${ORCHESTRATOR_SELF_UPDATE_MANAGED:-}" ] || return 0
     [ -z "${ORCHESTRATOR_PINNED_EXEC:-}" ] || return 0
     local checkout="${ONESHOT_DIR}" commit dir
@@ -227,5 +228,115 @@ exec_pinned_oneshot() {
     ORCHESTRATOR_PINNED_EXEC="${commit}" ORCHESTRATOR_PINNED_CHECKOUT="${checkout}" exec "${dir}/oneshot" "$@"
     [ "${had_execfail}" = 1 ] || shopt -u execfail
     warn "Pinned execution: running this checkout's code: ${dir}/oneshot could not be run"
+    return 0
+}
+
+# The tick through the tool's run (slice 109 of ~117 of #252): with ORCHESTRATOR_DOTNET_RUN=1, main() hands the tick to
+# `credfeto-orchestrator run exec`, which runs this same oneshot again, with the same arguments, through execv. Nothing
+# of the tick moves yet: this is the seam later slices move the tick's regions through. The process ID survives both
+# execs, so the mark is the PID: ORCHESTRATOR_RUN_EXEC=<pid> tells the re-run oneshot it was started by the tool for
+# this run, and an ORCHESTRATOR_RUN_EXEC with any other value is a stray one, removed and otherwise ignored.
+
+# Called by main() before exec_pinned_oneshot: sets ONESHOT_RUN_REEXEC to 1 when the tool's run started this oneshot
+# (ORCHESTRATOR_RUN_EXEC is this process's PID), else 0, and always removes ORCHESTRATOR_RUN_EXEC, so nothing this run
+# starts sees it. A re-run skips what the first pass already did: pinned execution, the self-install and the hand-over
+# itself. Returns 0.
+take_run_exec_mark() {
+    ONESHOT_RUN_REEXEC=0
+    [ -n "${ORCHESTRATOR_RUN_EXEC+set}" ] || return 0
+    [ "${ORCHESTRATOR_RUN_EXEC}" = "$$" ] && ONESHOT_RUN_REEXEC=1
+    unset ORCHESTRATOR_RUN_EXEC
+    return 0
+}
+
+# Prints "<SigIgn> <SigBlk>" as /proc/self/status gives them (16 lower-case hex digits each) to a command this shell
+# runs, which is what the tool is given when exec'd and what oneshot would be given if exec'd directly: a command, not
+# this shell, reads them, since bash ignores SIGQUIT itself and puts it back (and unblocks what it blocks) for what it
+# runs. Returns 1, printing nothing, when either is missing or not in that form.
+_run_exec_signal_sets() {
+    local lines line ignored="" blocked=""
+    lines=$(grep -E '^Sig(Ign|Blk):' /proc/self/status 2> /dev/null) || return 1
+    while IFS= read -r line; do
+        case "${line}" in
+            SigIgn:*) ignored="${line#SigIgn:}" ;;
+            SigBlk:*) blocked="${line#SigBlk:}" ;;
+        esac
+    done <<< "${lines}"
+    ignored="${ignored//[$'\t ']/}"
+    blocked="${blocked//[$'\t ']/}"
+    [ "${#ignored}" -eq 16 ] && [ "${#blocked}" -eq 16 ] || return 1
+    case "${ignored}${blocked}" in
+        *[!0123456789abcdef]*) return 1 ;;
+    esac
+    printf '%s %s' "${ignored}" "${blocked}"
+}
+
+# Called by main() with its arguments, right after check_orchestrator_cmd_capabilities and before anything else, when
+# this oneshot is not already the tool's re-run. With ORCHESTRATOR_DOTNET_RUN=1 it hands the tick to the self-installed
+# tool's `run exec`, which puts back the process state the .NET runtime changes at start-up (the ignored and blocked
+# signals and the soft open-files limit, passed from this shell) and runs this oneshot ($0) again with the same
+# arguments and the environment as it is, plus the ORCHESTRATOR_RUN_EXEC mark. It does not return then. It hands over
+# only when ORCHESTRATOR_CMD is the self-installed tool that check_orchestrator_cmd_capabilities checked, that tool
+# lists both `run check` and `run exec`, and `run check` with the same arguments prints exactly "ready"; otherwise, and
+# when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash exactly as with the
+# switch off. The switch off returns 0 at once, saying nothing.
+exec_oneshot_through_tool() {
+    [ "${ORCHESTRATOR_DOTNET_RUN:-0}" = 1 ] || return 0
+    local reason="The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash:"
+    if [ "${ORCHESTRATOR_CMD_CHECKED:-0}" != 1 ]; then
+        warn "${reason} ${ORCHESTRATOR_CMD:-ORCHESTRATOR_CMD} is not the self-installed tool, whose commands are checked"
+        return 0
+    fi
+    if [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run check"$'\n'* ]] \
+        || [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run exec"$'\n'* ]]; then
+        warn "${reason} the installed tool does not list run"
+        return 0
+    fi
+
+    local signal_sets open_files
+    if ! signal_sets=$(_run_exec_signal_sets); then
+        warn "${reason} this process's signal sets could not be read"
+        return 0
+    fi
+    open_files=$(ulimit -Sn 2> /dev/null) || open_files=""
+    case "${open_files}" in
+        unlimited) ;;
+        "" | *[!0123456789]*)
+            warn "${reason} this process's open-files limit could not be read"
+            return 0
+            ;;
+    esac
+
+    local -a run_args=(--oneshot "$0" --ignored-signals "${signal_sets% *}" --blocked-signals "${signal_sets#* }"
+        --open-files "${open_files}" -- "$@")
+    # Read as NUL-separated records, the check's status the last: a command substitution would drop a NUL byte from
+    # the answer (and warn), so "re<NUL>ady" would pass as ready; here the answer is exactly one record
+    local -a records=()
+    mapfile -d '' -t records < <(
+        "${ORCHESTRATOR_CMD}" run check "${run_args[@]}" < /dev/null 2> /dev/null
+        printf '\0%s' "$?"
+    )
+    local status="${records[${#records[@]} - 1]:-}"
+    case "${status}" in
+        "" | *[!0123456789]*) status=255 ;;
+    esac
+    if [ "${status}" -ne 0 ]; then
+        warn "${reason} ${ORCHESTRATOR_CMD} run check gave no answer (exit ${status})"
+        return 0
+    fi
+    if [ "${#records[@]}" -ne 2 ] || [ "${records[0]}" != $'ready\n' ]; then
+        warn "${reason} ${ORCHESTRATOR_CMD} run check did not answer ready"
+        return 0
+    fi
+
+    info "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} runs this tick's oneshot again"
+    # execfail: a failed exec returns here instead of ending the run, as in exec_pinned_oneshot
+    local had_execfail=0
+    shopt -q execfail && had_execfail=1
+    shopt -s execfail
+    ORCHESTRATOR_RUN_EXEC="$$" exec "${ORCHESTRATOR_CMD}" run exec "${run_args[@]}"
+    [ "${had_execfail}" = 1 ] || shopt -u execfail
+    unset ORCHESTRATOR_RUN_EXEC
+    warn "${reason} ${ORCHESTRATOR_CMD} could not be run"
     return 0
 }

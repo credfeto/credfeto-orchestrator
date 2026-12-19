@@ -152,6 +152,8 @@ prompt issue-launch
 prompt pr-claude-md
 prompt pr-launch
 prompt precheck-section
+run check
+run exec
 state append-session-denials
 state clear
 state clear-rate-limit

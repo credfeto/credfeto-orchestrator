@@ -46,6 +46,7 @@
     <ProjectReference Include="../Credfeto.Orchestrator.Podman/Credfeto.Orchestrator.Podman.csproj" />
     <ProjectReference Include="../Credfeto.Orchestrator.Predicates/Credfeto.Orchestrator.Predicates.csproj" />
     <ProjectReference Include="../Credfeto.Orchestrator.Prompts/Credfeto.Orchestrator.Prompts.csproj" />
+    <ProjectReference Include="../Credfeto.Orchestrator.Run/Credfeto.Orchestrator.Run.csproj" />
     <ProjectReference Include="../Credfeto.Orchestrator.State/Credfeto.Orchestrator.State.csproj" />
   </ItemGroup>
   <ItemGroup>

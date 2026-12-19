@@ -1,0 +1,289 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using FunFair.Test.Common;
+using Xunit;
+
+namespace Credfeto.Orchestrator.Run.Tests;
+
+public sealed class RunCommandRunnerTests : TestBase
+{
+    private static readonly string[] Options =
+    [
+        "--oneshot",
+        "/o/oneshot",
+        "--ignored-signals",
+        "0000000000001000",
+        "--blocked-signals",
+        "0000000000000002",
+        "--open-files",
+        "1024",
+        "--",
+    ];
+
+    [Fact]
+    public static async Task CheckAnswersReadyAndChangesNothingAsync()
+    {
+        FakeProcessImage process = new();
+
+        (int status, string output, string error) = await RunAsync(
+            process: process,
+            args: ["run", "check", .. Options, "--owner", "x"]
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: "ready\n", actual: output);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(
+            expected: ["can-run " + Convert.ToHexStringLower("/o/oneshot"u8), "hard-limit"],
+            actual: process.Calls
+        );
+    }
+
+    [Fact]
+    public static async Task ExecRestoresThenRunsOneshotWithItsArgumentBytesAsync()
+    {
+        FakeProcessImage process = new() { ExecErrno = 8 };
+        byte[] notUtf8 = [0x61, 0xff, 0x62];
+        string[] args = ["run", "exec", .. Options, "--owner", "\ufffd"];
+        List<byte[]> raw =
+        [
+            Encoding.ASCII.GetBytes("/bin/tool"),
+            .. args.SkipLast(1).Select(Encoding.UTF8.GetBytes),
+            notUtf8,
+        ];
+
+        (int status, string output, string error) = await RunAsync(process: process, args: args, raw: raw);
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: /o/oneshot could not be run (errno 8)\n", actual: error);
+        Assert.Equal(expected: "restore 1000 2 1024", actual: process.Calls[2]);
+        Assert.Equal(expected: "exec", actual: process.Calls[3]);
+        Assert.Equal(expected: "/o/oneshot"u8.ToArray(), actual: process.ExecPath);
+        Assert.NotNull(process.ExecArguments);
+        Assert.Equal(expected: 3, actual: process.ExecArguments.Count);
+        Assert.Equal(expected: "/o/oneshot"u8.ToArray(), actual: process.ExecArguments[0]);
+        Assert.Equal(expected: "--owner"u8.ToArray(), actual: process.ExecArguments[1]);
+        Assert.Equal(expected: notUtf8, actual: process.ExecArguments[2]);
+    }
+
+    [Fact]
+    public static async Task ExecWithNoArgumentsRunsOneshotAloneAsync()
+    {
+        FakeProcessImage process = new();
+
+        (int status, _, _) = await RunAsync(process: process, args: ["run", "exec", .. Options]);
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.NotNull(process.ExecArguments);
+        Assert.Single(process.ExecArguments);
+    }
+
+    [Fact]
+    public static async Task ThePathIsReadAsBytesAsync()
+    {
+        FakeProcessImage process = new();
+        byte[] path = [0x2f, 0x6f, 0xe9, 0x2f, 0x6f];
+        string[] args = ["run", "exec", "--oneshot", "\ufffd", .. Options.Skip(2)];
+        List<byte[]> raw = [.. args.Select(Encoding.UTF8.GetBytes)];
+        raw[3] = path;
+
+        (int status, _, _) = await RunAsync(process: process, args: args, raw: raw);
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: path, actual: process.ExecPath);
+        Assert.Equal(expected: "can-run 2f6fe92f6f", actual: process.Calls[0]);
+    }
+
+    [Fact]
+    public static async Task ADotnetCommandLineLinesUpWithTheArgumentsAsync()
+    {
+        FakeProcessImage process = new();
+        string[] args = ["run", "check", .. Options];
+        List<byte[]> raw =
+        [
+            Encoding.ASCII.GetBytes("dotnet"),
+            Encoding.ASCII.GetBytes("x.dll"),
+            .. args.Select(Encoding.UTF8.GetBytes),
+        ];
+
+        (int status, string output, _) = await RunAsync(process: process, args: args, raw: raw);
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: "ready\n", actual: output);
+    }
+
+    [Theory]
+    [InlineData("check")]
+    [InlineData("exec")]
+    public static async Task AUsageErrorChangesNothingAsync(string query)
+    {
+        FakeProcessImage process = new();
+
+        (int status, string output, string error) = await RunAsync(
+            process: process,
+            args: ["run", query, "--oneshot", "o"]
+        );
+
+        Assert.Equal(expected: 2, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.StartsWith(expectedStartString: "run: ", actualString: error, comparisonType: StringComparison.Ordinal);
+        Assert.Empty(process.Calls);
+    }
+
+    [Theory]
+    [InlineData("check")]
+    [InlineData("exec")]
+    public static async Task APathThatCannotBeRunIsRefusedAsync(string query)
+    {
+        FakeProcessImage process = new() { CannotRunAnswer = "is a directory" };
+
+        (int status, string output, string error) = await RunAsync(process: process, args: ["run", query, .. Options]);
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: /o/oneshot: is a directory\n", actual: error);
+        Assert.Single(process.Calls);
+    }
+
+    [Theory]
+    [InlineData("check")]
+    [InlineData("exec")]
+    public static async Task AnUnreadableHardLimitIsRefusedAsync(string query)
+    {
+        FakeProcessImage process = new() { HardLimit = null };
+
+        (int status, string output, string error) = await RunAsync(process: process, args: ["run", query, .. Options]);
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: the open-files limit cannot be read\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: static call =>
+            StringComparer.Ordinal.Equals(x: call, y: "exec")
+        );
+    }
+
+    [Theory]
+    [InlineData("check", 1023UL)]
+    [InlineData("exec", 1023UL)]
+    [InlineData("check", 0UL)]
+    public static async Task ASoftLimitAboveTheHardOneIsRefusedAsync(string query, ulong hard)
+    {
+        FakeProcessImage process = new() { HardLimit = hard };
+
+        (int status, string output, string error) = await RunAsync(process: process, args: ["run", query, .. Options]);
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: $"run: the open-files limit 1024 is above the hard limit {hard}\n", actual: error);
+        Assert.Equal(expected: 2, actual: process.Calls.Count);
+    }
+
+    [Fact]
+    public static async Task AnUnlimitedSoftLimitNeedsAnUnlimitedHardOneAsync()
+    {
+        string[] args = ["run", "check", .. Options];
+        args[9] = "unlimited";
+
+        (int refused, _, _) = await RunAsync(process: new() { HardLimit = 1 << 20 }, args: args);
+        (int ready, _, _) = await RunAsync(process: new() { HardLimit = ulong.MaxValue }, args: args);
+
+        Assert.Equal(expected: 3, actual: refused);
+        Assert.Equal(expected: 0, actual: ready);
+    }
+
+    [Fact]
+    public static async Task AStateThatCannotBeRestoredIsNotRunAsync()
+    {
+        FakeProcessImage process = new() { RestoreAnswer = "signal 13 could not be set to default" };
+
+        (int status, _, string error) = await RunAsync(process: process, args: ["run", "exec", .. Options]);
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: "run: signal 13 could not be set to default\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: static call =>
+            StringComparer.Ordinal.Equals(x: call, y: "exec")
+        );
+    }
+
+    [Fact]
+    public static async Task ACommandLineThatCannotBeReadIsRefusedAsync()
+    {
+        FakeProcessImage process = new();
+        RunCommandRunner runner = new(process: process, rawArguments: static () => null);
+        using StringWriter output = new();
+        using StringWriter error = new();
+
+        int status = await runner.RunAsync(
+            args: ["run", "exec", .. Options],
+            output: output,
+            error: error,
+            cancellationToken: global::System.Threading.CancellationToken.None
+        );
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: "run: the command line could not be read\n", actual: error.ToString());
+        Assert.Empty(process.Calls);
+    }
+
+    [Fact]
+    public static async Task ACommandLineThatDoesNotMatchTheArgumentsIsRefusedAsync()
+    {
+        FakeProcessImage process = new();
+        string[] args = ["run", "exec", .. Options];
+        List<byte[]> raw = [.. args.Select(Encoding.UTF8.GetBytes)];
+        raw[3] = Encoding.ASCII.GetBytes("/other");
+
+        (int status, _, string error) = await RunAsync(process: process, args: args, raw: raw);
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: "run: the command line could not be read\n", actual: error);
+        Assert.Empty(process.Calls);
+    }
+
+    [Fact]
+    public static async Task AShorterCommandLineIsRefusedAsync()
+    {
+        FakeProcessImage process = new();
+        string[] args = ["run", "exec", .. Options];
+
+        (int status, _, _) = await RunAsync(
+            process: process,
+            args: args,
+            raw: [.. args.Skip(1).Select(Encoding.UTF8.GetBytes)]
+        );
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Empty(process.Calls);
+    }
+
+    private static async Task<(int Status, string Output, string Error)> RunAsync(
+        FakeProcessImage process,
+        string[] args,
+        IReadOnlyList<byte[]>? raw = null
+    )
+    {
+        IReadOnlyList<ReadOnlyMemory<byte>> line =
+        [
+            .. (raw ?? [Encoding.ASCII.GetBytes("tool"), .. args.Select(Encoding.UTF8.GetBytes)]).Select(
+                static bytes => new ReadOnlyMemory<byte>(bytes)
+            ),
+        ];
+        RunCommandRunner runner = new(process: process, rawArguments: () => line);
+        using StringWriter output = new();
+        using StringWriter error = new();
+
+        int status = await runner.RunAsync(
+            args: args,
+            output: output,
+            error: error,
+            cancellationToken: global::System.Threading.CancellationToken.None
+        );
+
+        return (status, output.ToString(), error.ToString());
+    }
+}

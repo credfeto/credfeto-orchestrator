@@ -345,6 +345,8 @@ apply_dotnet_test_bed_defaults() {
 
 self_install_orchestrator_cmd() {
     local dir="${ORCHESTRATOR_CMD_INSTALL_DIR}"
+    # The tool's run started this oneshot (ONESHOT_RUN_REEXEC, lib/pinned-exec): the first pass already installed it
+    [ "${ONESHOT_RUN_REEXEC}" != 1 ] || return 0
 
     if ! mkdir -p "${dir}" 2> /dev/null; then
         warn "Self-install: could not create ${dir} — keeping the installed tool"

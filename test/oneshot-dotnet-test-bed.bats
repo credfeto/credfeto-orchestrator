@@ -98,11 +98,12 @@ switches_after() {
     [ "${apply_line}" -lt "${self_install_line}" ]
 }
 
-@test "the shipped test-bed list is empty now that no switch is left, and an empty list sets none (#252)" {
-    run env -u ORCHESTRATOR_DOTNET_TESTBED_OWNERS bash -c 'source "'"${REPO_ROOT}"'/oneshot"
+@test "the shipped test-bed list is empty now that no switch is left, an empty list sets none, and run stays off (#252)" {
+    run env -u ORCHESTRATOR_DOTNET_TESTBED_OWNERS -u ORCHESTRATOR_DOTNET_RUN bash -c 'source "'"${REPO_ROOT}"'/oneshot"
         printf "%s|" "${#ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS[@]}"
         apply_dotnet_test_bed_defaults funfair-tech
-        compgen -v ORCHESTRATOR_DOTNET_ | grep -vxE "ORCHESTRATOR_DOTNET_(TESTBED_OWNERS|TESTBED_DEFAULTS|SET_IN_ENV)" | wc -l'
+        printf "%s|" "${ORCHESTRATOR_DOTNET_RUN}"
+        compgen -v ORCHESTRATOR_DOTNET_ | grep -vxE "ORCHESTRATOR_DOTNET_(TESTBED_OWNERS|TESTBED_DEFAULTS|SET_IN_ENV|RUN)" | wc -l'
     [ "${status}" -eq 0 ]
-    [ "${output}" = "0|0" ]
+    [ "${output}" = "0|0|0" ]
 }
