@@ -1182,7 +1182,7 @@ _every_tool_read() {
     [ "${status}" -eq 0 ]
 }
 
-@test "each option line in the capability list is an option the published tool's read lacks (#252)" {
+@test "each state option line in the capability list is an option the published tool's read lacks (#252)" {
     local line query option count=0
     while IFS= read -r line; do
         query=${line#state }
@@ -1191,7 +1191,7 @@ _every_tool_read() {
         grep -q "^state ${query} " "${REPO_ROOT}/test/fixtures/published-tool-state-options.txt"
         ! grep -q "^state ${query} .*${option}\( \|$\)" "${REPO_ROOT}/test/fixtures/published-tool-state-options.txt"
         count=$((count + 1))
-    done < <(grep -e ' --' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt")
+    done < <(grep -e '^state .* --' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt")
     [ "${count}" -ge 10 ]
 }
 

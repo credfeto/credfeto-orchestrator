@@ -205,7 +205,8 @@ load_env_config() {
 
 # Applies one line config env printed (load_env_config): "set NAME=value" assigns one of the
 # settings .env may hold, "export NAME=value" exports GH_HOST, GH_ENTERPRISE_TOKEN or GH_TOKEN,
-# "warn <message>" warns. Returns 1 for anything else, naming nothing it was given. The line is
+# "warn <message>" warns (in the tool's re-run after its start-up checks, ONESHOT_RUN_START_UP_DONE, the tool has
+# warned already, so it does not). Returns 1 for anything else, naming nothing it was given. The line is
 # cut up byte by byte (LC_ALL=C): in a UTF-8 locale bash's pattern removal misreads a value that
 # ends inside a multibyte character, and the value must arrive exactly as the tool printed it.
 _apply_env_config_line() {
@@ -214,7 +215,8 @@ _apply_env_config_line() {
     local name value
     case "${line}" in
         "warn "*)
-            warn "${line#warn }"
+            # The tool's run printed this already, with the start-up checks (lib/pinned-exec, slice 110 of ~119)
+            [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || warn "${line#warn }"
             return 0
             ;;
         "set "*)
