@@ -116,6 +116,7 @@ podman image-exists
 podman image-sha
 podman prune-images
 podman pull-image
+podman rate-limit-resume
 podman remove-container
 podman remove-secrets
 podman result-api-error-status

@@ -10,6 +10,7 @@ namespace Credfeto.Orchestrator.Podman;
 // podman review-result-marker --ctype <name> --collate <name> --clean-marker <line> --findings-marker <line>
 // podman clean-review --ctype <name> --collate <name> --clean-marker <line> --findings-marker <line> --clean <ere>
 //     --findings <ere> --negated <ere>
+// podman rate-limit-resume --ctype <name> --collate <name> --now <epoch> --buffer <seconds>
 // The message is on stdin. Every option is required, once, in any order, and may be empty.
 public static class PodmanTextCommandParser
 {
@@ -24,6 +25,8 @@ public static class PodmanTextCommandParser
     public const string FINDINGS_MARKER = "findings-marker";
     public const string CLEAN = "clean";
     public const string FINDINGS = "findings";
+    public const string NOW = "now";
+    public const string BUFFER = "buffer";
 
     // Every text query name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, PodmanTextQuery> ByName = new Dictionary<
@@ -36,6 +39,7 @@ public static class PodmanTextCommandParser
         ["tool-denied-quit"] = PodmanTextQuery.TOOL_DENIED_QUIT,
         ["review-result-marker"] = PodmanTextQuery.REVIEW_RESULT_MARKER,
         ["clean-review"] = PodmanTextQuery.CLEAN_REVIEW,
+        ["rate-limit-resume"] = PodmanTextQuery.RATE_LIMIT_RESUME,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -92,6 +96,7 @@ public static class PodmanTextCommandParser
             PodmanTextQuery.TOOL_DENIED_QUIT => [CTYPE, COLLATE, MENTION, GIVE_UP, WORKAROUND, NEGATED],
             PodmanTextQuery.REVIEW_RESULT_MARKER => [CTYPE, COLLATE, CLEAN_MARKER, FINDINGS_MARKER],
             PodmanTextQuery.CLEAN_REVIEW => [CTYPE, COLLATE, CLEAN_MARKER, FINDINGS_MARKER, CLEAN, FINDINGS, NEGATED],
+            PodmanTextQuery.RATE_LIMIT_RESUME => [CTYPE, COLLATE, NOW, BUFFER],
             _ => [CTYPE, COLLATE, PATTERN],
         };
     }

@@ -45,6 +45,11 @@
       Include="../../test/fixtures/podman-text-utf8-parity.json"
       LogicalName="podman-text-utf8-parity.json"
     />
+    <!-- The resume times of Claude 429 messages, recorded from the shell (parse_reset_time) with the clock fixed -->
+    <EmbeddedResource
+      Include="../../test/fixtures/podman-rate-limit-parity.json"
+      LogicalName="podman-rate-limit-parity.json"
+    />
     <!-- The golden cases test/oneshot-podman-writes-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/podman-writes-parity.json" LogicalName="podman-writes-parity.json" />
   </ItemGroup>

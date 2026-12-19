@@ -83,7 +83,7 @@ public static class GnuDate
     }
 
     // mktime_ok: mktime left the date and time as they were asked for
-    private static bool IsSameTime(BrokenDownTime requested, BrokenDownTime normalised)
+    internal static bool IsSameTime(BrokenDownTime requested, BrokenDownTime normalised)
     {
         return requested.Second == normalised.Second
             && requested.Minute == normalised.Minute
