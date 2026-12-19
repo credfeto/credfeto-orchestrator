@@ -14,9 +14,9 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Install;
 
 // What --capabilities prints (#2095): the header, then one line for each command the tool accepts, "<verb> <command>"
-// ("discord payload <kind>" for the payload kinds), and one for each option a state query took after it shipped,
-// "state <query> --<option>" (#252), in ordinal order, each taken from the name table its parser parses with, so the
-// list cannot drift from what the tool accepts. oneshot (lib/self-install) reads it once a run and asks the installed
+// ("discord payload <kind>" for the payload kinds), and one for each option a state query or a run command took after
+// it shipped, "state <query> --<option>" or "run <command> --start-up" (#252), in ordinal order, each taken from the
+// name table its parser parses with, so the list cannot drift from what the tool accepts. oneshot (lib/self-install) reads it once a run and asks the installed
 // binary only for the commands it lists, and with only the options it lists, so a bash checkout newer than the binary
 // never makes it print a usage error. src/Credfeto.Orchestrator.Install/capabilities.txt holds this build's list for
 // oneshot.
@@ -55,6 +55,7 @@ public static class ToolCapabilities
             .. Prefixed(verb: PredicateCommandParser.Verb, names: PredicateCommandParser.Names),
             .. Prefixed(verb: PromptCommandParser.Verb, names: PromptCommandParser.Names),
             .. Prefixed(verb: RunCommandParser.Verb, names: RunCommandParser.Names),
+            .. Prefixed(verb: RunCommandParser.Verb, names: RunCommandParser.OptionNames),
             .. Prefixed(verb: StateCommandParser.Verb, names: StateCommandParser.Names),
             .. Prefixed(verb: StateCommandParser.Verb, names: StateCommandParser.OptionNames),
         ];

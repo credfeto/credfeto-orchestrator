@@ -21,9 +21,11 @@ Nothing at the moment: every switch so far has moved to on by default. A new sli
 
 ## The tick through the tool (`ORCHESTRATOR_DOTNET_RUN`)
 
-Slices 109 to ~117 of #252 move the tick itself, `oneshot`'s `main`, into the tool's `run` command. `ORCHESTRATOR_DOTNET_RUN` (default `0` in `lib/globals`) is that switch. It is not in `ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS`, so it is off on every host, the test bed's owner included, until a unit sets `Environment=ORCHESTRATOR_DOTNET_RUN=1`.
+Slices 109 to ~119 of #252 move the tick itself, `oneshot`'s `main`, into the tool's `run` command. `ORCHESTRATOR_DOTNET_RUN` (default `0` in `lib/globals`) is that switch. It is not in `ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS`, so it is off on every host, the test bed's owner included, until a unit sets `Environment=ORCHESTRATOR_DOTNET_RUN=1`.
 
 Slice 109 is the seam only: with the switch on, `main` hands the tick to `credfeto-orchestrator run exec`, which runs the same `oneshot` again with the same arguments, and the tick then runs in bash as before. Nothing else changes, and the plan-approval gate is not touched. The hand-over happens after the self-install and its capability check, and only when the tool is the checked self-installed one listing both `run check` and `run exec`, and `run check` answers exactly `ready`. Anything else (an older tool, an unchecked one, a check that fails or answers anything else, an `exec` that fails) prints one `The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: <reason>` warning and the tick runs in bash as today. See [pinned-exec](lib.md#pinned-exec) for how the re-run knows it was started by the tool.
+
+Slice 110 moves the first start-up checks into the hand-over: `run exec --start-up` runs the required-tools check, the `.env` read (printing its warnings) and the `oneshot version` line before it runs `oneshot` again, with the same messages. A failing check prints `main`'s message, stops the ssh-agent as the EXIT trap would, and exits 1. The hand-over now also needs the tool to list `run check --start-up` and `run exec --start-up` (a slice 109 tool warns `... does not list run with --start-up` and the tick runs in bash), and the re-run skips those checks only when the tool lists them. The stale-checkout check and the steps after it still run in the re-run, in bash.
 
 ## What it leaves alone
 

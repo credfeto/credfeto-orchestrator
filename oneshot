@@ -235,8 +235,11 @@ main() {
     # self-installed tool runs this oneshot again and this does not return; switched off, or with no usable run, the
     # tick carries on here in bash. Before anything the re-run would repeat: the tool checks, the .env, the stale check.
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || exec_oneshot_through_tool "${main_args[@]}"
+    # In the tool's re-run, whether its run already ran the start-up checks below (slice 110 of ~119 of #252,
+    # lib/pinned-exec): the required tools, the .env warnings and the version line are then not repeated here
+    take_run_start_up_mark
     # The tools oneshot needs, through the tool (lib/core, since slice 98 of ~109), so it runs after the self-install
-    check_required_tools
+    [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || check_required_tools
     load_env_config
 
     # head_sha is the code that runs; checkout_sha is the checkout the service unit updates. They differ only in a
@@ -245,10 +248,11 @@ main() {
     head_sha=$(git -C "${ONESHOT_DIR}" rev-parse --short HEAD 2>/dev/null || printf 'unknown')
     if [ "${ORCHESTRATOR_CHECKOUT_DIR}" != "${ONESHOT_DIR}" ]; then
         checkout_sha=$(git -C "${ORCHESTRATOR_CHECKOUT_DIR}" rev-parse --short HEAD 2>/dev/null || printf 'unknown')
-        info "oneshot version: ${head_sha} (pinned to the installed tool's commit; the checkout ${ORCHESTRATOR_CHECKOUT_DIR} is at ${checkout_sha})"
+        [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] \
+            || info "oneshot version: ${head_sha} (pinned to the installed tool's commit; the checkout ${ORCHESTRATOR_CHECKOUT_DIR} is at ${checkout_sha})"
     else
         checkout_sha="${head_sha}"
-        info "oneshot version: ${head_sha}"
+        [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || info "oneshot version: ${head_sha}"
     fi
 
     # The service unit's (lib/systemd-units) self-update ExecStartPre steps are '-'-prefixed (tolerate failure, #1098) so

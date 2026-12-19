@@ -5,7 +5,7 @@
     <AnalysisMode>AllEnabledByDefault</AnalysisMode>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
     <DebuggerSupport>true</DebuggerSupport>
-    <Description>Credfeto Orchestrator run: the tick oneshot hands to the tool, which runs oneshot again with the process state bash had</Description>
+    <Description>Credfeto Orchestrator run: the tick oneshot hands to the tool, which runs the start-up checks, then oneshot again with the process state bash had</Description>
     <DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
@@ -37,6 +37,11 @@
     <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
     <WarningsAsErrors />
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Credfeto.Orchestrator.Agents/Credfeto.Orchestrator.Agents.csproj" />
+    <ProjectReference Include="../Credfeto.Orchestrator.Config/Credfeto.Orchestrator.Config.csproj" />
+    <ProjectReference Include="../Credfeto.Orchestrator.Git/Credfeto.Orchestrator.Git.csproj" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AsyncFixer" Version="2.1.0" PrivateAssets="All" ExcludeAssets="runtime" />
     <PackageReference Include="Credfeto.Exceptions.SourceGenerator" Version="0.0.13.429" PrivateAssets="All" ExcludeAssets="runtime" />

@@ -125,10 +125,12 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     }
 
     [Fact]
-    public static void TheOptionLinesAreTheOptionsTheStateReadsTookAfterTheyShipped()
+    public static void TheOptionLinesAreTheOptionsTheStateReadsAndRunTookAfterTheyShipped()
     {
         string[] expected =
         [
+            "run check --start-up",
+            "run exec --start-up",
             "state digest-due --collate",
             "state digest-due --ctype",
             "state env-unblock-attempts --collate",

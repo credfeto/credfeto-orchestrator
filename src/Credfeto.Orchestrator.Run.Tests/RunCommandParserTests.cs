@@ -37,7 +37,8 @@ public sealed class RunCommandParserTests : TestBase
                 Arguments: 11,
                 IgnoredSignals: 0x1000,
                 BlockedSignals: 0,
-                OpenFiles: 1024
+                OpenFiles: 1024,
+                StartUp: null
             ),
             actual: command
         );
@@ -138,5 +139,109 @@ public sealed class RunCommandParserTests : TestBase
         Assert.True(condition: RunCommandParser.IsVerb(["run"]), userMessage: "run is the verb");
         Assert.False(condition: RunCommandParser.IsVerb(["Run"]), userMessage: "the verb is case-sensitive");
         Assert.False(condition: RunCommandParser.IsVerb([]), userMessage: "no arguments is no verb");
+    }
+
+    private const string BASE = "run|exec|--oneshot|o|--ignored-signals|0|--blocked-signals|0|--open-files|1";
+
+    private const string START_UP = "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u";
+
+    [Fact]
+    public static void TheStartUpValuesAreIndexedInAnyOrder()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "exec",
+                "--user",
+                "",
+                "--start-up",
+                "--oneshot",
+                "o",
+                "--path",
+                "/p",
+                "--checkout-dir",
+                "/k",
+                "--ignored-signals",
+                "0",
+                "--command",
+                "/t",
+                "--blocked-signals",
+                "0",
+                "--env-file",
+                "/e",
+                "--open-files",
+                "1",
+                "--oneshot-dir",
+                "/d",
+                "--ssh-auth-sock",
+                "/s",
+                "--",
+                "--owner",
+                "x",
+            ],
+            error: out string error
+        );
+
+        Assert.NotNull(command);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(
+            expected: new StartUpOptions(
+                Command: 14,
+                EnvFile: 18,
+                OneshotDirectory: 22,
+                CheckoutDirectory: 10,
+                User: 3,
+                Path: 8,
+                Home: null,
+                SshAuthSock: 24
+            ),
+            actual: command.StartUp
+        );
+        Assert.Equal(expected: 26, actual: command.Arguments);
+    }
+
+    [Fact]
+    public static void WithoutStartUpThereAreNoStartUpValues()
+    {
+        RunCommand? command = RunCommandParser.Parse(args: (BASE + "|--").Split('|'), error: out _);
+
+        Assert.NotNull(command);
+        Assert.Null(command.StartUp);
+    }
+
+    [Theory]
+    [InlineData(BASE + START_UP + "|--", true)]
+    [InlineData(BASE + START_UP + "|--home||--path||--ssh-auth-sock||--", true)]
+    [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user||--", true)]
+    [InlineData(BASE + "|--start-up|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--", false)]
+    [InlineData(BASE + "|--start-up|--command|c|--oneshot-dir|d|--checkout-dir|k|--user|u|--", false)]
+    [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--checkout-dir|k|--user|u|--", false)]
+    [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--user|u|--", false)]
+    [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--", false)]
+    [InlineData(BASE + "|--start-up|--command||--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--", false)]
+    [InlineData(BASE + "|--start-up|--command|c|--env-file||--oneshot-dir|d|--checkout-dir|k|--user|u|--", false)]
+    [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir||--checkout-dir|k|--user|u|--", false)]
+    [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir||--user|u|--", false)]
+    [InlineData(BASE + START_UP + "|--start-up|--", false)]
+    [InlineData(BASE + START_UP + "|--user|v|--", false)]
+    [InlineData(BASE + START_UP + "|--path|a|--path|b|--", false)]
+    [InlineData(BASE + "|--command|c|--", false)]
+    [InlineData(BASE + "|--path|p|--", false)]
+    [InlineData(BASE + "|--ssh-auth-sock|s|--", false)]
+    [InlineData(BASE + START_UP + "|--other|x|--", false)]
+    [InlineData(BASE + START_UP, false)]
+    public static void TheStartUpOptionsAreCheckedWhole(string joined, bool parsed)
+    {
+        RunCommand? command = RunCommandParser.Parse(args: joined.Split('|'), error: out string error);
+
+        Assert.Equal(expected: parsed, actual: command is not null);
+        Assert.Equal(expected: parsed, actual: error.Length == 0);
+    }
+
+    [Fact]
+    public static void TheStartUpOptionIsListedForBothCommands()
+    {
+        Assert.Equal(expected: ["check --start-up", "exec --start-up"], actual: RunCommandParser.OptionNames);
     }
 }

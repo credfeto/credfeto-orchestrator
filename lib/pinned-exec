@@ -271,15 +271,32 @@ _run_exec_signal_sets() {
     printf '%s %s' "${ignored}" "${blocked}"
 }
 
+# Called by main() right after check_orchestrator_cmd_capabilities: sets ONESHOT_RUN_START_UP_DONE to 1 when this is
+# the tool's re-run (ONESHOT_RUN_REEXEC) and the tool lists `run exec --start-up`, so its run ran the start-up checks
+# (the required tools, the .env read, the version line) before running this oneshot, else 0. Both are checked: the
+# hand-over asks for the checks only from a tool that lists them, and a re-run under a tool that does not list them
+# runs them here, as without the tool. Returns 0.
+# shellcheck disable=SC2034  # ONESHOT_RUN_START_UP_DONE is read by oneshot's main and lib/core
+take_run_start_up_mark() {
+    ONESHOT_RUN_START_UP_DONE=0
+    [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
+    [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
+    [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
+    ONESHOT_RUN_START_UP_DONE=1
+    return 0
+}
+
 # Called by main() with its arguments, right after check_orchestrator_cmd_capabilities and before anything else, when
 # this oneshot is not already the tool's re-run. With ORCHESTRATOR_DOTNET_RUN=1 it hands the tick to the self-installed
-# tool's `run exec`, which puts back the process state the .NET runtime changes at start-up (the ignored and blocked
-# signals and the soft open-files limit, passed from this shell) and runs this oneshot ($0) again with the same
-# arguments and the environment as it is, plus the ORCHESTRATOR_RUN_EXEC mark. It does not return then. It hands over
-# only when ORCHESTRATOR_CMD is the self-installed tool that check_orchestrator_cmd_capabilities checked, that tool
-# lists both `run check` and `run exec`, and `run check` with the same arguments prints exactly "ready"; otherwise, and
-# when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash exactly as with the
-# switch off. The switch off returns 0 at once, saying nothing.
+# tool's `run exec --start-up`, which runs the start-up checks main would run next (slice 110 of ~119: the required
+# tools, the .env read and its warnings, the version line; a failing one prints main's message, stops the ssh-agent as
+# the EXIT trap would and exits 1), puts back the process state the .NET runtime changes at start-up (the ignored and
+# blocked signals and the soft open-files limit, passed from this shell) and runs this oneshot ($0) again with the
+# same arguments and the environment as it is, plus the ORCHESTRATOR_RUN_EXEC mark. It does not return then. It hands
+# over only when ORCHESTRATOR_CMD is the self-installed tool that check_orchestrator_cmd_capabilities checked, that
+# tool lists `run check`, `run exec` and both with --start-up, and `run check` with the same arguments prints exactly
+# "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in
+# bash exactly as with the switch off. The switch off returns 0 at once, saying nothing.
 exec_oneshot_through_tool() {
     [ "${ORCHESTRATOR_DOTNET_RUN:-0}" = 1 ] || return 0
     local reason="The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash:"
@@ -290,6 +307,11 @@ exec_oneshot_through_tool() {
     if [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run check"$'\n'* ]] \
         || [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run exec"$'\n'* ]]; then
         warn "${reason} the installed tool does not list run"
+        return 0
+    fi
+    if [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run check --start-up"$'\n'* ]] \
+        || [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run exec --start-up"$'\n'* ]]; then
+        warn "${reason} the installed tool does not list run with --start-up"
         return 0
     fi
 
@@ -307,8 +329,17 @@ exec_oneshot_through_tool() {
             ;;
     esac
 
+    # The start-up checks' values, as main's steps would use them: the tool and .env path for messages (load_env_config's
+    # path), PATH and HOME only when set (check_required_tools), the directories the version line reads, and the
+    # socket and user stop_ssh_agent (the EXIT trap) uses
+    local -a start_up=(--start-up --command "${ORCHESTRATOR_CMD}"
+        --env-file "${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/.env" --oneshot-dir "${ONESHOT_DIR}"
+        --checkout-dir "${ORCHESTRATOR_CHECKOUT_DIR}" --user "$(id -un)")
+    [ -z "${PATH+set}" ] || start_up+=(--path "${PATH}")
+    [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")
+    [ -z "${SSH_AUTH_SOCK:-}" ] || start_up+=(--ssh-auth-sock "${SSH_AUTH_SOCK}")
     local -a run_args=(--oneshot "$0" --ignored-signals "${signal_sets% *}" --blocked-signals "${signal_sets#* }"
-        --open-files "${open_files}" -- "$@")
+        --open-files "${open_files}" "${start_up[@]}" -- "$@")
     # Read as NUL-separated records, the check's status the last: a command substitution would drop a NUL byte from
     # the answer (and warn), so "re<NUL>ady" would pass as ready; here the answer is exactly one record
     local -a records=()

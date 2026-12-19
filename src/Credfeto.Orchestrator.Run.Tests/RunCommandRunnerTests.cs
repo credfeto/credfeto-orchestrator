@@ -214,7 +214,7 @@ public sealed class RunCommandRunnerTests : TestBase
     public static async Task ACommandLineThatCannotBeReadIsRefusedAsync()
     {
         FakeProcessImage process = new();
-        RunCommandRunner runner = new(process: process, rawArguments: static () => null);
+        RunCommandRunner runner = new(process: process, rawArguments: static () => null, startUp: Unused());
         using StringWriter output = new();
         using StringWriter error = new();
 
@@ -261,10 +261,143 @@ public sealed class RunCommandRunnerTests : TestBase
         Assert.Empty(process.Calls);
     }
 
+    private static readonly string[] StartUp =
+    [
+        "--start-up",
+        "--command",
+        "/t/tool",
+        "--env-file",
+        "/c/.env",
+        "--oneshot-dir",
+        "/o",
+        "--checkout-dir",
+        "/o",
+        "--user",
+        "me",
+        "--ssh-auth-sock",
+        "/run/agent",
+    ];
+
+    [Fact]
+    public static async Task CheckWithStartUpOnlyAnswersReadyAsync()
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new();
+
+        (int status, string output, _) = await RunAsync(
+            process: process,
+            args: ["run", "check", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: "ready\n", actual: output);
+        Assert.Empty(tools.Calls);
+    }
+
+    [Theory]
+    [InlineData("check", 6)]
+    [InlineData("check", 8)]
+    [InlineData("exec", 6)]
+    [InlineData("exec", 8)]
+    public static async Task ADirectoryThatIsNotUtf8IsRefusedAsync(string query, int index)
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new();
+        string[] args = ["run", query, .. StartUp, .. Options];
+        args[index + 2] = "/\ufffd";
+        List<byte[]> raw = [Encoding.ASCII.GetBytes("tool"), .. args.Select(Encoding.UTF8.GetBytes)];
+        raw[index + 3] = [0x2f, 0xff];
+
+        (int status, string output, string error) = await RunAsync(
+            process: process,
+            args: args,
+            raw: raw,
+            tools: tools
+        );
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: the oneshot or checkout directory is not UTF-8\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: IsRestore);
+        Assert.Equal(
+            expected: StringComparer.Ordinal.Equals(x: query, y: "exec") ? ["stop /run/agent me"] : [],
+            actual: tools.Calls
+        );
+    }
+
+    [Fact]
+    public static async Task ExecWithStartUpChecksThenRunsOneshotAsync()
+    {
+        FakeProcessImage process = new() { ExecErrno = 2 };
+        FakeStartUpTools tools = new();
+        tools.Git["/o"] = FakeStartUpTools.Answer(status: 0, output: "abc\n");
+
+        (int status, _, string error) = await RunAsync(
+            process: process,
+            args: ["run", "exec", .. StartUp, .. Options, "--owner", "x"],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "run: /o/oneshot could not be run (errno 2)\n", actual: error);
+        Assert.Equal(
+            expected: ["config required-tools", "config env", "git /o rev-parse --short HEAD", "stop /run/agent me"],
+            actual: tools.Calls
+        );
+        Assert.Equal(expected: "exec", actual: process.Calls[^1]);
+    }
+
+    [Fact]
+    public static async Task AFailedStartUpCheckStopsTheAgentAndNeverRunsOneshotAsync()
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new() { RequiredTools = FakeStartUpTools.Answer(status: 0, output: "missing jq\n") };
+
+        (int status, string output, string error) = await RunAsync(
+            process: process,
+            args: ["run", "exec", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(expected: ["config required-tools", "stop /run/agent me"], actual: tools.Calls);
+        Assert.DoesNotContain(collection: process.Calls, filter: IsRestore);
+        Assert.DoesNotContain(collection: process.Calls, filter: static call =>
+            StringComparer.Ordinal.Equals(x: call, y: "exec")
+        );
+    }
+
+    [Fact]
+    public static async Task ExecWithoutStartUpChecksNothingAndStopsNothingAsync()
+    {
+        FakeProcessImage process = new() { ExecErrno = 2 };
+        FakeStartUpTools tools = new();
+
+        (int status, _, _) = await RunAsync(process: process, args: ["run", "exec", .. Options], tools: tools);
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Empty(tools.Calls);
+    }
+
+    private static bool IsRestore(string call)
+    {
+        return call.StartsWith(value: "restore", comparisonType: StringComparison.Ordinal);
+    }
+
+    // Start-up checks for a command line the runner refuses before any check
+    private static StartUpChecks Unused()
+    {
+        return new(tools: new FakeStartUpTools(), log: new FakeBashLog());
+    }
+
     private static async Task<(int Status, string Output, string Error)> RunAsync(
         FakeProcessImage process,
         string[] args,
-        IReadOnlyList<byte[]>? raw = null
+        IReadOnlyList<byte[]>? raw = null,
+        FakeStartUpTools? tools = null
     )
     {
         IReadOnlyList<ReadOnlyMemory<byte>> line =
@@ -273,7 +406,11 @@ public sealed class RunCommandRunnerTests : TestBase
                 static bytes => new ReadOnlyMemory<byte>(bytes)
             ),
         ];
-        RunCommandRunner runner = new(process: process, rawArguments: () => line);
+        RunCommandRunner runner = new(
+            process: process,
+            rawArguments: () => line,
+            startUp: new(tools: tools ?? new FakeStartUpTools(), log: new FakeBashLog())
+        );
         using StringWriter output = new();
         using StringWriter error = new();
 
