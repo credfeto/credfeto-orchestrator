@@ -826,6 +826,99 @@ _main_pr_then_issue_mocks() {
     [ ! -e "${SESSION_BASE_DIR}/Issue_10.invocations" ]
 }
 
+# Prints the runaway backstop runaway_backstop_verdict decides for its arguments
+_backstop_verdict() {
+    runaway_backstop_verdict "$@"
+    printf '%s\n' "${_RUNAWAY_BACKSTOP}"
+}
+
+@test "runaway_backstop_verdict takes the tool's runaway, first-touch or worked, passing the counters it was given (#252)" {
+    local answer
+    SESSION_BASE_DIR="${TEST_TMP}/session"
+    for answer in runaway first-touch worked; do
+        tool_stub_answer 0 "${answer}"$'\n' state runaway-backstop
+        run --separate-stderr _backstop_verdict PullRequest 7 20 15
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "${answer}" ]
+        [ -z "${stderr}" ]
+    done
+    [ "$(tool_stub_calls | tail -n 1)" = "state runaway-backstop --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --total 20 --max 15" ]
+}
+
+@test "runaway_backstop_verdict reads any other answer, or none, as unknown with a warning (#252)" {
+    local answer exit_code
+    SESSION_BASE_DIR="${TEST_TMP}/session"
+    for answer in "" runaway first-touch RUNAWAY$'\n' "runaway "$'\n' " worked"$'\n' runaway$'\r\n' runaway$'\n'worked$'\n' \
+        worked$'\n\n' unknown$'\n' blocked$'\n' first-touch-x$'\n' 1$'\n'; do
+        tool_stub_answer 0 "${answer}" state runaway-backstop
+        run --separate-stderr _backstop_verdict Issue 9 1 2
+        [ "${status}" -eq 0 ]
+        [ "${output}" = unknown ]
+        [[ "${stderr}" == *"state runaway-backstop printed an answer the shell cannot read — cannot tell whether Issue #9 has used up its invocations"* ]]
+    done
+    tool_stub_answer 1 worked$'\n' state runaway-backstop
+    run --separate-stderr _backstop_verdict Issue 9 1 2
+    [ "${output}" = unknown ]
+    [[ "${stderr}" == *"printed an answer the shell cannot read"* ]]
+    for exit_code in 2 3 4 125 137; do
+        tool_stub_answer "${exit_code}" runaway$'\n' state runaway-backstop
+        run --separate-stderr _backstop_verdict PullRequest 7 20 15
+        [ "${status}" -eq 0 ]
+        [ "${output}" = unknown ]
+        [[ "${stderr}" == *"state runaway-backstop failed (exit ${exit_code}); taking its answer as unknown"* ]]
+    done
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr _backstop_verdict PullRequest 7 20 15
+    [ "${output}" = unknown ]
+    [[ "${stderr}" == *"no-such-tool state runaway-backstop failed (exit 127); taking its answer as unknown"* ]]
+}
+
+@test "main skips an item whose runaway backstop the tool cannot decide, before notifying, blocking or launching anything (#252)" {
+    _main_pr_then_issue_mocks
+    notify_discord_work_item() { printf 'notified %s\n' "$1"; }
+    tool_stub_answer 0 RUNAWAY$'\n' state runaway-backstop
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Skipping PullRequest #5 in org/repo: could not tell whether it has used up its invocations — retrying next tick"* ]]
+    [[ "${output}" != *"notified start"* ]]
+    [[ "${output}" != *"agent invocations without converging"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+    [ ! -e "${GH_CALL_LOG}" ]
+
+    priorities_feed_stub() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    tool_stub_answer 3 "" state runaway-backstop
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not tell whether it has used up its invocations — retrying next tick"* ]]
+    [[ "${output}" != *"notified start"* ]]
+    [[ "${output}" != *"agent invocations without converging"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+}
+
+@test "main marks an item Blocked when the tool says runaway, whatever its counters, and works it when it says worked (#252)" {
+    _main_pr_then_issue_mocks
+    priorities_feed_stub() {
+        printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
+    }
+    tool_stub_answer 0 runaway$'\n' state runaway-backstop
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Issue #10 in org/repo used 0 agent invocations without converging — marking Blocked"* ]]
+    [ ! -e "${TEST_TMP}/claude_log" ]
+
+    tool_stub_answer 0 worked$'\n' state runaway-backstop
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" != *"without converging"* ]]
+    [ "$(cat "${TEST_TMP}/claude_log")" = "Issue #10" ]
+}
+
 @test "main neither re-runs nor blocks an unchanged PR whose idle budget the tool cannot read (#252)" {
     local merge_state
     for merge_state in DIRTY CLEAN; do

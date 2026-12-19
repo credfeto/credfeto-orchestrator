@@ -23,6 +23,11 @@ public sealed class StateQueries
     // rate-limit: not rate-limited, and the file is stale (expired or not a number), so bash removes it
     public const int Stale = 4;
 
+    // runaway-backstop's answers
+    public const string RUNAWAY = "runaway";
+    public const string FIRST_TOUCH = "first-touch";
+    public const string WORKED = "worked";
+
     private static readonly byte[] Zero = "0"u8.ToArray();
     private static readonly byte[] ZeroCounts = "0 0"u8.ToArray();
     private static readonly byte[] SpaceZero = " 0"u8.ToArray();
@@ -115,6 +120,51 @@ public sealed class StateQueries
         }
 
         return new(Output: ZeroCounts, ExitCode: Answered, Warning: warning);
+    }
+
+    // The runaway backstop oneshot's main ran before a session (slice 106 of ~110, #252), one word and a newline:
+    //   runaway      [ "$total" -ge "$max" ] is true (BashTest: a side that is not a number makes it false, as bash's
+    //                failed test did): main marks the item Blocked
+    //   first-touch  a pull request with neither its invocation guard file nor its infra-failure file, as
+    //                [ ! -f ] tested them: main initialises its board card
+    //   worked       otherwise
+    // <total> is the item's invocation total as the invocations read gave it, <max> MAX_PR_TOTAL_INVOCATIONS or
+    // MAX_ISSUE_TOTAL_INVOCATIONS. An Issue is never first-touch here: main tests that later, on its own fingerprint
+    public static StateResult RunawayBackstop(
+        string sessionDirectory,
+        string itemType,
+        string itemId,
+        string total,
+        string max
+    )
+    {
+        bool firstTouch =
+            StringComparer.Ordinal.Equals(x: itemType, y: StateCommandParser.PullRequest)
+            && !StateFile.IsRegularFile(
+                StatePaths.ItemFile(
+                    sessionDirectory: sessionDirectory,
+                    itemType: itemType,
+                    itemId: itemId,
+                    suffix: "invocations"
+                )
+            )
+            && !StateFile.IsRegularFile(
+                StatePaths.ItemFile(
+                    sessionDirectory: sessionDirectory,
+                    itemType: itemType,
+                    itemId: itemId,
+                    suffix: "infra-failures"
+                )
+            );
+
+        string answer = firstTouch ? FIRST_TOUCH : WORKED;
+
+        if (BashTest.IsGreaterOrEqual(left: total, right: max))
+        {
+            answer = RUNAWAY;
+        }
+
+        return new(Output: Encoding.ASCII.GetBytes(answer + "\n"), ExitCode: Answered);
     }
 
     // issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked: [ -f <marker> ]

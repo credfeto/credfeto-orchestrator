@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Credfeto.Orchestrator.State;
 using FunFair.Test.Common;
 using Xunit;
 
