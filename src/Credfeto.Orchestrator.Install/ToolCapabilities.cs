@@ -8,6 +8,7 @@ using Credfeto.Orchestrator.Discord;
 using Credfeto.Orchestrator.Git;
 using Credfeto.Orchestrator.Podman;
 using Credfeto.Orchestrator.Predicates;
+using Credfeto.Orchestrator.Run;
 using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Install;
@@ -53,6 +54,7 @@ public static class ToolCapabilities
             .. Prefixed(verb: PodmanWriteCommandParser.Verb, names: PodmanWriteCommandParser.Names),
             .. Prefixed(verb: PredicateCommandParser.Verb, names: PredicateCommandParser.Names),
             .. Prefixed(verb: PromptCommandParser.Verb, names: PromptCommandParser.Names),
+            .. Prefixed(verb: RunCommandParser.Verb, names: RunCommandParser.Names),
             .. Prefixed(verb: StateCommandParser.Verb, names: StateCommandParser.Names),
             .. Prefixed(verb: StateCommandParser.Verb, names: StateCommandParser.OptionNames),
         ];

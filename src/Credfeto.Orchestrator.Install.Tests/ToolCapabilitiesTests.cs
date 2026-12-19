@@ -12,6 +12,7 @@ using Credfeto.Orchestrator.Discord;
 using Credfeto.Orchestrator.Git;
 using Credfeto.Orchestrator.Podman;
 using Credfeto.Orchestrator.Predicates;
+using Credfeto.Orchestrator.Run;
 using Credfeto.Orchestrator.State;
 using FunFair.Test.Common;
 using Xunit;
@@ -65,7 +66,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         ];
 
         Assert.Equal(
-            expected: "agent|checks|config|discord|discovery|fingerprint|git|github|podman|predicate|prompt|state".Split(
+            expected: "agent|checks|config|discord|discovery|fingerprint|git|github|podman|predicate|prompt|run|state".Split(
                 '|'
             ),
             actual: verbs
@@ -269,6 +270,10 @@ public sealed partial class ToolCapabilitiesTests : TestBase
                 return error;
             case PromptCommandParser.Verb:
                 _ = PromptCommandParser.Parse(args: args, error: out error);
+
+                return error;
+            case RunCommandParser.Verb:
+                _ = RunCommandParser.Parse(args: args, error: out error);
 
                 return error;
             case StateCommandParser.Verb:
