@@ -32,7 +32,7 @@ make_git_writes_cmd_stub() {
     make_stub_multiline fake-orchestrator \
         "case \"\$1\" in checks | discovery) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         "[ \"\$1\" != git ] || case \"\$2\" in ${_GIT_READS}) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
-        "[ \"\$1\" != state ] || case \"\$2\" in infra-failures | env-unblock-attempts | invocations | marker | runaway-backstop | last-diagnostic | precheck-result | pull-duration-baseline | rate-limit | ${_STATE_WRITES}) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
+        "[ \"\$1\" != state ] || case \"\$2\" in infra-failures | env-unblock-attempts | invocations | marker | runaway-backstop | session-outcome | last-diagnostic | precheck-result | pull-duration-baseline | rate-limit | ${_STATE_WRITES}) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
         'printf "tool stderr\n" >&2' \
         'if [ -f "${TEST_TMP}/status-$2" ]; then exit "$(cat "${TEST_TMP}/status-$2")"; fi' \

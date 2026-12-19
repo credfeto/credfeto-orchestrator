@@ -1245,29 +1245,49 @@ append_session_denials_line() {
     warn "Failed to append the session outcome for ${item_type} #${item_id} to $(session_denials_file_path "${OWNER}" "${day}"): the daily digest will not count it"
 }
 
-# Policy: a session stalled when it quit believing a tool was denied (any item type, whatever
-# progress it made), or when it hit at least one denial and made no progress. pr_no_progress is 1
-# only when oneshot's PR no-progress branch ran; Issues have no per-session progress judgement,
-# so for them only the quit flag counts. Arguments: quit_flag, denial_count, pr_no_progress.
-session_outcome_is_stalled() {
-    local quit_flag="$1" denial_count="$2" pr_no_progress="$3"
-    [ "${quit_flag}" = "1" ] && return 0
-    [ "${pr_no_progress}" = "1" ] && [[ "${denial_count}" =~ ^[0-9]+$ ]] && [ "${denial_count}" -gt 0 ]
+# Asks the tool whether the session that just ran stalled (state session-outcome, through _state_tool_read; slice 108
+# of ~110 of #252, which deleted bash's session_outcome_is_stalled) and sets _SESSION_OUTCOME to the answer:
+#   stalled  it quit believing a tool was denied (quit_flag 1, any item type, whatever progress it made), or it hit at
+#            least one denial and made no progress (pr_no_progress 1 and denial_count above 0 as bash's
+#            [[ =~ ^[0-9]+$ ]] and [ -gt 0 ] read it)
+#   ok       neither
+#   unknown  the tool gave no answer (a tool without the read included) or printed anything else, with a warning
+# pr_no_progress is 1 only when oneshot's PR no-progress branch ran; Issues have no per-session progress judgement, so
+# for them only the quit flag counts. Arguments: quit_flag, denial_count, pr_no_progress.
+session_outcome_verdict() {
+    local quit_flag="$1" denial_count="$2" pr_no_progress="$3" state_tool_output state_tool_status
+    _SESSION_OUTCOME="unknown"
+    _state_tool_read session-outcome --quit "${quit_flag}" --denials "${denial_count}" \
+        --no-progress "${pr_no_progress}" || return 0
+    case "${state_tool_status}:${state_tool_output}" in
+        0:stalled$'\n' | 0:ok$'\n')
+            _SESSION_OUTCOME="${state_tool_output%$'\n'}"
+            ;;
+        *)
+            warn "${ORCHESTRATOR_CMD} state session-outcome printed an answer the shell cannot read — cannot tell whether the session stalled"
+            ;;
+    esac
+    return 0
 }
 
-# Records the most recent session's outcome (the SESSION_* globals): judges it with
-# session_outcome_is_stalled, the one place that policy is applied, then writes one line in the
-# owner's per-day session-denials file and sends a Discord alert when it stalled. pr_no_progress
-# is 1 only when oneshot's PR no-progress branch ran. Called exactly once per session: from
-# run_claude_fresh on a timeout and from invoke_claude on the two paths that die straight
-# afterwards (is_error, and no result object at all), all three passing 0 because no progress
-# judgement exists there, and otherwise from oneshot's post-session block, which knows whether a
-# PR made progress.
+# Records the most recent session's outcome (the SESSION_* globals): asks session_outcome_verdict, the one place that
+# policy is applied, then writes one line in the owner's per-day session-denials file and sends a Discord alert when it
+# stalled. When the tool cannot tell (unknown), it warns and does neither, so no line or alert ever rests on a guess.
+# pr_no_progress is 1 only when oneshot's PR no-progress branch ran. Called exactly once per session: from
+# run_claude_fresh on a timeout and from invoke_claude on the two paths that die straight afterwards (is_error, and no
+# result object at all), all three passing 0 because no progress judgement exists there, and otherwise from oneshot's
+# post-session block, which knows whether a PR made progress. Returns 0 either way.
 record_session_outcome() {
     local item_type="$1" item_id="$2" pr_no_progress="$3" stalled=0
-    if session_outcome_is_stalled "${SESSION_TOOL_DENIED_QUIT}" "${SESSION_DENIAL_COUNT}" "${pr_no_progress}"; then
-        stalled=1
-    fi
+    session_outcome_verdict "${SESSION_TOOL_DENIED_QUIT}" "${SESSION_DENIAL_COUNT}" "${pr_no_progress}"
+    case "${_SESSION_OUTCOME}" in
+        stalled) stalled=1 ;;
+        ok) ;;
+        *)
+            warn "${item_type} #${item_id} in ${REPO_FULL}: could not tell whether the session stalled — not recording it for the daily digest and not alerting"
+            return 0
+            ;;
+    esac
     append_session_denials_line "${item_type}" "${item_id}" "${stalled}"
     if [ "${stalled}" = "1" ]; then
         warn "${item_type} #${item_id} in ${REPO_FULL}: session stalled (${SESSION_DENIAL_COUNT} denial(s), quit after a tool denial: ${SESSION_TOOL_DENIED_QUIT})"
