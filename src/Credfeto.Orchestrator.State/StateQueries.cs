@@ -28,6 +28,10 @@ public sealed class StateQueries
     public const string FIRST_TOUCH = "first-touch";
     public const string WORKED = "worked";
 
+    // session-outcome's answers
+    public const string STALLED = "stalled";
+    public const string OUTCOME_OK = "ok";
+
     private static readonly byte[] Zero = "0"u8.ToArray();
     private static readonly byte[] ZeroCounts = "0 0"u8.ToArray();
     private static readonly byte[] SpaceZero = " 0"u8.ToArray();
@@ -165,6 +169,29 @@ public sealed class StateQueries
         }
 
         return new(Output: Encoding.ASCII.GetBytes(answer + "\n"), ExitCode: Answered);
+    }
+
+    // The stalled-session policy record_session_outcome applied after each session (session_outcome_is_stalled in
+    // bash until slice 108 of ~110, #252), one word and a newline: stalled when <quit> is exactly 1 (the session quit
+    // believing a tool was denied), or when <noProgress> is exactly 1 (oneshot's PR no-progress branch ran) and
+    // <denials> passes [[ =~ ^[0-9]+$ ]] and [ -gt 0 ]; else ok. Only ASCII digits can pass both: a non-ASCII digit the
+    // regex takes in some locales is an "integer expected" error for the test, as is a count past 2^63-1, and either
+    // makes it false. record_session_outcome writes the per-day line with the answer and alerts Discord when stalled
+    public static StateResult SessionOutcome(string quit, string denials, string noProgress)
+    {
+        bool stalled =
+            IsOne(quit)
+            || IsOne(noProgress)
+                && denials.Length > 0
+                && !denials.AsSpan().ContainsAnyExceptInRange(lowInclusive: '0', highInclusive: '9')
+                && BashTest.IsGreaterThanZero(denials);
+
+        return new(Output: Encoding.ASCII.GetBytes((stalled ? STALLED : OUTCOME_OK) + "\n"), ExitCode: Answered);
+    }
+
+    private static bool IsOne(string flag)
+    {
+        return StringComparer.Ordinal.Equals(x: flag, y: "1");
     }
 
     // issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked: [ -f <marker> ]

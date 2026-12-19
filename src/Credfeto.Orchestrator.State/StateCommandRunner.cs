@@ -41,6 +41,7 @@ public sealed class StateCommandRunner
                credfeto-orchestrator state marker --session-dir <dir> --type <type> --id <id> --kind <kind>
                credfeto-orchestrator state runaway-backstop --session-dir <dir> --type <type> --id <id> --total <n>
                    --max <n>
+               credfeto-orchestrator state session-outcome --quit <flag> --denials <n> --no-progress <flag>
                credfeto-orchestrator state precheck-result --session-dir <dir> --key <key> --sha <sha>
                    [--ctype <locale> --collate <locale>]
                credfeto-orchestrator state pull-duration-baseline --state-dir <dir> --owner <owner> --min-samples <n>
@@ -100,7 +101,10 @@ public sealed class StateCommandRunner
         it: one it cannot read as a number gives no baseline. runaway-backstop (--type PullRequest or Issue) answers
         oneshot main's runaway backstop with one word a line: runaway when [ --total -ge --max ] is true as bash's test
         reads the two (a side it cannot read as a number makes it false), else, for a pull request whose invocation and
-        infra-failure files [ -f ] both finds absent, first-touch, else worked.
+        infra-failure files [ -f ] both finds absent, first-touch, else worked. session-outcome reads no file: it
+        answers record_session_outcome's policy for the session that just ran with one word a line, stalled when
+        --quit is 1, or when --no-progress is 1 and --denials is ASCII digits [ -gt 0 ] reads as above zero (past
+        2^63-1 is not a number), else ok.
 
         save-infra-failures, save-invocations, save-env-unblock-attempts, save-rate-limit, clear-rate-limit, mark,
         clear, save-digest-marker, prune-session-denials and save-project-cache take the steps the bash they replaced
@@ -467,10 +471,14 @@ public sealed class StateCommandRunner
     }
 
     // An argument that was not UTF-8 reaches .NET with U+FFFD in place of the bad bytes, so it no longer names the
-    // file bash would read
+    // file bash would read. session-outcome reads no file, and only an exact 1 or ASCII digits count in its answer,
+    // which a replaced byte never is, so it answers as bash did whatever the bytes were
     private static void RefuseReplacedArguments(StateCommand command)
     {
-        if (command.Options.Values.Any(value => value.Contains('\uFFFD', StringComparison.Ordinal)))
+        if (
+            command.Query != StateQuery.SESSION_OUTCOME
+            && command.Options.Values.Any(value => value.Contains('\uFFFD', StringComparison.Ordinal))
+        )
         {
             throw new StateRefusedException("an argument is not UTF-8");
         }
@@ -484,6 +492,7 @@ public sealed class StateCommandRunner
             or StateQuery.INVOCATIONS
             or StateQuery.LAST_DIAGNOSTIC
             or StateQuery.RUNAWAY_BACKSTOP => ValueTask.FromResult(AnswerItem(command)),
+            StateQuery.SESSION_OUTCOME => ValueTask.FromResult(SessionOutcome(command)),
             StateQuery.ENV_UNBLOCK_ATTEMPTS => ValueTask.FromResult(
                 StateQueries.EnvUnblockAttempts(
                     sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
@@ -534,6 +543,16 @@ public sealed class StateCommandRunner
                 cancellationToken: cancellationToken
             ),
         };
+    }
+
+    // session-outcome: the stalled-session policy, which reads no file
+    private static StateResult SessionOutcome(StateCommand command)
+    {
+        return StateQueries.SessionOutcome(
+            quit: command.Option(StateCommandParser.Quit),
+            denials: command.Option(StateCommandParser.Denials),
+            noProgress: command.Option(StateCommandParser.NoProgress)
+        );
     }
 
     // The queries over one item's file: <SESSION_BASE_DIR>/<type>_<id>.<suffix>

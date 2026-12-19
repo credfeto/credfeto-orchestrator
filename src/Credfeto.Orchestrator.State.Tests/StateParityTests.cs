@@ -119,8 +119,10 @@ public sealed class StateParityTests : TestBase
             return StringComparer.Ordinal.Equals(x: parity.Tool, y: "refuses");
         }
 
-        // The one refusal left: .NET hands Main an argument that is not UTF-8 with U+FFFD in place of the bad bytes
-        return parity.Arguments.Any(argument => Decoded(argument).Contains('\uFFFD', StringComparison.Ordinal));
+        // The one refusal left: .NET hands Main an argument that is not UTF-8 with U+FFFD in place of the bad bytes,
+        // which session-outcome still answers (no such byte counts in its answer)
+        return !StringComparer.Ordinal.Equals(x: parity.Function, y: "session_outcome")
+            && parity.Arguments.Any(argument => Decoded(argument).Contains('\uFFFD', StringComparison.Ordinal));
     }
 
     // Nothing on stderr, or one NUL warning when a file the case starts with holds a NUL byte, or jq's error for a
@@ -239,6 +241,7 @@ public sealed class StateParityTests : TestBase
             "runaway_blocked_marked" => Marker(session: session, type: args[0], id: args[1], kind: "runaway-blocked"),
             "load_last_diagnostic" => Item(query: "last-diagnostic", session: session, type: args[0], id: args[1]),
             "runaway_backstop" => Backstop(session: session, args: args),
+            "session_outcome" => Outcome(args),
             "load_precheck_result" =>
             [
                 "state",
@@ -298,6 +301,12 @@ public sealed class StateParityTests : TestBase
             "--max",
             args[3],
         ];
+    }
+
+    // state session-outcome for record_session_outcome's quit flag, denial count and no-progress flag
+    private static IReadOnlyList<string> Outcome(IReadOnlyList<string> args)
+    {
+        return ["state", "session-outcome", "--quit", args[0], "--denials", args[1], "--no-progress", args[2]];
     }
 
     private static IReadOnlyList<string> Marker(string session, string type, string id, string kind)

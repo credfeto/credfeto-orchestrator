@@ -31,4 +31,5 @@ public enum StateQuery
     PROJECT_CACHE,
     SAVE_PROJECT_CACHE,
     RUNAWAY_BACKSTOP,
+    SESSION_OUTCOME,
 }

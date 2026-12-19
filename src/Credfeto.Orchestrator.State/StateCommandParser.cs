@@ -40,6 +40,7 @@ public static class StateCommandParser
     public const string Denials = "denials";
     public const string Stalled = "stalled";
     public const string Quit = "quit";
+    public const string NoProgress = "no-progress";
     public const string Commands = "commands";
     public const string Image = "image";
     public const string Head = "head";
@@ -80,6 +81,7 @@ public static class StateCommandParser
         ["infra-failures"] = new(StateQuery.INFRA_FAILURES, [SessionDirectory, ItemType, ItemId], TextLocaleOptions),
         ["invocations"] = new(StateQuery.INVOCATIONS, [SessionDirectory, ItemType, ItemId], TextLocaleOptions),
         ["runaway-backstop"] = new(StateQuery.RUNAWAY_BACKSTOP, [SessionDirectory, ItemType, ItemId, Total, Max]),
+        ["session-outcome"] = new(StateQuery.SESSION_OUTCOME, [Quit, Denials, NoProgress]),
         ["env-unblock-attempts"] = new(StateQuery.ENV_UNBLOCK_ATTEMPTS, [SessionDirectory, ItemId], TextLocaleOptions),
         ["marker"] = new(StateQuery.MARKER, [SessionDirectory, ItemType, ItemId, Kind]),
         ["last-diagnostic"] = new(StateQuery.LAST_DIAGNOSTIC, [SessionDirectory, ItemType, ItemId]),

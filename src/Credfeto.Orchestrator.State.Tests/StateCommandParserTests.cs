@@ -45,6 +45,13 @@ public sealed class StateCommandParserTests : TestBase
         "total",
         " 1"
     )]
+    [InlineData("state|session-outcome|--quit|1|--denials|0|--no-progress|0", StateQuery.SESSION_OUTCOME, "quit", "1")]
+    [InlineData(
+        "state|session-outcome|--no-progress||--denials| 3|--quit|0",
+        StateQuery.SESSION_OUTCOME,
+        "denials",
+        " 3"
+    )]
     [InlineData(
         "state|marker|--session-dir|/s|--type|Issue|--id|5|--kind|plan-block",
         StateQuery.MARKER,
@@ -238,6 +245,10 @@ public sealed class StateCommandParserTests : TestBase
     [InlineData(
         "state|runaway-backstop|--session-dir|/s|--type|Issue|--id|7|--total|1",
         "state runaway-backstop needs --session-dir <value> --type <value> --id <value> --total <value> --max <value>"
+    )]
+    [InlineData(
+        "state|session-outcome|--quit|1|--denials|0",
+        "state session-outcome needs --quit <value> --denials <value> --no-progress <value>"
     )]
     [InlineData(
         "state|marker|--session-dir|/s|--type|Issue|--id|7|--kind|blocked",
