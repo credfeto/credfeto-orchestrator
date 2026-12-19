@@ -1068,7 +1068,7 @@ build_discord_session_stalled_payload() {
         --message "${message}"
 }
 
-# Sends a Discord embed notification for a session that stalled (see session_outcome_is_stalled
+# Sends a Discord embed notification for a session that stalled (see session_outcome_verdict
 # in lib/state): it quit believing a tool was denied, or hit denials and made no progress.
 # Arguments: item_type (Issue|PullRequest|empty), item_id (numeric|empty), denial_count,
 #            command_names (comma-separated names only, never full command lines),

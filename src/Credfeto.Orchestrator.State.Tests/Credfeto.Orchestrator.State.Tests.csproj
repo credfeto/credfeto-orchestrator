@@ -44,6 +44,7 @@
     <EmbeddedResource Include="../../test/fixtures/state-digest-parity.json" LogicalName="state-digest-parity.json" Condition="Exists('../../test/fixtures/state-digest-parity.json')" />
     <EmbeddedResource Include="../../test/fixtures/state-summary-parity.json" LogicalName="state-summary-parity.json" Condition="Exists('../../test/fixtures/state-summary-parity.json')" />
     <EmbeddedResource Include="../../test/fixtures/state-backstop-parity.json" LogicalName="state-backstop-parity.json" />
+    <EmbeddedResource Include="../../test/fixtures/state-session-outcome-parity.json" LogicalName="state-session-outcome-parity.json" />
     <!-- The golden cases test/oneshot-state-writes-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/state-writes-parity.json" LogicalName="state-writes-parity.json" />
     <EmbeddedResource Include="../../test/fixtures/state-writes-steps-parity.json" LogicalName="state-writes-steps-parity.json" />

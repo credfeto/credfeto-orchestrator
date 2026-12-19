@@ -220,6 +220,11 @@
 #                                          --session-dir are both missing, else worked; a word and a newline, exit 0
 #                                          (exit 2 for another --type, as the tool's usage error). The decision itself
 #                                          is tested in C# (test/fixtures/state-backstop-parity.json)
+#   state session-outcome                  record_session_outcome's stalled policy as it ran in bash before the tool
+#                                          decided it (slice 108): stalled when --quit is 1, or when --no-progress is 1
+#                                          and --denials passes [[ =~ ^[0-9]+$ ]] and [ -gt 0 ], else ok; a word and a
+#                                          newline, exit 0. The decision itself is tested in C#
+#                                          (test/fixtures/state-session-outcome-parity.json)
 #   state rate-limit, pull-duration-baseline, last-diagnostic and precheck-result
 #                                          read the owner's file under --state-dir or the item's under --session-dir as
 #                                          lib/state read them in bash before the tool did: rate-limit exits 1 with no
@@ -1626,6 +1631,19 @@ case "$1 ${2:-}" in
             printf 'first-touch\n'
         else
             printf 'worked\n'
+        fi
+        exit 0
+        ;;
+    "state session-outcome")
+        declare -A opt=()
+        for ((i = 2; i + 1 < ${#args[@]}; i += 2)); do
+            opt["${args[i]#--}"]="${args[i + 1]}"
+        done
+        if [ "${opt[quit]:-}" = 1 ] || { [ "${opt[no-progress]:-}" = 1 ] && [[ "${opt[denials]:-}" =~ ^[0-9]+$ ]] \
+            && [ "${opt[denials]}" -gt 0 ] 2> /dev/null; }; then
+            printf 'stalled\n'
+        else
+            printf 'ok\n'
         fi
         exit 0
         ;;

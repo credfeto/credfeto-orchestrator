@@ -193,3 +193,4 @@ state save-precheck-result
 state save-project-cache
 state save-rate-limit
 state session-denials-summary
+state session-outcome

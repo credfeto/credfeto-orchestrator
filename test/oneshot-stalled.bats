@@ -283,13 +283,59 @@ load oneshot_helper
     [ -z "${output}" ]
 }
 
-@test "session_outcome_is_stalled is true on the quit flag alone, and on denials only with no PR progress" {
-    session_outcome_is_stalled 1 0 0
-    session_outcome_is_stalled 0 3 1
-    run session_outcome_is_stalled 0 0 1
-    [ "${status}" -ne 0 ]
-    run session_outcome_is_stalled 0 3 0
-    [ "${status}" -ne 0 ]
+# Prints the outcome session_outcome_verdict decides for its arguments
+_session_outcome() {
+    session_outcome_verdict "$@"
+    printf '%s\n' "${_SESSION_OUTCOME}"
+}
+
+@test "session_outcome_verdict asks the tool: stalled on the quit flag alone, and on denials only with no PR progress (#252)" {
+    run --separate-stderr _session_outcome 1 0 0
+    [ "${status}" -eq 0 ]
+    [ "${output}" = stalled ]
+    [ -z "${stderr}" ]
+    run --separate-stderr _session_outcome 0 3 1
+    [ "${output}" = stalled ]
+    run --separate-stderr _session_outcome 0 0 1
+    [ "${output}" = ok ]
+    run --separate-stderr _session_outcome 0 3 0
+    [ "${output}" = ok ]
+    [ -z "${stderr}" ]
+    [ "$(tool_stub_calls | tail -n 1)" = "state session-outcome --quit 0 --denials 3 --no-progress 0" ]
+}
+
+@test "session_outcome_verdict takes only stalled or ok, and reads any other answer, or none, as unknown with a warning (#252)" {
+    local answer exit_code
+    for answer in stalled ok; do
+        tool_stub_answer 0 "${answer}"$'\n' state session-outcome
+        run --separate-stderr _session_outcome 0 0 0
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "${answer}" ]
+        [ -z "${stderr}" ]
+    done
+    for answer in "" stalled ok STALLED$'\n' "stalled "$'\n' " ok"$'\n' stalled$'\r\n' ok$'\n'stalled$'\n' ok$'\n\n' \
+        unknown$'\n' 1$'\n' 0$'\n' stalled-x$'\n'; do
+        tool_stub_answer 0 "${answer}" state session-outcome
+        run --separate-stderr _session_outcome 1 0 0
+        [ "${status}" -eq 0 ]
+        [ "${output}" = unknown ]
+        [[ "${stderr}" == *"state session-outcome printed an answer the shell cannot read — cannot tell whether the session stalled"* ]]
+    done
+    tool_stub_answer 1 stalled$'\n' state session-outcome
+    run --separate-stderr _session_outcome 1 0 0
+    [ "${output}" = unknown ]
+    [[ "${stderr}" == *"printed an answer the shell cannot read"* ]]
+    for exit_code in 2 3 4 125 137; do
+        tool_stub_answer "${exit_code}" stalled$'\n' state session-outcome
+        run --separate-stderr _session_outcome 1 0 0
+        [ "${status}" -eq 0 ]
+        [ "${output}" = unknown ]
+        [[ "${stderr}" == *"state session-outcome failed (exit ${exit_code}); taking its answer as unknown"* ]]
+    done
+    ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
+    run --separate-stderr _session_outcome 1 0 0
+    [ "${output}" = unknown ]
+    [[ "${stderr}" == *"no-such-tool state session-outcome failed (exit 127); taking its answer as unknown"* ]]
 }
 
 # Runs invoke_claude and prints the SESSION_* outcome it left, so a test can read the globals set
@@ -444,7 +490,7 @@ STUBEOF
     [ ! -f "${ORCHESTRATOR_STATE_DIR}/${OWNER}/session-denials.2026-10-05" ]
 }
 
-@test "record_session_outcome appends a line every time and alerts only when session_outcome_is_stalled says so" {
+@test "record_session_outcome appends a line every time and alerts only when the tool says the session stalled" {
     orchestrator_today() { printf '2026-10-05'; }
     local stalled_log="${TEST_TMP}/stalled.log"
     notify_discord_session_stalled() { printf '%s\n' "$*" >> "${stalled_log}"; }
@@ -472,6 +518,32 @@ STUBEOF
     [ "$(sed -n 2p "${state_file}" | cut -f3-)" = "$(printf 'PullRequest\t7\t2\t0\t0\tgh,git')" ]
     [ "$(sed -n 3p "${state_file}" | cut -f3-)" = "$(printf 'PullRequest\t7\t2\t1\t0\tgh,git')" ]
     [ "$(sed -n 4p "${state_file}" | cut -f3-)" = "$(printf 'Issue\t8\t0\t1\t1\t-')" ]
+}
+
+@test "record_session_outcome writes no line and sends no alert when the tool cannot tell whether the session stalled (#252)" {
+    orchestrator_today() { printf '2026-10-05'; }
+    local stalled_log="${TEST_TMP}/stalled.log" state_file="${ORCHESTRATOR_STATE_DIR}/${OWNER}/session-denials.2026-10-05"
+    local exit_code
+    notify_discord_session_stalled() { printf '%s\n' "$*" >> "${stalled_log}"; }
+    SESSION_DENIAL_COUNT=4
+    SESSION_DENIED_COMMANDS="git"
+    SESSION_TOOL_DENIED_QUIT=1
+
+    tool_stub_answer 0 STALLED$'\n' state session-outcome
+    run --separate-stderr record_session_outcome "PullRequest" "7" 1
+    [ "${status}" -eq 0 ]
+    [[ "${stderr}" == *"PullRequest #7 in ${REPO_FULL}: could not tell whether the session stalled — not recording it for the daily digest and not alerting"* ]]
+    [[ "${stderr}" != *"session stalled ("* ]]
+    for exit_code in 2 3; do
+        tool_stub_answer "${exit_code}" "" state session-outcome
+        run --separate-stderr record_session_outcome "Issue" "8" 0
+        [ "${status}" -eq 0 ]
+        [[ "${stderr}" == *"Issue #8 in ${REPO_FULL}: could not tell whether the session stalled"* ]]
+    done
+    [ ! -e "${stalled_log}" ]
+    [ ! -e "${state_file}" ]
+    run grep -c '^state append-session-denials' <(tool_stub_calls)
+    [ "${output}" = 0 ]
 }
 
 @test "prune_session_denials_files removes files older than the retention period and keeps the rest" {

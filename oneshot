@@ -2116,7 +2116,7 @@ main() {
         clear_infra_failure_count "${item_type}" "${item_id}"
         clear_preflight_failure "${item_type}" "${item_id}"
         # Set only where the PR no-progress branch below runs; with any denial in the session,
-        # that makes the session stalled (session_outcome_is_stalled, lib/state).
+        # that makes the session stalled (session_outcome_verdict, lib/state).
         local pr_session_no_progress=0
         if [ "${item_type}" = "PullRequest" ]; then
             local pr_new_idle=0
