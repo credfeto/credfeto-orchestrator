@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Unicode;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -11,7 +12,9 @@ namespace Credfeto.Orchestrator.Run;
 // run check prints "ready" for arguments run exec would take; run exec puts back the process state the .NET runtime
 // changed at start-up (SIGPIPE ignored, the soft open-files limit raised to the hard one) as bash had it, then runs
 // oneshot again with execv, so the oneshot it runs gets the arguments, environment, descriptors and process state a
-// direct exec gives it (#252). The environment is never read or changed: execv passes environ on as it is.
+// direct exec gives it (#252). The environment is never changed: execv passes environ on as it is. With --start-up
+// (slice 110 of ~119), run exec first runs the start-up checks main would have run next (StartUpChecks); when one
+// stops the run, or oneshot is not run at all, it stops the run's ssh-agent as oneshot's EXIT trap would have.
 public sealed class RunCommandRunner
 {
     public const int Ready = 0;
@@ -24,13 +27,19 @@ public sealed class RunCommandRunner
 
     private readonly IProcessImage _process;
     private readonly Func<IReadOnlyList<ReadOnlyMemory<byte>>?> _rawArguments;
+    private readonly StartUpChecks _startUp;
 
     // rawArguments gives the bytes of the process's command line, the program first (/proc/self/cmdline), or null when
     // they cannot be read
-    public RunCommandRunner(IProcessImage process, Func<IReadOnlyList<ReadOnlyMemory<byte>>?> rawArguments)
+    public RunCommandRunner(
+        IProcessImage process,
+        Func<IReadOnlyList<ReadOnlyMemory<byte>>?> rawArguments,
+        StartUpChecks startUp
+    )
     {
         this._process = process;
         this._rawArguments = rawArguments;
+        this._startUp = startUp;
     }
 
     public static RunCommandRunner CreateDefault(Func<IReadOnlyList<ReadOnlyMemory<byte>>?> rawArguments)
@@ -40,10 +49,27 @@ public sealed class RunCommandRunner
             throw new PlatformNotSupportedException("run execs oneshot, which runs on Linux only");
         }
 
-        return new(process: new ProcessImage(), rawArguments: rawArguments);
+        Stream output = Console.OpenStandardOutput();
+        Stream error = Console.OpenStandardError();
+        BashLog log = new(
+            output: output,
+            outputIsTerminal: Terminal.Is(Terminal.OUTPUT),
+            error: error,
+            errorIsTerminal: Terminal.Is(Terminal.ERROR)
+        );
+
+        return new(
+            process: new ProcessImage(),
+            rawArguments: rawArguments,
+            startUp: new(
+                tools: new StartUpTools(getVariable: Environment.GetEnvironmentVariable, error: Console.Error),
+                log: log
+            )
+        );
     }
 
-    // Nothing is awaited before the exec, so it runs on the caller's thread, with that thread's signal mask
+    // The start-up checks are awaited, so the exec may run on another thread than the caller's: Restore sets the
+    // blocked set on the thread that then calls execv, which is the mask oneshot gets
     public async ValueTask<int> RunAsync(
         IReadOnlyList<string> args,
         TextWriter output,
@@ -70,26 +96,112 @@ public sealed class RunCommandRunner
         }
 
         ReadOnlyMemory<byte> oneshot = raw[command.Oneshot];
-        string? refusal = this.Refusal(command: command, oneshot: oneshot.Span);
+        StartUpValues? startUp = command.StartUp is null
+            ? null
+            : Values(options: command.StartUp, args: args, raw: raw);
+        string? refusal = this.Refusal(command: command, oneshot: oneshot.Span) ?? StartUpRefusal(startUp);
+        bool check = StringComparer.Ordinal.Equals(x: command.Query, y: RunCommandParser.Check);
 
-        if (refusal is not null)
-        {
-            await error.WriteLineAsync($"run: {refusal}".AsMemory(), cancellationToken);
-
-            return Refused;
-        }
-
-        if (StringComparer.Ordinal.Equals(x: command.Query, y: RunCommandParser.Check))
+        if (refusal is null && check)
         {
             await output.WriteAsync("ready\n".AsMemory(), cancellationToken);
 
             return Ready;
         }
 
+        int status = refusal is null
+            ? await this.StartUpAndExecAsync(
+                command: command,
+                startUp: startUp,
+                raw: raw,
+                oneshot: oneshot,
+                error: error,
+                cancellationToken: cancellationToken
+            )
+            : await RefuseAsync(refusal: refusal, error: error, cancellationToken: cancellationToken);
+
+        // Returning means oneshot did not run: what oneshot's EXIT trap would have done
+        if (startUp is not null && !check)
+        {
+            await this._startUp.StopSshAgentAsync(values: startUp, cancellationToken: cancellationToken);
+        }
+
+        return status;
+    }
+
+    private static async ValueTask<int> RefuseAsync(
+        string refusal,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        await error.WriteLineAsync($"run: {refusal}".AsMemory(), cancellationToken);
+
+        return Refused;
+    }
+
+    // Returns only when oneshot was not run: the start-up checks stopped the run, having said why, or the exec failed
+    private async ValueTask<int> StartUpAndExecAsync(
+        RunCommand command,
+        StartUpValues? startUp,
+        IReadOnlyList<ReadOnlyMemory<byte>> raw,
+        ReadOnlyMemory<byte> oneshot,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        if (startUp is not null && !await this._startUp.RunAsync(values: startUp, cancellationToken: cancellationToken))
+        {
+            return StartUpChecks.StopStatus;
+        }
+
         string failure = this.Exec(command: command, raw: raw, oneshot: oneshot, out int status);
         await error.WriteLineAsync($"run: {failure}".AsMemory(), cancellationToken);
 
         return status;
+    }
+
+    private static StartUpValues Values(
+        StartUpOptions options,
+        IReadOnlyList<string> args,
+        IReadOnlyList<ReadOnlyMemory<byte>> raw
+    )
+    {
+        return new(
+            Command: raw[options.Command],
+            EnvFile: raw[options.EnvFile],
+            OneshotDirectory: args[options.OneshotDirectory],
+            CheckoutDirectory: args[options.CheckoutDirectory],
+            OneshotDirectoryBytes: raw[options.OneshotDirectory],
+            CheckoutDirectoryBytes: raw[options.CheckoutDirectory],
+            User: args[options.User],
+            Path: Text(args: args, index: options.Path),
+            Home: Text(args: args, index: options.Home),
+            SshAuthSock: Text(args: args, index: options.SshAuthSock)
+        );
+    }
+
+    private static string? Text(IReadOnlyList<string> args, int? index)
+    {
+        return index is null ? null : args[index.Value];
+    }
+
+    // The version line runs git -C in the oneshot and checkout directories, which must reach git as bash gave them
+    private static string? StartUpRefusal(StartUpValues? startUp)
+    {
+        if (startUp is null)
+        {
+            return null;
+        }
+
+        return IsUtf8(startUp.OneshotDirectoryBytes.Span) && IsUtf8(startUp.CheckoutDirectoryBytes.Span)
+            ? null
+            : "the oneshot or checkout directory is not UTF-8";
+    }
+
+    private static bool IsUtf8(ReadOnlySpan<byte> bytes)
+    {
+        return Utf8.IsValid(bytes) && !bytes.Contains((byte)0);
     }
 
     // Returns only when oneshot was not run: why, and the exit status

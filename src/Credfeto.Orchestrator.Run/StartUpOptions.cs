@@ -1,0 +1,19 @@
+using System.Diagnostics;
+
+namespace Credfeto.Orchestrator.Run;
+
+// Where run's --start-up values are on the command line (each the index of the value): the tool command as bash names
+// it (ORCHESTRATOR_CMD) and the .env path, for messages; the oneshot directory (ONESHOT_DIR) and the checkout the unit
+// updates (ORCHESTRATOR_CHECKOUT_DIR), for the version line; the user (id -un) for stopping the ssh-agent; and PATH,
+// HOME and SSH_AUTH_SOCK, each given only when bash had it set (the socket only when not empty)
+[DebuggerDisplay("Command={Command}, EnvFile={EnvFile}")]
+public sealed record StartUpOptions(
+    int Command,
+    int EnvFile,
+    int OneshotDirectory,
+    int CheckoutDirectory,
+    int User,
+    int? Path,
+    int? Home,
+    int? SshAuthSock
+);

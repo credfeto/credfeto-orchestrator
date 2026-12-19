@@ -5,10 +5,14 @@ using System.Linq;
 
 namespace Credfeto.Orchestrator.Run;
 
-// run check --oneshot <path> --ignored-signals <hex> --blocked-signals <hex> --open-files <n|unlimited> -- <arg>...
+// run check --oneshot <path> --ignored-signals <hex> --blocked-signals <hex> --open-files <n|unlimited>
+//     [--start-up --command <text> --env-file <path> --oneshot-dir <dir> --checkout-dir <dir> --user <name>
+//      [--path <PATH>] [--home <HOME>] [--ssh-auth-sock <path>]] -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
-// would take, then execs the tool with run exec, which runs that oneshot again with the arguments after "--" (#252)
+// would take, then execs the tool with run exec, which runs that oneshot again with the arguments after "--"
+// (#252). --start-up (slice 110 of ~119) makes run exec first run the start-up checks main ran next (StartUpChecks),
+// given the values bash used for them; it takes no value.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -29,12 +33,48 @@ public static class RunCommandParser
 
     private const string END_OF_OPTIONS = "--";
 
+    private const string START_UP = "--start-up";
+
+    private const string COMMAND = "--command";
+
+    private const string ENV_FILE = "--env-file";
+
+    private const string ONESHOT_DIR = "--oneshot-dir";
+
+    private const string CHECKOUT_DIR = "--checkout-dir";
+
+    private const string USER = "--user";
+
+    private const string PATH = "--path";
+
+    private const string HOME = "--home";
+
+    private const string SSH_AUTH_SOCK = "--ssh-auth-sock";
+
     private const int MAX_HEX_DIGITS = 16;
 
     private static readonly string[] Required = [ONESHOT, IGNORED_SIGNALS, BLOCKED_SIGNALS, OPEN_FILES];
 
+    private static readonly string[] StartUpRequired = [COMMAND, ENV_FILE, ONESHOT_DIR, CHECKOUT_DIR, USER];
+
+    private static readonly string[] StartUpOptional = [PATH, HOME, SSH_AUTH_SOCK];
+
+    private static readonly string[] Options =
+    [
+        ONESHOT,
+        IGNORED_SIGNALS,
+        BLOCKED_SIGNALS,
+        OPEN_FILES,
+        .. StartUpRequired,
+        .. StartUpOptional,
+    ];
+
     // Every command; the tool's --capabilities lists them
     public static IReadOnlyList<string> Names { get; } = [Check, Exec];
+
+    // The options a command took after it shipped, "<command> <option>"; the tool's --capabilities lists them, and
+    // oneshot hands the tick over only to a tool that lists run exec --start-up
+    public static IReadOnlyList<string> OptionNames { get; } = [Check + " " + START_UP, Exec + " " + START_UP];
 
     public static bool IsVerb(IReadOnlyList<string> args)
     {
@@ -58,10 +98,24 @@ public static class RunCommandParser
 
         Dictionary<string, int> values = [with(StringComparer.Ordinal)];
         int index = 2;
+        bool startUp = false;
 
         while (index < args.Count && !StringComparer.Ordinal.Equals(x: args[index], y: END_OF_OPTIONS))
         {
             string option = args[index];
+
+            if (StringComparer.Ordinal.Equals(x: option, y: START_UP))
+            {
+                if (startUp)
+                {
+                    return Fail($"{START_UP} given more than once", error: out error);
+                }
+
+                startUp = true;
+                ++index;
+
+                continue;
+            }
 
             if (!IsOption(option))
             {
@@ -86,16 +140,33 @@ public static class RunCommandParser
             return Fail($"{END_OF_OPTIONS} must come before oneshot's arguments", error: out error);
         }
 
-        return Build(args: args, values: values, arguments: index + 1, error: out error);
+        return Build(args: args, values: values, arguments: index + 1, startUp: startUp, error: out error);
     }
 
     private static RunCommand? Build(
         IReadOnlyList<string> args,
         Dictionary<string, int> values,
         int arguments,
+        bool startUp,
         out string error
     )
     {
+        StartUpOptions? startUpOptions = null;
+
+        if (startUp)
+        {
+            startUpOptions = BuildStartUp(args: args, values: values, error: out error);
+
+            if (startUpOptions is null)
+            {
+                return null;
+            }
+        }
+        else if (Stray(values) is { } stray)
+        {
+            return Fail($"{stray} is taken only with {START_UP}", error: out error);
+        }
+
         string? missing = Required.FirstOrDefault(option => !values.ContainsKey(option));
 
         if (missing is not null)
@@ -133,16 +204,63 @@ public static class RunCommandParser
             Arguments: arguments,
             IgnoredSignals: ignored,
             BlockedSignals: blocked,
-            OpenFiles: openFiles
+            OpenFiles: openFiles,
+            StartUp: startUpOptions
         );
+    }
+
+    // The start-up values: the tool command, the .env path and the oneshot and checkout directories must not be
+    // empty; the user may be (id -un printed nothing), and PATH, HOME and the socket are given only when bash had them
+    private static StartUpOptions? BuildStartUp(
+        IReadOnlyList<string> args,
+        Dictionary<string, int> values,
+        out string error
+    )
+    {
+        string? missing = StartUpRequired.FirstOrDefault(option => !values.ContainsKey(option));
+
+        if (missing is not null)
+        {
+            return FailStartUp($"{missing} is required with {START_UP}", error: out error);
+        }
+
+        string? empty = new[] { COMMAND, ENV_FILE, ONESHOT_DIR, CHECKOUT_DIR }.FirstOrDefault(option =>
+            args[values[option]].Length == 0
+        );
+
+        if (empty is not null)
+        {
+            return FailStartUp($"{empty} needs a value that is not empty", error: out error);
+        }
+
+        error = string.Empty;
+
+        return new(
+            Command: values[COMMAND],
+            EnvFile: values[ENV_FILE],
+            OneshotDirectory: values[ONESHOT_DIR],
+            CheckoutDirectory: values[CHECKOUT_DIR],
+            User: values[USER],
+            Path: Optional(values: values, option: PATH),
+            Home: Optional(values: values, option: HOME),
+            SshAuthSock: Optional(values: values, option: SSH_AUTH_SOCK)
+        );
+    }
+
+    // A start-up option given without --start-up
+    private static string? Stray(Dictionary<string, int> values)
+    {
+        return StartUpRequired.Concat(StartUpOptional).FirstOrDefault(values.ContainsKey);
+    }
+
+    private static int? Optional(Dictionary<string, int> values, string option)
+    {
+        return values.TryGetValue(key: option, out int index) ? index : null;
     }
 
     private static bool IsOption(string option)
     {
-        return StringComparer.Ordinal.Equals(x: option, y: ONESHOT)
-            || StringComparer.Ordinal.Equals(x: option, y: IGNORED_SIGNALS)
-            || StringComparer.Ordinal.Equals(x: option, y: BLOCKED_SIGNALS)
-            || StringComparer.Ordinal.Equals(x: option, y: OPEN_FILES);
+        return Options.Contains(value: option, comparer: StringComparer.Ordinal);
     }
 
     // Lower-case hex, as /proc/self/status prints a signal set
@@ -195,6 +313,13 @@ public static class RunCommandParser
     }
 
     private static RunCommand? Fail(string message, out string error)
+    {
+        error = message;
+
+        return null;
+    }
+
+    private static StartUpOptions? FailStartUp(string message, out string error)
     {
         error = message;
 

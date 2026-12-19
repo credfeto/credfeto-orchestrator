@@ -1,0 +1,343 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Credfeto.Orchestrator.Run;
+
+// The start-up checks oneshot's main ran after handing the tick to the tool (slice 110 of ~119 of #252), in main's
+// order, with main's messages: check_required_tools, load_env_config's reading of .env (its warnings printed here, so
+// the re-run applies the file without repeating them) and the version line. Each asks the same command bash asked,
+// answered in this process, and reads the answer as bash read it: through $(...) and the same allow-lists. A check
+// that would have died prints die's line and returns false; oneshot's EXIT trap then stops the ssh-agent
+// (StopSshAgentAsync) and the run ends with status 1, as bash's exit did.
+public sealed class StartUpChecks
+{
+    private const int DIE_STATUS = 1;
+
+    private static readonly byte[][] MissingTools =
+    [
+        .. new[]
+        {
+            "curl",
+            "jq",
+            "podman",
+            "gh",
+            "git",
+            "awk",
+            "grep",
+            "flock",
+            "timeout",
+            "sha256sum or shasum",
+        }.Select(static tool => Encoding.ASCII.GetBytes("missing " + tool)),
+    ];
+
+    // _apply_env_config_line's allow-lists
+    private static readonly byte[][] SetNames =
+    [
+        .. new[]
+        {
+            "DISCORD_WEBHOOK_URL",
+            "DISCORD_WEBHOOK_URL_BLOCKED",
+            "DISCORD_WEBHOOK_URL_BLOCKED_ISSUE",
+            "DISCORD_WEBHOOK_URL_BLOCKED_PR",
+            "DISCORD_WEBHOOK_URL_AWAITING_APPROVAL",
+            "DISCORD_WEBHOOK_URL_PERMISSIONS",
+            "DISCORD_WEBHOOK_URL_SLOW_PULL",
+            "GIT_USER_NAME",
+            "GIT_USER_EMAIL",
+            "GIT_SIGNING_KEY",
+            "WHITELISTED_USERS",
+            "TRUSTED_APPS",
+            "CI_CHECK_TIMEOUT_MINUTES",
+            "KB_MCP_TOKEN",
+            "ORCHESTRATOR_CONTAINER_MEMORY",
+            "ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB",
+            "ORCHESTRATOR_SKIP_REPOS",
+        }.Select(Encoding.ASCII.GetBytes),
+    ];
+
+    private static readonly byte[][] ExportNames =
+    [
+        .. new[] { "GH_HOST", "GH_ENTERPRISE_TOKEN", "GH_TOKEN" }.Select(Encoding.ASCII.GetBytes),
+    ];
+
+    private readonly IBashLog _log;
+    private readonly IStartUpTools _tools;
+
+    public StartUpChecks(IStartUpTools tools, IBashLog log)
+    {
+        this._tools = tools;
+        this._log = log;
+    }
+
+    public static int StopStatus => DIE_STATUS;
+
+    // true when every check passed and the version line was printed; false when one stopped the run, having said why
+    public async ValueTask<bool> RunAsync(StartUpValues values, CancellationToken cancellationToken)
+    {
+        return await this.RequiredToolsAsync(values: values, cancellationToken: cancellationToken)
+            && await this.EnvAsync(values: values, cancellationToken: cancellationToken)
+            && await this.VersionAsync(values: values, cancellationToken: cancellationToken);
+    }
+
+    // stop_ssh_agent, the EXIT trap: nothing without a socket; a stop that fails is warned about, never fatal
+    public async ValueTask StopSshAgentAsync(StartUpValues values, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(values.SshAuthSock))
+        {
+            return;
+        }
+
+        int status = await this._tools.StopSshAgentAsync(
+            socket: values.SshAuthSock,
+            user: values.User,
+            cancellationToken: cancellationToken
+        );
+
+        if (status != 0)
+        {
+            await this._log.WarnAsync(
+                cancellationToken: cancellationToken,
+                message: new MessageBytes()
+                    .Add(values.Command.Span)
+                    .Add(" agent stop-ssh-agent failed (exit "u8)
+                    .Add(Number(status))
+                    .Add("); leaving the agent running"u8)
+                    .ToArray()
+            );
+        }
+    }
+
+    // check_required_tools
+    private async ValueTask<bool> RequiredToolsAsync(StartUpValues values, CancellationToken cancellationToken)
+    {
+        List<string> arguments = ["config", "required-tools"];
+
+        if (values.Path is not null)
+        {
+            arguments.AddRange(["--path", values.Path]);
+        }
+
+        if (values.Home is not null)
+        {
+            arguments.AddRange(["--home", values.Home]);
+        }
+
+        ToolAnswer answer = await this._tools.ConfigAsync(arguments: arguments, cancellationToken: cancellationToken);
+
+        if (answer.Status != 0)
+        {
+            return await this.DieAsync(
+                cancellationToken: cancellationToken,
+                message: new MessageBytes()
+                    .Add("Could not check the required tools: "u8)
+                    .Add(values.Command.Span)
+                    .Add(" config required-tools gave no answer"u8)
+                    .ToArray()
+            );
+        }
+
+        byte[] text = CommandSubstitution.Text(answer.Output.Span);
+
+        if (text.Length == 0)
+        {
+            return true;
+        }
+
+        if (MissingTools.Any(missing => missing.AsSpan().SequenceEqual(text)))
+        {
+            return await this.DieAsync(
+                cancellationToken: cancellationToken,
+                message: new MessageBytes()
+                    .Add("Required tool not found: "u8)
+                    .Add(text.AsSpan("missing "u8.Length))
+                    .ToArray()
+            );
+        }
+
+        return await this.DieAsync(
+            cancellationToken: cancellationToken,
+            message: new MessageBytes()
+                .Add("Could not check the required tools: "u8)
+                .Add(values.Command.Span)
+                .Add(" config required-tools printed a line oneshot does not apply"u8)
+                .ToArray()
+        );
+    }
+
+    // load_env_config's reading of the file: the warnings it prints and the lines it would refuse
+    private async ValueTask<bool> EnvAsync(StartUpValues values, CancellationToken cancellationToken)
+    {
+        ToolAnswer answer = await this._tools.ConfigAsync(
+            arguments: ["config", "env"],
+            cancellationToken: cancellationToken
+        );
+
+        if (answer.Status != 0)
+        {
+            return await this.DieAsync(
+                cancellationToken: cancellationToken,
+                message: new MessageBytes()
+                    .Add("Could not read "u8)
+                    .Add(values.EnvFile.Span)
+                    .Add(": "u8)
+                    .Add(values.Command.Span)
+                    .Add(" config env gave no answer"u8)
+                    .ToArray()
+            );
+        }
+
+        byte[] text = CommandSubstitution.Text(answer.Output.Span);
+
+        if (text.Length == 0)
+        {
+            return true;
+        }
+
+        foreach (ReadOnlyMemory<byte> line in Lines(text))
+        {
+            if (!await this.AppliesAsync(line: line, cancellationToken: cancellationToken))
+            {
+                return await this.DieAsync(
+                    cancellationToken: cancellationToken,
+                    message: new MessageBytes()
+                        .Add("Could not read "u8)
+                        .Add(values.EnvFile.Span)
+                        .Add(": "u8)
+                        .Add(values.Command.Span)
+                        .Add(" config env printed a line oneshot does not apply"u8)
+                        .ToArray()
+                );
+            }
+        }
+
+        return true;
+    }
+
+    // The lines `while IFS= read -r line; do ...; done <<< "${answer}"` reads: the here-string adds the newline that
+    // ends the last one
+    private static List<ReadOnlyMemory<byte>> Lines(byte[] text)
+    {
+        List<ReadOnlyMemory<byte>> lines = [];
+        int start = 0;
+
+        int end = Array.IndexOf(array: text, value: (byte)'\n');
+
+        while (end >= 0)
+        {
+            lines.Add(text.AsMemory(start: start, length: end - start));
+            start = end + 1;
+            end = Array.IndexOf(array: text, value: (byte)'\n', startIndex: start);
+        }
+
+        lines.Add(text.AsMemory(start));
+
+        return lines;
+    }
+
+    // _apply_env_config_line, byte by byte (it runs with LC_ALL=C): a warn line is warned about here; a set or export
+    // line must name one of its settings and hold an "="
+    private async ValueTask<bool> AppliesAsync(ReadOnlyMemory<byte> line, CancellationToken cancellationToken)
+    {
+        if (line.Span.StartsWith("warn "u8))
+        {
+            await this._log.WarnAsync(message: line["warn "u8.Length..], cancellationToken: cancellationToken);
+
+            return true;
+        }
+
+        if (line.Span.StartsWith("set "u8))
+        {
+            return IsAssignment(rest: line.Span["set "u8.Length..], names: SetNames);
+        }
+
+        return line.Span.StartsWith("export "u8)
+            && IsAssignment(rest: line.Span["export "u8.Length..], names: ExportNames);
+    }
+
+    // ${line%%=*} names one of names, and the line is not that name alone
+    private static bool IsAssignment(ReadOnlySpan<byte> rest, byte[][] names)
+    {
+        int equals = rest.IndexOf((byte)'=');
+        ReadOnlySpan<byte> name = equals < 0 ? rest : rest[..equals];
+
+        foreach (byte[] allowed in names)
+        {
+            if (allowed.AsSpan().SequenceEqual(name))
+            {
+                return equals >= 0;
+            }
+        }
+
+        return false;
+    }
+
+    // main's version line: the code that runs and, in a pinned re-run, the checkout the unit updates
+    private async ValueTask<bool> VersionAsync(StartUpValues values, CancellationToken cancellationToken)
+    {
+        byte[] head = await this.ShortHeadAsync(
+            directory: values.OneshotDirectory,
+            cancellationToken: cancellationToken
+        );
+
+        // [ "${ORCHESTRATOR_CHECKOUT_DIR}" != "${ONESHOT_DIR}" ] compares the bytes
+        if (values.CheckoutDirectoryBytes.Span.SequenceEqual(values.OneshotDirectoryBytes.Span))
+        {
+            await this._log.InfoAsync(
+                message: new MessageBytes().Add("oneshot version: "u8).Add(head).ToArray(),
+                cancellationToken: cancellationToken
+            );
+
+            return true;
+        }
+
+        byte[] checkout = await this.ShortHeadAsync(
+            directory: values.CheckoutDirectory,
+            cancellationToken: cancellationToken
+        );
+        await this._log.InfoAsync(
+            cancellationToken: cancellationToken,
+            message: new MessageBytes()
+                .Add("oneshot version: "u8)
+                .Add(head)
+                .Add(" (pinned to the installed tool's commit; the checkout "u8)
+                .Add(values.CheckoutDirectoryBytes.Span)
+                .Add(" is at "u8)
+                .Add(checkout)
+                .Add(")"u8)
+                .ToArray()
+        );
+
+        return true;
+    }
+
+    // $(git -C <directory> rev-parse --short HEAD 2>/dev/null || printf 'unknown')
+    private async ValueTask<byte[]> ShortHeadAsync(string directory, CancellationToken cancellationToken)
+    {
+        ToolAnswer answer = await this._tools.GitAsync(
+            repository: directory,
+            arguments: ["rev-parse", "--short", "HEAD"],
+            cancellationToken: cancellationToken
+        );
+
+        return answer.Status == 0
+            ? CommandSubstitution.Text(answer.Output.Span)
+            : CommandSubstitution.Text([.. answer.Output.Span, .. "unknown"u8]);
+    }
+
+    private async ValueTask<bool> DieAsync(byte[] message, CancellationToken cancellationToken)
+    {
+        await this._log.DieAsync(message: message, cancellationToken: cancellationToken);
+
+        return false;
+    }
+
+    private static byte[] Number(int value)
+    {
+        return Encoding.ASCII.GetBytes(value.ToString(CultureInfo.InvariantCulture));
+    }
+}
