@@ -238,6 +238,7 @@ public sealed class StateParityTests : TestBase
             "background_stall_marked" => Marker(session: session, type: args[0], id: args[1], kind: "background-stall"),
             "runaway_blocked_marked" => Marker(session: session, type: args[0], id: args[1], kind: "runaway-blocked"),
             "load_last_diagnostic" => Item(query: "last-diagnostic", session: session, type: args[0], id: args[1]),
+            "runaway_backstop" => Backstop(session: session, args: args),
             "load_precheck_result" =>
             [
                 "state",
@@ -284,6 +285,19 @@ public sealed class StateParityTests : TestBase
     private static IReadOnlyList<string> Item(string query, string session, string type, string id)
     {
         return ["state", query, "--session-dir", session, "--type", type, "--id", id];
+    }
+
+    // state runaway-backstop for runaway_backstop's type, id, total and max
+    private static IReadOnlyList<string> Backstop(string session, IReadOnlyList<string> args)
+    {
+        return
+        [
+            .. Item(query: "runaway-backstop", session: session, type: args[0], id: args[1]),
+            "--total",
+            args[2],
+            "--max",
+            args[3],
+        ];
     }
 
     private static IReadOnlyList<string> Marker(string session, string type, string id, string kind)

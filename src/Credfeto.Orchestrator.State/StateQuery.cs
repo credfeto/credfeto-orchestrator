@@ -30,4 +30,5 @@ public enum StateQuery
     LINK_PIVOT_DIR,
     PROJECT_CACHE,
     SAVE_PROJECT_CACHE,
+    RUNAWAY_BACKSTOP,
 }

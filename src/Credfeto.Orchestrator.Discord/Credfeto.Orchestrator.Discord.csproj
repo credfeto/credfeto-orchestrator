@@ -38,6 +38,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Credfeto.Orchestrator.Jq/Credfeto.Orchestrator.Jq.csproj" />
+    <ProjectReference Include="../Credfeto.Orchestrator.State/Credfeto.Orchestrator.State.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AsyncFixer" Version="2.1.0" PrivateAssets="All" ExcludeAssets="runtime" />

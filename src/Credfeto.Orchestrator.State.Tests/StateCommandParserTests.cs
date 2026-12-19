@@ -34,6 +34,18 @@ public sealed class StateCommandParserTests : TestBase
     )]
     [InlineData("state|env-unblock-attempts|--session-dir||--id|7", StateQuery.ENV_UNBLOCK_ATTEMPTS, "session-dir", "")]
     [InlineData(
+        "state|runaway-backstop|--session-dir|/s|--type|Issue|--id|7|--total|20|--max|15",
+        StateQuery.RUNAWAY_BACKSTOP,
+        "max",
+        "15"
+    )]
+    [InlineData(
+        "state|runaway-backstop|--max||--total| 1|--id|7|--type|PullRequest|--session-dir|/s",
+        StateQuery.RUNAWAY_BACKSTOP,
+        "total",
+        " 1"
+    )]
+    [InlineData(
         "state|marker|--session-dir|/s|--type|Issue|--id|5|--kind|plan-block",
         StateQuery.MARKER,
         "kind",
@@ -218,6 +230,14 @@ public sealed class StateCommandParserTests : TestBase
     [InlineData(
         "state|invocations|--session-dir|/s|--type|Workflow|--id|7",
         "state invocations --type must be PullRequest or Issue"
+    )]
+    [InlineData(
+        "state|runaway-backstop|--session-dir|/s|--type|Workflow|--id|7|--total|1|--max|2",
+        "state runaway-backstop --type must be PullRequest or Issue"
+    )]
+    [InlineData(
+        "state|runaway-backstop|--session-dir|/s|--type|Issue|--id|7|--total|1",
+        "state runaway-backstop needs --session-dir <value> --type <value> --id <value> --total <value> --max <value>"
     )]
     [InlineData(
         "state|marker|--session-dir|/s|--type|Issue|--id|7|--kind|blocked",

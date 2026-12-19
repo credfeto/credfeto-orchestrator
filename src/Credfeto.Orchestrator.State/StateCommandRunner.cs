@@ -39,6 +39,8 @@ public sealed class StateCommandRunner
                credfeto-orchestrator state env-unblock-attempts --session-dir <dir> --id <id>
                    [--ctype <locale> --collate <locale>]
                credfeto-orchestrator state marker --session-dir <dir> --type <type> --id <id> --kind <kind>
+               credfeto-orchestrator state runaway-backstop --session-dir <dir> --type <type> --id <id> --total <n>
+                   --max <n>
                credfeto-orchestrator state precheck-result --session-dir <dir> --key <key> --sha <sha>
                    [--ctype <locale> --collate <locale>]
                credfeto-orchestrator state pull-duration-baseline --state-dir <dir> --owner <owner> --min-samples <n>
@@ -95,7 +97,10 @@ public sealed class StateCommandRunner
         answer depends on that is refused without --ctype);
         pull-duration-baseline takes the lines grep -E '^[0-9]+$' prints (ASCII digits in every locale; none from the
         96 KiB read that holds the first NUL byte on, or from a file with a hole) and --min-samples as [ -ge ] reads
-        it: one it cannot read as a number gives no baseline.
+        it: one it cannot read as a number gives no baseline. runaway-backstop (--type PullRequest or Issue) answers
+        oneshot main's runaway backstop with one word a line: runaway when [ --total -ge --max ] is true as bash's test
+        reads the two (a side it cannot read as a number makes it false), else, for a pull request whose invocation and
+        infra-failure files [ -f ] both finds absent, first-touch, else worked.
 
         save-infra-failures, save-invocations, save-env-unblock-attempts, save-rate-limit, clear-rate-limit, mark,
         clear, save-digest-marker, prune-session-denials and save-project-cache take the steps the bash they replaced
@@ -475,9 +480,10 @@ public sealed class StateCommandRunner
     {
         return command.Query switch
         {
-            StateQuery.INFRA_FAILURES or StateQuery.INVOCATIONS or StateQuery.LAST_DIAGNOSTIC => ValueTask.FromResult(
-                AnswerItem(command)
-            ),
+            StateQuery.INFRA_FAILURES
+            or StateQuery.INVOCATIONS
+            or StateQuery.LAST_DIAGNOSTIC
+            or StateQuery.RUNAWAY_BACKSTOP => ValueTask.FromResult(AnswerItem(command)),
             StateQuery.ENV_UNBLOCK_ATTEMPTS => ValueTask.FromResult(
                 StateQueries.EnvUnblockAttempts(
                     sessionDirectory: command.Option(StateCommandParser.SessionDirectory),
@@ -550,6 +556,13 @@ public sealed class StateCommandRunner
                 itemType: type,
                 itemId: id,
                 locale: TextLocale(command)
+            ),
+            StateQuery.RUNAWAY_BACKSTOP => StateQueries.RunawayBackstop(
+                sessionDirectory: session,
+                itemType: type,
+                itemId: id,
+                total: command.Option(StateCommandParser.Total),
+                max: command.Option(StateCommandParser.Max)
             ),
             _ => StateQueries.LastDiagnostic(sessionDirectory: session, itemType: type, itemId: id),
         };

@@ -1,12 +1,21 @@
 using System;
 
-namespace Credfeto.Orchestrator.Discord;
+namespace Credfeto.Orchestrator.State;
 
-// How bash's test builtin reads one side of -gt: legal_number, which takes strtoimax's base-10 number (white space,
-// then an optional sign, then at least one digit, all inside intmax_t) followed by nothing but white space. Any
-// other text is an "integer expression expected" error, which makes [ ... ] false
+// How bash's test builtin reads each side of an integer comparison (-gt, -ge): legal_number, which takes strtoimax's
+// base-10 number (white space, then an optional sign, then at least one digit, all inside intmax_t) followed by nothing
+// but white space. Any other text is an "integer expected" error, which makes [ ... ] false (status 2). Shared by
+// discord no-work-title and state runaway-backstop
 public static class BashTest
 {
+    // Whether [ "$left" -ge "$right" ] is true: both sides legal numbers and the left one not less than the right
+    public static bool IsGreaterOrEqual(string left, string right)
+    {
+        return TryLegalNumber(text: left, value: out long leftValue)
+            && TryLegalNumber(text: right, value: out long rightValue)
+            && leftValue >= rightValue;
+    }
+
     // Whether [ "$text" -gt 0 ] is true
     public static bool IsGreaterThanZero(string text)
     {

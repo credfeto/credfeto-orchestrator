@@ -20,6 +20,7 @@ internal static class StateParityFixture
         "state-reads-parity.json",
         "state-digest-parity.json",
         "state-summary-parity.json",
+        "state-backstop-parity.json",
     ];
 
     public const string DigestFunction = "daily_digest_first_due_day";
@@ -49,6 +50,7 @@ internal static class StateParityFixture
         "pull_duration_baseline",
         "load_last_diagnostic",
         "load_precheck_result",
+        "runaway_backstop",
     ];
 
     // The locales a case of LocaleFunctions without a locale of its own runs in (each must hold the case's answer)

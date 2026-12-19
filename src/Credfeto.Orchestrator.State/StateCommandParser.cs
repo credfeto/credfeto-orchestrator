@@ -29,6 +29,7 @@ public static class StateCommandParser
     public const string Count = "count";
     public const string Total = "total";
     public const string Idle = "idle";
+    public const string Max = "max";
     public const string Reset = "reset";
     public const string Status = "status";
     public const string Duration = "duration";
@@ -78,6 +79,7 @@ public static class StateCommandParser
     {
         ["infra-failures"] = new(StateQuery.INFRA_FAILURES, [SessionDirectory, ItemType, ItemId], TextLocaleOptions),
         ["invocations"] = new(StateQuery.INVOCATIONS, [SessionDirectory, ItemType, ItemId], TextLocaleOptions),
+        ["runaway-backstop"] = new(StateQuery.RUNAWAY_BACKSTOP, [SessionDirectory, ItemType, ItemId, Total, Max]),
         ["env-unblock-attempts"] = new(StateQuery.ENV_UNBLOCK_ATTEMPTS, [SessionDirectory, ItemId], TextLocaleOptions),
         ["marker"] = new(StateQuery.MARKER, [SessionDirectory, ItemType, ItemId, Kind]),
         ["last-diagnostic"] = new(StateQuery.LAST_DIAGNOSTIC, [SessionDirectory, ItemType, ItemId]),
@@ -197,9 +199,11 @@ public static class StateCommandParser
 
     private static string Check(StateQuery query, IReadOnlyDictionary<string, string> options)
     {
-        if (query == StateQuery.INVOCATIONS && !IsInvocationType(options[ItemType]))
+        if (query is StateQuery.INVOCATIONS or StateQuery.RUNAWAY_BACKSTOP && !IsInvocationType(options[ItemType]))
         {
-            return $"state invocations --type must be {PullRequest} or {Issue}";
+            string name = query == StateQuery.INVOCATIONS ? "invocations" : "runaway-backstop";
+
+            return $"state {name} --type must be {PullRequest} or {Issue}";
         }
 
         return query switch
