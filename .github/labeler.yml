@@ -66,6 +66,10 @@
   - any: ['src/Credfeto.Orchestrator.Prompts/**/*']
 "credfeto-orchestrator-prompts-tests":
   - any: ['src/Credfeto.Orchestrator.Prompts.Tests/**/*']
+"credfeto-orchestrator-run":
+  - any: ['src/Credfeto.Orchestrator.Run/**/*']
+"credfeto-orchestrator-run-tests":
+  - any: ['src/Credfeto.Orchestrator.Run.Tests/**/*']
 "credfeto-orchestrator-state":
   - any: ['src/Credfeto.Orchestrator.State/**/*']
 "credfeto-orchestrator-state-tests":
