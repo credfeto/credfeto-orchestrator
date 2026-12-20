@@ -478,7 +478,7 @@ _discord_webhook_for() {
 # warned about by its position ("target 2 of 3") when there is more than one, never by its URL: a webhook URL
 # carries its own token. Returns 0 when at least one target accepted the payload, so a caller's dedup marker
 # is recorded once per message, not per target, and 1 when none did (or the list is empty). Every Discord
-# post in this file goes through here; posting stays in bash (the tool only builds payloads, #252).
+# post in this file goes through here; the tool's run posts its start-up notices the same way (WebhookPoster, #252).
 _discord_post() {
     local payload="$1" url_list="$2" url position=0 total delivered=0
     local -a urls=()
@@ -726,7 +726,7 @@ build_discord_self_update_stale_payload() {
 # failure, #1098), so a permanently wedged merge (e.g. a stale git lock left by a killed process,
 # #1298) is otherwise swallowed silently forever. Deduplicates per owner: at most one
 # notification per hour, same as notify_discord_low_disk_space.
-# Silent when DISCORD_WEBHOOK_URL is unset; logs a warning on curl failure.
+# Silent when DISCORD_WEBHOOK_URL is unset; logs a warning on curl failure. The tool's run sends it itself (#252).
 notify_discord_self_update_stale() {
     [ -n "${DISCORD_WEBHOOK_URL}" ] || return 0
     local owner="${1:-}" head_sha="${2}" behind_count="${3}"

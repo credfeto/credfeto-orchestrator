@@ -99,7 +99,8 @@ public sealed class RunCommandRunner
         StartUpValues? startUp = command.StartUp is null
             ? null
             : Values(options: command.StartUp, args: args, raw: raw);
-        string? refusal = this.Refusal(command: command, oneshot: oneshot.Span) ?? StartUpRefusal(startUp);
+        string? refusal = this.Refusal(command: command, oneshot: oneshot.Span)
+            ?? StartUpRefusal(options: command.StartUp, raw: raw);
         bool check = StringComparer.Ordinal.Equals(x: command.Query, y: RunCommandParser.Check);
 
         if (refusal is null && check)
@@ -175,6 +176,8 @@ public sealed class RunCommandRunner
             OneshotDirectoryBytes: raw[options.OneshotDirectory],
             CheckoutDirectoryBytes: raw[options.CheckoutDirectory],
             User: args[options.User],
+            StateDirectory: args[options.StateDirectory],
+            Owner: Text(args: args, index: options.Owner) ?? string.Empty,
             Path: Text(args: args, index: options.Path),
             Home: Text(args: args, index: options.Home),
             SshAuthSock: Text(args: args, index: options.SshAuthSock)
@@ -186,17 +189,25 @@ public sealed class RunCommandRunner
         return index is null ? null : args[index.Value];
     }
 
-    // The version line runs git -C in the oneshot and checkout directories, which must reach git as bash gave them
-    private static string? StartUpRefusal(StartUpValues? startUp)
+    // The version line runs git -C in the oneshot and checkout directories, which must reach git as bash gave them, and
+    // the stale-checkout check's notice names a file in the state directory after the owner
+    private static string? StartUpRefusal(StartUpOptions? options, IReadOnlyList<ReadOnlyMemory<byte>> raw)
     {
-        if (startUp is null)
+        if (options is null)
         {
             return null;
         }
 
-        return IsUtf8(startUp.OneshotDirectoryBytes.Span) && IsUtf8(startUp.CheckoutDirectoryBytes.Span)
+        if (!IsUtf8(raw[options.OneshotDirectory].Span) || !IsUtf8(raw[options.CheckoutDirectory].Span))
+        {
+            return "the oneshot or checkout directory is not UTF-8";
+        }
+
+        bool ownerIsUtf8 = options.Owner is null || IsUtf8(raw[options.Owner.Value].Span);
+
+        return IsUtf8(raw[options.StateDirectory].Span) && ownerIsUtf8
             ? null
-            : "the oneshot or checkout directory is not UTF-8";
+            : "the state directory or the owner is not UTF-8";
     }
 
     private static bool IsUtf8(ReadOnlySpan<byte> bytes)

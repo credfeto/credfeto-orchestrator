@@ -8,8 +8,10 @@ using Credfeto.Orchestrator.Jq;
 namespace Credfeto.Orchestrator.Discord;
 
 // credfeto-orchestrator discord payload ...: prints the webhook payload a lib/discord builder prints, byte for byte as
-// jq --null-input prints it; posting it, and every dedup marker, stays in bash. discord item-status, item-status-log,
-// no-work-breakdown, no-work-title and truncate print what the lib/discord text function of that name prints.
+// jq --null-input prints it; posting it, and every dedup marker, stays in bash, except in the tool's run, whose
+// start-up checks post their own notices (Credfeto.Orchestrator.Run, since slice 111 of ~119 of #252). discord
+// item-status, item-status-log, no-work-breakdown, no-work-title and truncate print what the lib/discord text function
+// of that name prints.
 public static class DiscordCommandRunner
 {
     public const int Usage = 2;

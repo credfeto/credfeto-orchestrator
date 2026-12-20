@@ -10,7 +10,8 @@ namespace Credfeto.Orchestrator.Run;
 
 // The start-up checks oneshot's main ran after handing the tick to the tool (slice 110 of ~119 of #252), in main's
 // order, with main's messages: check_required_tools, load_env_config's reading of .env (its warnings printed here, so
-// the re-run applies the file without repeating them) and the version line. Each asks the same command bash asked,
+// the re-run applies the file without repeating them), the version line and (slice 111 of ~119) the stale-checkout
+// check with its Discord notice (StaleCheckout). Each asks the same command bash asked,
 // answered in this process, and reads the answer as bash read it: through $(...) and the same allow-lists. A check
 // that would have died prints die's line and returns false; oneshot's EXIT trap then stops the ssh-agent
 // (StopSshAgentAsync) and the run ends with status 1, as bash's exit did.
@@ -66,12 +67,14 @@ public sealed class StartUpChecks
     ];
 
     private readonly IBashLog _log;
+    private readonly StaleCheckout _stale;
     private readonly IStartUpTools _tools;
 
     public StartUpChecks(IStartUpTools tools, IBashLog log)
     {
         this._tools = tools;
         this._log = log;
+        this._stale = new(tools: tools, log: log);
     }
 
     public static int StopStatus => DIE_STATUS;
@@ -79,9 +82,26 @@ public sealed class StartUpChecks
     // true when every check passed and the version line was printed; false when one stopped the run, having said why
     public async ValueTask<bool> RunAsync(StartUpValues values, CancellationToken cancellationToken)
     {
-        return await this.RequiredToolsAsync(values: values, cancellationToken: cancellationToken)
-            && await this.EnvAsync(values: values, cancellationToken: cancellationToken)
-            && await this.VersionAsync(values: values, cancellationToken: cancellationToken);
+        if (!await this.RequiredToolsAsync(values: values, cancellationToken: cancellationToken))
+        {
+            return false;
+        }
+
+        EnvSettings? settings = await this.EnvAsync(values: values, cancellationToken: cancellationToken);
+
+        if (settings is null)
+        {
+            return false;
+        }
+
+        byte[] checkoutSha = await this.VersionAsync(values: values, cancellationToken: cancellationToken);
+
+        return await this._stale.RunAsync(
+            values: values,
+            settings: settings,
+            checkoutSha: checkoutSha,
+            cancellationToken: cancellationToken
+        );
     }
 
     // stop_ssh_agent, the EXIT trap: nothing without a socket; a stop that fails is warned about, never fatal
@@ -169,8 +189,9 @@ public sealed class StartUpChecks
         );
     }
 
-    // load_env_config's reading of the file: the warnings it prints and the lines it would refuse
-    private async ValueTask<bool> EnvAsync(StartUpValues values, CancellationToken cancellationToken)
+    // load_env_config's reading of the file: the warnings it prints and the lines it would refuse; the settings the
+    // later checks use, or null when it stopped the run
+    private async ValueTask<EnvSettings?> EnvAsync(StartUpValues values, CancellationToken cancellationToken)
     {
         ToolAnswer answer = await this._tools.ConfigAsync(
             arguments: ["config", "env"],
@@ -179,7 +200,7 @@ public sealed class StartUpChecks
 
         if (answer.Status != 0)
         {
-            return await this.DieAsync(
+            await this.DieAsync(
                 cancellationToken: cancellationToken,
                 message: new MessageBytes()
                     .Add("Could not read "u8)
@@ -189,20 +210,24 @@ public sealed class StartUpChecks
                     .Add(" config env gave no answer"u8)
                     .ToArray()
             );
+
+            return null;
         }
 
         byte[] text = CommandSubstitution.Text(answer.Output.Span);
 
         if (text.Length == 0)
         {
-            return true;
+            return EnvSettings.None;
         }
+
+        EnvReader reader = new();
 
         foreach (ReadOnlyMemory<byte> line in Lines(text))
         {
-            if (!await this.AppliesAsync(line: line, cancellationToken: cancellationToken))
+            if (!await this.AppliesAsync(line: line, reader: reader, cancellationToken: cancellationToken))
             {
-                return await this.DieAsync(
+                await this.DieAsync(
                     cancellationToken: cancellationToken,
                     message: new MessageBytes()
                         .Add("Could not read "u8)
@@ -212,10 +237,12 @@ public sealed class StartUpChecks
                         .Add(" config env printed a line oneshot does not apply"u8)
                         .ToArray()
                 );
+
+                return null;
             }
         }
 
-        return true;
+        return reader.Settings();
     }
 
     // The lines `while IFS= read -r line; do ...; done <<< "${answer}"` reads: the here-string adds the newline that
@@ -240,8 +267,12 @@ public sealed class StartUpChecks
     }
 
     // _apply_env_config_line, byte by byte (it runs with LC_ALL=C): a warn line is warned about here; a set or export
-    // line must name one of its settings and hold an "="
-    private async ValueTask<bool> AppliesAsync(ReadOnlyMemory<byte> line, CancellationToken cancellationToken)
+    // line must name one of its settings and hold an "=", and reader keeps what the later checks use
+    private async ValueTask<bool> AppliesAsync(
+        ReadOnlyMemory<byte> line,
+        EnvReader reader,
+        CancellationToken cancellationToken
+    )
     {
         if (line.Span.StartsWith("warn "u8))
         {
@@ -252,11 +283,19 @@ public sealed class StartUpChecks
 
         if (line.Span.StartsWith("set "u8))
         {
-            return IsAssignment(rest: line.Span["set "u8.Length..], names: SetNames);
+            ReadOnlyMemory<byte> rest = line["set "u8.Length..];
+
+            return IsAssignment(rest: rest.Span, names: SetNames) && reader.Set(rest);
         }
 
-        return line.Span.StartsWith("export "u8)
-            && IsAssignment(rest: line.Span["export "u8.Length..], names: ExportNames);
+        if (!line.Span.StartsWith("export "u8))
+        {
+            return false;
+        }
+
+        ReadOnlyMemory<byte> exported = line["export "u8.Length..];
+
+        return IsAssignment(rest: exported.Span, names: ExportNames) && reader.Export(exported);
     }
 
     // ${line%%=*} names one of names, and the line is not that name alone
@@ -276,8 +315,9 @@ public sealed class StartUpChecks
         return false;
     }
 
-    // main's version line: the code that runs and, in a pinned re-run, the checkout the unit updates
-    private async ValueTask<bool> VersionAsync(StartUpValues values, CancellationToken cancellationToken)
+    // main's version line: the code that runs and, in a pinned re-run, the checkout the unit updates; returns
+    // checkout_sha, the checkout's short commit (the code's when they are the same directory)
+    private async ValueTask<byte[]> VersionAsync(StartUpValues values, CancellationToken cancellationToken)
     {
         byte[] head = await this.ShortHeadAsync(
             directory: values.OneshotDirectory,
@@ -292,7 +332,7 @@ public sealed class StartUpChecks
                 cancellationToken: cancellationToken
             );
 
-            return true;
+            return head;
         }
 
         byte[] checkout = await this.ShortHeadAsync(
@@ -312,7 +352,7 @@ public sealed class StartUpChecks
                 .ToArray()
         );
 
-        return true;
+        return checkout;
     }
 
     // $(git -C <directory> rev-parse --short HEAD 2>/dev/null || printf 'unknown')

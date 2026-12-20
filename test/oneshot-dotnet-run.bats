@@ -5,7 +5,8 @@
 
 # The tick through the tool's run (slice 109 of ~117 of #252, lib/pinned-exec): with ORCHESTRATOR_DOTNET_RUN=1,
 # exec_oneshot_through_tool hands the tick to the self-installed tool's `run exec --start-up`, which runs the start-up
-# checks (slice 110 of ~119: the required tools, the .env read, the version line) and then the same oneshot again,
+# checks (slice 110 of ~119: the required tools, the .env read, the version line; slice 111: the stale-checkout check
+# and its Discord notice) and then the same oneshot again,
 # and the re-run (take_run_exec_mark, take_run_start_up_mark) skips what the first pass and the tool did. Every way it
 # cannot hand over runs the tick in bash as with the switch off. The stand-in tool here logs each call to
 # ${TEST_TMP}/calls, answers --capabilities with this checkout's list less ${TEST_TMP}/lacks, `run check` with
@@ -13,7 +14,7 @@
 # environment mark (or, with ${TEST_TMP}/exec-back present, by asking itself the start-up checks' config commands,
 # printing the version line and running the oneshot it names, as the real tool does when every check passes).
 # `config required-tools` answers nothing (all found), `config env` with ${TEST_TMP}/env-answer (nothing without it:
-# no .env), and `config validate`, the first step
+# no .env), `git commits-behind` with ${TEST_TMP}/behind (no answer without it), and `config validate`, the first step
 # after the start-up checks, gives no answer. With ORCHESTRATOR_PARITY_CMD set, one test runs the real tool's run and
 # config commands instead.
 
@@ -68,6 +69,7 @@ _install_run_stand_in() {
         printf '        exec "${o}" "$@" ;;\n'
         printf '    "config required-tools") exit 0 ;;\n'
         printf '    "config env") cat "${t}/env-answer" 2> /dev/null; exit 0 ;;\n'
+        printf '    "git commits-behind") [ -e "${t}/behind" ] || exit 9; cat "${t}/behind"; exit 0 ;;\n'
         printf '    "config validate")\n'
         printf '        printf "mark=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" >> "${t}/later-env"; exit 9 ;;\n'
         printf 'esac\n'
@@ -96,7 +98,7 @@ _run_calls() {
     _checked
     ORCHESTRATOR_DOTNET_RUN=0
 
-    run --separate-stderr exec_oneshot_through_tool --owner acme
+    run --separate-stderr exec_oneshot_through_tool acme --owner acme
 
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
@@ -119,7 +121,7 @@ _run_calls() {
     USER=not-the-login-name
     [ "${ORCHESTRATOR_CHECKOUT_DIR}" != "${ONESHOT_DIR}" ]
 
-    run --separate-stderr exec_oneshot_through_tool --owner acme
+    run --separate-stderr exec_oneshot_through_tool acme --owner acme
 
     [ "${status}" -eq 0 ]
     [ "${output}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} runs this tick's oneshot again"$'\n'"exec $0" ]
@@ -131,7 +133,7 @@ _run_calls() {
     [ "${check#run check }" = "${exec#run exec }" ]
     [[ "${check}" =~ ^run\ check\ --oneshot\ (.*)\ --ignored-signals\ [0-9a-f]{16}\ --blocked-signals\ [0-9a-f]{16}\ --open-files\ ([0-9]+|unlimited)\ (--start-up\ .*)\ --\ --owner\ acme$ ]]
     [ "${BASH_REMATCH[1]}" = "$0" ]
-    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --path ${PATH} --home ${HOME}" ]
+    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --owner acme --path ${PATH} --home ${HOME}" ]
     [ "$(cat "${TEST_TMP}/exec-env")" = "mark=$$" ]
 }
 
@@ -140,10 +142,10 @@ _run_calls() {
 
     run --separate-stderr bash -c 'trap "" PIPE USR1; ulimit -Sn 777; source "'"${REPO_ROOT}"'/oneshot"
         ORCHESTRATOR_CMD="'"${ORCHESTRATOR_CMD}"'"; ORCHESTRATOR_CMD_CHECKED=1
-        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --start-up\nrun exec\nrun exec --start-up\n'"'"'
+        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --start-up\nrun check --state-dir\nrun exec\nrun exec --start-up\nrun exec --state-dir\n'"'"'
         ORCHESTRATOR_DOTNET_RUN=1
         cat /proc/self/status > "'"${TEST_TMP}"'/own"
-        exec_oneshot_through_tool'
+        exec_oneshot_through_tool ""'
 
     [ "${status}" -eq 0 ]
     local ignored blocked
@@ -171,7 +173,7 @@ _run_calls() {
 @test "no arguments are passed on as none" {
     _checked
 
-    run exec_oneshot_through_tool
+    run exec_oneshot_through_tool ""
 
     [ "${status}" -eq 0 ]
     [[ "$(_run_calls | sed -n 2p)" == *" --open-files "*" --" ]]
@@ -180,7 +182,7 @@ _run_calls() {
 @test "a tool that is not the checked self-installed one is never asked, and the tick runs in bash" {
     ORCHESTRATOR_CMD_CHECKED=0
 
-    run --separate-stderr exec_oneshot_through_tool --owner acme
+    run --separate-stderr exec_oneshot_through_tool acme --owner acme
 
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
@@ -194,7 +196,7 @@ _run_calls() {
         printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
         _checked
 
-        run --separate-stderr exec_oneshot_through_tool --owner acme
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
 
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
@@ -209,7 +211,7 @@ _run_calls() {
         printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
         _checked
 
-        run --separate-stderr exec_oneshot_through_tool --owner acme
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
 
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
@@ -218,21 +220,60 @@ _run_calls() {
     done
 }
 
+@test "a tool that lists run with --start-up but not --state-dir (slice 110's) is never asked, and the tick runs in bash" {
+    local lacks
+    for lacks in "run check --state-dir" "run exec --state-dir" $'run check --state-dir\nrun exec --state-dir'; do
+        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
+        _checked
+
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
+
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --state-dir" ]
+        [ -z "$(_run_calls)" ]
+    done
+}
+
+@test "the state directory is always passed, the owner only when main has one, and neither after --" {
+    local line
+    _checked
+    ORCHESTRATOR_STATE_DIR="${TEST_TMP}/the state"
+
+    run exec_oneshot_through_tool "" --x
+    line=$(_run_calls | sed -n 1p)
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --path "* ]]
+    [[ "${line}" != *" --owner "* ]]
+    [[ "${line}" == *" -- --x" ]]
+
+    _checked
+    run exec_oneshot_through_tool "a.b-c" --owner a.b-c
+    line=$(_run_calls | sed -n 1p)
+    [[ "${line}" == *" --state-dir ${ORCHESTRATOR_STATE_DIR} --owner a.b-c --path "*" -- --owner a.b-c" ]]
+
+    _checked
+    run exec_oneshot_through_tool
+    [ "${status}" -eq 0 ]
+    line=$(_run_calls | sed -n 1p)
+    [[ "${line}" != *" --owner "* ]]
+    [[ "${line}" == *" --" ]]
+}
+
 @test "the start-up values: PATH and HOME only when set, the socket only when not empty, the user as id -un" {
     local line
     _checked
     export SSH_AUTH_SOCK="${TEST_TMP}/agent sock"
-    run exec_oneshot_through_tool
+    run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --user $(id -un) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --" ]]
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --" ]]
 
     _checked
     SSH_AUTH_SOCK=""
     run bash -c 'unset HOME; source "'"${REPO_ROOT}"'/oneshot"
         ORCHESTRATOR_CMD="'"${ORCHESTRATOR_CMD}"'"; ORCHESTRATOR_CMD_CHECKED=1
-        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --start-up\nrun exec\nrun exec --start-up\n'"'"'
+        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --start-up\nrun check --state-dir\nrun exec\nrun exec --start-up\nrun exec --state-dir\n'"'"'
         ORCHESTRATOR_DOTNET_RUN=1 XDG_CONFIG_HOME=/x
-        exec_oneshot_through_tool'
+        exec_oneshot_through_tool ""'
     line=$(_run_calls | sed -n 1p)
     [[ "${line}" == *" --env-file /x/orchestrator/.env "* ]]
     [[ "${line}" == *" --path ${PATH} --" ]]
@@ -245,7 +286,7 @@ _run_calls() {
     grep '^run ' "${CAPABILITIES_FILE}" > "${TEST_TMP}/lacks"
     _checked
 
-    run --separate-stderr exec_oneshot_through_tool --owner acme
+    run --separate-stderr exec_oneshot_through_tool acme --owner acme
 
     [ "${status}" -eq 0 ]
     [[ "${stderr}" == *"the installed tool does not list run" ]]
@@ -258,7 +299,7 @@ _run_calls() {
         _checked
         printf '%s' "${status_code}" > "${TEST_TMP}/check-status"
 
-        run --separate-stderr exec_oneshot_through_tool --owner acme
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
 
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
@@ -276,7 +317,7 @@ _run_calls() {
         # shellcheck disable=SC2059 # the answer is the format
         printf "${answer}" > "${TEST_TMP}/check-answer"
 
-        run --separate-stderr exec_oneshot_through_tool --owner acme
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
 
         [ "${status}" -eq 0 ]
         [ -z "${output}" ]
@@ -291,7 +332,7 @@ _run_calls() {
     chmod +x "${STUB_BIN}/check-reader"
     ORCHESTRATOR_CMD="${STUB_BIN}/check-reader"
 
-    run exec_oneshot_through_tool --owner acme <<< "the tick's own stdin"
+    run exec_oneshot_through_tool acme --owner acme <<< "the tick's own stdin"
 
     [ -e "${TEST_TMP}/check-stdin" ]
     [ ! -s "${TEST_TMP}/check-stdin" ]
@@ -303,9 +344,9 @@ _run_calls() {
 
     run --separate-stderr bash -c 'source "'"${REPO_ROOT}"'/oneshot"
         ORCHESTRATOR_CMD="'"${ORCHESTRATOR_CMD}"'"; ORCHESTRATOR_CMD_CHECKED=1
-        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --start-up\nrun exec\nrun exec --start-up\n'"'"'
+        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --start-up\nrun check --state-dir\nrun exec\nrun exec --start-up\nrun exec --state-dir\n'"'"'
         ORCHESTRATOR_DOTNET_RUN=1
-        exec_oneshot_through_tool --owner acme
+        exec_oneshot_through_tool acme --owner acme
         printf "returned mark=%s execfail=%s\n" "${ORCHESTRATOR_RUN_EXEC-unset}" "$(shopt -q execfail && echo on || echo off)"
         env | grep -c "^ORCHESTRATOR_RUN_EXEC=" || true'
 
@@ -318,7 +359,7 @@ _run_calls() {
     _checked
     _run_exec_signal_sets() { return 1; }
 
-    run --separate-stderr exec_oneshot_through_tool --owner acme
+    run --separate-stderr exec_oneshot_through_tool acme --owner acme
 
     [ "${status}" -eq 0 ]
     [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: this process's signal sets could not be read" ]
@@ -335,7 +376,7 @@ _run_calls() {
     for limit in fail "" 12x -1 " 5" "5 " 0x10; do
         _checked
 
-        run --separate-stderr exec_oneshot_through_tool --owner acme
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
 
         [ "${status}" -eq 0 ]
         [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: this process's open-files limit could not be read" ]
@@ -344,7 +385,7 @@ _run_calls() {
 
     limit=unlimited
     _checked
-    run --separate-stderr exec_oneshot_through_tool --owner acme
+    run --separate-stderr exec_oneshot_through_tool acme --owner acme
     [[ "$(_run_calls | sed -n 1p)" == *" --open-files unlimited --start-up "*" -- --owner acme" ]]
 }
 
@@ -391,19 +432,21 @@ _run_calls() {
     body=$(declare -f main)
     grep -A1 '^ *take_run_exec_mark;$' <<< "${body}" | grep -q '^ *exec_pinned_oneshot "\${main_args\[@\]}";$'
     grep -A1 '^ *check_orchestrator_cmd_capabilities;$' <<< "${body}" \
-        | grep -q '^ *\[ "\${ONESHOT_RUN_REEXEC}" = 1 \] || exec_oneshot_through_tool "\${main_args\[@\]}";$'
+        | grep -q '^ *\[ "\${ONESHOT_RUN_REEXEC}" = 1 \] || exec_oneshot_through_tool "\${owner_filter}" "\${main_args\[@\]}";$'
 }
 
-@test "take_run_start_up_mark marks only the tool's re-run under a checked tool that lists run exec --start-up" {
-    local reexec checked caps expected
+@test "take_run_start_up_mark marks only the tool's re-run under a checked tool that lists run exec --start-up and --state-dir" {
+    local reexec checked caps expected both=$'\nrun exec --start-up\nrun exec --state-dir\n'
     for reexec in 0 1; do
         for checked in 0 1; do
-            for caps in $'\nrun exec --start-up\n' $'\nrun exec\n' $'\nrun check --start-up\n' $'\nrun exec --start-up x\n' ""; do
+            for caps in "${both}" $'\nrun exec --start-up\n' $'\nrun exec --state-dir\n' $'\nrun exec\n' \
+                $'\nrun check --start-up\nrun check --state-dir\n' $'\nrun exec --start-up x\nrun exec --state-dir\n' \
+                $'\nrun exec --start-up\nrun check --state-dir\n' $'\nrun exec --start-up\nrun exec --state-dir x\n' ""; do
                 ONESHOT_RUN_REEXEC="${reexec}" ORCHESTRATOR_CMD_CHECKED="${checked}"
                 ORCHESTRATOR_CMD_CAPABILITIES="${caps}"
                 ONESHOT_RUN_START_UP_DONE=x
                 expected=0
-                [ "${reexec}${checked}${caps}" != $'11\nrun exec --start-up\n' ] || expected=1
+                [ "${reexec}${checked}${caps}" != "11${both}" ] || expected=1
 
                 take_run_start_up_mark
 
@@ -416,13 +459,16 @@ _run_calls() {
 @test "after the tool's start-up checks the re-run skips them: the required tools and the version line" {
     local body
     body=$(declare -f main)
-    grep -A1 '^ *\[ "\${ONESHOT_RUN_REEXEC}" = 1 \] || exec_oneshot_through_tool "\${main_args\[@\]}";$' <<< "${body}" \
+    grep -A1 '^ *\[ "\${ONESHOT_RUN_REEXEC}" = 1 \] || exec_oneshot_through_tool "\${owner_filter}" "\${main_args\[@\]}";$' <<< "${body}" \
         | grep -q '^ *take_run_start_up_mark;$'
     grep -A1 '^ *take_run_start_up_mark;$' <<< "${body}" \
         | grep -q '^ *\[ "\${ONESHOT_RUN_START_UP_DONE}" = 1 \] || check_required_tools;$'
     [ "$(grep -c 'check_required_tools' <<< "${body}")" -eq 1 ]
     [ "$(grep -c '|| info "oneshot version: ' <<< "${body}")" -eq 2 ]
     [ "$(grep -c 'info "oneshot version: ' <<< "${body}")" -eq 2 ]
+    # the stale-checkout check (slice 111): the tool ran it, so it is skipped here
+    grep -q '^ *if \[ "\${ONESHOT_RUN_START_UP_DONE}" != 1 \] && \[ -n "\${ORCHESTRATOR_SELF_UPDATE_MANAGED:-}" \] && behind_count=\$(git_commits_behind ' <<< "${body}"
+    [ "$(grep -c 'notify_discord_self_update_stale' <<< "${body}")" -eq 1 ]
 }
 
 @test "sourced, nothing is marked done: load_env_config warns as before" {
@@ -489,6 +535,29 @@ _oneshot_to_validate() {
     [ "$(grep -c '^config required-tools ' "${TEST_TMP}/calls")" -eq 0 ]
     [ "$(grep -c '^config env$' "${TEST_TMP}/calls")" -eq 2 ]
     [ "$(cat "${TEST_TMP}/later-env")" = "mark=unset" ]
+}
+
+@test "in a run the unit started, the re-run leaves the stale check to the tool; switched off bash still runs it" {
+    touch "${TEST_TMP}/exec-back"
+    printf '3\n' > "${TEST_TMP}/behind"
+
+    run --separate-stderr env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_RUN_EXEC -u SSH_AUTH_SOCK \
+        ORCHESTRATOR_SELF_UPDATE_MANAGED=1 ORCHESTRATOR_DOTNET_RUN=0 ORCHESTRATOR_CMD_VERSION=9.9.9-main \
+        "${REPO_ROOT}/oneshot" --owner acme
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *"This checkout is 3 commit(s) behind origin/main"* ]]
+    [ "$(grep -c '^git commits-behind ' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -c '^config validate ' "${TEST_TMP}/calls")" -eq 0 ]
+    rm -f "${TEST_TMP}/calls"
+
+    run --separate-stderr env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_RUN_EXEC -u SSH_AUTH_SOCK \
+        ORCHESTRATOR_SELF_UPDATE_MANAGED=1 ORCHESTRATOR_DOTNET_RUN=1 ORCHESTRATOR_CMD_VERSION=9.9.9-main \
+        "${REPO_ROOT}/oneshot" --owner acme
+    [ "${status}" -ne 0 ]
+    [[ "${stderr}" != *"commit(s) behind origin/main"* ]]
+    [ "$(grep -c '^run exec ' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -c '^git commits-behind ' "${TEST_TMP}/calls")" -eq 0 ]
+    [ "$(grep -c '^config validate ' "${TEST_TMP}/calls")" -eq 1 ]
 }
 
 @test "a whole run through the real tool's run gives the switched-off run's output and status (ORCHESTRATOR_PARITY_CMD)" {

@@ -275,6 +275,8 @@ public sealed class StartUpChecksTests : TestBase
             OneshotDirectoryBytes: Encoding.UTF8.GetBytes(ONESHOT_DIR),
             CheckoutDirectoryBytes: Encoding.UTF8.GetBytes(checkout),
             User: "me",
+            StateDirectory: "/state",
+            Owner: string.Empty,
             Path: path,
             Home: home,
             SshAuthSock: null
