@@ -6,18 +6,19 @@
 # The tick through the tool's run (slice 109 of ~117 of #252, lib/pinned-exec): with ORCHESTRATOR_DOTNET_RUN=1,
 # exec_oneshot_through_tool hands the tick to the self-installed tool's `run exec --start-up`, which runs the start-up
 # checks (slice 110 of ~119: the required tools, the .env read, the version line; slice 111: the stale-checkout check
-# and its Discord notice; slice 112 of ~120: validate_config, the signing key check, preload_ssh_keys) and then the
-# same oneshot again,
+# and its Discord notice; slice 112 of ~120: validate_config, the signing key check, preload_ssh_keys; slice 113:
+# the cgroup leaf and the disk-space guard, handing back the cgroup parent) and then the same oneshot again,
 # and the re-run (take_run_exec_mark, take_run_start_up_mark) skips what the first pass and the tool did. Every way it
 # cannot hand over runs the tick in bash as with the switch off. The stand-in tool here logs each call to
 # ${TEST_TMP}/calls, answers --capabilities with this checkout's list less ${TEST_TMP}/lacks, `run check` with
 # ${TEST_TMP}/check-answer and the status in ${TEST_TMP}/check-status, and `run exec` by recording its arguments and
 # environment mark (or, with ${TEST_TMP}/exec-back present, by asking itself the start-up checks' config commands,
-# printing the version line and running the oneshot it names, as the real tool does when every check passes).
+# printing the version line and running the oneshot it names with an empty ORCHESTRATOR_RUN_CGROUP_PARENT (none
+# with ${TEST_TMP}/no-cgroup-parent), as the real tool does when every check passes outside a system service).
 # `config required-tools` answers nothing (all found), `config env` with ${TEST_TMP}/env-answer (nothing without it:
-# no .env), `git commits-behind` with ${TEST_TMP}/behind (no answer without it), `config validate` nothing (valid), and
-# `config disk-space`, the first step after the start-up checks the tool runs that asks the tool, gives no answer. With
-# ORCHESTRATOR_PARITY_CMD set, one test runs the real tool's run and config commands instead.
+# no .env; each call's environment marks are logged to ${TEST_TMP}/env-env), `git commits-behind` with
+# ${TEST_TMP}/behind (no answer without it), `config validate` nothing (valid) and `config disk-space` 20 GiB, enough.
+# With ORCHESTRATOR_PARITY_CMD set, one test runs the real tool's run and config commands instead.
 
 bats_require_minimum_version 1.5.0
 
@@ -67,14 +68,16 @@ _install_run_stand_in() {
         printf '        [ -e "${t}/exec-back" ] || { printf "exec %%s\\n" "${o}"; exit 0; }\n'
         printf '        "$0" config required-tools; "$0" config env\n'
         printf '        printf "\\n→ oneshot version: %%s\\n" "$(git -C "${d}" rev-parse --short HEAD 2> /dev/null || printf unknown)"\n'
-        printf '        "$0" config validate --from-run\n'
-        printf '        exec "${o}" "$@" ;;\n'
+        printf '        "$0" config validate --from-run; "$0" config disk-space --from-run > /dev/null\n'
+        printf '        [ ! -e "${t}/no-cgroup-parent" ] || exec "${o}" "$@"\n'
+        printf '        ORCHESTRATOR_RUN_CGROUP_PARENT="" exec "${o}" "$@" ;;\n'
         printf '    "config required-tools") exit 0 ;;\n'
-        printf '    "config env") cat "${t}/env-answer" 2> /dev/null; exit 0 ;;\n'
+        printf '    "config env")\n'
+        printf '        printf "mark=%%s cgroup=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" "${ORCHESTRATOR_RUN_CGROUP_PARENT-unset}" >> "${t}/env-env"\n'
+        printf '        cat "${t}/env-answer" 2> /dev/null; exit 0 ;;\n'
         printf '    "git commits-behind") [ -e "${t}/behind" ] || exit 9; cat "${t}/behind"; exit 0 ;;\n'
         printf '    "config validate") exit 0 ;;\n'
-        printf '    "config disk-space")\n'
-        printf '        printf "mark=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" >> "${t}/later-env"; exit 9 ;;\n'
+        printf '    "config disk-space") printf "20971520\\n"; exit 0 ;;\n'
         printf 'esac\n'
         printf 'exit 9\n'
     } > "${real}/Credfeto.Orchestrator.Cmd"
@@ -136,7 +139,7 @@ _run_calls() {
     [ "${check#run check }" = "${exec#run exec }" ]
     [[ "${check}" =~ ^run\ check\ --oneshot\ (.*)\ --ignored-signals\ [0-9a-f]{16}\ --blocked-signals\ [0-9a-f]{16}\ --open-files\ ([0-9]+|unlimited)\ (--start-up\ .*)\ --\ --owner\ acme$ ]]
     [ "${BASH_REMATCH[1]}" = "$0" ]
-    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --owner acme --path ${PATH} --home ${HOME}" ]
+    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --owner acme --path ${PATH} --home ${HOME}" ]
     [ "$(cat "${TEST_TMP}/exec-env")" = "mark=$$" ]
 }
 
@@ -145,7 +148,7 @@ _run_calls() {
 
     run --separate-stderr bash -c 'trap "" PIPE USR1; ulimit -Sn 777; source "'"${REPO_ROOT}"'/oneshot"
         ORCHESTRATOR_CMD="'"${ORCHESTRATOR_CMD}"'"; ORCHESTRATOR_CMD_CHECKED=1
-        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --config-dir\nrun check --start-up\nrun check --state-dir\nrun exec\nrun exec --config-dir\nrun exec --start-up\nrun exec --state-dir\n'"'"'
+        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --config-dir\nrun check --start-up\nrun check --state-dir\nrun check --work\nrun exec\nrun exec --config-dir\nrun exec --start-up\nrun exec --state-dir\nrun exec --work\n'"'"'
         ORCHESTRATOR_DOTNET_RUN=1
         cat /proc/self/status > "'"${TEST_TMP}"'/own"
         exec_oneshot_through_tool ""'
@@ -253,19 +256,49 @@ _run_calls() {
     done
 }
 
+@test "a tool that lists run with --config-dir but not --work (slice 112's) is never asked, and the tick runs in bash" {
+    local lacks
+    for lacks in "run check --work" "run exec --work" $'run check --work\nrun exec --work'; do
+        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
+        _checked
+
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
+
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --work" ]
+        [ -z "$(_run_calls)" ]
+    done
+}
+
+@test "WORK is passed as the disk-space guard reads it, even when empty" {
+    local line
+    _checked
+    WORK="${TEST_TMP}/the work"
+    run exec_oneshot_through_tool ""
+    line=$(_run_calls | sed -n 1p)
+    [[ "${line}" == *" --config-dir ${XDG_CONFIG_HOME} --work ${TEST_TMP}/the work --path "* ]]
+
+    _checked
+    WORK=""
+    run exec_oneshot_through_tool ""
+    line=$(_run_calls | sed -n 1p)
+    [[ "${line}" == *" --config-dir ${XDG_CONFIG_HOME} --work  --path "* ]]
+}
+
 @test "the config directory is validate_config's: XDG_CONFIG_HOME, else HOME's .config" {
     local line
     _checked
     XDG_CONFIG_HOME="${TEST_TMP}/the config"
     run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${TEST_TMP}/the config --path "* ]]
+    [[ "${line}" == *" --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${TEST_TMP}/the config --work ${WORK} --path "* ]]
 
     _checked
     unset XDG_CONFIG_HOME
     run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${HOME}/.config --path "* ]]
+    [[ "${line}" == *" --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${HOME}/.config --work ${WORK} --path "* ]]
 }
 
 @test "the state directory is always passed, the owner only when main has one, and neither after --" {
@@ -275,14 +308,14 @@ _run_calls() {
 
     run exec_oneshot_through_tool "" --x
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --path "* ]]
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --path "* ]]
     [[ "${line}" != *" --owner "* ]]
     [[ "${line}" == *" -- --x" ]]
 
     _checked
     run exec_oneshot_through_tool "a.b-c" --owner a.b-c
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --owner a.b-c --path "*" -- --owner a.b-c" ]]
+    [[ "${line}" == *" --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --owner a.b-c --path "*" -- --owner a.b-c" ]]
 
     _checked
     run exec_oneshot_through_tool
@@ -298,13 +331,13 @@ _run_calls() {
     export SSH_AUTH_SOCK="${TEST_TMP}/agent sock"
     run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --" ]]
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --" ]]
 
     _checked
     SSH_AUTH_SOCK=""
     run bash -c 'unset HOME; source "'"${REPO_ROOT}"'/oneshot"
         ORCHESTRATOR_CMD="'"${ORCHESTRATOR_CMD}"'"; ORCHESTRATOR_CMD_CHECKED=1
-        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --config-dir\nrun check --start-up\nrun check --state-dir\nrun exec\nrun exec --config-dir\nrun exec --start-up\nrun exec --state-dir\n'"'"'
+        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --config-dir\nrun check --start-up\nrun check --state-dir\nrun check --work\nrun exec\nrun exec --config-dir\nrun exec --start-up\nrun exec --state-dir\nrun exec --work\n'"'"'
         ORCHESTRATOR_DOTNET_RUN=1 XDG_CONFIG_HOME=/x
         exec_oneshot_through_tool ""'
     line=$(_run_calls | sed -n 1p)
@@ -377,7 +410,7 @@ _run_calls() {
 
     run --separate-stderr bash -c 'source "'"${REPO_ROOT}"'/oneshot"
         ORCHESTRATOR_CMD="'"${ORCHESTRATOR_CMD}"'"; ORCHESTRATOR_CMD_CHECKED=1
-        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --config-dir\nrun check --start-up\nrun check --state-dir\nrun exec\nrun exec --config-dir\nrun exec --start-up\nrun exec --state-dir\n'"'"'
+        ORCHESTRATOR_CMD_CAPABILITIES=$'"'"'\nrun check\nrun check --config-dir\nrun check --start-up\nrun check --state-dir\nrun check --work\nrun exec\nrun exec --config-dir\nrun exec --start-up\nrun exec --state-dir\nrun exec --work\n'"'"'
         ORCHESTRATOR_DOTNET_RUN=1
         exec_oneshot_through_tool acme --owner acme
         printf "returned mark=%s execfail=%s\n" "${ORCHESTRATOR_RUN_EXEC-unset}" "$(shopt -q execfail && echo on || echo off)"
@@ -443,6 +476,43 @@ _run_calls() {
     done
 }
 
+@test "take_run_exec_mark takes the tool's cgroup parent only in a re-run, and removes it only there" {
+    local mark parent
+    for mark in "$$" "1" unset; do
+        for parent in "/system.slice/o.service" "" $'/a\nb' unset; do
+            if [ "${mark}" = unset ]; then unset ORCHESTRATOR_RUN_EXEC; else export ORCHESTRATOR_RUN_EXEC="${mark}"; fi
+            if [ "${parent}" = unset ]; then
+                unset ORCHESTRATOR_RUN_CGROUP_PARENT
+            else
+                export ORCHESTRATOR_RUN_CGROUP_PARENT="${parent}"
+            fi
+            _ONESHOT_RUN_CGROUP_PARENT=stale _ONESHOT_RUN_CGROUP_PARENT_GIVEN=stale
+
+            take_run_exec_mark
+
+            if [ "${mark}" = "$$" ]; then
+                [ -z "${ORCHESTRATOR_RUN_CGROUP_PARENT+set}" ]
+                [ "$(env | grep -c '^ORCHESTRATOR_RUN_CGROUP_PARENT=')" = 0 ]
+                if [ "${parent}" = unset ]; then
+                    [ "${_ONESHOT_RUN_CGROUP_PARENT_GIVEN}" = 0 ]
+                    [ -z "${_ONESHOT_RUN_CGROUP_PARENT}" ]
+                else
+                    [ "${_ONESHOT_RUN_CGROUP_PARENT_GIVEN}" = 1 ]
+                    [ "${_ONESHOT_RUN_CGROUP_PARENT}" = "${parent}" ]
+                fi
+            else
+                [ "${_ONESHOT_RUN_CGROUP_PARENT_GIVEN}" = 0 ]
+                [ -z "${_ONESHOT_RUN_CGROUP_PARENT}" ]
+                if [ "${parent}" = unset ]; then
+                    [ -z "${ORCHESTRATOR_RUN_CGROUP_PARENT+set}" ]
+                else
+                    [ "${ORCHESTRATOR_RUN_CGROUP_PARENT}" = "${parent}" ]
+                fi
+            fi
+        done
+    done
+}
+
 @test "a re-run skips pinned execution and the self-install" {
     ONESHOT_RUN_REEXEC=1
     export ORCHESTRATOR_SELF_UPDATE_MANAGED=1
@@ -468,8 +538,9 @@ _run_calls() {
         | grep -q '^ *\[ "\${ONESHOT_RUN_REEXEC}" = 1 \] || exec_oneshot_through_tool "\${owner_filter}" "\${main_args\[@\]}";$'
 }
 
-@test "take_run_start_up_mark marks only the tool's re-run under a checked tool that lists run exec --start-up, --state-dir and --config-dir" {
-    local reexec checked caps expected all=$'\nrun exec --start-up\nrun exec --state-dir\nrun exec --config-dir\n'
+@test "take_run_start_up_mark marks only the tool's re-run under a checked tool that lists run exec --start-up, --state-dir, --config-dir and --work" {
+    local reexec checked caps expected all=$'\nrun exec --start-up\nrun exec --state-dir\nrun exec --config-dir\nrun exec --work\n'
+    _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT=
     for reexec in 0 1; do
         for checked in 0 1; do
             for caps in "${all}" $'\nrun exec --start-up\n' $'\nrun exec --state-dir\n' $'\nrun exec\n' \
@@ -478,17 +549,47 @@ _run_calls() {
                 $'\nrun check --start-up\nrun check --state-dir\nrun check --config-dir\n' \
                 $'\nrun exec --start-up x\nrun exec --state-dir\nrun exec --config-dir\n' \
                 $'\nrun exec --start-up\nrun exec --state-dir\nrun check --config-dir\n' \
-                $'\nrun exec --start-up\nrun exec --state-dir\nrun exec --config-dir x\n' ""; do
+                $'\nrun exec --start-up\nrun exec --state-dir\nrun exec --config-dir x\n' \
+                $'\nrun exec --start-up\nrun exec --state-dir\nrun exec --config-dir\n' \
+                $'\nrun exec --start-up\nrun exec --state-dir\nrun exec --config-dir\nrun check --work\n' ""; do
                 ONESHOT_RUN_REEXEC="${reexec}" ORCHESTRATOR_CMD_CHECKED="${checked}"
                 ORCHESTRATOR_CMD_CAPABILITIES="${caps}"
-                ONESHOT_RUN_START_UP_DONE=x
+                ONESHOT_RUN_START_UP_DONE=x ONESHOT_RUN_CGROUP_DONE=x
                 expected=0
                 [ "${reexec}${checked}${caps}" != "11${all}" ] || expected=1
 
                 take_run_start_up_mark
 
                 [ "${ONESHOT_RUN_START_UP_DONE}" = "${expected}" ]
+                [ "${ONESHOT_RUN_CGROUP_DONE}" = "${expected}" ]
             done
+        done
+    done
+}
+
+@test "take_run_start_up_mark takes the handed-back cgroup parent; none or another warns and leaves the leaf to bash" {
+    local given parent
+    ONESHOT_RUN_REEXEC=1 ORCHESTRATOR_CMD_CHECKED=1
+    ORCHESTRATOR_CMD_CAPABILITIES=$'\nrun exec --start-up\nrun exec --state-dir\nrun exec --config-dir\nrun exec --work\n'
+    for parent in "" "/system.slice/o.service" "/system.slice/" $'/system.slice/a\nb'; do
+        _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT="${parent}" PODMAN_CGROUP_PARENT=stale
+        take_run_start_up_mark 2> "${TEST_TMP}/quiet"
+        [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ]
+        [ "${ONESHOT_RUN_CGROUP_DONE}" = 1 ]
+        [ "${PODMAN_CGROUP_PARENT}" = "${parent}" ]
+        [ ! -s "${TEST_TMP}/quiet" ]
+    done
+    for given in 0 1; do
+        for parent in "/user.slice/x" "/system.slice" "system.slice/o.service" " /system.slice/o.service" "x"; do
+            [ "${given}" = 1 ] || parent=""
+            _ONESHOT_RUN_CGROUP_PARENT_GIVEN="${given}" _ONESHOT_RUN_CGROUP_PARENT="${parent}" PODMAN_CGROUP_PARENT=""
+            run --separate-stderr take_run_start_up_mark
+            [ "${status}" -eq 0 ]
+            [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} gave no cgroup parent; setting up the cgroup leaf and checking the disk space in bash" ]
+            take_run_start_up_mark 2> /dev/null
+            [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ]
+            [ "${ONESHOT_RUN_CGROUP_DONE}" = 0 ]
+            [ -z "${PODMAN_CGROUP_PARENT}" ]
         done
     done
 }
@@ -513,8 +614,13 @@ _run_calls() {
     [ "$(grep -c 'validate_config' <<< "${body}")" -eq 1 ]
     [ "$(grep -c 'list-secret-keys' <<< "${body}")" -eq 1 ]
     [ "$(grep -c 'preload_ssh_keys' <<< "${body}")" -eq 1 ]
-    # setup_cgroup_leaf and the disk-space check are still bash's in the re-run
-    grep -A1 '^ *\[ "\${ONESHOT_RUN_START_UP_DONE}" = 1 \] || preload_ssh_keys;$' <<< "${body}" | grep -q '^ *setup_cgroup_leaf;$'
+    # setup_cgroup_leaf and the disk-space guard (slice 113): the tool ran them unless it handed back no cgroup parent
+    grep -A1 '^ *\[ "\${ONESHOT_RUN_START_UP_DONE}" = 1 \] || preload_ssh_keys;$' <<< "${body}" \
+        | grep -q '^ *\[ "\${ONESHOT_RUN_CGROUP_DONE}" = 1 \] || setup_cgroup_leaf;$'
+    grep -q '^ *if \[ "\${ONESHOT_RUN_CGROUP_DONE}" != 1 \] && ! check_disk_space; then$' <<< "${body}"
+    [ "$(grep -c 'setup_cgroup_leaf' <<< "${body}")" -eq 1 ]
+    [ "$(grep -c 'check_disk_space' <<< "${body}")" -eq 1 ]
+    [ "$(grep -c 'notify_discord_low_disk_space' <<< "${body}")" -eq 1 ]
 }
 
 @test "sourced, nothing is marked done: load_env_config warns as before" {
@@ -553,24 +659,34 @@ _run_calls() {
 
 # --- a whole run ------------------------------------------------------------------------------------------------------
 
-# Runs the real oneshot as a process with the switch set to $1, to the first step after the start-up checks the tool
-# runs that asks the tool (the disk-space check, which the stand-in fails), and prints its stdout and stderr; the
-# stand-in's version is pinned, so the self-install has nothing to do
-_oneshot_to_disk_space() {
+# The lock directory as a file, so a whole run stops at the first step after the start-up checks the tool runs (the
+# lock, whose mkdir dies)
+_block_the_lock() {
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}"
+    rm -rf "${ORCHESTRATOR_STATE_DIR}/locks"
+    touch "${ORCHESTRATOR_STATE_DIR}/locks"
+}
+
+# Runs the real oneshot as a process with the switch set to $1, to the lock (_block_the_lock), and prints its stdout and
+# stderr; the stand-in's version is pinned, so the self-install has nothing to do
+_oneshot_to_the_lock() {
+    _block_the_lock
     env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_RUN_EXEC -u SSH_AUTH_SOCK -u ORCHESTRATOR_SELF_UPDATE_MANAGED \
-        ORCHESTRATOR_DOTNET_RUN="$1" ORCHESTRATOR_CMD_VERSION=9.9.9-main "${REPO_ROOT}/oneshot" --owner acme 2>&1
+        -u ORCHESTRATOR_RUN_CGROUP_PARENT ORCHESTRATOR_DOTNET_RUN="$1" ORCHESTRATOR_CMD_VERSION=9.9.9-main \
+        "${REPO_ROOT}/oneshot" --owner acme 2>&1
 }
 
 @test "a whole run with the switch on gives the switched-off run's output and status, after the hand-over line" {
     touch "${TEST_TMP}/exec-back"
 
-    run _oneshot_to_disk_space 0
+    run _oneshot_to_the_lock 0
     local off_status="${status}" off_output="${output}"
     [ "$(sed '$d' "${TEST_TMP}/calls")" = $'--capabilities\nconfig required-tools --path '"${PATH}"' --home '"${HOME}"$'\nconfig env\nconfig validate --config-dir '"${XDG_CONFIG_HOME}"' --uid '"${EUID}"' --owner acme --missing GIT_USER_NAME --missing GIT_USER_EMAIL --missing GIT_SIGNING_KEY' ]
     [[ "$(tail -n 1 "${TEST_TMP}/calls")" == "config disk-space --work "*" --home ${HOME}" ]]
-    rm -f "${TEST_TMP}/calls" "${TEST_TMP}/later-env"
+    [[ "${off_output}" == *"Failed to create lock directory at ${ORCHESTRATOR_STATE_DIR}/locks" ]]
+    rm -f "${TEST_TMP}/calls" "${TEST_TMP}/env-env"
 
-    run _oneshot_to_disk_space 1
+    run _oneshot_to_the_lock 1
 
     [ "${status}" -eq "${off_status}" ]
     [ "${status}" -ne 0 ]
@@ -584,12 +700,33 @@ _oneshot_to_disk_space() {
     [ "$(grep -c '^config validate --from-run$' "${TEST_TMP}/calls")" -eq 1 ]
     [ "$(grep -c '^config validate ' "${TEST_TMP}/calls")" -eq 1 ]
     [ "$(grep -c '^config disk-space ' "${TEST_TMP}/calls")" -eq 1 ]
-    [ "$(cat "${TEST_TMP}/later-env")" = "mark=unset" ]
+    [ "$(grep -c '^config disk-space --from-run$' "${TEST_TMP}/calls")" -eq 1 ]
+    # the re-run's load_env_config: neither the mark nor the cgroup parent reaches what the re-run starts
+    [ "$(tail -n 1 "${TEST_TMP}/env-env")" = "mark=unset cgroup=unset" ]
+}
+
+@test "a re-run the tool handed no cgroup parent warns, then sets the leaf up and checks the disk space itself" {
+    touch "${TEST_TMP}/exec-back" "${TEST_TMP}/no-cgroup-parent"
+
+    run _oneshot_to_the_lock 0
+    local off_output="${output}"
+    rm -f "${TEST_TMP}/calls"
+
+    run _oneshot_to_the_lock 1
+
+    [ "${status}" -ne 0 ]
+    local tool="${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd"
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${tool} gave no cgroup parent; setting up the cgroup leaf and checking the disk space in bash"
+    [[ "${output}" == *$'\n'"${warning}"$'\n'* ]]
+    [ "${output/$'\n'"${warning}"$'\n'/}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${tool} runs this tick's oneshot again"$'\n'"${off_output}" ]
+    [ "$(grep -c '^config disk-space --from-run$' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -c '^config disk-space --work ' "${TEST_TMP}/calls")" -eq 1 ]
 }
 
 @test "in a run the unit started, the re-run leaves the stale check to the tool; switched off bash still runs it" {
     touch "${TEST_TMP}/exec-back"
     printf '3\n' > "${TEST_TMP}/behind"
+    _block_the_lock
 
     run --separate-stderr env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_RUN_EXEC -u SSH_AUTH_SOCK \
         ORCHESTRATOR_SELF_UPDATE_MANAGED=1 ORCHESTRATOR_DOTNET_RUN=0 ORCHESTRATOR_CMD_VERSION=9.9.9-main \
@@ -620,11 +757,11 @@ _oneshot_to_disk_space() {
         "${TEST_TMP}" "${ORCHESTRATOR_PARITY_CMD}" "${stand_in}.stand-in" > "${stand_in}"
     chmod +x "${stand_in}"
 
-    run _oneshot_to_disk_space 0
+    run _oneshot_to_the_lock 0
     local off_status="${status}" off_output="${output}"
-    rm -f "${TEST_TMP}/calls" "${TEST_TMP}/later-env"
+    rm -f "${TEST_TMP}/calls" "${TEST_TMP}/env-env"
 
-    run _oneshot_to_disk_space 1
+    run _oneshot_to_the_lock 1
 
     [ "${status}" -eq "${off_status}" ]
     [ "${status}" -ne 0 ]
