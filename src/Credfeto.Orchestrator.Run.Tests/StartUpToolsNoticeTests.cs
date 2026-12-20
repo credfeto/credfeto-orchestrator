@@ -270,7 +270,8 @@ public sealed class StartUpToolsNoticeTests : TestBase
             ConfigDirectoryBytes: "/c"u8.ToArray(),
             SshAuthSockBytes: null,
             BlockedSignals: 0,
-            Work: "/w"
+            Work: "/w",
+            RetentionDays: "30"
         );
     }
 

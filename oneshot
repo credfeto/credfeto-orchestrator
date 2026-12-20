@@ -237,7 +237,7 @@ main() {
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || exec_oneshot_through_tool "${owner_filter}" "${main_args[@]}"
     # In the tool's re-run, whether its run already ran the start-up checks below (slices 110-111 of ~119 of #252,
     # lib/pinned-exec): the required tools, the .env warnings, the version line and the stale check are not repeated
-    take_run_start_up_mark
+    take_run_start_up_mark "${owner_filter}"
     # The tools oneshot needs, through the tool (lib/core, since slice 98 of ~109), so it runs after the self-install
     [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || check_required_tools
     load_env_config
@@ -302,13 +302,13 @@ main() {
         exit 0
     fi
 
-    # Acquire an exclusive per-owner lock so concurrent invocations (e.g. two
-    # systemd timer firings) do not race on the same git working directories.
+    # An exclusive per-owner lock so concurrent invocations (two timer firings) do not race on the same git working
+    # directories. In the tool's re-run its run took it, and the daily digest below (ONESHOT_RUN_LOCK_DONE, slice 114).
     local lock_dir="${ORCHESTRATOR_STATE_DIR}/locks"
-    mkdir -p "${lock_dir}" || die "Failed to create lock directory at ${lock_dir}"
-    # fd 9 stays open (and lock held) until the process exits.
-    exec 9>"${lock_dir}/${owner_filter:-_global}.lock"
-    if ! flock --exclusive --nonblock 9; then
+    [ "${ONESHOT_RUN_LOCK_DONE}" = 1 ] || mkdir -p "${lock_dir}" || die "Failed to create lock directory at ${lock_dir}"
+    # fd 9 stays open (and lock held) until the process exits; in the tool's re-run it is the descriptor the tool opened.
+    [ "${ONESHOT_RUN_LOCK_DONE}" = 1 ] || exec 9>"${lock_dir}/${owner_filter:-_global}.lock"
+    if [ "${ONESHOT_RUN_LOCK_DONE}" != 1 ] && ! flock --exclusive --nonblock 9; then
         info "Another oneshot instance is already running for '${owner_filter:-global}' — exiting cleanly"
         exit 0
     fi
@@ -317,7 +317,7 @@ main() {
     # rolls over. The lock above is keyed by --owner (or "_global" without one), so it does not
     # stop an --owner run and a no-owner run overlapping on the same owner; send_daily_digest_if_
     # due takes its own per-owner digest lock for that.
-    run_daily_digest_rollover "${owner_filter}"
+    [ "${ONESHOT_RUN_LOCK_DONE}" = 1 ] || run_daily_digest_rollover "${owner_filter}"
 
     # The GitHub health gate (#1846, #1964), before the priorities fetch and the first gh call.
     # While githubstatus.com has a serious unresolved incident on a component a session needs (Git

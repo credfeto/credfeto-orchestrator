@@ -204,7 +204,8 @@ public sealed class DiskSpaceGuardTests : TestBase
             ConfigDirectoryBytes: Encoding.UTF8.GetBytes("/c"),
             SshAuthSockBytes: null,
             BlockedSignals: 0,
-            Work: "/w"
+            Work: "/w",
+            RetentionDays: "30"
         );
         int? stopped = await new DiskSpaceGuard(tools: tools, log: log).RunAsync(
             values: values,

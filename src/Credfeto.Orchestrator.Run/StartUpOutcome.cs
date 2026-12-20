@@ -4,18 +4,20 @@ using System.Diagnostics;
 namespace Credfeto.Orchestrator.Run;
 
 // How the start-up checks ended: StopStatus is the status the run ends with when a check stopped it (1 for a check that
-// died, 0 for the disk-space guard's skipped tick), null when they all passed; CgroupParent is then the
-// PODMAN_CGROUP_PARENT the cgroup leaf set (empty when it set none), which run exec hands to the oneshot it runs
-[DebuggerDisplay("StopStatus={StopStatus}")]
-public sealed record StartUpOutcome(int? StopStatus, ReadOnlyMemory<byte> CgroupParent)
+// died, 0 for the disk-space guard's skipped tick or a run lock another run holds), null when they all passed;
+// CgroupParent is then the PODMAN_CGROUP_PARENT the cgroup leaf set (empty when it set none), which run exec hands to
+// the oneshot it runs, and Locked whether the tool took the run lock on descriptor 9 and ran the daily digest (slice 114
+// of ~122), which run exec tells that oneshot
+[DebuggerDisplay("StopStatus={StopStatus}, Locked={Locked}")]
+public sealed record StartUpOutcome(int? StopStatus, ReadOnlyMemory<byte> CgroupParent, bool Locked)
 {
     public static StartUpOutcome Stopped(int status)
     {
-        return new(StopStatus: status, CgroupParent: ReadOnlyMemory<byte>.Empty);
+        return new(StopStatus: status, CgroupParent: ReadOnlyMemory<byte>.Empty, Locked: false);
     }
 
-    public static StartUpOutcome Passed(ReadOnlyMemory<byte> cgroupParent)
+    public static StartUpOutcome Passed(ReadOnlyMemory<byte> cgroupParent, bool locked)
     {
-        return new(StopStatus: null, CgroupParent: cgroupParent);
+        return new(StopStatus: null, CgroupParent: cgroupParent, Locked: locked);
     }
 }

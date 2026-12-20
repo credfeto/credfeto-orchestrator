@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
@@ -62,6 +64,20 @@ internal sealed class FakeStartUpTools : IStartUpTools
     public List<IReadOnlyList<EnvExport>> CurlExports { get; } = [];
 
     public List<string> Calls { get; } = [];
+
+    // The calls before the run lock's mkdir -p of the locks directory: the start-up checks' own
+    public List<string> UpToLock
+    {
+        get
+        {
+            int index = this.Calls.FindIndex(static call =>
+                call.StartsWith(value: "mkdir -p ", comparisonType: StringComparison.Ordinal)
+                && call.EndsWith(value: "/locks", comparisonType: StringComparison.Ordinal)
+            );
+
+            return index < 0 ? this.Calls : this.Calls[..index];
+        }
+    }
 
     public ValueTask<ToolAnswer> ConfigAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
@@ -208,6 +224,97 @@ internal sealed class FakeStartUpTools : IStartUpTools
     public void Record(string directory, string path, ReadOnlyMemory<byte> content)
     {
         this.Calls.Add("record " + directory + " " + path + " " + Encoding.UTF8.GetString(content.Span));
+    }
+
+    // Each state query's or write's answer (by its name), status 0 and nothing printed when not given
+    public Dictionary<string, ToolAnswer> State { get; } = [with(StringComparer.Ordinal)];
+
+    // How each descriptor is open, closed when not given
+    public Dictionary<int, DescriptorUse> Descriptors { get; } = [];
+
+    // Each descriptor's flock errno, 0 (locked) when not given; the paths > cannot open
+    public Dictionary<int, int> LockErrors { get; } = [];
+
+    public HashSet<string> Unopenable { get; } = [with(StringComparer.Ordinal)];
+
+    // The directories and their entries
+    public Dictionary<string, string[]> Directories { get; } = [with(StringComparer.Ordinal)];
+
+    public ValueTask<ToolAnswer> StateAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        this.Calls.Add(string.Join(separator: ' ', values: arguments));
+
+        return ValueTask.FromResult(
+            this.State.TryGetValue(key: arguments[1], out ToolAnswer? answer)
+                ? answer
+                : new(Status: 0, Output: ReadOnlyMemory<byte>.Empty)
+        );
+    }
+
+    public MakeDirectoryFailure? MakeDirectoryParentsFailure(ReadOnlySpan<byte> directory)
+    {
+        string name = Encoding.UTF8.GetString(directory);
+        this.Calls.Add("mkdir -p " + name);
+
+        return this.Unmakeable.Contains(name)
+            ? new(Path: directory.ToArray(), Shown: directory.ToArray(), Error: 13, Stat: false)
+            : null;
+    }
+
+    public DescriptorUse Descriptor(int descriptor)
+    {
+        return this.Descriptors.GetValueOrDefault(key: descriptor, defaultValue: DescriptorUse.CLOSED);
+    }
+
+    public int OpenForWriting(ReadOnlySpan<byte> path, int? at, out int error)
+    {
+        string name = Encoding.UTF8.GetString(path);
+        this.Calls.Add(
+            "open " + name + (at is null ? string.Empty : " at " + at.Value.ToString(CultureInfo.InvariantCulture))
+        );
+
+        if (this.Unopenable.Contains(name))
+        {
+            error = 13;
+
+            return -1;
+        }
+
+        error = 0;
+        int placed = at
+            ?? Enumerable.Range(start: 10, count: 100).First(free => this.Descriptor(free) == DescriptorUse.CLOSED);
+        this.Descriptors[placed] = DescriptorUse.INHERITED;
+
+        return placed;
+    }
+
+    public int LockExclusive(int descriptor)
+    {
+        this.Calls.Add("flock " + descriptor.ToString(CultureInfo.InvariantCulture));
+
+        if (this.LockErrors.TryGetValue(key: descriptor, out int error))
+        {
+            return error;
+        }
+
+        // EBADF for a descriptor that is not open
+        return this.Descriptor(descriptor) == DescriptorUse.CLOSED ? 9 : 0;
+    }
+
+    public void CloseDescriptor(int descriptor)
+    {
+        this.Calls.Add("close " + descriptor.ToString(CultureInfo.InvariantCulture));
+        this.Descriptors.Remove(descriptor);
+    }
+
+    public IReadOnlyList<string>? Entries(string directory)
+    {
+        return this.Directories.GetValueOrDefault(directory);
+    }
+
+    public bool IsDirectory(string path)
+    {
+        return this.Directories.ContainsKey(path);
     }
 
     public static ToolAnswer Answer(int status, string output)

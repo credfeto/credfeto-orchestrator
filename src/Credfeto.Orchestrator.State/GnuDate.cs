@@ -12,6 +12,15 @@ namespace Credfeto.Orchestrator.State;
 [SupportedOSPlatform("linux")]
 public static class GnuDate
 {
+    // date +%Y-%m-%d at time now (seconds since the epoch), as orchestrator_today runs it: localtime in the zone TZ
+    // and TZDIR give, printed as nstrftime prints it; null when the year does not fit
+    public static string? Today(long now, string? timeZone, string? directory)
+    {
+        GlibcTimeZone zone = new(timeZone: timeZone, directory: directory);
+
+        return zone.LocalTime(now) is { } shown ? Format(shown) : null;
+    }
+
     // The date printed and whether the result's midnight was moved by mktime; Printed null when date fails
     public static GnuDateResult DaysBefore(int year, int month, int day, int days, string? timeZone, string? directory)
     {
