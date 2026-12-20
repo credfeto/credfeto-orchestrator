@@ -280,6 +280,8 @@ public sealed class RunCommandRunnerTests : TestBase
         "/state",
         "--owner",
         "acme",
+        "--config-dir",
+        "/c",
     ];
 
     [Fact]
@@ -331,6 +333,73 @@ public sealed class RunCommandRunnerTests : TestBase
     }
 
     [Theory]
+    [InlineData("check")]
+    [InlineData("exec")]
+    public static async Task AConfigDirectoryThatIsNotUtf8IsRefusedAsync(string query)
+    {
+        const int index = 18;
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new();
+        string[] args = ["run", query, .. StartUp, .. Options];
+        args[index + 2] = "/�";
+        List<byte[]> raw = [Encoding.ASCII.GetBytes("tool"), .. args.Select(Encoding.UTF8.GetBytes)];
+        raw[index + 3] = [0x2f, 0xff];
+
+        (int status, string output, string error) = await RunAsync(
+            process: process,
+            args: args,
+            raw: raw,
+            tools: tools
+        );
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: the config directory is not UTF-8\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: IsRestore);
+        Assert.Equal(
+            expected: StringComparer.Ordinal.Equals(x: query, y: "exec") ? ["stop /run/agent me"] : [],
+            actual: tools.Calls
+        );
+    }
+
+    // Children of the checks are waited for one by one; with SIGCHLD ignored the kernel reaps them first
+    [Theory]
+    [InlineData("check", "0000000000010000")]
+    [InlineData("exec", "0000000000010000")]
+    [InlineData("check", "0000000000011002")]
+    [InlineData("exec", "ffffffffffffffff")]
+    public static async Task IgnoredSigchldIsRefusedWithTheStartUpChecksAsync(string query, string ignored)
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new();
+        string[] args = ["run", query, .. StartUp, .. Options];
+        args[Array.IndexOf(array: args, value: "--ignored-signals") + 1] = ignored;
+
+        (int status, string output, string error) = await RunAsync(process: process, args: args, tools: tools);
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: SIGCHLD is ignored\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: IsRestore);
+        Assert.DoesNotContain(collection: tools.Calls, filter: static c =>
+            c.StartsWith(value: "config ", comparisonType: StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public static async Task IgnoredSigchldIsOnlyRefusedWithTheStartUpChecksAsync()
+    {
+        FakeProcessImage process = new();
+        string[] args = ["run", "check", .. Options];
+        args[Array.IndexOf(array: args, value: "--ignored-signals") + 1] = "0000000000010000";
+
+        (int status, string output, _) = await RunAsync(process: process, args: args);
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: "ready\n", actual: output);
+    }
+
+    [Theory]
     [InlineData("check", 14)]
     [InlineData("check", 16)]
     [InlineData("exec", 14)]
@@ -377,7 +446,15 @@ public sealed class RunCommandRunnerTests : TestBase
         Assert.Equal(expected: 1, actual: status);
         Assert.Equal(expected: "run: /o/oneshot could not be run (errno 2)\n", actual: error);
         Assert.Equal(
-            expected: ["config required-tools", "config env", "git /o rev-parse --short HEAD", "stop /run/agent me"],
+            expected:
+            [
+                "config required-tools",
+                "config env",
+                "git /o rev-parse --short HEAD",
+                "config validate --config-dir /c --uid 1000 --owner acme --missing GIT_USER_NAME"
+                    + " --missing GIT_USER_EMAIL --missing GIT_SIGNING_KEY",
+                "stop /run/agent me",
+            ],
             actual: tools.Calls
         );
         Assert.Equal(expected: "exec", actual: process.Calls[^1]);
@@ -399,7 +476,7 @@ public sealed class RunCommandRunnerTests : TestBase
         Assert.Equal(expected: string.Empty, actual: output);
         Assert.Equal(expected: string.Empty, actual: error);
         Assert.Equal(expected: ["config required-tools", "stop /run/agent me"], actual: tools.Calls);
-        Assert.DoesNotContain(collection: process.Calls, filter: IsRestore);
+        Assert.Contains(collection: process.Calls, filter: IsRestore);
         Assert.DoesNotContain(collection: process.Calls, filter: static call =>
             StringComparer.Ordinal.Equals(x: call, y: "exec")
         );

@@ -37,7 +37,14 @@ public sealed class StartUpChecksTests : TestBase
 
         Assert.True(condition: carryOn, userMessage: "the checks carry on");
         Assert.Equal(
-            expected: ["config required-tools --path /p --home /h", "config env", "git /o rev-parse --short HEAD"],
+            expected:
+            [
+                "config required-tools --path /p --home /h",
+                "config env",
+                "git /o rev-parse --short HEAD",
+                "config validate --config-dir /c --uid 1000 --missing GIT_USER_NAME --missing GIT_USER_EMAIL"
+                    + " --missing GIT_SIGNING_KEY",
+            ],
             actual: tools.Calls
         );
         Assert.Equal(expected: ["info oneshot version: abc1234"], actual: log.Lines);
@@ -199,7 +206,7 @@ public sealed class StartUpChecksTests : TestBase
         );
         Assert.Equal(
             expected: ["git /o rev-parse --short HEAD", "git /checkout rev-parse --short HEAD"],
-            actual: tools.Calls[2..]
+            actual: tools.Calls[2..4]
         );
     }
 
@@ -279,7 +286,11 @@ public sealed class StartUpChecksTests : TestBase
             Owner: string.Empty,
             Path: path,
             Home: home,
-            SshAuthSock: null
+            SshAuthSock: null,
+            ConfigDirectory: "/c",
+            ConfigDirectoryBytes: Encoding.UTF8.GetBytes("/c"),
+            SshAuthSockBytes: null,
+            BlockedSignals: 0
         );
     }
 

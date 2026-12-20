@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Threading.Tasks;
 using FunFair.Test.Common;
@@ -25,7 +26,11 @@ public sealed class StartUpToolsTests : TestBase
                 contents: "GIT_USER_NAME=me\nCI_CHECK_TIMEOUT_MINUTES=x\n",
                 cancellationToken: this.CancellationToken()
             );
-            StartUpTools tools = new(getVariable: Variables(("XDG_CONFIG_HOME", home)), error: TextWriter.Null);
+            StartUpTools tools = new(
+                getVariable: Variables(("XDG_CONFIG_HOME", home)),
+                environment: static () => [],
+                error: TextWriter.Null
+            );
 
             ToolAnswer answer = await tools.ConfigAsync(
                 arguments: ["config", "env"],
@@ -49,7 +54,7 @@ public sealed class StartUpToolsTests : TestBase
     [Fact]
     public async Task ConfigRequiredToolsAnswersForThePathItIsGivenAsync()
     {
-        StartUpTools tools = new(getVariable: Variables(), error: TextWriter.Null);
+        StartUpTools tools = new(getVariable: Variables(), environment: static () => [], error: TextWriter.Null);
 
         ToolAnswer answer = await tools.ConfigAsync(
             arguments: ["config", "required-tools", "--path", "/nonexistent-s110"],
@@ -61,6 +66,32 @@ public sealed class StartUpToolsTests : TestBase
     }
 
     [Fact]
+    [SupportedOSPlatform("linux")]
+    public async Task AGitNotInPathCannotBeRunAsync()
+    {
+        StartUpTools tools = new(getVariable: Variables(), environment: static () => [], error: TextWriter.Null);
+
+        ToolAnswer head = await tools.GitAsync(
+            repository: "/",
+            arguments: ["rev-parse", "--short", "HEAD"],
+            values: StartUpToolsNoticeTests.Values(path: "/nonexistent-s112"),
+            settings: EnvSettings.None,
+            cancellationToken: this.CancellationToken()
+        );
+        ToolAnswer behind = await tools.CommitsBehindAsync(
+            values: StartUpToolsNoticeTests.Values(path: "/nonexistent-s112", checkout: "/"),
+            settings: EnvSettings.None,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 127, actual: head.Status);
+        Assert.Equal(expected: 0, actual: head.Output.Length);
+        Assert.NotEqual(expected: 0, actual: behind.Status);
+        Assert.Equal(expected: 0, actual: behind.Output.Length);
+    }
+
+    [Fact]
+    [SupportedOSPlatform("linux")]
     public async Task GitPrintsTheShortHeadOfARepositoryAsync()
     {
         string repository = Directory.CreateTempSubdirectory("s110-").FullName;
@@ -80,16 +111,20 @@ public sealed class StartUpToolsTests : TestBase
                 "-m",
                 "x"
             );
-            StartUpTools tools = new(getVariable: Variables(), error: TextWriter.Null);
+            StartUpTools tools = new(getVariable: Variables(), environment: static () => [], error: TextWriter.Null);
 
             ToolAnswer head = await tools.GitAsync(
                 repository: repository,
                 arguments: ["rev-parse", "--short", "HEAD"],
+                values: StartUpToolsNoticeTests.Values(path: StartUpToolsNoticeTests.SearchPath()),
+                settings: EnvSettings.None,
                 cancellationToken: this.CancellationToken()
             );
             ToolAnswer none = await tools.GitAsync(
                 repository: Path.Combine(repository, "missing"),
                 arguments: ["rev-parse", "--short", "HEAD"],
+                values: StartUpToolsNoticeTests.Values(path: StartUpToolsNoticeTests.SearchPath()),
+                settings: EnvSettings.None,
                 cancellationToken: this.CancellationToken()
             );
 
@@ -110,7 +145,7 @@ public sealed class StartUpToolsTests : TestBase
     [Fact]
     public async Task StoppingAnAgentNobodyRunsSucceedsAsync()
     {
-        StartUpTools tools = new(getVariable: Variables(), error: TextWriter.Null);
+        StartUpTools tools = new(getVariable: Variables(), environment: static () => [], error: TextWriter.Null);
 
         int status = await tools.StopSshAgentAsync(
             socket: "/nonexistent-s110/agent.sock",

@@ -144,49 +144,51 @@ public sealed class RunCommandParserTests : TestBase
     private const string BASE = "run|exec|--oneshot|o|--ignored-signals|0|--blocked-signals|0|--open-files|1";
 
     private const string START_UP =
-        "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s";
+        "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s"
+        + "|--config-dir|g";
+
+    private static readonly string[] InAnyOrder =
+    [
+        "run",
+        "exec",
+        "--user",
+        "",
+        "--start-up",
+        "--oneshot",
+        "o",
+        "--path",
+        "/p",
+        "--checkout-dir",
+        "/k",
+        "--ignored-signals",
+        "0",
+        "--command",
+        "/t",
+        "--blocked-signals",
+        "0",
+        "--env-file",
+        "/e",
+        "--open-files",
+        "1",
+        "--oneshot-dir",
+        "/d",
+        "--ssh-auth-sock",
+        "/s",
+        "--owner",
+        "acme",
+        "--state-dir",
+        "/st",
+        "--config-dir",
+        "/g",
+        "--",
+        "--owner",
+        "x",
+    ];
 
     [Fact]
     public static void TheStartUpValuesAreIndexedInAnyOrder()
     {
-        RunCommand? command = RunCommandParser.Parse(
-            args:
-            [
-                "run",
-                "exec",
-                "--user",
-                "",
-                "--start-up",
-                "--oneshot",
-                "o",
-                "--path",
-                "/p",
-                "--checkout-dir",
-                "/k",
-                "--ignored-signals",
-                "0",
-                "--command",
-                "/t",
-                "--blocked-signals",
-                "0",
-                "--env-file",
-                "/e",
-                "--open-files",
-                "1",
-                "--oneshot-dir",
-                "/d",
-                "--ssh-auth-sock",
-                "/s",
-                "--owner",
-                "acme",
-                "--state-dir",
-                "/st",
-                "--",
-                "--owner",
-                "x",
-            ],
-            error: out string error
-        );
+        RunCommand? command = RunCommandParser.Parse(args: InAnyOrder, error: out string error);
 
         Assert.NotNull(command);
         Assert.Equal(expected: string.Empty, actual: error);
@@ -201,11 +203,12 @@ public sealed class RunCommandParserTests : TestBase
                 Owner: 26,
                 Path: 8,
                 Home: null,
-                SshAuthSock: 24
+                SshAuthSock: 24,
+                ConfigDirectory: 30
             ),
             actual: command.StartUp
         );
-        Assert.Equal(expected: 30, actual: command.Arguments);
+        Assert.Equal(expected: 32, actual: command.Arguments);
     }
 
     [Fact]
@@ -221,28 +224,53 @@ public sealed class RunCommandParserTests : TestBase
     [InlineData(BASE + START_UP + "|--", true)]
     [InlineData(BASE + START_UP + "|--home||--path||--ssh-auth-sock||--", true)]
     [InlineData(
-        BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user||--state-dir|s|--",
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user||--state-dir"
+            + "|s|--config-dir|g|--",
         true
     )]
-    [InlineData(BASE + "|--start-up|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s|--", false)]
-    [InlineData(BASE + "|--start-up|--command|c|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s|--", false)]
-    [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--checkout-dir|k|--user|u|--state-dir|s|--", false)]
-    [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--user|u|--state-dir|s|--", false)]
-    [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--state-dir|s|--", false)]
     [InlineData(
-        BASE + "|--start-up|--command||--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s|--",
+        BASE + "|--start-up|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s|--config-dir|g|--",
         false
     )]
     [InlineData(
-        BASE + "|--start-up|--command|c|--env-file||--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s|--",
+        BASE + "|--start-up|--command|c|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s|--config-dir|g|--",
         false
     )]
     [InlineData(
-        BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir||--checkout-dir|k|--user|u|--state-dir|s|--",
+        BASE + "|--start-up|--command|c|--env-file|e|--checkout-dir|k|--user|u|--state-dir|s|--config-dir|g|--",
         false
     )]
     [InlineData(
-        BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir||--user|u|--state-dir|s|--",
+        BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--user|u|--state-dir|s|--config-dir|g|--",
+        false
+    )]
+    [InlineData(
+        BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--state-dir|s|--config-dir|g|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command||--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file||--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir||--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir||--user|u|--state-dir"
+            + "|s|--config-dir|g|--",
         false
     )]
     [InlineData(BASE + START_UP + "|--start-up|--", false)]
@@ -257,7 +285,7 @@ public sealed class RunCommandParserTests : TestBase
         BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir||--",
         false
     )]
-    [InlineData(BASE + "|--state-dir|s|--", false)]
+    [InlineData(BASE + "|--state-dir|s|--config-dir|g|--", false)]
     [InlineData(BASE + "|--owner|o|--", false)]
     [InlineData(BASE + "|--command|c|--", false)]
     [InlineData(BASE + "|--path|p|--", false)]
@@ -278,9 +306,11 @@ public sealed class RunCommandParserTests : TestBase
         Assert.Equal(
             expected:
             [
+                "check --config-dir",
                 "check --owner",
                 "check --start-up",
                 "check --state-dir",
+                "exec --config-dir",
                 "exec --owner",
                 "exec --start-up",
                 "exec --state-dir",

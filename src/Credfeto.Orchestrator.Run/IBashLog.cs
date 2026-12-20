@@ -13,6 +13,9 @@ public interface IBashLog
     // warn: stderr
     ValueTask WarnAsync(ReadOnlyMemory<byte> message, CancellationToken cancellationToken);
 
+    // text written to stderr as it is, as a printf >&2 wrote it (validate_config's error and hint lines)
+    ValueTask ErrorTextAsync(ReadOnlyMemory<byte> text, CancellationToken cancellationToken);
+
     // die's line, on stderr; the caller stops the run
     ValueTask DieAsync(ReadOnlyMemory<byte> message, CancellationToken cancellationToken);
 }

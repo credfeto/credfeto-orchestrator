@@ -44,6 +44,11 @@ public sealed class BashLog : IBashLog
         );
     }
 
+    public ValueTask ErrorTextAsync(ReadOnlyMemory<byte> text, CancellationToken cancellationToken)
+    {
+        return WriteAsync(stream: this._error, line: text.ToArray(), cancellationToken: cancellationToken);
+    }
+
     public ValueTask DieAsync(ReadOnlyMemory<byte> message, CancellationToken cancellationToken)
     {
         return WriteAsync(

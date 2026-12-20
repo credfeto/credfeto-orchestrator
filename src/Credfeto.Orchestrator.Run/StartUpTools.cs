@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Unicode;
 using System.Threading;
@@ -24,38 +25,41 @@ public sealed class StartUpTools : IStartUpTools
     // bash's status for a command it could not find
     private const int NOT_FOUND = 127;
 
-    // bash's status for a command it found but could not run
-    private const int CANNOT_RUN = 126;
+    private const string GIT = "git";
 
     private const int READ_LIMIT = 4096;
 
-    // What load_env_config unset before setting from .env: a value the shell had exported never reached curl
-    private static readonly string[] Unexported =
-    [
-        "DISCORD_WEBHOOK_URL",
-        "DISCORD_WEBHOOK_URL_BLOCKED",
-        "DISCORD_WEBHOOK_URL_BLOCKED_ISSUE",
-        "DISCORD_WEBHOOK_URL_BLOCKED_PR",
-        "DISCORD_WEBHOOK_URL_AWAITING_APPROVAL",
-        "DISCORD_WEBHOOK_URL_PERMISSIONS",
-        "DISCORD_WEBHOOK_URL_SLOW_PULL",
-        "KB_MCP_TOKEN",
-        // the tool's run's mark, which oneshot removes before running anything
-        "ORCHESTRATOR_RUN_EXEC",
-    ];
+    // 128 + SIGABRT: how a process the runtime ends for an unhandled exception exits
+    private const int ABORTED = 134;
 
+    // S_IFMT and S_IFSOCK
+    private const uint FILE_TYPE = 0xF000;
+
+    private const uint SOCKET = 0xC000;
+
+    private readonly Func<IReadOnlyList<ReadOnlyMemory<byte>>> _environment;
     private readonly TextWriter _error;
     private readonly Func<string, string?> _getVariable;
     private readonly TimeProvider _time;
 
-    // getVariable reads this process's environment, which is the one bash gave the tool; error takes what a command
-    // prints on stderr
-    public StartUpTools(Func<string, string?> getVariable, TextWriter error)
-        : this(getVariable: getVariable, error: error, time: TimeProvider.System) { }
+    // getVariable reads this process's environment, which is the one bash gave the tool, and environment gives its
+    // entries' bytes; error takes what a command prints on stderr
+    public StartUpTools(
+        Func<string, string?> getVariable,
+        Func<IReadOnlyList<ReadOnlyMemory<byte>>> environment,
+        TextWriter error
+    )
+        : this(getVariable: getVariable, environment: environment, error: error, time: TimeProvider.System) { }
 
-    public StartUpTools(Func<string, string?> getVariable, TextWriter error, TimeProvider time)
+    public StartUpTools(
+        Func<string, string?> getVariable,
+        Func<IReadOnlyList<ReadOnlyMemory<byte>>> environment,
+        TextWriter error,
+        TimeProvider time
+    )
     {
         this._getVariable = getVariable;
+        this._environment = environment;
         this._error = error;
         this._time = time;
     }
@@ -76,16 +80,29 @@ public sealed class StartUpTools : IStartUpTools
     public async ValueTask<ToolAnswer> GitAsync(
         string repository,
         IReadOnlyList<string> arguments,
+        StartUpValues values,
+        EnvSettings settings,
         CancellationToken cancellationToken
     )
     {
+        if (!OperatingSystem.IsLinux())
+        {
+            return new(Status: NOT_FOUND, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        byte[]? git = Find(values: values, name: GIT);
+
         try
         {
-            GitResult result = await new GitProcessRunner().ReadAsync(
-                repository: repository,
-                arguments: arguments,
-                cancellationToken: cancellationToken
-            );
+            GitResult result = await new SpawnGitRunner(
+                path: git,
+                environment: ChildEnvironment.For(
+                    inherited: this._environment(),
+                    settings: settings,
+                    commandPath: git ?? []
+                ),
+                blockedSignals: values.BlockedSignals
+            ).RunAsync(repository: repository, arguments: arguments, cancellationToken: cancellationToken);
 
             return new(Status: result.ExitCode, Output: result.Output);
         }
@@ -111,16 +128,29 @@ public sealed class StartUpTools : IStartUpTools
         return this._getVariable(name);
     }
 
-    public async ValueTask<ToolAnswer> CommitsBehindAsync(string repository, CancellationToken cancellationToken)
+    // As the tool bash ran answered: its git ran with the environment bash gave the tool, "_" naming the tool
+    public async ValueTask<ToolAnswer> CommitsBehindAsync(
+        StartUpValues values,
+        EnvSettings settings,
+        CancellationToken cancellationToken
+    )
     {
+        if (!OperatingSystem.IsLinux())
+        {
+            return new(Status: NOT_FOUND, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
         await using MemoryStream output = new();
         GitCommandRunner runner = new(
             new GitQueries(
-                new GitProcessRunner(
-                    executable: "git",
-                    workingDirectory: null,
-                    environment: new Dictionary<string, string?>(StringComparer.Ordinal),
-                    discardErrors: true
+                new SpawnGitRunner(
+                    path: Find(values: values, name: GIT),
+                    environment: ChildEnvironment.For(
+                        inherited: this._environment(),
+                        settings: settings,
+                        commandPath: values.Command
+                    ),
+                    blockedSignals: values.BlockedSignals
                 )
             )
         );
@@ -130,7 +160,7 @@ public sealed class StartUpTools : IStartUpTools
                 GitCommandParser.Verb,
                 "commits-behind",
                 "--repo",
-                repository,
+                values.CheckoutDirectory,
                 "--ref",
                 "HEAD",
                 "--upstream",
@@ -163,50 +193,81 @@ public sealed class StartUpTools : IStartUpTools
         return new(Status: status, Output: Encoding.UTF8.GetBytes(output.ToString()));
     }
 
-    public async ValueTask<int> CurlAsync(
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        string? path,
-        string? home,
-        IReadOnlyList<EnvExport> exports,
-        CancellationToken cancellationToken
-    )
+    public ValueTask<int> CommandAsync(ChildCommand command, CancellationToken cancellationToken)
     {
         if (!OperatingSystem.IsLinux())
         {
-            return NOT_FOUND;
+            return ValueTask.FromResult(NOT_FOUND);
         }
 
-        IReadOnlyList<string>? directories = RequiredTools.Directories(path: path, home: home, refusal: out _);
-        byte[]? curl = directories is null ? null : RequiredTools.Find(directories: directories, name: "curl");
+        byte[]? found = Find(values: command.Values, name: command.Name);
 
-        if (curl is null)
+        if (found is null)
         {
-            return NOT_FOUND;
+            return ValueTask.FromResult(NOT_FOUND);
         }
 
-        // A process takes its arguments as text: one that is not UTF-8 (a webhook URL from .env) is not passed on
-        if (arguments.Any(static argument => !Utf8.IsValid(argument.Span)))
-        {
-            return CANNOT_RUN;
-        }
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.For(
+            inherited: this._environment(),
+            settings: command.Settings,
+            commandPath: found
+        );
 
-        ProcessStartInfo start = Start(curl: Encoding.UTF8.GetString(curl), arguments: arguments, exports: exports);
+        return ValueTask.FromResult(
+            ChildProcess.Run(
+                path: found,
+                arguments: [Encoding.ASCII.GetBytes(command.Name), .. command.Arguments],
+                environment: environment,
+                discardOutput: command.DiscardOutput,
+                blockedSignals: command.Values.BlockedSignals
+            )
+        );
+    }
 
+    // The path bash runs for a command name, from PATH as it was when main ran it; null when nothing there is runnable
+    [SupportedOSPlatform("linux")]
+    private static byte[]? Find(StartUpValues values, string name)
+    {
+        IReadOnlyList<string>? directories = RequiredTools.Directories(
+            path: values.Path,
+            home: values.Home,
+            refusal: out _
+        );
+
+        return directories is null ? null : RequiredTools.Find(directories: directories, name: name);
+    }
+
+    // In this process, as AgentCommandRunner answers when run: an exception it does not handle ends the process as
+    // the runtime ends it (SIGABRT, 134)
+    public async ValueTask<int> SshKeyStateAsync(ReadOnlyMemory<byte> socket, CancellationToken cancellationToken)
+    {
         try
         {
-            using Process process = Process.Start(start) ?? throw new Win32Exception();
-            await Task.WhenAll(
-                process.StandardOutput.BaseStream.CopyToAsync(destination: Stream.Null, cancellationToken),
-                process.StandardError.BaseStream.CopyToAsync(destination: Stream.Null, cancellationToken),
-                process.WaitForExitAsync(cancellationToken)
-            );
-
-            return process.ExitCode;
+            return await AgentCommandRunner
+                .CreateDefault(rawArguments: () => [socket])
+                .RunAsync(
+                    args: [AgentCommandParser.Verb, "ssh-key-state", "--socket", Encoding.UTF8.GetString(socket.Span)],
+                    error: TextWriter.Null,
+                    cancellationToken: cancellationToken
+                );
         }
-        catch (Win32Exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return CANNOT_RUN;
+            return ABORTED;
         }
+    }
+
+    public bool IsSocket(ReadOnlyMemory<byte> path)
+    {
+        return OperatingSystem.IsLinux()
+            && UnixFiles.StatusAt(directory: UnixFiles.WorkingDirectory, path: path.Span, follow: true, error: out _)
+                is { } status
+            && (status.Mode & FILE_TYPE) == SOCKET;
+    }
+
+    public uint EffectiveUserId()
+    {
+        return OperatingSystem.IsLinux() ? UnixFiles.EffectiveUser() : 0;
     }
 
     public long Now()
@@ -268,41 +329,5 @@ public sealed class StartUpTools : IStartUpTools
 
         _ = ShellSteps.MakeDirectoryParents(Encoding.UTF8.GetBytes(directory));
         _ = ShellSteps.Redirect(path: Encoding.UTF8.GetBytes(path), content: content.Span);
-    }
-
-    // curl as bash ran it: by the path it found, its stdout and stderr thrown away, stdin this process's own, and the
-    // environment bash exported then, which names the command in "_"
-    private static ProcessStartInfo Start(
-        string curl,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<EnvExport> exports
-    )
-    {
-        ProcessStartInfo start = new(curl)
-        {
-            UseShellExecute = false,
-            RedirectStandardInput = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-
-        foreach (ReadOnlyMemory<byte> argument in arguments)
-        {
-            start.ArgumentList.Add(Encoding.UTF8.GetString(argument.Span));
-        }
-
-        foreach (string name in Unexported)
-        {
-            start.Environment.Remove(name);
-        }
-
-        foreach (EnvExport export in exports)
-        {
-            start.Environment[export.Name] = Encoding.UTF8.GetString(export.Value.Span);
-        }
-
-        start.Environment["_"] = curl;
-
-        return start;
     }
 }

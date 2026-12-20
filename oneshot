@@ -287,13 +287,13 @@ main() {
         notify_discord_self_update_stale "${owner_filter}" "${checkout_sha}" "${behind_count}"
         exit 1
     fi
-
-    validate_config "${owner_filter}"
-    if [ -n "${GIT_SIGNING_KEY}" ]; then
+    # In the tool's re-run its run ran the next three checks (slice 112 of ~120 of #252), so they are not repeated here
+    [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || validate_config "${owner_filter}"
+    if [ "${ONESHOT_RUN_START_UP_DONE}" != 1 ] && [ -n "${GIT_SIGNING_KEY}" ]; then
         gpg --batch --no-tty --list-secret-keys "${GIT_SIGNING_KEY}" >/dev/null 2>&1 \
             || die "Signing key ${GIT_SIGNING_KEY} is set in .env but not found in the GPG keyring — import it with 'gpg --import <key-file>'"
     fi
-    preload_ssh_keys
+    [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || preload_ssh_keys
     setup_cgroup_leaf
 
     if ! check_disk_space; then

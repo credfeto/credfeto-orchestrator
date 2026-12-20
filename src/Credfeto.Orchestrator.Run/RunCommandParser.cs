@@ -7,14 +7,15 @@ namespace Credfeto.Orchestrator.Run;
 
 // run check --oneshot <path> --ignored-signals <hex> --blocked-signals <hex> --open-files <n|unlimited>
 //     [--start-up --command <text> --env-file <path> --oneshot-dir <dir> --checkout-dir <dir> --user <name>
-//      --state-dir <dir> [--owner <owner>] [--path <PATH>] [--home <HOME>] [--ssh-auth-sock <path>]] -- <arg>...
+//      --state-dir <dir> --config-dir <dir> [--owner <owner>] [--path <PATH>] [--home <HOME>]
+//      [--ssh-auth-sock <path>]] -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
 // would take, then execs the tool with run exec, which runs that oneshot again with the arguments after "--"
 // (#252). --start-up (slice 110 of ~119) makes run exec first run the start-up checks main ran next (StartUpChecks),
 // given the values bash used for them; it takes no value. --state-dir and --owner (slice 111 of ~119) are the state
-// directory and the owner the stale-checkout check's Discord notice uses; bash hands the tick only to a tool that
-// lists them.
+// directory and the owner the stale-checkout check's Discord notice uses; --config-dir (slice 112 of ~120) the
+// directory validate_config checks. Bash hands the tick only to a tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -57,13 +58,35 @@ public static class RunCommandParser
 
     private const string OWNER = "--owner";
 
+    private const string CONFIG_DIR = "--config-dir";
+
     private const int MAX_HEX_DIGITS = 16;
 
     private static readonly string[] Required = [ONESHOT, IGNORED_SIGNALS, BLOCKED_SIGNALS, OPEN_FILES];
 
-    private static readonly string[] StartUpRequired = [COMMAND, ENV_FILE, ONESHOT_DIR, CHECKOUT_DIR, USER, STATE_DIR];
+    private static readonly string[] StartUpRequired =
+    [
+        COMMAND,
+        ENV_FILE,
+        ONESHOT_DIR,
+        CHECKOUT_DIR,
+        USER,
+        STATE_DIR,
+        CONFIG_DIR,
+    ];
 
     private static readonly string[] StartUpOptional = [OWNER, PATH, HOME, SSH_AUTH_SOCK];
+
+    private static readonly string[] NotEmpty =
+    [
+        COMMAND,
+        ENV_FILE,
+        ONESHOT_DIR,
+        CHECKOUT_DIR,
+        STATE_DIR,
+        CONFIG_DIR,
+        OWNER,
+    ];
 
     private static readonly string[] Options =
     [
@@ -79,12 +102,15 @@ public static class RunCommandParser
     public static IReadOnlyList<string> Names { get; } = [Check, Exec];
 
     // The options a command took after it shipped, "<command> <option>"; the tool's --capabilities lists them, and
-    // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up and --state-dir
+    // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up, --state-dir and
+    // --config-dir
     public static IReadOnlyList<string> OptionNames { get; } =
     [
+        Check + " " + CONFIG_DIR,
         Check + " " + OWNER,
         Check + " " + START_UP,
         Check + " " + STATE_DIR,
+        Exec + " " + CONFIG_DIR,
         Exec + " " + OWNER,
         Exec + " " + START_UP,
         Exec + " " + STATE_DIR,
@@ -239,8 +265,8 @@ public static class RunCommandParser
             return FailStartUp($"{missing} is required with {START_UP}", error: out error);
         }
 
-        string? empty = new[] { COMMAND, ENV_FILE, ONESHOT_DIR, CHECKOUT_DIR, STATE_DIR, OWNER }.FirstOrDefault(
-            option => values.TryGetValue(key: option, out int index) && args[index].Length == 0
+        string? empty = NotEmpty.FirstOrDefault(option =>
+            values.TryGetValue(key: option, out int index) && args[index].Length == 0
         );
 
         if (empty is not null)
@@ -260,7 +286,8 @@ public static class RunCommandParser
             Owner: Optional(values: values, option: OWNER),
             Path: Optional(values: values, option: PATH),
             Home: Optional(values: values, option: HOME),
-            SshAuthSock: Optional(values: values, option: SSH_AUTH_SOCK)
+            SshAuthSock: Optional(values: values, option: SSH_AUTH_SOCK),
+            ConfigDirectory: values[CONFIG_DIR]
         );
     }
 

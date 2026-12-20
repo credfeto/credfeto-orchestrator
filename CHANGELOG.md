@@ -13,6 +13,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Agents use the cfwf MCP tools; the cfwf CLI is refused bar task wait and 3 interim gaps (#2174)
 - Agent containers deny raw git; require-git-mcp names the mcp__git__ tool that answers it (#2111)
 ### Added
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN: the tool validates config, the GPG key and SSH keys
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN: the tool runs the stale-checkout check and notice
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN: the tool runs the required-tools and .env checks
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_DISCOVERY runs the Workflow board conversion's jq
