@@ -440,7 +440,8 @@ _run_calls() {
     for reexec in 0 1; do
         for checked in 0 1; do
             for caps in "${both}" $'\nrun exec --start-up\n' $'\nrun exec --state-dir\n' $'\nrun exec\n' \
-                $'\nrun check --start-up\nrun check --state-dir\n' $'\nrun exec --start-up x\nrun exec --state-dir\n' ""; do
+                $'\nrun check --start-up\nrun check --state-dir\n' $'\nrun exec --start-up x\nrun exec --state-dir\n' \
+                $'\nrun exec --start-up\nrun check --state-dir\n' $'\nrun exec --start-up\nrun exec --state-dir x\n' ""; do
                 ONESHOT_RUN_REEXEC="${reexec}" ORCHESTRATOR_CMD_CHECKED="${checked}"
                 ORCHESTRATOR_CMD_CAPABILITIES="${caps}"
                 ONESHOT_RUN_START_UP_DONE=x
