@@ -234,9 +234,9 @@ main() {
     # The tick through the tool (slice 109 of ~117 of #252, lib/pinned-exec): with ORCHESTRATOR_DOTNET_RUN=1 the
     # self-installed tool runs this oneshot again and this does not return; switched off, or with no usable run, the
     # tick carries on here in bash. Before anything the re-run would repeat: the tool checks, the .env, the stale check.
-    [ "${ONESHOT_RUN_REEXEC}" = 1 ] || exec_oneshot_through_tool "${main_args[@]}"
-    # In the tool's re-run, whether its run already ran the start-up checks below (slice 110 of ~119 of #252,
-    # lib/pinned-exec): the required tools, the .env warnings and the version line are then not repeated here
+    [ "${ONESHOT_RUN_REEXEC}" = 1 ] || exec_oneshot_through_tool "${owner_filter}" "${main_args[@]}"
+    # In the tool's re-run, whether its run already ran the start-up checks below (slices 110-111 of ~119 of #252,
+    # lib/pinned-exec): the required tools, the .env warnings, the version line and the stale check are not repeated
     take_run_start_up_mark
     # The tools oneshot needs, through the tool (lib/core, since slice 98 of ~109), so it runs after the self-install
     [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || check_required_tools
@@ -268,20 +268,20 @@ main() {
     # refuse before paying for the gpg keyring probe, ssh-agent preload, cgroup setup, and disk-space
     # check below, only to throw all of that away on this exit anyway.
     #
-    # Scoped to the systemd path only, via ORCHESTRATOR_SELF_UPDATE_MANAGED (a variable
-    # the service unit lib/systemd-units generates declares explicitly, alongside its other Environment=
-    # lines) — NOT systemd's generic INVOCATION_ID, which is set for ANY unit's main process and
-    # would also wrongly catch a manual shell descended from an unrelated systemd --user session.
-    # loop has its own, deliberately looser recovery policy for the same underlying condition: a
-    # failed/stale git pull there just warns and keeps going, since loop's own retry cadence
-    # recovers it on a later iteration (loop:19-23, #1104) rather than being wedged forever the
-    # way a stale ExecStartPre lock is — this check must not override that decision. A manual/
-    # interactive invocation may also legitimately be on a different commit for reasons unrelated
-    # to a wedged self-update.
+    # Scoped to the systemd path only, via ORCHESTRATOR_SELF_UPDATE_MANAGED (a variable the service unit
+    # lib/systemd-units generates declares explicitly, alongside its other Environment= lines) — NOT systemd's
+    # generic INVOCATION_ID, which is set for ANY unit's main process and would also wrongly catch a manual shell
+    # descended from an unrelated systemd --user session. loop has its own, deliberately looser recovery policy for
+    # the same underlying condition: a failed/stale git pull there just warns and keeps going, since loop's own
+    # retry cadence recovers it on a later iteration (loop:19-23, #1104) rather than being wedged forever the way a
+    # stale ExecStartPre lock is — this check must not override that decision. A manual/interactive invocation may
+    # also legitimately be on a different commit for reasons unrelated to a wedged self-update.
     #
     # It checks the checkout the unit updates (ORCHESTRATOR_CHECKOUT_DIR), not the code that runs: a pinned re-run's
     # worktree is behind origin/main on purpose (#2253), and is healthy as long as the checkout is at origin/main.
-    if [ -n "${ORCHESTRATOR_SELF_UPDATE_MANAGED:-}" ] \
+    # In the tool's re-run after its start-up checks (ONESHOT_RUN_START_UP_DONE, slice 111 of ~119 of #252) the tool
+    # ran this check itself (the warning, the notice and the stop), so it is not repeated here.
+    if [ "${ONESHOT_RUN_START_UP_DONE}" != 1 ] && [ -n "${ORCHESTRATOR_SELF_UPDATE_MANAGED:-}" ] \
         && behind_count=$(git_commits_behind "${ORCHESTRATOR_CHECKOUT_DIR}" HEAD origin/main) && [ "${behind_count}" -gt 0 ]; then
         warn "This checkout is ${behind_count} commit(s) behind origin/main — the self-update step did not converge (see ai/local/debugging.instructions.md State Inventory #1)"
         notify_discord_self_update_stale "${owner_filter}" "${checkout_sha}" "${behind_count}"
