@@ -14,7 +14,9 @@ namespace Credfeto.Orchestrator.Run;
 // oneshot again with execv, so the oneshot it runs gets the arguments, environment, descriptors and process state a
 // direct exec gives it (#252). The environment is never changed: execv passes environ on as it is. With --start-up
 // (slice 110 of ~119), run exec first runs the start-up checks main would have run next (StartUpChecks); when one
-// stops the run, or oneshot is not run at all, it stops the run's ssh-agent as oneshot's EXIT trap would have.
+// stops the run, or oneshot is not run at all, it stops the run's ssh-agent as oneshot's EXIT trap would have. Since
+// slice 113 of ~120 the oneshot it runs after them gets one more environment entry, ORCHESTRATOR_RUN_CGROUP_PARENT,
+// the PODMAN_CGROUP_PARENT the cgroup leaf set (lib/pinned-exec's take_run_exec_mark takes it and removes it).
 public sealed class RunCommandRunner
 {
     public const int Ready = 0;
@@ -24,6 +26,8 @@ public sealed class RunCommandRunner
     public const int Usage = 2;
 
     public const int Refused = 3;
+
+    public const string CgroupParentVariable = "ORCHESTRATOR_RUN_CGROUP_PARENT";
 
     private const int SIGCHLD = 17;
 
@@ -106,7 +110,8 @@ public sealed class RunCommandRunner
             ? null
             : Values(options: command.StartUp, args: args, raw: raw, blockedSignals: command.BlockedSignals);
         string? refusal = this.Refusal(command: command, oneshot: oneshot.Span)
-            ?? StartUpRefusal(command: command, raw: raw);
+            ?? StartUpRefusal(command: command, raw: raw)
+            ?? (startUp is null ? null : this._startUp.Refusal());
         bool check = StringComparer.Ordinal.Equals(x: command.Query, y: RunCommandParser.Check);
 
         if (refusal is null && check)
@@ -170,9 +175,23 @@ public sealed class RunCommandRunner
                 return Refused;
             }
 
-            if (!await this._startUp.RunAsync(values: startUp, cancellationToken: cancellationToken))
+            StartUpOutcome outcome = await this._startUp.RunAsync(
+                values: startUp,
+                cancellationToken: cancellationToken
+            );
+
+            if (outcome.StopStatus is not null)
             {
-                return StartUpChecks.StopStatus;
+                return outcome.StopStatus.Value;
+            }
+
+            string? notSet = this._process.SetVariable(name: CgroupParentVariable, value: outcome.CgroupParent.Span);
+
+            if (notSet is not null)
+            {
+                await error.WriteLineAsync($"run: {notSet}".AsMemory(), cancellationToken);
+
+                return Failure;
             }
         }
 
@@ -205,7 +224,8 @@ public sealed class RunCommandRunner
             ConfigDirectory: args[options.ConfigDirectory],
             ConfigDirectoryBytes: raw[options.ConfigDirectory],
             SshAuthSockBytes: options.SshAuthSock is null ? null : raw[options.SshAuthSock.Value],
-            BlockedSignals: blockedSignals
+            BlockedSignals: blockedSignals,
+            Work: args[options.Work]
         );
     }
 

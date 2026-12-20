@@ -20,6 +20,15 @@ internal sealed class FakeProcessImage : IProcessImage
 
     public IReadOnlyList<byte[]>? ExecArguments { get; private set; }
 
+    public string? SetVariableAnswer { get; init; }
+
+    public string? SetVariable(string name, ReadOnlySpan<byte> value)
+    {
+        this.Calls.Add("setenv " + name + "=" + System.Text.Encoding.UTF8.GetString(value));
+
+        return this.SetVariableAnswer;
+    }
+
     public string? CannotRun(ReadOnlySpan<byte> path)
     {
         this.Calls.Add("can-run " + Convert.ToHexStringLower(path));

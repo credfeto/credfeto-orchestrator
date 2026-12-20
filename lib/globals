@@ -220,6 +220,13 @@ ONESHOT_RUN_REEXEC=0
 # .env warnings
 # shellcheck disable=SC2034  # set by lib/pinned-exec, read by oneshot and lib/core
 ONESHOT_RUN_START_UP_DONE=0
+# 1 in that re-run when the tool also ran the cgroup leaf and the disk-space guard and handed back the cgroup parent
+# (slice 113 of ~120 of #252, take_run_start_up_mark): main then skips setup_cgroup_leaf and check_disk_space
+# shellcheck disable=SC2034  # set by lib/pinned-exec, read by oneshot
+ONESHOT_RUN_CGROUP_DONE=0
+# The cgroup parent the tool's run handed back in ORCHESTRATOR_RUN_CGROUP_PARENT, and whether it did (take_run_exec_mark)
+_ONESHOT_RUN_CGROUP_PARENT=""
+_ONESHOT_RUN_CGROUP_PARENT_GIVEN=0
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"
 # Where the self-install (see ORCHESTRATOR_CMD above) installs from. The feed URL is the
@@ -365,7 +372,7 @@ HOST_MEMINFO_PATH="${HOST_MEMINFO_PATH:-/proc/meminfo}"
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 AGENT_CONTAINER_MEMORY=""
 
-# Set by setup_cgroup_leaf; passed as --cgroup-parent to every podman run call.
+# Set by setup_cgroup_leaf, or in the tool's re-run by take_run_start_up_mark; passed as --cgroup-parent to podman run.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 PODMAN_CGROUP_PARENT=""
 

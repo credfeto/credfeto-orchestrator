@@ -71,6 +71,20 @@ public interface IStartUpTools
     // space; empty when the file cannot be opened or read
     byte[] ReadFirstLine(string path);
 
+    // The bytes of the file at path as cat read them, or null when cat could not open or read it (a directory, a file
+    // it may not read, nothing there)
+    byte[]? ReadFile(ReadOnlySpan<byte> path);
+
+    // mkdir -p directory: null when it succeeded, else why not
+    string? MakeDirectoryParents(ReadOnlySpan<byte> directory);
+
+    // printf of content > path, as one write: null when it succeeded, else why not (the open or the write failed)
+    string? Redirect(ReadOnlySpan<byte> path, ReadOnlySpan<byte> content);
+
     // mkdir -p of directory, its failure ignored, then printf '%s' of content > path, whose failure is ignored too
     void Record(string directory, string path, ReadOnlyMemory<byte> content);
+
+    // name=value as main assigns a shell variable: when name was exported to the tool (an entry of the environment bash
+    // gave it), every command run after this gets value
+    void Assign(string name, ReadOnlyMemory<byte> value);
 }

@@ -37,6 +37,7 @@ public sealed class StartUpTools : IStartUpTools
 
     private const uint SOCKET = 0xC000;
 
+    private readonly Dictionary<string, ReadOnlyMemory<byte>> _assigned = [with(StringComparer.Ordinal)];
     private readonly Func<IReadOnlyList<ReadOnlyMemory<byte>>> _environment;
     private readonly TextWriter _error;
     private readonly Func<string, string?> _getVariable;
@@ -97,7 +98,7 @@ public sealed class StartUpTools : IStartUpTools
             GitResult result = await new SpawnGitRunner(
                 path: git,
                 environment: ChildEnvironment.For(
-                    inherited: this._environment(),
+                    inherited: this.Inherited(),
                     settings: settings,
                     commandPath: git ?? []
                 ),
@@ -146,7 +147,7 @@ public sealed class StartUpTools : IStartUpTools
                 new SpawnGitRunner(
                     path: Find(values: values, name: GIT),
                     environment: ChildEnvironment.For(
-                        inherited: this._environment(),
+                        inherited: this.Inherited(),
                         settings: settings,
                         commandPath: values.Command
                     ),
@@ -208,7 +209,7 @@ public sealed class StartUpTools : IStartUpTools
         }
 
         IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.For(
-            inherited: this._environment(),
+            inherited: this.Inherited(),
             settings: command.Settings,
             commandPath: found
         );
@@ -318,6 +319,56 @@ public sealed class StartUpTools : IStartUpTools
         {
             return [];
         }
+    }
+
+    public byte[]? ReadFile(ReadOnlySpan<byte> path)
+    {
+        try
+        {
+            return File.ReadAllBytes(Encoding.UTF8.GetString(path));
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public string? MakeDirectoryParents(ReadOnlySpan<byte> directory)
+    {
+        return OperatingSystem.IsLinux() ? ShellSteps.MakeDirectoryParents(directory) : "not Linux";
+    }
+
+    // A FIFO with no reader, which bash's > would wait on for ever, is a failure here (never so in a cgroup file system)
+    public string? Redirect(ReadOnlySpan<byte> path, ReadOnlySpan<byte> content)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return "not Linux";
+        }
+
+        try
+        {
+            return ShellSteps.Redirect(path: path, content: content);
+        }
+        catch (StateRefusedException exception)
+        {
+            return exception.Message;
+        }
+    }
+
+    public void Assign(string name, ReadOnlyMemory<byte> value)
+    {
+        this._assigned[name] = value;
+    }
+
+    // The environment bash gave the tool, with the exported variables main has assigned since holding their values
+    private IReadOnlyList<ReadOnlyMemory<byte>> Inherited()
+    {
+        return ChildEnvironment.Assigned(inherited: this._environment(), assigned: this._assigned);
     }
 
     public void Record(string directory, string path, ReadOnlyMemory<byte> content)

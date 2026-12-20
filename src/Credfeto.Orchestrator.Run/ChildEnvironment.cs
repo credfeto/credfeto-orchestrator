@@ -68,6 +68,28 @@ public static class ChildEnvironment
         return environment;
     }
 
+    // The entries with each assigned name in the environment (an exported variable) holding its assigned value, in its
+    // place; a name not in the environment is not added (bash does not export a variable it assigns)
+    public static IReadOnlyList<ReadOnlyMemory<byte>> Assigned(
+        IReadOnlyList<ReadOnlyMemory<byte>> inherited,
+        IReadOnlyDictionary<string, ReadOnlyMemory<byte>> assigned
+    )
+    {
+        if (assigned.Count == 0)
+        {
+            return inherited;
+        }
+
+        return
+        [
+            .. inherited.Select(entry =>
+                Name(entry.Span) is { } name && assigned.TryGetValue(key: name, value: out ReadOnlyMemory<byte> value)
+                    ? Entry(name: name, value: value.Span)
+                    : entry
+            ),
+        ];
+    }
+
     // An exported setting with the value load_env_config left it with
     private static ReadOnlyMemory<byte> Changed(string name, ReadOnlyMemory<byte> entry, EnvSettings settings)
     {

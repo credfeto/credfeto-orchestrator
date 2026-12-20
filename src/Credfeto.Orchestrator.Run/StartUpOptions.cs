@@ -8,7 +8,7 @@ namespace Credfeto.Orchestrator.Run;
 // directory (ORCHESTRATOR_STATE_DIR) and the owner (main's --owner, given only when there is one) for the
 // stale-checkout check's Discord notice; PATH, HOME and SSH_AUTH_SOCK, each given only when bash had it set (the
 // socket only when not empty); and (slice 112 of ~120) the config directory validate_config checks
-// (${XDG_CONFIG_HOME:-${HOME}/.config})
+// (${XDG_CONFIG_HOME:-${HOME}/.config}); and (slice 113 of ~120) WORK, for the disk-space guard
 [DebuggerDisplay("Command={Command}, EnvFile={EnvFile}")]
 public sealed record StartUpOptions(
     int Command,
@@ -21,5 +21,6 @@ public sealed record StartUpOptions(
     int? Path,
     int? Home,
     int? SshAuthSock,
-    int ConfigDirectory
+    int ConfigDirectory,
+    int Work
 );

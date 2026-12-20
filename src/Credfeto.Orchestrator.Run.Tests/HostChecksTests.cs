@@ -462,7 +462,8 @@ public sealed class HostChecksTests : TestBase
             ConfigDirectory: "/c",
             ConfigDirectoryBytes: Encoding.UTF8.GetBytes("/c"),
             SshAuthSockBytes: socket is null ? null : Encoding.UTF8.GetBytes(socket),
-            BlockedSignals: 0
+            BlockedSignals: 0,
+            Work: "/w"
         );
         bool carryOn = await new HostChecks(tools: tools, log: log).RunAsync(
             values: values,

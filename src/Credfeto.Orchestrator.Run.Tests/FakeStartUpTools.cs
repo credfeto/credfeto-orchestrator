@@ -9,7 +9,8 @@ namespace Credfeto.Orchestrator.Run.Tests;
 
 // Answers the start-up checks' commands from tables and records each call: "config <args>", "git <dir> <args>",
 // "stop <socket> <user>", "behind <dir>", "discord <args>" (the arguments), "<command> <args> >null|2>null" (curl, gpg,
-// ssh-add and how their output went), "keys <socket>", "record <dir> <path> <content>"
+// ssh-add and how their output went), "keys <socket>", "record <dir> <path> <content>", "mkdir <dir>",
+// "write <path> <content>" (files read are not recorded)
 internal sealed class FakeStartUpTools : IStartUpTools
 {
     public ToolAnswer RequiredTools { get; init; } = new(Status: 0, Output: ReadOnlyMemory<byte>.Empty);
@@ -17,6 +18,19 @@ internal sealed class FakeStartUpTools : IStartUpTools
     public ToolAnswer Env { get; init; } = new(Status: 0, Output: ReadOnlyMemory<byte>.Empty);
 
     public ToolAnswer Validate { get; init; } = new(Status: 0, Output: ReadOnlyMemory<byte>.Empty);
+
+    // config disk-space's answers in turn, then DiskSpace
+    public Queue<ToolAnswer> DiskSpaceAnswers { get; } = [];
+
+    public ToolAnswer DiskSpace { get; init; } = Answer(status: 0, output: "20971520\n");
+
+    // What ReadFile reads: a path not here cannot be read
+    public Dictionary<string, byte[]> Readable { get; } = [with(StringComparer.Ordinal)];
+
+    // The directories mkdir -p cannot make, and the paths > cannot write
+    public HashSet<string> Unmakeable { get; } = [with(StringComparer.Ordinal)];
+
+    public HashSet<string> Unwritable { get; } = [with(StringComparer.Ordinal)];
 
     // Each command's status (gpg, ssh-add), 0 when not given
     public Dictionary<string, int> CommandStatuses { get; } = [with(StringComparer.Ordinal)];
@@ -58,6 +72,7 @@ internal sealed class FakeStartUpTools : IStartUpTools
             {
                 "env" => this.Env,
                 "validate" => this.Validate,
+                "disk-space" => this.DiskSpaceAnswers.Count > 0 ? this.DiskSpaceAnswers.Dequeue() : this.DiskSpace,
                 _ => this.RequiredTools,
             }
         );
@@ -160,6 +175,34 @@ internal sealed class FakeStartUpTools : IStartUpTools
         int end = Array.IndexOf(array: content, value: (byte)'\n');
 
         return end < 0 ? content : content[..end];
+    }
+
+    public byte[]? ReadFile(ReadOnlySpan<byte> path)
+    {
+        return this.Readable.GetValueOrDefault(Encoding.UTF8.GetString(path));
+    }
+
+    public string? MakeDirectoryParents(ReadOnlySpan<byte> directory)
+    {
+        string name = Encoding.UTF8.GetString(directory);
+        this.Calls.Add("mkdir " + name);
+
+        return this.Unmakeable.Contains(name) ? "cannot" : null;
+    }
+
+    public string? Redirect(ReadOnlySpan<byte> path, ReadOnlySpan<byte> content)
+    {
+        string name = Encoding.UTF8.GetString(path);
+        this.Calls.Add("write " + name + " " + Encoding.UTF8.GetString(content));
+
+        return this.Unwritable.Contains(name) ? "cannot" : null;
+    }
+
+    public Dictionary<string, string> Assigned { get; } = [with(StringComparer.Ordinal)];
+
+    public void Assign(string name, ReadOnlyMemory<byte> value)
+    {
+        this.Assigned[name] = Encoding.UTF8.GetString(value.Span);
     }
 
     public void Record(string directory, string path, ReadOnlyMemory<byte> content)
