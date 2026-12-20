@@ -276,6 +276,10 @@ public sealed class RunCommandRunnerTests : TestBase
         "me",
         "--ssh-auth-sock",
         "/run/agent",
+        "--state-dir",
+        "/state",
+        "--owner",
+        "acme",
     ];
 
     [Fact]
@@ -319,6 +323,37 @@ public sealed class RunCommandRunnerTests : TestBase
         Assert.Equal(expected: 3, actual: status);
         Assert.Equal(expected: string.Empty, actual: output);
         Assert.Equal(expected: "run: the oneshot or checkout directory is not UTF-8\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: IsRestore);
+        Assert.Equal(
+            expected: StringComparer.Ordinal.Equals(x: query, y: "exec") ? ["stop /run/agent me"] : [],
+            actual: tools.Calls
+        );
+    }
+
+    [Theory]
+    [InlineData("check", 14)]
+    [InlineData("check", 16)]
+    [InlineData("exec", 14)]
+    [InlineData("exec", 16)]
+    public static async Task AStateDirectoryOrOwnerThatIsNotUtf8IsRefusedAsync(string query, int index)
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new();
+        string[] args = ["run", query, .. StartUp, .. Options];
+        args[index + 2] = "a\ufffd";
+        List<byte[]> raw = [Encoding.ASCII.GetBytes("tool"), .. args.Select(Encoding.UTF8.GetBytes)];
+        raw[index + 3] = [0x61, 0xfe];
+
+        (int status, string output, string error) = await RunAsync(
+            process: process,
+            args: args,
+            raw: raw,
+            tools: tools
+        );
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: the state directory or the owner is not UTF-8\n", actual: error);
         Assert.DoesNotContain(collection: process.Calls, filter: IsRestore);
         Assert.Equal(
             expected: StringComparer.Ordinal.Equals(x: query, y: "exec") ? ["stop /run/agent me"] : [],

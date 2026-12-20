@@ -128,6 +128,30 @@ public static class RequiredTools
         return home + element[1..];
     }
 
+    // The file bash runs for name (slice 111 of ~119: the tool runs curl as lib/discord did): the first in the
+    // directories that is not a directory and that the effective user may run, following links; null when there is
+    // none, where bash fails to run it
+    public static byte[]? Find(IReadOnlyList<string> directories, string name)
+    {
+        foreach (string directory in directories)
+        {
+            byte[] candidate = Encoding.UTF8.GetBytes(directory + "/" + name);
+            ShellFileStatus? status = UnixFiles.StatusAt(
+                directory: UnixFiles.WorkingDirectory,
+                path: candidate,
+                follow: true,
+                error: out _
+            );
+
+            if (status is { IsDirectory: false } && CanRun(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
     private static bool IsFound(IReadOnlyList<string> directories, string name)
     {
         bool directoryFirst = false;

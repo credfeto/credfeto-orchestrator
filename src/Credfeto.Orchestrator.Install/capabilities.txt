@@ -153,9 +153,13 @@ prompt pr-claude-md
 prompt pr-launch
 prompt precheck-section
 run check
+run check --owner
 run check --start-up
+run check --state-dir
 run exec
+run exec --owner
 run exec --start-up
+run exec --state-dir
 state append-session-denials
 state clear
 state clear-rate-limit
