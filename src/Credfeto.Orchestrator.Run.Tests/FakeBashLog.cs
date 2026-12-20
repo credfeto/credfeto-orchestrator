@@ -5,7 +5,8 @@ using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// Records each line, "info <message>", "warn <message>" or "die <message>", the message as hex when it is not UTF-8
+// Records each line, "info <message>", "warn <message>", "text <text>" or "die <message>", the message as hex when
+// it is not UTF-8
 internal sealed class FakeBashLog : IBashLog
 {
     public List<string> Lines { get; } = [];
@@ -18,6 +19,11 @@ internal sealed class FakeBashLog : IBashLog
     public ValueTask WarnAsync(ReadOnlyMemory<byte> message, CancellationToken cancellationToken)
     {
         return this.AddAsync(kind: "warn", message: message);
+    }
+
+    public ValueTask ErrorTextAsync(ReadOnlyMemory<byte> text, CancellationToken cancellationToken)
+    {
+        return this.AddAsync(kind: "text", message: text);
     }
 
     public ValueTask DieAsync(ReadOnlyMemory<byte> message, CancellationToken cancellationToken)

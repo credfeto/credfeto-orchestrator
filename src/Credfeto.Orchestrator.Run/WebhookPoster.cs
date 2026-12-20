@@ -36,22 +36,25 @@ public sealed class WebhookPoster
 
         for (int position = 1; position <= urls.Count; ++position)
         {
-            int status = await this._tools.CurlAsync(
-                arguments:
-                [
-                    "--silent"u8.ToArray(),
-                    "--fail"u8.ToArray(),
-                    "--max-time"u8.ToArray(),
-                    "5"u8.ToArray(),
-                    "-H"u8.ToArray(),
-                    "Content-Type: application/json"u8.ToArray(),
-                    "-d"u8.ToArray(),
-                    payload,
-                    urls[position - 1],
-                ],
-                path: values.Path,
-                home: values.Home,
-                exports: settings.Exports,
+            int status = await this._tools.CommandAsync(
+                command: new(
+                    Name: "curl",
+                    Arguments:
+                    [
+                        "--silent"u8.ToArray(),
+                        "--fail"u8.ToArray(),
+                        "--max-time"u8.ToArray(),
+                        "5"u8.ToArray(),
+                        "-H"u8.ToArray(),
+                        "Content-Type: application/json"u8.ToArray(),
+                        "-d"u8.ToArray(),
+                        payload,
+                        urls[position - 1],
+                    ],
+                    DiscardOutput: true,
+                    Values: values,
+                    Settings: settings
+                ),
                 cancellationToken: cancellationToken
             );
 

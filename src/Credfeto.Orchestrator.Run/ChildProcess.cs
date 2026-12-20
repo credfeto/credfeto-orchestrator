@@ -1,0 +1,336 @@
+using System;
+using System.Buffers;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+
+namespace Credfeto.Orchestrator.Run;
+
+// Runs a command as bash ran it from main and waits for it (posix_spawn, then waitpid): the path bash found, the
+// arguments and environment as bytes, the signal mask bash's children got and the descriptors this process has, but
+// with bash's redirections: ">/dev/null 2>&1" (both thrown away), "2>/dev/null" (only stderr) or "$(... 2>/dev/null)"
+// (stdout read through a pipe, stderr thrown away). The signal dispositions are this process's, which run exec has put
+// back as bash had them (ProcessImage.Restore): a signal ignored stays ignored and one caught goes back to the default.
+// The status is the one bash gave: the exit status, 128 and the number of a signal that ended it, 127 when the file
+// was not found and 126 when it could not be run. No System.Diagnostics.Process: the runtime then has no SIGCHLD
+// handling or pipe reads at work on other threads when run exec replaces itself with oneshot.
+[SupportedOSPlatform("linux")]
+internal static class ChildProcess
+{
+    public const int NotFound = 127;
+
+    public const int CannotRun = 126;
+
+    // O_WRONLY | O_CREAT | O_TRUNC, as bash opens the file of a ">" redirection, with mode 0666
+    private const int WRITE_CREATE_TRUNCATE = 0x1 | 0x40 | 0x200;
+
+    // O_CLOEXEC, for both ends of a pipe: the child's stdout is a duplicate, which does not close on exec
+    private const int CLOSE_ON_EXEC = 0x80000;
+
+    private const uint SHELL_MODE = 438;
+
+    // POSIX_SPAWN_SETSIGMASK
+    private const short SET_SIGNAL_MASK = 0x08;
+
+    private const int OUTPUT = 1;
+
+    private const int ERROR = 2;
+
+    // ENOENT and EINTR
+    private const int NO_SUCH_FILE = 2;
+
+    private const int INTERRUPTED = 4;
+
+    // glibc's posix_spawn_file_actions_t is 80 bytes and posix_spawnattr_t 336 on x64 and arm64
+    private const int SPAWN_DATA_BYTES = 512;
+
+    private const int SIGSET_WORDS = 16;
+
+    private const int SIGNAL_BITS = 0x7f;
+
+    private const int SIGNALLED = 128;
+
+    private const int READ_BYTES = 65536;
+
+    private static readonly byte[] Null = "/dev/null\0"u8.ToArray();
+
+    public static int Run(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        bool discardOutput,
+        ulong blockedSignals
+    )
+    {
+        int pid = Spawn(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            redirect: actions => Redirect(actions: actions, discardOutput: discardOutput),
+            blockedSignals: blockedSignals
+        );
+
+        return pid < 0 ? -pid : Wait(pid);
+    }
+
+    // "$(command 2>/dev/null)": stdout read through a pipe to its end, then the command waited for; stdin this
+    // process's
+    public static ChildOutput Capture(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals
+    )
+    {
+        int[] pipe = new int[2];
+
+        if (NativeMethods.Pipe(descriptors: pipe, flags: CLOSE_ON_EXEC) != 0)
+        {
+            return new(Status: CannotRun, Started: false, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        int pid;
+
+        try
+        {
+            pid = Spawn(
+                path: path,
+                arguments: arguments,
+                environment: environment,
+                redirect: actions => Captured(actions: actions, writeEnd: pipe[1]),
+                blockedSignals: blockedSignals
+            );
+        }
+        finally
+        {
+            _ = NativeMethods.Close(pipe[1]);
+        }
+
+        if (pid < 0)
+        {
+            _ = NativeMethods.Close(pipe[0]);
+
+            return new(Status: -pid, Started: false, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        byte[] output = ReadToEnd(pipe[0]);
+        _ = NativeMethods.Close(pipe[0]);
+
+        return new(Status: Wait(pid), Started: true, Output: output);
+    }
+
+    // The child's pid, or the status bash gave a command it could not start, negated
+    private static int Spawn(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        Func<IntPtr, bool> redirect,
+        ulong blockedSignals
+    )
+    {
+        byte[] file = Terminated(path);
+        IntPtr actions = Marshal.AllocHGlobal(SPAWN_DATA_BYTES);
+        IntPtr attributes = Marshal.AllocHGlobal(SPAWN_DATA_BYTES);
+        IntPtr[] argv = Pointers(arguments);
+        IntPtr[] envp = Pointers(environment);
+
+        try
+        {
+            if (NativeMethods.SpawnActionsInit(actions) != 0)
+            {
+                return -CannotRun;
+            }
+
+            try
+            {
+                return redirect(actions)
+                    ? WithAttributes(
+                        file: file,
+                        actions: actions,
+                        attributes: attributes,
+                        argv: argv,
+                        envp: envp,
+                        blockedSignals: blockedSignals
+                    )
+                    : -CannotRun;
+            }
+            finally
+            {
+                _ = NativeMethods.SpawnActionsDestroy(actions);
+            }
+        }
+        finally
+        {
+            Free(argv);
+            Free(envp);
+            Marshal.FreeHGlobal(attributes);
+            Marshal.FreeHGlobal(actions);
+        }
+    }
+
+    private static int WithAttributes(
+        byte[] file,
+        IntPtr actions,
+        IntPtr attributes,
+        IntPtr[] argv,
+        IntPtr[] envp,
+        ulong blockedSignals
+    )
+    {
+        if (NativeMethods.SpawnAttributesInit(attributes) != 0)
+        {
+            return -CannotRun;
+        }
+
+        try
+        {
+            if (!Mask(attributes, blockedSignals))
+            {
+                return -CannotRun;
+            }
+
+            int error = NativeMethods.Spawn(
+                pid: out int pid,
+                path: file,
+                actions: actions,
+                attributes: attributes,
+                arguments: argv,
+                environment: envp
+            );
+
+            if (error != 0)
+            {
+                return error == NO_SUCH_FILE ? -NotFound : -CannotRun;
+            }
+
+            return pid;
+        }
+        finally
+        {
+            _ = NativeMethods.SpawnAttributesDestroy(attributes);
+        }
+    }
+
+    // ">/dev/null 2>&1": stdout opened on /dev/null and stderr made the same; "2>/dev/null": stderr opened on it
+    private static bool Redirect(IntPtr actions, bool discardOutput)
+    {
+        if (!discardOutput)
+        {
+            return DiscardErrors(actions);
+        }
+
+        return NativeMethods.SpawnActionsOpen(
+                actions: actions,
+                descriptor: OUTPUT,
+                path: Null,
+                flags: WRITE_CREATE_TRUNCATE,
+                mode: SHELL_MODE
+            ) == 0
+            && NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: OUTPUT, target: ERROR) == 0;
+    }
+
+    // "$(... 2>/dev/null)": stdout the pipe's write end, then stderr opened on /dev/null, as bash applies them
+    private static bool Captured(IntPtr actions, int writeEnd)
+    {
+        return NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0
+            && DiscardErrors(actions);
+    }
+
+    private static bool DiscardErrors(IntPtr actions)
+    {
+        return NativeMethods.SpawnActionsOpen(
+                actions: actions,
+                descriptor: ERROR,
+                path: Null,
+                flags: WRITE_CREATE_TRUNCATE,
+                mode: SHELL_MODE
+            ) == 0;
+    }
+
+    private static bool Mask(IntPtr attributes, ulong blockedSignals)
+    {
+        ulong[] set = new ulong[SIGSET_WORDS];
+        set[0] = blockedSignals;
+
+        return NativeMethods.SpawnAttributesSignalMask(attributes: attributes, set: set) == 0
+            && NativeMethods.SpawnAttributesFlags(attributes: attributes, flags: SET_SIGNAL_MASK) == 0;
+    }
+
+    // Everything the pipe gives until every write end is closed, a read interrupted by a signal tried again
+    private static byte[] ReadToEnd(int readEnd)
+    {
+        ArrayBufferWriter<byte> output = new();
+        byte[] buffer = new byte[READ_BYTES];
+
+        while (true)
+        {
+            nint read = NativeMethods.Read(descriptor: readEnd, buffer: buffer, count: buffer.Length);
+
+            if (read > 0)
+            {
+                buffer.AsSpan(start: 0, length: (int)read).CopyTo(output.GetSpan((int)read));
+                output.Advance((int)read);
+
+                continue;
+            }
+
+            if (read < 0 && Marshal.GetLastPInvokeError() == INTERRUPTED)
+            {
+                continue;
+            }
+
+            return output.WrittenSpan.ToArray();
+        }
+    }
+
+    private static int Wait(int pid)
+    {
+        while (true)
+        {
+            if (NativeMethods.WaitForChild(pid: pid, status: out int status, options: 0) == pid)
+            {
+                int signal = status & SIGNAL_BITS;
+
+                return signal == 0 ? (status >> 8) & 0xff : SIGNALLED + signal;
+            }
+
+            if (Marshal.GetLastPInvokeError() != INTERRUPTED)
+            {
+                return CannotRun;
+            }
+        }
+    }
+
+    private static IntPtr[] Pointers(IReadOnlyList<ReadOnlyMemory<byte>> texts)
+    {
+        IntPtr[] pointers = new IntPtr[texts.Count + 1];
+
+        for (int i = 0; i < texts.Count; ++i)
+        {
+            byte[] text = Terminated(texts[i].Span);
+            pointers[i] = Marshal.AllocHGlobal(text.Length);
+            Marshal.Copy(source: text, startIndex: 0, destination: pointers[i], length: text.Length);
+        }
+
+        return pointers;
+    }
+
+    private static void Free(IntPtr[] pointers)
+    {
+        foreach (IntPtr pointer in pointers)
+        {
+            if (pointer != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(pointer);
+            }
+        }
+    }
+
+    private static byte[] Terminated(ReadOnlySpan<byte> text)
+    {
+        byte[] terminated = new byte[text.Length + 1];
+        text.CopyTo(terminated);
+
+        return terminated;
+    }
+}

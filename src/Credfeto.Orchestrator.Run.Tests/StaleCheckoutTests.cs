@@ -72,7 +72,12 @@ public sealed class StaleCheckoutTests : TestBase
 
         Assert.True(condition: carryOn, userMessage: "the run carries on");
         Assert.Equal(expected: ["info oneshot version: abc"], actual: log.Lines);
-        Assert.Equal(expected: "behind /o", actual: tools.Calls[^1]);
+        Assert.Equal(expected: "behind /o", actual: tools.Calls[^2]);
+        Assert.StartsWith(
+            expectedStartString: "config validate ",
+            actualString: tools.Calls[^1],
+            comparisonType: StringComparison.Ordinal
+        );
     }
 
     [Theory]
@@ -120,7 +125,10 @@ public sealed class StaleCheckoutTests : TestBase
 
         Assert.False(condition: carryOn, userMessage: "the run stops");
         Assert.Equal(expected: ["info oneshot version: abc", STALE], actual: log.Lines);
-        Assert.Equal(expected: ["behind /o", PAYLOAD, CURL_ARGS + "https://a", RECORD], actual: tools.Calls[^4..]);
+        Assert.Equal(
+            expected: ["behind /o", PAYLOAD, CURL_ARGS + "https://a >null", RECORD],
+            actual: tools.Calls[^4..]
+        );
     }
 
     [Fact]
@@ -135,7 +143,7 @@ public sealed class StaleCheckoutTests : TestBase
             expected:
             [
                 "discord payload self-update-stale --title Self-Update Stale --head-sha abc --behind 3",
-                CURL_ARGS + "https://a",
+                CURL_ARGS + "https://a >null",
                 "record /state /state/.self_update_stale__global.state 1766000000\n",
             ],
             actual: tools.Calls[^3..]
@@ -240,7 +248,8 @@ public sealed class StaleCheckoutTests : TestBase
         _ = await this.RunAsync(tools);
 
         Assert.Equal(
-            expected: "curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"p\":1} https://a",
+            expected: "curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"p\":1} "
+                + "https://a >null",
             actual: tools.Calls[^2]
         );
     }
@@ -309,7 +318,11 @@ public sealed class StaleCheckoutTests : TestBase
 
         _ = await this.RunAsync(tools);
 
-        Assert.Contains(expected: CURL_ARGS + "https://new", collection: tools.Calls, comparer: StringComparer.Ordinal);
+        Assert.Contains(
+            expected: CURL_ARGS + "https://new >null",
+            collection: tools.Calls,
+            comparer: StringComparer.Ordinal
+        );
         Assert.Equal(
             expected: "GH_HOST=h=1|GH_TOKEN=t",
             actual: string.Join(
@@ -379,7 +392,11 @@ public sealed class StaleCheckoutTests : TestBase
             Owner: owner,
             Path: "/p",
             Home: "/h",
-            SshAuthSock: null
+            SshAuthSock: null,
+            ConfigDirectory: "/c",
+            ConfigDirectoryBytes: Encoding.UTF8.GetBytes("/c"),
+            SshAuthSockBytes: null,
+            BlockedSignals: 0
         );
         bool carryOn = await new StartUpChecks(tools: tools, log: log).RunAsync(
             values: values,

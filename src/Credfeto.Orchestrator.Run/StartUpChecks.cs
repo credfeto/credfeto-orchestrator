@@ -66,6 +66,7 @@ public sealed class StartUpChecks
         .. new[] { "GH_HOST", "GH_ENTERPRISE_TOKEN", "GH_TOKEN" }.Select(Encoding.ASCII.GetBytes),
     ];
 
+    private readonly HostChecks _host;
     private readonly IBashLog _log;
     private readonly StaleCheckout _stale;
     private readonly IStartUpTools _tools;
@@ -75,6 +76,7 @@ public sealed class StartUpChecks
         this._tools = tools;
         this._log = log;
         this._stale = new(tools: tools, log: log);
+        this._host = new(tools: tools, log: log);
     }
 
     public static int StopStatus => DIE_STATUS;
@@ -94,14 +96,18 @@ public sealed class StartUpChecks
             return false;
         }
 
-        byte[] checkoutSha = await this.VersionAsync(values: values, cancellationToken: cancellationToken);
-
-        return await this._stale.RunAsync(
+        byte[] checkoutSha = await this.VersionAsync(
             values: values,
             settings: settings,
-            checkoutSha: checkoutSha,
             cancellationToken: cancellationToken
         );
+
+        return await this._stale.RunAsync(
+                values: values,
+                settings: settings,
+                checkoutSha: checkoutSha,
+                cancellationToken: cancellationToken
+            ) && await this._host.RunAsync(values: values, settings: settings, cancellationToken: cancellationToken);
     }
 
     // stop_ssh_agent, the EXIT trap: nothing without a socket; a stop that fails is warned about, never fatal
@@ -247,7 +253,7 @@ public sealed class StartUpChecks
 
     // The lines `while IFS= read -r line; do ...; done <<< "${answer}"` reads: the here-string adds the newline that
     // ends the last one
-    private static List<ReadOnlyMemory<byte>> Lines(byte[] text)
+    internal static List<ReadOnlyMemory<byte>> Lines(byte[] text)
     {
         List<ReadOnlyMemory<byte>> lines = [];
         int start = 0;
@@ -317,10 +323,16 @@ public sealed class StartUpChecks
 
     // main's version line: the code that runs and, in a pinned re-run, the checkout the unit updates; returns
     // checkout_sha, the checkout's short commit (the code's when they are the same directory)
-    private async ValueTask<byte[]> VersionAsync(StartUpValues values, CancellationToken cancellationToken)
+    private async ValueTask<byte[]> VersionAsync(
+        StartUpValues values,
+        EnvSettings settings,
+        CancellationToken cancellationToken
+    )
     {
         byte[] head = await this.ShortHeadAsync(
             directory: values.OneshotDirectory,
+            values: values,
+            settings: settings,
             cancellationToken: cancellationToken
         );
 
@@ -337,6 +349,8 @@ public sealed class StartUpChecks
 
         byte[] checkout = await this.ShortHeadAsync(
             directory: values.CheckoutDirectory,
+            values: values,
+            settings: settings,
             cancellationToken: cancellationToken
         );
         await this._log.InfoAsync(
@@ -356,11 +370,18 @@ public sealed class StartUpChecks
     }
 
     // $(git -C <directory> rev-parse --short HEAD 2>/dev/null || printf 'unknown')
-    private async ValueTask<byte[]> ShortHeadAsync(string directory, CancellationToken cancellationToken)
+    private async ValueTask<byte[]> ShortHeadAsync(
+        string directory,
+        StartUpValues values,
+        EnvSettings settings,
+        CancellationToken cancellationToken
+    )
     {
         ToolAnswer answer = await this._tools.GitAsync(
             repository: directory,
             arguments: ["rev-parse", "--short", "HEAD"],
+            values: values,
+            settings: settings,
             cancellationToken: cancellationToken
         );
 

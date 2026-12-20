@@ -25,6 +25,8 @@ public sealed class RunCommandRunner
 
     public const int Refused = 3;
 
+    private const int SIGCHLD = 17;
+
     private readonly IProcessImage _process;
     private readonly Func<IReadOnlyList<ReadOnlyMemory<byte>>?> _rawArguments;
     private readonly StartUpChecks _startUp;
@@ -62,7 +64,11 @@ public sealed class RunCommandRunner
             process: new ProcessImage(),
             rawArguments: rawArguments,
             startUp: new(
-                tools: new StartUpTools(getVariable: Environment.GetEnvironmentVariable, error: Console.Error),
+                tools: new StartUpTools(
+                    getVariable: Environment.GetEnvironmentVariable,
+                    environment: ProcessEnvironment.ReadOwn,
+                    error: Console.Error
+                ),
                 log: log
             )
         );
@@ -98,9 +104,9 @@ public sealed class RunCommandRunner
         ReadOnlyMemory<byte> oneshot = raw[command.Oneshot];
         StartUpValues? startUp = command.StartUp is null
             ? null
-            : Values(options: command.StartUp, args: args, raw: raw);
+            : Values(options: command.StartUp, args: args, raw: raw, blockedSignals: command.BlockedSignals);
         string? refusal = this.Refusal(command: command, oneshot: oneshot.Span)
-            ?? StartUpRefusal(options: command.StartUp, raw: raw);
+            ?? StartUpRefusal(command: command, raw: raw);
         bool check = StringComparer.Ordinal.Equals(x: command.Query, y: RunCommandParser.Check);
 
         if (refusal is null && check)
@@ -151,9 +157,23 @@ public sealed class RunCommandRunner
         CancellationToken cancellationToken
     )
     {
-        if (startUp is not null && !await this._startUp.RunAsync(values: startUp, cancellationToken: cancellationToken))
+        if (startUp is not null)
         {
-            return StartUpChecks.StopStatus;
+            // The commands the checks run (gpg, ssh-add, curl) get the signal dispositions and open-files limit bash's
+            // children got, so they are put back before the checks, not only before the exec
+            string? notRestored = this.Restore(command);
+
+            if (notRestored is not null)
+            {
+                await error.WriteLineAsync($"run: {notRestored}".AsMemory(), cancellationToken);
+
+                return Refused;
+            }
+
+            if (!await this._startUp.RunAsync(values: startUp, cancellationToken: cancellationToken))
+            {
+                return StartUpChecks.StopStatus;
+            }
         }
 
         string failure = this.Exec(command: command, raw: raw, oneshot: oneshot, out int status);
@@ -165,7 +185,8 @@ public sealed class RunCommandRunner
     private static StartUpValues Values(
         StartUpOptions options,
         IReadOnlyList<string> args,
-        IReadOnlyList<ReadOnlyMemory<byte>> raw
+        IReadOnlyList<ReadOnlyMemory<byte>> raw,
+        ulong blockedSignals
     )
     {
         return new(
@@ -180,7 +201,11 @@ public sealed class RunCommandRunner
             Owner: Text(args: args, index: options.Owner) ?? string.Empty,
             Path: Text(args: args, index: options.Path),
             Home: Text(args: args, index: options.Home),
-            SshAuthSock: Text(args: args, index: options.SshAuthSock)
+            SshAuthSock: Text(args: args, index: options.SshAuthSock),
+            ConfigDirectory: args[options.ConfigDirectory],
+            ConfigDirectoryBytes: raw[options.ConfigDirectory],
+            SshAuthSockBytes: options.SshAuthSock is null ? null : raw[options.SshAuthSock.Value],
+            BlockedSignals: blockedSignals
         );
     }
 
@@ -189,13 +214,27 @@ public sealed class RunCommandRunner
         return index is null ? null : args[index.Value];
     }
 
-    // The version line runs git -C in the oneshot and checkout directories, which must reach git as bash gave them, and
-    // the stale-checkout check's notice names a file in the state directory after the owner
-    private static string? StartUpRefusal(StartUpOptions? options, IReadOnlyList<ReadOnlyMemory<byte>> raw)
+    // The version line runs git -C in the oneshot and checkout directories, which must reach git as bash gave them, the
+    // stale-checkout check's notice names a file in the state directory after the owner, and config validate takes the
+    // config directory as text. The checks wait for the commands they run, which a SIGCHLD bash ignored would reap
+    // before they could be waited for.
+    private static string? StartUpRefusal(RunCommand command, IReadOnlyList<ReadOnlyMemory<byte>> raw)
     {
+        StartUpOptions? options = command.StartUp;
+
         if (options is null)
         {
             return null;
+        }
+
+        if (((command.IgnoredSignals >> (SIGCHLD - 1)) & 1) != 0)
+        {
+            return "SIGCHLD is ignored";
+        }
+
+        if (!IsUtf8(raw[options.ConfigDirectory].Span))
+        {
+            return "the config directory is not UTF-8";
         }
 
         if (!IsUtf8(raw[options.OneshotDirectory].Span) || !IsUtf8(raw[options.CheckoutDirectory].Span))
@@ -223,11 +262,7 @@ public sealed class RunCommandRunner
         out int status
     )
     {
-        string? notRestored = this._process.Restore(
-            ignoredSignals: command.IgnoredSignals,
-            blockedSignals: command.BlockedSignals,
-            openFiles: command.OpenFiles
-        );
+        string? notRestored = this.Restore(command);
 
         if (notRestored is not null)
         {
@@ -242,6 +277,15 @@ public sealed class RunCommandRunner
         status = Failure;
 
         return $"{Display(oneshot.Span)} could not be run (errno {errno})";
+    }
+
+    private string? Restore(RunCommand command)
+    {
+        return this._process.Restore(
+            ignoredSignals: command.IgnoredSignals,
+            blockedSignals: command.BlockedSignals,
+            openFiles: command.OpenFiles
+        );
     }
 
     private string? Refusal(RunCommand command, ReadOnlySpan<byte> oneshot)

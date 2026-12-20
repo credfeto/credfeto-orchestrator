@@ -8,12 +8,24 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // Answers the start-up checks' commands from tables and records each call: "config <args>", "git <dir> <args>",
-// "stop <socket> <user>", "behind <dir>", "discord <args>" (the arguments), "curl <args>", "record <dir> <path> <content>"
+// "stop <socket> <user>", "behind <dir>", "discord <args>" (the arguments), "<command> <args> >null|2>null" (curl, gpg,
+// ssh-add and how their output went), "keys <socket>", "record <dir> <path> <content>"
 internal sealed class FakeStartUpTools : IStartUpTools
 {
     public ToolAnswer RequiredTools { get; init; } = new(Status: 0, Output: ReadOnlyMemory<byte>.Empty);
 
     public ToolAnswer Env { get; init; } = new(Status: 0, Output: ReadOnlyMemory<byte>.Empty);
+
+    public ToolAnswer Validate { get; init; } = new(Status: 0, Output: ReadOnlyMemory<byte>.Empty);
+
+    // Each command's status (gpg, ssh-add), 0 when not given
+    public Dictionary<string, int> CommandStatuses { get; } = [with(StringComparer.Ordinal)];
+
+    // agent ssh-key-state's status
+    public int KeyState { get; init; }
+
+    // The paths [ -S ] takes
+    public HashSet<string> Sockets { get; } = [with(StringComparer.Ordinal)];
 
     public Dictionary<string, ToolAnswer> Git { get; } = [with(StringComparer.Ordinal)];
 
@@ -42,13 +54,20 @@ internal sealed class FakeStartUpTools : IStartUpTools
         this.Calls.Add(string.Join(separator: ' ', values: arguments));
 
         return ValueTask.FromResult(
-            StringComparer.Ordinal.Equals(x: arguments[1], y: "env") ? this.Env : this.RequiredTools
+            arguments[1] switch
+            {
+                "env" => this.Env,
+                "validate" => this.Validate,
+                _ => this.RequiredTools,
+            }
         );
     }
 
     public ValueTask<ToolAnswer> GitAsync(
         string repository,
         IReadOnlyList<string> arguments,
+        StartUpValues values,
+        EnvSettings settings,
         CancellationToken cancellationToken
     )
     {
@@ -73,9 +92,13 @@ internal sealed class FakeStartUpTools : IStartUpTools
         return this.Variables.GetValueOrDefault(name);
     }
 
-    public ValueTask<ToolAnswer> CommitsBehindAsync(string repository, CancellationToken cancellationToken)
+    public ValueTask<ToolAnswer> CommitsBehindAsync(
+        StartUpValues values,
+        EnvSettings settings,
+        CancellationToken cancellationToken
+    )
     {
-        this.Calls.Add("behind " + repository);
+        this.Calls.Add("behind " + values.CheckoutDirectory);
 
         return ValueTask.FromResult(this.Behind);
     }
@@ -90,18 +113,35 @@ internal sealed class FakeStartUpTools : IStartUpTools
         return ValueTask.FromResult(this.Discord);
     }
 
-    public ValueTask<int> CurlAsync(
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        string? path,
-        string? home,
-        IReadOnlyList<EnvExport> exports,
-        CancellationToken cancellationToken
-    )
+    public ValueTask<int> CommandAsync(ChildCommand command, CancellationToken cancellationToken)
     {
-        this.Calls.Add("curl " + Joined(arguments));
-        this.CurlExports.Add(exports);
+        this.Calls.Add(command.Name + " " + Joined(command.Arguments) + (command.DiscardOutput ? " >null" : " 2>null"));
 
-        return ValueTask.FromResult(this.CurlStatuses.Count > 0 ? this.CurlStatuses.Dequeue() : 0);
+        if (StringComparer.Ordinal.Equals(x: command.Name, y: "curl"))
+        {
+            this.CurlExports.Add(command.Settings.Exports);
+
+            return ValueTask.FromResult(this.CurlStatuses.Count > 0 ? this.CurlStatuses.Dequeue() : 0);
+        }
+
+        return ValueTask.FromResult(this.CommandStatuses.GetValueOrDefault(command.Name));
+    }
+
+    public ValueTask<int> SshKeyStateAsync(ReadOnlyMemory<byte> socket, CancellationToken cancellationToken)
+    {
+        this.Calls.Add("keys " + Encoding.UTF8.GetString(socket.Span));
+
+        return ValueTask.FromResult(this.KeyState);
+    }
+
+    public bool IsSocket(ReadOnlyMemory<byte> path)
+    {
+        return this.Sockets.Contains(Encoding.UTF8.GetString(path.Span));
+    }
+
+    public uint EffectiveUserId()
+    {
+        return 1000;
     }
 
     public long Now()

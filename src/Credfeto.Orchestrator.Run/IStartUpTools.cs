@@ -14,10 +14,12 @@ public interface IStartUpTools
     ValueTask<ToolAnswer> ConfigAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken);
 
     // What git -C <repository> <arguments> prints on stdout, and its exit status (127 when git cannot be run); its
-    // stderr is thrown away (bash's 2>/dev/null)
+    // stderr is thrown away (bash's 2>/dev/null); git found and run as CommandAsync runs a command
     ValueTask<ToolAnswer> GitAsync(
         string repository,
         IReadOnlyList<string> arguments,
+        StartUpValues values,
+        EnvSettings settings,
         CancellationToken cancellationToken
     );
 
@@ -28,9 +30,13 @@ public interface IStartUpTools
     // The value of a variable in the environment bash gave the tool, null when it is not set
     string? Variable(string name);
 
-    // What credfeto-orchestrator git commits-behind --repo <repository> --ref HEAD --upstream origin/main prints on
-    // stdout, and its exit status; its stderr is thrown away (lib/git's quiet _git_tool_answers)
-    ValueTask<ToolAnswer> CommitsBehindAsync(string repository, CancellationToken cancellationToken);
+    // What credfeto-orchestrator git commits-behind --repo <checkout directory> --ref HEAD --upstream origin/main
+    // prints on stdout, and its exit status; its stderr is thrown away (lib/git's quiet _git_tool_answers)
+    ValueTask<ToolAnswer> CommitsBehindAsync(
+        StartUpValues values,
+        EnvSettings settings,
+        CancellationToken cancellationToken
+    );
 
     // What credfeto-orchestrator discord <arguments> prints on stdout given no stdin, and its exit status, the
     // arguments' bytes as bash passed them; its own messages go to stderr, as they did from bash
@@ -39,16 +45,21 @@ public interface IStartUpTools
         CancellationToken cancellationToken
     );
 
-    // The exit status of curl <arguments> as lib/discord's _discord_post ran it: found in PATH (with HOME for a ~
-    // element) as bash finds a command, its stdout and stderr thrown away, with the environment bash gave it, which
-    // had load_env_config's exports
-    ValueTask<int> CurlAsync(
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        string? path,
-        string? home,
-        IReadOnlyList<EnvExport> exports,
-        CancellationToken cancellationToken
-    );
+    // The exit status bash gave the command (ChildCommand): curl as lib/discord's _discord_post ran it, gpg for the
+    // signing key check and ssh-add for preload_ssh_keys, found in PATH as bash finds a command, run with the
+    // environment bash gave it after load_env_config (ChildEnvironment) and the signal mask bash's children had
+    // (ChildProcess)
+    ValueTask<int> CommandAsync(ChildCommand command, CancellationToken cancellationToken);
+
+    // The exit status of credfeto-orchestrator agent ssh-key-state --socket <socket>, which prints nothing (bash sent
+    // its output and errors to /dev/null)
+    ValueTask<int> SshKeyStateAsync(ReadOnlyMemory<byte> socket, CancellationToken cancellationToken);
+
+    // [ -S path ]: a socket, following links
+    bool IsSocket(ReadOnlyMemory<byte> path);
+
+    // bash's EUID
+    uint EffectiveUserId();
 
     // date +%s
     long Now();

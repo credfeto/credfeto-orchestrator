@@ -129,9 +129,11 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     {
         string[] expected =
         [
+            "run check --config-dir",
             "run check --owner",
             "run check --start-up",
             "run check --state-dir",
+            "run exec --config-dir",
             "run exec --owner",
             "run exec --start-up",
             "run exec --state-dir",
