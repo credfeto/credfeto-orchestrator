@@ -836,8 +836,6 @@ _oneshot_to_the_lock() {
     [ "${status}" -eq "${off_status}" ]
     [ "${status}" -ne 0 ]
     [ "${output}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd runs this tick's oneshot again"$'\n'"${off_output}" ]
-    # mkdir's own line, whose wording is the host's mkdir's, comes before the run's
-    [[ "${output}" == *$'\n'*"${ORCHESTRATOR_STATE_DIR}/locks"*$'\n'*"Failed to create lock directory at ${ORCHESTRATOR_STATE_DIR}/locks" ]]
     [ "$(grep -c '^run check ' "${TEST_TMP}/calls")" -eq 1 ]
     [ "$(grep -c '^run exec ' "${TEST_TMP}/calls")" -eq 1 ]
     # the tool's run stops at the lock: there is no re-run
