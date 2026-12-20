@@ -1003,9 +1003,20 @@ _oneshot_to_the_health_gate() {
     printf '#!/usr/bin/env bash\ncase "$1" in run | config | state) printf "%%s\\n" "$*" >> %q/calls; exec %q "$@" ;; esac\nexec %q "$@"\n' \
         "${TEST_TMP}" "${ORCHESTRATOR_PARITY_CMD}" "${stand_in}.stand-in" > "${stand_in}"
     chmod +x "${stand_in}"
+    # the real tool's required-tools check looks for gh on PATH: a host without one gets a stand-in that always fails
+    command -v gh > /dev/null || { printf '#!/bin/sh\nexit 1\n' > "${STUB_BIN}/gh" && chmod +x "${STUB_BIN}/gh"; }
+    # and its config checks read the files (and ask gpg for the signing key) the stand-in only pretends are there
+    mkdir -p "${XDG_CONFIG_HOME}/orchestrator/tokens" "${XDG_CONFIG_HOME}/gh"
+    printf 'GIT_USER_NAME=Bot\nGIT_USER_EMAIL=bot@example.com\nGIT_SIGNING_KEY=ABCDEF\n' > "${XDG_CONFIG_HOME}/orchestrator/.env"
+    printf 'github.com:\n    user: bot\n' > "${XDG_CONFIG_HOME}/gh/hosts.yml"
+    printf 'token\n' > "${XDG_CONFIG_HOME}/orchestrator/tokens/acme"
+    chmod 600 "${XDG_CONFIG_HOME}/orchestrator/tokens/acme"
+    printf '#!/bin/sh\nexit 0\n' > "${STUB_BIN}/gpg"
+    chmod +x "${STUB_BIN}/gpg"
 
     run _oneshot_to_the_lock 0
     local off_status="${status}" off_output="${output}"
+    [[ "${off_output}" == *"Failed to create lock directory at ${ORCHESTRATOR_STATE_DIR}/locks" ]]
     rm -f "${TEST_TMP}/calls" "${TEST_TMP}/env-env"
 
     run _oneshot_to_the_lock 1
