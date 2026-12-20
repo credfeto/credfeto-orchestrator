@@ -44,10 +44,30 @@ public sealed class StartUpChecksTests : TestBase
                 "git /o rev-parse --short HEAD",
                 "config validate --config-dir /c --uid 1000 --missing GIT_USER_NAME --missing GIT_USER_EMAIL"
                     + " --missing GIT_SIGNING_KEY",
+                "config disk-space --work /w --home /h",
             ],
             actual: tools.Calls
         );
         Assert.Equal(expected: ["info oneshot version: abc1234"], actual: log.Lines);
+    }
+
+    [Fact]
+    public async Task TheCgroupParentIsAssignedForTheCommandsAfterTheLeafAsync()
+    {
+        FakeStartUpTools tools = new();
+        tools.Git[ONESHOT_DIR] = FakeStartUpTools.Answer(status: 0, output: "abc1234\n");
+        tools.Readable["/proc/self/cgroup"] = "0::/system.slice/o.service/0\n"u8.ToArray();
+
+        (bool carryOn, _) = await this.RunAsync(tools: tools, values: Values());
+
+        Assert.True(condition: carryOn, userMessage: "the checks carry on");
+        Assert.Equal(
+            expected: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["PODMAN_CGROUP_PARENT"] = "/system.slice/o.service",
+            },
+            actual: tools.Assigned
+        );
     }
 
     [Fact]
@@ -290,18 +310,19 @@ public sealed class StartUpChecksTests : TestBase
             ConfigDirectory: "/c",
             ConfigDirectoryBytes: Encoding.UTF8.GetBytes("/c"),
             SshAuthSockBytes: null,
-            BlockedSignals: 0
+            BlockedSignals: 0,
+            Work: "/w"
         );
     }
 
     private async Task<(bool CarryOn, FakeBashLog Log)> RunAsync(FakeStartUpTools tools, StartUpValues values)
     {
         FakeBashLog log = new();
-        bool carryOn = await new StartUpChecks(tools: tools, log: log).RunAsync(
+        StartUpOutcome outcome = await new StartUpChecks(tools: tools, log: log).RunAsync(
             values: values,
             cancellationToken: this.CancellationToken()
         );
 
-        return (carryOn, log);
+        return (outcome.StopStatus is null, log);
     }
 }

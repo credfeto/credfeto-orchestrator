@@ -11,13 +11,17 @@ namespace Credfeto.Orchestrator.Run;
 // The start-up checks oneshot's main ran after handing the tick to the tool (slice 110 of ~119 of #252), in main's
 // order, with main's messages: check_required_tools, load_env_config's reading of .env (its warnings printed here, so
 // the re-run applies the file without repeating them), the version line and (slice 111 of ~119) the stale-checkout
-// check with its Discord notice (StaleCheckout). Each asks the same command bash asked,
+// check with its Discord notice (StaleCheckout), (slice 112 of ~120) the host checks (HostChecks) and (slice 113 of
+// ~120) the cgroup leaf (CgroupLeaf) and the disk-space guard (DiskSpaceGuard). Each asks the same command bash asked,
 // answered in this process, and reads the answer as bash read it: through $(...) and the same allow-lists. A check
 // that would have died prints die's line and returns false; oneshot's EXIT trap then stops the ssh-agent
-// (StopSshAgentAsync) and the run ends with status 1, as bash's exit did.
+// (StopSshAgentAsync) and the run ends with status 1, as bash's exit did; the disk-space guard's skipped tick ends it
+// with status 0 the same way.
 public sealed class StartUpChecks
 {
     private const int DIE_STATUS = 1;
+
+    private const string CGROUP_PARENT = "PODMAN_CGROUP_PARENT";
 
     private static readonly byte[][] MissingTools =
     [
@@ -66,6 +70,8 @@ public sealed class StartUpChecks
         .. new[] { "GH_HOST", "GH_ENTERPRISE_TOKEN", "GH_TOKEN" }.Select(Encoding.ASCII.GetBytes),
     ];
 
+    private readonly CgroupLeaf _cgroup;
+    private readonly DiskSpaceGuard _disk;
     private readonly HostChecks _host;
     private readonly IBashLog _log;
     private readonly StaleCheckout _stale;
@@ -77,23 +83,32 @@ public sealed class StartUpChecks
         this._log = log;
         this._stale = new(tools: tools, log: log);
         this._host = new(tools: tools, log: log);
+        this._cgroup = new(tools: tools, log: log);
+        this._disk = new(tools: tools, log: log);
     }
 
     public static int StopStatus => DIE_STATUS;
 
-    // true when every check passed and the version line was printed; false when one stopped the run, having said why
-    public async ValueTask<bool> RunAsync(StartUpValues values, CancellationToken cancellationToken)
+    // run check's refusal for a process whose start-up checks bash must run (CgroupLeaf.Refusal), or null
+    public string? Refusal()
+    {
+        return this._cgroup.Refusal();
+    }
+
+    // Passed, with the cgroup parent, when every check passed and the version line was printed; Stopped when one
+    // stopped the run, having said why
+    public async ValueTask<StartUpOutcome> RunAsync(StartUpValues values, CancellationToken cancellationToken)
     {
         if (!await this.RequiredToolsAsync(values: values, cancellationToken: cancellationToken))
         {
-            return false;
+            return StartUpOutcome.Stopped(DIE_STATUS);
         }
 
         EnvSettings? settings = await this.EnvAsync(values: values, cancellationToken: cancellationToken);
 
         if (settings is null)
         {
-            return false;
+            return StartUpOutcome.Stopped(DIE_STATUS);
         }
 
         byte[] checkoutSha = await this.VersionAsync(
@@ -102,12 +117,31 @@ public sealed class StartUpChecks
             cancellationToken: cancellationToken
         );
 
-        return await this._stale.RunAsync(
+        bool passed =
+            await this._stale.RunAsync(
                 values: values,
                 settings: settings,
                 checkoutSha: checkoutSha,
                 cancellationToken: cancellationToken
             ) && await this._host.RunAsync(values: values, settings: settings, cancellationToken: cancellationToken);
+
+        if (!passed)
+        {
+            return StartUpOutcome.Stopped(DIE_STATUS);
+        }
+
+        byte[] cgroupParent = await this._cgroup.RunAsync(cancellationToken);
+
+        // PODMAN_CGROUP_PARENT="${svcgroup}" (lib/globals emptied it first): exported, the notice's curl and the
+        // ssh-agent stop after it see it, as bash's children did
+        this._tools.Assign(name: CGROUP_PARENT, value: cgroupParent);
+        int? stopped = await this._disk.RunAsync(
+            values: values,
+            settings: settings,
+            cancellationToken: cancellationToken
+        );
+
+        return stopped is null ? StartUpOutcome.Passed(cgroupParent) : StartUpOutcome.Stopped(stopped.Value);
     }
 
     // stop_ssh_agent, the EXIT trap: nothing without a socket; a stop that fails is warned about, never fatal

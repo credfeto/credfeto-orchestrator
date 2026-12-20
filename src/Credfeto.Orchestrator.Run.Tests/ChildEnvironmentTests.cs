@@ -108,6 +108,29 @@ public sealed class ChildEnvironmentTests : TestBase
         Assert.Equal(expected: ["A=1", "SHLVL=" + child, "_=/usr/bin/gpg"], actual: environment);
     }
 
+    [Fact]
+    public static void AnAssignedVariableChangesOnlyWhenItWasExported()
+    {
+        IReadOnlyList<string> environment =
+        [
+            .. ChildEnvironment
+                .Assigned(
+                    inherited: ["A=1"u8.ToArray(), "PODMAN_CGROUP_PARENT="u8.ToArray(), "B=2"u8.ToArray()],
+                    assigned: new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal)
+                    {
+                        ["PODMAN_CGROUP_PARENT"] = "/system.slice/my svc.service"u8.ToArray(),
+                        ["NOT_EXPORTED"] = "x"u8.ToArray(),
+                    }
+                )
+                .Select(static e => Encoding.UTF8.GetString(e.Span)),
+        ];
+
+        Assert.Equal(
+            expected: ["A=1", "PODMAN_CGROUP_PARENT=/system.slice/my svc.service", "B=2"],
+            actual: environment
+        );
+    }
+
     private static IReadOnlyList<string> For(IReadOnlyList<string> inherited, EnvSettings settings)
     {
         return

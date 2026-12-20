@@ -145,7 +145,7 @@ public sealed class RunCommandParserTests : TestBase
 
     private const string START_UP =
         "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s"
-        + "|--config-dir|g";
+        + "|--config-dir|g|--work|w";
 
     private static readonly string[] InAnyOrder =
     [
@@ -180,6 +180,8 @@ public sealed class RunCommandParserTests : TestBase
         "/st",
         "--config-dir",
         "/g",
+        "--work",
+        "",
         "--",
         "--owner",
         "x",
@@ -204,11 +206,12 @@ public sealed class RunCommandParserTests : TestBase
                 Path: 8,
                 Home: null,
                 SshAuthSock: 24,
-                ConfigDirectory: 30
+                ConfigDirectory: 30,
+                Work: 32
             ),
             actual: command.StartUp
         );
-        Assert.Equal(expected: 32, actual: command.Arguments);
+        Assert.Equal(expected: 34, actual: command.Arguments);
     }
 
     [Fact]
@@ -226,7 +229,7 @@ public sealed class RunCommandParserTests : TestBase
     [InlineData(
         BASE
             + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user||--state-dir"
-            + "|s|--config-dir|g|--",
+            + "|s|--config-dir|g|--work|w|--",
         true
     )]
     [InlineData(
@@ -280,6 +283,20 @@ public sealed class RunCommandParserTests : TestBase
     [InlineData(BASE + START_UP + "|--owner||--", false)]
     [InlineData(BASE + START_UP + "|--owner|a|--owner|b|--", false)]
     [InlineData(BASE + START_UP + "|--state-dir|t|--", false)]
+    [InlineData(BASE + START_UP + "|--work|v|--", false)]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--",
+        true
+    )]
+    [InlineData(BASE + "|--work|w|--", false)]
     [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--", false)]
     [InlineData(
         BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir||--",
@@ -310,10 +327,12 @@ public sealed class RunCommandParserTests : TestBase
                 "check --owner",
                 "check --start-up",
                 "check --state-dir",
+                "check --work",
                 "exec --config-dir",
                 "exec --owner",
                 "exec --start-up",
                 "exec --state-dir",
+                "exec --work",
             ],
             actual: RunCommandParser.OptionNames
         );

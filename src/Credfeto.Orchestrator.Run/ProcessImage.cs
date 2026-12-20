@@ -103,6 +103,20 @@ public sealed class ProcessImage : IProcessImage
         return failed == 0 ? null : $"the blocked signals could not be set (errno {failed})";
     }
 
+    public string? SetVariable(string name, ReadOnlySpan<byte> value)
+    {
+        byte[] key = NulTerminated(System.Text.Encoding.ASCII.GetBytes(name));
+
+        if (NativeMethods.UnsetVariable(key) != 0)
+        {
+            return $"{name} could not be removed from the environment (errno {Marshal.GetLastPInvokeError()})";
+        }
+
+        return NativeMethods.SetVariable(name: key, value: NulTerminated(value), overwrite: 1) == 0
+            ? null
+            : $"{name} could not be set in the environment (errno {Marshal.GetLastPInvokeError()})";
+    }
+
     public int Exec(ReadOnlySpan<byte> path, IReadOnlyList<ReadOnlyMemory<byte>> arguments)
     {
         byte[] name = NulTerminated(path);

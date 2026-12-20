@@ -7,7 +7,7 @@ namespace Credfeto.Orchestrator.Run;
 
 // run check --oneshot <path> --ignored-signals <hex> --blocked-signals <hex> --open-files <n|unlimited>
 //     [--start-up --command <text> --env-file <path> --oneshot-dir <dir> --checkout-dir <dir> --user <name>
-//      --state-dir <dir> --config-dir <dir> [--owner <owner>] [--path <PATH>] [--home <HOME>]
+//      --state-dir <dir> --config-dir <dir> --work <dir> [--owner <owner>] [--path <PATH>] [--home <HOME>]
 //      [--ssh-auth-sock <path>]] -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
@@ -15,7 +15,8 @@ namespace Credfeto.Orchestrator.Run;
 // (#252). --start-up (slice 110 of ~119) makes run exec first run the start-up checks main ran next (StartUpChecks),
 // given the values bash used for them; it takes no value. --state-dir and --owner (slice 111 of ~119) are the state
 // directory and the owner the stale-checkout check's Discord notice uses; --config-dir (slice 112 of ~120) the
-// directory validate_config checks. Bash hands the tick only to a tool that lists them.
+// directory validate_config checks; --work (slice 113 of ~120) the WORK directory the disk-space guard reads (it may
+// be empty, as bash's ${WORK:-} may). Bash hands the tick only to a tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -60,6 +61,8 @@ public static class RunCommandParser
 
     private const string CONFIG_DIR = "--config-dir";
 
+    private const string WORK = "--work";
+
     private const int MAX_HEX_DIGITS = 16;
 
     private static readonly string[] Required = [ONESHOT, IGNORED_SIGNALS, BLOCKED_SIGNALS, OPEN_FILES];
@@ -73,6 +76,7 @@ public static class RunCommandParser
         USER,
         STATE_DIR,
         CONFIG_DIR,
+        WORK,
     ];
 
     private static readonly string[] StartUpOptional = [OWNER, PATH, HOME, SSH_AUTH_SOCK];
@@ -102,18 +106,20 @@ public static class RunCommandParser
     public static IReadOnlyList<string> Names { get; } = [Check, Exec];
 
     // The options a command took after it shipped, "<command> <option>"; the tool's --capabilities lists them, and
-    // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up, --state-dir and
-    // --config-dir
+    // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up, --state-dir,
+    // --config-dir and --work
     public static IReadOnlyList<string> OptionNames { get; } =
     [
         Check + " " + CONFIG_DIR,
         Check + " " + OWNER,
         Check + " " + START_UP,
         Check + " " + STATE_DIR,
+        Check + " " + WORK,
         Exec + " " + CONFIG_DIR,
         Exec + " " + OWNER,
         Exec + " " + START_UP,
         Exec + " " + STATE_DIR,
+        Exec + " " + WORK,
     ];
 
     public static bool IsVerb(IReadOnlyList<string> args)
@@ -250,7 +256,7 @@ public static class RunCommandParser
     }
 
     // The start-up values: the tool command, the .env path, the oneshot, checkout and state directories must not be
-    // empty, nor the owner when given (main takes no empty owner); the user may be (id -un printed nothing), and PATH,
+    // empty, nor the owner when given (main takes no empty owner); the user and WORK may be (id -un printed nothing), and PATH,
     // HOME and the socket are given only when bash had them
     private static StartUpOptions? BuildStartUp(
         IReadOnlyList<string> args,
@@ -287,7 +293,8 @@ public static class RunCommandParser
             Path: Optional(values: values, option: PATH),
             Home: Optional(values: values, option: HOME),
             SshAuthSock: Optional(values: values, option: SSH_AUTH_SOCK),
-            ConfigDirectory: values[CONFIG_DIR]
+            ConfigDirectory: values[CONFIG_DIR],
+            Work: values[WORK]
         );
     }
 

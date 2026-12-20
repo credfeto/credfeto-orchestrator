@@ -72,10 +72,11 @@ public sealed class StaleCheckoutTests : TestBase
 
         Assert.True(condition: carryOn, userMessage: "the run carries on");
         Assert.Equal(expected: ["info oneshot version: abc"], actual: log.Lines);
-        Assert.Equal(expected: "behind /o", actual: tools.Calls[^2]);
+        Assert.Equal(expected: "behind /o", actual: tools.Calls[^3]);
+        Assert.Equal(expected: "config disk-space --work /w --home /h", actual: tools.Calls[^1]);
         Assert.StartsWith(
             expectedStartString: "config validate ",
-            actualString: tools.Calls[^1],
+            actualString: tools.Calls[^2],
             comparisonType: StringComparison.Ordinal
         );
     }
@@ -396,13 +397,14 @@ public sealed class StaleCheckoutTests : TestBase
             ConfigDirectory: "/c",
             ConfigDirectoryBytes: Encoding.UTF8.GetBytes("/c"),
             SshAuthSockBytes: null,
-            BlockedSignals: 0
+            BlockedSignals: 0,
+            Work: "/w"
         );
-        bool carryOn = await new StartUpChecks(tools: tools, log: log).RunAsync(
+        StartUpOutcome outcome = await new StartUpChecks(tools: tools, log: log).RunAsync(
             values: values,
             cancellationToken: this.CancellationToken()
         );
 
-        return (carryOn, log);
+        return (outcome.StopStatus is null, log);
     }
 }

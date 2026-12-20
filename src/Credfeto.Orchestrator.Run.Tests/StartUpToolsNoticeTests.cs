@@ -269,7 +269,8 @@ public sealed class StartUpToolsNoticeTests : TestBase
             ConfigDirectory: "/c",
             ConfigDirectoryBytes: "/c"u8.ToArray(),
             SshAuthSockBytes: null,
-            BlockedSignals: 0
+            BlockedSignals: 0,
+            Work: "/w"
         );
     }
 

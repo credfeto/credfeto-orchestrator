@@ -282,6 +282,8 @@ public sealed class RunCommandRunnerTests : TestBase
         "acme",
         "--config-dir",
         "/c",
+        "--work",
+        "/w",
     ];
 
     [Fact]
@@ -453,11 +455,15 @@ public sealed class RunCommandRunnerTests : TestBase
                 "git /o rev-parse --short HEAD",
                 "config validate --config-dir /c --uid 1000 --owner acme --missing GIT_USER_NAME"
                     + " --missing GIT_USER_EMAIL --missing GIT_SIGNING_KEY",
+                "config disk-space --work /w --home ",
                 "stop /run/agent me",
             ],
             actual: tools.Calls
         );
         Assert.Equal(expected: "exec", actual: process.Calls[^1]);
+        Assert.Contains(collection: process.Calls, filter: static call =>
+            StringComparer.Ordinal.Equals(x: call, y: "setenv ORCHESTRATOR_RUN_CGROUP_PARENT=")
+        );
     }
 
     [Fact]
@@ -492,6 +498,91 @@ public sealed class RunCommandRunnerTests : TestBase
 
         Assert.Equal(expected: 1, actual: status);
         Assert.Empty(tools.Calls);
+    }
+
+    [Theory]
+    [InlineData("check")]
+    [InlineData("exec")]
+    public static async Task ACgroupThatIsNotUtf8KeepsTheTickInBashAsync(string query)
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new();
+        tools.Readable["/proc/self/cgroup"] = [0x30, 0x3a, 0x3a, 0x2f, 0xff, 0x0a];
+
+        (int status, string output, string error) = await RunAsync(
+            process: process,
+            args: ["run", query, .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: the process's cgroup is not UTF-8\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: IsRestore);
+    }
+
+    [Fact]
+    public static async Task ExecHandsTheCgroupParentToOneshotAsync()
+    {
+        FakeProcessImage process = new() { ExecErrno = 2 };
+        FakeStartUpTools tools = new();
+        tools.Readable["/proc/self/cgroup"] = "0::/system.slice/o.service/0\n"u8.ToArray();
+
+        (int status, _, _) = await RunAsync(
+            process: process,
+            args: ["run", "exec", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(
+            expected: "setenv ORCHESTRATOR_RUN_CGROUP_PARENT=/system.slice/o.service",
+            actual: process.Calls[^3]
+        );
+        Assert.Equal(expected: "exec", actual: process.Calls[^1]);
+    }
+
+    [Theory]
+    [InlineData("1\n", 0)]
+    [InlineData("x\n", 1)]
+    public static async Task ADiskSpaceGuardThatStopsTheRunStopsTheAgentAndRunsNoOneshotAsync(
+        string available,
+        int expected
+    )
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new() { DiskSpace = FakeStartUpTools.Answer(status: 0, output: available) };
+
+        (int status, _, _) = await RunAsync(
+            process: process,
+            args: ["run", "exec", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: expected, actual: status);
+        Assert.Equal(expected: "stop /run/agent me", actual: tools.Calls[^1]);
+        Assert.DoesNotContain(collection: process.Calls, filter: static call =>
+            call.StartsWith(value: "setenv", comparisonType: StringComparison.Ordinal)
+            || StringComparer.Ordinal.Equals(x: call, y: "exec")
+        );
+    }
+
+    [Fact]
+    public static async Task ACgroupParentThatCannotBeSetLosesTheTickAsync()
+    {
+        FakeProcessImage process = new() { SetVariableAnswer = "no memory" };
+
+        (int status, _, string error) = await RunAsync(
+            process: process,
+            args: ["run", "exec", .. StartUp, .. Options],
+            tools: new FakeStartUpTools()
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "run: no memory\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: static call =>
+            StringComparer.Ordinal.Equals(x: call, y: "exec")
+        );
     }
 
     private static bool IsRestore(string call)

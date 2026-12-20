@@ -157,11 +157,13 @@ run check --config-dir
 run check --owner
 run check --start-up
 run check --state-dir
+run check --work
 run exec
 run exec --config-dir
 run exec --owner
 run exec --start-up
 run exec --state-dir
+run exec --work
 state append-session-denials
 state clear
 state clear-rate-limit
