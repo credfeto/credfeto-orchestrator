@@ -272,9 +272,10 @@ _run_exec_signal_sets() {
 }
 
 # Called by main() right after check_orchestrator_cmd_capabilities: sets ONESHOT_RUN_START_UP_DONE to 1 when this is
-# the tool's re-run (ONESHOT_RUN_REEXEC) and the tool lists `run exec --start-up` and `run exec --state-dir`, so its run
-# ran the start-up checks (the required tools, the .env read, the version line and, since slice 111 of ~119, the
-# stale-checkout check) before running this oneshot, else 0. Both are checked: the hand-over asks for the checks only
+# the tool's re-run (ONESHOT_RUN_REEXEC) and the tool lists `run exec --start-up`, `run exec --state-dir` and
+# `run exec --config-dir`, so its run ran the start-up checks (the required tools, the .env read, the version line,
+# since slice 111 of ~119 the stale-checkout check and since slice 112 of ~120 validate_config, the signing key check
+# and preload_ssh_keys) before running this oneshot, else 0. All are checked: the hand-over asks for the checks only
 # from a tool that lists them, and a re-run under a tool that does not list them runs them here, as without the tool.
 # Returns 0.
 # shellcheck disable=SC2034  # ONESHOT_RUN_START_UP_DONE is read by oneshot's main and lib/core
@@ -284,6 +285,7 @@ take_run_start_up_mark() {
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --state-dir"$'\n'* ]] || return 0
+    [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --config-dir"$'\n'* ]] || return 0
     ONESHOT_RUN_START_UP_DONE=1
     return 0
 }
@@ -294,14 +296,16 @@ take_run_start_up_mark() {
 # start-up checks main would run next (slice 110 of ~119: the required tools, the .env read and its warnings, the
 # version line; slice 111: the stale-checkout check, which in a run the service unit started warns, sends the
 # self-update-stale Discord notice as lib/discord sent it, given the state directory and owner for its dedup file and
-# title, and exits 1 when the checkout is behind origin/main; a failing check prints main's message, stops the
-# ssh-agent as the EXIT trap would and exits 1), puts back the process state the .NET runtime changes at start-up (the
-# ignored and blocked signals and the soft open-files limit, passed from this shell) and runs this oneshot ($0) again
-# with the same arguments and the environment as it is, plus the ORCHESTRATOR_RUN_EXEC mark. It does not return then.
-# It hands over only when ORCHESTRATOR_CMD is the self-installed tool that check_orchestrator_cmd_capabilities checked,
-# that tool lists `run check`, `run exec` and both with --start-up and with --state-dir, and `run check` with the same
-# arguments prints exactly "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0,
-# and the tick runs in bash exactly as with the switch off. The switch off returns 0 at once, saying nothing.
+# title, and exits 1 when the checkout is behind origin/main; slice 112 of ~120: validate_config, given the config
+# directory, the signing key check and preload_ssh_keys with their host-health notices; a failing check prints main's
+# message, stops the ssh-agent as the EXIT trap would and exits 1), puts back the process state the .NET runtime
+# changes at start-up (the ignored and blocked signals and the soft open-files limit, passed from this shell) and runs
+# this oneshot ($0) again with the same arguments and the environment as it is, plus the ORCHESTRATOR_RUN_EXEC mark. It
+# does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
+# check_orchestrator_cmd_capabilities checked, that tool lists `run check`, `run exec` and both with --start-up,
+# --state-dir and --config-dir, and `run check` with the same arguments prints exactly "ready"; otherwise, and when the
+# exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash exactly as with the switch off.
+# The switch off returns 0 at once, saying nothing.
 exec_oneshot_through_tool() {
     local owner="${1:-}"
     [ "$#" -eq 0 ] || shift
@@ -326,6 +330,11 @@ exec_oneshot_through_tool() {
         warn "${reason} the installed tool does not list run with --state-dir"
         return 0
     fi
+    if [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run check --config-dir"$'\n'* ]] \
+        || [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run exec --config-dir"$'\n'* ]]; then
+        warn "${reason} the installed tool does not list run with --config-dir"
+        return 0
+    fi
 
     local signal_sets open_files
     if ! signal_sets=$(_run_exec_signal_sets); then
@@ -343,11 +352,12 @@ exec_oneshot_through_tool() {
 
     # The start-up checks' values, as main's steps would use them: the tool and .env path for messages (load_env_config's
     # path), PATH and HOME only when set (check_required_tools), the directories the version line and the stale check
-    # read, the socket and user stop_ssh_agent (the EXIT trap) uses, and the state directory and owner (only when
-    # there is one) the stale check's Discord notice uses
+    # read, the socket and user stop_ssh_agent (the EXIT trap) and preload_ssh_keys use, the state directory and owner
+    # (only when there is one) the stale check's Discord notice uses, and the config directory validate_config checks
     local -a start_up=(--start-up --command "${ORCHESTRATOR_CMD}"
         --env-file "${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/.env" --oneshot-dir "${ONESHOT_DIR}"
-        --checkout-dir "${ORCHESTRATOR_CHECKOUT_DIR}" --user "$(id -un)" --state-dir "${ORCHESTRATOR_STATE_DIR}")
+        --checkout-dir "${ORCHESTRATOR_CHECKOUT_DIR}" --user "$(id -un)" --state-dir "${ORCHESTRATOR_STATE_DIR}"
+        --config-dir "${XDG_CONFIG_HOME:-${HOME}/.config}")
     [ -z "${owner}" ] || start_up+=(--owner "${owner}")
     [ -z "${PATH+set}" ] || start_up+=(--path "${PATH}")
     [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")
