@@ -227,6 +227,13 @@ ONESHOT_RUN_CGROUP_DONE=0
 # The cgroup parent the tool's run handed back in ORCHESTRATOR_RUN_CGROUP_PARENT, and whether it did (take_run_exec_mark)
 _ONESHOT_RUN_CGROUP_PARENT=""
 _ONESHOT_RUN_CGROUP_PARENT_GIVEN=0
+# 1 in that re-run when the tool also took the run lock on descriptor 9 and ran the daily digest (slice 114 of ~122 of
+# #252, take_run_start_up_mark): main then skips both
+# shellcheck disable=SC2034  # set by lib/pinned-exec, read by oneshot
+ONESHOT_RUN_LOCK_DONE=0
+# What the tool's run said of the run lock (ORCHESTRATOR_RUN_LOCKED, take_run_exec_mark): 1 it took it, 0 it left it and
+# the digest to bash, empty nothing (or anything else)
+_ONESHOT_RUN_LOCKED=""
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"
 # Where the self-install (see ORCHESTRATOR_CMD above) installs from. The feed URL is the

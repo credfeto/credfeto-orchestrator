@@ -242,11 +242,15 @@ exec_pinned_oneshot() {
 # starts sees it. A re-run skips what the first pass already did: pinned execution, the self-install and the hand-over
 # itself. In a re-run it also takes ORCHESTRATOR_RUN_CGROUP_PARENT, the cgroup parent the tool's run handed back after
 # its cgroup leaf (slice 113 of ~120 of #252), into _ONESHOT_RUN_CGROUP_PARENT (_ONESHOT_RUN_CGROUP_PARENT_GIVEN=1)
-# and removes it; outside a re-run it is left as it is. Returns 0.
+# and removes it; outside a re-run it is left as it is. The same goes for ORCHESTRATOR_RUN_LOCKED, which the tool's run
+# sets to 1 when it took the run lock and ran the daily digest, 0 when it left both to bash (slice 114 of ~122 of #252;
+# _ONESHOT_RUN_LOCKED, empty for any other value).
+# Returns 0.
 take_run_exec_mark() {
     ONESHOT_RUN_REEXEC=0
     _ONESHOT_RUN_CGROUP_PARENT=""
     _ONESHOT_RUN_CGROUP_PARENT_GIVEN=0
+    _ONESHOT_RUN_LOCKED=""
     [ -n "${ORCHESTRATOR_RUN_EXEC+set}" ] || return 0
     [ "${ORCHESTRATOR_RUN_EXEC}" = "$$" ] && ONESHOT_RUN_REEXEC=1
     unset ORCHESTRATOR_RUN_EXEC
@@ -256,6 +260,8 @@ take_run_exec_mark() {
         _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1
     fi
     unset ORCHESTRATOR_RUN_CGROUP_PARENT
+    case "${ORCHESTRATOR_RUN_LOCKED-}" in 0 | 1) _ONESHOT_RUN_LOCKED="${ORCHESTRATOR_RUN_LOCKED}" ;; esac
+    unset ORCHESTRATOR_RUN_LOCKED
     return 0
 }
 
@@ -281,38 +287,55 @@ _run_exec_signal_sets() {
     printf '%s %s' "${ignored}" "${blocked}"
 }
 
-# Called by main() right after check_orchestrator_cmd_capabilities: sets ONESHOT_RUN_START_UP_DONE to 1 when this is
-# the tool's re-run (ONESHOT_RUN_REEXEC) and the tool lists `run exec --start-up`, `run exec --state-dir`,
-# `run exec --config-dir` and `run exec --work`, so its run ran the start-up checks (the required tools, the .env read,
-# the version line, since slice 111 of ~119 the stale-checkout check, since slice 112 of ~120 validate_config, the
-# signing key check and preload_ssh_keys, and since slice 113 of ~120 setup_cgroup_leaf and check_disk_space with the
-# low-disk notice) before running this oneshot, else 0. All are checked: the hand-over asks for the checks only from a
-# tool that lists them, and a re-run under a tool that does not list them runs them here, as without the tool. With
-# the mark, ONESHOT_RUN_CGROUP_DONE is 1 and PODMAN_CGROUP_PARENT the parent the tool handed back
+# Called by main() right after check_orchestrator_cmd_capabilities: sets ONESHOT_RUN_START_UP_DONE to 1 when this is the
+# tool's re-run (ONESHOT_RUN_REEXEC) and the tool lists `run exec --start-up`, `run exec --state-dir`, `run exec
+# --config-dir`, `run exec --work` and `run exec --retention-days`, so its run ran the start-up checks (the required
+# tools, the .env read, the version line, since slice 111 of ~119 the stale-checkout check, since slice 112 of ~120
+# validate_config, the signing key check and preload_ssh_keys, and since slice 113 of ~120 setup_cgroup_leaf and
+# check_disk_space with the low-disk notice) before running this oneshot, else 0. All are checked: the hand-over asks
+# for the checks only from a tool that lists them, and a re-run under a tool that does not list them runs them here, as
+# without the tool. With the mark, ONESHOT_RUN_CGROUP_DONE is 1 and PODMAN_CGROUP_PARENT the parent the tool handed back
 # (take_run_exec_mark) when it is empty or a /system.slice/ cgroup, as setup_cgroup_leaf sets it; with none, or any
 # other, it warns once and leaves ONESHOT_RUN_CGROUP_DONE at 0, so main sets the cgroup leaf up and checks the disk
-# space itself. Returns 0.
+# space itself. With the cgroup parent taken, ONESHOT_RUN_LOCK_DONE is 1 when the tool's run also said it took the run
+# lock and ran the daily digest (slice 114 of ~122 of #252) and descriptor 9 is the lock file of the owner (the first
+# argument, empty for none); when it said it left both to bash (0), main takes the lock and runs the digest itself
+# without a word; otherwise it warns once and main does so too. Returns 0.
 # shellcheck disable=SC2034  # ONESHOT_RUN_START_UP_DONE is read by oneshot's main and lib/core
 take_run_start_up_mark() {
+    local owner="${1:-}"
     ONESHOT_RUN_START_UP_DONE=0
     ONESHOT_RUN_CGROUP_DONE=0
+    ONESHOT_RUN_LOCK_DONE=0
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --state-dir"$'\n'* ]] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --config-dir"$'\n'* ]] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --work"$'\n'* ]] || return 0
+    [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --retention-days"$'\n'* ]] || return 0
     ONESHOT_RUN_START_UP_DONE=1
     if [ "${_ONESHOT_RUN_CGROUP_PARENT_GIVEN}" = 1 ]; then
         case "${_ONESHOT_RUN_CGROUP_PARENT}" in
             "" | /system.slice/*)
                 PODMAN_CGROUP_PARENT="${_ONESHOT_RUN_CGROUP_PARENT}"
                 ONESHOT_RUN_CGROUP_DONE=1
-                return 0
                 ;;
         esac
     fi
-    warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} gave no cgroup parent; setting up the cgroup leaf and checking the disk space in bash"
+    if [ "${ONESHOT_RUN_CGROUP_DONE}" != 1 ]; then
+        warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} gave no cgroup parent; setting up the cgroup leaf and checking the disk space in bash"
+        return 0
+    fi
+    # The run lock: the tool said it took it, and descriptor 9 is this owner's lock file (the same file, by device and
+    # inode); else bash takes it and runs the daily digest itself, as without the tool
+    if [ "${_ONESHOT_RUN_LOCKED}" = 1 ] && [ /proc/self/fd/9 -ef "${ORCHESTRATOR_STATE_DIR}/locks/${owner:-_global}.lock" ]; then
+        ONESHOT_RUN_LOCK_DONE=1
+        return 0
+    fi
+    # The tool's run left both to bash, as they could not be done in the tool exactly as bash does them: said nothing
+    [ "${_ONESHOT_RUN_LOCKED}" != 0 ] || return 0
+    warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the run lock; taking it and running the daily digest in bash"
     return 0
 }
 
@@ -326,15 +349,17 @@ take_run_start_up_mark() {
 # directory, the signing key check and preload_ssh_keys with their host-health notices; slice 113 of ~120:
 # setup_cgroup_leaf and the disk-space guard, given WORK, whose low-disk path sends its notice, warns, stops the
 # ssh-agent and exits 0, the tick skipped; a failing check prints main's message, stops the ssh-agent as the EXIT trap
-# would and exits 1), puts back the process state the .NET runtime
-# changes at start-up (the ignored and blocked signals and the soft open-files limit, passed from this shell) and runs
-# this oneshot ($0) again with the same arguments and the environment as it is, plus the ORCHESTRATOR_RUN_EXEC mark
-# and ORCHESTRATOR_RUN_CGROUP_PARENT, the cgroup parent its cgroup leaf set (take_run_exec_mark takes both). It
-# does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
+# would and exits 1; slice 114 of ~122: main's run lock on descriptor 9, whose holder elsewhere makes it print main's
+# line, stop the ssh-agent and exit 0, and the daily digest rollover, given SESSION_DENIALS_RETENTION_DAYS), puts back
+# the process state the .NET runtime changes at start-up (the ignored and blocked signals and the soft open-files limit,
+# passed from this shell) and runs this oneshot ($0) again with the same arguments and the environment as it is, plus
+# the ORCHESTRATOR_RUN_EXEC mark and ORCHESTRATOR_RUN_CGROUP_PARENT, the cgroup parent its cgroup leaf set, and
+# ORCHESTRATOR_RUN_LOCKED, 1 when it took the lock (0 when it left the lock and the digest to bash) (take_run_exec_mark
+# takes them all). It does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
 # check_orchestrator_cmd_capabilities checked, that tool lists `run check`, `run exec` and both with --start-up,
-# --state-dir, --config-dir and --work, and `run check` with the same arguments prints exactly "ready"; otherwise, and when the
-# exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash exactly as with the switch off.
-# The switch off returns 0 at once, saying nothing.
+# --state-dir, --config-dir, --work and --retention-days, and `run check` with the same arguments prints exactly
+# "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash
+# exactly as with the switch off. The switch off returns 0 at once, saying nothing.
 exec_oneshot_through_tool() {
     local owner="${1:-}"
     [ "$#" -eq 0 ] || shift
@@ -369,6 +394,11 @@ exec_oneshot_through_tool() {
         warn "${reason} the installed tool does not list run with --work"
         return 0
     fi
+    if [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run check --retention-days"$'\n'* ]] \
+        || [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run exec --retention-days"$'\n'* ]]; then
+        warn "${reason} the installed tool does not list run with --retention-days"
+        return 0
+    fi
 
     local signal_sets open_files
     if ! signal_sets=$(_run_exec_signal_sets); then
@@ -388,11 +418,12 @@ exec_oneshot_through_tool() {
     # path), PATH and HOME only when set (check_required_tools), the directories the version line and the stale check
     # read, the socket and user stop_ssh_agent (the EXIT trap) and preload_ssh_keys use, the state directory and owner
     # (only when there is one) the stale check's Discord notice uses, the config directory validate_config checks, and
-    # the WORK directory the disk-space guard reads
+    # the WORK directory the disk-space guard reads, and the days of session records the daily digest keeps
     local -a start_up=(--start-up --command "${ORCHESTRATOR_CMD}"
         --env-file "${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/.env" --oneshot-dir "${ONESHOT_DIR}"
         --checkout-dir "${ORCHESTRATOR_CHECKOUT_DIR}" --user "$(id -un)" --state-dir "${ORCHESTRATOR_STATE_DIR}"
-        --config-dir "${XDG_CONFIG_HOME:-${HOME}/.config}" --work "${WORK:-}")
+        --config-dir "${XDG_CONFIG_HOME:-${HOME}/.config}" --work "${WORK:-}"
+        --retention-days "${SESSION_DENIALS_RETENTION_DAYS}")
     [ -z "${owner}" ] || start_up+=(--owner "${owner}")
     [ -z "${PATH+set}" ] || start_up+=(--path "${PATH}")
     [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")
