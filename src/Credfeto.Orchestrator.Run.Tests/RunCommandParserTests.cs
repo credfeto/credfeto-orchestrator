@@ -145,7 +145,7 @@ public sealed class RunCommandParserTests : TestBase
 
     private const string START_UP =
         "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s"
-        + "|--config-dir|g|--work|w";
+        + "|--config-dir|g|--work|w|--retention-days|30";
 
     private static readonly string[] InAnyOrder =
     [
@@ -182,6 +182,8 @@ public sealed class RunCommandParserTests : TestBase
         "/g",
         "--work",
         "",
+        "--retention-days",
+        "30",
         "--",
         "--owner",
         "x",
@@ -207,11 +209,12 @@ public sealed class RunCommandParserTests : TestBase
                 Home: null,
                 SshAuthSock: 24,
                 ConfigDirectory: 30,
-                Work: 32
+                Work: 32,
+                RetentionDays: 34
             ),
             actual: command.StartUp
         );
-        Assert.Equal(expected: 34, actual: command.Arguments);
+        Assert.Equal(expected: 36, actual: command.Arguments);
     }
 
     [Fact]
@@ -229,7 +232,7 @@ public sealed class RunCommandParserTests : TestBase
     [InlineData(
         BASE
             + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user||--state-dir"
-            + "|s|--config-dir|g|--work|w|--",
+            + "|s|--config-dir|g|--work|w|--retention-days|30|--",
         true
     )]
     [InlineData(
@@ -294,8 +297,21 @@ public sealed class RunCommandParserTests : TestBase
         BASE
             + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
             + "|s|--config-dir|g|--work||--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days|30|--",
         true
     )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days||--",
+        false
+    )]
+    [InlineData(BASE + "|--retention-days|30|--", false)]
     [InlineData(BASE + "|--work|w|--", false)]
     [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--", false)]
     [InlineData(
@@ -325,11 +341,13 @@ public sealed class RunCommandParserTests : TestBase
             [
                 "check --config-dir",
                 "check --owner",
+                "check --retention-days",
                 "check --start-up",
                 "check --state-dir",
                 "check --work",
                 "exec --config-dir",
                 "exec --owner",
+                "exec --retention-days",
                 "exec --start-up",
                 "exec --state-dir",
                 "exec --work",

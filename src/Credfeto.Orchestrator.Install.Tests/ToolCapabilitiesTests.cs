@@ -131,11 +131,13 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         [
             "run check --config-dir",
             "run check --owner",
+            "run check --retention-days",
             "run check --start-up",
             "run check --state-dir",
             "run check --work",
             "run exec --config-dir",
             "run exec --owner",
+            "run exec --retention-days",
             "run exec --start-up",
             "run exec --state-dir",
             "run exec --work",

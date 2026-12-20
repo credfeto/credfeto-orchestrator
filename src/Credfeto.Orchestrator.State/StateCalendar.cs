@@ -45,6 +45,21 @@ public static class StateCalendar
         return Run(day: day, days: days, timeZone: timeZone, directory: directory).Printed;
     }
 
+    // date -d "<day> -1 day" +%Y-%m-%d and date -d "<day> +1 day" +%Y-%m-%d, as date_days_before and date_days_after
+    // run them for the digest's days (before true for the first): what date prints, or null when date fails, which it
+    // does for any day that is not ASCII digits in the shape of date +%Y-%m-%d (parse_datetime reads no other digits)
+    public static string? DayNextTo(string day, bool before, string? timeZone, string? directory)
+    {
+        if (!IsDateShape(day))
+        {
+            return null;
+        }
+
+        RequireUtf8Zone(timeZone);
+
+        return Days(day: day, days: before ? 1 : -1, timeZone: timeZone, directory: directory).Printed;
+    }
+
     private static GnuDateResult Run(string day, string days, string? timeZone, string? directory)
     {
         if (!IsDateShape(day))
@@ -52,16 +67,26 @@ public static class StateCalendar
             throw new StateRefusedException($"'{day}' does not have the shape of the date date +%Y-%m-%d prints");
         }
 
-        if (timeZone is not null && timeZone.Contains('�', StringComparison.Ordinal))
+        RequireUtf8Zone(timeZone);
+
+        return Days(day: day, days: DayCount(days), timeZone: timeZone, directory: directory);
+    }
+
+    private static void RequireUtf8Zone(string? timeZone)
+    {
+        if (timeZone is not null && timeZone.Contains('\uFFFD', StringComparison.Ordinal))
         {
             throw new StateRefusedException("TZ is not UTF-8");
         }
+    }
 
+    private static GnuDateResult Days(string day, int days, string? timeZone, string? directory)
+    {
         return GnuDate.DaysBefore(
             year: Year(day),
             month: int.Parse(s: day.AsSpan(start: 5, length: 2), provider: CultureInfo.InvariantCulture),
             day: int.Parse(s: day.AsSpan(start: 8, length: 2), provider: CultureInfo.InvariantCulture),
-            days: DayCount(days),
+            days: days,
             timeZone: timeZone,
             directory: directory
         );

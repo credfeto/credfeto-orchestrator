@@ -7,8 +7,8 @@ namespace Credfeto.Orchestrator.Run;
 
 // run check --oneshot <path> --ignored-signals <hex> --blocked-signals <hex> --open-files <n|unlimited>
 //     [--start-up --command <text> --env-file <path> --oneshot-dir <dir> --checkout-dir <dir> --user <name>
-//      --state-dir <dir> --config-dir <dir> --work <dir> [--owner <owner>] [--path <PATH>] [--home <HOME>]
-//      [--ssh-auth-sock <path>]] -- <arg>...
+//      --state-dir <dir> --config-dir <dir> --work <dir> --retention-days <n> [--owner <owner>] [--path <PATH>]
+//      [--home <HOME>] [--ssh-auth-sock <path>]] -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
 // would take, then execs the tool with run exec, which runs that oneshot again with the arguments after "--"
@@ -16,7 +16,8 @@ namespace Credfeto.Orchestrator.Run;
 // given the values bash used for them; it takes no value. --state-dir and --owner (slice 111 of ~119) are the state
 // directory and the owner the stale-checkout check's Discord notice uses; --config-dir (slice 112 of ~120) the
 // directory validate_config checks; --work (slice 113 of ~120) the WORK directory the disk-space guard reads (it may
-// be empty, as bash's ${WORK:-} may). Bash hands the tick only to a tool that lists them.
+// be empty, as bash's ${WORK:-} may); --retention-days (slice 114 of ~122) the SESSION_DENIALS_RETENTION_DAYS the daily
+// digest after the run lock uses. Bash hands the tick only to a tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -63,6 +64,8 @@ public static class RunCommandParser
 
     private const string WORK = "--work";
 
+    private const string RETENTION_DAYS = "--retention-days";
+
     private const int MAX_HEX_DIGITS = 16;
 
     private static readonly string[] Required = [ONESHOT, IGNORED_SIGNALS, BLOCKED_SIGNALS, OPEN_FILES];
@@ -77,6 +80,7 @@ public static class RunCommandParser
         STATE_DIR,
         CONFIG_DIR,
         WORK,
+        RETENTION_DAYS,
     ];
 
     private static readonly string[] StartUpOptional = [OWNER, PATH, HOME, SSH_AUTH_SOCK];
@@ -90,6 +94,7 @@ public static class RunCommandParser
         STATE_DIR,
         CONFIG_DIR,
         OWNER,
+        RETENTION_DAYS,
     ];
 
     private static readonly string[] Options =
@@ -107,16 +112,18 @@ public static class RunCommandParser
 
     // The options a command took after it shipped, "<command> <option>"; the tool's --capabilities lists them, and
     // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up, --state-dir,
-    // --config-dir and --work
+    // --config-dir, --work and --retention-days
     public static IReadOnlyList<string> OptionNames { get; } =
     [
         Check + " " + CONFIG_DIR,
         Check + " " + OWNER,
+        Check + " " + RETENTION_DAYS,
         Check + " " + START_UP,
         Check + " " + STATE_DIR,
         Check + " " + WORK,
         Exec + " " + CONFIG_DIR,
         Exec + " " + OWNER,
+        Exec + " " + RETENTION_DAYS,
         Exec + " " + START_UP,
         Exec + " " + STATE_DIR,
         Exec + " " + WORK,
@@ -294,7 +301,8 @@ public static class RunCommandParser
             Home: Optional(values: values, option: HOME),
             SshAuthSock: Optional(values: values, option: SSH_AUTH_SOCK),
             ConfigDirectory: values[CONFIG_DIR],
-            Work: values[WORK]
+            Work: values[WORK],
+            RetentionDays: values[RETENTION_DAYS]
         );
     }
 

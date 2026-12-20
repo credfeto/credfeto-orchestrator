@@ -72,11 +72,11 @@ public sealed class StaleCheckoutTests : TestBase
 
         Assert.True(condition: carryOn, userMessage: "the run carries on");
         Assert.Equal(expected: ["info oneshot version: abc"], actual: log.Lines);
-        Assert.Equal(expected: "behind /o", actual: tools.Calls[^3]);
-        Assert.Equal(expected: "config disk-space --work /w --home /h", actual: tools.Calls[^1]);
+        Assert.Equal(expected: "behind /o", actual: tools.UpToLock[^3]);
+        Assert.Equal(expected: "config disk-space --work /w --home /h", actual: tools.UpToLock[^1]);
         Assert.StartsWith(
             expectedStartString: "config validate ",
-            actualString: tools.Calls[^2],
+            actualString: tools.UpToLock[^2],
             comparisonType: StringComparison.Ordinal
         );
     }
@@ -114,7 +114,7 @@ public sealed class StaleCheckoutTests : TestBase
 
         Assert.False(condition: carryOn, userMessage: "the run stops");
         Assert.Equal(expected: ["info oneshot version: abc", STALE], actual: log.Lines);
-        Assert.Equal(expected: "behind /o", actual: tools.Calls[^1]);
+        Assert.Equal(expected: "behind /o", actual: tools.UpToLock[^1]);
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class StaleCheckoutTests : TestBase
         Assert.Equal(expected: ["info oneshot version: abc", STALE], actual: log.Lines);
         Assert.Equal(
             expected: ["behind /o", PAYLOAD, CURL_ARGS + "https://a >null", RECORD],
-            actual: tools.Calls[^4..]
+            actual: tools.UpToLock[^4..]
         );
     }
 
@@ -147,7 +147,7 @@ public sealed class StaleCheckoutTests : TestBase
                 CURL_ARGS + "https://a >null",
                 "record /state /state/.self_update_stale__global.state 1766000000\n",
             ],
-            actual: tools.Calls[^3..]
+            actual: tools.UpToLock[^3..]
         );
     }
 
@@ -214,7 +214,7 @@ public sealed class StaleCheckoutTests : TestBase
             ],
             actual: log.Lines
         );
-        Assert.Equal(expected: "behind /o", actual: tools.Calls[^1]);
+        Assert.Equal(expected: "behind /o", actual: tools.UpToLock[^1]);
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public sealed class StaleCheckoutTests : TestBase
             ],
             actual: log.Lines
         );
-        Assert.Equal(expected: PAYLOAD, actual: tools.Calls[^1]);
+        Assert.Equal(expected: PAYLOAD, actual: tools.UpToLock[^1]);
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public sealed class StaleCheckoutTests : TestBase
         Assert.Equal(
             expected: "curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"p\":1} "
                 + "https://a >null",
-            actual: tools.Calls[^2]
+            actual: tools.UpToLock[^2]
         );
     }
 
@@ -305,7 +305,7 @@ public sealed class StaleCheckoutTests : TestBase
         (_, FakeBashLog log) = await this.RunAsync(tools);
 
         Assert.Equal(expected: ["info oneshot version: abc", STALE], actual: log.Lines);
-        Assert.Equal(expected: PAYLOAD, actual: tools.Calls[^1]);
+        Assert.Equal(expected: PAYLOAD, actual: tools.UpToLock[^1]);
     }
 
     [Fact]
@@ -344,7 +344,7 @@ public sealed class StaleCheckoutTests : TestBase
         (bool carryOn, _) = await this.RunAsync(tools);
 
         Assert.False(condition: carryOn, userMessage: "the run stops");
-        Assert.Equal(expected: "behind /o", actual: tools.Calls[^1]);
+        Assert.Equal(expected: "behind /o", actual: tools.UpToLock[^1]);
     }
 
     private static bool IsBehind(string call)
@@ -398,7 +398,8 @@ public sealed class StaleCheckoutTests : TestBase
             ConfigDirectoryBytes: Encoding.UTF8.GetBytes("/c"),
             SshAuthSockBytes: null,
             BlockedSignals: 0,
-            Work: "/w"
+            Work: "/w",
+            RetentionDays: "30"
         );
         StartUpOutcome outcome = await new StartUpChecks(tools: tools, log: log).RunAsync(
             values: values,

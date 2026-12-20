@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Unicode;
@@ -36,6 +37,26 @@ public sealed class StartUpTools : IStartUpTools
     private const uint FILE_TYPE = 0xF000;
 
     private const uint SOCKET = 0xC000;
+
+    // ENOTSUP, for a platform the calls are not made on
+    private const int NOT_SUPPORTED = 95;
+
+    // fcntl's F_DUPFD and F_GETFD, and FD_CLOEXEC
+    private const int DUPLICATE_FROM = 0;
+
+    private const int GET_DESCRIPTOR_FLAGS = 1;
+
+    private const int SET_DESCRIPTOR_FLAGS = 2;
+
+    private const int CLOSE_ON_EXEC_FLAG = 1;
+
+    // O_WRONLY | O_CREAT | O_TRUNC, and O_CLOEXEC until the descriptor is placed (dup2 and F_DUPFD clear it)
+    private const int WRITE_TRUNCATE = 0x1 | 0x40 | 0x200 | 0x80000;
+
+    private const int NEW_FILE_MODE = 0x1B6;
+
+    // LOCK_EX | LOCK_NB
+    private const int LOCK_EXCLUSIVE_NOW = 2 | 4;
 
     private readonly Dictionary<string, ReadOnlyMemory<byte>> _assigned = [with(StringComparer.Ordinal)];
     private readonly Func<IReadOnlyList<ReadOnlyMemory<byte>>> _environment;
@@ -358,6 +379,147 @@ public sealed class StartUpTools : IStartUpTools
         {
             return exception.Message;
         }
+    }
+
+    public async ValueTask<ToolAnswer> StateAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        await using MemoryStream output = new();
+        int status = await new StateCommandRunner(
+            queries: new StateQueries(this._time),
+            input: static () => Stream.Null,
+            environment: this._getVariable
+        ).RunAsync(args: arguments, output: output, error: this._error, cancellationToken: cancellationToken);
+
+        return new(Status: status, Output: output.ToArray());
+    }
+
+    public MakeDirectoryFailure? MakeDirectoryParentsFailure(ReadOnlySpan<byte> directory)
+    {
+        return OperatingSystem.IsLinux()
+            ? ShellSteps.MakeDirectoryParentsFailure(directory)
+            : new(Path: directory.ToArray(), Shown: directory.ToArray(), Error: NOT_SUPPORTED, Stat: false);
+    }
+
+    public DescriptorUse Descriptor(int descriptor)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return DescriptorUse.CLOSED;
+        }
+
+        int flags = NativeMethods.Control(descriptor: descriptor, command: GET_DESCRIPTOR_FLAGS, argument: 0);
+
+        if (flags < 0)
+        {
+            return DescriptorUse.CLOSED;
+        }
+
+        return (flags & CLOSE_ON_EXEC_FLAG) == 0 ? DescriptorUse.INHERITED : DescriptorUse.RUNTIME;
+    }
+
+    public int OpenForWriting(ReadOnlySpan<byte> path, int? at, out int error)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            error = NOT_SUPPORTED;
+
+            return -1;
+        }
+
+        int opened = UnixFiles.OpenAt(
+            directory: UnixFiles.WorkingDirectory,
+            path: path,
+            flags: WRITE_TRUNCATE,
+            mode: NEW_FILE_MODE,
+            error: out error
+        );
+
+        if (opened < 0)
+        {
+            return -1;
+        }
+
+        if (at == opened)
+        {
+            // Opened where it goes: dup2 would leave close-on-exec set
+            return NativeMethods.Control(descriptor: opened, command: SET_DESCRIPTOR_FLAGS, argument: 0) == 0
+                ? opened
+                : Failed(descriptor: opened, error: out error);
+        }
+
+        int placed = at is { } target
+            ? NativeMethods.Duplicate(descriptor: opened, target: target)
+            : NativeMethods.Control(
+                descriptor: opened,
+                command: DUPLICATE_FROM,
+                argument: RunLock.FirstVariableDescriptor
+            );
+        error = placed < 0 ? Marshal.GetLastPInvokeError() : 0;
+
+        if (placed != opened)
+        {
+            _ = NativeMethods.Close(opened);
+        }
+
+        return placed;
+    }
+
+    // Closes a descriptor that could not be placed: -1, with the errno
+    [SupportedOSPlatform("linux")]
+    private static int Failed(int descriptor, out int error)
+    {
+        error = Marshal.GetLastPInvokeError();
+        _ = NativeMethods.Close(descriptor);
+
+        return -1;
+    }
+
+    public int LockExclusive(int descriptor)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return NOT_SUPPORTED;
+        }
+
+        return NativeMethods.Lock(descriptor: descriptor, operation: LOCK_EXCLUSIVE_NOW) == 0
+            ? 0
+            : Marshal.GetLastPInvokeError();
+    }
+
+    public void CloseDescriptor(int descriptor)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            _ = NativeMethods.Close(descriptor);
+        }
+    }
+
+    public IReadOnlyList<string>? Entries(string directory)
+    {
+        try
+        {
+            return [.. new DirectoryInfo(directory).EnumerateFileSystemInfos().Select(static entry => entry.Name)];
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public bool IsDirectory(string path)
+    {
+        return OperatingSystem.IsLinux()
+            && UnixFiles.StatusAt(
+                directory: UnixFiles.WorkingDirectory,
+                path: Encoding.UTF8.GetBytes(path),
+                follow: true,
+                error: out _
+            )
+                is { IsDirectory: true };
     }
 
     public void Assign(string name, ReadOnlyMemory<byte> value)

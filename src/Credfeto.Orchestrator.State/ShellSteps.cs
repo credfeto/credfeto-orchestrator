@@ -82,6 +82,16 @@ public static class ShellSteps
                 : $"mkdir -p {Show(directory)}: mkdir takes it as an option, and makes nothing";
         }
 
+        return MakeDirectoryParentsFailure(directory) is { } failure
+            ? $"mkdir -p {Show(directory)}: {failure.Describe()}"
+            : null;
+    }
+
+    // mkdir -p <directory> as MakeDirectoryParents makes it, for a directory that does not start with a dash: null when
+    // it succeeded, else the failure mkdir reports, naming the path its message names (the parent made or entered so
+    // far for a parent, the whole directory for the last part)
+    public static MakeDirectoryFailure? MakeDirectoryParentsFailure(ReadOnlySpan<byte> directory)
+    {
         uint umask = UnixFiles.ReadUmask();
         int current = UnixFiles.WorkingDirectory;
 
@@ -91,7 +101,7 @@ public static class ShellSteps
                 directory: directory,
                 umask: umask,
                 current: ref current,
-                failure: out string? failure
+                failure: out MakeDirectoryFailure? failure
             );
 
             return failure ?? MakeLast(directory: directory, last: directory[prefix..], current: current);
@@ -103,7 +113,12 @@ public static class ShellSteps
     }
 
     // mkancesdirs: makes and enters each parent, giving back where the last part starts
-    private static int MakeParents(ReadOnlySpan<byte> directory, uint umask, ref int current, out string? failure)
+    private static int MakeParents(
+        ReadOnlySpan<byte> directory,
+        uint umask,
+        ref int current,
+        out MakeDirectoryFailure? failure
+    )
     {
         int separator = -1;
         int component = 0;
@@ -135,7 +150,12 @@ public static class ShellSteps
 
                 if (!name.SequenceEqual("."u8))
                 {
-                    failure = EnterParent(directory: directory, name: name, umask: umask, current: ref current);
+                    failure = EnterParent(
+                        directory: directory[..separator],
+                        name: name,
+                        umask: umask,
+                        current: ref current
+                    );
 
                     if (failure is not null)
                     {
@@ -148,7 +168,8 @@ public static class ShellSteps
         }
     }
 
-    private static string? EnterParent(
+    // directory is the path up to the end of this parent, which mkdir's message names
+    private static MakeDirectoryFailure? EnterParent(
         ReadOnlySpan<byte> directory,
         ReadOnlySpan<byte> name,
         uint umask,
@@ -176,7 +197,7 @@ public static class ShellSteps
             error = made;
         }
 
-        return $"mkdir -p {Show(directory)}: cannot create directory {Show(name)}: {UnixFiles.Describe(error)}";
+        return new(Path: directory.ToArray(), Shown: name.ToArray(), Error: error, Stat: false);
     }
 
     // make_ancestor: mkdir (name, 0777) with u+wx taken out of the umask while it runs
@@ -258,7 +279,7 @@ public static class ShellSteps
         return 0;
     }
 
-    private static string? MakeLast(ReadOnlySpan<byte> directory, ReadOnlySpan<byte> last, int current)
+    private static MakeDirectoryFailure? MakeLast(ReadOnlySpan<byte> directory, ReadOnlySpan<byte> last, int current)
     {
         int error = UnixFiles.MakeDirectoryAt(directory: current, path: last, mode: NEW_DIRECTORY_MODE);
 
@@ -283,11 +304,11 @@ public static class ShellSteps
 
             if (status is null && error == EXISTS && statusError != NOT_FOUND && statusError != NOT_A_DIRECTORY)
             {
-                return $"mkdir -p {Show(directory)}: cannot stat {Show(directory)}: {UnixFiles.Describe(statusError)}";
+                return new(Path: directory.ToArray(), Shown: directory.ToArray(), Error: statusError, Stat: true);
             }
         }
 
-        return $"mkdir -p {Show(directory)}: cannot create directory {Show(directory)}: {UnixFiles.Describe(error)}";
+        return new(Path: directory.ToArray(), Shown: directory.ToArray(), Error: error, Stat: false);
     }
 
     // > path, then one write of content: bash opens the file with O_WRONLY | O_CREAT | O_TRUNC and mode 0666 (links

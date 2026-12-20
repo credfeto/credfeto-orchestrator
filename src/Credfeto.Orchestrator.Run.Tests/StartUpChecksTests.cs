@@ -45,6 +45,9 @@ public sealed class StartUpChecksTests : TestBase
                 "config validate --config-dir /c --uid 1000 --missing GIT_USER_NAME --missing GIT_USER_EMAIL"
                     + " --missing GIT_SIGNING_KEY",
                 "config disk-space --work /w --home /h",
+                "mkdir -p /state/locks",
+                "open /state/locks/_global.lock at 9",
+                "flock 9",
             ],
             actual: tools.Calls
         );
@@ -311,7 +314,8 @@ public sealed class StartUpChecksTests : TestBase
             ConfigDirectoryBytes: Encoding.UTF8.GetBytes("/c"),
             SshAuthSockBytes: null,
             BlockedSignals: 0,
-            Work: "/w"
+            Work: "/w",
+            RetentionDays: "30"
         );
     }
 

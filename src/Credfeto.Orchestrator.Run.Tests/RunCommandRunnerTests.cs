@@ -284,6 +284,8 @@ public sealed class RunCommandRunnerTests : TestBase
         "/c",
         "--work",
         "/w",
+        "--retention-days",
+        "30",
     ];
 
     [Fact]
@@ -433,6 +435,61 @@ public sealed class RunCommandRunnerTests : TestBase
     }
 
     [Fact]
+    public static async Task ACheckRefusesARunLockTheToolCannotTakeAsBashDoesAsync()
+    {
+        FakeStartUpTools tools = new();
+        tools.Variables["LANGUAGE"] = "de";
+
+        (int status, string output, string error) = await RunAsync(
+            process: new(),
+            args: ["run", "check", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: LANGUAGE is set\n", actual: error);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public static async Task AnExecThatCannotTakeTheRunLockAsBashDoesLeavesItAndTheDigestToBashAsync(bool refused)
+    {
+        FakeProcessImage process = new() { ExecErrno = 2 };
+        FakeStartUpTools tools = new();
+        tools.Git["/o"] = FakeStartUpTools.Answer(status: 0, output: "abc\n");
+
+        if (refused)
+        {
+            tools.Variables["LANGUAGE"] = "de";
+        }
+        else
+        {
+            tools.Unopenable.Add("/state/locks/acme.lock");
+        }
+
+        _ = await RunAsync(
+            process: process,
+            args: ["run", "exec", .. StartUp, .. Options, "--owner", "x"],
+            tools: tools
+        );
+
+        Assert.DoesNotContain(collection: tools.Calls, filter: static call =>
+            call.StartsWith("flock", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(collection: tools.Calls, filter: static call =>
+            call.StartsWith("state ", StringComparison.Ordinal)
+        );
+        Assert.Equal(
+            expected: refused ? 0 : 2,
+            actual: tools.Calls.Count(static call => call.Contains("/state/locks", StringComparison.Ordinal))
+        );
+        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_LOCKED=0", actual: process.Calls[^3]);
+        Assert.Equal(expected: "exec", actual: process.Calls[^1]);
+    }
+
+    [Fact]
     public static async Task ExecWithStartUpChecksThenRunsOneshotAsync()
     {
         FakeProcessImage process = new() { ExecErrno = 2 };
@@ -456,10 +513,20 @@ public sealed class RunCommandRunnerTests : TestBase
                 "config validate --config-dir /c --uid 1000 --owner acme --missing GIT_USER_NAME"
                     + " --missing GIT_USER_EMAIL --missing GIT_SIGNING_KEY",
                 "config disk-space --work /w --home ",
+                "mkdir -p /state/locks",
+                "open /state/locks/acme.lock at 9",
+                "flock 9",
+                "mkdir -p /state/acme",
+                "open /state/acme/.digest.lock at 10",
+                "flock 10",
+                "state digest-due --state-dir /state --owner acme --today 2025-12-17 --retention-days 30 --ctype "
+                    + " --collate ",
+                "close 10",
                 "stop /run/agent me",
             ],
             actual: tools.Calls
         );
+        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_LOCKED=1", actual: process.Calls[^3]);
         Assert.Equal(expected: "exec", actual: process.Calls[^1]);
         Assert.Contains(collection: process.Calls, filter: static call =>
             StringComparer.Ordinal.Equals(x: call, y: "setenv ORCHESTRATOR_RUN_CGROUP_PARENT=")
@@ -537,7 +604,7 @@ public sealed class RunCommandRunnerTests : TestBase
         Assert.Equal(expected: 1, actual: status);
         Assert.Equal(
             expected: "setenv ORCHESTRATOR_RUN_CGROUP_PARENT=/system.slice/o.service",
-            actual: process.Calls[^3]
+            actual: process.Calls[^4]
         );
         Assert.Equal(expected: "exec", actual: process.Calls[^1]);
     }

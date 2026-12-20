@@ -25,5 +25,6 @@ public sealed record StartUpValues(
     ReadOnlyMemory<byte> ConfigDirectoryBytes,
     ReadOnlyMemory<byte>? SshAuthSockBytes,
     ulong BlockedSignals,
-    string Work
+    string Work,
+    string RetentionDays
 );

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -83,6 +84,35 @@ public interface IStartUpTools
 
     // mkdir -p of directory, its failure ignored, then printf '%s' of content > path, whose failure is ignored too
     void Record(string directory, string path, ReadOnlyMemory<byte> content);
+
+    // What credfeto-orchestrator state <arguments> prints on stdout given no stdin, and its exit status; its own
+    // messages go to stderr, as they did from bash (lib/state's _state_tool_read and _state_tool_write)
+    ValueTask<ToolAnswer> StateAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken);
+
+    // mkdir -p directory as GNU mkdir makes it (the directory does not start with a dash): null when it succeeded, else
+    // the failure its message names
+    MakeDirectoryFailure? MakeDirectoryParentsFailure(ReadOnlySpan<byte> directory);
+
+    // How descriptor is open in this process
+    DescriptorUse Descriptor(int descriptor);
+
+    // bash's > redirection of path in an exec (O_WRONLY | O_CREAT | O_TRUNC, mode 0666 under the umask), the
+    // descriptor placed at `at` as exec N> places it, or with at null at the lowest free from 10 as exec {var}> places
+    // it, without close-on-exec: the descriptor, or -1 with the errno in error
+    int OpenForWriting(ReadOnlySpan<byte> path, int? at, out int error);
+
+    // flock(descriptor, LOCK_EX | LOCK_NB), as flock --exclusive --nonblock takes it: 0 when locked, else the errno
+    int LockExclusive(int descriptor);
+
+    // exec {var}>&-
+    void CloseDescriptor(int descriptor);
+
+    // The names in directory, as its glob reads them (not . or ..; a name that is not UTF-8 holds U+FFFD), or null when
+    // it cannot be read
+    IReadOnlyList<string>? Entries(string directory);
+
+    // [ -d path ]: a directory, following links
+    bool IsDirectory(string path);
 
     // name=value as main assigns a shell variable: when name was exported to the tool (an entry of the environment bash
     // gave it), every command run after this gets value

@@ -29,6 +29,10 @@ public sealed class RunCommandRunner
 
     public const string CgroupParentVariable = "ORCHESTRATOR_RUN_CGROUP_PARENT";
 
+    // Set to 1 for the oneshot run exec runs when the tool took the run lock on descriptor 9 and ran the daily digest
+    // (slice 114 of ~122), and removed otherwise (lib/pinned-exec's take_run_exec_mark takes it and removes it)
+    public const string LockedVariable = "ORCHESTRATOR_RUN_LOCKED";
+
     private const int SIGCHLD = 17;
 
     private readonly IProcessImage _process;
@@ -109,10 +113,11 @@ public sealed class RunCommandRunner
         StartUpValues? startUp = command.StartUp is null
             ? null
             : Values(options: command.StartUp, args: args, raw: raw, blockedSignals: command.BlockedSignals);
+        bool check = StringComparer.Ordinal.Equals(x: command.Query, y: RunCommandParser.Check);
         string? refusal = this.Refusal(command: command, oneshot: oneshot.Span)
             ?? StartUpRefusal(command: command, raw: raw)
-            ?? (startUp is null ? null : this._startUp.Refusal());
-        bool check = StringComparer.Ordinal.Equals(x: command.Query, y: RunCommandParser.Check);
+            ?? (startUp is null ? null : this._startUp.Refusal())
+            ?? (startUp is not null && check ? this._startUp.LockRefusal(startUp) : null);
 
         if (refusal is null && check)
         {
@@ -185,7 +190,8 @@ public sealed class RunCommandRunner
                 return outcome.StopStatus.Value;
             }
 
-            string? notSet = this._process.SetVariable(name: CgroupParentVariable, value: outcome.CgroupParent.Span);
+            string? notSet = this._process.SetVariable(name: CgroupParentVariable, value: outcome.CgroupParent.Span)
+                ?? this._process.SetVariable(name: LockedVariable, value: outcome.Locked ? "1"u8 : "0"u8);
 
             if (notSet is not null)
             {
@@ -225,7 +231,8 @@ public sealed class RunCommandRunner
             ConfigDirectoryBytes: raw[options.ConfigDirectory],
             SshAuthSockBytes: options.SshAuthSock is null ? null : raw[options.SshAuthSock.Value],
             BlockedSignals: blockedSignals,
-            Work: args[options.Work]
+            Work: args[options.Work],
+            RetentionDays: args[options.RetentionDays]
         );
     }
 
