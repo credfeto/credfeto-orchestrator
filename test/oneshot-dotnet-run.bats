@@ -667,10 +667,22 @@ _block_the_lock() {
     touch "${ORCHESTRATOR_STATE_DIR}/locks"
 }
 
+# setup_cgroup_leaf reads the cgroup of whatever runs the tests (a CI runner's is a system service's): a stand-in cut
+# answers one outside /system.slice for it, so the switched-off run's leaf does nothing, as the re-run the stand-in
+# tool hands an empty parent does, and every other cut is the real one
+_pin_the_cgroup() {
+    local real
+    real=$(command -v cut)
+    printf '#!/usr/bin/env bash\n[ "$*" != "-d: -f3 /proc/self/cgroup" ] || { printf "%%s\\n" /user.slice; exit 0; }\nexec %q "$@"\n' \
+        "${real}" > "${STUB_BIN}/cut"
+    chmod +x "${STUB_BIN}/cut"
+}
+
 # Runs the real oneshot as a process with the switch set to $1, to the lock (_block_the_lock), and prints its stdout and
 # stderr; the stand-in's version is pinned, so the self-install has nothing to do
 _oneshot_to_the_lock() {
     _block_the_lock
+    [ -x "${STUB_BIN}/cut" ] || _pin_the_cgroup
     env -u ORCHESTRATOR_CMD -u ORCHESTRATOR_RUN_EXEC -u SSH_AUTH_SOCK -u ORCHESTRATOR_SELF_UPDATE_MANAGED \
         -u ORCHESTRATOR_RUN_CGROUP_PARENT ORCHESTRATOR_DOTNET_RUN="$1" ORCHESTRATOR_CMD_VERSION=9.9.9-main \
         "${REPO_ROOT}/oneshot" --owner acme 2>&1
