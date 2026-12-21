@@ -232,13 +232,14 @@ exec_pinned_oneshot() {
 }
 
 # The tick through the tool's run (slice 109 of ~117 of #252): with ORCHESTRATOR_DOTNET_RUN=1, main() hands the tick to
-# `credfeto-orchestrator run exec`, which runs this same oneshot again, with the same arguments, through execv. Nothing
-# of the tick moves yet: this is the seam later slices move the tick's regions through. The process ID survives both
-# execs, so the mark is the PID: ORCHESTRATOR_RUN_EXEC=<pid> tells the re-run oneshot it was started by the tool for
-# this run, and an ORCHESTRATOR_RUN_EXEC with any other value is a stray one, removed and otherwise ignored.
+# `credfeto-orchestrator run exec`, which runs this same oneshot again, with the same arguments: since slice 117 of ~123
+# (`run exec --child`) as its child, which it waits for and ends as, so that it can later own the loop over the work
+# queue. This oneshot execs the tool, so the tool keeps this process's ID, and the re-run is its child: the mark is that
+# PID, ORCHESTRATOR_RUN_EXEC=<pid>, which tells the re-run oneshot whose parent has it that it was started by the tool
+# for this run; an ORCHESTRATOR_RUN_EXEC with any other value is a stray one, removed and otherwise ignored.
 
 # Called by main() before exec_pinned_oneshot: sets ONESHOT_RUN_REEXEC to 1 when the tool's run started this oneshot
-# (ORCHESTRATOR_RUN_EXEC is this process's PID), else 0, and always removes ORCHESTRATOR_RUN_EXEC, so nothing this run
+# (ORCHESTRATOR_RUN_EXEC is the PID of this process's parent, the tool's run, slice 117 of ~123), else 0, and always removes ORCHESTRATOR_RUN_EXEC, so nothing this run
 # starts sees it. A re-run skips what the first pass already did: pinned execution, the self-install and the hand-over
 # itself. In a re-run it also takes ORCHESTRATOR_RUN_CGROUP_PARENT, the cgroup parent the tool's run handed back after
 # its cgroup leaf (slice 113 of ~120 of #252), into _ONESHOT_RUN_CGROUP_PARENT (_ONESHOT_RUN_CGROUP_PARENT_GIVEN=1)
@@ -259,7 +260,7 @@ take_run_exec_mark() {
     _ONESHOT_RUN_WORK_QUEUE=()
     _ONESHOT_RUN_WORK_QUEUE_GIVEN=0
     [ -n "${ORCHESTRATOR_RUN_EXEC+set}" ] || return 0
-    [ "${ORCHESTRATOR_RUN_EXEC}" = "$$" ] && ONESHOT_RUN_REEXEC=1
+    [ "${ORCHESTRATOR_RUN_EXEC}" = "${PPID}" ] && ONESHOT_RUN_REEXEC=1
     unset ORCHESTRATOR_RUN_EXEC
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
     if [ -n "${ORCHESTRATOR_RUN_CGROUP_PARENT+set}" ]; then
@@ -401,6 +402,9 @@ _RUN_GITHUB_OPTIONS=(status-url mcp-url login-attempts login-delay component ser
 # The work queue's options of run (slice 116 of ~122 of #252): the priorities feed's URL and its retry count and delay
 _RUN_QUEUE_OPTIONS=(priorities-url priorities-attempts priorities-delay)
 
+# The option of run that runs this oneshot as the tool's child (slice 117 of ~123 of #252), which takes no value
+_RUN_CHILD_OPTIONS=(child)
+
 # Returns 0 when the checked tool lists `run <command> --<option>` (command check or exec) for every GitHub steps'
 # option, else 1, printing the first it does not list
 _run_lists_github_options() {
@@ -439,14 +443,15 @@ _run_lists_options() {
 # the work queue, given PRIORITIES_URL, PRIORITIES_FETCH_RETRY_ATTEMPTS and PRIORITIES_FETCH_RETRY_DELAY_SECS, read by
 # running the tool as read_work_queue did, whose failures send main's notice, die and exit 1), puts back
 # the process state the .NET runtime changes at start-up (the ignored and blocked signals and the soft open-files limit,
-# passed from this shell) and runs this oneshot ($0) again with the same arguments and the environment as it is, plus
+# passed from this shell) and runs this oneshot ($0) again (slice 117 of ~123, --child: as its child, which it waits
+# for, passing on the signals it gets, and ends as) with the same arguments and the environment as it is, plus
 # the ORCHESTRATOR_RUN_EXEC mark and ORCHESTRATOR_RUN_CGROUP_PARENT, the cgroup parent its cgroup leaf set, and
 # ORCHESTRATOR_RUN_LOCKED, 1 when it took the lock (0 when it left the lock and the digest to bash), and with 1
 # ORCHESTRATOR_RUN_GH_ME, the login it resolved, and ORCHESTRATOR_RUN_WORK_QUEUE, the descriptor of its work-queue
 # answer (take_run_exec_mark takes them all). It does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
 # check_orchestrator_cmd_capabilities checked, that tool lists `run check`, `run exec` and both with --start-up,
-# --state-dir, --config-dir, --work, --retention-days, the GitHub steps' options (_run_lists_github_options) and the
-# work queue's (_RUN_QUEUE_OPTIONS), and
+# --state-dir, --config-dir, --work, --retention-days, the GitHub steps' options (_run_lists_github_options), the
+# work queue's (_RUN_QUEUE_OPTIONS) and --child (_RUN_CHILD_OPTIONS), and
 # `run check` with the same arguments prints exactly
 # "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash
 # exactly as with the switch off. The switch off returns 0 at once, saying nothing.
@@ -490,8 +495,8 @@ exec_oneshot_through_tool() {
         return 0
     fi
     local unlisted
-    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}") \
-        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}"); then
+    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}") \
+        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}"); then
         warn "${reason} the installed tool does not list run with --${unlisted}"
         return 0
     fi
@@ -534,7 +539,7 @@ exec_oneshot_through_tool() {
     [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")
     [ -z "${SSH_AUTH_SOCK:-}" ] || start_up+=(--ssh-auth-sock "${SSH_AUTH_SOCK}")
     local -a run_args=(--oneshot "$0" --ignored-signals "${signal_sets% *}" --blocked-signals "${signal_sets#* }"
-        --open-files "${open_files}" "${start_up[@]}" -- "$@")
+        --open-files "${open_files}" "${start_up[@]}" --child -- "$@")
     # Read as NUL-separated records, the check's status the last: a command substitution would drop a NUL byte from
     # the answer (and warn), so "re<NUL>ady" would pass as ready; here the answer is exactly one record
     local -a records=()
