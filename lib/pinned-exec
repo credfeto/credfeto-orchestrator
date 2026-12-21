@@ -246,7 +246,8 @@ exec_pinned_oneshot() {
 # sets to 1 when it took the run lock and ran the daily digest, 0 when it left both to bash (slice 114 of ~122 of #252;
 # _ONESHOT_RUN_LOCKED, empty for any other value), and for ORCHESTRATOR_RUN_GH_ME, the GitHub login the tool's run
 # resolved after the lock, empty when it could not (slice 115 of ~122 of #252; _ONESHOT_RUN_GH_ME, with
-# _ONESHOT_RUN_GH_ME_GIVEN=1 when it was set at all).
+# _ONESHOT_RUN_GH_ME_GIVEN=1 when it was set at all), and for ORCHESTRATOR_RUN_WORK_QUEUE, the descriptor the tool's run
+# left its work-queue answer on (slice 116 of ~122 of #252), which is read and closed at once (_take_run_work_queue).
 # Returns 0.
 take_run_exec_mark() {
     ONESHOT_RUN_REEXEC=0
@@ -255,6 +256,8 @@ take_run_exec_mark() {
     _ONESHOT_RUN_LOCKED=""
     _ONESHOT_RUN_GH_ME=""
     _ONESHOT_RUN_GH_ME_GIVEN=0
+    _ONESHOT_RUN_WORK_QUEUE=()
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=0
     [ -n "${ORCHESTRATOR_RUN_EXEC+set}" ] || return 0
     [ "${ORCHESTRATOR_RUN_EXEC}" = "$$" ] && ONESHOT_RUN_REEXEC=1
     unset ORCHESTRATOR_RUN_EXEC
@@ -271,6 +274,25 @@ take_run_exec_mark() {
         _ONESHOT_RUN_GH_ME_GIVEN=1
     fi
     unset ORCHESTRATOR_RUN_GH_ME
+    [ -z "${ORCHESTRATOR_RUN_WORK_QUEUE+set}" ] || _take_run_work_queue "${ORCHESTRATOR_RUN_WORK_QUEUE}"
+    unset ORCHESTRATOR_RUN_WORK_QUEUE
+    return 0
+}
+
+# Reads the work-queue answer the tool's run left on descriptor <fd> (slice 116 of ~122 of #252: the tool's discovery
+# work-queue answer, from the temporary file read_work_queue would have used, removed since) into
+# _ONESHOT_RUN_WORK_QUEUE, one record a NUL-ended field, as read_work_queue's mapfile reads it, with
+# _ONESHOT_RUN_WORK_QUEUE_GIVEN=1, then closes the descriptor, so nothing this oneshot runs inherits it. Only a
+# descriptor number from 10 (never the run lock's 9, nor this shell's standard ones) that is open on a regular file is
+# read, so a wrong number can neither block on a pipe or terminal nor take the lock away. Returns 0.
+_take_run_work_queue() {
+    local fd="$1"
+    case "${fd}" in
+        "" | 0* | *[!0123456789]*) return 0 ;;
+    esac
+    [ "${#fd}" -le 9 ] && [ "${fd}" -ge 10 ] && [ -f "/proc/self/fd/${fd}" ] || return 0
+    mapfile -d '' -t _ONESHOT_RUN_WORK_QUEUE <&"${fd}" && _ONESHOT_RUN_WORK_QUEUE_GIVEN=1
+    exec {fd}<&-
     return 0
 }
 
@@ -313,7 +335,10 @@ _run_exec_signal_sets() {
 # _GH_ME the login the tool's run handed back (take_run_exec_mark; empty when it could not resolve one) when the tool
 # lists run exec with the GitHub steps' options (_run_lists_github_options), so its run also ran the GitHub health gate,
 # accepted the owner's repository invitations and resolved the login (slice 115 of ~122 of #252); with no login handed
-# back it warns once and main runs the three itself. Returns 0.
+# back it warns once and main runs the three itself. With those done, ONESHOT_RUN_QUEUE_DONE is 1 when the tool also
+# lists run exec with the work queue's options and handed back a work-queue answer (slice 116 of ~122 of #252) that
+# read_work_queue's own reading (_work_queue_parse, lib/github) takes, which sets the work list's globals; else it warns
+# once and main reads the queue itself. Returns 0.
 # shellcheck disable=SC2034  # ONESHOT_RUN_START_UP_DONE is read by oneshot's main and lib/core
 take_run_start_up_mark() {
     local owner="${1:-}"
@@ -321,6 +346,7 @@ take_run_start_up_mark() {
     ONESHOT_RUN_CGROUP_DONE=0
     ONESHOT_RUN_LOCK_DONE=0
     ONESHOT_RUN_GITHUB_DONE=0
+    ONESHOT_RUN_QUEUE_DONE=0
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
@@ -349,6 +375,14 @@ take_run_start_up_mark() {
         if _run_lists_github_options exec > /dev/null && [ "${_ONESHOT_RUN_GH_ME_GIVEN}" = 1 ]; then
             ONESHOT_RUN_GITHUB_DONE=1
             _GH_ME="${_ONESHOT_RUN_GH_ME}"
+            # The work queue after the login: the tool's run read it and handed its answer back
+            if _run_lists_options exec "${_RUN_QUEUE_OPTIONS[@]}" > /dev/null \
+                && [ "${_ONESHOT_RUN_WORK_QUEUE_GIVEN}" = 1 ] \
+                && _work_queue_parse "${_ONESHOT_RUN_WORK_QUEUE[@]+"${_ONESHOT_RUN_WORK_QUEUE[@]}"}"; then
+                ONESHOT_RUN_QUEUE_DONE=1
+                return 0
+            fi
+            warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the work queue; reading it in bash"
             return 0
         fi
         warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the GitHub login; running the GitHub health gate, the invitations and the login in bash"
@@ -364,12 +398,22 @@ take_run_start_up_mark() {
 # retry count and delay, and the health gate's three lists
 _RUN_GITHUB_OPTIONS=(status-url mcp-url login-attempts login-delay component serious-impact outage-status)
 
+# The work queue's options of run (slice 116 of ~122 of #252): the priorities feed's URL and its retry count and delay
+_RUN_QUEUE_OPTIONS=(priorities-url priorities-attempts priorities-delay)
+
 # Returns 0 when the checked tool lists `run <command> --<option>` (command check or exec) for every GitHub steps'
 # option, else 1, printing the first it does not list
 _run_lists_github_options() {
-    local option
-    for option in "${_RUN_GITHUB_OPTIONS[@]}"; do
-        if [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run $1 --${option}"$'\n'* ]]; then
+    _run_lists_options "$1" "${_RUN_GITHUB_OPTIONS[@]}"
+}
+
+# Returns 0 when the checked tool lists `run <command> --<option>` (command check or exec) for every option given after
+# the command, else 1, printing the first it does not list
+_run_lists_options() {
+    local command="$1" option
+    shift
+    for option in "$@"; do
+        if [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run ${command} --${option}"$'\n'* ]]; then
             printf '%s' "${option}"
             return 1
         fi
@@ -391,14 +435,18 @@ _run_lists_github_options() {
 # line, stop the ssh-agent and exit 0, and the daily digest rollover, given SESSION_DENIALS_RETENTION_DAYS; slice 115 of
 # ~122: the GitHub health gate, given GITHUB_STATUS_URL and its three lists, whose skip warns, stops the ssh-agent and
 # exits 0, the owner's repository invitations and the login lookup, given ORCHESTRATOR_CFWF_MCP_URL,
-# GH_USER_RETRY_ATTEMPTS and GH_USER_RETRY_DELAY_SECS, each read by running the tool as bash did), puts back
+# GH_USER_RETRY_ATTEMPTS and GH_USER_RETRY_DELAY_SECS, each read by running the tool as bash did; slice 116 of ~122:
+# the work queue, given PRIORITIES_URL, PRIORITIES_FETCH_RETRY_ATTEMPTS and PRIORITIES_FETCH_RETRY_DELAY_SECS, read by
+# running the tool as read_work_queue did, whose failures send main's notice, die and exit 1), puts back
 # the process state the .NET runtime changes at start-up (the ignored and blocked signals and the soft open-files limit,
 # passed from this shell) and runs this oneshot ($0) again with the same arguments and the environment as it is, plus
 # the ORCHESTRATOR_RUN_EXEC mark and ORCHESTRATOR_RUN_CGROUP_PARENT, the cgroup parent its cgroup leaf set, and
 # ORCHESTRATOR_RUN_LOCKED, 1 when it took the lock (0 when it left the lock and the digest to bash), and with 1
-# ORCHESTRATOR_RUN_GH_ME, the login it resolved (take_run_exec_mark takes them all). It does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
+# ORCHESTRATOR_RUN_GH_ME, the login it resolved, and ORCHESTRATOR_RUN_WORK_QUEUE, the descriptor of its work-queue
+# answer (take_run_exec_mark takes them all). It does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
 # check_orchestrator_cmd_capabilities checked, that tool lists `run check`, `run exec` and both with --start-up,
-# --state-dir, --config-dir, --work, --retention-days and the GitHub steps' options (_run_lists_github_options), and
+# --state-dir, --config-dir, --work, --retention-days, the GitHub steps' options (_run_lists_github_options) and the
+# work queue's (_RUN_QUEUE_OPTIONS), and
 # `run check` with the same arguments prints exactly
 # "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash
 # exactly as with the switch off. The switch off returns 0 at once, saying nothing.
@@ -442,7 +490,8 @@ exec_oneshot_through_tool() {
         return 0
     fi
     local unlisted
-    if ! unlisted=$(_run_lists_github_options check) || ! unlisted=$(_run_lists_github_options exec); then
+    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}") \
+        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}"); then
         warn "${reason} the installed tool does not list run with --${unlisted}"
         return 0
     fi
@@ -466,14 +515,16 @@ exec_oneshot_through_tool() {
     # read, the socket and user stop_ssh_agent (the EXIT trap) and preload_ssh_keys use, the state directory and owner
     # (only when there is one) the stale check's Discord notice uses, the config directory validate_config checks, and
     # the WORK directory the disk-space guard reads, the days of session records the daily digest keeps, and the
-    # GitHub steps' status URL, health lists, cfwf MCP server URL and login retries
+    # GitHub steps' status URL, health lists, cfwf MCP server URL and login retries, and the work queue's feed URL and
+    # retries
     local -a start_up=(--start-up --command "${ORCHESTRATOR_CMD}"
         --env-file "${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/.env" --oneshot-dir "${ONESHOT_DIR}"
         --checkout-dir "${ORCHESTRATOR_CHECKOUT_DIR}" --user "$(id -un)" --state-dir "${ORCHESTRATOR_STATE_DIR}"
         --config-dir "${XDG_CONFIG_HOME:-${HOME}/.config}" --work "${WORK:-}"
         --retention-days "${SESSION_DENIALS_RETENTION_DAYS}" --status-url "${GITHUB_STATUS_URL}"
         --mcp-url "${ORCHESTRATOR_CFWF_MCP_URL}" --login-attempts "${GH_USER_RETRY_ATTEMPTS}"
-        --login-delay "${GH_USER_RETRY_DELAY_SECS}")
+        --login-delay "${GH_USER_RETRY_DELAY_SECS}" --priorities-url "${PRIORITIES_URL}"
+        --priorities-attempts "${PRIORITIES_FETCH_RETRY_ATTEMPTS}" --priorities-delay "${PRIORITIES_FETCH_RETRY_DELAY_SECS}")
     local item
     for item in "${GITHUB_HEALTH_COMPONENTS[@]}"; do start_up+=(--component "${item}"); done
     for item in "${GITHUB_HEALTH_SERIOUS_IMPACTS[@]}"; do start_up+=(--serious-impact "${item}"); done

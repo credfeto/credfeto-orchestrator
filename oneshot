@@ -340,11 +340,11 @@ main() {
     # Resolve the login here, before the tool is asked, so _GH_ME stays cached for the rest of the run. A failure is
     # not fatal: the feed is then fetched without the user parameter, and later per-item lookups retry the resolution.
     [ "${ONESHOT_RUN_GITHUB_DONE}" = 1 ] || resolve_gh_me || warn "Fetching priorities without the user parameter"
-    info "Fetching priorities from ${PRIORITIES_URL}..."
+    [ "${ONESHOT_RUN_QUEUE_DONE}" = 1 ] || info "Fetching priorities from ${PRIORITIES_URL}..."
     # The owner's items, how many there are, every item's id, itemType, repository and priority (four array entries
-    # an item) and every item's gate (ok, or why the loop skips it before touching anything), read in one call of
-    # the tool (slice 101 of ~110 of #252). A list it cannot read ends the tick: no item is worked on a guess.
-    read_work_queue "${owner_filter}" || queue_rc=$?
+    # an item) and every item's gate (ok, or why the loop skips it), read in one call of the tool (slice 101 of ~110 of
+    # #252); in the tool's re-run its run read them (slice 116). A list it cannot read ends the tick: no guessing.
+    [ "${ONESHOT_RUN_QUEUE_DONE}" = 1 ] || read_work_queue "${owner_filter}" || queue_rc=$?
     case "${queue_rc}" in
         0) ;;
         1|2)

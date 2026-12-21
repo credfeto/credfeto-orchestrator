@@ -693,6 +693,46 @@ work_queue_answer() {
     [ -z "${output}" ]
 }
 
+@test "_work_queue_parse reads an answer as read_work_queue does, silently, emptying every global first (#252)" {
+    local answer
+    _WORK_LIST_JSON=stale _WORK_LIST_COUNT=stale _WORK_ITEM_FIELDS=(stale) _ITEM_GATES=(stale)
+    _ITEM_GATES_IGNORED=(stale) _ITEM_GATES_WARNED=1
+    run --separate-stderr _work_queue_parse ok 1 '[{"id":1}]' 1 bad 1 Issue o/r High skip-setting
+    [ "${status}" -eq 0 ]
+    [ -z "${output}${stderr}" ]
+    _work_queue_parse ok 1 '[{"id":1}]' 1 bad 1 Issue o/r High skip-setting
+    [ "${_WORK_LIST_JSON}" = '[{"id":1}]' ]
+    [ "${_WORK_LIST_COUNT}" = 1 ]
+    [ "${_WORK_ITEM_FIELDS[*]}" = "1 Issue o/r High" ]
+    [ "${_ITEM_GATES[*]}" = skip-setting ]
+    [ "${_ITEM_GATES_IGNORED[*]}" = bad ]
+    [ "${_ITEM_GATES_WARNED}" = 0 ]
+
+    run --separate-stderr _work_queue_parse unreachable https://feed.example/p
+    [ "${status}" -eq 1 ]
+    [ -z "${output}${stderr}" ]
+    run --separate-stderr _work_queue_parse unparseable https://feed.example/p
+    [ "${status}" -eq 2 ]
+    [ -z "${output}${stderr}" ]
+
+    for answer in '' 'unreachable' 'unreachable|a|b' 'ok|0|[]' 'ok|0|[]|1|bad' 'ok|1|[{"id":1}]|0|1|Issue|o/r|High|approved' \
+        'ok|1|[{"id":1}]|0|1|Issue|o/r|High|ok|ok' 'ok|1|[{"id":1}]|0|1|Issue|o/r|High'; do
+        local -a fields=()
+        [ -z "${answer}" ] || IFS='|' read -r -a fields <<< "${answer}"
+        _WORK_LIST_JSON=stale _WORK_LIST_COUNT=stale _WORK_ITEM_FIELDS=(stale) _ITEM_GATES=(stale)
+        _ITEM_GATES_IGNORED=(stale) _ITEM_GATES_WARNED=1
+        run --separate-stderr _work_queue_parse "${fields[@]+"${fields[@]}"}"
+        [ "${status}" -eq 3 ]
+        [ -z "${output}${stderr}" ]
+        _work_queue_parse "${fields[@]+"${fields[@]}"}" || true
+        [ -z "${_WORK_LIST_JSON}${_WORK_LIST_COUNT}" ]
+        [ "${#_WORK_ITEM_FIELDS[@]}" -eq 0 ]
+        [ "${#_ITEM_GATES[@]}" -eq 0 ]
+        [ "${#_ITEM_GATES_IGNORED[@]}" -eq 0 ]
+        [ "${_ITEM_GATES_WARNED}" = 0 ]
+    done
+}
+
 @test "item_gate takes the tool's gate and warns about ignored ORCHESTRATOR_SKIP_REPOS entries once, at the first item that reaches the setting (#252)" {
     _ITEM_GATES=(bad-id skip-setting ok)
     _ITEM_GATES_IGNORED=(bad '')
