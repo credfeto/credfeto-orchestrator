@@ -208,6 +208,40 @@ public sealed class WorkQueueStepTests : TestBase
     }
 
     [Fact]
+    public async Task ThePrioritiesRetryValuesAreSentAsGivenAsync()
+    {
+        FakeStartUpTools tools = new();
+        Answer(tools: tools, status: 0, output: "unreachable\0file:///asked\0");
+
+        (WorkQueueOutcome outcome, FakeBashLog log) = await this.RunAsync(
+            tools: tools,
+            login: "steward",
+            settings: new(WebhookUrl: "https://hook/1"u8.ToArray(), Exports: [], Sets: []),
+            attempts: "17",
+            delay: "40"
+        );
+
+        Assert.Equal(expected: 1, actual: outcome.StopStatus);
+        Assert.Equal(
+            expected:
+            [
+                "$(mktemp)",
+                "tool discovery work-queue --url file:///f/feed.json --user steward --owner acme --skip-repos "
+                    + " --attempts 17 --delay-secs 40 >/tmp/tmp.q",
+                "hand-back /tmp/tmp.q",
+                "rm -f /tmp/tmp.q",
+                "discord payload priorities-unreachable --title Priorities API Unreachable [acme]"
+                    + " --url file:///f/feed.json --attempts 17",
+            ],
+            actual: tools.Calls[..5]
+        );
+        Assert.Equal(
+            expected: [FETCHING, "warn Failed to fetch priorities from file:///asked after 17 attempt(s)", FETCH_DIES],
+            actual: log.Lines
+        );
+    }
+
+    [Fact]
     public async Task AnUnreachableFeedWithoutAWebhookOnlyDiesAsync()
     {
         FakeStartUpTools tools = new();
@@ -281,6 +315,9 @@ public sealed class WorkQueueStepTests : TestBase
     [InlineData("ok\01\0[]\00\01\0Issue\0a/b\01\0")]
     [InlineData("ok\02\0[]\00\01\0Issue\0a/b\01\0ok\0")]
     [InlineData("ok\0١\0[]\00\0")]
+    [InlineData("ok\01\0[]\00\01\0Issue\0a/b\01\0approved\0")]
+    [InlineData("ok\01\0[]\00\01\0Issue\0a/b\01\0plan-approved\0")]
+    [InlineData("ok\01\0[]\00\01\0Issue\0a/b\01\0OK\0")]
     public async Task AnAnswerTheShellCannotReadDiesAsync(string answer)
     {
         FakeStartUpTools tools = new();
@@ -403,7 +440,7 @@ public sealed class WorkQueueStepTests : TestBase
         tools.ToolAnswers[QUEUE] = new([FakeStartUpTools.Answer(status: status, output: output)]);
     }
 
-    private static StartUpValues Values(string owner)
+    private static StartUpValues Values(string owner, string attempts, string delay)
     {
         return new StartUpValues(
             Command: "/t/tool"u8.ToArray(),
@@ -431,8 +468,8 @@ public sealed class WorkQueueStepTests : TestBase
             LoginAttempts = "3",
             LoginDelay = "0",
             PrioritiesUrl = "file:///f/feed.json"u8.ToArray(),
-            PrioritiesAttempts = "3",
-            PrioritiesDelay = "2",
+            PrioritiesAttempts = attempts,
+            PrioritiesDelay = delay,
         };
     }
 
@@ -440,7 +477,9 @@ public sealed class WorkQueueStepTests : TestBase
         FakeStartUpTools tools,
         string login,
         string owner = "acme",
-        EnvSettings? settings = null
+        EnvSettings? settings = null,
+        string attempts = "3",
+        string delay = "2"
     )
     {
         FakeBashLog log = new();
@@ -449,7 +488,7 @@ public sealed class WorkQueueStepTests : TestBase
             log: log,
             gitHub: new(tools: tools, log: log)
         ).RunAsync(
-            values: Values(owner),
+            values: Values(owner: owner, attempts: attempts, delay: delay),
             settings: settings ?? EnvSettings.None,
             login: Encoding.UTF8.GetBytes(login),
             cancellationToken: this.CancellationToken()
