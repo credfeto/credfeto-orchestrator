@@ -90,6 +90,20 @@ public static class ChildEnvironment
         ];
     }
 
+    // name=value before a command (bash's temporary assignment, as lib/github's ORCHESTRATOR_CFWF_MCP_URL="..." before
+    // the tool): environment with that entry in place of name's, or added when it has none
+    public static IReadOnlyList<ReadOnlyMemory<byte>> WithAssignment(
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        string name,
+        ReadOnlySpan<byte> value
+    )
+    {
+        List<ReadOnlyMemory<byte>> assigned = [.. environment];
+        Put(environment: assigned, name: name, value: value);
+
+        return assigned;
+    }
+
     // An exported setting with the value load_env_config left it with
     private static ReadOnlyMemory<byte> Changed(string name, ReadOnlyMemory<byte> entry, EnvSettings settings)
     {
