@@ -20,7 +20,10 @@ namespace Credfeto.Orchestrator.Run;
 // --child (slice 117 of ~123) run exec starts that oneshot as its child instead (the same path, arguments, environment,
 // descriptors and process state the exec would have given it), waits for it, sends on to it the signals that would
 // have reached it had it been this process, and ends as it ended: the same exit status, or the same signal. Its
-// re-run takes the mark by its parent's pid, which is the pid bash marked (lib/pinned-exec's take_run_exec_mark).
+// re-run takes the mark by its parent's pid, which is the pid bash marked (lib/pinned-exec's take_run_exec_mark). With
+// --loop (slice 118 of ~123) it also drives that child's per-item loop over the work queue it read: the child asks it
+// for the next item before each one, over a channel the child opens through this process's descriptor table
+// (LoopChannel, LoopSkeleton).
 public sealed class RunCommandRunner
 {
     public const int Ready = 0;
@@ -46,6 +49,11 @@ public sealed class RunCommandRunner
     // queue's answer (the tool's discovery work-queue answer, from the removed temporary file read_work_queue used), and
     // removed otherwise (lib/pinned-exec's take_run_exec_mark reads it, closes it and removes the variable)
     public const string WorkQueueVariable = "ORCHESTRATOR_RUN_WORK_QUEUE";
+
+    // Set for the child oneshot run exec --loop starts (slice 118 of ~123) to where its loop's channel is (LoopChannel's
+    // Location) when the run handed it the work queue and made the channel, and removed otherwise (lib/pinned-exec's
+    // take_run_exec_mark takes it and removes it)
+    public const string LoopVariable = "ORCHESTRATOR_RUN_LOOP";
 
     // The most digits a login retry count or delay may have: run leaves larger values to bash
     private const int MAX_LOGIN_DIGITS = 9;
@@ -209,6 +217,7 @@ public sealed class RunCommandRunner
     )
     {
         int handedBack = -1;
+        int itemCount = 0;
 
         if (startUp is not null)
         {
@@ -243,6 +252,7 @@ public sealed class RunCommandRunner
             }
 
             handedBack = outcome.Locked ? outcome.WorkQueue : -1;
+            itemCount = outcome.ItemCount;
         }
 
         if (command.Child)
@@ -251,7 +261,7 @@ public sealed class RunCommandRunner
                 command: command,
                 raw: raw,
                 oneshot: oneshot,
-                handedBack: handedBack,
+                queue: (handedBack, itemCount),
                 error: error,
                 cancellationToken: cancellationToken
             );
@@ -264,17 +274,31 @@ public sealed class RunCommandRunner
     }
 
     // --child (slice 117 of ~123): oneshot started as the exec would have run it, the work queue's descriptor
-    // (handedBack, -1 for none) then closed here, as the child has its own; waited for, and ended as it ended. Ran is
-    // false only when it could not be started.
+    // (queue.Descriptor, -1 for none) then closed here, as the child has its own; waited for, and ended as it ended. Ran
+    // is false only when it could not be started. With --loop (slice 118 of ~123) and a work queue handed over, the
+    // child's loop runs over queue.ItemCount items, driven from here.
     private async ValueTask<(int Status, bool Ran)> RunChildAsync(
         RunCommand command,
         IReadOnlyList<ReadOnlyMemory<byte>> raw,
         ReadOnlyMemory<byte> oneshot,
-        int handedBack,
+        (int Descriptor, int ItemCount) queue,
         TextWriter error,
         CancellationToken cancellationToken
     )
     {
+        int handedBack = queue.Descriptor;
+        LoopChannel? channel = command.Loop && handedBack >= 0 ? this._process.OpenLoopChannel() : null;
+        string? notSet = channel is null
+            ? this._process.UnsetVariable(LoopVariable)
+            : this._process.SetVariable(name: LoopVariable, value: Encoding.ASCII.GetBytes(channel.Location));
+
+        if (notSet is not null)
+        {
+            await error.WriteLineAsync($"run: {notSet}".AsMemory(), cancellationToken);
+
+            return (Failure, false);
+        }
+
         string? notRestored = this.Restore(command);
 
         if (notRestored is not null)
@@ -302,7 +326,11 @@ public sealed class RunCommandRunner
             return (Failure, false);
         }
 
-        int waitStatus = this._process.WaitForwarding(pid: pid, forward: FORWARDED & ~command.IgnoredSignals);
+        int waitStatus = this._process.WaitForwarding(
+            pid: pid,
+            forward: FORWARDED & ~command.IgnoredSignals,
+            loop: channel is null ? null : new LoopService(channel: channel, skeleton: new(queue.ItemCount))
+        );
 
         if (waitStatus < 0)
         {

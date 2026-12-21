@@ -259,6 +259,8 @@ take_run_exec_mark() {
     _ONESHOT_RUN_GH_ME_GIVEN=0
     _ONESHOT_RUN_WORK_QUEUE=()
     _ONESHOT_RUN_WORK_QUEUE_GIVEN=0
+    _ONESHOT_RUN_LOOP_READ=""
+    _ONESHOT_RUN_LOOP_WRITE=""
     [ -n "${ORCHESTRATOR_RUN_EXEC+set}" ] || return 0
     [ "${ORCHESTRATOR_RUN_EXEC}" = "${PPID}" ] && ONESHOT_RUN_REEXEC=1
     unset ORCHESTRATOR_RUN_EXEC
@@ -277,6 +279,33 @@ take_run_exec_mark() {
     unset ORCHESTRATOR_RUN_GH_ME
     [ -z "${ORCHESTRATOR_RUN_WORK_QUEUE+set}" ] || _take_run_work_queue "${ORCHESTRATOR_RUN_WORK_QUEUE}"
     unset ORCHESTRATOR_RUN_WORK_QUEUE
+    [ -z "${ORCHESTRATOR_RUN_LOOP+set}" ] || _take_run_loop "${ORCHESTRATOR_RUN_LOOP}"
+    unset ORCHESTRATOR_RUN_LOOP
+    return 0
+}
+
+# Takes where the loop's channel is (slice 118 of ~123 of #252), as the tool's run gave it in ORCHESTRATOR_RUN_LOOP:
+# "<read>:<write>", two descriptors of the tool's run (this oneshot's parent), each a decimal number of 1 to 9 digits
+# with no leading 0, that name pipes there. Sets _ONESHOT_RUN_LOOP_READ and _ONESHOT_RUN_LOOP_WRITE to them, or leaves
+# them empty. Returns 0.
+_take_run_loop() {
+    # Bytes, not characters: the value is the tool's, whatever this run's locale makes of it
+    local LC_ALL=C
+    local location="$1" in_fd out_fd
+    case "${location}" in
+        *:*:* | *[!0123456789:]*) return 0 ;;
+        *:*) ;;
+        *) return 0 ;;
+    esac
+    in_fd="${location%:*}"
+    out_fd="${location#*:}"
+    case "${in_fd}:${out_fd}" in
+        0* | *:0* | :* | *:) return 0 ;;
+    esac
+    [ "${#in_fd}" -le 9 ] && [ "${#out_fd}" -le 9 ] || return 0
+    [ -p "/proc/${PPID}/fd/${in_fd}" ] && [ -p "/proc/${PPID}/fd/${out_fd}" ] || return 0
+    _ONESHOT_RUN_LOOP_READ="${in_fd}"
+    _ONESHOT_RUN_LOOP_WRITE="${out_fd}"
     return 0
 }
 
@@ -348,6 +377,7 @@ take_run_start_up_mark() {
     ONESHOT_RUN_LOCK_DONE=0
     ONESHOT_RUN_GITHUB_DONE=0
     ONESHOT_RUN_QUEUE_DONE=0
+    ONESHOT_RUN_LOOP=0
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
@@ -381,6 +411,13 @@ take_run_start_up_mark() {
                 && [ "${_ONESHOT_RUN_WORK_QUEUE_GIVEN}" = 1 ] \
                 && _work_queue_parse "${_ONESHOT_RUN_WORK_QUEUE[@]+"${_ONESHOT_RUN_WORK_QUEUE[@]}"}"; then
                 ONESHOT_RUN_QUEUE_DONE=1
+                # The loop over that queue (slice 118 of ~123): the tool's run drives it over the channel it handed over
+                _run_lists_options exec "${_RUN_LOOP_OPTIONS[@]}" > /dev/null || return 0
+                if [ -n "${_ONESHOT_RUN_LOOP_READ}" ]; then
+                    ONESHOT_RUN_LOOP=1
+                    return 0
+                fi
+                warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the loop; running the loop in bash"
                 return 0
             fi
             warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the work queue; reading it in bash"
@@ -395,6 +432,37 @@ take_run_start_up_mark() {
     return 0
 }
 
+# Whether main's per-item loop runs item <index> (from 0, the item it would run next) of <count>: returns 0 to run it,
+# 1 to end the loop. Without the loop handed over it is main's own test, index less than count. In the tool's re-run
+# that took the loop (ONESHOT_RUN_LOOP=1, slice 118 of ~123 of #252) the tool's run, which drives the loop, says: it is
+# asked with the fields "next" and the index and answers "item" and an index, or "end", each field ended by a NUL, over
+# the two pipes it handed over, which this shell opens through its descriptor table (/proc/<its pid>/fd) for this round
+# trip only, so nothing the loop runs inherits them. Only the item main would run next, or the end once every item has
+# run, is taken; any other answer, or none (the tool's run gone, or no longer answering), warns once, and main's own
+# test runs the rest of the loop, from this item.
+run_loop_next_item() {
+    local index="$1" count="$2" expected=end fd kind="" number=""
+    if [ "${ONESHOT_RUN_LOOP}" = 1 ]; then
+        [ "${index}" -lt "${count}" ] && expected=item
+        # Opened read and write, so a write never meets a pipe with no reader
+        if { printf 'next\0%s\0' "${index}" 1<> "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_WRITE}"; } 2> /dev/null \
+            && { exec {fd}< "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_READ}"; } 2> /dev/null; then
+            IFS= read -r -t "${_RUN_LOOP_ANSWER_SECS}" -d '' -u "${fd}" kind || kind=""
+            if [ "${kind}" = item ]; then
+                IFS= read -r -t "${_RUN_LOOP_ANSWER_SECS}" -d '' -u "${fd}" number || kind=""
+            fi
+            exec {fd}<&-
+        fi
+        case "${expected}:${kind}:${number}" in
+            "item:item:${index}") return 0 ;;
+            "end:end:") return 1 ;;
+        esac
+        ONESHOT_RUN_LOOP=0
+        warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} gave no usable answer for the next work item; running the rest of the loop in bash"
+    fi
+    [ "${index}" -lt "${count}" ]
+}
+
 # The GitHub steps' options of run (slice 115 of ~122 of #252): the status URL, the cfwf MCP server URL, the login
 # retry count and delay, and the health gate's three lists
 _RUN_GITHUB_OPTIONS=(status-url mcp-url login-attempts login-delay component serious-impact outage-status)
@@ -404,6 +472,13 @@ _RUN_QUEUE_OPTIONS=(priorities-url priorities-attempts priorities-delay)
 
 # The option of run that runs this oneshot as the tool's child (slice 117 of ~123 of #252), which takes no value
 _RUN_CHILD_OPTIONS=(child)
+
+# The option of run that makes it drive that child's per-item loop (slice 118 of ~123 of #252), which takes no value
+_RUN_LOOP_OPTIONS=(loop)
+
+# How long run_loop_next_item waits for each field of the tool's run's answer, which it writes at once: an answer that
+# never ends is no answer
+_RUN_LOOP_ANSWER_SECS=30
 
 # Returns 0 when the checked tool lists `run <command> --<option>` (command check or exec) for every GitHub steps'
 # option, else 1, printing the first it does not list
@@ -448,10 +523,11 @@ _run_lists_options() {
 # the ORCHESTRATOR_RUN_EXEC mark and ORCHESTRATOR_RUN_CGROUP_PARENT, the cgroup parent its cgroup leaf set, and
 # ORCHESTRATOR_RUN_LOCKED, 1 when it took the lock (0 when it left the lock and the digest to bash), and with 1
 # ORCHESTRATOR_RUN_GH_ME, the login it resolved, and ORCHESTRATOR_RUN_WORK_QUEUE, the descriptor of its work-queue
-# answer (take_run_exec_mark takes them all). It does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
+# answer, and (slice 118 of ~123, --loop: it drives main's per-item loop, run_loop_next_item) ORCHESTRATOR_RUN_LOOP,
+# where the loop's channel is (take_run_exec_mark takes them all). It does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
 # check_orchestrator_cmd_capabilities checked, that tool lists `run check`, `run exec` and both with --start-up,
 # --state-dir, --config-dir, --work, --retention-days, the GitHub steps' options (_run_lists_github_options), the
-# work queue's (_RUN_QUEUE_OPTIONS) and --child (_RUN_CHILD_OPTIONS), and
+# work queue's (_RUN_QUEUE_OPTIONS), --child (_RUN_CHILD_OPTIONS) and --loop (_RUN_LOOP_OPTIONS), and
 # `run check` with the same arguments prints exactly
 # "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash
 # exactly as with the switch off. The switch off returns 0 at once, saying nothing.
@@ -495,8 +571,8 @@ exec_oneshot_through_tool() {
         return 0
     fi
     local unlisted
-    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}") \
-        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}"); then
+    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}") \
+        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}"); then
         warn "${reason} the installed tool does not list run with --${unlisted}"
         return 0
     fi
@@ -539,7 +615,7 @@ exec_oneshot_through_tool() {
     [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")
     [ -z "${SSH_AUTH_SOCK:-}" ] || start_up+=(--ssh-auth-sock "${SSH_AUTH_SOCK}")
     local -a run_args=(--oneshot "$0" --ignored-signals "${signal_sets% *}" --blocked-signals "${signal_sets#* }"
-        --open-files "${open_files}" "${start_up[@]}" --child -- "$@")
+        --open-files "${open_files}" "${start_up[@]}" --child --loop -- "$@")
     # Read as NUL-separated records, the check's status the last: a command substitution would drop a NUL byte from
     # the answer (and warn), so "re<NUL>ady" would pass as ready; here the answer is exactly one record
     local -a records=()

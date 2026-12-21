@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using FunFair.Test.Common;
 using Xunit;
@@ -82,6 +83,78 @@ public sealed class RunCommandParserTests : TestBase
 
         Assert.Null(command);
         Assert.Equal(expected: "--child given more than once", actual: error);
+    }
+
+    // --loop (slice 118 of ~123) takes no value, once, and needs --child and --start-up
+    [Fact]
+    public static void LoopIsReadWithChildAndStartUp()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "exec", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.NotNull(command);
+        Assert.True(condition: command.Loop, userMessage: "--loop");
+        Assert.True(condition: command.Child, userMessage: "--child");
+    }
+
+    [Fact]
+    public static void WithoutLoopTheCommandDoesNotDriveTheLoop()
+    {
+        RunCommand? command = RunCommandParser.Parse(args: ["run", "exec", "--child", .. Good[2..]], error: out _);
+
+        Assert.NotNull(command);
+        Assert.False(condition: command.Loop, userMessage: "no --loop");
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public static void LoopWithoutChildOrStartUpIsAUsageError(bool child, bool startUp)
+    {
+        string[] args =
+        [
+            "run",
+            "check",
+            "--loop",
+            .. child ? new[] { "--child" } : [],
+            .. startUp ? InAnyOrder[2..] : Good[2..],
+        ];
+
+        RunCommand? command = RunCommandParser.Parse(args: args, error: out string error);
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--loop needs --child and --start-up", actual: error);
+    }
+
+    [Fact]
+    public static void LoopGivenTwiceIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "check", "--loop", "--loop", "--child", .. Good[2..]],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--loop given more than once", actual: error);
+    }
+
+    [Fact]
+    public static void LoopIsListedForBothCommands()
+    {
+        Assert.Contains(
+            expected: "check --loop",
+            collection: RunCommandParser.OptionNames,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Contains(
+            expected: "exec --loop",
+            collection: RunCommandParser.OptionNames,
+            comparer: StringComparer.Ordinal
+        );
     }
 
     [Fact]
@@ -530,6 +603,7 @@ public sealed class RunCommandParserTests : TestBase
                 "check --config-dir",
                 "check --login-attempts",
                 "check --login-delay",
+                "check --loop",
                 "check --mcp-url",
                 "check --outage-status",
                 "check --owner",
@@ -547,6 +621,7 @@ public sealed class RunCommandParserTests : TestBase
                 "exec --config-dir",
                 "exec --login-attempts",
                 "exec --login-delay",
+                "exec --loop",
                 "exec --mcp-url",
                 "exec --outage-status",
                 "exec --owner",

@@ -30,7 +30,9 @@
 # ${TEST_TMP}/queue-answer (no answer without it, which ends a whole run that gets that far). With the login handed back
 # the exec-back also reads the work queue as the tool's run does (slice 116 of ~122: the "Fetching priorities" line, a
 # second login lookup when the login is empty, the stand-in's work-queue answer, whose failure it warns of and dies on)
-# and hands the answer back on a descriptor in ORCHESTRATOR_RUN_WORK_QUEUE (not with ${TEST_TMP}/no-queue-mark).
+# and hands the answer back on a descriptor in ORCHESTRATOR_RUN_WORK_QUEUE (not with ${TEST_TMP}/no-queue-mark), then
+# (slice 118 of ~123) drives the re-run's loop over the answer's items (_loop_serve; ${TEST_TMP}/loop-replies scripts
+# its answers, and with ${TEST_TMP}/no-loop-mark it hands no loop over).
 # With ORCHESTRATOR_PARITY_CMD set, two tests run the real tool's run, config commands and GitHub health gate instead.
 
 bats_require_minimum_version 1.5.0
@@ -45,8 +47,9 @@ START_UP_OPTIONS=(start-up state-dir config-dir work retention-days)
 GITHUB_STEP_OPTIONS=(status-url mcp-url login-attempts login-delay component serious-impact outage-status)
 # and of the work queue after the login (slice 116)
 QUEUE_OPTIONS=(priorities-url priorities-attempts priorities-delay)
-# and the one that runs the re-run as the tool's child (slice 117)
+# and the one that runs the re-run as the tool's child (slice 117), and the one that drives its loop (slice 118)
 CHILD_OPTIONS=(child)
+LOOP_OPTIONS=(loop)
 
 # Prints a capability list as ORCHESTRATOR_CMD_CAPABILITIES holds one (newline-led, its last newline left to the
 # caller): `run <command>` and `run <command> --<option>` for each command in $1 and each option after it
@@ -60,9 +63,12 @@ _run_capabilities() {
     done
 }
 
-# What this slice's tool lists of run, and of run exec alone (take_run_start_up_mark reads only that)
-RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}")"$'\n'
+# What this slice's tool lists of run, and of run exec alone before --loop (take_run_start_up_mark reads only that)
+RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}")"$'\n'
 EXEC_CAPABILITIES="$(_run_capabilities exec "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}")"$'\n'
+# and with --loop (slice 118), which the start-up mark tests before it leave out: a re-run taking the work queue under a
+# tool that lists it also takes the loop, or warns
+LOOP_EXEC_CAPABILITIES="${EXEC_CAPABILITIES}run exec --loop"$'\n'
 
 # The GitHub steps' arguments the hand-over passes with lib/globals' defaults (the status URL is test_helper's)
 _github_step_arguments() {
@@ -88,6 +94,50 @@ teardown() {
     cleanup_stubs
 }
 
+# The loop's side of the tool's run (slice 118 of ~123), for the stand-in tool and _loop_parent: runs $3... as a child
+# with ORCHESTRATOR_RUN_LOOP naming two anonymous pipes this process holds (the child gets neither) and answers each
+# request the child's run_loop_next_item writes, as the tool's run does, over $2 items; or, with $1/loop-replies, with
+# its lines in turn: "item <n>", "end", "raw <printf format>" (written as it is) or "close" (the pipe the child reads is
+# closed: it reads the end, or cannot open it). Each request is logged to $1/loop-requests as "<kind> <index>". Returns
+# the child's status.
+_loop_serve() {
+    local t="$1" items="$2" to from child given=0 kind index reply status=0
+    shift 2
+    exec {to}<> <(:) {from}<> <(:)
+    export ORCHESTRATOR_RUN_LOOP="${to}:${from}"
+    "$@" {to}<&- {from}<&- &
+    child=$!
+    unset ORCHESTRATOR_RUN_LOOP
+    while kill -0 "${child}" 2> /dev/null; do
+        IFS= read -r -t 0.1 -d '' -u "${from}" kind || continue
+        IFS= read -r -d '' -u "${from}" index
+        printf '%s %s\n' "${kind}" "${index}" >> "${t}/loop-requests"
+        if [ -e "${t}/loop-replies" ]; then
+            reply=$(sed -n "$((given + 1))p" "${t}/loop-replies")
+        elif [ "${given}" -lt "${items}" ]; then
+            reply="item ${given}"
+        else
+            reply=end
+        fi
+        given=$((given + 1))
+        [ -n "${to}" ] || continue
+        case "${reply}" in
+            "item "*) printf 'item\0%s\0' "${reply#item }" >&"${to}" ;;
+            end) printf 'end\0' >&"${to}" ;;
+            "raw "*)
+                # shellcheck disable=SC2059  # the reply is the format
+                printf "${reply#raw }" >&"${to}"
+                ;;
+            close)
+                exec {to}>&-
+                to=""
+                ;;
+        esac
+    done
+    wait "${child}" || status=$?
+    return "${status}"
+}
+
 # The stand-in self-installed tool, as lib/globals finds it: <state>/orchestrator/bin/current names 9.9.9-main, a link
 # to a directory under STUB_BIN (the temp directory may be noexec)
 _install_run_stand_in() {
@@ -99,6 +149,7 @@ _install_run_stand_in() {
     {
         printf '#!/usr/bin/env bash\n'
         printf 't=%q\n' "${TEST_TMP}"
+        declare -f _loop_serve
         printf 'printf "%%s\\n" "$*" >> "${t}/calls"\n'
         printf 'case "$1 ${2:-}" in\n'
         printf '    "--capabilities ") grep -vxF -f "${t}/lacks" %q; exit 0 ;;\n' "${CAPABILITIES_FILE}"
@@ -110,7 +161,7 @@ _install_run_stand_in() {
         printf '        printf "mark=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" >> "${t}/exec-env"\n'
         printf '        shift 2; o=""; d=""; s=""; w=""; c=""; la=""; pu=""; pa=""; pd=""\n'
         printf '        while [ "$1" != -- ]; do\n'
-        printf '            case "$1" in --start-up | --child) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
+        printf '            case "$1" in --start-up | --child | --loop) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
         printf '            case "$1" in --command) c="$2" ;; --login-attempts) la="$2" ;; --priorities-url) pu="$2" ;; --priorities-attempts) pa="$2" ;; --priorities-delay) pd="$2" ;; esac\n'
         printf '            shift 2\n'
         printf '        done\n'
@@ -148,16 +199,21 @@ _install_run_stand_in() {
                     printf '\n✗ Failed to read the work list from priorities\n' >&2
                     exit 1
                 fi
+                items=$(tr '\0' '\n' < "${q}" | sed -n 2p)
                 exec {fd}< "${q}"
                 rm -f "${q}"
                 export ORCHESTRATOR_RUN_WORK_QUEUE="${fd}"
+                if [ ! -e "${t}/no-loop-mark" ]; then
+                    ORCHESTRATOR_RUN_CGROUP_PARENT="" _loop_serve "${t}" "${items}" "${o}" "$@"
+                    exit "$?"
+                fi
             fi
         fi
 STAND_IN
         printf '        ORCHESTRATOR_RUN_CGROUP_PARENT="" "${o}" "$@"; exit "$?" ;;\n'
         printf '    "config required-tools") exit 0 ;;\n'
         printf '    "config env")\n'
-        printf '        printf "mark=%%s cgroup=%%s locked=%%s gh_me=%%s queue=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" "${ORCHESTRATOR_RUN_CGROUP_PARENT-unset}" "${ORCHESTRATOR_RUN_LOCKED-unset}" "${ORCHESTRATOR_RUN_GH_ME-unset}" "${ORCHESTRATOR_RUN_WORK_QUEUE-unset}" >> "${t}/env-env"\n'
+        printf '        printf "mark=%%s cgroup=%%s locked=%%s gh_me=%%s queue=%%s loop=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" "${ORCHESTRATOR_RUN_CGROUP_PARENT-unset}" "${ORCHESTRATOR_RUN_LOCKED-unset}" "${ORCHESTRATOR_RUN_GH_ME-unset}" "${ORCHESTRATOR_RUN_WORK_QUEUE-unset}" "${ORCHESTRATOR_RUN_LOOP-unset}" >> "${t}/env-env"\n'
         printf '        cat "${t}/env-answer" 2> /dev/null; exit 0 ;;\n'
         printf '    "git commits-behind") [ -e "${t}/behind" ] || exit 9; cat "${t}/behind"; exit 0 ;;\n'
         printf '    "config validate") exit 0 ;;\n'
@@ -228,7 +284,7 @@ _run_calls() {
     [ "${check#run check }" = "${exec#run exec }" ]
     [[ "${check}" =~ ^run\ check\ --oneshot\ (.*)\ --ignored-signals\ [0-9a-f]{16}\ --blocked-signals\ [0-9a-f]{16}\ --open-files\ ([0-9]+|unlimited)\ (--start-up\ .*)\ --\ --owner\ acme$ ]]
     [ "${BASH_REMATCH[1]}" = "$0" ]
-    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child" ]
+    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop" ]
     [ "$(cat "${TEST_TMP}/exec-env")" = "mark=$$" ]
 }
 
@@ -480,7 +536,22 @@ _run_calls() {
     done
 }
 
-@test "--child is passed once, last before --, so the tool runs the re-run as its child (slice 117)" {
+@test "a tool that lists run with --child but not --loop (slice 117's) is never asked, and the tick runs in bash" {
+    local lacks
+    for lacks in "run check --loop" "run exec --loop" $'run check --loop\nrun exec --loop'; do
+        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
+        _checked
+
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
+
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --loop" ]
+        [ -z "$(_run_calls)" ]
+    done
+}
+
+@test "--child and --loop are passed once, last before --, so the tool runs the re-run as its child and drives its loop (slices 117-118)" {
     _checked
 
     run exec_oneshot_through_tool acme --owner acme --child
@@ -488,8 +559,9 @@ _run_calls() {
     [ "${status}" -eq 0 ]
     local line
     for line in "$(_run_calls | sed -n 1p)" "$(_run_calls | sed -n 2p)"; do
-        [[ "${line}" == *" --home ${HOME} --child -- --owner acme --child" ]]
+        [[ "${line}" == *" --home ${HOME} --child --loop -- --owner acme --child" ]]
         [ "$(grep -o -- ' --child' <<< "${line}" | wc -l)" -eq 2 ]
+        [ "$(grep -o -- ' --loop' <<< "${line}" | wc -l)" -eq 1 ]
     done
 }
 
@@ -594,7 +666,7 @@ _run_calls() {
     export SSH_AUTH_SOCK="${TEST_TMP}/agent sock"
     run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --" ]]
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --" ]]
 
     _checked
     SSH_AUTH_SOCK=""
@@ -605,7 +677,7 @@ _run_calls() {
         exec_oneshot_through_tool ""'
     line=$(_run_calls | sed -n 1p)
     [[ "${line}" == *" --env-file /x/orchestrator/.env "* ]]
-    [[ "${line}" == *" --path ${PATH} --child --" ]]
+    [[ "${line}" == *" --path ${PATH} --child --loop --" ]]
     [[ "${line}" != *" --home "* ]]
     [[ "${line}" != *" --ssh-auth-sock "* ]]
 }
@@ -1419,7 +1491,7 @@ _empty_queue_answer() {
     [ "$(grep -c '^config env$' "${TEST_TMP}/calls")" -eq 2 ]
     # the re-run's load_env_config: neither the mark, the cgroup parent, the lock mark nor the login reaches what the
     # re-run starts
-    [ "$(tail -n 1 "${TEST_TMP}/env-env")" = "mark=unset cgroup=unset locked=unset gh_me=unset queue=unset" ]
+    [ "$(tail -n 1 "${TEST_TMP}/env-env")" = "mark=unset cgroup=unset locked=unset gh_me=unset queue=unset loop=unset" ]
 }
 
 @test "a whole run past the work queue: the re-run neither says it fetches nor reads the queue the tool's run read" {
@@ -1749,6 +1821,242 @@ WRAPPER
 _forget_the_run() {
     rm -rf "${TEST_TMP}/calls" "${TEST_TMP}/github-calls" "${TEST_TMP}/gh-calls" "${TEST_TMP}/env-env" \
         "${ORCHESTRATOR_STATE_DIR:?}/locks" "${ORCHESTRATOR_STATE_DIR:?}/acme" "${ORCHESTRATOR_STATE_DIR:?}/repo-invitations"
+}
+
+# --- the loop (slice 118 of ~123) -------------------------------------------------------------------------------------
+
+# Runs bash -c $1 as _loop_serve's child over $2 items (0 without it), this oneshot sourced first (an answer waited for
+# LOOP_SECS seconds when set) and the mark taken as the re-run takes it (the parent, this test, is the tool's run):
+# prints what the script prints, stderr merged
+_in_the_loop() {
+    _loop_serve "${TEST_TMP}" "${2:-0}" bash -c 'source "$1"; _RUN_LOOP_ANSWER_SECS="${LOOP_SECS:-30}"
+        ORCHESTRATOR_RUN_EXEC="${PPID}"; take_run_exec_mark; eval "$2"' \
+        bash "${REPO_ROOT}/oneshot" "$1" 2>&1
+}
+
+@test "take_run_exec_mark takes the loop's channel in a re-run only when it names two pipes of its parent, and removes it" {
+    run _in_the_loop 'printf "%s|%s|%s|%s" "${_ONESHOT_RUN_LOOP_READ}" "${_ONESHOT_RUN_LOOP_WRITE}" "${ONESHOT_RUN_REEXEC}" "${ORCHESTRATOR_RUN_LOOP-unset}"'
+    [ "${status}" -eq 0 ]
+    [[ "${output}" =~ ^([1-9][0-9]*)\|([1-9][0-9]*)\|1\|unset$ ]]
+    [ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" ]
+
+    # a value that is not two plain descriptor numbers, or one that is not a pipe of the parent: nothing taken
+    local value
+    exec {regular}< "${CAPABILITIES_FILE}"
+    for value in "" 12 x:y ":12" "12:" "12:13:14" "012:13" "12:013" " 12:13" "12:13 " "1234567890:12" "12:${regular}" \
+        "${regular}:12" "99999:99998" $'\xd9\xa1\xd9\xa2:12' "+12:13"; do
+        run _in_the_loop 'ORCHESTRATOR_RUN_LOOP="$CASE" ORCHESTRATOR_RUN_EXEC="${PPID}" take_run_exec_mark
+            printf "%s|%s|%s" "${_ONESHOT_RUN_LOOP_READ}" "${_ONESHOT_RUN_LOOP_WRITE}" "${ORCHESTRATOR_RUN_LOOP-unset}"'
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "||unset" ]
+    done
+    exec {regular}<&-
+
+    # outside the re-run the mark is not taken
+    run _in_the_loop 'ORCHESTRATOR_RUN_EXEC=1 ORCHESTRATOR_RUN_LOOP=5:6 take_run_exec_mark; printf "%s|%s" "${_ONESHOT_RUN_LOOP_READ}" "${ONESHOT_RUN_REEXEC}"'
+    [ "${output}" = "|0" ]
+}
+
+@test "take_run_start_up_mark takes the loop only after the work queue, with run exec listing --loop and a channel taken" {
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the loop; running the loop in bash"
+    ONESHOT_RUN_REEXEC=1 ORCHESTRATOR_CMD_CHECKED=1 ORCHESTRATOR_CMD_CAPABILITIES="${LOOP_EXEC_CAPABILITIES}"
+    _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT=""
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/locks"
+    exec 9> "${ORCHESTRATOR_STATE_DIR}/locks/acme.lock"
+    _ONESHOT_RUN_LOCKED=1 _ONESHOT_RUN_GH_ME_GIVEN=1 _ONESHOT_RUN_GH_ME=tool-login
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0)
+
+    _ONESHOT_RUN_LOOP_READ=12 _ONESHOT_RUN_LOOP_WRITE=13 ONESHOT_RUN_LOOP=x
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ ! -s "${TEST_TMP}/said" ]
+    [ "${ONESHOT_RUN_QUEUE_DONE}" = 1 ]
+    [ "${ONESHOT_RUN_LOOP}" = 1 ]
+
+    # no channel taken: one warning, the loop bash's own
+    _ONESHOT_RUN_LOOP_READ="" _ONESHOT_RUN_LOOP_WRITE="" ONESHOT_RUN_LOOP=x
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ "${ONESHOT_RUN_QUEUE_DONE}" = 1 ]
+    [ "${ONESHOT_RUN_LOOP}" = 0 ]
+    [ "$(cat "${TEST_TMP}/said")" = $'\n'"${warning}" ]
+
+    # run exec without --loop (slice 117's tool): no loop, not a word
+    local caps
+    for caps in "${LOOP_EXEC_CAPABILITIES/$'\n'"run exec --loop"$'\n'/$'\n'}" \
+        "${LOOP_EXEC_CAPABILITIES/$'\n'"run exec --loop"$'\n'/$'\n'"run check --loop"$'\n'}"; do
+        [ "${caps}" != "${LOOP_EXEC_CAPABILITIES}" ]
+        ORCHESTRATOR_CMD_CAPABILITIES="${caps}" _ONESHOT_RUN_LOOP_READ=12 ONESHOT_RUN_LOOP=x
+        take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+        [ ! -s "${TEST_TMP}/said" ]
+        [ "${ONESHOT_RUN_QUEUE_DONE}" = 1 ]
+        [ "${ONESHOT_RUN_LOOP}" = 0 ]
+    done
+    ORCHESTRATOR_CMD_CAPABILITIES="${LOOP_EXEC_CAPABILITIES}"
+
+    # without the work queue handed over the loop is bash's, with only the queue's warning
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=0 _ONESHOT_RUN_LOOP_READ=12 ONESHOT_RUN_LOOP=x
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ "${ONESHOT_RUN_QUEUE_DONE}" = 0 ]
+    [ "${ONESHOT_RUN_LOOP}" = 0 ]
+    [ "$(grep -c 'loop' "${TEST_TMP}/said")" -eq 0 ]
+
+    # nor outside the re-run
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 ONESHOT_RUN_REEXEC=0 ONESHOT_RUN_LOOP=x
+    take_run_start_up_mark acme 2> /dev/null
+    [ "${ONESHOT_RUN_LOOP}" = 0 ]
+}
+
+@test "without the loop handed over run_loop_next_item is main's own test and says nothing" {
+    local index count
+    ONESHOT_RUN_LOOP=0 _ONESHOT_RUN_LOOP_READ=12 _ONESHOT_RUN_LOOP_WRITE=13
+    for index in 0 1 2 3; do
+        for count in 0 1 2 3; do
+            run --separate-stderr run_loop_next_item "${index}" "${count}"
+            [ -z "${output}" ]
+            [ -z "${stderr}" ]
+            if [ "${index}" -lt "${count}" ]; then [ "${status}" -eq 0 ]; else [ "${status}" -eq 1 ]; fi
+        done
+    done
+}
+
+# The steps of a loop over $1 items as main takes them (a line each: the index and run or end), then the rest of the
+# script in $2, through _in_the_loop with the loop taken
+_loop_steps() {
+    _in_the_loop 'ONESHOT_RUN_LOOP=1; i=0
+        while run_loop_next_item "${i}" '"$1"'; do printf "%s run\n" "${i}"; i=$((i + 1)); done
+        printf "%s end\n" "${i}"; printf "loop=%s\n" "${ONESHOT_RUN_LOOP}"' "$1"
+}
+
+@test "with the loop taken each item is the tool's run's answer, one round trip an item, and the end its answer" {
+    run _loop_steps 3
+
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'0 run\n1 run\n2 run\n3 end\nloop=1' ]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nnext 1\nnext 2\nnext 3' ]
+
+    rm -f "${TEST_TMP}/loop-requests"
+    run _loop_steps 0
+    [ "${output}" = $'0 end\nloop=1' ]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = "next 0" ]
+}
+
+@test "an answer other than the item main would run next, or the end once every item has run, warns once and main's test runs the rest" {
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} gave no usable answer for the next work item; running the rest of the loop in bash"
+    local replies at expected i
+    # an answer that never ends is waited for this long
+    export LOOP_SECS=1
+    # each: the replies, then the request the bad one answers (the requests stop there)
+    while IFS='|' read -r replies at; do
+        tr ';' '\n' <<< "${replies}" > "${TEST_TMP}/loop-replies"
+        rm -f "${TEST_TMP}/loop-requests"
+        expected=""
+        for i in 0 1 2; do
+            [ "${i}" -ne "${at}" ] || expected+=$'\n'"${warning}"$'\n'
+            expected+="${i} run"$'\n'
+        done
+        [ "${at}" -ne 3 ] || expected+=$'\n'"${warning}"$'\n'
+        expected+=$'3 end\nloop=0'
+
+        run _loop_steps 3
+
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "${expected}" ]
+        [ "$(tail -n 1 "${TEST_TMP}/loop-requests")" = "next ${at}" ]
+        [ "$(wc -l < "${TEST_TMP}/loop-requests")" -eq $((at + 1)) ]
+    done << 'CASES'
+item 1|0
+item 0;item 0|1
+item 0;item 2|1
+end|0
+item 0;item 1;end|2
+item 0;item 1;item 2;item 3|3
+raw item\0\x30\x30\0|0
+raw item\0 0\0|0
+raw item\0\x30 \0|0
+raw item \0\x30\0|0
+raw Item\0\x30\0|0
+raw item\0|0
+raw item\0\x30|0
+raw \0|0
+raw junk\0|0
+raw end\0|0
+raw end|0
+close|0
+item 0;close|1
+CASES
+}
+
+# The stand-in's answer to `discovery work-queue`: three items the loop passes over at their gates (a bad id, a bad type
+# and a repository ORCHESTRATOR_SKIP_REPOS names), so a whole run ends after the loop with no GitHub read
+_three_item_queue_answer() {
+    printf '%s\0' ok 3 '[{"id":"x"},{"id":2},{"id":3}]' 0 x Issue o/r High 2 Bogus o/r Low 3 Issue o/s High \
+        bad-id bad-type skip-setting > "${TEST_TMP}/queue-answer"
+}
+
+@test "a whole run with items: the tool's run drives the loop, a round trip an item, and the output is the switched-off run's" {
+    touch "${TEST_TMP}/exec-back" "${TEST_TMP}/gate-answer"
+    _three_item_queue_answer
+
+    run _oneshot_to_the_health_gate 0
+    local off_status="${status}" off_output="${output}"
+    [[ "${off_output}" == *"Non-numeric id from priorities API: x — skipping this item"* ]]
+    [[ "${off_output}" == *"Unexpected itemType from priorities API: Bogus — skipping this item"* ]]
+    [[ "${off_output}" == *"No actionable work items found across all priorities"* ]]
+    rm -rf "${TEST_TMP}/calls" "${TEST_TMP}/env-env" "${ORCHESTRATOR_STATE_DIR:?}/locks"
+    [ ! -e "${TEST_TMP}/loop-requests" ]
+
+    run _oneshot_to_the_health_gate 1
+
+    [ "${status}" -eq "${off_status}" ]
+    [ "${output}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd runs this tick's oneshot again"$'\n'"${off_output}" ]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nnext 1\nnext 2\nnext 3' ]
+    # nothing the re-run starts gets the channel's name
+    [ "$(tail -n 1 "${TEST_TMP}/env-env")" = "mark=unset cgroup=unset locked=unset gh_me=unset queue=unset loop=unset" ]
+}
+
+@test "a whole run whose tool's run answers out of turn warns once, and bash runs the rest of the loop as switched off" {
+    touch "${TEST_TMP}/exec-back" "${TEST_TMP}/gate-answer"
+    _three_item_queue_answer
+    printf 'item 0\nitem 2\n' > "${TEST_TMP}/loop-replies"
+
+    run _oneshot_to_the_health_gate 0
+    local off_status="${status}" off_output="${output}"
+    rm -rf "${TEST_TMP}/calls" "${ORCHESTRATOR_STATE_DIR:?}/locks"
+
+    run _oneshot_to_the_health_gate 1
+
+    [ "${status}" -eq "${off_status}" ]
+    local tool="${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd"
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${tool} gave no usable answer for the next work item; running the rest of the loop in bash"
+    [ "$(grep -c 'no usable answer' <<< "${output}")" -eq 1 ]
+    [ "${output/$'\n'"${warning}"$'\n'/}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${tool} runs this tick's oneshot again"$'\n'"${off_output}" ]
+    # the warning comes after the first item's line and before the second's
+    [[ "${output}" == *"Non-numeric id from priorities API: x"*"${warning}"*"Unexpected itemType from priorities API: Bogus"* ]]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nnext 1' ]
+}
+
+@test "a re-run the tool handed no loop warns once, then runs the loop in bash" {
+    touch "${TEST_TMP}/exec-back" "${TEST_TMP}/gate-answer" "${TEST_TMP}/no-loop-mark"
+    _three_item_queue_answer
+
+    run _oneshot_to_the_health_gate 0
+    local off_status="${status}" off_output="${output}"
+    rm -rf "${TEST_TMP}/calls" "${ORCHESTRATOR_STATE_DIR:?}/locks"
+
+    run _oneshot_to_the_health_gate 1
+
+    [ "${status}" -eq "${off_status}" ]
+    local tool="${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd"
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${tool} did not hand over the loop; running the loop in bash"
+    [ "$(grep -c 'did not hand over' <<< "${output}")" -eq 1 ]
+    [ "${output/$'\n'"${warning}"$'\n'/}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${tool} runs this tick's oneshot again"$'\n'"${off_output}" ]
+    [ ! -e "${TEST_TMP}/loop-requests" ]
+}
+
+@test "main's loop asks run_loop_next_item for each item, with the index it would run next and the count" {
+    local body
+    body=$(declare -f main)
+    grep -q '^ *while run_loop_next_item "\${item_index}" "\${item_count}"; do$' <<< "${body}"
+    [ "$(grep -c 'item_index}" -lt' <<< "${body}")" -eq 0 ]
 }
 
 @test "a whole run through the real tool's run gives the switched-off run's output and status (ORCHESTRATOR_PARITY_CMD)" {

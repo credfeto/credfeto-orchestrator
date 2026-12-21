@@ -11,7 +11,7 @@ namespace Credfeto.Orchestrator.Run;
 //      --login-attempts <n> --login-delay <n> --priorities-url <url> --priorities-attempts <n>
 //      --priorities-delay <n> [--component <name>]... [--serious-impact <impact>]...
 //      [--outage-status <status>]... [--owner <owner>] [--path <PATH>] [--home <HOME>] [--ssh-auth-sock <path>]]
-//     [--child] -- <arg>...
+//     [--child [--loop]] -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
 // would take, then execs the tool with run exec, which runs that oneshot again with the arguments after "--"
@@ -27,7 +27,9 @@ namespace Credfeto.Orchestrator.Run;
 // and the URLs may be empty); --priorities-url, --priorities-attempts and --priorities-delay (slice 116 of ~122) the
 // PRIORITIES_URL, PRIORITIES_FETCH_RETRY_ATTEMPTS and PRIORITIES_FETCH_RETRY_DELAY_SECS the work queue is read with.
 // --child (slice 117 of ~123) takes no value: run exec then starts that oneshot as its child and waits for it, instead
-// of replacing itself with it. Bash hands the tick only to a tool that lists them.
+// of replacing itself with it. --loop (slice 118 of ~123) takes no value and needs --child and --start-up: run exec
+// then drives that oneshot's per-item loop over the work queue it read (LoopSkeleton). Bash hands the tick only to a
+// tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -51,6 +53,8 @@ public static class RunCommandParser
     private const string START_UP = "--start-up";
 
     private const string CHILD = "--child";
+
+    private const string LOOP = "--loop";
 
     private const string COMMAND = "--command";
 
@@ -160,7 +164,7 @@ public static class RunCommandParser
     // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up, --state-dir,
     // --config-dir, --work, --retention-days and (slice 115 of ~122) --status-url, --mcp-url, --login-attempts,
     // --login-delay, --component, --serious-impact and --outage-status, and (slice 116 of ~122) --priorities-url,
-    // --priorities-attempts and --priorities-delay, and (slice 117 of ~123) --child
+    // --priorities-attempts and --priorities-delay, and (slice 117 of ~123) --child, and (slice 118 of ~123) --loop
     public static IReadOnlyList<string> OptionNames { get; } =
     [
         Check + " " + CHILD,
@@ -168,6 +172,7 @@ public static class RunCommandParser
         Check + " " + CONFIG_DIR,
         Check + " " + LOGIN_ATTEMPTS,
         Check + " " + LOGIN_DELAY,
+        Check + " " + LOOP,
         Check + " " + MCP_URL,
         Check + " " + OUTAGE_STATUS,
         Check + " " + OWNER,
@@ -185,6 +190,7 @@ public static class RunCommandParser
         Exec + " " + CONFIG_DIR,
         Exec + " " + LOGIN_ATTEMPTS,
         Exec + " " + LOGIN_DELAY,
+        Exec + " " + LOOP,
         Exec + " " + MCP_URL,
         Exec + " " + OUTAGE_STATUS,
         Exec + " " + OWNER,
@@ -225,7 +231,7 @@ public static class RunCommandParser
             args: args,
             values: values,
             lists: lists,
-            flags: out (bool StartUp, bool Child) flags,
+            flags: out (bool StartUp, bool Child, bool Loop) flags,
             error: out error
         );
 
@@ -239,6 +245,11 @@ public static class RunCommandParser
             return Fail($"{END_OF_OPTIONS} must come before oneshot's arguments", error: out error);
         }
 
+        if (flags.Loop && !(flags.Child && flags.StartUp))
+        {
+            return Fail($"{LOOP} needs {CHILD} and {START_UP}", error: out error);
+        }
+
         RunCommand? command = Build(
             args: args,
             values: values,
@@ -248,48 +259,36 @@ public static class RunCommandParser
             error: out error
         );
 
-        return command is null ? null : command with { Child = flags.Child };
+        return command is null ? null : command with { Child = flags.Child, Loop = flags.Loop };
     }
 
-    // Reads the options before "--" into values (and lists, for those given any number of times) and the two that take
+    // Reads the options before "--" into values (and lists, for those given any number of times) and the three that take
     // no value into flags: where "--" is, or -1 with why not
     private static int ReadOptions(
         IReadOnlyList<string> args,
         Dictionary<string, int> values,
         Dictionary<string, List<int>> lists,
-        out (bool StartUp, bool Child) flags,
+        out (bool StartUp, bool Child, bool Loop) flags,
         out string error
     )
     {
         int index = 2;
-        flags = (false, false);
+        flags = (false, false, false);
         error = string.Empty;
 
         while (index < args.Count && !StringComparer.Ordinal.Equals(x: args[index], y: END_OF_OPTIONS))
         {
             string option = args[index];
 
-            if (StringComparer.Ordinal.Equals(x: option, y: START_UP))
+            bool? flag = TakeFlag(option: option, flags: ref flags);
+
+            if (flag is false)
             {
-                if (flags.StartUp)
-                {
-                    return Unread($"{START_UP} given more than once", error: out error);
-                }
-
-                flags.StartUp = true;
-                ++index;
-
-                continue;
+                return Unread($"{option} given more than once", error: out error);
             }
 
-            if (StringComparer.Ordinal.Equals(x: option, y: CHILD))
+            if (flag is true)
             {
-                if (flags.Child)
-                {
-                    return Unread($"{CHILD} given more than once", error: out error);
-                }
-
-                flags.Child = true;
                 ++index;
 
                 continue;
@@ -316,6 +315,35 @@ public static class RunCommandParser
         }
 
         return index;
+    }
+
+    // One of the options that take no value: true when it is one and now set, false when it was given before, null when
+    // the option is not one of them
+    private static bool? TakeFlag(string option, ref (bool StartUp, bool Child, bool Loop) flags)
+    {
+        bool given;
+
+        if (StringComparer.Ordinal.Equals(x: option, y: START_UP))
+        {
+            given = flags.StartUp;
+            flags.StartUp = true;
+        }
+        else if (StringComparer.Ordinal.Equals(x: option, y: CHILD))
+        {
+            given = flags.Child;
+            flags.Child = true;
+        }
+        else if (StringComparer.Ordinal.Equals(x: option, y: LOOP))
+        {
+            given = flags.Loop;
+            flags.Loop = true;
+        }
+        else
+        {
+            return null;
+        }
+
+        return !given;
     }
 
     private static int Unread(string message, out string error)

@@ -30,6 +30,12 @@ internal sealed class FakeProcessImage : IProcessImage
 
     public ulong? Forwarded { get; private set; }
 
+    // OpenLoopChannel's answer (slice 118 of ~123)
+    public LoopChannel? Channel { get; init; } = new(ChildReads: 5, ToChild: 6, FromChild: 7, ChildWrites: 8);
+
+    // The loop WaitForwarding was given
+    public LoopService? Loop { get; private set; }
+
     public byte[]? SpawnPath { get; private set; }
 
     public IReadOnlyList<byte[]>? SpawnArguments { get; private set; }
@@ -92,10 +98,18 @@ internal sealed class FakeProcessImage : IProcessImage
         this.Calls.Add($"close {descriptor}");
     }
 
-    public int WaitForwarding(int pid, ulong forward)
+    public LoopChannel? OpenLoopChannel()
     {
-        this.Calls.Add($"wait {pid}");
+        this.Calls.Add("loop-channel");
+
+        return this.Channel;
+    }
+
+    public int WaitForwarding(int pid, ulong forward, LoopService? loop)
+    {
+        this.Calls.Add(loop is null ? $"wait {pid}" : $"wait {pid} loop");
         this.Forwarded = forward;
+        this.Loop = loop;
 
         return this.WaitAnswer;
     }
