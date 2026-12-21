@@ -109,22 +109,44 @@ public sealed class ProcessImageTests : TestBase, IDisposable
         Assert.Equal(expected: -2, actual: pid);
     }
 
+    // The child's own SigBlk line, written by grep (the shell only redirects and execs it), so a failure shows the mask
     [Fact]
     public void TheBlockedSetIsTheChildsMask()
     {
         ProcessImage process = new();
+        string file = Path.Combine(this._directory, "sigblk");
         int pid = process.Spawn(
             path: "/bin/sh"u8,
-            arguments: Arguments("sh", "-c", "grep -q '^SigBlk:.*0000000000000202$' /proc/self/status"),
+            arguments: Arguments("sh", "-c", "exec grep '^SigBlk:' /proc/self/status > \"$1\"", "sh", file),
             blockedSignals: 0x202
         );
 
         Assert.Equal(expected: 0, actual: process.WaitForwarding(pid: pid, forward: 0));
+        Assert.Equal(expected: "SigBlk:\t0000000000000202\n", actual: File.ReadAllText(file));
+    }
+
+    // The test host's own handlers for the signals the forwarding test sends it, kept for the life of the process: a
+    // signal the child sends before WaitForwarding registers, or that the runtime dispatches only after it has
+    // unregistered, is then dropped rather than ending the test host
+    private static readonly Dictionary<int, PosixSignalRegistration> Kept = [];
+
+    private static readonly Lock KeptGate = new();
+
+    private static void Keep(int signal)
+    {
+        lock (KeptGate)
+        {
+            if (!Kept.ContainsKey(signal))
+            {
+                Kept[signal] = PosixSignalRegistration.Create(signal: (PosixSignal)signal, handler: static context =>
+                    context.Cancel = true
+                );
+            }
+        }
     }
 
     // A signal sent to this process while it waits reaches the child instead (USR2, and some of the signals the
-    // runtime has no name for). The test host keeps a handler of its own for the signal, so one that arrives before
-    // WaitForwarding's does not end it.
+    // runtime has no name for).
     [Theory]
     [InlineData(12)]
     [InlineData(16)]
@@ -133,10 +155,7 @@ public sealed class ProcessImageTests : TestBase, IDisposable
     [InlineData(31)]
     public static void ASignalSentWhileWaitingIsSentOnToTheChild(int signal)
     {
-        using PosixSignalRegistration keep = PosixSignalRegistration.Create(
-            signal: (PosixSignal)signal,
-            handler: static context => context.Cancel = true
-        );
+        Keep(signal);
         ProcessImage process = new();
         string number = signal.ToString(CultureInfo.InvariantCulture);
         int pid = process.Spawn(
