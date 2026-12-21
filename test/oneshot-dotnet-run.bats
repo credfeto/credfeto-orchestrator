@@ -45,6 +45,8 @@ START_UP_OPTIONS=(start-up state-dir config-dir work retention-days)
 GITHUB_STEP_OPTIONS=(status-url mcp-url login-attempts login-delay component serious-impact outage-status)
 # and of the work queue after the login (slice 116)
 QUEUE_OPTIONS=(priorities-url priorities-attempts priorities-delay)
+# and the one that runs the re-run as the tool's child (slice 117)
+CHILD_OPTIONS=(child)
 
 # Prints a capability list as ORCHESTRATOR_CMD_CAPABILITIES holds one (newline-led, its last newline left to the
 # caller): `run <command>` and `run <command> --<option>` for each command in $1 and each option after it
@@ -59,8 +61,8 @@ _run_capabilities() {
 }
 
 # What this slice's tool lists of run, and of run exec alone (take_run_start_up_mark reads only that)
-RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}")"$'\n'
-EXEC_CAPABILITIES="$(_run_capabilities exec "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}")"$'\n'
+RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}")"$'\n'
+EXEC_CAPABILITIES="$(_run_capabilities exec "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}")"$'\n'
 
 # The GitHub steps' arguments the hand-over passes with lib/globals' defaults (the status URL is test_helper's)
 _github_step_arguments() {
@@ -108,7 +110,7 @@ _install_run_stand_in() {
         printf '        printf "mark=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" >> "${t}/exec-env"\n'
         printf '        shift 2; o=""; d=""; s=""; w=""; c=""; la=""; pu=""; pa=""; pd=""\n'
         printf '        while [ "$1" != -- ]; do\n'
-        printf '            case "$1" in --start-up) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
+        printf '            case "$1" in --start-up | --child) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
         printf '            case "$1" in --command) c="$2" ;; --login-attempts) la="$2" ;; --priorities-url) pu="$2" ;; --priorities-attempts) pa="$2" ;; --priorities-delay) pd="$2" ;; esac\n'
         printf '            shift 2\n'
         printf '        done\n'
@@ -117,7 +119,7 @@ _install_run_stand_in() {
         printf '        "$0" config required-tools; "$0" config env\n'
         printf '        printf "\\n→ oneshot version: %%s\\n" "$(git -C "${d}" rev-parse --short HEAD 2> /dev/null || printf unknown)"\n'
         printf '        "$0" config validate --from-run; "$0" config disk-space --from-run > /dev/null\n'
-        printf '        [ ! -e "${t}/no-cgroup-parent" ] || exec "${o}" "$@"\n'
+        printf '        [ ! -e "${t}/no-cgroup-parent" ] || { "${o}" "$@"; exit "$?"; }\n'
         cat << 'STAND_IN'
         if [ -e "${t}/left-to-bash" ]; then
             export ORCHESTRATOR_RUN_LOCKED=0
@@ -152,7 +154,7 @@ _install_run_stand_in() {
             fi
         fi
 STAND_IN
-        printf '        ORCHESTRATOR_RUN_CGROUP_PARENT="" exec "${o}" "$@" ;;\n'
+        printf '        ORCHESTRATOR_RUN_CGROUP_PARENT="" "${o}" "$@"; exit "$?" ;;\n'
         printf '    "config required-tools") exit 0 ;;\n'
         printf '    "config env")\n'
         printf '        printf "mark=%%s cgroup=%%s locked=%%s gh_me=%%s queue=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" "${ORCHESTRATOR_RUN_CGROUP_PARENT-unset}" "${ORCHESTRATOR_RUN_LOCKED-unset}" "${ORCHESTRATOR_RUN_GH_ME-unset}" "${ORCHESTRATOR_RUN_WORK_QUEUE-unset}" >> "${t}/env-env"\n'
@@ -226,7 +228,7 @@ _run_calls() {
     [ "${check#run check }" = "${exec#run exec }" ]
     [[ "${check}" =~ ^run\ check\ --oneshot\ (.*)\ --ignored-signals\ [0-9a-f]{16}\ --blocked-signals\ [0-9a-f]{16}\ --open-files\ ([0-9]+|unlimited)\ (--start-up\ .*)\ --\ --owner\ acme$ ]]
     [ "${BASH_REMATCH[1]}" = "$0" ]
-    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME}" ]
+    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child" ]
     [ "$(cat "${TEST_TMP}/exec-env")" = "mark=$$" ]
 }
 
@@ -463,6 +465,34 @@ _run_calls() {
     done
 }
 
+@test "a tool that lists run with the work-queue options but not --child (slice 116's) is never asked, and the tick runs in bash" {
+    local lacks
+    for lacks in "run check --child" "run exec --child" $'run check --child\nrun exec --child'; do
+        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
+        _checked
+
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
+
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --child" ]
+        [ -z "$(_run_calls)" ]
+    done
+}
+
+@test "--child is passed once, last before --, so the tool runs the re-run as its child (slice 117)" {
+    _checked
+
+    run exec_oneshot_through_tool acme --owner acme --child
+
+    [ "${status}" -eq 0 ]
+    local line
+    for line in "$(_run_calls | sed -n 1p)" "$(_run_calls | sed -n 2p)"; do
+        [[ "${line}" == *" --home ${HOME} --child -- --owner acme --child" ]]
+        [ "$(grep -o -- ' --child' <<< "${line}" | wc -l)" -eq 2 ]
+    done
+}
+
 @test "the work queue's feed URL and retries are passed as read_work_queue reads them, an empty URL as empty" {
     local -a argv
     local i
@@ -564,7 +594,7 @@ _run_calls() {
     export SSH_AUTH_SOCK="${TEST_TMP}/agent sock"
     run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --" ]]
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --" ]]
 
     _checked
     SSH_AUTH_SOCK=""
@@ -575,7 +605,7 @@ _run_calls() {
         exec_oneshot_through_tool ""'
     line=$(_run_calls | sed -n 1p)
     [[ "${line}" == *" --env-file /x/orchestrator/.env "* ]]
-    [[ "${line}" == *" --path ${PATH} --" ]]
+    [[ "${line}" == *" --path ${PATH} --child --" ]]
     [[ "${line}" != *" --home "* ]]
     [[ "${line}" != *" --ssh-auth-sock "* ]]
 }
@@ -690,16 +720,17 @@ _run_calls() {
 
 # --- the re-run -------------------------------------------------------------------------------------------------------
 
-@test "take_run_exec_mark marks a re-run only for this process's PID, and always removes the mark" {
+@test "take_run_exec_mark marks a re-run only for its parent's PID (the tool's, slice 117), and always removes the mark" {
     local mark expected
-    for mark in "$$" "1" "" "$$ " "x$$" unset; do
+    [ "$$" != "${PPID}" ]
+    for mark in "${PPID}" "$$" "1" "" "${PPID} " "x${PPID}" "0${PPID}" unset; do
         if [ "${mark}" = unset ]; then
             unset ORCHESTRATOR_RUN_EXEC
         else
             export ORCHESTRATOR_RUN_EXEC="${mark}"
         fi
         expected=0
-        [ "${mark}" != "$$" ] || expected=1
+        [ "${mark}" != "${PPID}" ] || expected=1
 
         take_run_exec_mark
 
@@ -711,7 +742,7 @@ _run_calls() {
 
 @test "take_run_exec_mark takes the tool's cgroup parent only in a re-run, and removes it only there" {
     local mark parent
-    for mark in "$$" "1" unset; do
+    for mark in "${PPID}" "$$" "1" unset; do
         for parent in "/system.slice/o.service" "" $'/a\nb' unset; do
             if [ "${mark}" = unset ]; then unset ORCHESTRATOR_RUN_EXEC; else export ORCHESTRATOR_RUN_EXEC="${mark}"; fi
             if [ "${parent}" = unset ]; then
@@ -723,7 +754,7 @@ _run_calls() {
 
             take_run_exec_mark
 
-            if [ "${mark}" = "$$" ]; then
+            if [ "${mark}" = "${PPID}" ]; then
                 [ -z "${ORCHESTRATOR_RUN_CGROUP_PARENT+set}" ]
                 [ "$(env | grep -c '^ORCHESTRATOR_RUN_CGROUP_PARENT=')" = 0 ]
                 if [ "${parent}" = unset ]; then
@@ -748,7 +779,7 @@ _run_calls() {
 
 @test "take_run_exec_mark takes the tool's lock mark only in a re-run, only as 1 or 0, and removes it only there" {
     local mark locked
-    for mark in "$$" "1" unset; do
+    for mark in "${PPID}" "$$" "1" unset; do
         for locked in 1 "" 0 " 1" "1 " 2 unset; do
             if [ "${mark}" = unset ]; then unset ORCHESTRATOR_RUN_EXEC; else export ORCHESTRATOR_RUN_EXEC="${mark}"; fi
             if [ "${locked}" = unset ]; then unset ORCHESTRATOR_RUN_LOCKED; else export ORCHESTRATOR_RUN_LOCKED="${locked}"; fi
@@ -756,7 +787,7 @@ _run_calls() {
 
             take_run_exec_mark
 
-            if [ "${mark}" = "$$" ]; then
+            if [ "${mark}" = "${PPID}" ]; then
                 [ -z "${ORCHESTRATOR_RUN_LOCKED+set}" ]
                 [ "$(env | grep -c '^ORCHESTRATOR_RUN_LOCKED=')" = 0 ]
                 case "${locked}" in
@@ -777,7 +808,7 @@ _run_calls() {
 
 @test "take_run_exec_mark takes the tool's login only in a re-run, an empty one as given, and removes it only there" {
     local mark login
-    for mark in "$$" "1" unset; do
+    for mark in "${PPID}" "$$" "1" unset; do
         for login in tool-login "" " " $'a\nb' unset; do
             if [ "${mark}" = unset ]; then unset ORCHESTRATOR_RUN_EXEC; else export ORCHESTRATOR_RUN_EXEC="${mark}"; fi
             if [ "${login}" = unset ]; then unset ORCHESTRATOR_RUN_GH_ME; else export ORCHESTRATOR_RUN_GH_ME="${login}"; fi
@@ -785,7 +816,7 @@ _run_calls() {
 
             take_run_exec_mark
 
-            if [ "${mark}" = "$$" ]; then
+            if [ "${mark}" = "${PPID}" ]; then
                 [ -z "${ORCHESTRATOR_RUN_GH_ME+set}" ]
                 [ "$(env | grep -c '^ORCHESTRATOR_RUN_GH_ME=')" = 0 ]
                 if [ "${login}" = unset ]; then
@@ -811,7 +842,7 @@ _run_calls() {
 
 @test "take_run_exec_mark reads the tool's work-queue answer off its descriptor only in a re-run, then closes it and removes the name" {
     local mark fd
-    for mark in "$$" "1" unset; do
+    for mark in "${PPID}" "$$" "1" unset; do
         printf '%s\0' ok 1 '[{"id":1}]' 0 1 Issue o/r 'High priority' ok > "${TEST_TMP}/answer"
         exec {fd}< "${TEST_TMP}/answer"
         rm -f "${TEST_TMP}/answer"
@@ -821,7 +852,7 @@ _run_calls() {
 
         take_run_exec_mark
 
-        if [ "${mark}" = "$$" ]; then
+        if [ "${mark}" = "${PPID}" ]; then
             [ -z "${ORCHESTRATOR_RUN_WORK_QUEUE+set}" ]
             [ "$(env | grep -c '^ORCHESTRATOR_RUN_WORK_QUEUE=')" = 0 ]
             [ "${_ONESHOT_RUN_WORK_QUEUE_GIVEN}" = 1 ]

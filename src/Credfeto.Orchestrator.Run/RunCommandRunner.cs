@@ -16,7 +16,11 @@ namespace Credfeto.Orchestrator.Run;
 // (slice 110 of ~119), run exec first runs the start-up checks main would have run next (StartUpChecks); when one
 // stops the run, or oneshot is not run at all, it stops the run's ssh-agent as oneshot's EXIT trap would have. Since
 // slice 113 of ~120 the oneshot it runs after them gets one more environment entry, ORCHESTRATOR_RUN_CGROUP_PARENT,
-// the PODMAN_CGROUP_PARENT the cgroup leaf set (lib/pinned-exec's take_run_exec_mark takes it and removes it).
+// the PODMAN_CGROUP_PARENT the cgroup leaf set (lib/pinned-exec's take_run_exec_mark takes it and removes it). With
+// --child (slice 117 of ~123) run exec starts that oneshot as its child instead (the same path, arguments, environment,
+// descriptors and process state the exec would have given it), waits for it, sends on to it the signals that would
+// have reached it had it been this process, and ends as it ended: the same exit status, or the same signal. Its
+// re-run takes the mark by its parent's pid, which is the pid bash marked (lib/pinned-exec's take_run_exec_mark).
 public sealed class RunCommandRunner
 {
     public const int Ready = 0;
@@ -47,6 +51,29 @@ public sealed class RunCommandRunner
     private const int MAX_LOGIN_DIGITS = 9;
 
     private const int SIGCHLD = 17;
+
+    // The signals sent on to a child run exec waits for (SIGHUP, SIGINT, SIGQUIT, SIGUSR1, SIGUSR2, SIGALRM, SIGTERM,
+    // SIGSTKFLT, SIGXCPU, SIGXFSZ, SIGVTALRM, SIGPROF, SIGIO, SIGPWR and SIGSYS): those a kill can send whose default
+    // ends this process (or that the runtime catches to end it), which oneshot, had it been this process, would have got
+    // instead. Not the faults the runtime handles (SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE, SIGSEGV), SIGPIPE (which
+    // the runtime ignores), the real-time signals (the runtime's own among them), nor the job-control stops. One bash
+    // ignored stays ignored in both.
+    private const ulong FORWARDED =
+        (1UL << 0)
+        | (1UL << 1)
+        | (1UL << 2)
+        | (1UL << 9)
+        | (1UL << 11)
+        | (1UL << 13)
+        | (1UL << 14)
+        | (1UL << 15)
+        | (1UL << 23)
+        | (1UL << 24)
+        | (1UL << 25)
+        | (1UL << 26)
+        | (1UL << 28)
+        | (1UL << 29)
+        | (1UL << 30);
 
     private readonly IProcessImage _process;
     private readonly Func<IReadOnlyList<ReadOnlyMemory<byte>>?> _rawArguments;
@@ -139,7 +166,7 @@ public sealed class RunCommandRunner
             return Ready;
         }
 
-        int status = refusal is null
+        (int status, bool ran) = refusal is null
             ? await this.StartUpAndExecAsync(
                 command: command,
                 startUp: startUp,
@@ -148,10 +175,10 @@ public sealed class RunCommandRunner
                 error: error,
                 cancellationToken: cancellationToken
             )
-            : await RefuseAsync(refusal: refusal, error: error, cancellationToken: cancellationToken);
+            : (await RefuseAsync(refusal: refusal, error: error, cancellationToken: cancellationToken), false);
 
-        // Returning means oneshot did not run: what oneshot's EXIT trap would have done
-        if (startUp is not null && !check)
+        // Returning without having run oneshot: what oneshot's EXIT trap would have done (a child that ran had its own)
+        if (startUp is not null && !check && !ran)
         {
             await this._startUp.StopSshAgentAsync(values: startUp, cancellationToken: cancellationToken);
         }
@@ -170,8 +197,9 @@ public sealed class RunCommandRunner
         return Refused;
     }
 
-    // Returns only when oneshot was not run: the start-up checks stopped the run, having said why, or the exec failed
-    private async ValueTask<int> StartUpAndExecAsync(
+    // Returns only when oneshot was not run: the start-up checks stopped the run, having said why, or the exec failed;
+    // with --child also when the child oneshot ran and ended (ran then true), with the status to exit with
+    private async ValueTask<(int Status, bool Ran)> StartUpAndExecAsync(
         RunCommand command,
         StartUpValues? startUp,
         IReadOnlyList<ReadOnlyMemory<byte>> raw,
@@ -180,6 +208,8 @@ public sealed class RunCommandRunner
         CancellationToken cancellationToken
     )
     {
+        int handedBack = -1;
+
         if (startUp is not null)
         {
             // The commands the checks run (gpg, ssh-add, curl) get the signal dispositions and open-files limit bash's
@@ -190,7 +220,7 @@ public sealed class RunCommandRunner
             {
                 await error.WriteLineAsync($"run: {notRestored}".AsMemory(), cancellationToken);
 
-                return Refused;
+                return (Refused, false);
             }
 
             StartUpOutcome outcome = await this._startUp.RunAsync(
@@ -200,30 +230,104 @@ public sealed class RunCommandRunner
 
             if (outcome.StopStatus is not null)
             {
-                return outcome.StopStatus.Value;
+                return (outcome.StopStatus.Value, false);
             }
 
-            string? notSet = this._process.SetVariable(name: CgroupParentVariable, value: outcome.CgroupParent.Span)
-                ?? this._process.SetVariable(name: LockedVariable, value: outcome.Locked ? "1"u8 : "0"u8)
-                ?? (outcome.Locked ? this._process.SetVariable(name: LoginVariable, value: outcome.Login.Span) : null)
-                ?? (
-                    outcome.Locked && outcome.WorkQueue >= 0
-                        ? this._process.SetVariable(name: WorkQueueVariable, value: Number(outcome.WorkQueue))
-                        : this._process.UnsetVariable(WorkQueueVariable)
-                );
+            string? notSet = this.HandBack(outcome);
 
             if (notSet is not null)
             {
                 await error.WriteLineAsync($"run: {notSet}".AsMemory(), cancellationToken);
 
-                return Failure;
+                return (Failure, false);
             }
+
+            handedBack = outcome.Locked ? outcome.WorkQueue : -1;
+        }
+
+        if (command.Child)
+        {
+            return await this.RunChildAsync(
+                command: command,
+                raw: raw,
+                oneshot: oneshot,
+                handedBack: handedBack,
+                error: error,
+                cancellationToken: cancellationToken
+            );
         }
 
         string failure = this.Exec(command: command, raw: raw, oneshot: oneshot, out int status);
         await error.WriteLineAsync($"run: {failure}".AsMemory(), cancellationToken);
 
-        return status;
+        return (status, false);
+    }
+
+    // --child (slice 117 of ~123): oneshot started as the exec would have run it, the work queue's descriptor
+    // (handedBack, -1 for none) then closed here, as the child has its own; waited for, and ended as it ended. Ran is
+    // false only when it could not be started.
+    private async ValueTask<(int Status, bool Ran)> RunChildAsync(
+        RunCommand command,
+        IReadOnlyList<ReadOnlyMemory<byte>> raw,
+        ReadOnlyMemory<byte> oneshot,
+        int handedBack,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        string? notRestored = this.Restore(command);
+
+        if (notRestored is not null)
+        {
+            await error.WriteLineAsync($"run: {notRestored}".AsMemory(), cancellationToken);
+
+            return (Refused, false);
+        }
+
+        ReadOnlyMemory<byte>[] arguments = [oneshot, .. raw.Skip(command.Arguments)];
+        int pid = this._process.Spawn(path: oneshot.Span, arguments: arguments, blockedSignals: command.BlockedSignals);
+
+        if (handedBack >= 0)
+        {
+            this._process.Close(handedBack);
+        }
+
+        if (pid <= 0)
+        {
+            await error.WriteLineAsync(
+                $"run: {Display(oneshot.Span)} could not be run (errno {-pid})".AsMemory(),
+                cancellationToken
+            );
+
+            return (Failure, false);
+        }
+
+        int waitStatus = this._process.WaitForwarding(pid: pid, forward: FORWARDED & ~command.IgnoredSignals);
+
+        if (waitStatus < 0)
+        {
+            await error.WriteLineAsync(
+                $"run: {Display(oneshot.Span)} could not be waited for (errno {-waitStatus})".AsMemory(),
+                cancellationToken
+            );
+
+            return (Failure, true);
+        }
+
+        return (this._process.EndAs(waitStatus), true);
+    }
+
+    // The environment entries the oneshot run exec runs takes the start-up's results from: null when set, else why not
+    private string? HandBack(StartUpOutcome outcome)
+    {
+        return this._process.SetVariable(name: CgroupParentVariable, value: outcome.CgroupParent.Span)
+            ?? this._process.SetVariable(name: LockedVariable, value: outcome.Locked ? "1"u8 : "0"u8)
+            ?? (outcome.Locked ? this._process.SetVariable(name: LoginVariable, value: outcome.Login.Span) : null)
+            ?? (
+                outcome.Locked && outcome.WorkQueue >= 0
+                    ? this._process.SetVariable(name: WorkQueueVariable, value: Number(outcome.WorkQueue))
+                    : this._process.UnsetVariable(WorkQueueVariable)
+            );
     }
 
     private static StartUpValues Values(
@@ -379,6 +483,12 @@ public sealed class RunCommandRunner
         if (oneshot.Contains((byte)0))
         {
             return "the oneshot path holds a NUL";
+        }
+
+        // A child run exec waits for: with SIGCHLD ignored the kernel reaps it, and how it ended is lost
+        if (command.Child && ((command.IgnoredSignals >> (SIGCHLD - 1)) & 1) != 0)
+        {
+            return "SIGCHLD is ignored";
         }
 
         string? cannotRun = this._process.CannotRun(oneshot);

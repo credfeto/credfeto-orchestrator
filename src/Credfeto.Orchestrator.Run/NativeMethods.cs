@@ -102,6 +102,31 @@ internal static partial class NativeMethods
         IntPtr[] environment
     );
 
+    // posix_spawn with the environment as one pointer: libc's environ, as execv passes it on (slice 117 of ~123)
+    [LibraryImport("libc", EntryPoint = "posix_spawn")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int SpawnInEnvironment(
+        out int pid,
+        byte[] path,
+        IntPtr actions,
+        IntPtr attributes,
+        IntPtr[] arguments,
+        IntPtr environment
+    );
+
+    // waitid(P_PID, pid, info, options): info is a siginfo_t (128 bytes)
+    [LibraryImport("libc", EntryPoint = "waitid", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int WaitForState(int type, int pid, [Out] byte[] info, int options);
+
+    [LibraryImport("libc", EntryPoint = "kill", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int Kill(int pid, int signal);
+
+    [LibraryImport("libc", EntryPoint = "raise")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int Raise(int signal);
+
     [LibraryImport("libc", EntryPoint = "waitpid", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int WaitForChild(int pid, out int status, int options);

@@ -855,6 +855,163 @@ public sealed class RunCommandRunnerTests : TestBase
         );
     }
 
+    // --child (slice 117 of ~123): spawned as the exec would have run it, waited for, ended as it ended
+    [Fact]
+    public static async Task ChildRunsOneshotWaitsForItAndEndsWithItsStatusAsync()
+    {
+        FakeProcessImage process = new() { WaitAnswer = 3 << 8 };
+
+        (int status, string output, string error) = await RunAsync(
+            process: process,
+            args: ["run", "exec", "--child", .. Options, "--owner", "acme"]
+        );
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(
+            expected:
+            [
+                "can-run " + Convert.ToHexStringLower("/o/oneshot"u8),
+                "hard-limit",
+                "restore 1000 2 1024",
+                "spawn 2",
+                "wait 4321",
+                "end-as 300",
+            ],
+            actual: process.Calls
+        );
+        Assert.Equal(expected: "/o/oneshot"u8.ToArray(), actual: process.SpawnPath);
+        Assert.NotNull(process.SpawnArguments);
+        Assert.Equal(
+            expected: ["/o/oneshot"u8.ToArray(), "--owner"u8.ToArray(), "acme"u8.ToArray()],
+            actual: process.SpawnArguments
+        );
+        Assert.Equal(expected: 0x7780ea07UL, actual: process.Forwarded);
+    }
+
+    [Fact]
+    public static async Task ChildEndedByASignalEndsTheRunByItAsync()
+    {
+        FakeProcessImage process = new() { WaitAnswer = 15 };
+
+        (int status, _, string error) = await RunAsync(process: process, args: ["run", "exec", "--child", .. Options]);
+
+        Assert.Equal(expected: 143, actual: status);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(expected: "end-as f", actual: process.Calls[^1]);
+    }
+
+    [Fact]
+    public static async Task ASignalBashIgnoredIsNotSentOnAsync()
+    {
+        FakeProcessImage process = new();
+        string[] args = ["run", "exec", "--child", .. Options];
+        args[6] = "0000000000004001";
+
+        (int status, _, _) = await RunAsync(process: process, args: args);
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: 0x7780aa06UL, actual: process.Forwarded);
+    }
+
+    [Fact]
+    public static async Task AChildThatCannotBeStartedIsNotWaitedForAsync()
+    {
+        FakeProcessImage process = new() { SpawnAnswer = -13 };
+
+        (int status, _, string error) = await RunAsync(process: process, args: ["run", "exec", "--child", .. Options]);
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "run: /o/oneshot could not be run (errno 13)\n", actual: error);
+        Assert.Equal(expected: "spawn 2", actual: process.Calls[^1]);
+    }
+
+    [Fact]
+    public static async Task AChildThatCannotBeWaitedForEndsTheRunAsync()
+    {
+        FakeProcessImage process = new() { WaitAnswer = -10 };
+
+        (int status, _, string error) = await RunAsync(process: process, args: ["run", "exec", "--child", .. Options]);
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "run: /o/oneshot could not be waited for (errno 10)\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: static call =>
+            call.StartsWith(value: "end-as", comparisonType: StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public static async Task AChildAfterTheStartUpGetsTheWorkQueueAndKeepsTheAgentAsync()
+    {
+        FakeProcessImage process = new() { WaitAnswer = 1 << 8 };
+        FakeStartUpTools tools = new();
+
+        (int status, _, _) = await RunAsync(
+            process: process,
+            args: ["run", "exec", "--child", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_WORK_QUEUE=10", actual: process.Calls[^6]);
+        Assert.Equal(expected: "restore 1000 2 1024", actual: process.Calls[^5]);
+        Assert.Equal(expected: "spawn 2", actual: process.Calls[^4]);
+        Assert.Equal(expected: "close 10", actual: process.Calls[^3]);
+        Assert.Equal(expected: "wait 4321", actual: process.Calls[^2]);
+        Assert.DoesNotContain(collection: tools.Calls, filter: static call =>
+            call.StartsWith(value: "stop ", comparisonType: StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public static async Task AChildAfterTheStartUpThatCannotBeStartedStopsTheAgentAsync()
+    {
+        FakeProcessImage process = new() { SpawnAnswer = -2 };
+        FakeStartUpTools tools = new();
+
+        (int status, _, _) = await RunAsync(
+            process: process,
+            args: ["run", "exec", "--child", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "close 10", actual: process.Calls[^1]);
+        Assert.Equal(expected: "stop /run/agent me", actual: tools.Calls[^1]);
+    }
+
+    [Theory]
+    [InlineData("check")]
+    [InlineData("exec")]
+    public static async Task AChildIsNotRunWithSigchldIgnoredAsync(string query)
+    {
+        FakeProcessImage process = new();
+        string[] args = ["run", query, "--child", .. Options];
+        args[6] = "0000000000010000";
+
+        (int status, string output, string error) = await RunAsync(process: process, args: args);
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: SIGCHLD is ignored\n", actual: error);
+        Assert.Empty(process.Calls);
+    }
+
+    [Fact]
+    public static async Task WithoutChildExecStillReplacesTheProcessAsync()
+    {
+        FakeProcessImage process = new();
+
+        (int status, _, _) = await RunAsync(process: process, args: ["run", "exec", .. Options]);
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "exec", actual: process.Calls[^1]);
+        Assert.DoesNotContain(collection: process.Calls, filter: static call =>
+            call.StartsWith(value: "spawn", comparisonType: StringComparison.Ordinal)
+        );
+    }
+
     private static bool IsRestore(string call)
     {
         return call.StartsWith(value: "restore", comparisonType: StringComparison.Ordinal);

@@ -6,7 +6,8 @@ namespace Credfeto.Orchestrator.Run;
 // start), whose bytes the runner reads from /proc/self/cmdline; the rest is the process state the .NET runtime changes
 // at start-up, as bash had it: the ignored and blocked signals (SigIgn and SigBlk of /proc/self/status, bit n - 1 for
 // signal n) and the soft open-files limit (ulimit -Sn; ulong.MaxValue is unlimited). StartUp, when --start-up was
-// given, indexes the values the start-up checks take.
+// given, indexes the values the start-up checks take. Child (--child, slice 117 of ~123) makes run exec start oneshot
+// as its child and wait for it, instead of replacing itself with it.
 [DebuggerDisplay("Query={Query}")]
 public sealed record RunCommand(
     string Query,
@@ -16,4 +17,7 @@ public sealed record RunCommand(
     ulong BlockedSignals,
     ulong OpenFiles,
     StartUpOptions? StartUp
-);
+)
+{
+    public bool Child { get; init; }
+}

@@ -129,6 +129,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     {
         string[] expected =
         [
+            "run check --child",
             "run check --component",
             "run check --config-dir",
             "run check --login-attempts",
@@ -145,6 +146,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
             "run check --state-dir",
             "run check --status-url",
             "run check --work",
+            "run exec --child",
             "run exec --component",
             "run exec --config-dir",
             "run exec --login-attempts",
