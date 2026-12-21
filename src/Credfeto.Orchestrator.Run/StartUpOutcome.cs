@@ -17,6 +17,9 @@ public sealed record StartUpOutcome(int? StopStatus, ReadOnlyMemory<byte> Cgroup
     // The descriptor holding the work queue's answer (slice 116 of ~122), which run exec hands to that oneshot; -1 for none
     public int WorkQueue { get; init; } = -1;
 
+    // The number of items in the work queue's answer (slice 118 of ~123), over which run exec drives oneshot's loop
+    public int ItemCount { get; init; }
+
     public static StartUpOutcome Stopped(int status)
     {
         return new(StopStatus: status, CgroupParent: ReadOnlyMemory<byte>.Empty, Locked: false);

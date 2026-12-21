@@ -874,6 +874,7 @@ public sealed class RunCommandRunnerTests : TestBase
             [
                 "can-run " + Convert.ToHexStringLower("/o/oneshot"u8),
                 "hard-limit",
+                "unsetenv ORCHESTRATOR_RUN_LOOP",
                 "restore 1000 2 1024",
                 "spawn 2",
                 "wait 4321",
@@ -954,7 +955,8 @@ public sealed class RunCommandRunnerTests : TestBase
         );
 
         Assert.Equal(expected: 1, actual: status);
-        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_WORK_QUEUE=10", actual: process.Calls[^6]);
+        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_WORK_QUEUE=10", actual: process.Calls[^7]);
+        Assert.Equal(expected: "unsetenv ORCHESTRATOR_RUN_LOOP", actual: process.Calls[^6]);
         Assert.Equal(expected: "restore 1000 2 1024", actual: process.Calls[^5]);
         Assert.Equal(expected: "spawn 2", actual: process.Calls[^4]);
         Assert.Equal(expected: "close 10", actual: process.Calls[^3]);
@@ -996,6 +998,109 @@ public sealed class RunCommandRunnerTests : TestBase
         Assert.Equal(expected: string.Empty, actual: output);
         Assert.Equal(expected: "run: SIGCHLD is ignored\n", actual: error);
         Assert.Empty(process.Calls);
+    }
+
+    // --loop (slice 118 of ~123): the child is told where the loop's channel is, and the wait drives its loop over the
+    // items of the work queue the start-up read
+    [Fact]
+    public static async Task ALoopChildGetsTheChannelAndTheWaitDrivesItsLoopAsync()
+    {
+        FakeProcessImage process = new() { WaitAnswer = 0 };
+        FakeStartUpTools tools = new();
+        tools.ToolAnswers["discovery work-queue"] = new([FakeStartUpTools.Answer(status: 0, output: TwoItems)]);
+
+        (int status, _, string error) = await RunAsync(
+            process: process,
+            args: ["run", "exec", "--child", "--loop", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(expected: "loop-channel", actual: process.Calls[^7]);
+        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_LOOP=5:8", actual: process.Calls[^6]);
+        Assert.Equal(expected: "restore 1000 2 1024", actual: process.Calls[^5]);
+        Assert.Equal(expected: "spawn 2", actual: process.Calls[^4]);
+        Assert.Equal(expected: "close 10", actual: process.Calls[^3]);
+        Assert.Equal(expected: "wait 4321 loop", actual: process.Calls[^2]);
+        Assert.NotNull(process.Loop);
+        Assert.Equal(expected: process.Channel, actual: process.Loop.Channel);
+        Assert.Equal(
+            expected: "item\\00\\0item\\01\\0end\\0",
+            actual: Escaped(process.Loop.Skeleton.Take("next\00\0next\01\0next\02\0"u8))
+        );
+    }
+
+    [Fact]
+    public static async Task ALoopChildWithNoWorkQueueHandedBackGetsNoChannelAsync()
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new() { HandBackDescriptor = -1 };
+
+        (int status, _, _) = await RunAsync(
+            process: process,
+            args: ["run", "exec", "--child", "--loop", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.DoesNotContain(expected: "loop-channel", collection: process.Calls, comparer: StringComparer.Ordinal);
+        Assert.Contains(
+            expected: "unsetenv ORCHESTRATOR_RUN_LOOP",
+            collection: process.Calls,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Equal(expected: "wait 4321", actual: process.Calls[^2]);
+        Assert.Null(process.Loop);
+    }
+
+    [Fact]
+    public static async Task ALoopChildWhoseChannelCannotBeMadeRunsWithoutItAsync()
+    {
+        FakeProcessImage process = new() { Channel = null };
+
+        (int status, _, string error) = await RunAsync(
+            process: process,
+            args: ["run", "exec", "--child", "--loop", .. StartUp, .. Options],
+            tools: new FakeStartUpTools()
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.Equal(expected: "loop-channel", actual: process.Calls[^7]);
+        Assert.Equal(expected: "unsetenv ORCHESTRATOR_RUN_LOOP", actual: process.Calls[^6]);
+        Assert.Equal(expected: "wait 4321", actual: process.Calls[^2]);
+    }
+
+    [Fact]
+    public static async Task ALoopChannelThatCannotBeNamedStopsTheRunBeforeTheChildAsync()
+    {
+        FakeProcessImage process = new() { SetVariableAnswer = "no room" };
+        FakeStartUpTools tools = new();
+
+        (int status, _, string error) = await RunAsync(
+            process: process,
+            args: ["run", "exec", "--child", "--loop", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "run: no room\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: static call =>
+            call.StartsWith(value: "spawn", comparisonType: StringComparison.Ordinal)
+        );
+    }
+
+    // Two items, no ignored entries: ok, 2, the list, 0, four fields an item, a gate an item
+    private const string TwoItems = "ok\02\0[]\00\01\0Issue\0a/b\01\02\0PullRequest\0a/c\02\0ok\0bad-id\0";
+
+    private static string Escaped(byte[]? bytes)
+    {
+        return bytes is null
+            ? "(null)"
+            : Encoding
+                .ASCII.GetString(bytes)
+                .Replace(oldValue: "\0", newValue: "\\0", comparisonType: StringComparison.Ordinal);
     }
 
     [Fact]

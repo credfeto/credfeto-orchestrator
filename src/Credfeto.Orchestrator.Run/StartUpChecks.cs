@@ -222,6 +222,7 @@ public sealed class StartUpChecks
             {
                 Login = queue.Login,
                 WorkQueue = queue.Descriptor,
+                ItemCount = queue.ItemCount,
             };
     }
 

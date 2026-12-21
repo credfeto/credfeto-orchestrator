@@ -37,10 +37,16 @@ public interface IProcessImage
     // close(descriptor), for a descriptor handed to the child, which has its own copy
     void Close(int descriptor);
 
+    // Two close-on-exec pipes for oneshot's per-item loop (slice 118 of ~123), or null when they cannot be made
+    LoopChannel? OpenLoopChannel();
+
     // Waits for the child pid to end and returns its wait status as waitpid gives it, or the error number, negated,
     // when it cannot be waited for. Meanwhile each signal in forward (bit n - 1 for signal n) sent to this process is caught
-    // and sent on to the child instead, as it would have reached oneshot had run exec replaced itself with it.
-    int WaitForwarding(int pid, ulong forward);
+    // and sent on to the child instead, as it would have reached oneshot had run exec replaced itself with it, and
+    // (slice 118 of ~123) with a loop, each request the child writes on the loop's channel is answered by its skeleton;
+    // once the child writes anything else, or the channel fails, the run stops answering and closes the end it writes,
+    // so the child reads the end of the file.
+    int WaitForwarding(int pid, ulong forward, LoopService? loop);
 
     // What this process does for a child that ended with waitStatus: its exit status is returned, for this process to
     // exit with; for a signal that ended it, the same signal is raised on this process with its default disposition,

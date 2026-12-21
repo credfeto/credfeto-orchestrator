@@ -117,17 +117,22 @@ public sealed class WorkQueueStep
     {
         if (descriptor < 0)
         {
-            return outcome.StopStatus is null ? WorkQueueOutcome.Passed(login: login, descriptor: -1) : outcome;
+            return outcome.StopStatus is null ? Passed(outcome: outcome, login: login, descriptor: -1) : outcome;
         }
 
         if (outcome.StopStatus is null && this._tools.KeepAcrossExec(descriptor))
         {
-            return WorkQueueOutcome.Passed(login: login, descriptor: descriptor);
+            return Passed(outcome: outcome, login: login, descriptor: descriptor);
         }
 
         this._tools.CloseDescriptor(descriptor);
 
-        return outcome.StopStatus is null ? WorkQueueOutcome.Passed(login: login, descriptor: -1) : outcome;
+        return outcome.StopStatus is null ? Passed(outcome: outcome, login: login, descriptor: -1) : outcome;
+    }
+
+    private static WorkQueueOutcome Passed(WorkQueueOutcome outcome, ReadOnlyMemory<byte> login, int descriptor)
+    {
+        return WorkQueueOutcome.Passed(login: login, descriptor: descriptor) with { ItemCount = outcome.ItemCount };
     }
 
     // answer_file=$(mktemp) || return 3: the file's name, or null when mktemp failed (having said why)
@@ -274,9 +279,12 @@ public sealed class WorkQueueStep
             return await this.FetchDiesAsync(values: values, cancellationToken: cancellationToken);
         }
 
-        if (this.IsReadable(answer))
+        if (this.ItemCount(answer) is { } count)
         {
-            return WorkQueueOutcome.Passed(login: ReadOnlyMemory<byte>.Empty, descriptor: -1);
+            return WorkQueueOutcome.Passed(login: ReadOnlyMemory<byte>.Empty, descriptor: -1) with
+            {
+                ItemCount = count,
+            };
         }
 
         await this._log.WarnAsync(
@@ -340,12 +348,13 @@ public sealed class WorkQueueStep
     // bash's locale), a list with no items has no ignored entries, the record count is 4 + ignored + count * 5 and every
     // gate is one the loop knows. A count bash would read otherwise than as plain decimal (a leading 0, which its
     // arithmetic takes as octal, digits outside ASCII, which test and arithmetic refuse, or more digits than the tool
-    // reads) is an answer the shell cannot read here; the tool's own work-queue read never prints one.
-    private bool IsReadable(IReadOnlyList<byte[]> answer)
+    // reads) is an answer the shell cannot read here; the tool's own work-queue read never prints one. The item count when
+    // the answer passes, else null.
+    private int? ItemCount(IReadOnlyList<byte[]> answer)
     {
         if (answer.Count < HEAD_RECORDS || !answer[0].AsSpan().SequenceEqual("ok"u8))
         {
-            return false;
+            return null;
         }
 
         byte[] countText = answer[1];
@@ -356,24 +365,26 @@ public sealed class WorkQueueStep
             || !this._tools.Matches(pattern: DigitsPattern, text: ignoredText)
         )
         {
-            return false;
+            return null;
         }
 
         if (Decimal(countText) is not { } count || Decimal(ignoredText) is not { } ignored)
         {
-            return false;
+            return null;
         }
 
         if (count == 0 && ignored != 0 || answer.Count != HEAD_RECORDS + ignored + count * RECORDS_PER_ITEM)
         {
-            return false;
+            return null;
         }
 
         long gatesFrom = HEAD_RECORDS + ignored + count * FIELDS_PER_ITEM;
 
-        return answer
+        bool gatesKnown = answer
             .Skip((int)gatesFrom)
             .All(gate => Gates.Any(known => gate.AsSpan().SequenceEqual(Encoding.ASCII.GetBytes(known))));
+
+        return gatesKnown ? (int)count : null;
     }
 
     // 1 to MAX_COUNT_DIGITS ASCII digits with no leading 0 (bare "0" aside), as a number; else null

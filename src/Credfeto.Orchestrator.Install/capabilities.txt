@@ -158,6 +158,7 @@ run check --component
 run check --config-dir
 run check --login-attempts
 run check --login-delay
+run check --loop
 run check --mcp-url
 run check --outage-status
 run check --owner
@@ -176,6 +177,7 @@ run exec --component
 run exec --config-dir
 run exec --login-attempts
 run exec --login-delay
+run exec --loop
 run exec --mcp-url
 run exec --outage-status
 run exec --owner

@@ -7,7 +7,8 @@ namespace Credfeto.Orchestrator.Run;
 // at start-up, as bash had it: the ignored and blocked signals (SigIgn and SigBlk of /proc/self/status, bit n - 1 for
 // signal n) and the soft open-files limit (ulimit -Sn; ulong.MaxValue is unlimited). StartUp, when --start-up was
 // given, indexes the values the start-up checks take. Child (--child, slice 117 of ~123) makes run exec start oneshot
-// as its child and wait for it, instead of replacing itself with it.
+// as its child and wait for it, instead of replacing itself with it. Loop (--loop, slice 118 of ~123) makes it drive
+// that child's per-item loop over the work queue (LoopSkeleton).
 [DebuggerDisplay("Query={Query}")]
 public sealed record RunCommand(
     string Query,
@@ -20,4 +21,6 @@ public sealed record RunCommand(
 )
 {
     public bool Child { get; init; }
+
+    public bool Loop { get; init; }
 }

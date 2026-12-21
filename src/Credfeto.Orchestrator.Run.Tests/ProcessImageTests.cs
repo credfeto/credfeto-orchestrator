@@ -86,7 +86,7 @@ public sealed class ProcessImageTests : TestBase, IDisposable
 
             Assert.True(condition: pid > 0, userMessage: "the child started");
 
-            int status = process.WaitForwarding(pid: pid, forward: 0);
+            int status = process.WaitForwarding(pid: pid, forward: 0, loop: null);
 
             Assert.Equal(expected: 7 << 8, actual: status);
             Assert.Equal(expected: 7, actual: process.EndAs(status));
@@ -121,7 +121,7 @@ public sealed class ProcessImageTests : TestBase, IDisposable
             blockedSignals: 0x202
         );
 
-        Assert.Equal(expected: 0, actual: process.WaitForwarding(pid: pid, forward: 0));
+        Assert.Equal(expected: 0, actual: process.WaitForwarding(pid: pid, forward: 0, loop: null));
         Assert.Equal(expected: "SigBlk:\t0000000000000202\n", actual: File.ReadAllText(file));
     }
 
@@ -173,7 +173,7 @@ public sealed class ProcessImageTests : TestBase, IDisposable
             blockedSignals: 0
         );
 
-        int status = process.WaitForwarding(pid: pid, forward: 1UL << (signal - 1));
+        int status = process.WaitForwarding(pid: pid, forward: 1UL << (signal - 1), loop: null);
 
         Assert.Equal(expected: 42 << 8, actual: status);
     }

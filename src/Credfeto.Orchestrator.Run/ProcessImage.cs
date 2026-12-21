@@ -7,7 +7,8 @@ using System.Threading;
 namespace Credfeto.Orchestrator.Run;
 
 // The real process, through libc. Only run exec calls Restore and Exec, right before it is replaced, or Restore, Spawn,
-// WaitForwarding and EndAs (--child, slice 117 of ~123), right before it starts oneshot and from then until it ends.
+// WaitForwarding and EndAs (--child, slice 117 of ~123), right before it starts oneshot and from then until it ends,
+// with OpenLoopChannel (--loop, slice 118 of ~123) before it starts it.
 [SupportedOSPlatform("linux")]
 public sealed class ProcessImage : IProcessImage
 {
@@ -36,6 +37,15 @@ public sealed class ProcessImage : IProcessImage
     private const int INTERRUPTED = 4;
 
     private const int SIGNAL_BITS = 0x7f;
+
+    // pipe2's O_CLOEXEC, poll's POLLIN, SYS_pidfd_open, the size of each read of the loop's requests
+    private const int CLOSE_ON_EXEC = 0x80000;
+
+    private const int POLL_IN = 0x0001;
+
+    private const int PIDFD_OPEN = 434;
+
+    private const int REQUEST_BYTES = 256;
 
     private const int SIGNALLED = 128;
 
@@ -214,7 +224,29 @@ public sealed class ProcessImage : IProcessImage
         _ = NativeMethods.Close(descriptor);
     }
 
-    public int WaitForwarding(int pid, ulong forward)
+    public LoopChannel? OpenLoopChannel()
+    {
+        int[] toChild = new int[2];
+
+        if (NativeMethods.Pipe(descriptors: toChild, flags: CLOSE_ON_EXEC) != 0)
+        {
+            return null;
+        }
+
+        int[] fromChild = new int[2];
+
+        if (NativeMethods.Pipe(descriptors: fromChild, flags: CLOSE_ON_EXEC) != 0)
+        {
+            _ = NativeMethods.Close(toChild[0]);
+            _ = NativeMethods.Close(toChild[1]);
+
+            return null;
+        }
+
+        return new(ChildReads: toChild[0], ToChild: toChild[1], FromChild: fromChild[0], ChildWrites: fromChild[1]);
+    }
+
+    public int WaitForwarding(int pid, ulong forward, LoopService? loop)
     {
         Lock gate = new();
         bool ended = false;
@@ -242,6 +274,11 @@ public sealed class ProcessImage : IProcessImage
                             }
                         }
                     }));
+            }
+
+            if (loop is not null)
+            {
+                Serve(pid: pid, loop: loop);
             }
 
             // Waits without reaping, so the pid stays the child's until no signal can be sent on to it any more
@@ -324,6 +361,122 @@ public sealed class ProcessImage : IProcessImage
         IntPtr address = NativeLibrary.GetExport(handle: NativeLibrary.GetMainProgramHandle(), name: "environ");
 
         return Marshal.ReadIntPtr(address);
+    }
+
+    // Answers the loop's requests until the child has ended (its pidfd readable), or until the run stops answering; the
+    // child is not reaped here. The channel's other ends stay open until this process ends, so their numbers in its
+    // descriptor table never name another file the child could open.
+    private static void Serve(int pid, LoopService loop)
+    {
+        int child = (int)NativeMethods.SystemCall(number: PIDFD_OPEN, pid: pid, flags: 0);
+
+        if (child < 0)
+        {
+            _ = NativeMethods.Close(loop.Channel.ToChild);
+            loop.Stopped = true;
+
+            return;
+        }
+
+        try
+        {
+            ServeUntilEnded(child: child, loop: loop);
+        }
+        finally
+        {
+            _ = NativeMethods.Close(child);
+        }
+    }
+
+    private static void ServeUntilEnded(int child, LoopService loop)
+    {
+        int[] polled = [loop.Channel.FromChild, POLL_IN, child, POLL_IN];
+        byte[] buffer = new byte[REQUEST_BYTES];
+
+        while (true)
+        {
+            polled[1] = POLL_IN;
+            polled[3] = POLL_IN;
+
+            if (NativeMethods.Poll(descriptors: polled, count: 2, timeout: -1) < 0)
+            {
+                if (Marshal.GetLastPInvokeError() == INTERRUPTED)
+                {
+                    continue;
+                }
+
+                // poll failed for good: WaitUntilEnded waits for the child as without a loop
+                StopAnswering(loop: loop, polled: polled);
+
+                return;
+            }
+
+            if (polled[3] >> 16 != 0)
+            {
+                return;
+            }
+
+            if (polled[1] >> 16 != 0 && !Answer(loop: loop, buffer: buffer))
+            {
+                StopAnswering(loop: loop, polled: polled);
+            }
+        }
+    }
+
+    // Reads what the child wrote and writes the skeleton's answers; false when the run is to stop answering
+    private static bool Answer(LoopService loop, byte[] buffer)
+    {
+        nint read = NativeMethods.Read(descriptor: loop.Channel.FromChild, buffer: buffer, count: buffer.Length);
+
+        if (read < 0)
+        {
+            return Marshal.GetLastPInvokeError() == INTERRUPTED;
+        }
+
+        if (read == 0)
+        {
+            return false;
+        }
+
+        byte[]? answers = loop.Skeleton.Take(buffer.AsSpan(start: 0, length: (int)read));
+
+        return answers is not null && WriteAll(descriptor: loop.Channel.ToChild, bytes: answers);
+    }
+
+    private static bool WriteAll(int descriptor, byte[] bytes)
+    {
+        int done = 0;
+
+        while (done < bytes.Length)
+        {
+            byte[] rest = bytes[done..];
+            nint written = NativeMethods.Write(descriptor: descriptor, buffer: rest, count: rest.Length);
+
+            if (written < 0)
+            {
+                if (Marshal.GetLastPInvokeError() == INTERRUPTED)
+                {
+                    continue;
+                }
+
+                return false;
+            }
+
+            done += (int)written;
+        }
+
+        return true;
+    }
+
+    // The child then reads the end of the file (no other process writes that pipe); its requests are no longer read
+    private static void StopAnswering(LoopService loop, int[] polled)
+    {
+        if (polled[0] >= 0)
+        {
+            _ = NativeMethods.Close(loop.Channel.ToChild);
+            loop.Stopped = true;
+            polled[0] = -1;
+        }
     }
 
     // 0 once the child has ended (still to be reaped), else the error number

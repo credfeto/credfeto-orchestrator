@@ -135,6 +135,21 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int Pipe([Out] int[] descriptors, int flags);
 
+    [LibraryImport("libc", EntryPoint = "write", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial nint Write(int descriptor, byte[] buffer, nint count);
+
+    // poll(fds, nfds, timeout): each struct pollfd as two ints, the descriptor, then events (low half) and revents
+    // (high half)
+    [LibraryImport("libc", EntryPoint = "poll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int Poll([In, Out] int[] descriptors, nuint count, int timeout);
+
+    // syscall(SYS_pidfd_open, pid, flags): the same number on x64 and arm64
+    [LibraryImport("libc", EntryPoint = "syscall", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial nint SystemCall(nint number, int pid, int flags);
+
     [LibraryImport("libc", EntryPoint = "read", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial nint Read(int descriptor, [Out] byte[] buffer, nint count);
