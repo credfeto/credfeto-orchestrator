@@ -329,17 +329,17 @@ main() {
     # incident (the component only degraded) logs a warning and the tick carries on, and so does a
     # status that cannot be read (unreachable, timed out or not the expected JSON): the gate fails
     # open, so a githubstatus.com problem never stops the fleet on its own. The tool decides and
-    # words it (lib/github-health, since slice 100 of ~110); a tool that gives no answer stops the run.
-    github_health_gate || exit 0
+    # words it (lib/github-health, since slice 100 of ~110); a tool that gives no answer stops the run. (Slice 115.)
+    [ "${ONESHOT_RUN_GITHUB_DONE}" = 1 ] || github_health_gate || exit 0
 
     # Accept the owner's pending repository invitations first (#2185), so a repository the account was
-    # invited to is workable on this tick's scan; a failure only warns.
-    accept_owner_repo_invitations "${owner_filter}"
+    # invited to is workable on this tick's scan; a failure only warns. The tool's re-run ran the gate, these and the login.
+    [ "${ONESHOT_RUN_GITHUB_DONE}" = 1 ] || accept_owner_repo_invitations "${owner_filter}"
 
     local items_json item_count queue_rc=0
     # Resolve the login here, before the tool is asked, so _GH_ME stays cached for the rest of the run. A failure is
     # not fatal: the feed is then fetched without the user parameter, and later per-item lookups retry the resolution.
-    resolve_gh_me || warn "Fetching priorities without the user parameter"
+    [ "${ONESHOT_RUN_GITHUB_DONE}" = 1 ] || resolve_gh_me || warn "Fetching priorities without the user parameter"
     info "Fetching priorities from ${PRIORITIES_URL}..."
     # The owner's items, how many there are, every item's id, itemType, repository and priority (four array entries
     # an item) and every item's gate (ok, or why the loop skips it before touching anything), read in one call of
