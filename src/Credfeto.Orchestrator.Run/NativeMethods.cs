@@ -130,4 +130,33 @@ internal static partial class NativeMethods
     [LibraryImport("libc", EntryPoint = "close", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int Close(int descriptor);
+
+    // mkostemp: template's XXXXXX replaced in place, the file made O_RDWR | O_CREAT | O_EXCL with mode 0600
+    [LibraryImport("libc", EntryPoint = "mkostemp", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int MakeTemporary([In, Out] byte[] template, int flags);
+
+    [LibraryImport("libc", EntryPoint = "newlocale")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial IntPtr NewLocale(int mask, byte[] locale, IntPtr baseLocale);
+
+    [LibraryImport("libc", EntryPoint = "uselocale")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial IntPtr UseLocale(IntPtr locale);
+
+    [LibraryImport("libc", EntryPoint = "freelocale")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial void FreeLocale(IntPtr locale);
+
+    [LibraryImport("libc", EntryPoint = "regcomp")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int RegexCompile(IntPtr regex, byte[] pattern, int flags);
+
+    [LibraryImport("libc", EntryPoint = "regexec")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int RegexExecute(IntPtr regex, byte[] text, nuint count, IntPtr matches, int flags);
+
+    [LibraryImport("libc", EntryPoint = "regfree")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial void RegexFree(IntPtr regex);
 }

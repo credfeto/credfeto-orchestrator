@@ -145,7 +145,10 @@ public sealed class RunCommandParserTests : TestBase
 
     private const string START_UP =
         "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s"
-        + "|--config-dir|g|--work|w|--retention-days|30";
+        + "|--config-dir|g|--work|w|--retention-days|30"
+        + GITHUB;
+
+    private const string GITHUB = "|--status-url|u|--mcp-url|m|--login-attempts|3|--login-delay|2";
 
     private static readonly string[] InAnyOrder =
     [
@@ -184,6 +187,22 @@ public sealed class RunCommandParserTests : TestBase
         "",
         "--retention-days",
         "30",
+        "--status-url",
+        "https://s",
+        "--component",
+        "Git Operations",
+        "--mcp-url",
+        "",
+        "--component",
+        "Issues",
+        "--login-attempts",
+        "3",
+        "--login-delay",
+        "0",
+        "--serious-impact",
+        "major",
+        "--outage-status",
+        "major_outage",
         "--",
         "--owner",
         "x",
@@ -196,6 +215,11 @@ public sealed class RunCommandParserTests : TestBase
 
         Assert.NotNull(command);
         Assert.Equal(expected: string.Empty, actual: error);
+        StartUpOptions? options = command.StartUp;
+        Assert.NotNull(options);
+        Assert.Equal(expected: [38, 42], actual: options.Components);
+        Assert.Equal(expected: [48], actual: options.SeriousImpacts);
+        Assert.Equal(expected: [50], actual: options.OutageStatuses);
         Assert.Equal(
             expected: new StartUpOptions(
                 Command: 14,
@@ -211,10 +235,19 @@ public sealed class RunCommandParserTests : TestBase
                 ConfigDirectory: 30,
                 Work: 32,
                 RetentionDays: 34
-            ),
-            actual: command.StartUp
+            )
+            {
+                StatusUrl = 36,
+                McpUrl = 40,
+                LoginAttempts = 44,
+                LoginDelay = 46,
+                Components = options.Components,
+                SeriousImpacts = options.SeriousImpacts,
+                OutageStatuses = options.OutageStatuses,
+            },
+            actual: options
         );
-        Assert.Equal(expected: 36, actual: command.Arguments);
+        Assert.Equal(expected: 52, actual: command.Arguments);
     }
 
     [Fact]
@@ -232,7 +265,9 @@ public sealed class RunCommandParserTests : TestBase
     [InlineData(
         BASE
             + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user||--state-dir"
-            + "|s|--config-dir|g|--work|w|--retention-days|30|--",
+            + "|s|--config-dir|g|--work|w|--retention-days|30"
+            + GITHUB
+            + "|--",
         true
     )]
     [InlineData(
@@ -302,7 +337,9 @@ public sealed class RunCommandParserTests : TestBase
     [InlineData(
         BASE
             + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
-            + "|s|--config-dir|g|--work||--retention-days|30|--",
+            + "|s|--config-dir|g|--work||--retention-days|30"
+            + GITHUB
+            + "|--",
         true
     )]
     [InlineData(
@@ -312,6 +349,60 @@ public sealed class RunCommandParserTests : TestBase
         false
     )]
     [InlineData(BASE + "|--retention-days|30|--", false)]
+    [InlineData(BASE + "|--status-url|u|--", false)]
+    [InlineData(BASE + "|--component|c|--", false)]
+    [InlineData(BASE + "|--serious-impact|major|--", false)]
+    [InlineData(BASE + "|--outage-status|major_outage|--", false)]
+    [InlineData(BASE + START_UP + "|--component|a|--component|a|--serious-impact|b|--outage-status|c|--", true)]
+    [InlineData(BASE + START_UP + "|--component||--", true)]
+    [InlineData(BASE + START_UP + "|--component|--", false)]
+    [InlineData(BASE + START_UP + "|--status-url|v|--", false)]
+    [InlineData(BASE + START_UP + "|--mcp-url|v|--", false)]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days|30|--status-url||--mcp-url||--login-attempts|3"
+            + "|--login-delay|0|--",
+        true
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days|30|--mcp-url|m|--login-attempts|3|--login-delay|0|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--login-attempts|3|--login-delay|0|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-delay|0|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-attempts|3|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-attempts|"
+            + "|--login-delay|0|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-attempts|3"
+            + "|--login-delay||--",
+        false
+    )]
     [InlineData(BASE + "|--work|w|--", false)]
     [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--", false)]
     [InlineData(
@@ -339,17 +430,31 @@ public sealed class RunCommandParserTests : TestBase
         Assert.Equal(
             expected:
             [
+                "check --component",
                 "check --config-dir",
+                "check --login-attempts",
+                "check --login-delay",
+                "check --mcp-url",
+                "check --outage-status",
                 "check --owner",
                 "check --retention-days",
+                "check --serious-impact",
                 "check --start-up",
                 "check --state-dir",
+                "check --status-url",
                 "check --work",
+                "exec --component",
                 "exec --config-dir",
+                "exec --login-attempts",
+                "exec --login-delay",
+                "exec --mcp-url",
+                "exec --outage-status",
                 "exec --owner",
                 "exec --retention-days",
+                "exec --serious-impact",
                 "exec --start-up",
                 "exec --state-dir",
+                "exec --status-url",
                 "exec --work",
             ],
             actual: RunCommandParser.OptionNames

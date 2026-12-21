@@ -28,6 +28,8 @@ public sealed class StartUpTools : IStartUpTools
 
     private const string GIT = "git";
 
+    private const string MCP_URL_VARIABLE = "ORCHESTRATOR_CFWF_MCP_URL";
+
     private const int READ_LIMIT = 4096;
 
     // 128 + SIGABRT: how a process the runtime ends for an unhandled exception exits
@@ -235,15 +237,116 @@ public sealed class StartUpTools : IStartUpTools
             commandPath: found
         );
 
+        ReadOnlyMemory<byte>[] arguments = [Encoding.ASCII.GetBytes(command.Name), .. command.Arguments];
+
         return ValueTask.FromResult(
-            ChildProcess.Run(
-                path: found,
-                arguments: [Encoding.ASCII.GetBytes(command.Name), .. command.Arguments],
-                environment: environment,
-                discardOutput: command.DiscardOutput,
-                blockedSignals: command.Values.BlockedSignals
-            )
+            command.AsIs
+                ? ChildProcess.RunAsIs(
+                    path: found,
+                    arguments: arguments,
+                    environment: environment,
+                    blockedSignals: command.Values.BlockedSignals
+                )
+                : ChildProcess.Run(
+                    path: found,
+                    arguments: arguments,
+                    environment: environment,
+                    discardOutput: command.DiscardOutput,
+                    blockedSignals: command.Values.BlockedSignals,
+                    input: command.Input
+                )
         );
+    }
+
+    public async ValueTask<ToolAnswer> ToolReadAsync(
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        StartUpValues values,
+        EnvSettings settings,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return new(Status: NOT_FOUND, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        // bash runs a command name holding a "/" as it is, else the first it finds in PATH
+        byte[]? found = values.Command.Span.Contains((byte)'/')
+            ? values.Command.ToArray()
+            : Find(values: values, name: Encoding.UTF8.GetString(values.Command.Span));
+
+        if (found is null)
+        {
+            return new(Status: NOT_FOUND, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.WithAssignment(
+            environment: ChildEnvironment.For(inherited: this.Inherited(), settings: settings, commandPath: found),
+            name: MCP_URL_VARIABLE,
+            value: values.McpUrl.Span
+        );
+
+        // What this process printed goes out before what the command prints
+        await this._error.FlushAsync(cancellationToken);
+        ChildOutput output = ChildProcess.Read(
+            path: found,
+            arguments: [values.Command, .. arguments],
+            environment: environment,
+            blockedSignals: values.BlockedSignals
+        );
+
+        return new(Status: output.Status, Output: output.Output);
+    }
+
+    public int OpenHereString(ReadOnlySpan<byte> content, EnvSettings settings)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return -1;
+        }
+
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.For(
+            inherited: this.Inherited(),
+            settings: settings,
+            commandPath: Array.Empty<byte>()
+        );
+
+        return HereString.Open(content: content, temporaryDirectory: HereString.TemporaryDirectory(environment));
+    }
+
+    public byte[]? ReadHereStringLine(int descriptor)
+    {
+        return OperatingSystem.IsLinux() ? HereString.ReadLine(descriptor) : null;
+    }
+
+    public void CloseHereString(int descriptor)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            _ = NativeMethods.Close(descriptor);
+        }
+    }
+
+    public ReadOnlyMemory<byte>? VariableBytes(string name)
+    {
+        byte[] prefix = Encoding.ASCII.GetBytes(name + "=");
+        // bash keeps the last of a name given twice
+        ReadOnlyMemory<byte>? value = null;
+
+        foreach (ReadOnlyMemory<byte> entry in this.Inherited())
+        {
+            if (entry.Span.StartsWith(prefix))
+            {
+                value = entry[prefix.Length..];
+            }
+        }
+
+        return value;
+    }
+
+    public bool Matches(ReadOnlySpan<byte> pattern, ReadOnlySpan<byte> text)
+    {
+        return OperatingSystem.IsLinux() && ShellRegex.Matches(pattern: pattern, text: text);
     }
 
     // The path bash runs for a command name, from PATH as it was when main ran it; null when nothing there is runnable

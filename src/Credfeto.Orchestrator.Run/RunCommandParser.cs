@@ -7,8 +7,10 @@ namespace Credfeto.Orchestrator.Run;
 
 // run check --oneshot <path> --ignored-signals <hex> --blocked-signals <hex> --open-files <n|unlimited>
 //     [--start-up --command <text> --env-file <path> --oneshot-dir <dir> --checkout-dir <dir> --user <name>
-//      --state-dir <dir> --config-dir <dir> --work <dir> --retention-days <n> [--owner <owner>] [--path <PATH>]
-//      [--home <HOME>] [--ssh-auth-sock <path>]] -- <arg>...
+//      --state-dir <dir> --config-dir <dir> --work <dir> --retention-days <n> --status-url <url> --mcp-url <url>
+//      --login-attempts <n> --login-delay <n> [--component <name>]... [--serious-impact <impact>]...
+//      [--outage-status <status>]... [--owner <owner>] [--path <PATH>] [--home <HOME>] [--ssh-auth-sock <path>]]
+//      -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
 // would take, then execs the tool with run exec, which runs that oneshot again with the arguments after "--"
@@ -17,7 +19,11 @@ namespace Credfeto.Orchestrator.Run;
 // directory and the owner the stale-checkout check's Discord notice uses; --config-dir (slice 112 of ~120) the
 // directory validate_config checks; --work (slice 113 of ~120) the WORK directory the disk-space guard reads (it may
 // be empty, as bash's ${WORK:-} may); --retention-days (slice 114 of ~122) the SESSION_DENIALS_RETENTION_DAYS the daily
-// digest after the run lock uses. Bash hands the tick only to a tool that lists them.
+// digest after the run lock uses; --status-url, --component, --serious-impact and --outage-status (slice 115 of ~122)
+// the GITHUB_STATUS_URL and the three lists the GitHub health gate reads with, --mcp-url the ORCHESTRATOR_CFWF_MCP_URL
+// the tool's GitHub reads are run with, and --login-attempts and --login-delay the GH_USER_RETRY_ATTEMPTS and
+// GH_USER_RETRY_DELAY_SECS the login lookup retries with (the three lists may be given any number of times, in order,
+// and the URLs may be empty). Bash hands the tick only to a tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -66,6 +72,20 @@ public static class RunCommandParser
 
     private const string RETENTION_DAYS = "--retention-days";
 
+    private const string STATUS_URL = "--status-url";
+
+    private const string MCP_URL = "--mcp-url";
+
+    private const string LOGIN_ATTEMPTS = "--login-attempts";
+
+    private const string LOGIN_DELAY = "--login-delay";
+
+    private const string COMPONENT = "--component";
+
+    private const string SERIOUS_IMPACT = "--serious-impact";
+
+    private const string OUTAGE_STATUS = "--outage-status";
+
     private const int MAX_HEX_DIGITS = 16;
 
     private static readonly string[] Required = [ONESHOT, IGNORED_SIGNALS, BLOCKED_SIGNALS, OPEN_FILES];
@@ -81,9 +101,16 @@ public static class RunCommandParser
         CONFIG_DIR,
         WORK,
         RETENTION_DAYS,
+        STATUS_URL,
+        MCP_URL,
+        LOGIN_ATTEMPTS,
+        LOGIN_DELAY,
     ];
 
     private static readonly string[] StartUpOptional = [OWNER, PATH, HOME, SSH_AUTH_SOCK];
+
+    // Start-up options given any number of times, each value kept in order
+    private static readonly string[] StartUpRepeated = [COMPONENT, SERIOUS_IMPACT, OUTAGE_STATUS];
 
     private static readonly string[] NotEmpty =
     [
@@ -95,6 +122,8 @@ public static class RunCommandParser
         CONFIG_DIR,
         OWNER,
         RETENTION_DAYS,
+        LOGIN_ATTEMPTS,
+        LOGIN_DELAY,
     ];
 
     private static readonly string[] Options =
@@ -112,20 +141,35 @@ public static class RunCommandParser
 
     // The options a command took after it shipped, "<command> <option>"; the tool's --capabilities lists them, and
     // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up, --state-dir,
-    // --config-dir, --work and --retention-days
+    // --config-dir, --work, --retention-days and (slice 115 of ~122) --status-url, --mcp-url, --login-attempts,
+    // --login-delay, --component, --serious-impact and --outage-status
     public static IReadOnlyList<string> OptionNames { get; } =
     [
+        Check + " " + COMPONENT,
         Check + " " + CONFIG_DIR,
+        Check + " " + LOGIN_ATTEMPTS,
+        Check + " " + LOGIN_DELAY,
+        Check + " " + MCP_URL,
+        Check + " " + OUTAGE_STATUS,
         Check + " " + OWNER,
         Check + " " + RETENTION_DAYS,
+        Check + " " + SERIOUS_IMPACT,
         Check + " " + START_UP,
         Check + " " + STATE_DIR,
+        Check + " " + STATUS_URL,
         Check + " " + WORK,
+        Exec + " " + COMPONENT,
         Exec + " " + CONFIG_DIR,
+        Exec + " " + LOGIN_ATTEMPTS,
+        Exec + " " + LOGIN_DELAY,
+        Exec + " " + MCP_URL,
+        Exec + " " + OUTAGE_STATUS,
         Exec + " " + OWNER,
         Exec + " " + RETENTION_DAYS,
+        Exec + " " + SERIOUS_IMPACT,
         Exec + " " + START_UP,
         Exec + " " + STATE_DIR,
+        Exec + " " + STATUS_URL,
         Exec + " " + WORK,
     ];
 
@@ -150,8 +194,42 @@ public static class RunCommandParser
         }
 
         Dictionary<string, int> values = [with(StringComparer.Ordinal)];
+        Dictionary<string, List<int>> lists = [with(StringComparer.Ordinal)];
+        int index = ReadOptions(args: args, values: values, lists: lists, startUp: out bool startUp, error: out error);
+
+        if (index < 0)
+        {
+            return null;
+        }
+
+        if (index >= args.Count)
+        {
+            return Fail($"{END_OF_OPTIONS} must come before oneshot's arguments", error: out error);
+        }
+
+        return Build(
+            args: args,
+            values: values,
+            repeated: lists,
+            arguments: index + 1,
+            startUp: startUp,
+            error: out error
+        );
+    }
+
+    // Reads the options before "--" into values (and lists, for those given any number of times): where "--" is, or
+    // -1 with why not
+    private static int ReadOptions(
+        IReadOnlyList<string> args,
+        Dictionary<string, int> values,
+        Dictionary<string, List<int>> lists,
+        out bool startUp,
+        out string error
+    )
+    {
         int index = 2;
-        bool startUp = false;
+        startUp = false;
+        error = string.Empty;
 
         while (index < args.Count && !StringComparer.Ordinal.Equals(x: args[index], y: END_OF_OPTIONS))
         {
@@ -161,7 +239,7 @@ public static class RunCommandParser
             {
                 if (startUp)
                 {
-                    return Fail($"{START_UP} given more than once", error: out error);
+                    return Unread($"{START_UP} given more than once", error: out error);
                 }
 
                 startUp = true;
@@ -170,35 +248,65 @@ public static class RunCommandParser
                 continue;
             }
 
-            if (!IsOption(option))
+            bool repeats = StartUpRepeated.Contains(value: option, comparer: StringComparer.Ordinal);
+
+            if (!repeats && !IsOption(option))
             {
-                return Fail($"unknown option: {option}", error: out error);
+                return Unread($"unknown option: {option}", error: out error);
             }
 
             if (index + 1 >= args.Count)
             {
-                return Fail($"{option} needs a value", error: out error);
+                return Unread($"{option} needs a value", error: out error);
             }
 
-            if (!values.TryAdd(key: option, value: index + 1))
+            if (!Take(values: values, repeated: lists, option: option, at: index + 1, repeats: repeats))
             {
-                return Fail($"{option} given more than once", error: out error);
+                return Unread($"{option} given more than once", error: out error);
             }
 
             index += 2;
         }
 
-        if (index >= args.Count)
+        return index;
+    }
+
+    private static int Unread(string message, out string error)
+    {
+        error = message;
+
+        return -1;
+    }
+
+    // Keeps where option's value is: one more for an option given any number of times; false for another given twice
+    private static bool Take(
+        Dictionary<string, int> values,
+        Dictionary<string, List<int>> repeated,
+        string option,
+        int at,
+        bool repeats
+    )
+    {
+        if (!repeats)
         {
-            return Fail($"{END_OF_OPTIONS} must come before oneshot's arguments", error: out error);
+            return values.TryAdd(key: option, value: at);
         }
 
-        return Build(args: args, values: values, arguments: index + 1, startUp: startUp, error: out error);
+        if (!repeated.TryGetValue(key: option, value: out List<int>? indexes))
+        {
+            indexes = [];
+            repeated.Add(key: option, value: indexes);
+        }
+
+        indexes.Add(at);
+
+        return true;
     }
 
     private static RunCommand? Build(
         IReadOnlyList<string> args,
         Dictionary<string, int> values,
+        Dictionary<string, List<int>> repeated,
         int arguments,
         bool startUp,
         out string error
@@ -208,14 +316,14 @@ public static class RunCommandParser
 
         if (startUp)
         {
-            startUpOptions = BuildStartUp(args: args, values: values, error: out error);
+            startUpOptions = BuildStartUp(args: args, values: values, repeated: repeated, error: out error);
 
             if (startUpOptions is null)
             {
                 return null;
             }
         }
-        else if (Stray(values) is { } stray)
+        else if (Stray(values: values, repeated: repeated) is { } stray)
         {
             return Fail($"{stray} is taken only with {START_UP}", error: out error);
         }
@@ -268,6 +376,7 @@ public static class RunCommandParser
     private static StartUpOptions? BuildStartUp(
         IReadOnlyList<string> args,
         Dictionary<string, int> values,
+        Dictionary<string, List<int>> repeated,
         out string error
     )
     {
@@ -303,13 +412,28 @@ public static class RunCommandParser
             ConfigDirectory: values[CONFIG_DIR],
             Work: values[WORK],
             RetentionDays: values[RETENTION_DAYS]
-        );
+        )
+        {
+            StatusUrl = values[STATUS_URL],
+            McpUrl = values[MCP_URL],
+            LoginAttempts = values[LOGIN_ATTEMPTS],
+            LoginDelay = values[LOGIN_DELAY],
+            Components = Repeated(repeated: repeated, option: COMPONENT),
+            SeriousImpacts = Repeated(repeated: repeated, option: SERIOUS_IMPACT),
+            OutageStatuses = Repeated(repeated: repeated, option: OUTAGE_STATUS),
+        };
+    }
+
+    private static IReadOnlyList<int> Repeated(Dictionary<string, List<int>> repeated, string option)
+    {
+        return repeated.TryGetValue(key: option, value: out List<int>? indexes) ? indexes : [];
     }
 
     // A start-up option given without --start-up
-    private static string? Stray(Dictionary<string, int> values)
+    private static string? Stray(Dictionary<string, int> values, Dictionary<string, List<int>> repeated)
     {
-        return StartUpRequired.Concat(StartUpOptional).FirstOrDefault(values.ContainsKey);
+        return StartUpRequired.Concat(StartUpOptional).FirstOrDefault(values.ContainsKey)
+            ?? StartUpRepeated.FirstOrDefault(repeated.ContainsKey);
     }
 
     private static int? Optional(Dictionary<string, int> values, string option)

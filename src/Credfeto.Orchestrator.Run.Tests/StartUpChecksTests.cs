@@ -48,6 +48,8 @@ public sealed class StartUpChecksTests : TestBase
                 "mkdir -p /state/locks",
                 "open /state/locks/_global.lock at 9",
                 "flock 9",
+                "tool discovery github-gate --url ",
+                "tool github whoami",
             ],
             actual: tools.Calls
         );
