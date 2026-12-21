@@ -44,6 +44,55 @@ public sealed class RunCommandParserTests : TestBase
         );
     }
 
+    // --child (slice 117 of ~123) takes no value, anywhere among the options, once; after "--" it is oneshot's
+    [Fact]
+    public static void ChildIsReadWhereverItIsAmongTheOptions()
+    {
+        string[] first = ["run", "exec", "--child", .. Good[2..]];
+        string[] middle = [.. Good[..4], "--child", .. Good[4..]];
+
+        RunCommand? before = RunCommandParser.Parse(args: first, error: out string beforeError);
+        RunCommand? among = RunCommandParser.Parse(args: middle, error: out string amongError);
+
+        Assert.NotNull(before);
+        Assert.NotNull(among);
+        Assert.True(condition: before.Child, userMessage: "--child first");
+        Assert.True(condition: among.Child, userMessage: "--child among the options");
+        Assert.Equal(expected: string.Empty, actual: beforeError);
+        Assert.Equal(expected: string.Empty, actual: amongError);
+        Assert.Equal(expected: 12, actual: before.Arguments);
+    }
+
+    [Fact]
+    public static void WithoutChildTheCommandIsNotAChild()
+    {
+        RunCommand? command = RunCommandParser.Parse(args: Good, error: out _);
+
+        Assert.NotNull(command);
+        Assert.False(condition: command.Child, userMessage: "no --child");
+    }
+
+    [Fact]
+    public static void ChildGivenTwiceIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "check", "--child", "--child", .. Good[2..]],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--child given more than once", actual: error);
+    }
+
+    [Fact]
+    public static void ChildAfterTheEndOfOptionsIsOneshotsArgument()
+    {
+        RunCommand? command = RunCommandParser.Parse(args: [.. Good, "--child"], error: out _);
+
+        Assert.NotNull(command);
+        Assert.False(condition: command.Child, userMessage: "--child after --");
+    }
+
     [Fact]
     public static void TheOptionsMayComeInAnyOrderAndNoArgumentsFollow()
     {
@@ -476,6 +525,7 @@ public sealed class RunCommandParserTests : TestBase
         Assert.Equal(
             expected:
             [
+                "check --child",
                 "check --component",
                 "check --config-dir",
                 "check --login-attempts",
@@ -492,6 +542,7 @@ public sealed class RunCommandParserTests : TestBase
                 "check --state-dir",
                 "check --status-url",
                 "check --work",
+                "exec --child",
                 "exec --component",
                 "exec --config-dir",
                 "exec --login-attempts",

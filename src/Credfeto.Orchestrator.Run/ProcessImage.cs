@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Threading;
 
 namespace Credfeto.Orchestrator.Run;
 
-// The real process, through libc. Only run exec calls Restore and Exec, right before it is replaced.
+// The real process, through libc. Only run exec calls Restore and Exec, right before it is replaced, or Restore, Spawn,
+// WaitForwarding and EndAs (--child, slice 117 of ~123), right before it starts oneshot and from then until it ends.
 [SupportedOSPlatform("linux")]
 public sealed class ProcessImage : IProcessImage
 {
@@ -13,7 +15,29 @@ public sealed class ProcessImage : IProcessImage
 
     private const int RLIMIT_NOFILE = 7;
 
+    private const int SIG_UNBLOCK = 1;
+
     private const int SIG_SETMASK = 2;
+
+    // posix_spawnattr_t is 336 bytes on x64 and arm64; POSIX_SPAWN_SETSIGMASK
+    private const int SPAWN_ATTRIBUTES_BYTES = 512;
+
+    private const short SET_SIGNAL_MASK = 0x08;
+
+    // waitid's P_PID, WEXITED and WNOWAIT (the child is left to be reaped), siginfo_t's size; EINTR
+    private const int BY_PID = 1;
+
+    private const int EXITED = 4;
+
+    private const int NO_WAIT = 0x01000000;
+
+    private const int SIGNAL_INFO_BYTES = 128;
+
+    private const int INTERRUPTED = 4;
+
+    private const int SIGNAL_BITS = 0x7f;
+
+    private const int SIGNALLED = 128;
 
     private const int SIGKILL = 9;
 
@@ -150,6 +174,193 @@ public sealed class ProcessImage : IProcessImage
                 {
                     Marshal.FreeHGlobal(pointer);
                 }
+            }
+        }
+    }
+
+    public int Spawn(ReadOnlySpan<byte> path, IReadOnlyList<ReadOnlyMemory<byte>> arguments, ulong blockedSignals)
+    {
+        byte[] name = NulTerminated(path);
+        IntPtr[] pointers = new IntPtr[arguments.Count + 1];
+        IntPtr attributes = Marshal.AllocHGlobal(SPAWN_ATTRIBUTES_BYTES);
+
+        try
+        {
+            for (int i = 0; i < arguments.Count; ++i)
+            {
+                byte[] argument = NulTerminated(arguments[i].Span);
+                pointers[i] = Marshal.AllocHGlobal(argument.Length);
+                Marshal.Copy(source: argument, startIndex: 0, destination: pointers[i], length: argument.Length);
+            }
+
+            return SpawnWith(name: name, arguments: pointers, attributes: attributes, blockedSignals: blockedSignals);
+        }
+        finally
+        {
+            foreach (IntPtr pointer in pointers)
+            {
+                if (pointer != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(pointer);
+                }
+            }
+
+            Marshal.FreeHGlobal(attributes);
+        }
+    }
+
+    public void Close(int descriptor)
+    {
+        _ = NativeMethods.Close(descriptor);
+    }
+
+    public int WaitForwarding(int pid, ulong forward)
+    {
+        Lock gate = new();
+        bool ended = false;
+        List<PosixSignalRegistration> registrations = [];
+
+        try
+        {
+            for (int signal = 1; signal <= LAST_SIGNAL; ++signal)
+            {
+                if (((forward >> (signal - 1)) & 1) == 0)
+                {
+                    continue;
+                }
+
+                int number = signal;
+                registrations.Add(PosixSignalRegistration.Create(signal: (PosixSignal)number, handler: context =>
+                    {
+                        context.Cancel = true;
+
+                        lock (gate)
+                        {
+                            if (!ended)
+                            {
+                                _ = NativeMethods.Kill(pid: pid, signal: number);
+                            }
+                        }
+                    }));
+            }
+
+            // Waits without reaping, so the pid stays the child's until no signal can be sent on to it any more
+            int failed = WaitUntilEnded(pid);
+
+            lock (gate)
+            {
+                ended = true;
+            }
+
+            return failed == 0 ? Reap(pid) : -failed;
+        }
+        finally
+        {
+            foreach (PosixSignalRegistration registration in registrations)
+            {
+                registration.Dispose();
+            }
+        }
+    }
+
+    public int EndAs(int waitStatus)
+    {
+        int signal = waitStatus & SIGNAL_BITS;
+
+        if (signal == 0)
+        {
+            return (waitStatus >> 8) & 0xff;
+        }
+
+        _ = NativeMethods.Signal(signal: signal, handler: SignalDefault);
+        ulong[] set = new ulong[SIGSET_WORDS];
+        set[0] = 1UL << (signal - 1);
+        _ = NativeMethods.ThreadSignalMask(how: SIG_UNBLOCK, set: set, previous: IntPtr.Zero);
+        _ = NativeMethods.Raise(signal);
+
+        return SIGNALLED + signal;
+    }
+
+    private static int SpawnWith(byte[] name, IntPtr[] arguments, IntPtr attributes, ulong blockedSignals)
+    {
+        if (NativeMethods.SpawnAttributesInit(attributes) != 0)
+        {
+            return -1;
+        }
+
+        try
+        {
+            ulong[] set = new ulong[SIGSET_WORDS];
+            set[0] = blockedSignals;
+
+            if (
+                NativeMethods.SpawnAttributesSignalMask(attributes: attributes, set: set) != 0
+                || NativeMethods.SpawnAttributesFlags(attributes: attributes, flags: SET_SIGNAL_MASK) != 0
+            )
+            {
+                return -1;
+            }
+
+            int error = NativeMethods.SpawnInEnvironment(
+                pid: out int pid,
+                path: name,
+                actions: IntPtr.Zero,
+                attributes: attributes,
+                arguments: arguments,
+                environment: Environment()
+            );
+
+            return error == 0 ? pid : -error;
+        }
+        finally
+        {
+            _ = NativeMethods.SpawnAttributesDestroy(attributes);
+        }
+    }
+
+    // libc's environ as it is now, with the entries setenv put there: what execv would have passed on
+    private static IntPtr Environment()
+    {
+        IntPtr address = NativeLibrary.GetExport(handle: NativeLibrary.GetMainProgramHandle(), name: "environ");
+
+        return Marshal.ReadIntPtr(address);
+    }
+
+    // 0 once the child has ended (still to be reaped), else the error number
+    private static int WaitUntilEnded(int pid)
+    {
+        byte[] info = new byte[SIGNAL_INFO_BYTES];
+
+        while (true)
+        {
+            if (NativeMethods.WaitForState(type: BY_PID, pid: pid, info: info, options: EXITED | NO_WAIT) == 0)
+            {
+                return 0;
+            }
+
+            int error = Marshal.GetLastPInvokeError();
+
+            if (error != INTERRUPTED)
+            {
+                return error;
+            }
+        }
+    }
+
+    private static int Reap(int pid)
+    {
+        while (true)
+        {
+            if (NativeMethods.WaitForChild(pid: pid, status: out int status, options: 0) == pid)
+            {
+                return status;
+            }
+
+            int error = Marshal.GetLastPInvokeError();
+
+            if (error != INTERRUPTED)
+            {
+                return -error;
             }
         }
     }

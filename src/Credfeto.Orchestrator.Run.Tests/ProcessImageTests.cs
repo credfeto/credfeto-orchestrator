@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
@@ -64,6 +66,102 @@ public sealed class ProcessImageTests : TestBase, IDisposable
     public void AMissingFileCannotBeRun()
     {
         Assert.NotNull(new ProcessImage().CannotRun(Encoding.UTF8.GetBytes(Path.Combine(this._directory, "none"))));
+    }
+
+    // Spawn (slice 117 of ~123): the child gets the environment execv would pass on, setenv's entries included
+    [Fact]
+    public void AChildGetsTheEnvironmentAndItsExitStatusIsReturned()
+    {
+        ProcessImage process = new();
+        string name = "S117_CHILD_" + Guid.NewGuid().ToString("N");
+        Assert.Null(process.SetVariable(name: name, value: "seven"u8));
+
+        try
+        {
+            int pid = process.Spawn(
+                path: "/bin/sh"u8,
+                arguments: Arguments("sh", "-c", $"[ \"${{{name}}}\" = seven ] && exit 7; exit 1"),
+                blockedSignals: 0
+            );
+
+            Assert.True(condition: pid > 0, userMessage: "the child started");
+
+            int status = process.WaitForwarding(pid: pid, forward: 0);
+
+            Assert.Equal(expected: 7 << 8, actual: status);
+            Assert.Equal(expected: 7, actual: process.EndAs(status));
+        }
+        finally
+        {
+            Assert.Null(process.UnsetVariable(name));
+        }
+    }
+
+    [Fact]
+    public void AMissingProgramIsNotStarted()
+    {
+        int pid = new ProcessImage().Spawn(
+            path: Encoding.UTF8.GetBytes(Path.Combine(this._directory, "none")),
+            arguments: Arguments("none"),
+            blockedSignals: 0
+        );
+
+        Assert.Equal(expected: -2, actual: pid);
+    }
+
+    [Fact]
+    public void TheBlockedSetIsTheChildsMask()
+    {
+        ProcessImage process = new();
+        int pid = process.Spawn(
+            path: "/bin/sh"u8,
+            arguments: Arguments("sh", "-c", "grep -q '^SigBlk:.*0000000000000202$' /proc/self/status"),
+            blockedSignals: 0x202
+        );
+
+        Assert.Equal(expected: 0, actual: process.WaitForwarding(pid: pid, forward: 0));
+    }
+
+    // A signal sent to this process while it waits reaches the child instead (USR2, and some of the signals the
+    // runtime has no name for). The test host keeps a handler of its own for the signal, so one that arrives before
+    // WaitForwarding's does not end it.
+    [Theory]
+    [InlineData(12)]
+    [InlineData(16)]
+    [InlineData(26)]
+    [InlineData(30)]
+    [InlineData(31)]
+    public static void ASignalSentWhileWaitingIsSentOnToTheChild(int signal)
+    {
+        using PosixSignalRegistration keep = PosixSignalRegistration.Create(
+            signal: (PosixSignal)signal,
+            handler: static context => context.Cancel = true
+        );
+        ProcessImage process = new();
+        string number = signal.ToString(CultureInfo.InvariantCulture);
+        int pid = process.Spawn(
+            path: "/bin/sh"u8,
+            arguments: Arguments(
+                "sh",
+                "-c",
+                "trap 'exit 42' "
+                    + number
+                    + "; n=0; "
+                    + "while [ $n -lt 200 ]; do kill -"
+                    + number
+                    + " $PPID; sleep 0.05; n=$((n+1)); done; exit 1"
+            ),
+            blockedSignals: 0
+        );
+
+        int status = process.WaitForwarding(pid: pid, forward: 1UL << (signal - 1));
+
+        Assert.Equal(expected: 42 << 8, actual: status);
+    }
+
+    private static IReadOnlyList<ReadOnlyMemory<byte>> Arguments(params string[] arguments)
+    {
+        return [.. arguments.Select(argument => new ReadOnlyMemory<byte>(Encoding.UTF8.GetBytes(argument)))];
     }
 
     [Fact]

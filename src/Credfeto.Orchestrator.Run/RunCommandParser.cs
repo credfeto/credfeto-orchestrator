@@ -11,7 +11,7 @@ namespace Credfeto.Orchestrator.Run;
 //      --login-attempts <n> --login-delay <n> --priorities-url <url> --priorities-attempts <n>
 //      --priorities-delay <n> [--component <name>]... [--serious-impact <impact>]...
 //      [--outage-status <status>]... [--owner <owner>] [--path <PATH>] [--home <HOME>] [--ssh-auth-sock <path>]]
-//      -- <arg>...
+//     [--child] -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
 // would take, then execs the tool with run exec, which runs that oneshot again with the arguments after "--"
@@ -26,7 +26,8 @@ namespace Credfeto.Orchestrator.Run;
 // GH_USER_RETRY_DELAY_SECS the login lookup retries with (the three lists may be given any number of times, in order,
 // and the URLs may be empty); --priorities-url, --priorities-attempts and --priorities-delay (slice 116 of ~122) the
 // PRIORITIES_URL, PRIORITIES_FETCH_RETRY_ATTEMPTS and PRIORITIES_FETCH_RETRY_DELAY_SECS the work queue is read with.
-// Bash hands the tick only to a tool that lists them.
+// --child (slice 117 of ~123) takes no value: run exec then starts that oneshot as its child and waits for it, instead
+// of replacing itself with it. Bash hands the tick only to a tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -48,6 +49,8 @@ public static class RunCommandParser
     private const string END_OF_OPTIONS = "--";
 
     private const string START_UP = "--start-up";
+
+    private const string CHILD = "--child";
 
     private const string COMMAND = "--command";
 
@@ -157,9 +160,10 @@ public static class RunCommandParser
     // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up, --state-dir,
     // --config-dir, --work, --retention-days and (slice 115 of ~122) --status-url, --mcp-url, --login-attempts,
     // --login-delay, --component, --serious-impact and --outage-status, and (slice 116 of ~122) --priorities-url,
-    // --priorities-attempts and --priorities-delay
+    // --priorities-attempts and --priorities-delay, and (slice 117 of ~123) --child
     public static IReadOnlyList<string> OptionNames { get; } =
     [
+        Check + " " + CHILD,
         Check + " " + COMPONENT,
         Check + " " + CONFIG_DIR,
         Check + " " + LOGIN_ATTEMPTS,
@@ -176,6 +180,7 @@ public static class RunCommandParser
         Check + " " + STATE_DIR,
         Check + " " + STATUS_URL,
         Check + " " + WORK,
+        Exec + " " + CHILD,
         Exec + " " + COMPONENT,
         Exec + " " + CONFIG_DIR,
         Exec + " " + LOGIN_ATTEMPTS,
@@ -216,7 +221,13 @@ public static class RunCommandParser
 
         Dictionary<string, int> values = [with(StringComparer.Ordinal)];
         Dictionary<string, List<int>> lists = [with(StringComparer.Ordinal)];
-        int index = ReadOptions(args: args, values: values, lists: lists, startUp: out bool startUp, error: out error);
+        int index = ReadOptions(
+            args: args,
+            values: values,
+            lists: lists,
+            flags: out (bool StartUp, bool Child) flags,
+            error: out error
+        );
 
         if (index < 0)
         {
@@ -228,28 +239,30 @@ public static class RunCommandParser
             return Fail($"{END_OF_OPTIONS} must come before oneshot's arguments", error: out error);
         }
 
-        return Build(
+        RunCommand? command = Build(
             args: args,
             values: values,
             repeated: lists,
             arguments: index + 1,
-            startUp: startUp,
+            startUp: flags.StartUp,
             error: out error
         );
+
+        return command is null ? null : command with { Child = flags.Child };
     }
 
-    // Reads the options before "--" into values (and lists, for those given any number of times): where "--" is, or
-    // -1 with why not
+    // Reads the options before "--" into values (and lists, for those given any number of times) and the two that take
+    // no value into flags: where "--" is, or -1 with why not
     private static int ReadOptions(
         IReadOnlyList<string> args,
         Dictionary<string, int> values,
         Dictionary<string, List<int>> lists,
-        out bool startUp,
+        out (bool StartUp, bool Child) flags,
         out string error
     )
     {
         int index = 2;
-        startUp = false;
+        flags = (false, false);
         error = string.Empty;
 
         while (index < args.Count && !StringComparer.Ordinal.Equals(x: args[index], y: END_OF_OPTIONS))
@@ -258,12 +271,25 @@ public static class RunCommandParser
 
             if (StringComparer.Ordinal.Equals(x: option, y: START_UP))
             {
-                if (startUp)
+                if (flags.StartUp)
                 {
                     return Unread($"{START_UP} given more than once", error: out error);
                 }
 
-                startUp = true;
+                flags.StartUp = true;
+                ++index;
+
+                continue;
+            }
+
+            if (StringComparer.Ordinal.Equals(x: option, y: CHILD))
+            {
+                if (flags.Child)
+                {
+                    return Unread($"{CHILD} given more than once", error: out error);
+                }
+
+                flags.Child = true;
                 ++index;
 
                 continue;
