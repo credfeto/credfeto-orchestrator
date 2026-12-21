@@ -190,6 +190,75 @@ internal sealed class FakeStartUpTools : IStartUpTools
         );
     }
 
+    // $(mktemp)'s answer (slice 116 of ~122)
+    public ToolAnswer Mktemp { get; init; } = Answer(status: 0, output: "/tmp/tmp.q\n");
+
+    // The descriptor the work queue's answer is handed back on (-1: it cannot be opened again)
+    public int HandBackDescriptor { get; init; } = 10;
+
+    // The work-queue answer with no ToolAnswers for it: an empty list
+    public const string EMPTY_QUEUE = "ok\00\0[]\00\0";
+
+    public ValueTask<ToolAnswer> CommandOutputAsync(ChildCommand command, CancellationToken cancellationToken)
+    {
+        this.Calls.Add(
+            "$(" + command.Name + (command.Arguments.Count == 0 ? string.Empty : " " + Joined(command.Arguments)) + ")"
+        );
+
+        return ValueTask.FromResult(this.Mktemp);
+    }
+
+    // The tool's answer by its first two arguments, as ToolReadAsync, written to the file (none written for a path the
+    // test lists as unwritable: status 1, as bash's failed redirection)
+    public ValueTask<int> ToolToFileAsync(
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        StartUpValues values,
+        EnvSettings settings,
+        ReadOnlyMemory<byte> path,
+        CancellationToken cancellationToken
+    )
+    {
+        string name = Encoding.UTF8.GetString(path.Span);
+        this.Calls.Add("tool " + Joined(arguments) + " >" + name);
+
+        if (this.Unwritable.Contains(name))
+        {
+            return ValueTask.FromResult(1);
+        }
+
+        string key = Encoding.UTF8.GetString(arguments[0].Span) + " " + Encoding.UTF8.GetString(arguments[1].Span);
+        ToolAnswer answer = Answer(status: 0, output: EMPTY_QUEUE);
+
+        if (this.ToolAnswers.TryGetValue(key: key, value: out Queue<ToolAnswer>? answers) && answers.Count > 0)
+        {
+            answer = answers.Count > 1 ? answers.Dequeue() : answers.Peek();
+        }
+        this.Files[name] = answer.Output.ToArray();
+
+        return ValueTask.FromResult(answer.Status);
+    }
+
+    public byte[]? ReadAll(ReadOnlySpan<byte> path)
+    {
+        return this.Files.TryGetValue(key: Encoding.UTF8.GetString(path), value: out byte[]? content) ? content : null;
+    }
+
+    public int OpenForHandBack(ReadOnlySpan<byte> path)
+    {
+        this.Calls.Add("hand-back " + Encoding.UTF8.GetString(path));
+
+        return this.HandBackDescriptor;
+    }
+
+    public bool KeepsAcrossExec { get; init; } = true;
+
+    public bool KeepAcrossExec(int descriptor)
+    {
+        this.Calls.Add("keep " + descriptor.ToString(CultureInfo.InvariantCulture));
+
+        return this.KeepsAcrossExec;
+    }
+
     // Here-strings as descriptors from 1000, each its text and how far the loop has read it; not recorded as calls
     private readonly Dictionary<int, (byte[] Text, int Read)> _hereStrings = [];
 

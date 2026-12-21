@@ -50,10 +50,18 @@ public sealed class StartUpChecksTests : TestBase
                 "flock 9",
                 "tool discovery github-gate --url ",
                 "tool github whoami",
+                "$(mktemp)",
+                "tool discovery work-queue --url  --user steward --skip-repos  --attempts 3 --delay-secs 2 >/tmp/tmp.q",
+                "hand-back /tmp/tmp.q",
+                "rm -f /tmp/tmp.q",
+                "keep 10",
             ],
             actual: tools.Calls
         );
-        Assert.Equal(expected: ["info oneshot version: abc1234"], actual: log.Lines);
+        Assert.Equal(
+            expected: ["info oneshot version: abc1234", "info Fetching priorities from ..."],
+            actual: log.Lines
+        );
     }
 
     [Fact]
@@ -70,6 +78,7 @@ public sealed class StartUpChecksTests : TestBase
             expected: new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["PODMAN_CGROUP_PARENT"] = "/system.slice/o.service",
+                ["_GH_ME"] = "steward",
             },
             actual: tools.Assigned
         );
@@ -145,7 +154,10 @@ public sealed class StartUpChecksTests : TestBase
         (bool carryOn, FakeBashLog log) = await this.RunAsync(tools: tools, values: Values());
 
         Assert.True(condition: carryOn, userMessage: "the checks carry on");
-        Assert.Equal(expected: ["warn first", "warn  second ", "info oneshot version: abc"], actual: log.Lines);
+        Assert.Equal(
+            expected: ["warn first", "warn  second ", "info oneshot version: abc", "info Fetching priorities from ..."],
+            actual: log.Lines
+        );
     }
 
     [Theory]
@@ -209,7 +221,10 @@ public sealed class StartUpChecksTests : TestBase
         (bool carryOn, FakeBashLog log) = await this.RunAsync(tools: tools, values: Values());
 
         Assert.True(condition: carryOn, userMessage: "the checks carry on");
-        Assert.Equal(expected: ["info oneshot version: " + version], actual: log.Lines);
+        Assert.Equal(
+            expected: ["info oneshot version: " + version, "info Fetching priorities from ..."],
+            actual: log.Lines
+        );
     }
 
     [Fact]
@@ -226,6 +241,7 @@ public sealed class StartUpChecksTests : TestBase
             expected:
             [
                 "info oneshot version: aaa (pinned to the installed tool's commit; the checkout /checkout is at bbb)",
+                "info Fetching priorities from ...",
             ],
             actual: log.Lines
         );

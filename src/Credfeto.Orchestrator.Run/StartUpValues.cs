@@ -9,7 +9,8 @@ namespace Credfeto.Orchestrator.Run;
 // otherwise), so their text and bytes agree. Owner is empty when main had none. SshAuthSockBytes is the socket's bytes
 // (null when bash had none), and BlockedSignals the signals bash's children had blocked (run's --blocked-signals).
 // StatusUrl, McpUrl, the three lists, LoginAttempts and LoginDelay (slice 115 of ~122) are the GitHub steps' values as
-// bash passed them (run check refuses login values that are not plain decimal numbers).
+// bash passed them (run check refuses login values that are not plain decimal numbers). PrioritiesUrl,
+// PrioritiesAttempts and PrioritiesDelay (slice 116 of ~122) are the work queue's, likewise.
 [DebuggerDisplay("OneshotDirectory={OneshotDirectory}")]
 public sealed record StartUpValues(
     ReadOnlyMemory<byte> Command,
@@ -45,4 +46,10 @@ public sealed record StartUpValues(
     public string LoginAttempts { get; init; } = "3";
 
     public string LoginDelay { get; init; } = "2";
+
+    public ReadOnlyMemory<byte> PrioritiesUrl { get; init; }
+
+    public string PrioritiesAttempts { get; init; } = "3";
+
+    public string PrioritiesDelay { get; init; } = "2";
 }

@@ -44,6 +44,58 @@ public sealed class StartUpToolsDescriptorTests : TestBase
         return this.OpenAndCheckAsync(at: null, expected: null);
     }
 
+    // slice 116: the work queue's answer, opened again from 10 close-on-exec, so the commands run before the hand-back
+    // never get it, and kept open across the exec only once the queue passed
+    [Fact]
+    [SupportedOSPlatform("linux")]
+    public async Task AHandedBackAnswerIsCloseOnExecUntilItIsKeptAsync()
+    {
+        string directory = Directory.CreateTempSubdirectory("s116-").FullName;
+
+        try
+        {
+            string path = Path.Combine(directory, "tmp.answer");
+            await File.WriteAllBytesAsync(
+                path: path,
+                bytes: "ok\00\0[]\00\0"u8.ToArray(),
+                cancellationToken: this.CancellationToken()
+            );
+            StartUpTools tools = new(
+                getVariable: static _ => null,
+                environment: static () => [],
+                error: TextWriter.Null
+            );
+            int opened = tools.OpenForHandBack(Encoding.UTF8.GetBytes(path));
+
+            try
+            {
+                Assert.True(
+                    opened >= RunLock.FirstVariableDescriptor,
+                    userMessage: "descriptor " + opened.ToString(CultureInfo.InvariantCulture)
+                );
+                Assert.Equal(expected: CLOSE_ON_EXEC, actual: await this.FlagsAsync(opened) & CLOSE_ON_EXEC);
+                Assert.True(tools.KeepAcrossExec(opened), userMessage: "kept");
+                Assert.Equal(expected: 0, actual: await this.FlagsAsync(opened) & CLOSE_ON_EXEC);
+            }
+            finally
+            {
+                if (opened >= 0)
+                {
+                    tools.CloseDescriptor(opened);
+                }
+            }
+
+            Assert.Equal(
+                expected: -1,
+                actual: tools.OpenForHandBack(Encoding.UTF8.GetBytes(Path.Combine(directory, "gone")))
+            );
+        }
+        finally
+        {
+            Directory.Delete(path: directory, recursive: true);
+        }
+    }
+
     [SupportedOSPlatform("linux")]
     private async Task OpenAndCheckAsync(int? at, int? expected)
     {

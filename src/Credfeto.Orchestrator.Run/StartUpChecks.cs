@@ -14,7 +14,8 @@ namespace Credfeto.Orchestrator.Run;
 // check with its Discord notice (StaleCheckout), (slice 112 of ~120) the host checks (HostChecks) and (slice 113 of
 // ~120) the cgroup leaf (CgroupLeaf) and the disk-space guard (DiskSpaceGuard), then (slice 114 of ~122) main's next
 // steps, the run lock (RunLock) and the daily digest (DigestRollover), then (slice 115 of ~122) the GitHub health
-// gate, the owner's repository invitations and the GitHub login (GitHubSteps), whose reads run the tool as a process.
+// gate, the owner's repository invitations and the GitHub login (GitHubSteps), whose reads run the tool as a process,
+// then (slice 116 of ~122) the work queue (WorkQueueStep).
 // Each asks the same command bash asked, answered in this process, and reads the answer as bash read it: through
 // $(...) and the same allow-lists. A check
 // that would have died prints die's line and returns false; oneshot's EXIT trap then stops the ssh-agent
@@ -82,6 +83,7 @@ public sealed class StartUpChecks
     private readonly RunLock _runLock;
     private readonly StaleCheckout _stale;
     private readonly IStartUpTools _tools;
+    private readonly WorkQueueStep _workQueue;
 
     public StartUpChecks(IStartUpTools tools, IBashLog log)
     {
@@ -94,6 +96,7 @@ public sealed class StartUpChecks
         this._runLock = new(tools: tools, log: log);
         this._digest = new(tools: tools, log: log);
         this._gitHub = new(tools: tools, log: log);
+        this._workQueue = new(tools: tools, log: log, gitHub: this._gitHub);
     }
 
     public static int StopStatus => DIE_STATUS;
@@ -168,7 +171,7 @@ public sealed class StartUpChecks
     }
 
     // main's run lock and daily digest (slice 114 of ~122), unless they must be left to bash, then the GitHub steps
-    // after them (slice 115 of ~122), whose login run exec hands on
+    // after them (slice 115 of ~122) and the work queue (slice 116 of ~122), whose login and answer run exec hands on
     private async ValueTask<StartUpOutcome> LockAndDigestAsync(
         StartUpValues values,
         EnvSettings settings,
@@ -201,11 +204,24 @@ public sealed class StartUpChecks
             cancellationToken: cancellationToken
         );
 
-        return gitHub.StopStatus is { } stopped
-            ? StartUpOutcome.Stopped(stopped)
+        if (gitHub.StopStatus is { } stopped)
+        {
+            return StartUpOutcome.Stopped(stopped);
+        }
+
+        WorkQueueOutcome queue = await this._workQueue.RunAsync(
+            values: values,
+            settings: settings,
+            login: gitHub.Login,
+            cancellationToken: cancellationToken
+        );
+
+        return queue.StopStatus is { } ended
+            ? StartUpOutcome.Stopped(ended)
             : StartUpOutcome.Passed(cgroupParent: cgroupParent, locked: true) with
             {
-                Login = gitHub.Login,
+                Login = queue.Login,
+                WorkQueue = queue.Descriptor,
             };
     }
 

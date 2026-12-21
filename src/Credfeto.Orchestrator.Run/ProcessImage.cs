@@ -117,6 +117,13 @@ public sealed class ProcessImage : IProcessImage
             : $"{name} could not be set in the environment (errno {Marshal.GetLastPInvokeError()})";
     }
 
+    public string? UnsetVariable(string name)
+    {
+        return NativeMethods.UnsetVariable(NulTerminated(System.Text.Encoding.ASCII.GetBytes(name))) == 0
+            ? null
+            : $"{name} could not be removed from the environment (errno {Marshal.GetLastPInvokeError()})";
+    }
+
     public int Exec(ReadOnlySpan<byte> path, IReadOnlyList<ReadOnlyMemory<byte>> arguments)
     {
         byte[] name = NulTerminated(path);

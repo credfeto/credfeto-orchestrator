@@ -146,6 +146,31 @@ public interface IStartUpTools
     // The loop's end: the here-string's descriptor closed
     void CloseHereString(int descriptor);
 
+    // What $(command) printed (slice 116 of ~122: read_work_queue's $(mktemp)), and its exit status (127 when it cannot be
+    // found): the command found in PATH and run as CommandAsync runs one, with this process's stdin and stderr
+    ValueTask<ToolAnswer> CommandOutputAsync(ChildCommand command, CancellationToken cancellationToken);
+
+    // The exit status of "${ORCHESTRATOR_CMD}" <arguments> < /dev/null with its stdout on the file at path, opened as
+    // bash opens a > redirection before it runs the command (slice 116 of ~122: read_work_queue's work-queue read); 1,
+    // running nothing, when the file cannot be opened. Run as ToolReadAsync runs the tool.
+    ValueTask<int> ToolToFileAsync(
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        StartUpValues values,
+        EnvSettings settings,
+        ReadOnlyMemory<byte> path,
+        CancellationToken cancellationToken
+    );
+
+    // The bytes `< path` gives a command reading to the end, or null when the file cannot be opened or read
+    byte[]? ReadAll(ReadOnlySpan<byte> path);
+
+    // The file at path opened for reading on the lowest free descriptor from 10, close-on-exec, so that no command run
+    // before the hand-back gets it (slice 116 of ~122): the descriptor, or -1 when it cannot be opened
+    int OpenForHandBack(ReadOnlySpan<byte> path);
+
+    // Clears close-on-exec on a descriptor OpenForHandBack opened, for the oneshot run exec runs to read: whether it did
+    bool KeepAcrossExec(int descriptor);
+
     // name=value as main assigns a shell variable: when name was exported to the tool (an entry of the environment bash
     // gave it), every command run after this gets value
     void Assign(string name, ReadOnlyMemory<byte> value);

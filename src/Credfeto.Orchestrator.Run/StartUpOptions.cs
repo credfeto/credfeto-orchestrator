@@ -12,7 +12,8 @@ namespace Credfeto.Orchestrator.Run;
 // (${XDG_CONFIG_HOME:-${HOME}/.config}); and (slice 113 of ~120) WORK, for the disk-space guard; and (slice 114 of
 // ~122) SESSION_DENIALS_RETENTION_DAYS, for the daily digest; and (slice 115 of ~122) GITHUB_STATUS_URL and the three
 // lists for the GitHub health gate, ORCHESTRATOR_CFWF_MCP_URL for the GitHub reads, and GH_USER_RETRY_ATTEMPTS and
-// GH_USER_RETRY_DELAY_SECS for the login lookup (the lists' values in order, none when not given)
+// GH_USER_RETRY_DELAY_SECS for the login lookup (the lists' values in order, none when not given); and (slice 116 of
+// ~122) PRIORITIES_URL, PRIORITIES_FETCH_RETRY_ATTEMPTS and PRIORITIES_FETCH_RETRY_DELAY_SECS for the work queue
 [DebuggerDisplay("Command={Command}, EnvFile={EnvFile}")]
 public sealed record StartUpOptions(
     int Command,
@@ -37,6 +38,12 @@ public sealed record StartUpOptions(
     public int LoginAttempts { get; init; }
 
     public int LoginDelay { get; init; }
+
+    public int PrioritiesUrl { get; init; }
+
+    public int PrioritiesAttempts { get; init; }
+
+    public int PrioritiesDelay { get; init; }
 
     public IReadOnlyList<int> Components { get; init; } = [];
 

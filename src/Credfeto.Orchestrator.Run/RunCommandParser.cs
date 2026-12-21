@@ -8,7 +8,8 @@ namespace Credfeto.Orchestrator.Run;
 // run check --oneshot <path> --ignored-signals <hex> --blocked-signals <hex> --open-files <n|unlimited>
 //     [--start-up --command <text> --env-file <path> --oneshot-dir <dir> --checkout-dir <dir> --user <name>
 //      --state-dir <dir> --config-dir <dir> --work <dir> --retention-days <n> --status-url <url> --mcp-url <url>
-//      --login-attempts <n> --login-delay <n> [--component <name>]... [--serious-impact <impact>]...
+//      --login-attempts <n> --login-delay <n> --priorities-url <url> --priorities-attempts <n>
+//      --priorities-delay <n> [--component <name>]... [--serious-impact <impact>]...
 //      [--outage-status <status>]... [--owner <owner>] [--path <PATH>] [--home <HOME>] [--ssh-auth-sock <path>]]
 //      -- <arg>...
 // run exec  (the same)
@@ -23,7 +24,9 @@ namespace Credfeto.Orchestrator.Run;
 // the GITHUB_STATUS_URL and the three lists the GitHub health gate reads with, --mcp-url the ORCHESTRATOR_CFWF_MCP_URL
 // the tool's GitHub reads are run with, and --login-attempts and --login-delay the GH_USER_RETRY_ATTEMPTS and
 // GH_USER_RETRY_DELAY_SECS the login lookup retries with (the three lists may be given any number of times, in order,
-// and the URLs may be empty). Bash hands the tick only to a tool that lists them.
+// and the URLs may be empty); --priorities-url, --priorities-attempts and --priorities-delay (slice 116 of ~122) the
+// PRIORITIES_URL, PRIORITIES_FETCH_RETRY_ATTEMPTS and PRIORITIES_FETCH_RETRY_DELAY_SECS the work queue is read with.
+// Bash hands the tick only to a tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -80,6 +83,12 @@ public static class RunCommandParser
 
     private const string LOGIN_DELAY = "--login-delay";
 
+    private const string PRIORITIES_URL = "--priorities-url";
+
+    private const string PRIORITIES_ATTEMPTS = "--priorities-attempts";
+
+    private const string PRIORITIES_DELAY = "--priorities-delay";
+
     private const string COMPONENT = "--component";
 
     private const string SERIOUS_IMPACT = "--serious-impact";
@@ -105,6 +114,9 @@ public static class RunCommandParser
         MCP_URL,
         LOGIN_ATTEMPTS,
         LOGIN_DELAY,
+        PRIORITIES_URL,
+        PRIORITIES_ATTEMPTS,
+        PRIORITIES_DELAY,
     ];
 
     private static readonly string[] StartUpOptional = [OWNER, PATH, HOME, SSH_AUTH_SOCK];
@@ -124,6 +136,8 @@ public static class RunCommandParser
         RETENTION_DAYS,
         LOGIN_ATTEMPTS,
         LOGIN_DELAY,
+        PRIORITIES_ATTEMPTS,
+        PRIORITIES_DELAY,
     ];
 
     private static readonly string[] Options =
@@ -142,7 +156,8 @@ public static class RunCommandParser
     // The options a command took after it shipped, "<command> <option>"; the tool's --capabilities lists them, and
     // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up, --state-dir,
     // --config-dir, --work, --retention-days and (slice 115 of ~122) --status-url, --mcp-url, --login-attempts,
-    // --login-delay, --component, --serious-impact and --outage-status
+    // --login-delay, --component, --serious-impact and --outage-status, and (slice 116 of ~122) --priorities-url,
+    // --priorities-attempts and --priorities-delay
     public static IReadOnlyList<string> OptionNames { get; } =
     [
         Check + " " + COMPONENT,
@@ -152,6 +167,9 @@ public static class RunCommandParser
         Check + " " + MCP_URL,
         Check + " " + OUTAGE_STATUS,
         Check + " " + OWNER,
+        Check + " " + PRIORITIES_ATTEMPTS,
+        Check + " " + PRIORITIES_DELAY,
+        Check + " " + PRIORITIES_URL,
         Check + " " + RETENTION_DAYS,
         Check + " " + SERIOUS_IMPACT,
         Check + " " + START_UP,
@@ -165,6 +183,9 @@ public static class RunCommandParser
         Exec + " " + MCP_URL,
         Exec + " " + OUTAGE_STATUS,
         Exec + " " + OWNER,
+        Exec + " " + PRIORITIES_ATTEMPTS,
+        Exec + " " + PRIORITIES_DELAY,
+        Exec + " " + PRIORITIES_URL,
         Exec + " " + RETENTION_DAYS,
         Exec + " " + SERIOUS_IMPACT,
         Exec + " " + START_UP,
@@ -418,6 +439,9 @@ public static class RunCommandParser
             McpUrl = values[MCP_URL],
             LoginAttempts = values[LOGIN_ATTEMPTS],
             LoginDelay = values[LOGIN_DELAY],
+            PrioritiesUrl = values[PRIORITIES_URL],
+            PrioritiesAttempts = values[PRIORITIES_ATTEMPTS],
+            PrioritiesDelay = values[PRIORITIES_DELAY],
             Components = Repeated(repeated: repeated, option: COMPONENT),
             SeriousImpacts = Repeated(repeated: repeated, option: SERIOUS_IMPACT),
             OutageStatuses = Repeated(repeated: repeated, option: OUTAGE_STATUS),

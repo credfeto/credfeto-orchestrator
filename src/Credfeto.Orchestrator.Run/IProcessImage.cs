@@ -21,6 +21,9 @@ public interface IProcessImage
     // leaves as the process was given it), then name=value added after the others; null when done, else why not
     string? SetVariable(string name, ReadOnlySpan<byte> value);
 
+    // Every entry named name removed from that environment (slice 116 of ~122); null when done, else why not
+    string? UnsetVariable(string name);
+
     // execv(path, arguments): returns errno only when the exec failed
     int Exec(ReadOnlySpan<byte> path, IReadOnlyList<ReadOnlyMemory<byte>> arguments);
 }

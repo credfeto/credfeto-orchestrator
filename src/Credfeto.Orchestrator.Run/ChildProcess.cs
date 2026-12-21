@@ -117,6 +117,55 @@ internal static class ChildProcess
         );
     }
 
+    // "$(command)" (slice 116 of ~122: work_queue's $(mktemp)): stdout read through a pipe to its end, then the command
+    // waited for; stdin and stderr this process's
+    public static ChildOutput CaptureAsIs(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals
+    )
+    {
+        return Piped(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            redirect: static (actions, writeEnd) =>
+                NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0
+        );
+    }
+
+    // "command < /dev/null" run with its stdout on output (slice 116 of ~122: read_work_queue's
+    // `_work_queue_answer ... > "${answer_file}"`, which bash opened before running it): stdin /dev/null and stderr this
+    // process's
+    public static int RunToOutput(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals,
+        int output
+    )
+    {
+        int pid = Spawn(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            redirect: actions =>
+                NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: output, target: OUTPUT) == 0
+                && NativeMethods.SpawnActionsOpen(
+                    actions: actions,
+                    descriptor: INPUT,
+                    path: Null,
+                    flags: READ_ONLY,
+                    mode: 0
+                ) == 0,
+            blockedSignals: blockedSignals
+        );
+
+        return pid < 0 ? -pid : Wait(pid);
+    }
+
     // stdout through a pipe whose write end redirect places, read to its end, then the command waited for
     private static ChildOutput Piped(
         ReadOnlySpan<byte> path,
