@@ -7,10 +7,13 @@ namespace Credfeto.Orchestrator.Run;
 // died, 0 for the disk-space guard's skipped tick or a run lock another run holds), null when they all passed;
 // CgroupParent is then the PODMAN_CGROUP_PARENT the cgroup leaf set (empty when it set none), which run exec hands to
 // the oneshot it runs, and Locked whether the tool took the run lock on descriptor 9 and ran the daily digest (slice 114
-// of ~122), which run exec tells that oneshot
+// of ~122), which run exec tells that oneshot, with (slice 115 of ~122) Login, the GitHub login the GitHub steps after
+// the lock resolved (empty when they could not)
 [DebuggerDisplay("StopStatus={StopStatus}, Locked={Locked}")]
 public sealed record StartUpOutcome(int? StopStatus, ReadOnlyMemory<byte> CgroupParent, bool Locked)
 {
+    public ReadOnlyMemory<byte> Login { get; init; }
+
     public static StartUpOutcome Stopped(int status)
     {
         return new(StopStatus: status, CgroupParent: ReadOnlyMemory<byte>.Empty, Locked: false);

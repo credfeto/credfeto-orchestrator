@@ -286,6 +286,22 @@ public sealed class RunCommandRunnerTests : TestBase
         "/w",
         "--retention-days",
         "30",
+        "--status-url",
+        "file:///s/summary.json",
+        "--mcp-url",
+        "https://mcp/mcp",
+        "--login-attempts",
+        "3",
+        "--login-delay",
+        "2",
+        "--component",
+        "Git Operations",
+        "--component",
+        "Issues",
+        "--serious-impact",
+        "major",
+        "--outage-status",
+        "major_outage",
     ];
 
     [Fact]
@@ -334,6 +350,97 @@ public sealed class RunCommandRunnerTests : TestBase
             expected: StringComparer.Ordinal.Equals(x: query, y: "exec") ? ["stop /run/agent me"] : [],
             actual: tools.Calls
         );
+    }
+
+    [Theory]
+    [InlineData("check", 30, "0")]
+    [InlineData("check", 30, "x")]
+    [InlineData("exec", 30, "1234567890")]
+    [InlineData("exec", 30, "-1")]
+    [InlineData("check", 30, "\u0663")]
+    [InlineData("check", 32, "-1")]
+    [InlineData("exec", 32, "1.5")]
+    [InlineData("check", 32, "1234567890")]
+    [InlineData("exec", 32, "\uff11")]
+    public static async Task ALoginRetryValueThatIsNotAPlainNumberKeepsTheTickInBashAsync(
+        string query,
+        int index,
+        string value
+    )
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new();
+        string[] args = ["run", query, .. StartUp, .. Options];
+        args[index] = value;
+
+        (int status, string output, string error) = await RunAsync(process: process, args: args, tools: tools);
+
+        Assert.Equal(expected: 3, actual: status);
+        Assert.Equal(expected: string.Empty, actual: output);
+        Assert.Equal(expected: "run: the login retry count or delay is not a plain decimal number\n", actual: error);
+        Assert.DoesNotContain(collection: process.Calls, filter: IsRestore);
+    }
+
+    [Theory]
+    [InlineData("check", 30, "1")]
+    [InlineData("check", 30, "999999999")]
+    [InlineData("check", 32, "0")]
+    [InlineData("check", 32, "000000007")]
+    public static async Task APlainLoginRetryValueIsTakenAsync(string query, int index, string value)
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new();
+        string[] args = ["run", query, .. StartUp, .. Options];
+        args[index] = value;
+
+        (int status, string output, _) = await RunAsync(process: process, args: args, tools: tools);
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: "ready\n", actual: output);
+    }
+
+    [Theory]
+    [InlineData("skip down\n", 0)]
+    [InlineData("other\n", 1)]
+    public static async Task AGateThatStopsTheRunStopsTheAgentAndRunsNoOneshotAsync(string answer, int expected)
+    {
+        FakeProcessImage process = new();
+        FakeStartUpTools tools = new();
+        tools.ToolAnswers["discovery github-gate"] = new([FakeStartUpTools.Answer(status: 0, output: answer)]);
+
+        (int status, _, _) = await RunAsync(
+            process: process,
+            args: ["run", "exec", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: expected, actual: status);
+        Assert.Equal(expected: "stop /run/agent me", actual: tools.Calls[^1]);
+        Assert.DoesNotContain(collection: tools.Calls, filter: static call =>
+            call.StartsWith(value: "tool github", comparisonType: StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(collection: process.Calls, filter: static call =>
+            call.StartsWith(value: "setenv", comparisonType: StringComparison.Ordinal)
+            || StringComparer.Ordinal.Equals(x: call, y: "exec")
+        );
+    }
+
+    [Fact]
+    public static async Task ALoginThatCannotBeFoundIsHandedOnEmptyAsync()
+    {
+        FakeProcessImage process = new() { ExecErrno = 2 };
+        FakeStartUpTools tools = new();
+        tools.ToolAnswers["github whoami"] = new([FakeStartUpTools.Answer(status: 1, output: string.Empty)]);
+
+        (int status, _, _) = await RunAsync(
+            process: process,
+            args: ["run", "exec", .. StartUp, .. Options],
+            tools: tools
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_LOCKED=1", actual: process.Calls[^4]);
+        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_GH_ME=", actual: process.Calls[^3]);
     }
 
     [Theory]
@@ -486,6 +593,9 @@ public sealed class RunCommandRunnerTests : TestBase
             actual: tools.Calls.Count(static call => call.Contains("/state/locks", StringComparison.Ordinal))
         );
         Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_LOCKED=0", actual: process.Calls[^3]);
+        Assert.DoesNotContain(collection: process.Calls, filter: static call =>
+            call.StartsWith(value: "setenv ORCHESTRATOR_RUN_GH_ME", comparisonType: StringComparison.Ordinal)
+        );
         Assert.Equal(expected: "exec", actual: process.Calls[^1]);
     }
 
@@ -522,11 +632,16 @@ public sealed class RunCommandRunnerTests : TestBase
                 "state digest-due --state-dir /state --owner acme --today 2025-12-17 --retention-days 30 --ctype "
                     + " --collate ",
                 "close 10",
+                "tool discovery github-gate --url file:///s/summary.json --component Git Operations --component Issues"
+                    + " --serious-impact major --outage-status major_outage",
+                "tool github repo-invitations --owner acme",
+                "tool github whoami",
                 "stop /run/agent me",
             ],
             actual: tools.Calls
         );
-        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_LOCKED=1", actual: process.Calls[^3]);
+        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_LOCKED=1", actual: process.Calls[^4]);
+        Assert.Equal(expected: "setenv ORCHESTRATOR_RUN_GH_ME=steward", actual: process.Calls[^3]);
         Assert.Equal(expected: "exec", actual: process.Calls[^1]);
         Assert.Contains(collection: process.Calls, filter: static call =>
             StringComparer.Ordinal.Equals(x: call, y: "setenv ORCHESTRATOR_RUN_CGROUP_PARENT=")
@@ -604,7 +719,7 @@ public sealed class RunCommandRunnerTests : TestBase
         Assert.Equal(expected: 1, actual: status);
         Assert.Equal(
             expected: "setenv ORCHESTRATOR_RUN_CGROUP_PARENT=/system.slice/o.service",
-            actual: process.Calls[^4]
+            actual: process.Calls[^5]
         );
         Assert.Equal(expected: "exec", actual: process.Calls[^1]);
     }
