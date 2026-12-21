@@ -412,7 +412,7 @@ main() {
     local plan_comment_status
     local -a _filtered_repos
 
-    while [ "${item_index}" -lt "${item_count}" ]; do
+    while run_loop_next_item "${item_index}" "${item_count}"; do
         item_id="${_WORK_ITEM_FIELDS[item_index * 4]}"
         item_type="${_WORK_ITEM_FIELDS[item_index * 4 + 1]}"
         item_repo="${_WORK_ITEM_FIELDS[item_index * 4 + 2]}"

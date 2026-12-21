@@ -251,6 +251,14 @@ ONESHOT_RUN_QUEUE_DONE=0
 # whether it did (take_run_exec_mark)
 _ONESHOT_RUN_WORK_QUEUE=()
 _ONESHOT_RUN_WORK_QUEUE_GIVEN=0
+# 1 in that re-run when the tool's run also drives main's per-item loop over that work queue (slice 118 of ~123 of #252,
+# take_run_start_up_mark); run_loop_next_item sets it back to 0 when the tool's run gives no usable answer
+# shellcheck disable=SC2034  # set and read by lib/pinned-exec
+ONESHOT_RUN_LOOP=0
+# The tool's run's descriptors of the loop's channel, from ORCHESTRATOR_RUN_LOOP: the one this shell reads the answers
+# from and the one it writes the requests to (take_run_exec_mark)
+_ONESHOT_RUN_LOOP_READ=""
+_ONESHOT_RUN_LOOP_WRITE=""
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"
 # Where the self-install (see ORCHESTRATOR_CMD above) installs from. The feed URL is the
