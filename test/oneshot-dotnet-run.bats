@@ -26,8 +26,11 @@
 # no .env; each call's environment marks are logged to ${TEST_TMP}/env-env), `git commits-behind` with
 # ${TEST_TMP}/behind (no answer without it), `config validate` nothing (valid), `config disk-space` 20 GiB, enough,
 # `discovery github-gate` with ${TEST_TMP}/gate-answer (no answer without it), `github repo-invitations` none and
-# `github whoami` from-bash (no answer with ${TEST_TMP}/no-whoami); `discovery work-queue` gives no answer, which ends
-# a whole run that gets that far.
+# `github whoami` from-bash (no answer with ${TEST_TMP}/no-whoami) and `discovery work-queue` with
+# ${TEST_TMP}/queue-answer (no answer without it, which ends a whole run that gets that far). With the login handed back
+# the exec-back also reads the work queue as the tool's run does (slice 116 of ~122: the "Fetching priorities" line, a
+# second login lookup when the login is empty, the stand-in's work-queue answer, whose failure it warns of and dies on)
+# and hands the answer back on a descriptor in ORCHESTRATOR_RUN_WORK_QUEUE (not with ${TEST_TMP}/no-queue-mark).
 # With ORCHESTRATOR_PARITY_CMD set, two tests run the real tool's run, config commands and GitHub health gate instead.
 
 bats_require_minimum_version 1.5.0
@@ -40,6 +43,8 @@ CAPABILITIES_FILE="${BATS_TEST_DIRNAME}/../src/Credfeto.Orchestrator.Install/cap
 # The run options of the start-up checks (slices 109-114) and of the GitHub steps after the lock (slice 115)
 START_UP_OPTIONS=(start-up state-dir config-dir work retention-days)
 GITHUB_STEP_OPTIONS=(status-url mcp-url login-attempts login-delay component serious-impact outage-status)
+# and of the work queue after the login (slice 116)
+QUEUE_OPTIONS=(priorities-url priorities-attempts priorities-delay)
 
 # Prints a capability list as ORCHESTRATOR_CMD_CAPABILITIES holds one (newline-led, its last newline left to the
 # caller): `run <command>` and `run <command> --<option>` for each command in $1 and each option after it
@@ -54,13 +59,15 @@ _run_capabilities() {
 }
 
 # What this slice's tool lists of run, and of run exec alone (take_run_start_up_mark reads only that)
-RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}")"$'\n'
-EXEC_CAPABILITIES="$(_run_capabilities exec "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}")"$'\n'
+RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}")"$'\n'
+EXEC_CAPABILITIES="$(_run_capabilities exec "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}")"$'\n'
 
 # The GitHub steps' arguments the hand-over passes with lib/globals' defaults (the status URL is test_helper's)
 _github_step_arguments() {
     printf -- '--status-url %s --mcp-url %s --login-attempts %s --login-delay %s' "${GITHUB_STATUS_URL}" \
         "${ORCHESTRATOR_CFWF_MCP_URL}" "${GH_USER_RETRY_ATTEMPTS}" "${GH_USER_RETRY_DELAY_SECS}"
+    printf -- ' --priorities-url %s --priorities-attempts %s --priorities-delay %s' "${PRIORITIES_URL}" \
+        "${PRIORITIES_FETCH_RETRY_ATTEMPTS}" "${PRIORITIES_FETCH_RETRY_DELAY_SECS}"
     printf -- ' --component %s' "Git Operations" "Pull Requests" Issues "API Requests" Webhooks Actions
     printf -- ' --serious-impact %s' major critical
     printf -- ' --outage-status %s' partial_outage major_outage
@@ -99,9 +106,10 @@ _install_run_stand_in() {
         printf '        cat "${t}/check-answer"; exit "$(cat "${t}/check-status")" ;;\n'
         printf '    "run exec")\n'
         printf '        printf "mark=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" >> "${t}/exec-env"\n'
-        printf '        shift 2; o=""; d=""; s=""; w=""\n'
+        printf '        shift 2; o=""; d=""; s=""; w=""; c=""; la=""; pu=""; pa=""; pd=""\n'
         printf '        while [ "$1" != -- ]; do\n'
         printf '            case "$1" in --start-up) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
+        printf '            case "$1" in --command) c="$2" ;; --login-attempts) la="$2" ;; --priorities-url) pu="$2" ;; --priorities-attempts) pa="$2" ;; --priorities-delay) pd="$2" ;; esac\n'
         printf '            shift 2\n'
         printf '        done\n'
         printf '        shift\n'
@@ -123,12 +131,31 @@ _install_run_stand_in() {
                 [ ! -e "${t}/gh-me" ] || ORCHESTRATOR_RUN_GH_ME=$(cat "${t}/gh-me")
                 export ORCHESTRATOR_RUN_GH_ME
             fi
+            if [ -n "${ORCHESTRATOR_RUN_GH_ME+set}" ] && [ ! -e "${t}/no-queue-mark" ]; then
+                printf '\n→ Fetching priorities from %s...\n' "${pu}"
+                u="${ORCHESTRATOR_RUN_GH_ME}" n=0
+                while [ -z "${u}" ] && [ "${n}" -lt "${la}" ]; do u=$("$0" github whoami) || u=""; n=$((n + 1)); done
+                [ -n "${u}" ] || printf '\n! Failed to determine current GitHub user after %s attempt(s)\n' "${la}" >&2
+                export ORCHESTRATOR_RUN_GH_ME="${u}"
+                q=$(mktemp) rc=0
+                "$0" discovery work-queue --url "${pu}" ${u:+--user "${u}"} ${w:+--owner "${w}"} \
+                    --skip-repos "${ORCHESTRATOR_SKIP_REPOS-}" --attempts "${pa}" --delay-secs "${pd}" > "${q}" || rc=$?
+                if [ "${rc}" -ne 0 ]; then
+                    rm -f "${q}"
+                    printf '\n! %s discovery work-queue failed (exit %s) — cannot read the work list\n' "${c}" "${rc}" >&2
+                    printf '\n✗ Failed to read the work list from priorities\n' >&2
+                    exit 1
+                fi
+                exec {fd}< "${q}"
+                rm -f "${q}"
+                export ORCHESTRATOR_RUN_WORK_QUEUE="${fd}"
+            fi
         fi
 STAND_IN
         printf '        ORCHESTRATOR_RUN_CGROUP_PARENT="" exec "${o}" "$@" ;;\n'
         printf '    "config required-tools") exit 0 ;;\n'
         printf '    "config env")\n'
-        printf '        printf "mark=%%s cgroup=%%s locked=%%s gh_me=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" "${ORCHESTRATOR_RUN_CGROUP_PARENT-unset}" "${ORCHESTRATOR_RUN_LOCKED-unset}" "${ORCHESTRATOR_RUN_GH_ME-unset}" >> "${t}/env-env"\n'
+        printf '        printf "mark=%%s cgroup=%%s locked=%%s gh_me=%%s queue=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" "${ORCHESTRATOR_RUN_CGROUP_PARENT-unset}" "${ORCHESTRATOR_RUN_LOCKED-unset}" "${ORCHESTRATOR_RUN_GH_ME-unset}" "${ORCHESTRATOR_RUN_WORK_QUEUE-unset}" >> "${t}/env-env"\n'
         printf '        cat "${t}/env-answer" 2> /dev/null; exit 0 ;;\n'
         printf '    "git commits-behind") [ -e "${t}/behind" ] || exit 9; cat "${t}/behind"; exit 0 ;;\n'
         printf '    "config validate") exit 0 ;;\n'
@@ -137,6 +164,7 @@ STAND_IN
         printf '    "discovery github-gate") [ -e "${t}/gate-answer" ] || exit 9; cat "${t}/gate-answer"; exit 0 ;;\n'
         printf '    "github repo-invitations") exit 0 ;;\n'
         printf '    "github whoami") [ ! -e "${t}/no-whoami" ] || exit 9; printf "from-bash\\n"; exit 0 ;;\n'
+        printf '    "discovery work-queue") [ -e "${t}/queue-answer" ] || exit 9; cat "${t}/queue-answer"; exit 0 ;;\n'
         printf 'esac\n'
         printf 'exit 9\n'
     } > "${real}/Credfeto.Orchestrator.Cmd"
@@ -397,7 +425,9 @@ _run_calls() {
     [ "${status}" -eq 0 ]
     mapfile -d '' -t argv < "${TEST_TMP}/check-argv"
     expected=(--retention-days 30 --status-url "file://${TEST_TMP}/the status.json" --mcp-url "http://127.0.0.1:9/the mcp"
-        --login-attempts 12 --login-delay 0 --component "Git Operations" --component "a --component b" --component ""
+        --login-attempts 12 --login-delay 0 --priorities-url "${PRIORITIES_URL}"
+        --priorities-attempts "${PRIORITIES_FETCH_RETRY_ATTEMPTS}" --priorities-delay "${PRIORITIES_FETCH_RETRY_DELAY_SECS}"
+        --component "Git Operations" --component "a --component b" --component ""
         --component Actions --serious-impact critical --outage-status major_outage --outage-status "partial outage"
         --owner acme --path "${PATH}")
     for i in "${!argv[@]}"; do [ "${argv[i]}" != --retention-days ] || break; done
@@ -413,7 +443,47 @@ _run_calls() {
     _checked
     GITHUB_HEALTH_COMPONENTS=() GITHUB_HEALTH_SERIOUS_IMPACTS=() GITHUB_HEALTH_OUTAGE_STATUSES=()
     run exec_oneshot_through_tool acme --owner acme
-    [[ "$(_run_calls | sed -n 1p)" == *" --login-attempts 12 --login-delay 0 --owner acme --path "* ]]
+    [[ "$(_run_calls | sed -n 1p)" == *" --login-attempts 12 --login-delay 0 --priorities-url ${PRIORITIES_URL} --priorities-attempts ${PRIORITIES_FETCH_RETRY_ATTEMPTS} --priorities-delay ${PRIORITIES_FETCH_RETRY_DELAY_SECS} --owner acme --path "* ]]
+}
+
+@test "a tool that lists run with the GitHub step options but not each work-queue option (slice 115's) is never asked, and the tick runs in bash" {
+    local option lacks
+    for option in "${QUEUE_OPTIONS[@]}"; do
+        for lacks in "run check --${option}" "run exec --${option}" "run check --${option}"$'\n'"run exec --${option}"; do
+            printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
+            _checked
+
+            run --separate-stderr exec_oneshot_through_tool acme --owner acme
+
+            [ "${status}" -eq 0 ]
+            [ -z "${output}" ]
+            [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --${option}" ]
+            [ -z "$(_run_calls)" ]
+        done
+    done
+}
+
+@test "the work queue's feed URL and retries are passed as read_work_queue reads them, an empty URL as empty" {
+    local -a argv
+    local i
+    for PRIORITIES_URL in "http://127.0.0.1:9/the feed?x=1" ""; do
+        _checked
+        PRIORITIES_FETCH_RETRY_ATTEMPTS=12 PRIORITIES_FETCH_RETRY_DELAY_SECS=0
+
+        run exec_oneshot_through_tool acme --owner acme
+
+        [ "${status}" -eq 0 ]
+        mapfile -d '' -t argv < "${TEST_TMP}/check-argv"
+        for i in "${!argv[@]}"; do [ "${argv[i]}" != --login-delay ] || break; done
+        [ "${argv[i]}" = --login-delay ]
+        [ "${argv[i + 2]}" = --priorities-url ]
+        [ "${argv[i + 3]}" = "${PRIORITIES_URL}" ]
+        [ "${argv[i + 4]}" = --priorities-attempts ]
+        [ "${argv[i + 5]}" = 12 ]
+        [ "${argv[i + 6]}" = --priorities-delay ]
+        [ "${argv[i + 7]}" = 0 ]
+        [ "$(_run_calls | sed -n 2p)" = "run exec ${argv[*]:2}" ]
+    done
 }
 
 @test "the GitHub steps' values are lib/globals' defaults unless the environment sets them" {
@@ -739,6 +809,82 @@ _run_calls() {
     done
 }
 
+@test "take_run_exec_mark reads the tool's work-queue answer off its descriptor only in a re-run, then closes it and removes the name" {
+    local mark fd
+    for mark in "$$" "1" unset; do
+        printf '%s\0' ok 1 '[{"id":1}]' 0 1 Issue o/r 'High priority' ok > "${TEST_TMP}/answer"
+        exec {fd}< "${TEST_TMP}/answer"
+        rm -f "${TEST_TMP}/answer"
+        if [ "${mark}" = unset ]; then unset ORCHESTRATOR_RUN_EXEC; else export ORCHESTRATOR_RUN_EXEC="${mark}"; fi
+        export ORCHESTRATOR_RUN_WORK_QUEUE="${fd}"
+        _ONESHOT_RUN_WORK_QUEUE=(stale) _ONESHOT_RUN_WORK_QUEUE_GIVEN=stale
+
+        take_run_exec_mark
+
+        if [ "${mark}" = "$$" ]; then
+            [ -z "${ORCHESTRATOR_RUN_WORK_QUEUE+set}" ]
+            [ "$(env | grep -c '^ORCHESTRATOR_RUN_WORK_QUEUE=')" = 0 ]
+            [ "${_ONESHOT_RUN_WORK_QUEUE_GIVEN}" = 1 ]
+            [ "${#_ONESHOT_RUN_WORK_QUEUE[@]}" -eq 9 ]
+            [ "${_ONESHOT_RUN_WORK_QUEUE[2]}" = '[{"id":1}]' ]
+            [ "${_ONESHOT_RUN_WORK_QUEUE[7]}" = 'High priority' ]
+            [ "${_ONESHOT_RUN_WORK_QUEUE[8]}" = ok ]
+            [ ! -e "/proc/self/fd/${fd}" ]
+        else
+            [ "${_ONESHOT_RUN_WORK_QUEUE_GIVEN}" = 0 ]
+            [ "${#_ONESHOT_RUN_WORK_QUEUE[@]}" -eq 0 ]
+            [ "${ORCHESTRATOR_RUN_WORK_QUEUE}" = "${fd}" ]
+            [ -e "/proc/self/fd/${fd}" ]
+            exec {fd}<&-
+        fi
+    done
+    unset ORCHESTRATOR_RUN_EXEC ORCHESTRATOR_RUN_WORK_QUEUE
+}
+
+@test "_take_run_work_queue reads only a plain descriptor number from 10 open on a regular file, and leaves any other alone" {
+    local fd pipe dir lock value
+    printf '%s\0' ok 0 '[]' 0 > "${TEST_TMP}/answer"
+    exec {fd}< "${TEST_TMP}/answer"
+    exec {pipe}< <(printf '%s\0' ok 0 '[]' 0)
+    exec {dir}< "${TEST_TMP}"
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/locks"
+    exec 9> "${ORCHESTRATOR_STATE_DIR}/locks/acme.lock"
+    for value in "" 9 "0${fd}" "00${fd}" " ${fd}" "${fd} " "+${fd}" "-${fd}" "${fd}x" "1e1" "١٠" 1234567890 \
+        99999 "${pipe}" "${dir}" 0 1 2 $'10\n'; do
+        _ONESHOT_RUN_WORK_QUEUE=() _ONESHOT_RUN_WORK_QUEUE_GIVEN=0
+        run --separate-stderr _take_run_work_queue "${value}"
+        [ "${status}" -eq 0 ]
+        [ -z "${output}${stderr}" ]
+        _take_run_work_queue "${value}"
+        [ "${_ONESHOT_RUN_WORK_QUEUE_GIVEN}" = 0 ]
+        [ "${#_ONESHOT_RUN_WORK_QUEUE[@]}" -eq 0 ]
+    done
+    # the lock, the pipe and the directory are still open; the pipe still holds its answer
+    [ -e /proc/self/fd/9 ] && [ -e "/proc/self/fd/${pipe}" ] && [ -e "/proc/self/fd/${dir}" ]
+    exec {pipe}<&- {dir}<&-
+
+    _take_run_work_queue "${fd}"
+    [ "${_ONESHOT_RUN_WORK_QUEUE_GIVEN}" = 1 ]
+    [ "${_ONESHOT_RUN_WORK_QUEUE[*]}" = "ok 0 [] 0" ]
+    [ ! -e "/proc/self/fd/${fd}" ]
+
+    # an empty answer is taken as given, for the re-run's parse to refuse
+    : > "${TEST_TMP}/empty"
+    exec {fd}< "${TEST_TMP}/empty"
+    _take_run_work_queue "${fd}"
+    [ "${_ONESHOT_RUN_WORK_QUEUE_GIVEN}" = 1 ]
+    [ "${#_ONESHOT_RUN_WORK_QUEUE[@]}" -eq 0 ]
+    [ ! -e "/proc/self/fd/${fd}" ]
+}
+
+@test "sourced, no work queue is taken, and a descriptor named in the environment stays open" {
+    printf '%s\0' ok 0 '[]' 0 > "${TEST_TMP}/answer"
+    run bash -c 'exec 17< "'"${TEST_TMP}"'/answer"; export ORCHESTRATOR_RUN_WORK_QUEUE=17; source "'"${REPO_ROOT}"'/oneshot"
+        printf "%s|" "${ONESHOT_RUN_QUEUE_DONE}" "${_ONESHOT_RUN_WORK_QUEUE_GIVEN}" "${#_ONESHOT_RUN_WORK_QUEUE[@]}" "${ORCHESTRATOR_RUN_WORK_QUEUE}"
+        [ -e /proc/self/fd/17 ] && printf open'
+    [ "${output}" = "0|0|0|17|open" ]
+}
+
 @test "sourced, the GitHub steps are not marked done and no login is taken" {
     run env ORCHESTRATOR_RUN_GH_ME=from-the-environment bash -c 'source "'"${REPO_ROOT}"'/oneshot"
         printf "%s|" "${ONESHOT_RUN_GITHUB_DONE}" "${_ONESHOT_RUN_GH_ME_GIVEN}" "${_ONESHOT_RUN_GH_ME}" "${_GH_ME}" "${ORCHESTRATOR_RUN_GH_ME}"'
@@ -809,6 +955,7 @@ _run_calls() {
     mkdir -p "${ORCHESTRATOR_STATE_DIR}/locks"
     exec 9> "${ORCHESTRATOR_STATE_DIR}/locks/_global.lock"
     _ONESHOT_RUN_LOCKED=1 _ONESHOT_RUN_GH_ME_GIVEN=1 _ONESHOT_RUN_GH_ME=tool-login
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0)
     for parent in "" "/system.slice/o.service" "/system.slice/" $'/system.slice/a\nb'; do
         _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT="${parent}" PODMAN_CGROUP_PARENT=stale
         take_run_start_up_mark 2> "${TEST_TMP}/quiet"
@@ -837,6 +984,7 @@ _run_calls() {
     ONESHOT_RUN_REEXEC=1 ORCHESTRATOR_CMD_CHECKED=1
     ORCHESTRATOR_CMD_CAPABILITIES="${EXEC_CAPABILITIES}"
     _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT="" _ONESHOT_RUN_GH_ME_GIVEN=1 _ONESHOT_RUN_GH_ME=tool-login
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0)
     mkdir -p "${ORCHESTRATOR_STATE_DIR}/locks"
     local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the run lock; taking it and running the daily digest in bash"
     for owner in "" acme; do
@@ -893,7 +1041,7 @@ _run_calls() {
     _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT=""
     mkdir -p "${ORCHESTRATOR_STATE_DIR}/locks"
     exec 9> "${ORCHESTRATOR_STATE_DIR}/locks/acme.lock"
-    _ONESHOT_RUN_LOCKED=1
+    _ONESHOT_RUN_LOCKED=1 _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0)
     local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the GitHub login; running the GitHub health gate, the invitations and the login in bash"
 
     # a login handed back, an empty one too (the tool's run could not resolve it): the re-run keeps it, without a word
@@ -971,6 +1119,95 @@ _run_calls() {
     done
 }
 
+@test "take_run_start_up_mark takes the work queue as read only after the GitHub steps, with run exec listing its options and an answer read_work_queue takes" {
+    local answer option caps
+    ONESHOT_RUN_REEXEC=1 ORCHESTRATOR_CMD_CHECKED=1 ORCHESTRATOR_CMD_CAPABILITIES="${EXEC_CAPABILITIES}"
+    _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT=""
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/locks"
+    exec 9> "${ORCHESTRATOR_STATE_DIR}/locks/acme.lock"
+    _ONESHOT_RUN_LOCKED=1 _ONESHOT_RUN_GH_ME_GIVEN=1 _ONESHOT_RUN_GH_ME=tool-login
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the work queue; reading it in bash"
+
+    # answers read_work_queue takes: the work list's globals are set from them, without a word
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 2 '[{"id":1},{"id":2}]' 1 'x/y' 1 Issue o/r High 2 PullRequest o/s Low ok bad-repo)
+    _WORK_LIST_COUNT=stale ONESHOT_RUN_QUEUE_DONE=x
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ ! -s "${TEST_TMP}/said" ]
+    [ "${ONESHOT_RUN_GITHUB_DONE}" = 1 ]
+    [ "${ONESHOT_RUN_QUEUE_DONE}" = 1 ]
+    [ "${_WORK_LIST_COUNT}" = 2 ]
+    [ "${_WORK_LIST_JSON}" = '[{"id":1},{"id":2}]' ]
+    [ "${_WORK_ITEM_FIELDS[*]}" = "1 Issue o/r High 2 PullRequest o/s Low" ]
+    [ "${_ITEM_GATES[*]}" = "ok bad-repo" ]
+    [ "${_ITEM_GATES_IGNORED[*]}" = x/y ]
+    _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0)
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ ! -s "${TEST_TMP}/said" ]
+    [ "${ONESHOT_RUN_QUEUE_DONE}" = 1 ]
+    [ "${_WORK_LIST_COUNT}" = 0 ]
+
+    # none handed back, or one read_work_queue would not take (a gate it does not know among them): one warning, the
+    # globals empty, and main reads the queue itself
+    for answer in none "" unreachable unparseable 'unreachable|u' 'unparseable|u' 'ok|0|[]' 'ok|0|[]|1|x' 'ok|x|[]|0' \
+        'ok|1|[{"id":1}]|0|1|Issue|o/r|High' 'ok|1|[{"id":1}]|0|1|Issue|o/r|High|approved' \
+        'ok|1|[{"id":1}]|0|1|Issue|o/r|High|ok|ok' 'OK|0|[]|0'; do
+        _ONESHOT_RUN_WORK_QUEUE=() _ONESHOT_RUN_WORK_QUEUE_GIVEN=1
+        if [ "${answer}" = none ]; then
+            _ONESHOT_RUN_WORK_QUEUE_GIVEN=0
+        elif [ -n "${answer}" ]; then
+            IFS='|' read -r -a _ONESHOT_RUN_WORK_QUEUE <<< "${answer}"
+        fi
+        _WORK_LIST_COUNT=stale _ITEM_GATES=(stale) ONESHOT_RUN_QUEUE_DONE=x
+        take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+        [ "${ONESHOT_RUN_GITHUB_DONE}" = 1 ]
+        [ "${ONESHOT_RUN_QUEUE_DONE}" = 0 ]
+        # (none handed back leaves them to read_work_queue, which empties them first)
+        [ "${answer}" = none ] || [ -z "${_WORK_LIST_COUNT}" ]
+        [ "${answer}" = none ] || [ "${#_ITEM_GATES[@]}" -eq 0 ]
+        [ "$(cat "${TEST_TMP}/said")" = $'\n'"${warning}" ]
+    done
+
+    # a tool that does not list run exec with one of the options (only run check, or the line with more after it)
+    for option in "${QUEUE_OPTIONS[@]}"; do
+        for caps in "${EXEC_CAPABILITIES/$'\n'"run exec --${option}"$'\n'/$'\n'}" \
+            "${EXEC_CAPABILITIES/$'\n'"run exec --${option}"$'\n'/$'\n'"run check --${option}"$'\n'}" \
+            "${EXEC_CAPABILITIES/$'\n'"run exec --${option}"$'\n'/$'\n'"run exec --${option} x"$'\n'}"; do
+            [ "${caps}" != "${EXEC_CAPABILITIES}" ]
+            ORCHESTRATOR_CMD_CAPABILITIES="${caps}"
+            _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0) ONESHOT_RUN_QUEUE_DONE=x
+            take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+            [ "${ONESHOT_RUN_GITHUB_DONE}" = 1 ]
+            [ "${ONESHOT_RUN_QUEUE_DONE}" = 0 ]
+            [ "$(cat "${TEST_TMP}/said")" = $'\n'"${warning}" ]
+        done
+    done
+    ORCHESTRATOR_CMD_CAPABILITIES="${EXEC_CAPABILITIES}"
+
+    # without the GitHub steps (no login handed back) the queue is bash's too, with only the login's warning
+    _ONESHOT_RUN_GH_ME_GIVEN=0 _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0) ONESHOT_RUN_QUEUE_DONE=x
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ "${ONESHOT_RUN_GITHUB_DONE}" = 0 ]
+    [ "${ONESHOT_RUN_QUEUE_DONE}" = 0 ]
+    [ "$(grep -c 'did not hand over' "${TEST_TMP}/said")" -eq 1 ]
+    [ "$(grep -c 'work queue' "${TEST_TMP}/said")" -eq 0 ]
+
+    # nor without the lock, or outside the re-run
+    _ONESHOT_RUN_GH_ME_GIVEN=1 _ONESHOT_RUN_LOCKED=0 ONESHOT_RUN_QUEUE_DONE=x
+    take_run_start_up_mark acme 2> /dev/null
+    [ "${ONESHOT_RUN_QUEUE_DONE}" = 0 ]
+    _ONESHOT_RUN_LOCKED=1 ONESHOT_RUN_REEXEC=0 ONESHOT_RUN_QUEUE_DONE=x
+    take_run_start_up_mark acme 2> /dev/null
+    [ "${ONESHOT_RUN_QUEUE_DONE}" = 0 ]
+}
+
+@test "main skips its Fetching line and read_work_queue only when the re-run took the work queue" {
+    local body
+    body=$(declare -f main)
+    grep -q '^ *\[ "\${ONESHOT_RUN_QUEUE_DONE}" = 1 \] || info "Fetching priorities from \${PRIORITIES_URL}\.\.\.";$' <<< "${body}"
+    grep -q '^ *\[ "\${ONESHOT_RUN_QUEUE_DONE}" = 1 \] || read_work_queue "\${owner_filter}" || queue_rc=\$?;$' <<< "${body}"
+    [ "$(grep -c 'read_work_queue' <<< "${body}")" -eq 1 ]
+}
+
 @test "after the tool's start-up checks the re-run skips them: the required tools, the version line and the rest" {
     local body
     body=$(declare -f main)
@@ -1011,7 +1248,7 @@ _run_calls() {
         | grep -q '^ *\[ "\${ONESHOT_RUN_GITHUB_DONE}" = 1 \] || github_health_gate || exit 0;$'
     grep -A1 '^ *\[ "\${ONESHOT_RUN_GITHUB_DONE}" = 1 \] || github_health_gate || exit 0;$' <<< "${body}" \
         | grep -q '^ *\[ "\${ONESHOT_RUN_GITHUB_DONE}" = 1 \] || accept_owner_repo_invitations "\${owner_filter}";$'
-    grep -B1 '^ *info "Fetching priorities from \${PRIORITIES_URL}...";$' <<< "${body}" \
+    grep -B1 '^ *\[ "\${ONESHOT_RUN_QUEUE_DONE}" = 1 \] || info "Fetching priorities from \${PRIORITIES_URL}...";$' <<< "${body}" \
         | grep -q '^ *\[ "\${ONESHOT_RUN_GITHUB_DONE}" = 1 \] || resolve_gh_me || warn "Fetching priorities without the user parameter";$'
     [ "$(grep -c 'github_health_gate' <<< "${body}")" -eq 1 ]
     [ "$(grep -c 'accept_owner_repo_invitations' <<< "${body}")" -eq 1 ]
@@ -1124,13 +1361,19 @@ _oneshot_to_the_health_gate() {
         ORCHESTRATOR_CMD_VERSION=9.9.9-main "${REPO_ROOT}/oneshot" --owner acme 2>&1
 }
 
+# The stand-in's answer to `discovery work-queue`: an empty work list, on which a whole run ends with status 0
+_empty_queue_answer() {
+    printf '%s\0' ok 0 '[]' 0 > "${TEST_TMP}/queue-answer"
+}
+
 @test "a whole run past the lock: the re-run neither takes the lock nor runs the daily digest the tool's run did" {
     touch "${TEST_TMP}/exec-back" "${TEST_TMP}/gate-answer"
+    _empty_queue_answer
 
     run _oneshot_to_the_health_gate 0
     local off_status="${status}" off_output="${output}"
-    [ "${off_status}" -eq 1 ]
-    [[ "${off_output}" == *" discovery work-queue failed (exit 9) — cannot read the work list"*"Failed to read the work list from priorities" ]]
+    [ "${off_status}" -eq 0 ]
+    [[ "${off_output}" == *$'\n'"→ Fetching priorities from ${PRIORITIES_URL}..."$'\n\n'"✓ No open work items found in priorities" ]]
     [ "$(grep -c '^state digest-due --state-dir '"${ORCHESTRATOR_STATE_DIR}"' --owner acme ' "${TEST_TMP}/calls")" -eq 1 ]
     [ -d "${ORCHESTRATOR_STATE_DIR}/locks" ]
     rm -rf "${TEST_TMP}/calls" "${TEST_TMP}/env-env" "${ORCHESTRATOR_STATE_DIR:?}/locks"
@@ -1145,7 +1388,68 @@ _oneshot_to_the_health_gate() {
     [ "$(grep -c '^config env$' "${TEST_TMP}/calls")" -eq 2 ]
     # the re-run's load_env_config: neither the mark, the cgroup parent, the lock mark nor the login reaches what the
     # re-run starts
-    [ "$(tail -n 1 "${TEST_TMP}/env-env")" = "mark=unset cgroup=unset locked=unset gh_me=unset" ]
+    [ "$(tail -n 1 "${TEST_TMP}/env-env")" = "mark=unset cgroup=unset locked=unset gh_me=unset queue=unset" ]
+}
+
+@test "a whole run past the work queue: the re-run neither says it fetches nor reads the queue the tool's run read" {
+    touch "${TEST_TMP}/exec-back" "${TEST_TMP}/gate-answer"
+    printf 'from-the-tool\n' > "${TEST_TMP}/gh-me"
+    _empty_queue_answer
+    export ORCHESTRATOR_SKIP_REPOS="o/r, bad"
+
+    run _oneshot_to_the_health_gate 0
+    local off_status="${status}" off_output="${output}"
+    [ "${off_status}" -eq 0 ]
+    [ "$(grep -c '^discovery work-queue --url '"${PRIORITIES_URL}"' --user from-bash --owner acme --skip-repos o/r, bad --attempts 3 --delay-secs 2$' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -c '^→ Fetching priorities from ' <<< "${off_output}")" -eq 1 ]
+    rm -rf "${TEST_TMP}/calls" "${ORCHESTRATOR_STATE_DIR:?}/locks"
+
+    run _oneshot_to_the_health_gate 1
+
+    [ "${status}" -eq "${off_status}" ]
+    [ "${output}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd runs this tick's oneshot again"$'\n'"${off_output}" ]
+    # the one read is the tool's run's (the stand-in's), with the tool's login
+    [ "$(grep -c '^discovery ' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -c '^discovery work-queue --url '"${PRIORITIES_URL}"' --user from-the-tool --owner acme --skip-repos o/r, bad --attempts 3 --delay-secs 2$' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -c '^→ Fetching priorities from ' <<< "${output}")" -eq 1 ]
+}
+
+@test "a re-run the tool handed no work queue warns once, then says it fetches and reads the queue itself" {
+    touch "${TEST_TMP}/exec-back" "${TEST_TMP}/gate-answer" "${TEST_TMP}/no-queue-mark"
+    _empty_queue_answer
+
+    run _oneshot_to_the_health_gate 0
+    local off_status="${status}" off_output="${output}"
+    rm -rf "${TEST_TMP}/calls" "${ORCHESTRATOR_STATE_DIR:?}/locks"
+
+    run _oneshot_to_the_health_gate 1
+
+    [ "${status}" -eq "${off_status}" ]
+    local tool="${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd"
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${tool} did not hand over the work queue; reading it in bash"
+    [[ "${output}" == *$'\n'"${warning}"$'\n'* ]]
+    [ "$(grep -c "did not hand over" <<< "${output}")" -eq 1 ]
+    [ "${output/$'\n'"${warning}"$'\n'/}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${tool} runs this tick's oneshot again"$'\n'"${off_output}" ]
+    [ "$(grep -c '^discovery work-queue .* --user stand-in-login ' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -c '^github ' "${TEST_TMP}/calls")" -eq 0 ]
+}
+
+@test "a work queue the tool's run cannot read ends the run there, as bash ends it" {
+    touch "${TEST_TMP}/exec-back" "${TEST_TMP}/gate-answer"
+
+    run _oneshot_to_the_health_gate 0
+    local off_status="${status}" off_output="${output}"
+    [ "${off_status}" -eq 1 ]
+    [[ "${off_output}" == *" discovery work-queue failed (exit 9) — cannot read the work list"$'\n\n'"✗ Failed to read the work list from priorities" ]]
+    rm -rf "${TEST_TMP}/calls" "${TEST_TMP}/env-env" "${ORCHESTRATOR_STATE_DIR:?}/locks"
+
+    run _oneshot_to_the_health_gate 1
+
+    [ "${status}" -eq "${off_status}" ]
+    [ "${output}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd runs this tick's oneshot again"$'\n'"${off_output}" ]
+    # no re-run
+    [ "$(grep -c '^config env$' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(grep -c '^discovery work-queue ' "${TEST_TMP}/calls")" -eq 1 ]
 }
 
 @test "a whole run whose lock another run holds stops in the tool's run as in bash: the line, status 0, no digest" {
@@ -1447,13 +1751,41 @@ _forget_the_run() {
     [ "${status}" -eq "${off_status}" ]
     [ "${output}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd runs this tick's oneshot again"$'\n'"${off_output}" ]
     [ "$(grep -c '^state ' "${TEST_TMP}/calls")" -eq 0 ]
-    [ "$(grep -c ' by=tool ' "${TEST_TMP}/github-calls")" -eq 3 ]
+    # the gate, the invitations, the login and (slice 116) the work queue, which ends the tool's run as it ends bash's
+    [ "$(grep -c ' by=tool ' "${TEST_TMP}/github-calls")" -eq 4 ]
+    [ "$(grep -c '^discovery work-queue .* by=tool ' "${TEST_TMP}/github-calls")" -eq 1 ]
+
+    # a work queue the stand-in answers (slice 116): the tool's run reads it and hands it to the re-run, which works
+    # through it as bash does: an empty list, then two items the loop skips at their gates
+    local answer
+    for answer in empty items; do
+        if [ "${answer}" = empty ]; then
+            printf '%s\0' ok 0 '[]' 0 > "${TEST_TMP}/queue-answer"
+        else
+            printf '%s\0' ok 2 '[{"id":1},{"id":2}]' 1 'x y' 1 Issue 'acme/bad repo' High 2 PullRequest acme/r2 Low \
+                bad-repo skip-setting > "${TEST_TMP}/queue-answer"
+        fi
+        _forget_the_run
+        run _oneshot_to_the_health_gate 0
+        off_status="${status}" off_output="${output}"
+        [ "${off_status}" -eq 0 ]
+        _forget_the_run
+
+        run _oneshot_to_the_health_gate 1
+
+        [ "${status}" -eq "${off_status}" ]
+        [ "${output}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd runs this tick's oneshot again"$'\n'"${off_output}" ]
+        [ "$(grep -c '^discovery work-queue .* by=tool ' "${TEST_TMP}/github-calls")" -eq 1 ]
+        [ "$(grep -c ' by=bash ' "${TEST_TMP}/github-calls")" -eq 0 ]
+    done
+    [[ "${output}" == *"Malformed repository from priorities API: acme/bad repo — skipping this item"* ]]
+    rm -f "${TEST_TMP}/queue-answer"
 }
 
 # Runs a whole run to the work list (or to the gate's skip) with the switch off and then on, through the real tool's
-# run, and checks they say and do the same: the output (after the hand-over line), the status, the GitHub steps' reads
-# (bash's in the first, the tool's run's in the second; $1 is how many login lookups the re-run makes itself), gh's calls
-# and the expired invitation's marker
+# run, and checks they say and do the same: the output (after the hand-over line), the status, the GitHub steps' and
+# the work list's reads (bash's in the first, the tool's run's in the second, since slice 116 the work list's too), gh's
+# calls and the expired invitation's marker
 _the_github_steps_alike() {
     _forget_the_run
     run _oneshot_to_the_health_gate 0
@@ -1472,16 +1804,13 @@ _the_github_steps_alike() {
     [ "${status}" -eq "${off_status}" ]
     [ "${output}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd runs this tick's oneshot again"$'\n'"${off_output}" ]
     [ "$(grep -c '^run exec ' "${TEST_TMP}/calls")" -eq 1 ]
-    # the same reads in the same order, the gate, the invitations and the login the tool's run's, the re-run's work list
-    # (and its own login lookup, $1 of them) bash's
+    # the same reads in the same order, every one the tool's run's: the gate, the invitations, the login and the work
+    # list (with its own login lookup when the login was not found)
     local on_reads
     on_reads=$(cat "${TEST_TMP}/github-calls")
     local on_masked="${on_reads// by=tool / }" off_masked="${off_reads// by=tool / }"
     [ "${on_masked// by=bash / }" = "${off_masked// by=bash / }" ]
-    [ "$(grep -c '^discovery github-gate .* by=bash ' <<< "${on_reads}")" -eq 0 ]
-    [ "$(grep -c '^github repo-invitations .* by=bash ' <<< "${on_reads}")" -eq 0 ]
-    [ "$(grep -c '^github whoami by=bash ' <<< "${on_reads}")" -eq "$1" ]
-    [ "$(grep -c '^discovery work-queue .* by=tool ' <<< "${on_reads}")" -eq 0 ]
+    [ "$(grep -c ' by=bash ' <<< "${on_reads}")" -eq 0 ]
     [ "$(cat "${TEST_TMP}/gh-calls" 2> /dev/null || true)" = "${off_gh}" ]
     local on_marker=absent
     [ ! -f "${ORCHESTRATOR_STATE_DIR}/repo-invitations/acme/102.expired-warned" ] || on_marker=present
@@ -1503,7 +1832,7 @@ _the_github_steps_alike() {
     printf '%s' '{"components":[{"name":"Git Operations","status":"degraded_performance"}],"incidents":[{"name":"Slow pushes","status":"investigating","impact":"minor","created_at":"2026-12-21T10:00:00Z","components":[{"name":"Git Operations"}]}]}' \
         > "${TEST_TMP}/status.json"
     export GITHUB_STATUS_URL="file://${TEST_TMP}/status.json"
-    _the_github_steps_alike 0
+    _the_github_steps_alike
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"Slow pushes"* ]]
     [[ "${output}" == *"✓ Accepted the invitation to acme/new-repo"* ]]
@@ -1511,7 +1840,7 @@ _the_github_steps_alike() {
     [[ "${output}" == *"Could not accept the invitation to acme/refused"* ]]
     [ "$(cat "${TEST_TMP}/gh-calls")" = $'api -X PATCH user/repository_invitations/101\napi -X PATCH user/repository_invitations/103' ]
     [ "$(grep -c ' mcp=http://127.0.0.1:9/the mcp stdin=/dev/null$' "${TEST_TMP}/github-calls")" -eq "$(wc -l < "${TEST_TMP}/github-calls")" ]
-    [ "$(grep -c '^discovery work-queue .* --user from-bash .* by=bash ' "${TEST_TMP}/github-calls")" -eq 1 ]
+    [ "$(grep -c '^discovery work-queue .* --user from-bash .* by=tool ' "${TEST_TMP}/github-calls")" -eq 1 ]
 
     # the expired invitation's marker already there: no word of it, either way
     _forget_the_run
@@ -1526,14 +1855,15 @@ _the_github_steps_alike() {
     [ "${output}" = $'\n'"→ The tool's run (ORCHESTRATOR_DOTNET_RUN): ${XDG_STATE_HOME}/orchestrator/bin/current/Credfeto.Orchestrator.Cmd runs this tick's oneshot again"$'\n'"${quiet_off}" ]
     [ "$(grep -c '^github repo-invitations .* by=tool ' "${TEST_TMP}/github-calls")" -eq 1 ]
 
-    # the login that cannot be found: both of its warnings, from the tool's run, then the work list's own lookup
+    # the login that cannot be found: both of its warnings and the work list's own lookup, all from the tool's run
     rm -f "${TEST_TMP}/invitations"
     touch "${TEST_TMP}/no-whoami"
-    _the_github_steps_alike 2
+    _the_github_steps_alike
     [ "$(grep -c '^! Failed to determine current GitHub user after 2 attempt(s)$' <<< "${output}")" -eq 2 ]
     [ "$(grep -c '^! Fetching priorities without the user parameter$' <<< "${output}")" -eq 1 ]
-    [ "$(grep -c '^github whoami by=tool ' "${TEST_TMP}/github-calls")" -eq 2 ]
-    [ "$(grep -c '^github whoami by=bash ' "${TEST_TMP}/github-calls")" -eq 2 ]
+    [ "$(grep -c '^github whoami by=tool ' "${TEST_TMP}/github-calls")" -eq 4 ]
+    [ "$(grep -c '^discovery work-queue .* by=tool ' "${TEST_TMP}/github-calls")" -eq 1 ]
+    [ "$(grep -c '^discovery work-queue .* --user ' "${TEST_TMP}/github-calls")" -eq 0 ]
     rm -f "${TEST_TMP}/no-whoami"
 
     # a login count the tool's run does not take (ten digits, which bash takes): its check refuses it, and the tick runs
@@ -1552,22 +1882,22 @@ _the_github_steps_alike() {
 
     # a login already in the environment (_GH_ME, which resolve_gh_me keeps): neither looks it up
     export _GH_ME=from-the-environment
-    _the_github_steps_alike 0
+    _the_github_steps_alike
     [ "$(grep -c '^github whoami ' "${TEST_TMP}/github-calls")" -eq 0 ]
-    [ "$(grep -c '^discovery work-queue .* --user from-the-environment .* by=bash ' "${TEST_TMP}/github-calls")" -eq 1 ]
+    [ "$(grep -c '^discovery work-queue .* --user from-the-environment .* by=tool ' "${TEST_TMP}/github-calls")" -eq 1 ]
     unset _GH_ME
 
     # a serious incident: the gate's skip warns and ends the tick with status 0 before the invitations
     printf '%s' '{"components":[{"name":"Pull Requests","status":"major_outage"}],"incidents":[{"name":"PRs are down","status":"investigating","impact":"major","created_at":"2026-12-21T10:00:00Z","components":[{"name":"Pull Requests"}]}]}' \
         > "${TEST_TMP}/status.json"
-    _the_github_steps_alike 0
+    _the_github_steps_alike
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"PRs are down"* ]]
     [ "$(grep -c '^github ' "${TEST_TMP}/github-calls")" -eq 0 ]
 
     # a status that cannot be read: the gate fails open
     rm -f "${TEST_TMP}/status.json"
-    _the_github_steps_alike 0
+    _the_github_steps_alike
     [ "${status}" -eq 1 ]
     [ "$(grep -c '^github whoami by=tool ' "${TEST_TMP}/github-calls")" -eq 1 ]
 }

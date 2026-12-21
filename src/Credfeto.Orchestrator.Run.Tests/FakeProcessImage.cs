@@ -29,6 +29,13 @@ internal sealed class FakeProcessImage : IProcessImage
         return this.SetVariableAnswer;
     }
 
+    public string? UnsetVariable(string name)
+    {
+        this.Calls.Add("unsetenv " + name);
+
+        return this.SetVariableAnswer;
+    }
+
     public string? CannotRun(ReadOnlySpan<byte> path)
     {
         this.Calls.Add("can-run " + Convert.ToHexStringLower(path));

@@ -38,6 +38,11 @@ public sealed class RunCommandRunner
     // take_run_exec_mark takes it and removes it; main then keeps it as _GH_ME)
     public const string LoginVariable = "ORCHESTRATOR_RUN_GH_ME";
 
+    // Set with the lock mark for the oneshot run exec runs (slice 116 of ~122) to the descriptor holding the work
+    // queue's answer (the tool's discovery work-queue answer, from the removed temporary file read_work_queue used), and
+    // removed otherwise (lib/pinned-exec's take_run_exec_mark reads it, closes it and removes the variable)
+    public const string WorkQueueVariable = "ORCHESTRATOR_RUN_WORK_QUEUE";
+
     // The most digits a login retry count or delay may have: run leaves larger values to bash
     private const int MAX_LOGIN_DIGITS = 9;
 
@@ -200,7 +205,12 @@ public sealed class RunCommandRunner
 
             string? notSet = this._process.SetVariable(name: CgroupParentVariable, value: outcome.CgroupParent.Span)
                 ?? this._process.SetVariable(name: LockedVariable, value: outcome.Locked ? "1"u8 : "0"u8)
-                ?? (outcome.Locked ? this._process.SetVariable(name: LoginVariable, value: outcome.Login.Span) : null);
+                ?? (outcome.Locked ? this._process.SetVariable(name: LoginVariable, value: outcome.Login.Span) : null)
+                ?? (
+                    outcome.Locked && outcome.WorkQueue >= 0
+                        ? this._process.SetVariable(name: WorkQueueVariable, value: Number(outcome.WorkQueue))
+                        : this._process.UnsetVariable(WorkQueueVariable)
+                );
 
             if (notSet is not null)
             {
@@ -251,6 +261,9 @@ public sealed class RunCommandRunner
             OutageStatuses = [.. options.OutageStatuses.Select(index => raw[index])],
             LoginAttempts = args[options.LoginAttempts],
             LoginDelay = args[options.LoginDelay],
+            PrioritiesUrl = raw[options.PrioritiesUrl],
+            PrioritiesAttempts = args[options.PrioritiesAttempts],
+            PrioritiesDelay = args[options.PrioritiesDelay],
         };
     }
 
@@ -295,6 +308,16 @@ public sealed class RunCommandRunner
         )
         {
             return "the login retry count or delay is not a plain decimal number";
+        }
+
+        // lib/globals' [[ =~ ^[1-9][0-9]*$ ]] and [[ =~ ^[0-9]+$ ]] for the work queue's retries (slice 116 of ~122), which
+        // in some locales let other digits through: plain ASCII decimal numbers only, the count from 1
+        if (
+            !IsDecimal(text: raw[options.PrioritiesAttempts].Span, first: (byte)'1')
+            || !IsDecimal(text: raw[options.PrioritiesDelay].Span, first: (byte)'0')
+        )
+        {
+            return "the priorities retry count or delay is not a plain decimal number";
         }
 
         bool ownerIsUtf8 = options.Owner is null || IsUtf8(raw[options.Owner.Value].Span);
@@ -399,6 +422,11 @@ public sealed class RunCommandRunner
         }
 
         return own;
+    }
+
+    private static byte[] Number(int value)
+    {
+        return Encoding.ASCII.GetBytes(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private static string Display(ReadOnlySpan<byte> path)

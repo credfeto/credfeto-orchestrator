@@ -128,7 +128,7 @@ require_trusted_logins() {
 # as a healthy idle run (#1089), and only 1 is an outage worth an alert. Returns 3 with a warning, every global
 # empty, when the tool fails or gives an answer the shell cannot read: the caller ends the tick rather than guess.
 read_work_queue() {
-    local owner="$1" answer_file cmd_rc=0 count ignored gate
+    local owner="$1" answer_file cmd_rc=0 parse_rc=0
     local -a user_args=() owner_args=() answer=()
     _WORK_LIST_JSON=""
     _WORK_LIST_COUNT=""
@@ -154,41 +154,24 @@ read_work_queue() {
         warn "${ORCHESTRATOR_CMD} discovery work-queue failed (exit ${cmd_rc}) — cannot read the work list"
         return 3
     fi
-    case "${answer[0]-}:${#answer[@]}" in
-        unreachable:2)
+    # The answer read as _work_queue_parse reads it, which is also how the tool's re-run reads the answer the tool's run
+    # handed back (slice 116 of ~122 of #252, take_run_start_up_mark in lib/pinned-exec): the same tests on both paths.
+    # It sets the globals above from an "ok" answer it can read; this function warns for the rest and says which.
+    _work_queue_parse "${answer[@]+"${answer[@]}"}" || parse_rc=$?
+    case "${parse_rc}" in
+        0) return 0 ;;
+        1)
             warn "Failed to fetch priorities from ${answer[1]} after ${PRIORITIES_FETCH_RETRY_ATTEMPTS} attempt(s)"
             return 1
             ;;
-        unparseable:2)
+        2)
             warn "Failed to parse priorities JSON from ${answer[1]}"
             return 2
             ;;
     esac
-    count="${answer[1]-}"
-    ignored="${answer[3]-}"
-    if [ "${answer[0]-}" = ok ] && [[ "${count}" =~ ^[0-9]+$ ]] && [[ "${ignored}" =~ ^[0-9]+$ ]] \
-        && { [ "${count}" -ne 0 ] || [ "${ignored}" -eq 0 ]; } \
-        && [ "${#answer[@]}" -eq $((4 + ignored + count * 5)) ]; then
-        _ITEM_GATES=("${answer[@]:$((4 + ignored + count * 4))}")
-        for gate in "${_ITEM_GATES[@]+"${_ITEM_GATES[@]}"}"; do
-            case "${gate}" in
-                ok|bad-id|bad-type|bad-repo|skip-setting) ;;
-                *)
-                    _ITEM_GATES=()
-                    break
-                    ;;
-            esac
-        done
-        if [ "${#_ITEM_GATES[@]}" -eq "${count}" ]; then
-            _WORK_LIST_JSON="${answer[2]}"
-            _WORK_LIST_COUNT="${count}"
-            _ITEM_GATES_IGNORED=("${answer[@]:4:ignored}")
-            _WORK_ITEM_FIELDS=("${answer[@]:$((4 + ignored)):$((count * 4))}")
-            return 0
-        fi
-    fi
+    # Any other answer (not ok, unreachable or unparseable, counts that are not digits or do not match the fields, or a
+    # gate the main loop does not know): the tool printed something the shell cannot read; every global is left empty
     warn "${ORCHESTRATOR_CMD} discovery work-queue printed an answer the shell cannot read — cannot read the work list"
-    _ITEM_GATES=()
     return 3
 }
 
@@ -1188,4 +1171,49 @@ sync_pr_labels_from_linked_issues() {
             gh pr edit "${pr_id}" --repo "${REPO_FULL}" --add-label "${issue_label}" 2>/dev/null || true
         fi
     done <<< "${issue_labels}"
+}
+
+# Reads a work-queue answer (the tool's `discovery work-queue` answer, its NUL-ended fields given one an argument) into
+# _WORK_LIST_JSON, _WORK_LIST_COUNT, _WORK_ITEM_FIELDS, _ITEM_GATES and _ITEM_GATES_IGNORED, emptying each first and
+# _ITEM_GATES_WARNED with them: for read_work_queue, and since slice 116 of ~122 of #252 for the answer the tool's run
+# handed to its re-run (take_run_start_up_mark, lib/pinned-exec). Returns 0 for an "ok" answer whose counts are digits,
+# whose list holds no ignored entries unless it holds items, whose field count matches the counts and whose gates are
+# each one the main loop knows; 1 for "unreachable" and 2 for "unparseable", each with the feed URL as the second field
+# (read_work_queue warns with it); 3 for anything else, every global left empty.
+_work_queue_parse() {
+    local count="${2-}" ignored="${4-}" gate
+    local -a answer=("$@")
+    _WORK_LIST_JSON=""
+    _WORK_LIST_COUNT=""
+    _WORK_ITEM_FIELDS=()
+    _ITEM_GATES=()
+    _ITEM_GATES_IGNORED=()
+    _ITEM_GATES_WARNED=0
+    case "${answer[0]-}:${#answer[@]}" in
+        unreachable:2) return 1 ;;
+        unparseable:2) return 2 ;;
+    esac
+    if [ "${answer[0]-}" = ok ] && [[ "${count}" =~ ^[0-9]+$ ]] && [[ "${ignored}" =~ ^[0-9]+$ ]] \
+        && { [ "${count}" -ne 0 ] || [ "${ignored}" -eq 0 ]; } \
+        && [ "${#answer[@]}" -eq $((4 + ignored + count * 5)) ]; then
+        _ITEM_GATES=("${answer[@]:$((4 + ignored + count * 4))}")
+        for gate in "${_ITEM_GATES[@]+"${_ITEM_GATES[@]}"}"; do
+            case "${gate}" in
+                ok | bad-id | bad-type | bad-repo | skip-setting) ;;
+                *)
+                    _ITEM_GATES=()
+                    break
+                    ;;
+            esac
+        done
+        if [ "${#_ITEM_GATES[@]}" -eq "${count}" ]; then
+            _WORK_LIST_JSON="${answer[2]}"
+            _WORK_LIST_COUNT="${count}"
+            _ITEM_GATES_IGNORED=("${answer[@]:4:ignored}")
+            _WORK_ITEM_FIELDS=("${answer[@]:$((4 + ignored)):$((count * 4))}")
+            return 0
+        fi
+    fi
+    _ITEM_GATES=()
+    return 3
 }

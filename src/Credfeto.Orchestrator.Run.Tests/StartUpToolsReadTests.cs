@@ -65,6 +65,96 @@ public sealed class StartUpToolsReadTests : TestBase
     }
 
     [Fact]
+    public async Task TheToolsAnswerReplacesTheFileAsLibGithubRedirectedItAsync()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "s116-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            string tool = Path.Combine(directory, "tool");
+            string answer = Path.Combine(directory, "answer");
+            await File.WriteAllTextAsync(
+                path: tool,
+                contents: "#!/bin/sh\nprintf '%s|' \"$@\" \"$ORCHESTRATOR_CFWF_MCP_URL\" \"$KEPT\" "
+                    + "\"$(readlink /proc/$$/fd/0)\"\nexit 4\n",
+                cancellationToken: this.CancellationToken()
+            );
+            File.SetUnixFileMode(path: tool, mode: UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            await File.WriteAllTextAsync(
+                path: answer,
+                contents: new string(c: 'x', count: 4096),
+                cancellationToken: this.CancellationToken()
+            );
+            StartUpTools tools = new(
+                getVariable: static _ => null,
+                environment: static () => ["KEPT=yes"u8.ToArray(), "ORCHESTRATOR_CFWF_MCP_URL=old"u8.ToArray()],
+                error: TextWriter.Null
+            );
+
+            int status = await tools.ToolToFileAsync(
+                arguments: ["discovery"u8.ToArray(), "work-queue"u8.ToArray(), "a b"u8.ToArray()],
+                values: Values(command: tool) with
+                {
+                    McpUrl = "https://mcp/mcp"u8.ToArray(),
+                },
+                settings: EnvSettings.None,
+                path: Encoding.UTF8.GetBytes(answer),
+                cancellationToken: this.CancellationToken()
+            );
+
+            Assert.Equal(expected: 4, actual: status);
+            Assert.Equal(
+                expected: "discovery|work-queue|a b|https://mcp/mcp|yes|/dev/null|",
+                actual: await File.ReadAllTextAsync(path: answer, cancellationToken: this.CancellationToken())
+            );
+        }
+        finally
+        {
+            Directory.Delete(path: directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AnAnswerFileThatCannotBeOpenedRunsNothingAsync()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "s116-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            string tool = Path.Combine(directory, "tool");
+            string ran = Path.Combine(directory, "ran");
+            await File.WriteAllTextAsync(
+                path: tool,
+                contents: "#!/bin/sh\n: > '" + ran + "'\n",
+                cancellationToken: this.CancellationToken()
+            );
+            File.SetUnixFileMode(path: tool, mode: UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            StartUpTools tools = new(
+                getVariable: static _ => null,
+                environment: static () => [],
+                error: TextWriter.Null
+            );
+
+            int status = await tools.ToolToFileAsync(
+                arguments: ["discovery"u8.ToArray(), "work-queue"u8.ToArray()],
+                values: Values(command: tool),
+                settings: EnvSettings.None,
+                path: Encoding.UTF8.GetBytes(Path.Combine(directory, "missing", "answer")),
+                cancellationToken: this.CancellationToken()
+            );
+
+            Assert.Equal(expected: 1, actual: status);
+            Assert.False(condition: File.Exists(ran), userMessage: "the tool did not run");
+        }
+        finally
+        {
+            Directory.Delete(path: directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task AToolThatIsNotThereCannotBeFoundAsync()
     {
         StartUpTools tools = new(getVariable: static _ => null, environment: static () => [], error: TextWriter.Null);

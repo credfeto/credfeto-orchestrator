@@ -399,6 +399,32 @@ public sealed class GitHubSteps
             return login.ToArray();
         }
 
+        byte[] resolved = await this.ResolveLoginAsync(
+            values: values,
+            settings: settings,
+            cancellationToken: cancellationToken
+        );
+
+        if (resolved.Length == 0)
+        {
+            await this._log.WarnAsync(
+                message: "Fetching priorities without the user parameter"u8.ToArray(),
+                cancellationToken: cancellationToken
+            );
+        }
+
+        return resolved;
+    }
+
+    // resolve_gh_me's lookup once _GH_ME is empty (also read_work_queue's, slice 116 of ~122): the tool's github whoami
+    // up to GH_USER_RETRY_ATTEMPTS times, a non-empty answer the login, sleeping GH_USER_RETRY_DELAY_SECS between tries
+    // when that is above 0; else its warning and an empty login
+    public async ValueTask<byte[]> ResolveLoginAsync(
+        StartUpValues values,
+        EnvSettings settings,
+        CancellationToken cancellationToken
+    )
+    {
         int attempts = int.Parse(s: values.LoginAttempts, provider: CultureInfo.InvariantCulture);
         bool sleeps = int.Parse(s: values.LoginDelay, provider: CultureInfo.InvariantCulture) > 0;
 
@@ -417,6 +443,9 @@ public sealed class GitHubSteps
 
                 if (text.Length > 0)
                 {
+                    // _GH_ME="${login}": exported to the tool, the commands run after this get it
+                    this._tools.Assign(name: ME_VARIABLE, value: text);
+
                     return text;
                 }
             }
@@ -434,10 +463,6 @@ public sealed class GitHubSteps
                 .Add(Bytes(values.LoginAttempts))
                 .Add(" attempt(s)"u8)
                 .ToArray()
-        );
-        await this._log.WarnAsync(
-            message: "Fetching priorities without the user parameter"u8.ToArray(),
-            cancellationToken: cancellationToken
         );
 
         return [];

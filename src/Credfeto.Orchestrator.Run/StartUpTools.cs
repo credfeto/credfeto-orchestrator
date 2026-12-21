@@ -32,6 +32,15 @@ public sealed class StartUpTools : IStartUpTools
 
     private const int READ_LIMIT = 4096;
 
+    // O_RDONLY | O_CLOEXEC
+    private const int READ_CLOSE_ON_EXEC = 0x80000;
+
+    // EINTR
+    private const int INTERRUPTED = 4;
+
+    // bash's status for a command whose redirection failed
+    private const int REDIRECTION_FAILED = 1;
+
     // 128 + SIGABRT: how a process the runtime ends for an unhandled exception exits
     private const int ABORTED = 134;
 
@@ -43,8 +52,10 @@ public sealed class StartUpTools : IStartUpTools
     // ENOTSUP, for a platform the calls are not made on
     private const int NOT_SUPPORTED = 95;
 
-    // fcntl's F_DUPFD and F_GETFD, and FD_CLOEXEC
+    // fcntl's F_DUPFD, F_DUPFD_CLOEXEC and F_GETFD, and FD_CLOEXEC
     private const int DUPLICATE_FROM = 0;
+
+    private const int DUPLICATE_FROM_CLOSE_ON_EXEC = 1030;
 
     private const int GET_DESCRIPTOR_FLAGS = 1;
 
@@ -296,6 +307,185 @@ public sealed class StartUpTools : IStartUpTools
         );
 
         return new(Status: output.Status, Output: output.Output);
+    }
+
+    public async ValueTask<ToolAnswer> CommandOutputAsync(ChildCommand command, CancellationToken cancellationToken)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return new(Status: NOT_FOUND, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        byte[]? found = Find(values: command.Values, name: command.Name);
+
+        if (found is null)
+        {
+            return new(Status: NOT_FOUND, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.For(
+            inherited: this.Inherited(),
+            settings: command.Settings,
+            commandPath: found
+        );
+
+        // What this process printed goes out before what the command prints
+        await this._error.FlushAsync(cancellationToken);
+        ChildOutput output = ChildProcess.CaptureAsIs(
+            path: found,
+            arguments: [Encoding.ASCII.GetBytes(command.Name), .. command.Arguments],
+            environment: environment,
+            blockedSignals: command.Values.BlockedSignals
+        );
+
+        return new(Status: output.Status, Output: output.Output);
+    }
+
+    public async ValueTask<int> ToolToFileAsync(
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        StartUpValues values,
+        EnvSettings settings,
+        ReadOnlyMemory<byte> path,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return NOT_FOUND;
+        }
+
+        // bash opens the redirection's file before it looks for the command; a file it cannot open runs nothing
+        int output = UnixFiles.OpenAt(
+            directory: UnixFiles.WorkingDirectory,
+            path: path.Span,
+            flags: WRITE_TRUNCATE,
+            mode: NEW_FILE_MODE,
+            error: out _
+        );
+
+        if (output < 0)
+        {
+            return REDIRECTION_FAILED;
+        }
+
+        try
+        {
+            byte[]? found = values.Command.Span.Contains((byte)'/')
+                ? values.Command.ToArray()
+                : Find(values: values, name: Encoding.UTF8.GetString(values.Command.Span));
+
+            if (found is null)
+            {
+                return NOT_FOUND;
+            }
+
+            IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.WithAssignment(
+                environment: ChildEnvironment.For(inherited: this.Inherited(), settings: settings, commandPath: found),
+                name: MCP_URL_VARIABLE,
+                value: values.McpUrl.Span
+            );
+
+            await this._error.FlushAsync(cancellationToken);
+
+            return ChildProcess.RunToOutput(
+                path: found,
+                arguments: [values.Command, .. arguments],
+                environment: environment,
+                blockedSignals: values.BlockedSignals,
+                output: output
+            );
+        }
+        finally
+        {
+            _ = NativeMethods.Close(output);
+        }
+    }
+
+    public byte[]? ReadAll(ReadOnlySpan<byte> path)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return null;
+        }
+
+        int input = UnixFiles.OpenAt(
+            directory: UnixFiles.WorkingDirectory,
+            path: path,
+            flags: READ_CLOSE_ON_EXEC,
+            mode: 0,
+            error: out _
+        );
+
+        if (input < 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            using MemoryStream content = new();
+            byte[] buffer = new byte[READ_LIMIT];
+
+            while (true)
+            {
+                nint read = NativeMethods.Read(descriptor: input, buffer: buffer, count: buffer.Length);
+
+                if (read > 0)
+                {
+                    content.Write(buffer: buffer, offset: 0, count: (int)read);
+
+                    continue;
+                }
+
+                if (read < 0 && Marshal.GetLastPInvokeError() == INTERRUPTED)
+                {
+                    continue;
+                }
+
+                return read == 0 ? content.ToArray() : null;
+            }
+        }
+        finally
+        {
+            _ = NativeMethods.Close(input);
+        }
+    }
+
+    public int OpenForHandBack(ReadOnlySpan<byte> path)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return -1;
+        }
+
+        int opened = UnixFiles.OpenAt(
+            directory: UnixFiles.WorkingDirectory,
+            path: path,
+            flags: READ_CLOSE_ON_EXEC,
+            mode: 0,
+            error: out _
+        );
+
+        if (opened < 0)
+        {
+            return -1;
+        }
+
+        // close-on-exec until KeepAcrossExec: the commands the tool runs before it hands the tick back never get it
+        int placed = NativeMethods.Control(
+            descriptor: opened,
+            command: DUPLICATE_FROM_CLOSE_ON_EXEC,
+            argument: RunLock.FirstVariableDescriptor
+        );
+        _ = NativeMethods.Close(opened);
+
+        return placed;
+    }
+
+    public bool KeepAcrossExec(int descriptor)
+    {
+        return OperatingSystem.IsLinux()
+            && NativeMethods.Control(descriptor: descriptor, command: SET_DESCRIPTOR_FLAGS, argument: 0) == 0;
     }
 
     public int OpenHereString(ReadOnlySpan<byte> content, EnvSettings settings)

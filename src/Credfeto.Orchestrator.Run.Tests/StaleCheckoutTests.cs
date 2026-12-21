@@ -39,7 +39,7 @@ public sealed class StaleCheckoutTests : TestBase
 
         Assert.True(condition: carryOn, userMessage: "the run carries on");
         Assert.DoesNotContain(collection: tools.Calls, filter: IsBehind);
-        Assert.Equal(expected: ["info oneshot version: abc"], actual: log.Lines);
+        Assert.Equal(expected: ["info oneshot version: abc", "info Fetching priorities from ..."], actual: log.Lines);
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed class StaleCheckoutTests : TestBase
         (bool carryOn, FakeBashLog log) = await this.RunAsync(tools);
 
         Assert.True(condition: carryOn, userMessage: "the run carries on");
-        Assert.Equal(expected: ["info oneshot version: abc"], actual: log.Lines);
+        Assert.Equal(expected: ["info oneshot version: abc", "info Fetching priorities from ..."], actual: log.Lines);
         Assert.Equal(expected: "behind /o", actual: tools.UpToLock[^3]);
         Assert.Equal(expected: "config disk-space --work /w --home /h", actual: tools.UpToLock[^1]);
         Assert.StartsWith(
@@ -101,7 +101,7 @@ public sealed class StaleCheckoutTests : TestBase
                 + " git commits-behind gave no answer (exit "
                 + status.ToString(CultureInfo.InvariantCulture)
                 + "); treating it as unreadable",
-            actual: log.Lines[^1]
+            actual: log.Lines[^2]
         );
     }
 

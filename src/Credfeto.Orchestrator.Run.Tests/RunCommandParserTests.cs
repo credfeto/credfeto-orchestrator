@@ -148,7 +148,13 @@ public sealed class RunCommandParserTests : TestBase
         + "|--config-dir|g|--work|w|--retention-days|30"
         + GITHUB;
 
-    private const string GITHUB = "|--status-url|u|--mcp-url|m|--login-attempts|3|--login-delay|2";
+    private const string GITHUB = "|--status-url|u|--mcp-url|m|--login-attempts|3|--login-delay|2" + QUEUE;
+
+    private const string QUEUE = "|--priorities-url|p|--priorities-attempts|3|--priorities-delay|2";
+
+    private const string START_UP_BEFORE_QUEUE =
+        "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir|s"
+        + "|--config-dir|g|--work|w|--retention-days|30|--status-url|u|--mcp-url|m|--login-attempts|3|--login-delay|2";
 
     private static readonly string[] InAnyOrder =
     [
@@ -203,6 +209,12 @@ public sealed class RunCommandParserTests : TestBase
         "major",
         "--outage-status",
         "major_outage",
+        "--priorities-delay",
+        "0",
+        "--priorities-url",
+        "",
+        "--priorities-attempts",
+        "1",
         "--",
         "--owner",
         "x",
@@ -241,13 +253,16 @@ public sealed class RunCommandParserTests : TestBase
                 McpUrl = 40,
                 LoginAttempts = 44,
                 LoginDelay = 46,
+                PrioritiesUrl = 54,
+                PrioritiesAttempts = 56,
+                PrioritiesDelay = 52,
                 Components = options.Components,
                 SeriousImpacts = options.SeriousImpacts,
                 OutageStatuses = options.OutageStatuses,
             },
             actual: options
         );
-        Assert.Equal(expected: 52, actual: command.Arguments);
+        Assert.Equal(expected: 58, actual: command.Arguments);
     }
 
     [Fact]
@@ -362,47 +377,78 @@ public sealed class RunCommandParserTests : TestBase
         BASE
             + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
             + "|s|--config-dir|g|--work||--retention-days|30|--status-url||--mcp-url||--login-attempts|3"
-            + "|--login-delay|0|--",
+            + "|--login-delay|0"
+            + QUEUE
+            + "|--",
         true
     )]
     [InlineData(
         BASE
             + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
-            + "|s|--config-dir|g|--work||--retention-days|30|--mcp-url|m|--login-attempts|3|--login-delay|0|--",
+            + "|s|--config-dir|g|--work||--retention-days|30|--mcp-url|m|--login-attempts|3|--login-delay|0"
+            + QUEUE
+            + "|--",
         false
     )]
     [InlineData(
         BASE
             + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
-            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--login-attempts|3|--login-delay|0|--",
+            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--login-attempts|3|--login-delay|0"
+            + QUEUE
+            + "|--",
         false
     )]
     [InlineData(
         BASE
             + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
-            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-delay|0|--",
-        false
-    )]
-    [InlineData(
-        BASE
-            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
-            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-attempts|3|--",
-        false
-    )]
-    [InlineData(
-        BASE
-            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
-            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-attempts|"
-            + "|--login-delay|0|--",
+            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-delay|0"
+            + QUEUE
+            + "|--",
         false
     )]
     [InlineData(
         BASE
             + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
             + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-attempts|3"
-            + "|--login-delay||--",
+            + QUEUE
+            + "|--",
         false
     )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-attempts|"
+            + "|--login-delay|0"
+            + QUEUE
+            + "|--",
+        false
+    )]
+    [InlineData(
+        BASE
+            + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--state-dir"
+            + "|s|--config-dir|g|--work||--retention-days|30|--status-url|u|--mcp-url|m|--login-attempts|3"
+            + "|--login-delay|"
+            + QUEUE
+            + "|--",
+        false
+    )]
+    [InlineData(BASE + START_UP_BEFORE_QUEUE + "|--priorities-attempts|3|--priorities-delay|2|--", false)]
+    [InlineData(BASE + START_UP_BEFORE_QUEUE + "|--priorities-url|p|--priorities-delay|2|--", false)]
+    [InlineData(BASE + START_UP_BEFORE_QUEUE + "|--priorities-url|p|--priorities-attempts|3|--", false)]
+    [InlineData(
+        BASE + START_UP_BEFORE_QUEUE + "|--priorities-url||--priorities-attempts|3|--priorities-delay|2|--",
+        true
+    )]
+    [InlineData(
+        BASE + START_UP_BEFORE_QUEUE + "|--priorities-url|p|--priorities-attempts||--priorities-delay|2|--",
+        false
+    )]
+    [InlineData(
+        BASE + START_UP_BEFORE_QUEUE + "|--priorities-url|p|--priorities-attempts|3|--priorities-delay||--",
+        false
+    )]
+    [InlineData(BASE + START_UP + "|--priorities-url|q|--", false)]
+    [InlineData(BASE + "|--priorities-url|p|--", false)]
     [InlineData(BASE + "|--work|w|--", false)]
     [InlineData(BASE + "|--start-up|--command|c|--env-file|e|--oneshot-dir|d|--checkout-dir|k|--user|u|--", false)]
     [InlineData(
@@ -437,6 +483,9 @@ public sealed class RunCommandParserTests : TestBase
                 "check --mcp-url",
                 "check --outage-status",
                 "check --owner",
+                "check --priorities-attempts",
+                "check --priorities-delay",
+                "check --priorities-url",
                 "check --retention-days",
                 "check --serious-impact",
                 "check --start-up",
@@ -450,6 +499,9 @@ public sealed class RunCommandParserTests : TestBase
                 "exec --mcp-url",
                 "exec --outage-status",
                 "exec --owner",
+                "exec --priorities-attempts",
+                "exec --priorities-delay",
+                "exec --priorities-url",
                 "exec --retention-days",
                 "exec --serious-impact",
                 "exec --start-up",

@@ -8,11 +8,14 @@ namespace Credfeto.Orchestrator.Run;
 // CgroupParent is then the PODMAN_CGROUP_PARENT the cgroup leaf set (empty when it set none), which run exec hands to
 // the oneshot it runs, and Locked whether the tool took the run lock on descriptor 9 and ran the daily digest (slice 114
 // of ~122), which run exec tells that oneshot, with (slice 115 of ~122) Login, the GitHub login the GitHub steps after
-// the lock resolved (empty when they could not)
+// the lock resolved (empty when they could not), and WorkQueue (slice 116 of ~122) the descriptor of the work queue's answer
 [DebuggerDisplay("StopStatus={StopStatus}, Locked={Locked}")]
 public sealed record StartUpOutcome(int? StopStatus, ReadOnlyMemory<byte> CgroupParent, bool Locked)
 {
     public ReadOnlyMemory<byte> Login { get; init; }
+
+    // The descriptor holding the work queue's answer (slice 116 of ~122), which run exec hands to that oneshot; -1 for none
+    public int WorkQueue { get; init; } = -1;
 
     public static StartUpOutcome Stopped(int status)
     {
