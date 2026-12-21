@@ -33,6 +33,14 @@ public sealed class RunCommandRunner
     // (slice 114 of ~122), and removed otherwise (lib/pinned-exec's take_run_exec_mark takes it and removes it)
     public const string LockedVariable = "ORCHESTRATOR_RUN_LOCKED";
 
+    // Set with the lock mark for the oneshot run exec runs (slice 115 of ~122) to the GitHub login the tool's run
+    // resolved after the GitHub health gate and the invitations, empty when it could not (lib/pinned-exec's
+    // take_run_exec_mark takes it and removes it; main then keeps it as _GH_ME)
+    public const string LoginVariable = "ORCHESTRATOR_RUN_GH_ME";
+
+    // The most digits a login retry count or delay may have: run leaves larger values to bash
+    private const int MAX_LOGIN_DIGITS = 9;
+
     private const int SIGCHLD = 17;
 
     private readonly IProcessImage _process;
@@ -191,7 +199,8 @@ public sealed class RunCommandRunner
             }
 
             string? notSet = this._process.SetVariable(name: CgroupParentVariable, value: outcome.CgroupParent.Span)
-                ?? this._process.SetVariable(name: LockedVariable, value: outcome.Locked ? "1"u8 : "0"u8);
+                ?? this._process.SetVariable(name: LockedVariable, value: outcome.Locked ? "1"u8 : "0"u8)
+                ?? (outcome.Locked ? this._process.SetVariable(name: LoginVariable, value: outcome.Login.Span) : null);
 
             if (notSet is not null)
             {
@@ -233,7 +242,16 @@ public sealed class RunCommandRunner
             BlockedSignals: blockedSignals,
             Work: args[options.Work],
             RetentionDays: args[options.RetentionDays]
-        );
+        )
+        {
+            StatusUrl = raw[options.StatusUrl],
+            McpUrl = raw[options.McpUrl],
+            Components = [.. options.Components.Select(index => raw[index])],
+            SeriousImpacts = [.. options.SeriousImpacts.Select(index => raw[index])],
+            OutageStatuses = [.. options.OutageStatuses.Select(index => raw[index])],
+            LoginAttempts = args[options.LoginAttempts],
+            LoginDelay = args[options.LoginDelay],
+        };
     }
 
     private static string? Text(IReadOnlyList<string> args, int? index)
@@ -269,11 +287,29 @@ public sealed class RunCommandRunner
             return "the oneshot or checkout directory is not UTF-8";
         }
 
+        // resolve_gh_me's [ "${attempt}" -le "${GH_USER_RETRY_ATTEMPTS}" ] and [ "${GH_USER_RETRY_DELAY_SECS}" -gt 0 ]
+        // on what lib/globals let through: plain ASCII decimal numbers only, the count from 1
+        if (
+            !IsDecimal(text: raw[options.LoginAttempts].Span, first: (byte)'1')
+            || !IsDecimal(text: raw[options.LoginDelay].Span, first: (byte)'0')
+        )
+        {
+            return "the login retry count or delay is not a plain decimal number";
+        }
+
         bool ownerIsUtf8 = options.Owner is null || IsUtf8(raw[options.Owner.Value].Span);
 
         return IsUtf8(raw[options.StateDirectory].Span) && ownerIsUtf8
             ? null
             : "the state directory or the owner is not UTF-8";
+    }
+
+    // 1 to MAX_LOGIN_DIGITS ASCII digits, the first from first to 9
+    private static bool IsDecimal(ReadOnlySpan<byte> text, byte first)
+    {
+        return text.Length is > 0 and <= MAX_LOGIN_DIGITS
+            && text[0] >= first
+            && text.IndexOfAnyExceptInRange((byte)'0', (byte)'9') < 0;
     }
 
     private static bool IsUtf8(ReadOnlySpan<byte> bytes)

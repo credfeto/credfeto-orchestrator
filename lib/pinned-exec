@@ -244,13 +244,17 @@ exec_pinned_oneshot() {
 # its cgroup leaf (slice 113 of ~120 of #252), into _ONESHOT_RUN_CGROUP_PARENT (_ONESHOT_RUN_CGROUP_PARENT_GIVEN=1)
 # and removes it; outside a re-run it is left as it is. The same goes for ORCHESTRATOR_RUN_LOCKED, which the tool's run
 # sets to 1 when it took the run lock and ran the daily digest, 0 when it left both to bash (slice 114 of ~122 of #252;
-# _ONESHOT_RUN_LOCKED, empty for any other value).
+# _ONESHOT_RUN_LOCKED, empty for any other value), and for ORCHESTRATOR_RUN_GH_ME, the GitHub login the tool's run
+# resolved after the lock, empty when it could not (slice 115 of ~122 of #252; _ONESHOT_RUN_GH_ME, with
+# _ONESHOT_RUN_GH_ME_GIVEN=1 when it was set at all).
 # Returns 0.
 take_run_exec_mark() {
     ONESHOT_RUN_REEXEC=0
     _ONESHOT_RUN_CGROUP_PARENT=""
     _ONESHOT_RUN_CGROUP_PARENT_GIVEN=0
     _ONESHOT_RUN_LOCKED=""
+    _ONESHOT_RUN_GH_ME=""
+    _ONESHOT_RUN_GH_ME_GIVEN=0
     [ -n "${ORCHESTRATOR_RUN_EXEC+set}" ] || return 0
     [ "${ORCHESTRATOR_RUN_EXEC}" = "$$" ] && ONESHOT_RUN_REEXEC=1
     unset ORCHESTRATOR_RUN_EXEC
@@ -262,6 +266,11 @@ take_run_exec_mark() {
     unset ORCHESTRATOR_RUN_CGROUP_PARENT
     case "${ORCHESTRATOR_RUN_LOCKED-}" in 0 | 1) _ONESHOT_RUN_LOCKED="${ORCHESTRATOR_RUN_LOCKED}" ;; esac
     unset ORCHESTRATOR_RUN_LOCKED
+    if [ -n "${ORCHESTRATOR_RUN_GH_ME+set}" ]; then
+        _ONESHOT_RUN_GH_ME="${ORCHESTRATOR_RUN_GH_ME}"
+        _ONESHOT_RUN_GH_ME_GIVEN=1
+    fi
+    unset ORCHESTRATOR_RUN_GH_ME
     return 0
 }
 
@@ -300,13 +309,18 @@ _run_exec_signal_sets() {
 # space itself. With the cgroup parent taken, ONESHOT_RUN_LOCK_DONE is 1 when the tool's run also said it took the run
 # lock and ran the daily digest (slice 114 of ~122 of #252) and descriptor 9 is the lock file of the owner (the first
 # argument, empty for none); when it said it left both to bash (0), main takes the lock and runs the digest itself
-# without a word; otherwise it warns once and main does so too. Returns 0.
+# without a word; otherwise it warns once and main does so too. With the lock taken, ONESHOT_RUN_GITHUB_DONE is 1 and
+# _GH_ME the login the tool's run handed back (take_run_exec_mark; empty when it could not resolve one) when the tool
+# lists run exec with the GitHub steps' options (_run_lists_github_options), so its run also ran the GitHub health gate,
+# accepted the owner's repository invitations and resolved the login (slice 115 of ~122 of #252); with no login handed
+# back it warns once and main runs the three itself. Returns 0.
 # shellcheck disable=SC2034  # ONESHOT_RUN_START_UP_DONE is read by oneshot's main and lib/core
 take_run_start_up_mark() {
     local owner="${1:-}"
     ONESHOT_RUN_START_UP_DONE=0
     ONESHOT_RUN_CGROUP_DONE=0
     ONESHOT_RUN_LOCK_DONE=0
+    ONESHOT_RUN_GITHUB_DONE=0
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
@@ -331,11 +345,35 @@ take_run_start_up_mark() {
     # inode); else bash takes it and runs the daily digest itself, as without the tool
     if [ "${_ONESHOT_RUN_LOCKED}" = 1 ] && [ /proc/self/fd/9 -ef "${ORCHESTRATOR_STATE_DIR}/locks/${owner:-_global}.lock" ]; then
         ONESHOT_RUN_LOCK_DONE=1
+        # The GitHub steps after the lock: the tool's run ran them and handed back the login it resolved
+        if _run_lists_github_options exec > /dev/null && [ "${_ONESHOT_RUN_GH_ME_GIVEN}" = 1 ]; then
+            ONESHOT_RUN_GITHUB_DONE=1
+            _GH_ME="${_ONESHOT_RUN_GH_ME}"
+            return 0
+        fi
+        warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the GitHub login; running the GitHub health gate, the invitations and the login in bash"
         return 0
     fi
     # The tool's run left both to bash, as they could not be done in the tool exactly as bash does them: said nothing
     [ "${_ONESHOT_RUN_LOCKED}" != 0 ] || return 0
     warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the run lock; taking it and running the daily digest in bash"
+    return 0
+}
+
+# The GitHub steps' options of run (slice 115 of ~122 of #252): the status URL, the cfwf MCP server URL, the login
+# retry count and delay, and the health gate's three lists
+_RUN_GITHUB_OPTIONS=(status-url mcp-url login-attempts login-delay component serious-impact outage-status)
+
+# Returns 0 when the checked tool lists `run <command> --<option>` (command check or exec) for every GitHub steps'
+# option, else 1, printing the first it does not list
+_run_lists_github_options() {
+    local option
+    for option in "${_RUN_GITHUB_OPTIONS[@]}"; do
+        if [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" != *$'\n'"run $1 --${option}"$'\n'* ]]; then
+            printf '%s' "${option}"
+            return 1
+        fi
+    done
     return 0
 }
 
@@ -350,14 +388,18 @@ take_run_start_up_mark() {
 # setup_cgroup_leaf and the disk-space guard, given WORK, whose low-disk path sends its notice, warns, stops the
 # ssh-agent and exits 0, the tick skipped; a failing check prints main's message, stops the ssh-agent as the EXIT trap
 # would and exits 1; slice 114 of ~122: main's run lock on descriptor 9, whose holder elsewhere makes it print main's
-# line, stop the ssh-agent and exit 0, and the daily digest rollover, given SESSION_DENIALS_RETENTION_DAYS), puts back
+# line, stop the ssh-agent and exit 0, and the daily digest rollover, given SESSION_DENIALS_RETENTION_DAYS; slice 115 of
+# ~122: the GitHub health gate, given GITHUB_STATUS_URL and its three lists, whose skip warns, stops the ssh-agent and
+# exits 0, the owner's repository invitations and the login lookup, given ORCHESTRATOR_CFWF_MCP_URL,
+# GH_USER_RETRY_ATTEMPTS and GH_USER_RETRY_DELAY_SECS, each read by running the tool as bash did), puts back
 # the process state the .NET runtime changes at start-up (the ignored and blocked signals and the soft open-files limit,
 # passed from this shell) and runs this oneshot ($0) again with the same arguments and the environment as it is, plus
 # the ORCHESTRATOR_RUN_EXEC mark and ORCHESTRATOR_RUN_CGROUP_PARENT, the cgroup parent its cgroup leaf set, and
-# ORCHESTRATOR_RUN_LOCKED, 1 when it took the lock (0 when it left the lock and the digest to bash) (take_run_exec_mark
-# takes them all). It does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
+# ORCHESTRATOR_RUN_LOCKED, 1 when it took the lock (0 when it left the lock and the digest to bash), and with 1
+# ORCHESTRATOR_RUN_GH_ME, the login it resolved (take_run_exec_mark takes them all). It does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
 # check_orchestrator_cmd_capabilities checked, that tool lists `run check`, `run exec` and both with --start-up,
-# --state-dir, --config-dir, --work and --retention-days, and `run check` with the same arguments prints exactly
+# --state-dir, --config-dir, --work, --retention-days and the GitHub steps' options (_run_lists_github_options), and
+# `run check` with the same arguments prints exactly
 # "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash
 # exactly as with the switch off. The switch off returns 0 at once, saying nothing.
 exec_oneshot_through_tool() {
@@ -399,6 +441,11 @@ exec_oneshot_through_tool() {
         warn "${reason} the installed tool does not list run with --retention-days"
         return 0
     fi
+    local unlisted
+    if ! unlisted=$(_run_lists_github_options check) || ! unlisted=$(_run_lists_github_options exec); then
+        warn "${reason} the installed tool does not list run with --${unlisted}"
+        return 0
+    fi
 
     local signal_sets open_files
     if ! signal_sets=$(_run_exec_signal_sets); then
@@ -418,12 +465,19 @@ exec_oneshot_through_tool() {
     # path), PATH and HOME only when set (check_required_tools), the directories the version line and the stale check
     # read, the socket and user stop_ssh_agent (the EXIT trap) and preload_ssh_keys use, the state directory and owner
     # (only when there is one) the stale check's Discord notice uses, the config directory validate_config checks, and
-    # the WORK directory the disk-space guard reads, and the days of session records the daily digest keeps
+    # the WORK directory the disk-space guard reads, the days of session records the daily digest keeps, and the
+    # GitHub steps' status URL, health lists, cfwf MCP server URL and login retries
     local -a start_up=(--start-up --command "${ORCHESTRATOR_CMD}"
         --env-file "${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/.env" --oneshot-dir "${ONESHOT_DIR}"
         --checkout-dir "${ORCHESTRATOR_CHECKOUT_DIR}" --user "$(id -un)" --state-dir "${ORCHESTRATOR_STATE_DIR}"
         --config-dir "${XDG_CONFIG_HOME:-${HOME}/.config}" --work "${WORK:-}"
-        --retention-days "${SESSION_DENIALS_RETENTION_DAYS}")
+        --retention-days "${SESSION_DENIALS_RETENTION_DAYS}" --status-url "${GITHUB_STATUS_URL}"
+        --mcp-url "${ORCHESTRATOR_CFWF_MCP_URL}" --login-attempts "${GH_USER_RETRY_ATTEMPTS}"
+        --login-delay "${GH_USER_RETRY_DELAY_SECS}")
+    local item
+    for item in "${GITHUB_HEALTH_COMPONENTS[@]}"; do start_up+=(--component "${item}"); done
+    for item in "${GITHUB_HEALTH_SERIOUS_IMPACTS[@]}"; do start_up+=(--serious-impact "${item}"); done
+    for item in "${GITHUB_HEALTH_OUTAGE_STATUSES[@]}"; do start_up+=(--outage-status "${item}"); done
     [ -z "${owner}" ] || start_up+=(--owner "${owner}")
     [ -z "${PATH+set}" ] || start_up+=(--path "${PATH}")
     [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")

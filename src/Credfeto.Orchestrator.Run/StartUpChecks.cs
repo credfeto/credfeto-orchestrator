@@ -13,8 +13,10 @@ namespace Credfeto.Orchestrator.Run;
 // the re-run applies the file without repeating them), the version line and (slice 111 of ~119) the stale-checkout
 // check with its Discord notice (StaleCheckout), (slice 112 of ~120) the host checks (HostChecks) and (slice 113 of
 // ~120) the cgroup leaf (CgroupLeaf) and the disk-space guard (DiskSpaceGuard), then (slice 114 of ~122) main's next
-// steps, the run lock (RunLock) and the daily digest (DigestRollover). Each asks the same command bash asked,
-// answered in this process, and reads the answer as bash read it: through $(...) and the same allow-lists. A check
+// steps, the run lock (RunLock) and the daily digest (DigestRollover), then (slice 115 of ~122) the GitHub health
+// gate, the owner's repository invitations and the GitHub login (GitHubSteps), whose reads run the tool as a process.
+// Each asks the same command bash asked, answered in this process, and reads the answer as bash read it: through
+// $(...) and the same allow-lists. A check
 // that would have died prints die's line and returns false; oneshot's EXIT trap then stops the ssh-agent
 // (StopSshAgentAsync) and the run ends with status 1, as bash's exit did; the disk-space guard's skipped tick ends it
 // with status 0 the same way.
@@ -74,6 +76,7 @@ public sealed class StartUpChecks
     private readonly CgroupLeaf _cgroup;
     private readonly DigestRollover _digest;
     private readonly DiskSpaceGuard _disk;
+    private readonly GitHubSteps _gitHub;
     private readonly HostChecks _host;
     private readonly IBashLog _log;
     private readonly RunLock _runLock;
@@ -90,6 +93,7 @@ public sealed class StartUpChecks
         this._disk = new(tools: tools, log: log);
         this._runLock = new(tools: tools, log: log);
         this._digest = new(tools: tools, log: log);
+        this._gitHub = new(tools: tools, log: log);
     }
 
     public static int StopStatus => DIE_STATUS;
@@ -163,7 +167,8 @@ public sealed class StartUpChecks
             : StartUpOutcome.Stopped(stopped.Value);
     }
 
-    // main's run lock and daily digest (slice 114 of ~122), unless they must be left to bash
+    // main's run lock and daily digest (slice 114 of ~122), unless they must be left to bash, then the GitHub steps
+    // after them (slice 115 of ~122), whose login run exec hands on
     private async ValueTask<StartUpOutcome> LockAndDigestAsync(
         StartUpValues values,
         EnvSettings settings,
@@ -190,7 +195,18 @@ public sealed class StartUpChecks
 
         await this._digest.RunAsync(values: values, settings: settings, cancellationToken: cancellationToken);
 
-        return StartUpOutcome.Passed(cgroupParent: cgroupParent, locked: true);
+        GitHubOutcome gitHub = await this._gitHub.RunAsync(
+            values: values,
+            settings: settings,
+            cancellationToken: cancellationToken
+        );
+
+        return gitHub.StopStatus is { } stopped
+            ? StartUpOutcome.Stopped(stopped)
+            : StartUpOutcome.Passed(cgroupParent: cgroupParent, locked: true) with
+            {
+                Login = gitHub.Login,
+            };
     }
 
     // stop_ssh_agent, the EXIT trap: nothing without a socket; a stop that fails is warned about, never fatal

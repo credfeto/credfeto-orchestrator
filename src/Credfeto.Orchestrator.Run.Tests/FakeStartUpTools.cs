@@ -12,7 +12,8 @@ namespace Credfeto.Orchestrator.Run.Tests;
 // Answers the start-up checks' commands from tables and records each call: "config <args>", "git <dir> <args>",
 // "stop <socket> <user>", "behind <dir>", "discord <args>" (the arguments), "<command> <args> >null|2>null" (curl, gpg,
 // ssh-add and how their output went), "keys <socket>", "record <dir> <path> <content>", "mkdir <dir>",
-// "write <path> <content>" (files read are not recorded)
+// "write <path> <content>" (files read are not recorded), "tool <args>" (the tool run as a process, slice 115 of ~122;
+// a command run with a here-string on its stdin ends " <here")
 internal sealed class FakeStartUpTools : IStartUpTools
 {
     public ToolAnswer RequiredTools { get; init; } = new(Status: 0, Output: ReadOnlyMemory<byte>.Empty);
@@ -146,7 +147,11 @@ internal sealed class FakeStartUpTools : IStartUpTools
 
     public ValueTask<int> CommandAsync(ChildCommand command, CancellationToken cancellationToken)
     {
-        this.Calls.Add(command.Name + " " + Joined(command.Arguments) + (command.DiscardOutput ? " >null" : " 2>null"));
+        string redirection = command.DiscardOutput ? " >null" : " 2>null";
+        string input = command.Input is null ? string.Empty : " <here";
+        this.Calls.Add(
+            command.Name + " " + Joined(command.Arguments) + (command.AsIs ? string.Empty : redirection) + input
+        );
 
         if (StringComparer.Ordinal.Equals(x: command.Name, y: "curl"))
         {
@@ -156,6 +161,96 @@ internal sealed class FakeStartUpTools : IStartUpTools
         }
 
         return ValueTask.FromResult(this.CommandStatuses.GetValueOrDefault(command.Name));
+    }
+
+    // The tool's answers as a process by its first two arguments ("discovery github-gate", "github repo-invitations",
+    // "github whoami"), each in turn, the last kept; with none, nothing for the gate and the invitations and "steward"
+    // for the login
+    public Dictionary<string, Queue<ToolAnswer>> ToolAnswers { get; } = [with(StringComparer.Ordinal)];
+
+    public ValueTask<ToolAnswer> ToolReadAsync(
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        StartUpValues values,
+        EnvSettings settings,
+        CancellationToken cancellationToken
+    )
+    {
+        this.Calls.Add("tool " + Joined(arguments));
+        string key = Encoding.UTF8.GetString(arguments[0].Span) + " " + Encoding.UTF8.GetString(arguments[1].Span);
+
+        if (this.ToolAnswers.TryGetValue(key: key, value: out Queue<ToolAnswer>? answers) && answers.Count > 0)
+        {
+            return ValueTask.FromResult(answers.Count > 1 ? answers.Dequeue() : answers.Peek());
+        }
+
+        return ValueTask.FromResult(
+            StringComparer.Ordinal.Equals(x: key, y: "github whoami")
+                ? Answer(status: 0, output: "steward\n")
+                : new ToolAnswer(Status: 0, Output: ReadOnlyMemory<byte>.Empty)
+        );
+    }
+
+    // Here-strings as descriptors from 1000, each its text and how far the loop has read it; not recorded as calls
+    private readonly Dictionary<int, (byte[] Text, int Read)> _hereStrings = [];
+
+    // OpenHereString fails (bash could make neither a pipe nor a temporary file)
+    public bool HereStringFails { get; init; }
+
+    // The here-strings opened, in turn, and those still open
+    public List<string> HereStrings { get; } = [];
+
+    public int OpenHereStringsLeft => this._hereStrings.Count;
+
+    public int OpenHereString(ReadOnlySpan<byte> content, EnvSettings settings)
+    {
+        if (this.HereStringFails)
+        {
+            return -1;
+        }
+
+        int descriptor = 1000 + this.HereStrings.Count;
+        this.HereStrings.Add(Encoding.UTF8.GetString(content));
+        this._hereStrings[descriptor] = (content.ToArray(), 0);
+
+        return descriptor;
+    }
+
+    public byte[]? ReadHereStringLine(int descriptor)
+    {
+        (byte[] text, int read) = this._hereStrings[descriptor];
+        int end = Array.IndexOf(array: text, value: (byte)'\n', startIndex: read);
+
+        if (end < 0)
+        {
+            this._hereStrings[descriptor] = (text, text.Length);
+
+            return null;
+        }
+
+        this._hereStrings[descriptor] = (text, end + 1);
+
+        return [.. text.AsSpan(start: read, length: end - read).ToArray().Where(static b => b != 0)];
+    }
+
+    public void CloseHereString(int descriptor)
+    {
+        this._hereStrings.Remove(descriptor);
+    }
+
+    public ReadOnlyMemory<byte>? VariableBytes(string name)
+    {
+        return this.Variables.TryGetValue(key: name, value: out string? value) ? Encoding.UTF8.GetBytes(value) : null;
+    }
+
+    // ASCII patterns and texts only, as the tests give them
+    public bool Matches(ReadOnlySpan<byte> pattern, ReadOnlySpan<byte> text)
+    {
+        return System.Text.RegularExpressions.Regex.IsMatch(
+            input: Encoding.UTF8.GetString(text),
+            pattern: Encoding.ASCII.GetString(pattern),
+            options: System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+            matchTimeout: TimeSpan.FromSeconds(1)
+        );
     }
 
     public ValueTask<int> SshKeyStateAsync(ReadOnlyMemory<byte> socket, CancellationToken cancellationToken)

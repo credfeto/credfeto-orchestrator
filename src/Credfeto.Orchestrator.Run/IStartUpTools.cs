@@ -114,6 +114,38 @@ public interface IStartUpTools
     // [ -d path ]: a directory, following links
     bool IsDirectory(string path);
 
+    // What "${ORCHESTRATOR_CMD}" <arguments> < /dev/null printed on stdout, and its exit status (127 when it cannot
+    // be found, 126 when it cannot be run), run as lib/github ran the tool's GitHub and discovery reads (slice 115 of
+    // ~122):
+    // the tool command as bash named it (found in PATH when it holds no "/"), the environment bash gave it after
+    // load_env_config with ORCHESTRATOR_CFWF_MCP_URL assigned the given URL before it, the signal mask bash's children
+    // had and this process's stderr. A process, so this one starts no HTTP client, socket or timer.
+    ValueTask<ToolAnswer> ToolReadAsync(
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        StartUpValues values,
+        EnvSettings settings,
+        CancellationToken cancellationToken
+    );
+
+    // The bytes of a variable in the environment bash gave the tool, null when it is not set
+    ReadOnlyMemory<byte>? VariableBytes(string name);
+
+    // [[ text =~ pattern ]] as bash tests it: POSIX extended regcomp and regexec in the locale bash took from the
+    // environment (slice 115 of ~122)
+    bool Matches(ReadOnlySpan<byte> pattern, ReadOnlySpan<byte> text);
+
+    // The descriptor `done <<< content` gives a loop, as bash makes it (HereString): a pipe holding content, or for
+    // content above the pipe's size an unlinked temporary file in the TMPDIR bash's children get after load_env_config
+    // (or /tmp); -1 when it cannot be made (slice 115 of ~122)
+    int OpenHereString(ReadOnlySpan<byte> content, EnvSettings settings);
+
+    // The next line `read -r` takes from the here-string, without its newline and NULs, read a byte at a time so the
+    // commands run in the loop find the rest; null at the end, or for a last line with no newline (read fails)
+    byte[]? ReadHereStringLine(int descriptor);
+
+    // The loop's end: the here-string's descriptor closed
+    void CloseHereString(int descriptor);
+
     // name=value as main assigns a shell variable: when name was exported to the tool (an entry of the environment bash
     // gave it), every command run after this gets value
     void Assign(string name, ReadOnlyMemory<byte> value);

@@ -32,6 +32,11 @@ internal static class ChildProcess
     // POSIX_SPAWN_SETSIGMASK
     private const short SET_SIGNAL_MASK = 0x08;
 
+    private const int INPUT = 0;
+
+    // O_RDONLY, as bash opens the file of a "<" redirection
+    private const int READ_ONLY = 0;
+
     private const int OUTPUT = 1;
 
     private const int ERROR = 2;
@@ -59,14 +64,16 @@ internal static class ChildProcess
         IReadOnlyList<ReadOnlyMemory<byte>> arguments,
         IReadOnlyList<ReadOnlyMemory<byte>> environment,
         bool discardOutput,
-        ulong blockedSignals
+        ulong blockedSignals,
+        int? input = null
     )
     {
         int pid = Spawn(
             path: path,
             arguments: arguments,
             environment: environment,
-            redirect: actions => Redirect(actions: actions, discardOutput: discardOutput),
+            redirect: actions =>
+                FromInput(actions: actions, input: input) && Redirect(actions: actions, discardOutput: discardOutput),
             blockedSignals: blockedSignals
         );
 
@@ -80,6 +87,43 @@ internal static class ChildProcess
         IReadOnlyList<ReadOnlyMemory<byte>> arguments,
         IReadOnlyList<ReadOnlyMemory<byte>> environment,
         ulong blockedSignals
+    )
+    {
+        return Piped(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            redirect: static (actions, writeEnd) => Captured(actions: actions, writeEnd: writeEnd)
+        );
+    }
+
+    // "$(command < /dev/null)": stdout read through a pipe to its end, then the command waited for; stdin /dev/null and
+    // stderr this process's, as lib/github's _github_read_with_orchestrator_cmd and _discovery_with_orchestrator_cmd
+    // ran the tool (slice 115 of ~122)
+    public static ChildOutput Read(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals
+    )
+    {
+        return Piped(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            redirect: static (actions, writeEnd) => ReadFromNull(actions: actions, writeEnd: writeEnd)
+        );
+    }
+
+    // stdout through a pipe whose write end redirect places, read to its end, then the command waited for
+    private static ChildOutput Piped(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals,
+        Func<IntPtr, int, bool> redirect
     )
     {
         int[] pipe = new int[2];
@@ -97,7 +141,7 @@ internal static class ChildProcess
                 path: path,
                 arguments: arguments,
                 environment: environment,
-                redirect: actions => Captured(actions: actions, writeEnd: pipe[1]),
+                redirect: actions => redirect(actions, pipe[1]),
                 blockedSignals: blockedSignals
             );
         }
@@ -117,6 +161,25 @@ internal static class ChildProcess
         _ = NativeMethods.Close(pipe[0]);
 
         return new(Status: Wait(pid), Started: true, Output: output);
+    }
+
+    // A command with no redirection (resolve_gh_me's sleep): this process's stdin, stdout and stderr
+    public static int RunAsIs(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals
+    )
+    {
+        int pid = Spawn(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            redirect: static _ => true,
+            blockedSignals: blockedSignals
+        );
+
+        return pid < 0 ? -pid : Wait(pid);
     }
 
     // The child's pid, or the status bash gave a command it could not start, negated
@@ -211,6 +274,14 @@ internal static class ChildProcess
         }
     }
 
+    // The redirection of the loop the command runs in (`while ...; done <<< text`): stdin that descriptor, before the
+    // command's own redirections, as bash applied the loop's first
+    private static bool FromInput(IntPtr actions, int? input)
+    {
+        return input is not { } descriptor
+            || NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: descriptor, target: INPUT) == 0;
+    }
+
     // ">/dev/null 2>&1": stdout opened on /dev/null and stderr made the same; "2>/dev/null": stderr opened on it
     private static bool Redirect(IntPtr actions, bool discardOutput)
     {
@@ -234,6 +305,19 @@ internal static class ChildProcess
     {
         return NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0
             && DiscardErrors(actions);
+    }
+
+    // "$(... < /dev/null)": stdout the pipe's write end, then stdin opened on /dev/null
+    private static bool ReadFromNull(IntPtr actions, int writeEnd)
+    {
+        return NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0
+            && NativeMethods.SpawnActionsOpen(
+                actions: actions,
+                descriptor: INPUT,
+                path: Null,
+                flags: READ_ONLY,
+                mode: 0
+            ) == 0;
     }
 
     private static bool DiscardErrors(IntPtr actions)
