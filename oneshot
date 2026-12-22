@@ -1283,12 +1283,12 @@ main() {
 
             # 0: un-blocked (a capped budget reset); 1: blocked; 2: the runaway-blocked marker could not be read
             # (unknown) or removed, so the PR is neither reset nor taken for blocked: it is skipped this tick, and its
-            # repository serialised, as for an open PR whose status cannot be determined (#1134).
-            capped_reset_status=1
-            if ! pr_json_has_blocked_label "${pr_json}" fields; then
-                capped_reset_status=0
-                reset_pr_invocation_counts_if_capped "${item_id}" "${item_repo}" || capped_reset_status=$?
-            fi
+            # repository serialised, as for an open PR whose status cannot be determined (#1134). Taken by
+            # pr_blocked_for_item (lib/github): 1 when pr_json_has_blocked_label says Blocked, else
+            # reset_pr_invocation_counts_if_capped's status, or the tool's run's answer when it read this PR (#252),
+            # its re-arm below then done too (_PR_BLOCKED_REARMED).
+            capped_reset_status=0
+            pr_blocked_for_item "$((item_index - 1))" "${item_id}" "${item_repo}" || capped_reset_status=$?
             if [ "${capped_reset_status}" -eq 2 ]; then
                 warn "Skipping PR #${item_id} in ${item_repo}: could not read or remove its runaway-blocked marker — retrying next tick"
                 count_error=$((count_error + 1))
@@ -1310,10 +1310,10 @@ main() {
                 continue
             fi
             # PR observed open and un-blocked — re-arm its blocked notifier and clear any
-            # environment-auto-unblock history (#1118); the budget reset already happened above
-            # via reset_pr_invocation_counts_if_capped (#1093, #1115, #1310).
-            clear_blocked_marker "PullRequest" "${item_id}"
-            reset_env_unblock_attempts "${item_id}"
+            # environment-auto-unblock history (#1118), unless the tool's run did both (#252); the budget reset
+            # already happened above via reset_pr_invocation_counts_if_capped (#1093, #1115, #1310).
+            [ "${_PR_BLOCKED_REARMED}" = 1 ] || clear_blocked_marker "PullRequest" "${item_id}"
+            [ "${_PR_BLOCKED_REARMED}" = 1 ] || reset_env_unblock_attempts "${item_id}"
 
             # An open non-blocked PR whose status cannot be determined must still serialize its
             # repo (#1134) — a transient failure here must not let a lower-priority issue start
