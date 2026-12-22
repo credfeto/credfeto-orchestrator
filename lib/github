@@ -606,6 +606,15 @@ fetch_pr_required_check_names() {
     _checks_read_with_orchestrator_cmd required-check-names --repo "${2:-${REPO_FULL}}" --pr "$1"
 }
 
+# Prints "<not reported> <reported> <running>": how many of the checks GitHub requires for merging PR pr_number in
+# repo_full have not reported on its head commit and how many have, and how many check runs on the head are still
+# running (#2313). Unlike fetch_pr_required_check_names, the required checks come from the base branch's rules, so a
+# required check that never ran on the head is counted too. The tool reads them through the cfwf MCP server's
+# pr_checks (`checks stale-workflow`). Returns non-zero when the read fails, a tool too old to know it included.
+fetch_pr_required_check_state() {
+    _checks_read_with_orchestrator_cmd stale-workflow --repo "$1" --pr "$2"
+}
+
 # Prints "true" when the base branch has any required status check configured, through classic
 # branch protection or a ruleset, and "false" when it has none. This is read from the branch
 # itself rather than from a head commit, so it tells apart the two cases where

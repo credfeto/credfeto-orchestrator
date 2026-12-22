@@ -681,8 +681,10 @@ block_pr_for_idle_exhausted_review() {
 # The reason then names that comment instead of claiming there is no known blocking reason and no
 # unaddressed request (#1977): a maintainer's request on a dependency PR was blocked with exactly that
 # claim while it sat unanswered.
+# Optional sixth argument note: pr_stale_workflow_route's _PR_STALE_WORKFLOW_NOTE; when set (a fork PR on which no
+# required check has run) the reason says so instead of the no-known-reason wording (#2313).
 block_pr_for_idle_exhausted_no_progress() {
-    local item_id="$1" item_repo="$2" required_checks_unknown="${3:-false}" pr_json="${4:-}" has_unaddressed_comment="${5:-false}"
+    local item_id="$1" item_repo="$2" required_checks_unknown="${3:-false}" pr_json="${4:-}" has_unaddressed_comment="${5:-false}" note="${6:-}"
     local board_status next_phase
     local reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted with no known blocking reason — no required check has failed and there is no unaddressed review request. Blocking this PR until a human investigates."
     if [ "${has_unaddressed_comment}" = "true" ] && [ "${required_checks_unknown}" = "true" ]; then
@@ -691,6 +693,9 @@ block_pr_for_idle_exhausted_no_progress() {
         reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted while a trusted comment newer than the automation's last session is still unaddressed: the sessions made no progress on it. No required check has failed. Blocking this PR until a human investigates."
     elif [ "${required_checks_unknown}" = "true" ]; then
         reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted with no known blocking reason, but the lookup of which checks are required failed, so a failed required check could not be ruled out. There is no unaddressed review request. Blocking this PR until a human investigates."
+    fi
+    if [ -n "${note}" ] && [ "${has_unaddressed_comment}" != "true" ]; then
+        reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted: ${note}. Blocking this PR until a maintainer approves its workflow runs or investigates."
     fi
     if [ -n "${pr_json}" ] && [ -n "${_WF_PROJECT_ID}" ]; then
         # Populated here, outside the command substitution below, so the per-tick board cache
@@ -1100,14 +1105,129 @@ annotate_pr_json_head_check_runs() {
     esac
 }
 
+# Path of the per-PR record pr_stale_workflow_route keeps: "<head commit> <epoch second> <verdict>" (#2313).
+pr_stale_workflow_file_path() {
+    printf '%s/PullRequest_%s.stale-workflow' "${SESSION_BASE_DIR}" "$1"
+}
+
+# Decides whether an open, un-blocked PR is stuck on a branch whose workflow files predate its base's (#2313): a
+# required check was renamed or split on the base, and a pull_request run uses the branch's own workflow files, so the
+# new required names never report and the PR can never pass, while everything that does report looks fine. Called by
+# both PR paths in oneshot right after pr_ci_gate, with the merge state they are about to act on; the caller has just
+# run read_pr_fields on this PR. The PR is stale when at least one required check has not reported, at least one has,
+# no check run on the head commit is running, it is a same-repository branch, and it is behind its base
+# (pr_branch_behind_base). The counts come from fetch_pr_required_check_state, whose required checks are the base
+# branch's rules, not what reported. Returns:
+#   0  stale: the caller treats the PR as BEHIND, so the Work block's non-agentic rebase brings in the base's workflow
+#      files. The PR's idle count is reset, once per head commit, so sessions spent waiting on checks that could never
+#      report are not charged and the idle budget cannot block it for them; the same head commit is then answered 0
+#      with no read and no second reset.
+#   3  a stale Dependabot branch: `@dependabot rebase` (every commit is Dependabot's) or `@dependabot recreate` (which
+#      drops any other commit) was posted for this head commit, or was within STALE_WORKFLOW_RECHECK_MINUTES; the
+#      caller leaves the PR for this tick, uncharged. After that the usual handling resumes (it is never asked twice).
+#   1  anything else, including a PR that is BEHIND or DIRTY already (the existing rebase handles it), a running
+#      check, a failed read (warned about) and a fork. On a fork PR where no required check has reported and nothing
+#      is running, _PR_STALE_WORKFLOW_NOTE is set to say its workflow runs may be waiting for a maintainer's approval,
+#      for the caller's deferral and Blocked wording; it is empty otherwise.
+# A "not stale" answer with nothing running is kept for STALE_WORKFLOW_RECHECK_MINUTES per head commit, so a settled
+# PR costs at most one read in that time. Blocked PRs never get here: both paths skip them first, so this never
+# removes a Blocked label or moves anything past a human gate.
+pr_stale_workflow_route() {
+    local item_id="$1" item_repo="$2" merge_state="$3"
+    local head state_file now record="" saved_head="" saved_at="" saved_verdict="" counts read_rc=0
+    local not_reported reported running behind_rc=0 head_branch authors command="recreate"
+    # shellcheck disable=SC2034  # read by oneshot
+    _PR_STALE_WORKFLOW_NOTE=""
+    case "${merge_state}" in
+        BEHIND | DIRTY) return 1 ;;
+    esac
+    head=$(pr_field head-sha) || return 1
+    [ -n "${head}" ] || return 1
+    state_file=$(pr_stale_workflow_file_path "${item_id}")
+    now=$(date +%s)
+    [ -f "${state_file}" ] && record=$(cat "${state_file}" 2> /dev/null)
+    read -r saved_head saved_at saved_verdict _ <<< "${record}"
+    # The same head commit: a reset is never repeated (so a rebase that conflicts still runs out of budget), and
+    # Dependabot is never asked twice.
+    if [ "${saved_head}" = "${head}" ] && [[ "${saved_at}" =~ ^[0-9]+$ ]]; then
+        if [ "${saved_verdict}" = reset ]; then
+            return 0
+        elif [ $(((now - saved_at) / 60)) -lt "${STALE_WORKFLOW_RECHECK_MINUTES}" ]; then
+            case "${saved_verdict}" in
+                fresh) return 1 ;;
+                asked) return 3 ;;
+            esac
+        elif [ "${saved_verdict}" = asked ]; then
+            return 1
+        fi
+    fi
+
+    counts=$(fetch_pr_required_check_state "${item_repo}" "${item_id}") || read_rc=$?
+    if [ "${read_rc}" -ne 0 ]; then
+        warn "Failed to read the required checks of PR #${item_id} in ${item_repo}: cannot tell whether its branch's workflows predate its base's this tick"
+        return 1
+    fi
+    [[ "${counts}" =~ ^([0-9]+)\ ([0-9]+)\ ([0-9]+)$ ]] || return 1
+    not_reported="${BASH_REMATCH[1]}"
+    reported="${BASH_REMATCH[2]}"
+    running="${BASH_REMATCH[3]}"
+    [ "${running}" -eq 0 ] || return 1
+    if [ "$(pr_field cross-repository)" = true ]; then
+        if [ "${not_reported}" -gt 0 ] && [ "${reported}" -eq 0 ]; then
+            # shellcheck disable=SC2034  # read by oneshot
+            _PR_STALE_WORKFLOW_NOTE="no required check has run on this pull request from a fork and none is running: its workflow runs may be waiting for a maintainer to approve them"
+        fi
+        return 1
+    fi
+    if [ "${not_reported}" -gt 0 ] && [ "${reported}" -gt 0 ]; then
+        pr_branch_behind_base "${item_repo}" || behind_rc=$?
+    else
+        behind_rc=1
+    fi
+    case "${behind_rc}" in
+        0) ;;
+        1)
+            mkdir -p "${SESSION_BASE_DIR}" && printf '%s %s fresh\n' "${head}" "${now}" > "${state_file}"
+            return 1
+            ;;
+        *) return 1 ;;
+    esac
+
+    head_branch=$(pr_field head-branch) || head_branch=""
+    if [ "$(pr_field dependency-branch)" = true ] && [[ "${head_branch}" == dependabot/* ]]; then
+        authors=$(fetch_pr_commit_authors_json "${item_repo}" "${item_id}") || return 1
+        if printf '%s' "${authors}" \
+            | jq -e '[.commits[]?.authors[]?.login] | length > 0 and all(. == "dependabot[bot]")' > /dev/null 2>&1; then
+            command="rebase"
+        fi
+        if ! gh pr comment "${item_id}" --repo "${item_repo}" --body "@dependabot ${command}" > /dev/null 2>&1; then
+            warn "PR #${item_id} in ${item_repo}: required checks never reported on a branch behind its base, and asking Dependabot to ${command} it failed — retrying next tick"
+            return 1
+        fi
+        info "PR #${item_id} in ${item_repo}: required checks never reported on a branch behind its base (its workflows predate the base's) — asked Dependabot to ${command} it"
+        mkdir -p "${SESSION_BASE_DIR}" && printf '%s %s asked\n' "${head}" "${now}" > "${state_file}"
+        return 3
+    fi
+
+    if load_pr_invocation_counts "${item_id}"; then
+        save_pr_invocation_counts "${item_id}" "${PR_INVOCATION_TOTAL}" 0
+    else
+        warn "Could not read the invocation counters of PR #${item_id} in ${item_repo} — its idle budget is not reset for its stale branch"
+    fi
+    mkdir -p "${SESSION_BASE_DIR}" && printf '%s %s reset\n' "${head}" "${now}" > "${state_file}"
+    return 0
+}
+
 # Posts a Blocked-marking comment and label when a PR's CI checks have been pending past the
 # configured timeout, so a human is pulled in. The label is applied and VERIFIED first (see
 # apply_blocked_label); the pending-CI state file is only cleared once the label is confirmed —
 # otherwise the timeout clock is left alone so the NEXT tick re-attempts the escalation, rather
 # than silently re-arming a fresh full-length wait every tick forever (#1092).
 block_pr_for_ci_timeout() {
-    local item_id="$1" item_repo="$2"
+    local item_id="$1" item_repo="$2" note="${3:-}"
     local reason="CI checks have been pending for over ${CI_CHECK_TIMEOUT_MINUTES} minutes. Blocking this PR until a human investigates."
+    # Optional third argument: pr_stale_workflow_route's _PR_STALE_WORKFLOW_NOTE, naming what the human has to do (#2313)
+    [ -z "${note}" ] || reason="CI checks have been pending for over ${CI_CHECK_TIMEOUT_MINUTES} minutes: ${note}. Blocking this PR until a maintainer approves its workflow runs or investigates."
     info "PR #${item_id} in ${item_repo}: CI checks pending past ${CI_CHECK_TIMEOUT_MINUTES}-minute timeout — blocking"
     if ! apply_blocked_label_with_reason "PullRequest" "${item_id}" "${item_repo}" "${reason}"; then
         return 1

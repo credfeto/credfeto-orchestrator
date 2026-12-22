@@ -769,12 +769,29 @@ main() {
                 # been for too long (pr_ci_gate, lib/fingerprints, since slice 103 of ~110 of #252).
                 pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${open_pr}" "${item_repo}")
                 pr_ci_gate "${open_pr}" "${pr_json}"
+                # A branch whose workflow files predate its base's never reports the base's renamed or split required checks
+                # (#2313): pr_stale_workflow_route (lib/github-status) has it rebased as BEHIND, with no budget charged and no
+                # Blocked, or asks Dependabot to rebase or recreate its own branch. Only un-blocked PRs reach here.
+                pr_stale_workflow_status=1
+                if [ "${_PR_CI_GATE}" != unknown ]; then
+                    pr_stale_workflow_status=0
+                    pr_stale_workflow_route "${open_pr}" "${item_repo}" "${pr_merge_state}" || pr_stale_workflow_status=$?
+                fi
+                if [ "${pr_stale_workflow_status}" -eq 3 ]; then
+                    count_unchanged=$((count_unchanged + 1))
+                    item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "required checks never reported on a stale branch - waiting for Dependabot")")
+                    continue
+                elif [ "${pr_stale_workflow_status}" -eq 0 ]; then
+                    info "PR #${open_pr} in ${item_repo}: required checks never reported on a branch behind its base (its workflows predate the base's) — treating as BEHIND"
+                    pr_merge_state="BEHIND"
+                    _PR_CI_GATE=clear
+                fi
                 case "${_PR_CI_GATE}" in
                     pending | timed-out)
                         if [ "${_PR_CI_GATE}" = timed-out ]; then
-                            block_pr_for_ci_timeout "${open_pr}" "${item_repo}"
+                            block_pr_for_ci_timeout "${open_pr}" "${item_repo}" "${_PR_STALE_WORKFLOW_NOTE}"
                         else
-                            info "PR #${open_pr} in ${item_repo}: CI checks pending — deferring"
+                            info "PR #${open_pr} in ${item_repo}: CI checks pending${_PR_STALE_WORKFLOW_NOTE:+ (${_PR_STALE_WORKFLOW_NOTE})} — deferring"
                             notify_discord_pr_waiting "${open_pr}" "${pr_json}" "${item_priority}" "Waiting on CI"
                         fi
                         count_unchanged=$((count_unchanged + 1))
@@ -934,7 +951,7 @@ main() {
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "idle budget exhausted with an unaddressed trusted comment - blocking")")
                             else
                                 info "PR #${open_pr} in ${item_repo}: idle budget exhausted with no known blocking reason — blocking"
-                                block_pr_for_idle_exhausted_no_progress "${open_pr}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}"
+                                block_pr_for_idle_exhausted_no_progress "${open_pr}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}" false "${_PR_STALE_WORKFLOW_NOTE}"
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "idle budget exhausted with no known blocking reason - blocking")")
                             fi
                             count_unchanged=$((count_unchanged + 1))
@@ -1409,12 +1426,29 @@ main() {
             # skipped this tick, its repository still serialised.
             pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${item_id}" "${item_repo}")
             pr_ci_gate "${item_id}" "${pr_json}"
+            # A branch whose workflow files predate its base's never reports the base's renamed or split required checks
+            # (#2313): pr_stale_workflow_route (lib/github-status) has it rebased as BEHIND, with no budget charged and no
+            # Blocked, or asks Dependabot to rebase or recreate its own branch. Only un-blocked PRs reach here.
+            pr_stale_workflow_status=1
+            if [ "${_PR_CI_GATE}" != unknown ]; then
+                pr_stale_workflow_status=0
+                pr_stale_workflow_route "${item_id}" "${item_repo}" "${pr_merge_state}" || pr_stale_workflow_status=$?
+            fi
+            if [ "${pr_stale_workflow_status}" -eq 3 ]; then
+                count_unchanged=$((count_unchanged + 1))
+                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "required checks never reported on a stale branch - waiting for Dependabot")")
+                continue
+            elif [ "${pr_stale_workflow_status}" -eq 0 ]; then
+                info "PR #${item_id} in ${item_repo}: required checks never reported on a branch behind its base (its workflows predate the base's) — treating as BEHIND"
+                pr_merge_state="BEHIND"
+                _PR_CI_GATE=clear
+            fi
             case "${_PR_CI_GATE}" in
                 pending | timed-out)
                     if [ "${_PR_CI_GATE}" = timed-out ]; then
-                        block_pr_for_ci_timeout "${item_id}" "${item_repo}"
+                        block_pr_for_ci_timeout "${item_id}" "${item_repo}" "${_PR_STALE_WORKFLOW_NOTE}"
                     else
-                        info "PR #${item_id} in ${item_repo}: CI checks pending — deferring"
+                        info "PR #${item_id} in ${item_repo}: CI checks pending${_PR_STALE_WORKFLOW_NOTE:+ (${_PR_STALE_WORKFLOW_NOTE})} — deferring"
                         # notify_discord_pr_waiting's own discover_or_create_workflow_project call is
                         # idempotent/cached — see the fuller comment where the active-work notify call
                         # does the same, further down — so calling it again here (it may already have
@@ -1565,7 +1599,7 @@ main() {
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with an unaddressed trusted comment - blocking")")
                     else
                         info "PR #${item_id} in ${item_repo}: idle budget exhausted with no known blocking reason — blocking"
-                        block_pr_for_idle_exhausted_no_progress "${item_id}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}"
+                        block_pr_for_idle_exhausted_no_progress "${item_id}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}" false "${_PR_STALE_WORKFLOW_NOTE}"
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with no known blocking reason - blocking")")
                     fi
                     count_unchanged=$((count_unchanged + 1))

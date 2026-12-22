@@ -811,6 +811,15 @@ UNKNOWN_MERGE_STATE_TIMEOUT_DEFAULT_MINUTES=60
 UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES="${UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES:-${UNKNOWN_MERGE_STATE_TIMEOUT_DEFAULT_MINUTES}}"
 [[ "${UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES}" =~ ^[1-9][0-9]*$ ]] || UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES="${UNKNOWN_MERGE_STATE_TIMEOUT_DEFAULT_MINUTES}"
 
+# How long (in minutes) pr_stale_workflow_route (lib/github-status) keeps a "not stale" answer for a PR's head commit,
+# and how long a Dependabot PR it asked to rebase or recreate is left for Dependabot before the usual handling
+# resumes (#2313).
+# shellcheck disable=SC2034  # read by lib/github-status after sourcing
+STALE_WORKFLOW_RECHECK_MINUTES=60
+# Set by pr_stale_workflow_route for the PR it last judged; read by oneshot (#2313).
+# shellcheck disable=SC2034  # read by oneshot after sourcing
+_PR_STALE_WORKFLOW_NOTE=""
+
 # How many times to retry the `gh api user` identity lookup, and how long to wait between
 # attempts, before giving up. The lookup is cheap and cached for the rest of the run once it
 # succeeds, so a transient blip should not sacrifice a whole cycle (#1085). Overridable from the
