@@ -200,6 +200,40 @@ public sealed class PromptBuilderTests : TestBase
     }
 
     [Theory]
+    [InlineData("BEHIND", "")]
+    [InlineData("DIRTY", "")]
+    [InlineData("BEHIND", "other")]
+    [InlineData("DIRTY", "other")]
+    [InlineData("BEHIND", PR_BRANCH)]
+    [InlineData("DIRTY", PR_BRANCH)]
+    public async Task ARebaseRoutesAnOrdinaryConflictToCodeFixerInsteadOfStoppingAsync(
+        string mergeState,
+        string dirtyBranch
+    )
+    {
+        IPromptBuilder builder = await this.BuilderAsync();
+
+        string text = builder.PullRequestClaudeMd(
+            PullRequest(mergeState: mergeState, dirtyBranch: dirtyBranch, isDependency: "false")
+        );
+
+        AssertContains(expected: "Any other conflict: resolve it too, never leave it for a human.", text: text);
+        AssertContains(expected: "hand the conflicting files to Code Fixer with both sides' intent", text: text);
+        AssertContains(expected: "mcp__git__rev_parse with ref REBASE_HEAD", text: text);
+        AssertContains(
+            expected: "so later cycles re-run PHASE D onwards rather than carrying the earlier review forward",
+            text: text
+        );
+        AssertContains(expected: "run the After Every Rebase check", text: text);
+        AssertContains(expected: "Stop only on a genuinely ambiguous conflict", text: text);
+        AssertContains(
+            expected: "post the conflicting hunks with mcp__cfwf__pr_block, naming each file and why it is ambiguous",
+            text: text
+        );
+        AssertDoesNotContain(unexpected: "Any other conflict: post the details as a PR comment and stop.", text: text);
+    }
+
+    [Theory]
     [InlineData("CLEAN", "mcp__git__stash_push")]
     [InlineData("BEHIND", "mcp__git__stash_push")]
     [InlineData("BEHIND", "mcp__git__stash_pop")]
