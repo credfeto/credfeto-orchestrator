@@ -82,6 +82,49 @@ public sealed class ChecksReadCommandRunnerTests : TestBase
     }
 
     [Fact]
+    public async Task TheStaleWorkflowReadPrintsTheCountsOnOneLineAsync()
+    {
+        Result result = await this.RunAsync(
+            new(
+                result: "{\"notReported\":33,\"runningCheckRuns\":0,\"checks\":["
+                    + "{\"name\":\"build\",\"reported\":true},{\"name\":\"lint-code-eslint\",\"reported\":false}]}",
+                error: null
+            ),
+            "checks",
+            "stale-workflow",
+            "--repo",
+            "org/repo",
+            "--pr",
+            "7"
+        );
+
+        Assert.Equal(expected: ExitCodes.Success, actual: result.ExitCode);
+        Assert.Equal(expected: "33 1 0\n", actual: result.Output);
+        Assert.Equal(expected: string.Empty, actual: result.Error);
+    }
+
+    [Fact]
+    public async Task AFailedStaleWorkflowReadIsOneWithTheServersMessageAsync()
+    {
+        Result result = await this.RunAsync(
+            new(result: null, error: "could not read the checks of org/repo#7"),
+            "checks",
+            "stale-workflow",
+            "--repo",
+            "org/repo",
+            "--pr",
+            "7"
+        );
+
+        Assert.Equal(expected: ExitCodes.Failure, actual: result.ExitCode);
+        Assert.Equal(expected: string.Empty, actual: result.Output);
+        Assert.Equal(
+            expected: "credfeto-orchestrator: could not read the checks of org/repo#7\n",
+            actual: result.Error
+        );
+    }
+
+    [Fact]
     public async Task AUsageErrorExitsTwoWithTheUsageAsync()
     {
         Result result = await this.RunAsync(

@@ -46,7 +46,32 @@ public sealed class ChecksReadCommandParserTests : TestBase
         Assert.Equal(expected: string.Empty, actual: error);
     }
 
+    [Fact]
+    public static void TheStaleWorkflowReadTakesARepositoryAndAPullRequest()
+    {
+        ChecksReadCommand? command = ChecksReadCommandParser.Parse(
+            args: ["checks", "stale-workflow", "--repo", "org/repo", "--pr", "42"],
+            error: out string error
+        );
+
+        Assert.Equal(
+            expected: new ChecksReadCommand(
+                Read: ChecksRead.STALE_WORKFLOW,
+                Repository: "org/repo",
+                PullRequest: 42,
+                Sha: string.Empty
+            ),
+            actual: command
+        );
+        Assert.Equal(expected: string.Empty, actual: error);
+    }
+
     [Theory]
+    [InlineData("checks|stale-workflow|--repo|org/repo|--sha|abc", "needs --repo <owner/repo> and --pr")]
+    [InlineData(
+        "checks|stale-workflow|--repo|org/repo|--pr|0",
+        "checks stale-workflow needs --pr to be a pull request number"
+    )]
     [InlineData("checks|required-check-names|--repo|org/repo", "needs --repo <owner/repo> and --pr <value>")]
     [InlineData("checks|required-check-names|--repo|org/repo|--repo|org/other", "each once")]
     [InlineData("checks|required-check-names|--repo|org/repo|--sha|abc", "needs --repo <owner/repo> and --pr")]
@@ -67,10 +92,11 @@ public sealed class ChecksReadCommandParserTests : TestBase
     [Theory]
     [InlineData("checks|required-check-names", true)]
     [InlineData("checks|has-running-check-runs|--repo|r", true)]
+    [InlineData("checks|stale-workflow", true)]
     [InlineData("checks|next-phase", false)]
     [InlineData("checks", false)]
     [InlineData("github|required-check-names", false)]
-    public static void OnlyTheTwoReadsAreRunWithTheGitHubReader(string args, bool expected)
+    public static void OnlyTheReadsAreRunWithTheGitHubReader(string args, bool expected)
     {
         Assert.True(
             ChecksReadCommandParser.IsRead(args.Split('|')) == expected,
@@ -82,7 +108,7 @@ public sealed class ChecksReadCommandParserTests : TestBase
     public static void TheNamesAreTheCapabilitiesListsInOrdinalOrder()
     {
         Assert.Equal(
-            expected: ["has-running-check-runs", "required-check-names"],
+            expected: ["has-running-check-runs", "required-check-names", "stale-workflow"],
             actual: ChecksReadCommandParser.Names,
             comparer: StringComparer.Ordinal
         );

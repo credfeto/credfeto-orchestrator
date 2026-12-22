@@ -69,6 +69,7 @@
 #                                          at failed checks: a test about them gives its own answer
 #   checks required-check-names            prints [] (no required check), exit 0
 #   checks has-running-check-runs          exit 1 (no check run still running)
+#   checks stale-workflow                  prints 0 0 0 (no required check missing, none reported, none running), exit 0
 #   discovery board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue,
 #   issue-number-by-title, board-collaborator-lookup, board-collaborator-invite, github-response-field and
 #   github-response-names                  read the response on stdin with the jq programs lib/workflow-board,
@@ -765,6 +766,10 @@ case "$1 ${2:-}" in
                 exit 0
                 ;;
             has-running-check-runs) exit 1 ;;
+            stale-workflow)
+                printf '0 0 0\n'
+                exit 0
+                ;;
         esac
         ;;
     discovery\ board-* | discovery\ github-response-* | "discovery issue-number-by-title")

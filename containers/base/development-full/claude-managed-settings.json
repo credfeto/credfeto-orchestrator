@@ -14,7 +14,7 @@
       "mcp__rider__*",
       "mcp__webstorm__*",
       "Bash(actionlint *)",
-      "Basj(acceptance-test)",
+      "Bash(acceptance-test)",
       "Bash(ansible-lint *)",
       "Bash(awk *)",
       "Bash(base64 *)",

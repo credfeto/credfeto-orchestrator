@@ -42,7 +42,7 @@ _ask_each() {
     run grep -c 'ORCHESTRATOR_DOTNET_CHECKS' "${REPO_ROOT}/oneshot" "${REPO_ROOT}"/lib/*
     [[ "${output}" != *:[1-9]* ]]
     grep -q '^checks next-phase$' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt"
-    [ "$(grep -c '^checks ' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt")" -eq 8 ]
+    [ "$(grep -c '^checks ' "${REPO_ROOT}/src/Credfeto.Orchestrator.Install/capabilities.txt")" -eq 9 ]
 }
 
 @test "next-phase sends the board status, the required-checks flag and the PR JSON, and takes the tool's phase (#252)" {

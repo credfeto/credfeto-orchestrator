@@ -106,4 +106,13 @@ public interface IGitHubReader
     // or requested status, over every run GitHub's default (latest) filter lists, as head_commit_has_running_check_runs
     // reads them; throws GitHubReadException when the read fails, a server without commit_check_runs included
     ValueTask<int> CommitRunningCheckRunsAsync(string repository, string sha, CancellationToken cancellationToken);
+
+    // How many of the checks GitHub requires for merging the pull request (its base branch's rules) have not reported
+    // on the head commit, how many have, and how many check runs on the head are still running, as the cfwf MCP
+    // server's pr_checks counts them; throws GitHubReadException when the read fails
+    ValueTask<RequiredCheckState> PullRequestRequiredCheckStateAsync(
+        string repository,
+        int pullRequest,
+        CancellationToken cancellationToken
+    );
 }
