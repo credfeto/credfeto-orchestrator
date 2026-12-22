@@ -30,6 +30,7 @@ internal static class PullRequestCheckout
                 new(Name: "merge_state", Value: mergeState),
                 new(Name: "branch_name", Value: branchName),
                 new(Name: "dirty_branch", Value: dirtyBranch),
+                new(Name: "rebase_conflict_rule", Value: templates.Text("RebaseConflictRule")),
                 new(Name: "rebase_continue_rule", Value: templates.Text("RebaseContinueRule")),
             ]
         );
