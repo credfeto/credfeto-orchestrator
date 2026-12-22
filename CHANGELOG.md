@@ -13,6 +13,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Agents use the cfwf MCP tools; the cfwf CLI is refused bar task wait and 3 interim gaps (#2174)
 - Agent containers deny raw git; require-git-mcp names the mcp__git__ tool that answers it (#2111)
 ### Added
+- .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN: the tool takes a pull-request item's Blocked step
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN: the tool reads a pull-request item's pull request
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN: the tool drives the tick's per-item loop
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN: the tool runs the tick's oneshot as its child
