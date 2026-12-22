@@ -193,6 +193,67 @@ public sealed class RunCommandParserTests : TestBase
         Assert.Equal(expected: "--pr-read given more than once", actual: error);
     }
 
+    // --pr-blocked (slice 120 of ~127) takes no value, once, and needs --pr-read
+    [Fact]
+    public static void PrBlockedIsReadWithThePullRequestRead()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "exec", "--pr-blocked", "--pr-read", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.NotNull(command);
+        Assert.True(condition: command.PrBlocked, userMessage: "--pr-blocked");
+        Assert.True(condition: command.PrRead, userMessage: "--pr-read");
+    }
+
+    [Fact]
+    public static void WithoutPrBlockedTheRunTakesNoBlockedStep()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "exec", "--pr-read", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out _
+        );
+
+        Assert.NotNull(command);
+        Assert.False(condition: command.PrBlocked, userMessage: "no --pr-blocked");
+    }
+
+    [Fact]
+    public static void PrBlockedWithoutThePullRequestReadIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "check", "--pr-blocked", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--pr-blocked needs --pr-read", actual: error);
+    }
+
+    [Fact]
+    public static void PrBlockedGivenTwiceIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "check",
+                "--pr-blocked",
+                "--pr-read",
+                "--pr-blocked",
+                "--loop",
+                "--child",
+                .. InAnyOrder[2..],
+            ],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--pr-blocked given more than once", actual: error);
+    }
+
     [Fact]
     public static void LoopIsListedForBothCommands()
     {
@@ -661,6 +722,7 @@ public sealed class RunCommandParserTests : TestBase
                 "check --priorities-attempts",
                 "check --priorities-delay",
                 "check --priorities-url",
+                "check --pr-blocked",
                 "check --pr-read",
                 "check --retention-days",
                 "check --serious-impact",
@@ -680,6 +742,7 @@ public sealed class RunCommandParserTests : TestBase
                 "exec --priorities-attempts",
                 "exec --priorities-delay",
                 "exec --priorities-url",
+                "exec --pr-blocked",
                 "exec --pr-read",
                 "exec --retention-days",
                 "exec --serious-impact",

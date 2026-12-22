@@ -212,7 +212,7 @@ public sealed class PullRequestReadTools : IPullRequestReadTools
         return descriptor;
     }
 
-    private static bool WriteAll(int descriptor, byte[] bytes)
+    internal static bool WriteAll(int descriptor, byte[] bytes)
     {
         int done = 0;
 

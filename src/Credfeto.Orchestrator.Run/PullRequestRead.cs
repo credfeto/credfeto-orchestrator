@@ -4,8 +4,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using System.Text.Unicode;
-using Credfeto.Orchestrator.Config;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -63,8 +61,13 @@ public sealed class PullRequestRead
 
     public static byte[] RefusedAnswer => Answer(verdict: Refused, reason: string.Empty, descriptor: string.Empty);
 
+    // The pull request the last Read answered open for, handed back (slice 120 of ~127: the Blocked step decides from
+    // its fields); null when the last answer was anything else
+    public PullRequestOpenRead? LastOpen { get; private set; }
+
     public byte[] Read(PullRequestReadRequest request, int child)
     {
+        this.LastOpen = null;
         Plan? plan = this.Prepare(request: request, child: child);
 
         return plan is null ? RefusedAnswer : this.Run(request: request, plan: plan);
@@ -78,21 +81,7 @@ public sealed class PullRequestRead
             return null;
         }
 
-        if (!OperatingSystem.IsLinux() || request.Path is not { } path || !Utf8.IsValid(path.Span))
-        {
-            return null;
-        }
-
-        if (request.Home is { } home && !Utf8.IsValid(home.Span))
-        {
-            return null;
-        }
-
-        IReadOnlyList<string>? directories = RequiredTools.Directories(
-            path: Encoding.UTF8.GetString(path.Span),
-            home: request.Home is { } given ? Encoding.UTF8.GetString(given.Span) : null,
-            refusal: out _
-        );
+        IReadOnlyList<string>? directories = ShellCommands.Directories(path: request.Path, home: request.Home);
 
         if (directories is null || !this._tools.SameWorkingDirectory(child))
         {
@@ -102,7 +91,11 @@ public sealed class PullRequestRead
         byte[]? sleep = attempts > 1 && delay > 0 ? this._tools.Find(directories: directories, name: "sleep") : [];
         byte[]? makeTemporary = this._tools.Find(directories: directories, name: "mktemp");
         byte[]? remove = this._tools.Find(directories: directories, name: "rm");
-        byte[]? command = this.FindCommand(command: request.Command.Span, directories: directories);
+        byte[]? command = ShellCommands.Find(
+            tools: this._tools,
+            command: request.Command.Span,
+            directories: directories
+        );
 
         if (sleep is null || makeTemporary is null || remove is null || command is null)
         {
@@ -118,19 +111,6 @@ public sealed class PullRequestRead
             Remove: remove,
             Command: command
         );
-    }
-
-    // bash runs a command name holding a "/" as it is, else the first it finds in PATH
-    private byte[]? FindCommand(ReadOnlySpan<byte> command, IReadOnlyList<string> directories)
-    {
-        if (command.Contains((byte)'/'))
-        {
-            return this._tools.CanRun(command) ? command.ToArray() : null;
-        }
-
-        return command.IsEmpty || !Utf8.IsValid(command)
-            ? null
-            : this._tools.Find(directories: directories, name: Encoding.UTF8.GetString(command));
     }
 
     private byte[] Run(PullRequestReadRequest request, Plan plan)
@@ -153,11 +133,19 @@ public sealed class PullRequestRead
             return this.HandBack(verdict: FieldsFailed, reason: reason, json: json, fields: []);
         }
 
-        string verdict = CommandSubstitution.Text(records[STATE_FIELD]).AsSpan().SequenceEqual("OPEN"u8)
-            ? Open
-            : Closed;
+        bool open = CommandSubstitution.Text(records[STATE_FIELD]).AsSpan().SequenceEqual("OPEN"u8);
+        byte[] answer = this.HandBack(verdict: open ? Open : Closed, reason: string.Empty, json: json, fields: fields);
 
-        return this.HandBack(verdict: verdict, reason: string.Empty, json: json, fields: fields);
+        if (open && !answer.AsSpan().SequenceEqual(RefusedAnswer))
+        {
+            this.LastOpen = new(
+                Number: request.Number,
+                Repository: request.Repository,
+                Blocked: records[BLOCKED_FIELD].AsSpan().SequenceEqual("true"u8)
+            );
+        }
+
+        return answer;
     }
 
     // fetch_pr_json inside main's $(...): gh pr view up to the attempts, a sleep between two when the delay is above 0;
@@ -300,13 +288,12 @@ public sealed class PullRequestRead
         return Encoding.ASCII.GetBytes("read\0" + verdict + "\0" + reason + "\0" + descriptor + "\0");
     }
 
-    // The environment bash gave the command at commandPath: its exported variables, "_" the command's path
     private static IReadOnlyList<ReadOnlyMemory<byte>> Environment(
         IReadOnlyList<ReadOnlyMemory<byte>> exported,
         ReadOnlyMemory<byte> commandPath
     )
     {
-        return ChildEnvironment.WithAssignment(environment: exported, name: "_", value: commandPath.Span);
+        return ShellCommands.Environment(exported: exported, commandPath: commandPath);
     }
 
     // mapfile -d '' -t: each NUL-ended record, and what follows the last NUL when it is not empty

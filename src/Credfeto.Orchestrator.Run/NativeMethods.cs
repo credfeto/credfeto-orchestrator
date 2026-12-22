@@ -155,6 +155,12 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial nint SystemCall(nint number, int pid, int flags);
 
+    // syscall(SYS_kcmp, pid1, pid2, type, fd1, fd2): whether two processes' descriptors are the same open file (slice
+    // 120 of ~127); the number differs between x64 and arm64
+    [LibraryImport("libc", EntryPoint = "syscall", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial nint CompareProcesses(nint number, int first, int second, int type, nint one, nint other);
+
     [LibraryImport("libc", EntryPoint = "read", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial nint Read(int descriptor, [Out] byte[] buffer, nint count);
