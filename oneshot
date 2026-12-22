@@ -1255,7 +1255,7 @@ main() {
 
         else
             # PullRequest appearing directly in the priorities list.
-            if ! pr_json=$(fetch_pr_json "${item_id}"); then
+            if ! pr_read_for_item "$((item_index - 1))" "${item_id}"; then
                 warn "Failed to fetch state for PR #${item_id} in ${item_repo} — skipping this item for now"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to fetch PR state - skipping this item for now")")
@@ -1264,8 +1264,8 @@ main() {
                 skip_repos+=("${item_repo}")
                 continue
             fi
-            # Read once by the tool. A PR it cannot read is skipped, and serialises the repo like a failed fetch (#252).
-            if ! read_pr_fields "${pr_json}"; then
+            # Read by the tool's run or here (pr_read_for_item); a PR it cannot read is skipped, its repo serialised (#252).
+            if [ "${_PR_READ}" = fields-failed ]; then
                 warn "Failed to read the fields of PR #${item_id} in ${item_repo} — skipping this item for now"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to read PR fields - skipping this item for now")")
@@ -1274,7 +1274,7 @@ main() {
             fi
 
             pr_state=$(pr_field state)
-            if [ "${pr_state}" != "OPEN" ]; then
+            if [ "${_PR_READ}" = closed ]; then
                 info "PR #${item_id} in ${item_repo} is no longer open — skipping"
                 count_not_open=$((count_not_open + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "no longer open - skipping")")

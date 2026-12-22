@@ -259,6 +259,11 @@ ONESHOT_RUN_LOOP=0
 # from and the one it writes the requests to (take_run_exec_mark)
 _ONESHOT_RUN_LOOP_READ=""
 _ONESHOT_RUN_LOOP_WRITE=""
+# 1 in that re-run when the tool's run, which drives the loop, also reads the pull request of a pull-request item for
+# main (slice 119 of ~126 of #252, take_run_start_up_mark); run_pr_read sets it back to 0 when the tool's run gives no
+# usable answer
+# shellcheck disable=SC2034  # set and read by lib/pinned-exec
+ONESHOT_RUN_PR_READ=0
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"
 # Where the self-install (see ORCHESTRATOR_CMD above) installs from. The feed URL is the
@@ -916,6 +921,10 @@ _PR_FIELDS_ROUTING=()
 # or empty twice when the tool cannot list them one per line, and the label sync then asks the tool for the names
 # (#252).
 _PR_FIELDS_LABELS=()
+# The verdict of main's direct pull-request path's read (pr_read_for_item, lib/github, slice 119 of ~126 of #252):
+# fetch-failed, fields-failed, closed or open
+# shellcheck disable=SC2034  # set by lib/github and lib/pinned-exec, read by oneshot
+_PR_READ=""
 # The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
 # title as jq -r gives them and an empty assignee answer, as none is asked for since issue_standoff_verdict decides the
 # stand-off (from the tool; empty when no read filled it).

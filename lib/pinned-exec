@@ -378,6 +378,7 @@ take_run_start_up_mark() {
     ONESHOT_RUN_GITHUB_DONE=0
     ONESHOT_RUN_QUEUE_DONE=0
     ONESHOT_RUN_LOOP=0
+    ONESHOT_RUN_PR_READ=0
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
@@ -415,6 +416,8 @@ take_run_start_up_mark() {
                 _run_lists_options exec "${_RUN_LOOP_OPTIONS[@]}" > /dev/null || return 0
                 if [ -n "${_ONESHOT_RUN_LOOP_READ}" ]; then
                     ONESHOT_RUN_LOOP=1
+                    # The pull request read (slice 119 of ~126): the tool's run reads a pull-request item's for main
+                    ! _run_lists_options exec "${_RUN_PR_OPTIONS[@]}" > /dev/null || ONESHOT_RUN_PR_READ=1
                     return 0
                 fi
                 warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} did not hand over the loop; running the loop in bash"
@@ -476,6 +479,10 @@ _RUN_CHILD_OPTIONS=(child)
 # The option of run that makes it drive that child's per-item loop (slice 118 of ~123 of #252), which takes no value
 _RUN_LOOP_OPTIONS=(loop)
 
+# The option of run that makes it read a pull-request item's pull request for that loop (slice 119 of ~126 of #252,
+# run_pr_read), which takes no value
+_RUN_PR_OPTIONS=(pr-read)
+
 # How long run_loop_next_item waits for each field of the tool's run's answer, which it writes at once: an answer that
 # never ends is no answer
 _RUN_LOOP_ANSWER_SECS=30
@@ -527,7 +534,8 @@ _run_lists_options() {
 # where the loop's channel is (take_run_exec_mark takes them all). It does not return then. It hands over only when ORCHESTRATOR_CMD is the self-installed tool that
 # check_orchestrator_cmd_capabilities checked, that tool lists `run check`, `run exec` and both with --start-up,
 # --state-dir, --config-dir, --work, --retention-days, the GitHub steps' options (_run_lists_github_options), the
-# work queue's (_RUN_QUEUE_OPTIONS), --child (_RUN_CHILD_OPTIONS) and --loop (_RUN_LOOP_OPTIONS), and
+# work queue's (_RUN_QUEUE_OPTIONS), --child (_RUN_CHILD_OPTIONS), --loop (_RUN_LOOP_OPTIONS) and --pr-read
+# (_RUN_PR_OPTIONS, slice 119 of ~126: the run also reads a pull-request item's pull request, run_pr_read), and
 # `run check` with the same arguments prints exactly
 # "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash
 # exactly as with the switch off. The switch off returns 0 at once, saying nothing.
@@ -571,8 +579,8 @@ exec_oneshot_through_tool() {
         return 0
     fi
     local unlisted
-    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}") \
-        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}"); then
+    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}") \
+        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}"); then
         warn "${reason} the installed tool does not list run with --${unlisted}"
         return 0
     fi
@@ -615,7 +623,7 @@ exec_oneshot_through_tool() {
     [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")
     [ -z "${SSH_AUTH_SOCK:-}" ] || start_up+=(--ssh-auth-sock "${SSH_AUTH_SOCK}")
     local -a run_args=(--oneshot "$0" --ignored-signals "${signal_sets% *}" --blocked-signals "${signal_sets#* }"
-        --open-files "${open_files}" "${start_up[@]}" --child --loop -- "$@")
+        --open-files "${open_files}" "${start_up[@]}" --child --loop --pr-read -- "$@")
     # Read as NUL-separated records, the check's status the last: a command substitution would drop a NUL byte from
     # the answer (and warn), so "re<NUL>ady" would pass as ready; here the answer is exactly one record
     local -a records=()
@@ -647,3 +655,120 @@ exec_oneshot_through_tool() {
     warn "${reason} ${ORCHESTRATOR_CMD} could not be run"
     return 0
 }
+
+# 0 for a count or delay bash's tests read the same way in any locale: 0, or 1 to 9 ASCII digits with no leading 0
+_run_plain_number() {
+    case "$1" in
+        0) return 0 ;;
+        "" | 0* | *[!0123456789]*) return 1 ;;
+    esac
+    [ "${#1}" -le 9 ]
+}
+
+# The pull request read of main's direct pull-request path (slice 119 of ~126 of #252) by the tool's run, which drives
+# the loop (ONESHOT_RUN_PR_READ=1), for item <index> (the one it gave last), pull request <number> of REPO_FULL. It is
+# asked with the fields "pr", the index, the number, REPO_FULL, _GH_ME, GH_ITEM_FETCH_RETRY_ATTEMPTS,
+# GH_ITEM_FETCH_RETRY_DELAY_SECS, ORCHESTRATOR_CMD, ORCHESTRATOR_CFWF_MCP_URL, "set" or nothing and PATH, "set" or
+# nothing and HOME, and the count and entries of the environment this shell gives the commands it runs (what cat reads
+# from its /proc/self/environ), each ended by a NUL, over the loop's channel; it runs fetch_pr_json and read_pr_fields as
+# this shell would, and answers "read", the verdict (fetch-failed, fields-failed, closed or open), why read_pr_fields
+# failed (mktemp, exit:<status>, count:<records> or blocked, else nothing) and the descriptor of its memory file
+# holding pr_json and a NUL, then for closed and open the tool's fields, each ended by a NUL. Returns 0 when the run
+# answered: _PR_READ holds the verdict, main's pr_json (dynamic scoping) the pull request as $(fetch_pr_json) gave it
+# and the fields globals what read_pr_fields left (fetch-failed leaves them untouched), read_pr_fields' warning printed
+# for fields-failed. Returns 1 without a word when the run is not asked (switch off, no loop, retry values that are not
+# plain numbers), and 1 with one warning when its answer is not one read_pr_fields could have given (or it refused, or
+# gave none in time: GH_ITEM_FETCH_RETRY_ATTEMPTS minutes beyond the delays, and one more), after which this tick reads
+# every pull request in bash.
+# shellcheck disable=SC2034  # pr_json is main's local, set by dynamic scoping
+run_pr_read() {
+    local index="$1" item_id="$2" fd kind="" verdict="" reason="" handed="" expected=20 state secs
+    local -a environ=() records=() fields=() args=(discovery pr-fields)
+    [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_READ}" = 1 ] || return 1
+    _run_plain_number "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" && _run_plain_number "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" || return 1
+    if [ -n "${_GH_ME}" ]; then
+        args=(discovery pr-fields-for)
+        expected=21
+    fi
+    mapfile -d '' -t environ < <(
+        cat /proc/self/environ 2> /dev/null
+        printf '%s\0' "$?"
+    )
+    if [ "${environ[${#environ[@]} - 1]:-}" = 0 ]; then
+        unset 'environ[${#environ[@]}-1]'
+        if { {
+            printf 'pr\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0' "${index}" "${item_id}" "${REPO_FULL}" \
+                "${_GH_ME}" "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" "${ORCHESTRATOR_CMD}" \
+                "${ORCHESTRATOR_CFWF_MCP_URL}" "${PATH+set}" "${PATH-}" "${HOME+set}" "${HOME-}" "${#environ[@]}"
+            [ "${#environ[@]}" -eq 0 ] || printf '%s\0' "${environ[@]}"
+        } 1<> "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_WRITE}"; } 2> /dev/null \
+            && { exec {fd}< "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_READ}"; } 2> /dev/null; then
+            # The run is running gh with its retries: the answer is waited for a minute an attempt beyond the delays,
+            # and a minute more (_RUN_PR_READ_ANSWER_SECS when set)
+            secs="${_RUN_PR_READ_ANSWER_SECS:-$((GH_ITEM_FETCH_RETRY_ATTEMPTS * (GH_ITEM_FETCH_RETRY_DELAY_SECS + 60) + 60))}"
+            IFS= read -r -t "${secs}" -d '' -u "${fd}" kind || kind=""
+            if [ "${kind}" = read ]; then
+                IFS= read -r -t "${secs}" -d '' -u "${fd}" verdict && IFS= read -r -t "${secs}" -d '' -u "${fd}" reason \
+                    && IFS= read -r -t "${secs}" -d '' -u "${fd}" handed || kind=""
+            fi
+            exec {fd}<&-
+        fi
+    fi
+    case "${handed}" in
+        "" | 0* | *[!0123456789]*) kind="" ;;
+    esac
+    if [ "${kind}" = read ] && { mapfile -d '' -t records < "/proc/${PPID}/fd/${handed}"; } 2> /dev/null; then
+        case "${verdict}:${reason}:${#records[@]}" in
+            fetch-failed::1)
+                pr_json="${records[0]}"
+                _PR_READ="fetch-failed"
+                return 0
+                ;;
+            fields-failed:mktemp:1 | fields-failed:blocked:1 | fields-failed:exit:[123456789]*:1 | fields-failed:count:*:1)
+                case "${reason}" in
+                    exit:*[!0123456789]* | count:*[!0123456789]* | count: | "count:${expected}" | count:0?*) ;;
+                    *)
+                        pr_json="${records[0]}"
+                        _PR_FIELDS=()
+                        _PR_FIELDS_ME=""
+                        _PR_FIELDS_BLOCKED=""
+                        _PR_FIELDS_MERGE=()
+                        _PR_FIELDS_ROUTING=()
+                        _PR_FIELDS_LABELS=()
+                        case "${reason}" in
+                            exit:*) warn "${ORCHESTRATOR_CMD} ${args[0]} ${args[1]} failed (${reason/:/ }): cannot read the pull request's fields" ;;
+                            count:*) warn "${ORCHESTRATOR_CMD} ${args[0]} ${args[1]} printed ${reason#count:} field(s), not ${expected}: cannot read the pull request's fields" ;;
+                            blocked) warn "${ORCHESTRATOR_CMD} ${args[0]} ${args[1]} cannot tell whether the pull request carries Blocked (a label name only grep can judge)" ;;
+                        esac
+                        _PR_READ="fields-failed"
+                        return 0
+                        ;;
+                esac
+                ;;
+            "closed::$((expected + 1))" | "open::$((expected + 1))")
+                fields=("${records[@]:1}")
+                # The verdict main's test gives: open only for the state OPEN, as $(pr_field state) gives it
+                state=$(printf '%s' "${fields[0]}")
+                if [ "${state}" = OPEN ]; then state=open; else state=closed; fi
+                if { [ "${fields[10]}" = true ] || [ "${fields[10]}" = false ]; } && [ "${state}" = "${verdict}" ]; then
+                    pr_json="${records[0]}"
+                    # As read_pr_fields peels them
+                    _PR_FIELDS_BLOCKED="${fields[10]}"
+                    _PR_FIELDS_MERGE=("${fields[@]:11:3}")
+                    _PR_FIELDS_ROUTING=("${fields[@]:14:4}")
+                    _PR_FIELDS_LABELS=("${fields[@]:18:2}")
+                    _PR_FIELDS=("${fields[@]:0:10}" "${fields[@]:20}")
+                    _PR_FIELDS_ME="${_GH_ME}"
+                    _PR_READ="${verdict}"
+                    return 0
+                fi
+                ;;
+        esac
+    fi
+    ONESHOT_RUN_PR_READ=0
+    warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} gave no usable answer for the read of PR #${item_id}; reading pull requests in bash"
+    return 1
+}
+
+# How long run_pr_read waits for the run's answer, in seconds; empty for its own bound (tests set it)
+_RUN_PR_READ_ANSWER_SECS=""
