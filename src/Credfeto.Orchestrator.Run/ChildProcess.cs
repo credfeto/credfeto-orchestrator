@@ -222,6 +222,93 @@ internal static class ChildProcess
         return status;
     }
 
+    // "command < /dev/null" (slice 120 of ~127: lib/state's _state_tool_write, the state clear and save-invocations
+    // calls): stdin /dev/null, stdout and stderr this process's; the status bash gave the command
+    public static int RunFromNull(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals
+    )
+    {
+        int pid = Spawn(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            redirect: static actions => FromNull(actions),
+            blockedSignals: blockedSignals
+        );
+
+        return pid < 0 ? -pid : Wait(pid);
+    }
+
+    // "left 2>/dev/null | right" (slice 120 of ~127: lib/github-status's item_confirmed_not_blocked_live, gh into
+    // grep -q): left's stdin this process's, its stdout the pipe's write end and its stderr /dev/null; right's stdin the
+    // pipe's read end, its stdout and stderr this process's. A left that is null is a command bash did not find (its
+    // not-found message goes to the /dev/null): right then reads the end at once. Both are waited for; the status is
+    // the one bash gave right, the pipeline's (no pipefail)
+    public static int Pipeline(
+        byte[]? left,
+        IReadOnlyList<ReadOnlyMemory<byte>> leftArguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> leftEnvironment,
+        ReadOnlySpan<byte> right,
+        IReadOnlyList<ReadOnlyMemory<byte>> rightArguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> rightEnvironment,
+        ulong blockedSignals
+    )
+    {
+        int[] pipe = new int[2];
+
+        if (NativeMethods.Pipe(descriptors: pipe, flags: CLOSE_ON_EXEC) != 0)
+        {
+            return CannotRun;
+        }
+
+        int writer;
+        int reader;
+
+        try
+        {
+            writer = left is null
+                ? -NotFound
+                : Spawn(
+                    path: left,
+                    arguments: leftArguments,
+                    environment: leftEnvironment,
+                    redirect: actions =>
+                        NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: pipe[1], target: OUTPUT) == 0
+                        && DiscardErrors(actions),
+                    blockedSignals: blockedSignals
+                );
+            reader = Spawn(
+                path: right,
+                arguments: rightArguments,
+                environment: rightEnvironment,
+                redirect: actions =>
+                    NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: pipe[0], target: INPUT) == 0,
+                blockedSignals: blockedSignals
+            );
+        }
+        finally
+        {
+            _ = NativeMethods.Close(pipe[0]);
+            _ = NativeMethods.Close(pipe[1]);
+        }
+
+        return WaitBoth(writer: writer, reader: reader);
+    }
+
+    // Both sides of a pipeline waited for (a side that did not start is its negated status): the right side's status
+    private static int WaitBoth(int writer, int reader)
+    {
+        if (writer > 0)
+        {
+            _ = Wait(writer);
+        }
+
+        return reader < 0 ? -reader : Wait(reader);
+    }
+
     // Writes the bytes, stopping at the first failure (a reader that has gone: SIGPIPE is ignored in this process), then
     // closes the descriptor
     private static void WriteThenClose(int descriptor, ReadOnlyMemory<byte> bytes)
@@ -413,6 +500,18 @@ internal static class ChildProcess
     {
         return input is not { } descriptor
             || NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: descriptor, target: INPUT) == 0;
+    }
+
+    // "< /dev/null": stdin opened on it
+    private static bool FromNull(IntPtr actions)
+    {
+        return NativeMethods.SpawnActionsOpen(
+                actions: actions,
+                descriptor: INPUT,
+                path: Null,
+                flags: READ_ONLY,
+                mode: 0
+            ) == 0;
     }
 
     // ">/dev/null 2>&1": stdout opened on /dev/null and stderr made the same; "2>/dev/null": stderr opened on it
