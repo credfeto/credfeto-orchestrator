@@ -45,7 +45,7 @@ permissions:
   contents: "read"
 
 jobs:
-  # @@required: main
+  # @@required: merge
   build-development-dotnet-tools:
     if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request') }}
     runs-on: "ubuntu-latest"
