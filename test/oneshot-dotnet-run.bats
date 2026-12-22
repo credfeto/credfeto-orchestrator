@@ -105,11 +105,12 @@ teardown() {
 # closed: it reads the end, or cannot open it). Each request is logged to $1/loop-requests as "<kind> <index>". Returns
 # the child's status. A pull request read (slice 119 of ~126) is logged the same way, its eleven values and the count of
 # its environment's entries to $1/pr-requests (a line, "|" between) and the entries to $1/pr-environ, and answered with
-# $1/pr-replies' lines in turn: "read <verdict> <reason, - for none> <file under $1>" (the file held open, its
-# descriptor the answer's), "raw <printf format>", "close" or "none" (no answer); refused without it.
+# $1/pr-replies' lines in turn: "read <verdict> <reason, - for none> <file under $1> [<prefix>]" (the file held open,
+# its descriptor the answer's, after the prefix when one is given), "raw <printf format>", "close" or "none" (no
+# answer); refused without it.
 _loop_serve() {
     local t="$1" items="$2" to from child given=0 kind index reply status=0 asked=0 held="" value count n
-    local verdict reason file part="" kept=""
+    local verdict reason file prefix part="" kept=""
     local -a values
     shift 2
     exec {to}<> <(:) {from}<> <(:)
@@ -142,11 +143,11 @@ _loop_serve() {
             reply="raw read\\0refused\\0\\0\\0"
             [ ! -e "${t}/pr-replies" ] || reply=$(sed -n "${asked}p" "${t}/pr-replies")
             if [[ "${reply}" == "read "* ]]; then
-                read -r _ verdict reason file <<< "${reply}"
+                read -r _ verdict reason file prefix <<< "${reply}"
                 [ -z "${held}" ] || exec {held}<&-
                 exec {held}< "${t}/${file}"
                 [ "${reason}" != - ] || reason=""
-                reply="read ${held}"
+                reply="read ${prefix}${held}"
             fi
         elif [ -e "${t}/loop-replies" ]; then
             reply=$(sed -n "$((given + 1))p" "${t}/loop-replies")
@@ -2425,6 +2426,8 @@ read fields-failed count: pr-content|{"n":5}\0
 read fields-failed count:-1 pr-content|{"n":5}\0
 read fields-failed mktemp pr-content|{"n":5}\0x\0
 read fields-failed nothing pr-content|{"n":5}\0
+read open - pr-content ../fd/|{"n":5}\0OPEN\0d\0m\0h\0t\0s\0c\0j\0b\0l\0false\0a\0b\0c\0d\0e\0f\0g\0h\0i\0x\0
+read open - pr-content /../fd/|{"n":5}\0OPEN\0d\0m\0h\0t\0s\0c\0j\0b\0l\0false\0a\0b\0c\0d\0e\0f\0g\0h\0i\0x\0
 raw read\0open\0\0\0|
 raw read\0open\0\0\x30\0|
 raw read\0open\0\0\x39\x39\x39\0|
