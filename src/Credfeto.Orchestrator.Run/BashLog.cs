@@ -37,11 +37,17 @@ public sealed class BashLog : IBashLog
     {
         return WriteAsync(
             stream: this._error,
-            line: this._errorIsTerminal
-                ? Line(mark: "\n\u001b[33m!\u001b[0m "u8, message: message.Span)
-                : Line(mark: "\n! "u8, message: message.Span),
+            line: WarnLine(message: message.Span, terminal: this._errorIsTerminal),
             cancellationToken: cancellationToken
         );
+    }
+
+    // warn's line, for a stream that is a terminal or not (slice 120 of ~127: the Blocked step writes it at once)
+    public static byte[] WarnLine(ReadOnlySpan<byte> message, bool terminal)
+    {
+        return terminal
+            ? Line(mark: "\n\u001b[33m!\u001b[0m "u8, message: message)
+            : Line(mark: "\n! "u8, message: message);
     }
 
     public ValueTask ErrorTextAsync(ReadOnlyMemory<byte> text, CancellationToken cancellationToken)
