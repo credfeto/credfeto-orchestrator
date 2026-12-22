@@ -24,7 +24,8 @@ namespace Credfeto.Orchestrator.Run;
 // --loop (slice 118 of ~123) it also drives that child's per-item loop over the work queue it read: the child asks it
 // for the next item before each one, over a channel the child opens through this process's descriptor table
 // (LoopChannel, LoopSkeleton), and with --pr-read (slice 119 of ~126) it reads a pull request item's pull request for
-// it when asked (PullRequestRead).
+// it when asked (PullRequestRead), and with --pr-blocked (slice 120 of ~127) takes that pull request's Blocked step
+// (PullRequestBlocked).
 public sealed class RunCommandRunner
 {
     public const int Ready = 0;
@@ -275,15 +276,19 @@ public sealed class RunCommandRunner
     }
 
     // The loop's service (slice 118 of ~123): the channel and the skeleton over the work queue's items, with the pull
-    // request reader with --pr-read (slice 119 of ~126)
+    // request reader with --pr-read (slice 119 of ~126) and the Blocked step with --pr-blocked (slice 120 of ~127)
     private static LoopService Loop(RunCommand command, LoopChannel channel, int count)
     {
         PullRequestRead? reader =
             command.PrRead && OperatingSystem.IsLinux()
                 ? new PullRequestRead(new PullRequestReadTools(command.BlockedSignals))
                 : null;
+        PullRequestBlocked? blocked =
+            command.PrBlocked && OperatingSystem.IsLinux()
+                ? new PullRequestBlocked(new PullRequestBlockedTools(command.BlockedSignals))
+                : null;
 
-        return new(channel: channel, skeleton: new(count: count, reader: reader));
+        return new(channel: channel, skeleton: new(count: count, reader: reader, blocked: blocked));
     }
 
     // --child (slice 117 of ~123): oneshot started as the exec would have run it, the work queue's descriptor

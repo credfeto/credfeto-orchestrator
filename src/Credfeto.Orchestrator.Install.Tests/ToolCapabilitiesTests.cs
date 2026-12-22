@@ -38,6 +38,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         "mcp-url",
         "outage-status",
         "owner",
+        "pr-blocked",
         "pr-read",
         "priorities-attempts",
         "priorities-delay",
