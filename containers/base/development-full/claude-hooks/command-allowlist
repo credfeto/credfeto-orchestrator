@@ -190,3 +190,7 @@ du                                    read-only
 
 ## Static web publishing
 hugo                                  writer
+
+### Testing
+acceptance-test                       read-only
+
