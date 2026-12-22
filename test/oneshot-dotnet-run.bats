@@ -50,6 +50,8 @@ QUEUE_OPTIONS=(priorities-url priorities-attempts priorities-delay)
 # and the one that runs the re-run as the tool's child (slice 117), and the one that drives its loop (slice 118)
 CHILD_OPTIONS=(child)
 LOOP_OPTIONS=(loop)
+# and the one that has the run read a pull-request item's pull request (slice 119)
+PR_OPTIONS=(pr-read)
 
 # Prints a capability list as ORCHESTRATOR_CMD_CAPABILITIES holds one (newline-led, its last newline left to the
 # caller): `run <command>` and `run <command> --<option>` for each command in $1 and each option after it
@@ -64,11 +66,13 @@ _run_capabilities() {
 }
 
 # What this slice's tool lists of run, and of run exec alone before --loop (take_run_start_up_mark reads only that)
-RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}")"$'\n'
+RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}" "${PR_OPTIONS[@]}")"$'\n'
 EXEC_CAPABILITIES="$(_run_capabilities exec "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}")"$'\n'
 # and with --loop (slice 118), which the start-up mark tests before it leave out: a re-run taking the work queue under a
 # tool that lists it also takes the loop, or warns
 LOOP_EXEC_CAPABILITIES="${EXEC_CAPABILITIES}run exec --loop"$'\n'
+# and with --pr-read (slice 119), which take_run_start_up_mark reads once the loop is taken
+PR_EXEC_CAPABILITIES="${LOOP_EXEC_CAPABILITIES}run exec --pr-read"$'\n'
 
 # The GitHub steps' arguments the hand-over passes with lib/globals' defaults (the status URL is test_helper's)
 _github_step_arguments() {
@@ -99,9 +103,15 @@ teardown() {
 # request the child's run_loop_next_item writes, as the tool's run does, over $2 items; or, with $1/loop-replies, with
 # its lines in turn: "item <n>", "end", "raw <printf format>" (written as it is) or "close" (the pipe the child reads is
 # closed: it reads the end, or cannot open it). Each request is logged to $1/loop-requests as "<kind> <index>". Returns
-# the child's status.
+# the child's status. A pull request read (slice 119 of ~126) is logged the same way, its eleven values and the count of
+# its environment's entries to $1/pr-requests (a line, "|" between) and the entries to $1/pr-environ, and answered with
+# $1/pr-replies' lines in turn: "read <verdict> <reason, - for none> <file under $1> [<prefix>]" (the file held open,
+# its descriptor the answer's, after the prefix when one is given), "raw <printf format>", "close" or "none" (no
+# answer); refused without it.
 _loop_serve() {
-    local t="$1" items="$2" to from child given=0 kind index reply status=0
+    local t="$1" items="$2" to from child given=0 kind index reply status=0 asked=0 held="" value count n
+    local verdict reason file prefix part="" kept=""
+    local -a values
     shift 2
     exec {to}<> <(:) {from}<> <(:)
     export ORCHESTRATOR_RUN_LOOP="${to}:${from}"
@@ -109,20 +119,48 @@ _loop_serve() {
     child=$!
     unset ORCHESTRATOR_RUN_LOOP
     while kill -0 "${child}" 2> /dev/null; do
-        IFS= read -r -t 0.1 -d '' -u "${from}" kind || continue
+        # a read that times out keeps what it had read (a request arriving as it timed out), so nothing is lost
+        IFS= read -r -t 0.1 -d '' -u "${from}" part || {
+            kept+="${part}"
+            continue
+        }
+        kind="${kept}${part}" kept=""
         IFS= read -r -d '' -u "${from}" index
         printf '%s %s\n' "${kind}" "${index}" >> "${t}/loop-requests"
-        if [ -e "${t}/loop-replies" ]; then
+        if [ "${kind}" = pr ]; then
+            values=()
+            for n in 1 2 3 4 5 6 7 8 9 10 11; do
+                IFS= read -r -d '' -u "${from}" value
+                values+=("${value}")
+            done
+            IFS= read -r -d '' -u "${from}" count
+            (IFS='|' && printf '%s|%s\n' "${values[*]}" "${count}") >> "${t}/pr-requests"
+            for ((n = 0; n < count; n++)); do
+                IFS= read -r -d '' -u "${from}" value
+                printf '%s\0' "${value}" >> "${t}/pr-environ"
+            done
+            asked=$((asked + 1))
+            reply="raw read\\0refused\\0\\0\\0"
+            [ ! -e "${t}/pr-replies" ] || reply=$(sed -n "${asked}p" "${t}/pr-replies")
+            if [[ "${reply}" == "read "* ]]; then
+                read -r _ verdict reason file prefix <<< "${reply}"
+                [ -z "${held}" ] || exec {held}<&-
+                exec {held}< "${t}/${file}"
+                [ "${reason}" != - ] || reason=""
+                reply="read ${prefix}${held}"
+            fi
+        elif [ -e "${t}/loop-replies" ]; then
             reply=$(sed -n "$((given + 1))p" "${t}/loop-replies")
         elif [ "${given}" -lt "${items}" ]; then
             reply="item ${given}"
         else
             reply=end
         fi
-        given=$((given + 1))
+        [ "${kind}" = pr ] || given=$((given + 1))
         [ -n "${to}" ] || continue
         case "${reply}" in
             "item "*) printf 'item\0%s\0' "${reply#item }" >&"${to}" ;;
+            "read "*) printf 'read\0%s\0%s\0%s\0' "${verdict}" "${reason}" "${reply#read }" >&"${to}" ;;
             end) printf 'end\0' >&"${to}" ;;
             "raw "*)
                 # shellcheck disable=SC2059  # the reply is the format
@@ -161,7 +199,7 @@ _install_run_stand_in() {
         printf '        printf "mark=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" >> "${t}/exec-env"\n'
         printf '        shift 2; o=""; d=""; s=""; w=""; c=""; la=""; pu=""; pa=""; pd=""\n'
         printf '        while [ "$1" != -- ]; do\n'
-        printf '            case "$1" in --start-up | --child | --loop) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
+        printf '            case "$1" in --start-up | --child | --loop | --pr-read) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
         printf '            case "$1" in --command) c="$2" ;; --login-attempts) la="$2" ;; --priorities-url) pu="$2" ;; --priorities-attempts) pa="$2" ;; --priorities-delay) pd="$2" ;; esac\n'
         printf '            shift 2\n'
         printf '        done\n'
@@ -284,7 +322,7 @@ _run_calls() {
     [ "${check#run check }" = "${exec#run exec }" ]
     [[ "${check}" =~ ^run\ check\ --oneshot\ (.*)\ --ignored-signals\ [0-9a-f]{16}\ --blocked-signals\ [0-9a-f]{16}\ --open-files\ ([0-9]+|unlimited)\ (--start-up\ .*)\ --\ --owner\ acme$ ]]
     [ "${BASH_REMATCH[1]}" = "$0" ]
-    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop" ]
+    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop --pr-read" ]
     [ "$(cat "${TEST_TMP}/exec-env")" = "mark=$$" ]
 }
 
@@ -559,7 +597,7 @@ _run_calls() {
     [ "${status}" -eq 0 ]
     local line
     for line in "$(_run_calls | sed -n 1p)" "$(_run_calls | sed -n 2p)"; do
-        [[ "${line}" == *" --home ${HOME} --child --loop -- --owner acme --child" ]]
+        [[ "${line}" == *" --home ${HOME} --child --loop --pr-read -- --owner acme --child" ]]
         [ "$(grep -o -- ' --child' <<< "${line}" | wc -l)" -eq 2 ]
         [ "$(grep -o -- ' --loop' <<< "${line}" | wc -l)" -eq 1 ]
     done
@@ -666,7 +704,7 @@ _run_calls() {
     export SSH_AUTH_SOCK="${TEST_TMP}/agent sock"
     run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --" ]]
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --pr-read --" ]]
 
     _checked
     SSH_AUTH_SOCK=""
@@ -677,7 +715,7 @@ _run_calls() {
         exec_oneshot_through_tool ""'
     line=$(_run_calls | sed -n 1p)
     [[ "${line}" == *" --env-file /x/orchestrator/.env "* ]]
-    [[ "${line}" == *" --path ${PATH} --child --loop --" ]]
+    [[ "${line}" == *" --path ${PATH} --child --loop --pr-read --" ]]
     [[ "${line}" != *" --home "* ]]
     [[ "${line}" != *" --ssh-auth-sock "* ]]
 }
@@ -2239,4 +2277,235 @@ _the_github_steps_alike() {
     _the_github_steps_alike
     [ "${status}" -eq 1 ]
     [ "$(grep -c '^github whoami by=tool ' "${TEST_TMP}/github-calls")" -eq 1 ]
+}
+
+# --- the pull request read (slice 119 of ~126) ------------------------------------------------------------------------
+
+# The fields a tool prints for a pull request (pr-fields-for with the assignee answer last, 21; pr-fields without, 20):
+# state $1, Blocked $2, a value with a space, a newline and a tab, and an empty one
+_pr_fields() {
+    printf '%s\0' "$1" draft MERGED-STATE 'a b'$'\n''c'$'\t' '' f5 f6 f7 f8 f9 "$2" m1 m2 m3 r1 r2 r3 r4 l1 $'l2\n'
+    [ "${3:-21}" -ne 21 ] || printf '%s\0' assignee
+}
+
+# Runs main's read of pull request 5 of acme/r1, item 0 of a loop of one the tool's run drives (_in_the_loop), with the
+# read handed over when $1 is on: fetch_pr_json prints $PR_JSON (with two newlines) and returns $PR_FETCH_RC, mktemp
+# fails with PR_NO_MKTEMP set, the retry values are PR_ATTEMPTS and PR_DELAY when set (and the answer is waited for
+# PR_SECS seconds when set), and the tool (ORCHESTRATOR_CMD) prints ${TEST_TMP}/pr-fields and exits $PR_TOOL_RC;
+# _GH_ME is $PR_ME. Prints what the read said and left: its status, _PR_READ, pr_json and the fields globals; with
+# PR_TWICE set it reads it again after.
+_pr_read_in_the_loop() {
+    local on="$1"
+    printf '#!/usr/bin/env bash\ncat %q; exit "${PR_TOOL_RC:-0}"\n' "${TEST_TMP}/pr-fields" > "${STUB_BIN}/pr-tool"
+    chmod +x "${STUB_BIN}/pr-tool"
+    export PR_ON="${on}" PR_TOOL="${STUB_BIN}/pr-tool" PR_JSON='{"n":5}'
+    _in_the_loop 'ONESHOT_RUN_LOOP=1; ONESHOT_RUN_PR_READ=0; [ "${PR_ON}" != on ] || ONESHOT_RUN_PR_READ=1
+        ORCHESTRATOR_CMD="${PR_TOOL}" REPO_FULL=acme/r1 _GH_ME="${PR_ME-bot}"
+        fetch_pr_json() { printf "%s\n\n" "${PR_JSON}"; return "${PR_FETCH_RC:-0}"; }
+        [ -z "${PR_ATTEMPTS+set}" ] || GH_ITEM_FETCH_RETRY_ATTEMPTS="${PR_ATTEMPTS}"
+        [ -z "${PR_DELAY+set}" ] || GH_ITEM_FETCH_RETRY_DELAY_SECS="${PR_DELAY}"
+        [ -z "${PR_SECS:-}" ] || _RUN_PR_READ_ANSWER_SECS="${PR_SECS}"
+        [ -z "${PR_NO_MKTEMP:-}" ] || mktemp() { return 1; }
+        _PR_FIELDS=(old) _PR_FIELDS_ME=old _PR_FIELDS_BLOCKED=old _PR_FIELDS_MERGE=(old) _PR_FIELDS_ROUTING=(old)
+        _PR_FIELDS_LABELS=(old) pr_json=old
+        run_loop_next_item 0 1 || printf "no item\n"
+        for n in 1 ${PR_TWICE:+2}; do
+            rc=0
+            pr_read_for_item 0 5 || rc=$?
+            printf "rc=%s read=%s json=[%s] me=[%s] blocked=[%s] pr-read=%s\n" "${rc}" "${_PR_READ}" "${pr_json}" \
+                "${_PR_FIELDS_ME}" "${_PR_FIELDS_BLOCKED}" "${ONESHOT_RUN_PR_READ}"
+            printf "[%s]" "${_PR_FIELDS[@]}"; printf "\n"
+            printf "[%s]" "${_PR_FIELDS_MERGE[@]}" "|" "${_PR_FIELDS_ROUTING[@]}" "|" "${_PR_FIELDS_LABELS[@]}"; printf "\n"
+            [ "$(pr_field state)" = OPEN ] && printf "state open\n" || printf "state not open\n"
+        done' 1
+}
+
+# Each read main can make, with the switch off (bash) and with the tool's run answering as read_pr_fields would: the
+# same output, every global the same, the run asked once
+@test "a pull request read the tool's run answers leaves main exactly what bash's own read leaves" {
+    local name state blocked count me fetch_rc tool_rc no_mktemp reply off
+    while IFS='|' read -r name state blocked count me fetch_rc tool_rc no_mktemp reply; do
+        _pr_fields "${state//\\n/$'\n'}" "${blocked}" "${count}" > "${TEST_TMP}/pr-fields"
+        export PR_ME="${me}" PR_FETCH_RC="${fetch_rc}" PR_TOOL_RC="${tool_rc}" PR_NO_MKTEMP="${no_mktemp}"
+        rm -f "${TEST_TMP}/loop-requests" "${TEST_TMP}/pr-requests" "${TEST_TMP}/pr-replies" "${TEST_TMP}/pr-environ"
+
+        run _pr_read_in_the_loop off
+        [ "${status}" -eq 0 ]
+        off="${output}"
+        [ "$(cat "${TEST_TMP}/loop-requests")" = "next 0" ]
+
+        # the run's answer: the pull request as $(fetch_pr_json) gave it, then (closed, open) the tool's fields
+        rm -f "${TEST_TMP}/loop-requests"
+        printf '%s\0' '{"n":5}' > "${TEST_TMP}/pr-content"
+        case "${reply}" in read\ open\ * | read\ closed\ *) cat "${TEST_TMP}/pr-fields" >> "${TEST_TMP}/pr-content" ;; esac
+        printf '%s pr-content\n' "${reply}" > "${TEST_TMP}/pr-replies"
+
+        run _pr_read_in_the_loop on
+
+        [ "${status}" -eq 0 ]
+        echo "${name}"
+        [ "${output}" = "${off//pr-read=0/pr-read=1}" ]
+        [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\npr 0' ]
+    done << 'CASES'
+open|OPEN|false|21|bot|0|0||read open -
+open without a login|OPEN|false|20||0|0||read open -
+open and Blocked|OPEN|true|21|bot|0|0||read open -
+OPEN and a newline|OPEN\n|false|21|bot|0|0||read open -
+merged|MERGED|false|21|bot|0|0||read closed -
+closed|CLOSED|false|20||0|0||read closed -
+no state||false|21|bot|0|0||read closed -
+the fetch failing|OPEN|false|21|bot|1|0||read fetch-failed -
+the tool failing|OPEN|false|21|bot|0|3||read fields-failed exit:3
+the tool failing without a login|OPEN|false|20||0|1||read fields-failed exit:1
+too few fields|OPEN|false|20|bot|0|0||read fields-failed count:20
+too many fields|OPEN|false|21||0|0||read fields-failed count:21
+no word on Blocked|OPEN||21|bot|0|0||read fields-failed blocked
+mktemp failing|OPEN|false|21|bot|0|0|1|read fields-failed mktemp
+CASES
+}
+
+@test "a pull request read asks the tool's run with main's values and the environment a command of this shell gets" {
+    _pr_fields OPEN false > "${TEST_TMP}/pr-fields"
+    {
+        printf '%s\0' '{"n":5}'
+        cat "${TEST_TMP}/pr-fields"
+    } > "${TEST_TMP}/pr-content"
+    printf 'read open - pr-content\n' > "${TEST_TMP}/pr-replies"
+    export GH_ITEM_FETCH_RETRY_ATTEMPTS=4 GH_ITEM_FETCH_RETRY_DELAY_SECS=0 ORCHESTRATOR_CFWF_MCP_URL="http://x/the mcp"
+
+    run _pr_read_in_the_loop on
+
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${TEST_TMP}/pr-requests")" = "5|acme/r1|bot|4|0|${STUB_BIN}/pr-tool|http://x/the mcp|set|${PATH}|set|${HOME}|$(tr -cd '\0' < "${TEST_TMP}/pr-environ" | wc -c)" ]
+    # what cat read from /proc/self/environ: the exported variables, "_" cat's path
+    tr '\0' '\n' < "${TEST_TMP}/pr-environ" | grep -qx "ORCHESTRATOR_CFWF_MCP_URL=http://x/the mcp"
+    tr '\0' '\n' < "${TEST_TMP}/pr-environ" | grep -qx "HOME=${HOME}"
+    [[ "$(tr '\0' '\n' < "${TEST_TMP}/pr-environ" | tail -n 1)" == _=*/cat ]]
+}
+
+# An answer the shell could not have given itself: one warning, the read bash's, and every read after it bash's
+@test "a pull request read answered in a way read_pr_fields could not, refused or not answered in time, warns once and bash reads every pull request" {
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): ${STUB_BIN}/pr-tool gave no usable answer for the read of PR #5; reading pull requests in bash"
+    local reply content off
+    export PR_TWICE=1 PR_SECS=2
+    _pr_fields OPEN false > "${TEST_TMP}/pr-fields"
+    run _pr_read_in_the_loop off
+    off="${output}"
+    [[ "${off}" == *"state open"* ]]
+    while IFS='|' read -r reply content; do
+        rm -f "${TEST_TMP}/loop-requests" "${TEST_TMP}/pr-requests"
+        printf '%b' "${content}" > "${TEST_TMP}/pr-content"
+        printf '%s\n' "${reply}" > "${TEST_TMP}/pr-replies"
+
+        run _pr_read_in_the_loop on
+
+        echo "${reply} ${content}"
+        [ "${status}" -eq 0 ]
+        [ "$(grep -c 'no usable answer' <<< "${output}")" -eq 1 ]
+        [ "${output/$'\n'"${warning}"$'\n'/}" = "${off}" ]
+        [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\npr 0' ]
+    done << 'CASES'
+read refused - pr-content|
+read open - pr-content|{"n":5}\0OPEN\0
+read open - pr-content|{"n":5}\0OPEN\0d\0m\0h\0t\0s\0c\0j\0b\0l\0false\0a\0b\0c\0d\0e\0f\0g\0h\0i\0x\0y\0
+read closed - pr-content|{"n":5}\0OPEN\0d\0m\0h\0t\0s\0c\0j\0b\0l\0false\0a\0b\0c\0d\0e\0f\0g\0h\0i\0x\0
+read open - pr-content|{"n":5}\0CLOSED\0d\0m\0h\0t\0s\0c\0j\0b\0l\0false\0a\0b\0c\0d\0e\0f\0g\0h\0i\0x\0
+read open - pr-content|{"n":5}\0OPEN\0d\0m\0h\0t\0s\0c\0j\0b\0l\0maybe\0a\0b\0c\0d\0e\0f\0g\0h\0i\0x\0
+read open x pr-content|{"n":5}\0OPEN\0d\0m\0h\0t\0s\0c\0j\0b\0l\0false\0a\0b\0c\0d\0e\0f\0g\0h\0i\0x\0
+read Open - pr-content|{"n":5}\0OPEN\0d\0m\0h\0t\0s\0c\0j\0b\0l\0false\0a\0b\0c\0d\0e\0f\0g\0h\0i\0x\0
+read fetch-failed - pr-content|{"n":5}\0x\0
+read fetch-failed - pr-content|
+read fetch-failed blocked pr-content|{"n":5}\0
+read fields-failed - pr-content|{"n":5}\0
+read fields-failed exit:0 pr-content|{"n":5}\0
+read fields-failed exit:x pr-content|{"n":5}\0
+read fields-failed exit: pr-content|{"n":5}\0
+read fields-failed count:21 pr-content|{"n":5}\0
+read fields-failed count:020 pr-content|{"n":5}\0
+read fields-failed count: pr-content|{"n":5}\0
+read fields-failed count:-1 pr-content|{"n":5}\0
+read fields-failed mktemp pr-content|{"n":5}\0x\0
+read fields-failed nothing pr-content|{"n":5}\0
+read open - pr-content ../fd/|{"n":5}\0OPEN\0d\0m\0h\0t\0s\0c\0j\0b\0l\0false\0a\0b\0c\0d\0e\0f\0g\0h\0i\0x\0
+read open - pr-content /../fd/|{"n":5}\0OPEN\0d\0m\0h\0t\0s\0c\0j\0b\0l\0false\0a\0b\0c\0d\0e\0f\0g\0h\0i\0x\0
+raw read\0open\0\0\0|
+raw read\0open\0\0\x30\0|
+raw read\0open\0\0\x39\x39\x39\0|
+raw read\0open\0\0\x78\0|
+raw read\0open\0\0|
+raw read\0|
+none|
+raw junk\0|
+raw end\0|
+close|
+CASES
+}
+
+@test "the read is bash's own, without a word, when it is not handed over or its retry values are not plain numbers" {
+    _pr_fields OPEN false > "${TEST_TMP}/pr-fields"
+    run _pr_read_in_the_loop off
+    local off="${output}" value
+    [[ "${off}" == *"rc=0 read=open json=[{\"n\":5}] me=[bot] blocked=[false] pr-read=0"* ]]
+    for value in "" x " 3" "3 " 03 -1 1234567890 $'\xd9\xa1'; do
+        rm -f "${TEST_TMP}/loop-requests"
+        export PR_ATTEMPTS="${value}"
+        run _pr_read_in_the_loop on
+        [ "${output}" = "${off//pr-read=0/pr-read=1}" ]
+        [ "$(cat "${TEST_TMP}/loop-requests")" = "next 0" ]
+        rm -f "${TEST_TMP}/loop-requests"
+        export PR_ATTEMPTS=3 PR_DELAY="${value}"
+        run _pr_read_in_the_loop on
+        [ "${output}" = "${off//pr-read=0/pr-read=1}" ]
+        [ "$(cat "${TEST_TMP}/loop-requests")" = "next 0" ]
+        unset PR_ATTEMPTS PR_DELAY
+    done
+    # nor with the loop not the tool's run's
+    rm -f "${TEST_TMP}/loop-requests"
+    run _in_the_loop 'ONESHOT_RUN_LOOP=0 ONESHOT_RUN_PR_READ=1; fetch_pr_json() { return 1; }; pr_read_for_item 0 5; printf "%s\n" "$? ${_PR_READ}"'
+    [ "${output}" = "1 fetch-failed" ]
+    [ ! -e "${TEST_TMP}/loop-requests" ]
+}
+
+@test "take_run_start_up_mark hands the pull request read over only with the loop taken and run exec listing --pr-read" {
+    ONESHOT_RUN_REEXEC=1 ORCHESTRATOR_CMD_CHECKED=1 ORCHESTRATOR_CMD_CAPABILITIES="${PR_EXEC_CAPABILITIES}"
+    _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT=""
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/locks"
+    exec 9> "${ORCHESTRATOR_STATE_DIR}/locks/acme.lock"
+    _ONESHOT_RUN_LOCKED=1 _ONESHOT_RUN_GH_ME_GIVEN=1 _ONESHOT_RUN_GH_ME=tool-login
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0)
+
+    _ONESHOT_RUN_LOOP_READ=12 _ONESHOT_RUN_LOOP_WRITE=13 ONESHOT_RUN_PR_READ=x
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ ! -s "${TEST_TMP}/said" ]
+    [ "${ONESHOT_RUN_LOOP}" = 1 ]
+    [ "${ONESHOT_RUN_PR_READ}" = 1 ]
+
+    # slice 118's tool, which lists no --pr-read (or lists it for check alone): the loop, not the read, not a word
+    local caps
+    for caps in "${LOOP_EXEC_CAPABILITIES}" "${LOOP_EXEC_CAPABILITIES}run check --pr-read"$'\n'; do
+        ORCHESTRATOR_CMD_CAPABILITIES="${caps}" ONESHOT_RUN_PR_READ=x
+        take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+        [ ! -s "${TEST_TMP}/said" ]
+        [ "${ONESHOT_RUN_LOOP}" = 1 ]
+        [ "${ONESHOT_RUN_PR_READ}" = 0 ]
+    done
+    ORCHESTRATOR_CMD_CAPABILITIES="${PR_EXEC_CAPABILITIES}"
+
+    # no loop taken: no read either
+    _ONESHOT_RUN_LOOP_READ="" ONESHOT_RUN_PR_READ=x
+    take_run_start_up_mark acme 2> /dev/null
+    [ "${ONESHOT_RUN_LOOP}" = 0 ]
+    [ "${ONESHOT_RUN_PR_READ}" = 0 ]
+    _ONESHOT_RUN_LOOP_READ=12 ONESHOT_RUN_REEXEC=0 ONESHOT_RUN_PR_READ=x
+    take_run_start_up_mark acme 2> /dev/null
+    [ "${ONESHOT_RUN_PR_READ}" = 0 ]
+}
+
+@test "main reads a pull-request item's pull request through pr_read_for_item, with the index of the item it runs" {
+    local body
+    body=$(declare -f main)
+    grep -q '^ *if ! pr_read_for_item "\$((item_index - 1))" "\${item_id}"; then$' <<< "${body}"
+    # the direct path's read only: the open-PR pivot reads its pull request itself
+    [ "$(grep -cE '(^|[ !])pr_json=\$\(fetch_pr_json "\$\{item_id\}"\)' <<< "${body}")" -eq 0 ]
+    [ "$(grep -c 'pr_read_for_item ' <<< "${body}")" -eq 1 ]
 }

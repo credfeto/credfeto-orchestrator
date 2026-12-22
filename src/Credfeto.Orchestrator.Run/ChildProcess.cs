@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Threading;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -164,6 +165,89 @@ internal static class ChildProcess
         );
 
         return pid < 0 ? -pid : Wait(pid);
+    }
+
+    // "printf '%s' input | command > file" with the file opened on output (slice 119 of ~126: read_pr_fields' tool call,
+    // ORCHESTRATOR_CFWF_MCP_URL=... "${ORCHESTRATOR_CMD}" discovery pr-fields > "${fields_file}"): stdin a pipe the input
+    // is written to from another thread while the command runs (a command that ends before reading it all leaves the
+    // rest unwritten), stderr this process's; the status bash gave the command
+    public static int RunPipedToOutput(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals,
+        ReadOnlyMemory<byte> input,
+        int output
+    )
+    {
+        int[] pipe = new int[2];
+
+        if (NativeMethods.Pipe(descriptors: pipe, flags: CLOSE_ON_EXEC) != 0)
+        {
+            return CannotRun;
+        }
+
+        int pid;
+
+        try
+        {
+            pid = Spawn(
+                path: path,
+                arguments: arguments,
+                environment: environment,
+                redirect: actions =>
+                    NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: pipe[0], target: INPUT) == 0
+                    && NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: output, target: OUTPUT) == 0,
+                blockedSignals: blockedSignals
+            );
+        }
+        finally
+        {
+            _ = NativeMethods.Close(pipe[0]);
+        }
+
+        if (pid < 0)
+        {
+            _ = NativeMethods.Close(pipe[1]);
+
+            return -pid;
+        }
+
+        int writeEnd = pipe[1];
+        Thread writer = new(() => WriteThenClose(descriptor: writeEnd, bytes: input)) { IsBackground = true };
+        writer.Start();
+        int status = Wait(pid);
+        writer.Join();
+
+        return status;
+    }
+
+    // Writes the bytes, stopping at the first failure (a reader that has gone: SIGPIPE is ignored in this process), then
+    // closes the descriptor
+    private static void WriteThenClose(int descriptor, ReadOnlyMemory<byte> bytes)
+    {
+        byte[] all = bytes.ToArray();
+        int done = 0;
+
+        while (done < all.Length)
+        {
+            byte[] rest = all[done..];
+            nint written = NativeMethods.Write(descriptor: descriptor, buffer: rest, count: rest.Length);
+
+            if (written < 0)
+            {
+                if (Marshal.GetLastPInvokeError() == INTERRUPTED)
+                {
+                    continue;
+                }
+
+                break;
+            }
+
+            done += (int)written;
+        }
+
+        _ = NativeMethods.Close(descriptor);
     }
 
     // stdout through a pipe whose write end redirect places, read to its end, then the command waited for
@@ -389,8 +473,8 @@ internal static class ChildProcess
             && NativeMethods.SpawnAttributesFlags(attributes: attributes, flags: SET_SIGNAL_MASK) == 0;
     }
 
-    // Everything the pipe gives until every write end is closed, a read interrupted by a signal tried again
-    private static byte[] ReadToEnd(int readEnd)
+    // Everything the pipe (or file, slice 119 of ~126) gives until its end, a read interrupted by a signal tried again
+    internal static byte[] ReadToEnd(int readEnd)
     {
         ArrayBufferWriter<byte> output = new();
         byte[] buffer = new byte[READ_BYTES];

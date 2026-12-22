@@ -142,6 +142,57 @@ public sealed class RunCommandParserTests : TestBase
         Assert.Equal(expected: "--loop given more than once", actual: error);
     }
 
+    // --pr-read (slice 119 of ~126) takes no value, once, and needs --loop
+    [Fact]
+    public static void PrReadIsReadWithTheLoop()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "exec", "--pr-read", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.NotNull(command);
+        Assert.True(condition: command.PrRead, userMessage: "--pr-read");
+        Assert.True(condition: command.Loop, userMessage: "--loop");
+    }
+
+    [Fact]
+    public static void WithoutPrReadTheRunReadsNoPullRequest()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "exec", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out _
+        );
+
+        Assert.NotNull(command);
+        Assert.False(condition: command.PrRead, userMessage: "no --pr-read");
+    }
+
+    [Fact]
+    public static void PrReadWithoutTheLoopIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "check", "--pr-read", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--pr-read needs --loop", actual: error);
+    }
+
+    [Fact]
+    public static void PrReadGivenTwiceIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "check", "--pr-read", "--pr-read", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--pr-read given more than once", actual: error);
+    }
+
     [Fact]
     public static void LoopIsListedForBothCommands()
     {
@@ -610,6 +661,7 @@ public sealed class RunCommandParserTests : TestBase
                 "check --priorities-attempts",
                 "check --priorities-delay",
                 "check --priorities-url",
+                "check --pr-read",
                 "check --retention-days",
                 "check --serious-impact",
                 "check --start-up",
@@ -628,6 +680,7 @@ public sealed class RunCommandParserTests : TestBase
                 "exec --priorities-attempts",
                 "exec --priorities-delay",
                 "exec --priorities-url",
+                "exec --pr-read",
                 "exec --retention-days",
                 "exec --serious-impact",
                 "exec --start-up",

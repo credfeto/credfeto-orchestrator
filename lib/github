@@ -1217,3 +1217,22 @@ _work_queue_parse() {
     _ITEM_GATES=()
     return 3
 }
+
+# The pull request read of main's direct pull-request path (slice 119 of ~126 of #252): pull request <number> of
+# REPO_FULL, the loop's item <index>. The tool's run reads it when it drives the loop (run_pr_read, lib/pinned-exec),
+# else main's own steps run here: pr_json=$(fetch_pr_json), read_pr_fields, and $(pr_field state). Sets main's pr_json
+# (dynamic scoping) and _PR_READ: fetch-failed (returning 1), fields-failed (read_pr_fields failed, after its warning),
+# closed (the state is not OPEN) or open.
+# shellcheck disable=SC2034  # pr_json is main's local, set by dynamic scoping
+pr_read_for_item() {
+    local index="$1" item_id="$2"
+    if ! run_pr_read "${index}" "${item_id}"; then
+        _PR_READ="fetch-failed"
+        pr_json=$(fetch_pr_json "${item_id}") || return 1
+        _PR_READ="fields-failed"
+        read_pr_fields "${pr_json}" || return 0
+        _PR_READ=open
+        [ "$(pr_field state)" = OPEN ] || _PR_READ=closed
+    fi
+    [ "${_PR_READ}" != fetch-failed ]
+}
