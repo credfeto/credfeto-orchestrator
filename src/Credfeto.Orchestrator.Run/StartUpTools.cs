@@ -291,7 +291,7 @@ public sealed class StartUpTools : IStartUpTools
             return new(Status: NOT_FOUND, Output: ReadOnlyMemory<byte>.Empty);
         }
 
-        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.WithAssignment(
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.WithTemporaryAssignment(
             environment: ChildEnvironment.For(inherited: this.Inherited(), settings: settings, commandPath: found),
             name: MCP_URL_VARIABLE,
             value: values.McpUrl.Span
@@ -379,7 +379,7 @@ public sealed class StartUpTools : IStartUpTools
                 return NOT_FOUND;
             }
 
-            IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.WithAssignment(
+            IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.WithTemporaryAssignment(
                 environment: ChildEnvironment.For(inherited: this.Inherited(), settings: settings, commandPath: found),
                 name: MCP_URL_VARIABLE,
                 value: values.McpUrl.Span

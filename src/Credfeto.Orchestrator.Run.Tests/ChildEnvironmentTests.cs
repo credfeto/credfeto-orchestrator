@@ -131,6 +131,36 @@ public sealed class ChildEnvironmentTests : TestBase
         );
     }
 
+    // bash puts a temporary assignment (NAME=value command) first, the variable's exported entry gone from its place
+    // (after the entries it does not take as variables, which come first)
+    [Theory]
+    [InlineData("A=1,M=old,B=2,_=/bin/x", "M=new,A=1,B=2,_=/bin/x")]
+    [InlineData("A=1,B=2,_=/bin/x", "M=new,A=1,B=2,_=/bin/x")]
+    [InlineData("", "M=new")]
+    // bash passes on the entries it could not take as variables first, before the assignment
+    [InlineData("B C=2,1A=4,X=1,M=old,_=/bin/x", "B C=2,1A=4,M=new,X=1,_=/bin/x")]
+    [InlineData("B C=2,NOEQUALS,X=1", "B C=2,NOEQUALS,M=new,X=1")]
+    [InlineData("X=1,B C=2", "M=new,X=1,B C=2")]
+    public static void ATemporaryAssignmentComesFirst(string environment, string expected)
+    {
+        IReadOnlyList<ReadOnlyMemory<byte>> given =
+        [
+            .. environment
+                .Split(separator: ',', options: StringSplitOptions.RemoveEmptyEntries)
+                .Select(static e => new ReadOnlyMemory<byte>(Encoding.UTF8.GetBytes(e))),
+        ];
+
+        Assert.Equal(
+            expected: expected,
+            actual: string.Join(
+                separator: ',',
+                values: ChildEnvironment
+                    .WithTemporaryAssignment(environment: given, name: "M", value: "new"u8)
+                    .Select(static e => Encoding.UTF8.GetString(e.Span))
+            )
+        );
+    }
+
     private static IReadOnlyList<string> For(IReadOnlyList<string> inherited, EnvSettings settings)
     {
         return

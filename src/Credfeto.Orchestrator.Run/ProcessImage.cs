@@ -368,6 +368,7 @@ public sealed class ProcessImage : IProcessImage
     // descriptor table never name another file the child could open.
     private static void Serve(int pid, LoopService loop)
     {
+        loop.Skeleton.Child = pid;
         int child = (int)NativeMethods.SystemCall(number: PIDFD_OPEN, pid: pid, flags: 0);
 
         if (child < 0)

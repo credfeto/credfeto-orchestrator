@@ -26,6 +26,30 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         + "regenerate it with `dotnet run --project src/Credfeto.Orchestrator.Cmd -- --capabilities "
         + "> src/Credfeto.Orchestrator.Install/capabilities.txt`";
 
+    // The options run check and run exec both took after they shipped, in the order the list sorts them
+    private static readonly string[] RunOptions =
+    [
+        "child",
+        "component",
+        "config-dir",
+        "login-attempts",
+        "login-delay",
+        "loop",
+        "mcp-url",
+        "outage-status",
+        "owner",
+        "pr-read",
+        "priorities-attempts",
+        "priorities-delay",
+        "priorities-url",
+        "retention-days",
+        "serious-impact",
+        "start-up",
+        "state-dir",
+        "status-url",
+        "work",
+    ];
+
     [Fact]
     public async Task TheCommittedListIsThisBuildsListAsync()
     {
@@ -129,42 +153,8 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     {
         string[] expected =
         [
-            "run check --child",
-            "run check --component",
-            "run check --config-dir",
-            "run check --login-attempts",
-            "run check --login-delay",
-            "run check --loop",
-            "run check --mcp-url",
-            "run check --outage-status",
-            "run check --owner",
-            "run check --priorities-attempts",
-            "run check --priorities-delay",
-            "run check --priorities-url",
-            "run check --retention-days",
-            "run check --serious-impact",
-            "run check --start-up",
-            "run check --state-dir",
-            "run check --status-url",
-            "run check --work",
-            "run exec --child",
-            "run exec --component",
-            "run exec --config-dir",
-            "run exec --login-attempts",
-            "run exec --login-delay",
-            "run exec --loop",
-            "run exec --mcp-url",
-            "run exec --outage-status",
-            "run exec --owner",
-            "run exec --priorities-attempts",
-            "run exec --priorities-delay",
-            "run exec --priorities-url",
-            "run exec --retention-days",
-            "run exec --serious-impact",
-            "run exec --start-up",
-            "run exec --state-dir",
-            "run exec --status-url",
-            "run exec --work",
+            .. RunOptions.Select(static option => "run check --" + option),
+            .. RunOptions.Select(static option => "run exec --" + option),
             "state digest-due --collate",
             "state digest-due --ctype",
             "state env-unblock-attempts --collate",

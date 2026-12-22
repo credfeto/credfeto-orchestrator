@@ -135,6 +135,11 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int Pipe([Out] int[] descriptors, int flags);
 
+    // memfd_create(name, flags): the pull request read's hand-back (slice 119 of ~126)
+    [LibraryImport("libc", EntryPoint = "memfd_create", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int MemoryFile(byte[] name, uint flags);
+
     [LibraryImport("libc", EntryPoint = "write", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial nint Write(int descriptor, byte[] buffer, nint count);

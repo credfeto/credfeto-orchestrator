@@ -11,7 +11,7 @@ namespace Credfeto.Orchestrator.Run;
 //      --login-attempts <n> --login-delay <n> --priorities-url <url> --priorities-attempts <n>
 //      --priorities-delay <n> [--component <name>]... [--serious-impact <impact>]...
 //      [--outage-status <status>]... [--owner <owner>] [--path <PATH>] [--home <HOME>] [--ssh-auth-sock <path>]]
-//     [--child [--loop]] -- <arg>...
+//     [--child [--loop [--pr-read]]] -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
 // would take, then execs the tool with run exec, which runs that oneshot again with the arguments after "--"
@@ -28,8 +28,9 @@ namespace Credfeto.Orchestrator.Run;
 // PRIORITIES_URL, PRIORITIES_FETCH_RETRY_ATTEMPTS and PRIORITIES_FETCH_RETRY_DELAY_SECS the work queue is read with.
 // --child (slice 117 of ~123) takes no value: run exec then starts that oneshot as its child and waits for it, instead
 // of replacing itself with it. --loop (slice 118 of ~123) takes no value and needs --child and --start-up: run exec
-// then drives that oneshot's per-item loop over the work queue it read (LoopSkeleton). Bash hands the tick only to a
-// tool that lists them.
+// then drives that oneshot's per-item loop over the work queue it read (LoopSkeleton). --pr-read (slice 119 of ~126)
+// takes no value and needs --loop: the run then also reads a pull request item's pull request for that loop
+// (PullRequestRead). Bash hands the tick only to a tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -55,6 +56,8 @@ public static class RunCommandParser
     private const string CHILD = "--child";
 
     private const string LOOP = "--loop";
+
+    private const string PR_READ = "--pr-read";
 
     private const string COMMAND = "--command";
 
@@ -164,7 +167,8 @@ public static class RunCommandParser
     // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up, --state-dir,
     // --config-dir, --work, --retention-days and (slice 115 of ~122) --status-url, --mcp-url, --login-attempts,
     // --login-delay, --component, --serious-impact and --outage-status, and (slice 116 of ~122) --priorities-url,
-    // --priorities-attempts and --priorities-delay, and (slice 117 of ~123) --child, and (slice 118 of ~123) --loop
+    // --priorities-attempts and --priorities-delay, and (slice 117 of ~123) --child, and (slice 118 of ~123) --loop, and
+    // (slice 119 of ~126) --pr-read
     public static IReadOnlyList<string> OptionNames { get; } =
     [
         Check + " " + CHILD,
@@ -179,6 +183,7 @@ public static class RunCommandParser
         Check + " " + PRIORITIES_ATTEMPTS,
         Check + " " + PRIORITIES_DELAY,
         Check + " " + PRIORITIES_URL,
+        Check + " " + PR_READ,
         Check + " " + RETENTION_DAYS,
         Check + " " + SERIOUS_IMPACT,
         Check + " " + START_UP,
@@ -197,6 +202,7 @@ public static class RunCommandParser
         Exec + " " + PRIORITIES_ATTEMPTS,
         Exec + " " + PRIORITIES_DELAY,
         Exec + " " + PRIORITIES_URL,
+        Exec + " " + PR_READ,
         Exec + " " + RETENTION_DAYS,
         Exec + " " + SERIOUS_IMPACT,
         Exec + " " + START_UP,
@@ -231,7 +237,7 @@ public static class RunCommandParser
             args: args,
             values: values,
             lists: lists,
-            flags: out (bool StartUp, bool Child, bool Loop) flags,
+            flags: out (bool StartUp, bool Child, bool Loop, bool PrRead) flags,
             error: out error
         );
 
@@ -250,6 +256,11 @@ public static class RunCommandParser
             return Fail($"{LOOP} needs {CHILD} and {START_UP}", error: out error);
         }
 
+        if (flags.PrRead && !flags.Loop)
+        {
+            return Fail($"{PR_READ} needs {LOOP}", error: out error);
+        }
+
         RunCommand? command = Build(
             args: args,
             values: values,
@@ -259,21 +270,21 @@ public static class RunCommandParser
             error: out error
         );
 
-        return command is null ? null : command with { Child = flags.Child, Loop = flags.Loop };
+        return command is null ? null : command with { Child = flags.Child, Loop = flags.Loop, PrRead = flags.PrRead };
     }
 
-    // Reads the options before "--" into values (and lists, for those given any number of times) and the three that take
+    // Reads the options before "--" into values (and lists, for those given any number of times) and the four that take
     // no value into flags: where "--" is, or -1 with why not
     private static int ReadOptions(
         IReadOnlyList<string> args,
         Dictionary<string, int> values,
         Dictionary<string, List<int>> lists,
-        out (bool StartUp, bool Child, bool Loop) flags,
+        out (bool StartUp, bool Child, bool Loop, bool PrRead) flags,
         out string error
     )
     {
         int index = 2;
-        flags = (false, false, false);
+        flags = (false, false, false, false);
         error = string.Empty;
 
         while (index < args.Count && !StringComparer.Ordinal.Equals(x: args[index], y: END_OF_OPTIONS))
@@ -319,7 +330,7 @@ public static class RunCommandParser
 
     // One of the options that take no value: true when it is one and now set, false when it was given before, null when
     // the option is not one of them
-    private static bool? TakeFlag(string option, ref (bool StartUp, bool Child, bool Loop) flags)
+    private static bool? TakeFlag(string option, ref (bool StartUp, bool Child, bool Loop, bool PrRead) flags)
     {
         bool given;
 
@@ -337,6 +348,11 @@ public static class RunCommandParser
         {
             given = flags.Loop;
             flags.Loop = true;
+        }
+        else if (StringComparer.Ordinal.Equals(x: option, y: PR_READ))
+        {
+            given = flags.PrRead;
+            flags.PrRead = true;
         }
         else
         {

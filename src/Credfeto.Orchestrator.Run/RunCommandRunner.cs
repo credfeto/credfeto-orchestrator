@@ -23,7 +23,8 @@ namespace Credfeto.Orchestrator.Run;
 // re-run takes the mark by its parent's pid, which is the pid bash marked (lib/pinned-exec's take_run_exec_mark). With
 // --loop (slice 118 of ~123) it also drives that child's per-item loop over the work queue it read: the child asks it
 // for the next item before each one, over a channel the child opens through this process's descriptor table
-// (LoopChannel, LoopSkeleton).
+// (LoopChannel, LoopSkeleton), and with --pr-read (slice 119 of ~126) it reads a pull request item's pull request for
+// it when asked (PullRequestRead).
 public sealed class RunCommandRunner
 {
     public const int Ready = 0;
@@ -273,6 +274,18 @@ public sealed class RunCommandRunner
         return (status, false);
     }
 
+    // The loop's service (slice 118 of ~123): the channel and the skeleton over the work queue's items, with the pull
+    // request reader with --pr-read (slice 119 of ~126)
+    private static LoopService Loop(RunCommand command, LoopChannel channel, int count)
+    {
+        PullRequestRead? reader =
+            command.PrRead && OperatingSystem.IsLinux()
+                ? new PullRequestRead(new PullRequestReadTools(command.BlockedSignals))
+                : null;
+
+        return new(channel: channel, skeleton: new(count: count, reader: reader));
+    }
+
     // --child (slice 117 of ~123): oneshot started as the exec would have run it, the work queue's descriptor
     // (queue.Descriptor, -1 for none) then closed here, as the child has its own; waited for, and ended as it ended. Ran
     // is false only when it could not be started. With --loop (slice 118 of ~123) and a work queue handed over, the
@@ -329,7 +342,7 @@ public sealed class RunCommandRunner
         int waitStatus = this._process.WaitForwarding(
             pid: pid,
             forward: FORWARDED & ~command.IgnoredSignals,
-            loop: channel is null ? null : new LoopService(channel: channel, skeleton: new(queue.ItemCount))
+            loop: channel is null ? null : Loop(command: command, channel: channel, count: queue.ItemCount)
         );
 
         if (waitStatus < 0)

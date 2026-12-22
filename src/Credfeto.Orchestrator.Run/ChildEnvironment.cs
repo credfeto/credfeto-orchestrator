@@ -90,8 +90,7 @@ public static class ChildEnvironment
         ];
     }
 
-    // name=value before a command (bash's temporary assignment, as lib/github's ORCHESTRATOR_CFWF_MCP_URL="..." before
-    // the tool): environment with that entry in place of name's, or added when it has none
+    // environment with name=value in place of name's entry, or added last when it has none (as bash sets "_")
     public static IReadOnlyList<ReadOnlyMemory<byte>> WithAssignment(
         IReadOnlyList<ReadOnlyMemory<byte>> environment,
         string name,
@@ -102,6 +101,52 @@ public static class ChildEnvironment
         Put(environment: assigned, name: name, value: value);
 
         return assigned;
+    }
+
+    // name=value before a command (bash's temporary assignment, as lib/github's ORCHESTRATOR_CFWF_MCP_URL="..." before
+    // the tool), as bash orders it: the entries it passes on without taking as variables (names that are not shell
+    // identifiers), which it puts first, then the assignment, then the rest without name's entry
+    public static IReadOnlyList<ReadOnlyMemory<byte>> WithTemporaryAssignment(
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        string name,
+        ReadOnlySpan<byte> value
+    )
+    {
+        int first = 0;
+
+        while (first < environment.Count && !IsIdentifier(environment[first].Span))
+        {
+            ++first;
+        }
+
+        return
+        [
+            .. environment.Take(first),
+            Entry(name: name, value: value),
+            .. environment.Skip(first).Where(e => !StringComparer.Ordinal.Equals(x: Name(e.Span), y: name)),
+        ];
+    }
+
+    // Whether the entry's name is a shell identifier (a letter or "_", then letters, digits and "_"), as bash takes one
+    // as a variable
+    private static bool IsIdentifier(ReadOnlySpan<byte> entry)
+    {
+        int equals = entry.IndexOf((byte)'=');
+
+        if (equals <= 0 || char.IsAsciiDigit((char)entry[0]))
+        {
+            return false;
+        }
+
+        foreach (byte b in entry[..equals])
+        {
+            if (!char.IsAsciiLetterOrDigit((char)b) && b != (byte)'_')
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // An exported setting with the value load_env_config left it with
