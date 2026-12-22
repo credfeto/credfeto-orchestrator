@@ -88,6 +88,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): first-day-due read leaves out --ctype/--collate an older tool lacks
 - Set persist-credentials on checkout steps and clear zizmor findings in repo-owned workflows
 - Shellcheck SC2336, SC2337 and SC2115 findings in agent scripts and tests (#2111)
+- PR rebases route ordinary conflicts to Code Fixer and re-run the review loop instead of stopping
 ### Changed
 - .NET rewrite (#252): the tool works out the resume time of a Claude 429 rate limit
 - .NET rewrite (#252): the tool decides oneshot's runaway backstop and a PR's first touch
