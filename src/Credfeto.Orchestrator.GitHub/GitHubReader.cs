@@ -23,6 +23,7 @@ public sealed class GitHubReader : IGitHubReader
     private const string REPO_COLLABORATORS = "repo_collaborators";
     private const string COMMIT_CHECK_RUNS = "commit_check_runs";
     private const string REPO_INVITATION_LIST = "repo_invitation_list";
+    private const string PR_CHECKS = "pr_checks";
 
     private readonly IMcpToolCaller _tools;
 
@@ -522,6 +523,43 @@ public sealed class GitHubReader : IGitHubReader
         );
 
         return result.Running is { } running and >= 0 ? running : throw Unexpected(COMMIT_CHECK_RUNS);
+    }
+
+    public async ValueTask<RequiredCheckState> PullRequestRequiredCheckStateAsync(
+        string repository,
+        int pullRequest,
+        CancellationToken cancellationToken
+    )
+    {
+        // pr_checks judges only the required checks unless asked for all of them; they come from the base branch's
+        // rules, so a required check that never reported on the head commit is listed too, with reported false
+        PullRequestChecksResult result = await this.CallAsync(
+            tool: PR_CHECKS,
+            arguments: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["repo"] = McpArgument.Of(repository),
+                ["pr"] = McpArgument.Of(pullRequest),
+            },
+            typeInfo: GitHubJsonContext.Default.PullRequestChecksResult,
+            cancellationToken: cancellationToken
+        );
+
+        if (
+            result
+                is not {
+                    NotReported: >= 0 and int notReported,
+                    RunningCheckRuns: >= 0 and int running,
+                    Checks: { } checks
+                }
+            || checks.Any(check => check?.Reported is null)
+        )
+        {
+            throw Unexpected(PR_CHECKS);
+        }
+
+        int reported = checks.Count(check => check?.Reported == true);
+
+        return new(NotReported: notReported, Reported: reported, Running: running);
     }
 
     private async ValueTask<T> CallAsync<T>(

@@ -9,6 +9,7 @@ checks next-phase
 checks priority-for-labels
 checks required-check-names
 checks session-progress-reason
+checks stale-workflow
 config disk-space
 config env
 config required-tools

@@ -14,6 +14,7 @@ namespace Credfeto.Orchestrator.GitHub;
 [JsonSerializable(typeof(RepositoryCollaboratorsResult))]
 [JsonSerializable(typeof(RepositoryInvitationsResult))]
 [JsonSerializable(typeof(CommitCheckRunsResult))]
+[JsonSerializable(typeof(PullRequestChecksResult))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(int))]

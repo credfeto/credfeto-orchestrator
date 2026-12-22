@@ -148,4 +148,13 @@ internal sealed class FakeGitHubReader : IGitHubReader
     {
         throw new NotSupportedException();
     }
+
+    public ValueTask<RequiredCheckState> PullRequestRequiredCheckStateAsync(
+        string repository,
+        int pullRequest,
+        CancellationToken cancellationToken
+    )
+    {
+        throw new NotSupportedException();
+    }
 }

@@ -8,6 +8,7 @@ namespace Credfeto.Orchestrator.Commands;
 
 // checks required-check-names --repo <owner/repo> --pr <number>
 // checks has-running-check-runs --repo <owner/repo> --sha <commit>
+// checks stale-workflow --repo <owner/repo> --pr <number>
 // The checks reads that ask GitHub through the cfwf MCP server; the other checks queries answer from their arguments
 // alone (ChecksCommandParser). Both options are required, once, in either order; --repo and --sha may be empty, as
 // the shell function's arguments may be
@@ -19,7 +20,7 @@ public static class ChecksReadCommandParser
     private const string PR = "pr";
     private const string SHA = "sha";
 
-    private const string READS = "required-check-names or has-running-check-runs";
+    private const string READS = "required-check-names, has-running-check-runs or stale-workflow";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, ChecksRead> ByName = new Dictionary<string, ChecksRead>(
@@ -28,6 +29,7 @@ public static class ChecksReadCommandParser
     {
         ["required-check-names"] = ChecksRead.REQUIRED_CHECK_NAMES,
         ["has-running-check-runs"] = ChecksRead.HAS_RUNNING_CHECK_RUNS,
+        ["stale-workflow"] = ChecksRead.STALE_WORKFLOW,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -49,7 +51,7 @@ public static class ChecksReadCommandParser
         }
 
         ChecksRead read = ByName[args[1]];
-        string other = read == ChecksRead.REQUIRED_CHECK_NAMES ? PR : SHA;
+        string other = read == ChecksRead.HAS_RUNNING_CHECK_RUNS ? SHA : PR;
         Dictionary<string, string> options = [with(StringComparer.Ordinal)];
 
         for (int index = 2; index + 1 < args.Count; index += 2)
@@ -72,12 +74,13 @@ public static class ChecksReadCommandParser
             return null;
         }
 
-        return read == ChecksRead.REQUIRED_CHECK_NAMES
-            ? PullRequestRead(read: read, options: options, error: out error)
-            : Complete(new(Read: read, Repository: options[REPO], PullRequest: 0, Sha: options[SHA]), error: out error);
+        return read == ChecksRead.HAS_RUNNING_CHECK_RUNS
+            ? Complete(new(Read: read, Repository: options[REPO], PullRequest: 0, Sha: options[SHA]), error: out error)
+            : PullRequestRead(name: args[1], read: read, options: options, error: out error);
     }
 
     private static ChecksReadCommand? PullRequestRead(
+        string name,
         ChecksRead read,
         Dictionary<string, string> options,
         out string error
@@ -93,7 +96,7 @@ public static class ChecksReadCommandParser
             || pullRequest <= 0
         )
         {
-            error = $"checks required-check-names needs --{PR} to be a pull request number, not '{options[PR]}'";
+            error = $"checks {name} needs --{PR} to be a pull request number, not '{options[PR]}'";
 
             return null;
         }

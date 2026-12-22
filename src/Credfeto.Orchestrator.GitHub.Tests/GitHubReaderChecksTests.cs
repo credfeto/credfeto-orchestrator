@@ -137,4 +137,60 @@ public sealed class GitHubReaderChecksTests : TestBase
             actual: exception.Message
         );
     }
+
+    [Fact]
+    public async Task TheRequiredCheckStateIsAskedOfPrChecksAsync()
+    {
+        FakeMcpToolCaller tools = new(
+            result: """
+            {"repo":"org/repo","sha":"abc","verdict":"Pending","passed":1,"failed":1,"pending":2,"notReported":2,
+             "runningCheckRuns":0,"checks":[
+              {"name":"build","verdict":"Passed","required":true,"reported":true},
+              {"name":"test","verdict":"Failed","required":true,"reported":true},
+              {"name":"lint-code-actionlint","verdict":"Pending","required":true,"reported":false},
+              {"name":"lint-code-shellcheck","verdict":"Pending","required":true,"reported":false}
+            ]}
+            """,
+            error: null
+        );
+
+        RequiredCheckState state = await new GitHubReader(tools).PullRequestRequiredCheckStateAsync(
+            repository: "org/repo",
+            pullRequest: 7,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: new RequiredCheckState(NotReported: 2, Reported: 2, Running: 0), actual: state);
+        Assert.Equal(expected: "pr_checks", actual: tools.Tool);
+        Assert.Equal(
+            expected: new Dictionary<string, string>(StringComparer.Ordinal) { ["repo"] = "org/repo", ["pr"] = "7" },
+            actual: tools.Arguments
+        );
+    }
+
+    [Theory]
+    [InlineData("""{"runningCheckRuns":0,"checks":[]}""")]
+    [InlineData("""{"notReported":0,"checks":[]}""")]
+    [InlineData("""{"notReported":0,"runningCheckRuns":0}""")]
+    [InlineData("""{"notReported":-1,"runningCheckRuns":0,"checks":[]}""")]
+    [InlineData("""{"notReported":0,"runningCheckRuns":-1,"checks":[]}""")]
+    [InlineData("""{"notReported":0,"runningCheckRuns":0,"checks":[{"name":"build"}]}""")]
+    [InlineData("""{"notReported":0,"runningCheckRuns":0,"checks":[null]}""")]
+    public async Task ARequiredCheckStateInAnotherShapeIsAFailedReadAsync(string result)
+    {
+        GitHubReadException exception = await Assert.ThrowsAsync<GitHubReadException>(() =>
+            new GitHubReader(new FakeMcpToolCaller(result: result, error: null))
+                .PullRequestRequiredCheckStateAsync(
+                    repository: "org/repo",
+                    pullRequest: 7,
+                    cancellationToken: this.CancellationToken()
+                )
+                .AsTask()
+        );
+
+        Assert.Equal(
+            expected: "the cfwf MCP server's pr_checks result is not in the expected shape",
+            actual: exception.Message
+        );
+    }
 }

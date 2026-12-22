@@ -43,14 +43,67 @@ public sealed class ChecksReadCommandRunner
         CancellationToken cancellationToken
     )
     {
-        return command.Read == ChecksRead.REQUIRED_CHECK_NAMES
-            ? this.RequiredCheckNamesAsync(
+        return command.Read switch
+        {
+            ChecksRead.REQUIRED_CHECK_NAMES => this.RequiredCheckNamesAsync(
                 command: command,
                 output: output,
                 error: error,
                 cancellationToken: cancellationToken
-            )
-            : this.HasRunningCheckRunsAsync(command: command, error: error, cancellationToken: cancellationToken);
+            ),
+            ChecksRead.STALE_WORKFLOW => this.StaleWorkflowAsync(
+                command: command,
+                output: output,
+                error: error,
+                cancellationToken: cancellationToken
+            ),
+            _ => this.HasRunningCheckRunsAsync(command: command, error: error, cancellationToken: cancellationToken),
+        };
+    }
+
+    // What the stale-workflow read prints: how many of the checks GitHub requires for merging the pull request have
+    // not reported on its head commit, how many have, and how many check runs on it are still running, on one line
+    public static string StaleWorkflow(RequiredCheckState state)
+    {
+        return string.Create(
+            provider: CultureInfo.InvariantCulture,
+            $"{state.NotReported} {state.Reported} {state.Running}\n"
+        );
+    }
+
+    private async ValueTask<int> StaleWorkflowAsync(
+        ChecksReadCommand command,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            RequiredCheckState state = await this._github.PullRequestRequiredCheckStateAsync(
+                repository: command.Repository,
+                pullRequest: command.PullRequest,
+                cancellationToken: cancellationToken
+            );
+
+            await output.WriteAsync(StaleWorkflow(state).AsMemory(), cancellationToken);
+            await output.FlushAsync(cancellationToken);
+
+            return ExitCodes.Success;
+        }
+        catch (GitHubReadException exception)
+        {
+            return await ProblemAsync(
+                error: error,
+                message: exception.Message,
+                exitCode: ExitCodes.Failure,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            return ExitCodes.Cancelled;
+        }
     }
 
     // The names of the checks GitHub requires for merging the pull request, as fetch_pr_required_check_names prints
