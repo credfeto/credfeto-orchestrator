@@ -76,6 +76,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN hands the tick to the tool run, which re-runs oneshot
 ### Fixed
 - Workflows tag required jobs `@@required: merge`, so branch-protection sync runs again
+- Managed settings allow `Bash(acceptance-test)`; the entry was misspelt `Basj` and never matched
 - state ensure-item-dir answers for the PR-to-Issue pivot link instead of refusing it (#2215)
 - A push that would drop commits a stale branch never held is refused, in oneshot and agents (#2142)
 - Trusted users and Apps split: board invites no longer fail on the code scanning bot (#2181)
