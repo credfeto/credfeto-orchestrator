@@ -222,6 +222,38 @@ setup_stale_pr_main() {
     no_gh_call_matching 'no known blocking reason'
 }
 
+@test "main rebases a stale PR only once: a later head still missing required checks gets the usual handling, the reason naming them (#2313)" {
+    tool_stub_answer 0 "3 20 0" checks stale-workflow
+    setup_stale_pr_main def
+    : > "$(pr_stale_workflow_routed_file_path 5)"
+
+    run main
+    [ "${status}" -eq 0 ]
+    [[ "${output}" != *"treating as BEHIND"* ]]
+    [ ! -f "${TEST_TMP}/rebase_log" ]
+    grep -q "pr comment 5 --repo org/repo --body This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted: 3 required check(s) have still not reported after the branch was brought up to date with its base once" "${GH_CALL_LOG}"
+    [ "$(cut -d' ' -f3 "$(pr_stale_workflow_file_path 5)")" = unresolved ]
+}
+
+@test "main clears the rebased-once marker when every required check has reported (#2313)" {
+    tool_stub_answer 0 "0 49 0" checks stale-workflow
+    setup_stale_pr_main
+    : > "$(pr_stale_workflow_routed_file_path 5)"
+
+    run main
+    [ "${status}" -eq 0 ]
+    [ ! -f "$(pr_stale_workflow_routed_file_path 5)" ]
+}
+
+@test "main marks a PR it rebased or asked Dependabot about as routed (#2313)" {
+    tool_stub_answer 0 "33 16 0" checks stale-workflow
+    setup_stale_pr_main
+
+    run main
+    [ "${status}" -eq 0 ]
+    [ -f "$(pr_stale_workflow_routed_file_path 5)" ]
+}
+
 # --- human gates are left alone ---------------------------------------------------------------------------------
 
 @test "main leaves a Blocked stale PR alone: no read, no rebase, no Dependabot comment, and its label kept (#2313)" {
