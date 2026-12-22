@@ -264,6 +264,11 @@ _ONESHOT_RUN_LOOP_WRITE=""
 # usable answer
 # shellcheck disable=SC2034  # set and read by lib/pinned-exec
 ONESHOT_RUN_PR_READ=0
+# 1 in that re-run when the tool's run, which reads the pull request, also takes its Blocked step for main (slice 120
+# of ~127 of #252, take_run_start_up_mark); run_pr_blocked sets it back to 0 when the tool's run refuses or gives no
+# usable answer
+# shellcheck disable=SC2034  # set and read by lib/pinned-exec
+ONESHOT_RUN_PR_BLOCKED=0
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"
 # Where the self-install (see ORCHESTRATOR_CMD above) installs from. The feed URL is the
@@ -925,6 +930,17 @@ _PR_FIELDS_LABELS=()
 # fetch-failed, fields-failed, closed or open
 # shellcheck disable=SC2034  # set by lib/github and lib/pinned-exec, read by oneshot
 _PR_READ=""
+# The loop index of the item whose pull request the tool's run read, open (run_pr_read, slice 120 of ~127 of #252):
+# only that item's Blocked step is asked of the run (run_pr_blocked); empty when the last read was not the run's
+# shellcheck disable=SC2034  # set and read by lib/pinned-exec
+_PR_READ_BY_RUN=""
+# 1 when the tool's run took main's Blocked step for the pull request and re-armed it too (clear_blocked_marker and
+# reset_env_unblock_attempts), which main then does not run again (pr_blocked_for_item, lib/github, slice 120 of ~127)
+# shellcheck disable=SC2034  # set by lib/github and lib/pinned-exec, read by oneshot
+_PR_BLOCKED_REARMED=0
+# The environment this shell gives the commands it runs, as run_pr_blocked read it for the tool's run
+# shellcheck disable=SC2034  # set and read by lib/pinned-exec
+_RUN_PR_BLOCKED_ENVIRON=()
 # The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
 # title as jq -r gives them and an empty assignee answer, as none is asked for since issue_standoff_verdict decides the
 # stand-off (from the tool; empty when no read filled it).
