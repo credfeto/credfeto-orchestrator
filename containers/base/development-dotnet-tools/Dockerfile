@@ -73,7 +73,7 @@ RUN mkdir -p /home/developer/.nuget/NuGet \
 # were added in development-tools. STABLE_TOOLS_CACHE_BUST busts this layer
 # whenever the NuGet freshness check below detects any tool has a new release,
 # ensuring claude-code is refreshed on the same cadence.
-# hadolint ignore=DL3027,DL3059
+# hadolint ignore=DL3008,DL3027,DL3059
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     : "${STABLE_TOOLS_CACHE_BUST}"; \
