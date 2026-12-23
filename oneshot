@@ -75,7 +75,12 @@ source "${ONESHOT_DIR}/lib/podman" \
 # shellcheck source=lib/self-install disable=SC1091
 source "${ONESHOT_DIR}/lib/self-install" \
     || { printf 'oneshot: FATAL: failed to source %s/lib/self-install\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/pinned-exec disable=SC1091
+# lib/pinned-exec is not followed (source=/dev/null): following every library from here
+# takes `shellcheck -x` past the shellcheck lint's 6 GiB address-space cap (it needs about
+# 6.25 GiB; without this one, 4.75 GiB). It is the least coupled library: oneshot calls five
+# of its functions and reads none of its globals. It is still linted on its own as a
+# ShellCheck library, as every lib/ file is (#2320).
+# shellcheck source=/dev/null disable=SC1091
 source "${ONESHOT_DIR}/lib/pinned-exec" \
     || { printf 'oneshot: FATAL: failed to source %s/lib/pinned-exec\n' "${ONESHOT_DIR}" >&2; exit 1; }
 
