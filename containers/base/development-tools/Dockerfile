@@ -170,6 +170,7 @@ RUN useradd -m -s /bin/bash developer
 # carries the daily cron. --force-confdef/--force-confold make the upgrade fully unattended:
 # without them, a package shipping a changed default conffile would otherwise try to prompt,
 # get EOF on this build's non-interactive stdin, and abort.
+# hadolint ignore=DL3008
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     : "${APT_UPGRADE_CACHE_BUST}"; \
@@ -237,6 +238,7 @@ RUN : "${APT_UPGRADE_CACHE_BUST}"; \
 # Added via the upstream apt source so we track gh releases automatically
 # (within the version range the keyring covers). The repo ships a signed
 # Release file so no --allow-unauthenticated is needed.
+# hadolint ignore=DL3008
 RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
     && apt-get update && apt-get install -y --no-install-recommends gh \

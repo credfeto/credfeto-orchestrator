@@ -44,6 +44,7 @@ ENV NPM_CONFIG_REGISTRY=https://npm.markridgwell.com/
 # executing remotely-fetched code without integrity verification. The signing
 # key is checked against a pinned SHA256 before being dearmored into a keyring
 # that apt then verifies the repo's Release file against.
+# hadolint ignore=DL3008
 RUN ARCH=$(dpkg --print-architecture) \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /tmp/nodesource.key \
     && echo "${NODESOURCE_GPG_KEY_SHA256}  /tmp/nodesource.key" | sha256sum -c - \

@@ -76,6 +76,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN hands the tick to the tool run, which re-runs oneshot
 ### Fixed
 - Workflows tag required jobs `@@required: merge`, so branch-protection sync runs again
+- Managed settings allow `Bash(acceptance-test)`; the entry was misspelt `Basj` and never matched
 - state ensure-item-dir answers for the PR-to-Issue pivot link instead of refusing it (#2215)
 - A push that would drop commits a stale branch never held is refused, in oneshot and agents (#2142)
 - Trusted users and Apps split: board invites no longer fail on the code scanning bot (#2181)
@@ -88,6 +89,8 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): first-day-due read leaves out --ctype/--collate an older tool lacks
 - Set persist-credentials on checkout steps and clear zizmor findings in repo-owned workflows
 - Shellcheck SC2336, SC2337 and SC2115 findings in agent scripts and tests (#2111)
+- Lint baseline: command-allowlist ends in one newline; apt installs carry hadolint DL3008 ignores
+- oneshot: shellcheck no longer follows lib/pinned-exec, so its lint fits the 6 GiB memory cap
 ### Changed
 - .NET rewrite (#252): the tool works out the resume time of a Claude 429 rate limit
 - .NET rewrite (#252): the tool decides oneshot's runaway backstop and a PR's first touch
