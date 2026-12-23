@@ -193,6 +193,235 @@ public sealed class LoopSkeletonTests : TestBase
         Assert.Empty(tools.Calls);
     }
 
+    // The Blocked step (slice 120 of ~127): "blocked", the index, nine values and the environment's entries, answered
+    // for the item given last whose pull request was read last, open, with the same number and repository
+    [Fact]
+    public static void TheBlockedStepOfThePullRequestReadLastIsAnswered()
+    {
+        (LoopSkeleton skeleton, FakePullRequestBlockedTools blocked) = WithBlocked(count: 2, carriesBlocked: false);
+
+        Assert.Equal(expected: @"item\00\0", actual: Escaped(skeleton.Take("next\00\0"u8)));
+        Assert.Equal(expected: @"read\0open\0\042\0", actual: Escaped(skeleton.Take(ReadRequest("0"))));
+        Assert.Equal(expected: @"blocked\0unblocked\0", actual: Escaped(skeleton.Take(BlockedRequest("0"))));
+        Assert.StartsWith(
+            expectedStartString: "read /opt/tool /opt/tool state marker --session-dir /s --type PullRequest --id 5 ",
+            actualString: blocked.Calls[0],
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Equal(
+            expected: ["A=1", "_=/opt/tool", "B="],
+            actual: blocked.Environments[0].Select(static e => Encoding.UTF8.GetString(e.Span)).ToArray()
+        );
+        Assert.Equal(expected: @"item\01\0", actual: Escaped(skeleton.Take("next\01\0"u8)));
+    }
+
+    // From the read's own fields, never the request: nothing run
+    [Fact]
+    public static void APullRequestReadAsBlockedIsBlocked()
+    {
+        (LoopSkeleton skeleton, FakePullRequestBlockedTools blocked) = WithBlocked(count: 1, carriesBlocked: true);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+
+        Assert.Equal(expected: @"blocked\0blocked\0", actual: Escaped(skeleton.Take(BlockedRequest("0"))));
+        Assert.Empty(blocked.Calls);
+    }
+
+    [Theory]
+    [InlineData("before any read")]
+    [InlineData("another index")]
+    [InlineData("another number")]
+    [InlineData("another repository")]
+    [InlineData("a read refused")]
+    [InlineData("a later item")]
+    [InlineData("asked twice")]
+    public static void TheBlockedStepOfAnythingElseIsRefused(string situation)
+    {
+        (LoopSkeleton skeleton, FakePullRequestBlockedTools blocked) = WithBlocked(count: 3, carriesBlocked: false);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take("next\01\0"u8);
+        string index = "1";
+        string number = "5";
+        string repository = "acme/r1";
+
+        switch (situation)
+        {
+            case "before any read":
+                break;
+            case "a read refused":
+                _ = skeleton.Take(ReadRequest("0"));
+
+                break;
+            case "a later item":
+                _ = skeleton.Take(ReadRequest("1"));
+                _ = skeleton.Take("next\02\0"u8);
+
+                break;
+            case "asked twice":
+                _ = skeleton.Take(ReadRequest("1"));
+                Assert.Equal(expected: @"blocked\0unblocked\0", actual: Escaped(skeleton.Take(BlockedRequest("1"))));
+                blocked.Calls.Clear();
+
+                break;
+            default:
+                _ = skeleton.Take(ReadRequest("1"));
+                index = Is(situation, "another index") ? "0" : index;
+                number = Is(situation, "another number") ? "6" : number;
+                repository = Is(situation, "another repository") ? "acme/r2" : repository;
+
+                break;
+        }
+
+        Assert.Equal(
+            expected: @"blocked\0refused\0",
+            actual: Escaped(skeleton.Take(BlockedRequest(index: index, number: number, repository: repository)))
+        );
+        Assert.Empty(blocked.Calls);
+    }
+
+    // A closed pull request's read leaves nothing for the step
+    [Fact]
+    public static void AfterAClosedReadTheStepIsRefused()
+    {
+        FakePullRequestReadTools tools = new()
+        {
+            ToolOutput = Encoding.ASCII.GetBytes(
+                "CLOSED\0"
+                    + string.Concat(
+                        Enumerable.Range(start: 1, count: 20).Select(static i => i == 10 ? "false\0" : "f\0")
+                    )
+            ),
+        };
+        tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: "{}"));
+        FakePullRequestBlockedTools blocked = new();
+        LoopSkeleton skeleton = new(count: 1, reader: new(tools), blocked: new(blocked));
+        _ = skeleton.Take("next\00\0"u8);
+
+        Assert.Equal(expected: @"read\0closed\0\042\0", actual: Escaped(skeleton.Take(ReadRequest("0"))));
+        Assert.Equal(expected: @"blocked\0refused\0", actual: Escaped(skeleton.Take(BlockedRequest("0"))));
+        Assert.Empty(blocked.Calls);
+    }
+
+    [Fact]
+    public static void WithoutTheStepABlockedRequestStopsTheAnswers()
+    {
+        (LoopSkeleton skeleton, _) = WithReader(2);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+
+        Assert.Null(skeleton.Take(BlockedRequest("0")));
+        Assert.Null(skeleton.Take("next\01\0"u8));
+    }
+
+    [Fact]
+    public static void ABlockedRequestInPiecesIsAnsweredOnceWhole()
+    {
+        (LoopSkeleton skeleton, _) = WithBlocked(count: 1, carriesBlocked: false);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        byte[] request = BlockedRequest("0");
+
+        for (int i = 0; i < request.Length - 1; ++i)
+        {
+            Assert.Equal(expected: string.Empty, actual: Escaped(skeleton.Take(request.AsSpan(start: i, length: 1))));
+        }
+
+        Assert.Equal(
+            expected: @"blocked\0unblocked\0",
+            actual: Escaped(skeleton.Take(request.AsSpan(request.Length - 1)))
+        );
+    }
+
+    [Theory]
+    [InlineData("", "set", "set", "3")]
+    [InlineData("x", "set", "set", "3")]
+    [InlineData("0", "yes", "set", "3")]
+    [InlineData("0", "set", "SET", "3")]
+    [InlineData("0", "set", "set", "")]
+    [InlineData("0", "set", "set", "x")]
+    [InlineData("0", "set", "set", "1234567")]
+    public static void AMalformedBlockedRequestStopsTheAnswersForGood(
+        string index,
+        string pathSet,
+        string homeSet,
+        string count
+    )
+    {
+        (LoopSkeleton skeleton, FakePullRequestBlockedTools blocked) = WithBlocked(count: 2, carriesBlocked: false);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+
+        Assert.Null(skeleton.Take(BlockedRequest(index: index, pathSet: pathSet, homeSet: homeSet, count: count)));
+        Assert.Null(skeleton.Take("next\01\0"u8));
+        Assert.Empty(blocked.Calls);
+    }
+
+    // A kind's start waits for the rest; a start no kind has stops the answers
+    [Theory]
+    [InlineData("b", false)]
+    [InlineData("blocke", false)]
+    [InlineData("p", false)]
+    [InlineData("blockedx", true)]
+    [InlineData("bx", true)]
+    [InlineData("prx", true)]
+    public static void OnlyAKindsStartWaits(string written, bool stops)
+    {
+        (LoopSkeleton skeleton, _) = WithBlocked(count: 1, carriesBlocked: false);
+
+        Assert.Equal(expected: stops, actual: skeleton.Take(Encoding.ASCII.GetBytes(written)) is null);
+    }
+
+    private static bool Is(string situation, string name)
+    {
+        return StringComparer.Ordinal.Equals(x: situation, y: name);
+    }
+
+    private static (LoopSkeleton Skeleton, FakePullRequestBlockedTools Blocked) WithBlocked(
+        int count,
+        bool carriesBlocked
+    )
+    {
+        string field = carriesBlocked ? "true\0" : "false\0";
+        FakePullRequestReadTools tools = new()
+        {
+            ToolOutput = Encoding.ASCII.GetBytes(
+                "OPEN\0" + string.Concat(Enumerable.Range(start: 1, count: 20).Select(i => i == 10 ? field : "f\0"))
+            ),
+        };
+        tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: "{}"));
+        tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: "{}"));
+        FakePullRequestBlockedTools blocked = new();
+
+        return (new(count: count, reader: new(tools), blocked: new(blocked)), blocked);
+    }
+
+    private static byte[] BlockedRequest(
+        string index,
+        string number = "5",
+        string repository = "acme/r1",
+        string pathSet = "set",
+        string homeSet = "set",
+        string count = "3"
+    )
+    {
+        return Encoding.UTF8.GetBytes(
+            "blocked\0"
+                + index
+                + "\0"
+                + number
+                + "\0"
+                + repository
+                + "\0/s\0/opt/tool\0"
+                + pathSet
+                + "\0/bin\0"
+                + homeSet
+                + "\0/home/x\0"
+                + count
+                + "\0"
+                + "A=1\0_=/usr/bin/cat\0B=\0"
+        );
+    }
+
     private static (LoopSkeleton Skeleton, FakePullRequestReadTools Tools) WithReader(int count)
     {
         FakePullRequestReadTools tools = new()

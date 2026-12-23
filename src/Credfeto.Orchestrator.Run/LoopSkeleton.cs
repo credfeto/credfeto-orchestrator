@@ -15,8 +15,13 @@ namespace Credfeto.Orchestrator.Run;
 // index (the one given last), the request's twelve values (PullRequestReadRequest: the number, repository, login,
 // retry count and delay, command, MCP URL, "set" or nothing and PATH, "set" or nothing and HOME, and the count of
 // environment entries) and that many entries, each ended by a NUL; the answer is the reader's (PullRequestRead), or
-// "refused" for an index that is not the item given last. Take returns the answers to every whole request in what the
-// child wrote, or null once the child wrote anything that is not a request: the run then stops answering.
+// "refused" for an index that is not the item given last. With the Blocked step too (--pr-blocked, slice 120 of ~127)
+// the child may then ask for the Blocked step of the pull request read last: the fields "blocked", the item's index,
+// the request's nine values (PullRequestBlockedRequest: the number, repository, session directory, command, "set" or
+// nothing and PATH, "set" or nothing and HOME, and the count of environment entries) and that many entries, each ended
+// by a NUL; the answer is the step's (PullRequestBlocked) for the item given last whose pull request the reader read
+// last, open, with the same number and repository, once, or "refused". Take returns the answers to every whole request
+// in what the child wrote, or null once the child wrote anything that is not a request: the run then stops answering.
 public sealed class LoopSkeleton
 {
     // The most digits an index in a request may have, as the work queue's counts
@@ -25,6 +30,9 @@ public sealed class LoopSkeleton
     // The fields of a pull request read request after "pr" and the index, and the most digits its entry count and the
     // most bytes it may have
     private const int READ_FIELDS = 12;
+
+    // and of a Blocked step request after "blocked" and the index
+    private const int BLOCKED_FIELDS = 9;
 
     private const int MAX_ENTRY_DIGITS = 6;
 
@@ -39,19 +47,31 @@ public sealed class LoopSkeleton
 
     private const int HOME_VALUE = 10;
 
+    // and among a Blocked step request's
+    private const int BLOCKED_PATH_SET = 4;
+
+    private const int BLOCKED_HOME_SET = 6;
+
     private static readonly byte[] Next = "next"u8.ToArray();
 
     private static readonly byte[] Read = "pr"u8.ToArray();
 
+    private static readonly byte[] Blocked = "blocked"u8.ToArray();
+
+    private readonly PullRequestBlocked? _blocked;
     private readonly int _count;
     private readonly List<byte> _pending = [];
     private readonly PullRequestRead? _reader;
+
+    // The item whose pull request the reader read last, open, and what it read; null when the last read was not one
+    private (int Index, PullRequestOpenRead Read)? _lastOpen;
     private bool _stopped;
 
-    public LoopSkeleton(int count, PullRequestRead? reader = null)
+    public LoopSkeleton(int count, PullRequestRead? reader = null, PullRequestBlocked? blocked = null)
     {
         this._count = count;
         this._reader = reader;
+        this._blocked = reader is null ? null : blocked;
     }
 
     // How many items have been given
@@ -98,12 +118,17 @@ public sealed class LoopSkeleton
 
         if (first < 0)
         {
-            return this._pending.Count <= Next.Length ? 0 : null;
+            return this.PendingStartsAKind() ? 0 : null;
         }
 
         if (first == Read.Length && this.PendingStartsWith(Read))
         {
             return this.TakeRead(answers);
+        }
+
+        if (first == Blocked.Length && this.PendingStartsWith(Blocked))
+        {
+            return this.TakeBlocked(answers);
         }
 
         if (first != Next.Length || !this.PendingStartsWith(Next))
@@ -125,6 +150,7 @@ public sealed class LoopSkeleton
             return null;
         }
 
+        this._lastOpen = null;
         answers.AddRange(this.Answer());
 
         return second + 1;
@@ -140,10 +166,84 @@ public sealed class LoopSkeleton
         }
 
         List<byte[]> fields = [];
-        int at = Read.Length + 1;
+        int? at = this.Fields(start: Read.Length + 1, values: READ_FIELDS, fields: fields);
+
+        if (at is not > 0)
+        {
+            return at;
+        }
+
+        PullRequestReadRequest? request = Request(fields);
+
+        if (request is null)
+        {
+            return null;
+        }
+
+        this._lastOpen = null;
+
+        if (this.Given > 0 && request.Index == this.Given - 1)
+        {
+            byte[] answer = this._reader.Read(request: request, child: this.Child);
+            answers.AddRange(answer);
+
+            if (this._reader.LastOpen is { } read)
+            {
+                this._lastOpen = (request.Index, read);
+            }
+        }
+        else
+        {
+            answers.AddRange(PullRequestRead.RefusedAnswer);
+        }
+
+        return at;
+    }
+
+    // A Blocked step request at the start of what is pending, as TakeRead: answered for the pull request read last,
+    // open, of the item given last, with the same number and repository, else refused; the read is used up either way
+    private int? TakeBlocked(List<byte> answers)
+    {
+        if (this._blocked is null)
+        {
+            return null;
+        }
+
+        List<byte[]> fields = [];
+        int? at = this.Fields(start: Blocked.Length + 1, values: BLOCKED_FIELDS, fields: fields);
+
+        if (at is not > 0)
+        {
+            return at;
+        }
+
+        PullRequestBlockedRequest? request = BlockedRequest(fields);
+
+        if (request is null)
+        {
+            return null;
+        }
+
+        (int Index, PullRequestOpenRead Read)? last = this._lastOpen;
+        this._lastOpen = null;
+
+        byte[] answer =
+            last is { } open && this.IsLastOpen(request: request, open: open)
+                ? this._blocked.Take(request: request, blocked: open.Read.Blocked, child: this.Child)
+                : PullRequestBlocked.RefusedAnswer;
+        answers.AddRange(answer);
+
+        return at;
+    }
+
+    // Reads a request's fields from start: the index, values more (an entry count the last) and that many entries,
+    // into fields; the bytes the request used, 0 when it is not whole yet, or null when it is not one
+    private int? Fields(int start, int values, List<byte[]> fields)
+    {
+        int at = start;
         int? entries = null;
 
-        while (entries is null || fields.Count < 1 + READ_FIELDS + entries.Value)
+        while (entries is null || fields.Count < 1 + values + entries.Value)
         {
             int end = this._pending.IndexOf(item: 0, index: at);
 
@@ -155,7 +255,7 @@ public sealed class LoopSkeleton
             fields.Add([.. this._pending.GetRange(index: at, count: end - at)]);
             at = end + 1;
 
-            if (fields.Count == 1 + READ_FIELDS)
+            if (fields.Count == 1 + values)
             {
                 entries = Digits(field: fields[^1], most: MAX_ENTRY_DIGITS);
 
@@ -165,19 +265,6 @@ public sealed class LoopSkeleton
                 }
             }
         }
-
-        PullRequestReadRequest? request = Request(fields);
-
-        if (request is null)
-        {
-            return null;
-        }
-
-        answers.AddRange(
-            this.Given > 0 && request.Index == this.Given - 1
-                ? this._reader.Read(request: request, child: this.Child)
-                : PullRequestRead.RefusedAnswer
-        );
 
         return at;
     }
@@ -204,6 +291,59 @@ public sealed class LoopSkeleton
             Path: Optional(set: fields[1 + PATH_SET], value: fields[1 + PATH_VALUE]),
             Home: Optional(set: fields[1 + HOME_SET], value: fields[1 + HOME_VALUE]),
             Environment: [.. fields.Skip(1 + READ_FIELDS).Select(static entry => (ReadOnlyMemory<byte>)entry)]
+        );
+    }
+
+    // Whether the Blocked step request is for the pull request read last: the item given last, read at that index,
+    // with the same number and repository
+    private bool IsLastOpen(PullRequestBlockedRequest request, (int Index, PullRequestOpenRead Read) open)
+    {
+        if (this.Given <= 0 || request.Index != this.Given - 1 || open.Index != request.Index)
+        {
+            return false;
+        }
+
+        bool sameNumber = open.Read.Number.Span.SequenceEqual(request.Number.Span);
+        bool sameRepository = open.Read.Repository.Span.SequenceEqual(request.Repository.Span);
+
+        return sameNumber && sameRepository;
+    }
+
+    // The request in the fields after "blocked" (the index first), or null when the index or a set mark is not one
+    private static PullRequestBlockedRequest? BlockedRequest(List<byte[]> fields)
+    {
+        int? index = Digits(field: fields[0], most: MAX_INDEX_DIGITS);
+
+        bool marked = Mark(fields[1 + BLOCKED_PATH_SET]) && Mark(fields[1 + BLOCKED_HOME_SET]);
+
+        return index is null || !marked ? null : BlockedRequest(fields: fields, index: index.Value);
+    }
+
+    // The request in the fields after "blocked", its index and set marks already checked
+    private static PullRequestBlockedRequest BlockedRequest(List<byte[]> fields, int index)
+    {
+        ReadOnlyMemory<byte>? path = Optional(
+            set: fields[1 + BLOCKED_PATH_SET],
+            value: fields[1 + BLOCKED_PATH_SET + 1]
+        );
+        ReadOnlyMemory<byte>? home = Optional(
+            set: fields[1 + BLOCKED_HOME_SET],
+            value: fields[1 + BLOCKED_HOME_SET + 1]
+        );
+        IReadOnlyList<ReadOnlyMemory<byte>> environment =
+        [
+            .. fields.Skip(1 + BLOCKED_FIELDS).Select(static entry => (ReadOnlyMemory<byte>)entry),
+        ];
+
+        return new(
+            Index: index,
+            Number: fields[1],
+            Repository: fields[2],
+            SessionDirectory: fields[3],
+            Command: fields[4],
+            Path: path,
+            Home: home,
+            Environment: environment
         );
     }
 
@@ -258,6 +398,17 @@ public sealed class LoopSkeleton
         ++this.Given;
 
         return Encoding.ASCII.GetBytes("item\0" + index + "\0");
+    }
+
+    // Whether what is pending, with no NUL yet, could still become a request's kind
+    private bool PendingStartsAKind()
+    {
+        return this.PendingIsPrefixOf(Next) || this.PendingIsPrefixOf(Read) || this.PendingIsPrefixOf(Blocked);
+    }
+
+    private bool PendingIsPrefixOf(byte[] kind)
+    {
+        return this._pending.Count <= kind.Length && this.PendingStartsWith(kind[..this._pending.Count]);
     }
 
     private bool PendingStartsWith(byte[] prefix)

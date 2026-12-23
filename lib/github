@@ -1236,3 +1236,23 @@ pr_read_for_item() {
     fi
     [ "${_PR_READ}" != fetch-failed ]
 }
+
+# The Blocked step of main's direct pull-request path (slice 120 of ~127 of #252) for pull request <number> in
+# <repository>, the loop's item <index>: the tool's run takes it when it read that pull request (run_pr_blocked,
+# lib/pinned-exec), else main's own lines run here: 1 when pr_json_has_blocked_label (from read_pr_fields' fields) says
+# the pull request carries Blocked, else reset_pr_invocation_counts_if_capped's status. Returns 0 (un-blocked, a capped
+# budget reset), 1 (Blocked) or 2 (unknown: skip it this tick), or does not return when the counters could not be
+# written; sets _PR_BLOCKED_REARMED to 1 when the run re-armed it too (clear_blocked_marker and
+# reset_env_unblock_attempts), which main then does not run again, else 0. It declares no locals, so the commands of
+# main's step see the variables they saw from main.
+pr_blocked_for_item() {
+    _PR_BLOCKED_REARMED=0
+    run_pr_blocked "$1" "$2" "$3"
+    case "$?" in
+        0) return 0 ;;
+        1) return 1 ;;
+        2) return 2 ;;
+    esac
+    ! pr_json_has_blocked_label "${pr_json}" fields || return 1
+    reset_pr_invocation_counts_if_capped "$2" "$3"
+}

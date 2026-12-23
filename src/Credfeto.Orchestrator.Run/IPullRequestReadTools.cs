@@ -5,18 +5,8 @@ namespace Credfeto.Orchestrator.Run;
 
 // What PullRequestRead runs, as the child oneshot's bash ran it: each command by the path it was found at, with its
 // arguments (the first its name) and its environment, as bytes
-public interface IPullRequestReadTools
+public interface IPullRequestReadTools : ICommandLookup
 {
-    // Whether this process works in the same directory as the child oneshot (pid), so the commands run where bash ran
-    // them
-    bool SameWorkingDirectory(int child);
-
-    // The path bash runs name from, searching directories as it does, or null when it finds none
-    byte[]? Find(IReadOnlyList<string> directories, string name);
-
-    // Whether bash could run a command named by a path (one holding a "/"): an executable file
-    bool CanRun(ReadOnlySpan<byte> path);
-
     // "$(command 2>/dev/null)"
     ChildOutput Capture(
         ReadOnlySpan<byte> path,
