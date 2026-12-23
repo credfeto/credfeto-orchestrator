@@ -133,6 +133,28 @@ public sealed class AddressByAddressConnectorTests : TestBase
     }
 
     [Fact]
+    public async Task AConnectionThatAnswersAfterTheCallerCancelsIsClosedAsync()
+    {
+        using CancellationTokenSource cancelled = new();
+        FakeNetwork network = new() { LiveDelay = TimeSpan.FromMilliseconds(200), IgnoreCancellation = true };
+        AddressByAddressConnector connector = network.Connector(
+            addresses: [Live],
+            stagger: ShortStagger,
+            attemptTimeout: LongWait
+        );
+        cancelled.CancelAfter(TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            connector
+                .ConnectAsync(endPoint: new(host: "mcp.example.test", port: 443), cancellationToken: cancelled.Token)
+                .AsTask()
+        );
+
+        TrackedStream opened = Assert.Single(network.Opened);
+        Assert.True(condition: opened.Disposed, userMessage: "the connection made after cancelling was left open");
+    }
+
+    [Fact]
     public async Task NoAddressAnsweringFailsNamingEachInOrderAsync()
     {
         FakeNetwork network = new();
