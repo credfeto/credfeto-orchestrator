@@ -91,6 +91,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Shellcheck SC2336, SC2337 and SC2115 findings in agent scripts and tests (#2111)
 - Lint baseline: command-allowlist ends in one newline; apt installs carry hadolint DL3008 ignores
 - oneshot: shellcheck no longer follows lib/pinned-exec, so its lint fits the 6 GiB memory cap
+- PR rebases route ordinary conflicts to Code Fixer and re-run the review loop instead of stopping
 ### Changed
 - .NET rewrite (#252): the tool works out the resume time of a Claude 429 rate limit
 - .NET rewrite (#252): the tool decides oneshot's runaway backstop and a PR's first touch
