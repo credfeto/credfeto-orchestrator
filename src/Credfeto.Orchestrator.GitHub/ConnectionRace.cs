@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -11,17 +10,20 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.GitHub;
 
 // The connection attempts of one AddressByAddressConnector.ConnectAsync: the targets in order, the attempts still
-// running and why each finished one failed. Disposing it cancels the attempts still running and closes any of them
-// that connected anyway
+// running and why each finished one failed. The first attempt to connect claims the race; any that connects after it
+// closes its own connection. Disposing it cancels the attempts still running, waits for them to finish and closes the
+// claimed connection if it was never handed out
 internal sealed class ConnectionRace : IAsyncDisposable
 {
     private readonly CancellationTokenSource _cancel;
     private readonly CancellationToken _caller;
     private readonly Func<IPEndPoint, CancellationToken, Task<Stream>> _connect;
     private readonly Exception?[] _failures;
-    private readonly Dictionary<Task<Stream>, int> _running = [];
+    private readonly Dictionary<Task<Stream?>, int> _running = [];
     private readonly IPEndPoint[] _targets;
+    private bool _handedOut;
     private int _next;
+    private Stream? _winner;
 
     public ConnectionRace(
         IPEndPoint[] targets,
@@ -42,12 +44,30 @@ internal sealed class ConnectionRace : IAsyncDisposable
     {
         await this._cancel.CancelAsync();
 
-        foreach (Task<Stream> loser in this._running.Keys)
+        try
         {
-            await CloseAsync(loser);
+            await Task.WhenAll(this._running.Keys);
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled, as asked
+        }
+        catch (SocketException)
+        {
+            // Failed on its own: nothing to close
+        }
+        catch (IOException)
+        {
+            // Failed on its own: nothing to close
         }
 
         this._running.Clear();
+
+        if (!this._handedOut && this._winner is not null)
+        {
+            await this._winner.DisposeAsync();
+        }
+
         this._cancel.Dispose();
     }
 
@@ -55,10 +75,7 @@ internal sealed class ConnectionRace : IAsyncDisposable
     {
         if (this._next < this._targets.Length)
         {
-            this._running.Add(
-                key: this._connect(arg1: this._targets[this._next], arg2: this._cancel.Token),
-                value: this._next
-            );
+            this._running.Add(key: this.AttemptAsync(this._targets[this._next]), value: this._next);
             ++this._next;
         }
     }
@@ -72,7 +89,7 @@ internal sealed class ConnectionRace : IAsyncDisposable
         // The stagger delay is a plain Task, so anything else that finished first is an attempt
         if (
             await Task.WhenAny([.. this._running.Keys, Task.Delay(delay: wait, cancellationToken: this._cancel.Token)])
-            is not Task<Stream> attempt
+            is not Task<Stream?> attempt
         )
         {
             this._caller.ThrowIfCancellationRequested();
@@ -87,7 +104,11 @@ internal sealed class ConnectionRace : IAsyncDisposable
 
         if (attempt.IsCompletedSuccessfully)
         {
-            return await attempt;
+            // An attempt that connected after another claimed the race has closed its connection and gives null
+            Stream? won = await attempt;
+            this._handedOut |= won is not null;
+
+            return won;
         }
 
         this._failures[index] = attempt.Exception?.InnerException;
@@ -110,29 +131,18 @@ internal sealed class ConnectionRace : IAsyncDisposable
         );
     }
 
-    [SuppressMessage(
-        category: "Microsoft.VisualStudio.Threading.Analyzers",
-        checkId: "VSTHRD003: Avoid awaiting foreign Tasks",
-        Justification = "The attempt was started by this race, which is waiting for it to finish once cancelled"
-    )]
-    private static async ValueTask CloseAsync(Task<Stream> loser)
+    // Connects to target; the first attempt to connect claims the race, and any later one closes its connection
+    private async Task<Stream?> AttemptAsync(IPEndPoint target)
     {
-        try
+        Stream stream = await this._connect(arg1: target, arg2: this._cancel.Token);
+
+        if (Interlocked.CompareExchange(location1: ref this._winner, value: stream, comparand: null) is null)
         {
-            Stream stream = await loser;
-            await stream.DisposeAsync();
+            return stream;
         }
-        catch (OperationCanceledException)
-        {
-            // Cancelled, as asked
-        }
-        catch (SocketException)
-        {
-            // Failed on its own: nothing to close
-        }
-        catch (IOException)
-        {
-            // Failed on its own: nothing to close
-        }
+
+        await stream.DisposeAsync();
+
+        return null;
     }
 }
