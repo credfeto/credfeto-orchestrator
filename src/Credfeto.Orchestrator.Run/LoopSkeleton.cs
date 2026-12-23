@@ -184,7 +184,8 @@ public sealed class LoopSkeleton
 
         if (this.Given > 0 && request.Index == this.Given - 1)
         {
-            answers.AddRange(this._reader.Read(request: request, child: this.Child));
+            byte[] answer = this._reader.Read(request: request, child: this.Child);
+            answers.AddRange(answer);
 
             if (this._reader.LastOpen is { } read)
             {
@@ -226,16 +227,11 @@ public sealed class LoopSkeleton
         (int Index, PullRequestOpenRead Read)? last = this._lastOpen;
         this._lastOpen = null;
 
-        answers.AddRange(
-            last is { } open
-            && this.Given > 0
-            && request.Index == this.Given - 1
-            && open.Index == request.Index
-            && open.Read.Number.Span.SequenceEqual(request.Number.Span)
-            && open.Read.Repository.Span.SequenceEqual(request.Repository.Span)
+        byte[] answer =
+            last is { } open && this.IsLastOpen(request: request, open: open)
                 ? this._blocked.Take(request: request, blocked: open.Read.Blocked, child: this.Child)
-                : PullRequestBlocked.RefusedAnswer
-        );
+                : PullRequestBlocked.RefusedAnswer;
+        answers.AddRange(answer);
 
         return at;
     }
@@ -298,25 +294,56 @@ public sealed class LoopSkeleton
         );
     }
 
+    // Whether the Blocked step request is for the pull request read last: the item given last, read at that index,
+    // with the same number and repository
+    private bool IsLastOpen(PullRequestBlockedRequest request, (int Index, PullRequestOpenRead Read) open)
+    {
+        if (this.Given <= 0 || request.Index != this.Given - 1 || open.Index != request.Index)
+        {
+            return false;
+        }
+
+        bool sameNumber = open.Read.Number.Span.SequenceEqual(request.Number.Span);
+        bool sameRepository = open.Read.Repository.Span.SequenceEqual(request.Repository.Span);
+
+        return sameNumber && sameRepository;
+    }
+
     // The request in the fields after "blocked" (the index first), or null when the index or a set mark is not one
     private static PullRequestBlockedRequest? BlockedRequest(List<byte[]> fields)
     {
         int? index = Digits(field: fields[0], most: MAX_INDEX_DIGITS);
 
-        if (index is null || !Mark(fields[1 + BLOCKED_PATH_SET]) || !Mark(fields[1 + BLOCKED_HOME_SET]))
-        {
-            return null;
-        }
+        bool marked = Mark(fields[1 + BLOCKED_PATH_SET]) && Mark(fields[1 + BLOCKED_HOME_SET]);
+
+        return index is null || !marked ? null : BlockedRequest(fields: fields, index: index.Value);
+    }
+
+    // The request in the fields after "blocked", its index and set marks already checked
+    private static PullRequestBlockedRequest BlockedRequest(List<byte[]> fields, int index)
+    {
+        ReadOnlyMemory<byte>? path = Optional(
+            set: fields[1 + BLOCKED_PATH_SET],
+            value: fields[1 + BLOCKED_PATH_SET + 1]
+        );
+        ReadOnlyMemory<byte>? home = Optional(
+            set: fields[1 + BLOCKED_HOME_SET],
+            value: fields[1 + BLOCKED_HOME_SET + 1]
+        );
+        IReadOnlyList<ReadOnlyMemory<byte>> environment =
+        [
+            .. fields.Skip(1 + BLOCKED_FIELDS).Select(static entry => (ReadOnlyMemory<byte>)entry),
+        ];
 
         return new(
-            Index: index.Value,
+            Index: index,
             Number: fields[1],
             Repository: fields[2],
             SessionDirectory: fields[3],
             Command: fields[4],
-            Path: Optional(set: fields[1 + BLOCKED_PATH_SET], value: fields[1 + BLOCKED_PATH_SET + 1]),
-            Home: Optional(set: fields[1 + BLOCKED_HOME_SET], value: fields[1 + BLOCKED_HOME_SET + 1]),
-            Environment: [.. fields.Skip(1 + BLOCKED_FIELDS).Select(static entry => (ReadOnlyMemory<byte>)entry)]
+            Path: path,
+            Home: home,
+            Environment: environment
         );
     }
 

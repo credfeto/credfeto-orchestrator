@@ -156,10 +156,9 @@ public sealed class PullRequestBlockedTools : IPullRequestBlockedTools
 
     public void Warn(ReadOnlySpan<byte> message)
     {
-        _ = PullRequestReadTools.WriteAll(
-            descriptor: Terminal.ERROR,
-            bytes: BashLog.WarnLine(message: message, terminal: Terminal.Is(Terminal.ERROR))
-        );
+        bool terminal = Terminal.Is(Terminal.ERROR);
+        byte[] line = BashLog.WarnLine(message: message, terminal: terminal);
+        _ = PullRequestReadTools.WriteAll(descriptor: Terminal.ERROR, bytes: line);
     }
 
     // The status file's Umask line, or null when it has none

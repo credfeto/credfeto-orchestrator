@@ -24,24 +24,37 @@ public static class ShellCommands
             return null;
         }
 
-        return RequiredTools.Directories(
-            path: Encoding.UTF8.GetString(given.Span),
-            home: home is { } value ? Encoding.UTF8.GetString(value.Span) : null,
-            refusal: out _
-        );
+        string pathText = Encoding.UTF8.GetString(given.Span);
+        string? homeText = home is { } value ? Encoding.UTF8.GetString(value.Span) : null;
+
+        return RequiredTools.Directories(path: pathText, home: homeText, refusal: out _);
     }
 
     // bash runs a command name holding a "/" as it is, else the first it finds in PATH; null when it would not run it
     public static byte[]? Find(ICommandLookup tools, ReadOnlySpan<byte> command, IReadOnlyList<string> directories)
     {
-        if (command.Contains((byte)'/'))
+        return command.Contains((byte)'/')
+            ? AsGiven(tools: tools, command: command)
+            : Searched(tools: tools, command: command, directories: directories);
+    }
+
+    // A command name holding a "/": the name itself when bash could run it, else null
+    private static byte[]? AsGiven(ICommandLookup tools, ReadOnlySpan<byte> command)
+    {
+        return tools.CanRun(command) ? command.ToArray() : null;
+    }
+
+    // A command name without a "/": the first match in the PATH directories, or null for an empty or non-UTF-8 name
+    private static byte[]? Searched(ICommandLookup tools, ReadOnlySpan<byte> command, IReadOnlyList<string> directories)
+    {
+        if (command.IsEmpty || !Utf8.IsValid(command))
         {
-            return tools.CanRun(command) ? command.ToArray() : null;
+            return null;
         }
 
-        return command.IsEmpty || !Utf8.IsValid(command)
-            ? null
-            : tools.Find(directories: directories, name: Encoding.UTF8.GetString(command));
+        string name = Encoding.UTF8.GetString(command);
+
+        return tools.Find(directories: directories, name: name);
     }
 
     // The environment bash gave the command at commandPath: its exported variables, "_" the command's path

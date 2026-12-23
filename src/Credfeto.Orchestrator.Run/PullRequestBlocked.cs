@@ -91,7 +91,9 @@ public sealed class PullRequestBlocked
 
         Plan? plan = this.Prepare(request: request, child: child);
 
-        return Answer(plan is null ? Refused : this.Run(request: request, plan: plan));
+        string verdict = plan is null ? Refused : this.Run(request: request, plan: plan);
+
+        return Answer(verdict);
     }
 
     // The commands the step runs, found as bash finds them, or null when bash's step could differ from the run's
@@ -127,12 +129,17 @@ public sealed class PullRequestBlocked
 
     private string Run(PullRequestBlockedRequest request, Plan plan)
     {
+        IReadOnlyList<ReadOnlyMemory<byte>> markerArguments = StateArguments(
+            request: request,
+            command: "marker",
+            values: ["--kind", "runaway-blocked"]
+        );
+        IReadOnlyList<ReadOnlyMemory<byte>> commandEnvironment = ShellCommands.Environment(
+            exported: request.Environment,
+            commandPath: plan.Command
+        );
         int marker = this
-            ._tools.ReadFromNull(
-                path: plan.Command,
-                arguments: StateArguments(request: request, command: "marker", values: ["--kind", "runaway-blocked"]),
-                environment: ShellCommands.Environment(exported: request.Environment, commandPath: plan.Command)
-            )
+            ._tools.ReadFromNull(path: plan.Command, arguments: markerArguments, environment: commandEnvironment)
             .Status;
 
         if (marker == ABSENT)
@@ -174,16 +181,30 @@ public sealed class PullRequestBlocked
             Encoding.ASCII.GetBytes(LABELS_FILTER),
         ];
 
-        return this._tools.Pipeline(
-                left: Optional(plan.GitHub),
-                leftArguments: labels,
-                leftEnvironment: plan.GitHub is null
-                    ? request.Environment
-                    : ShellCommands.Environment(exported: request.Environment, commandPath: plan.GitHub),
-                right: plan.Grep,
-                rightArguments: ["grep"u8.ToArray(), "-q"u8.ToArray(), "^false$"u8.ToArray()],
-                rightEnvironment: ShellCommands.Environment(exported: request.Environment, commandPath: plan.Grep)
-            ) == 0;
+        ReadOnlyMemory<byte>? gitHub = Optional(plan.GitHub);
+        IReadOnlyList<ReadOnlyMemory<byte>> gitHubEnvironment = plan.GitHub is null
+            ? request.Environment
+            : ShellCommands.Environment(exported: request.Environment, commandPath: plan.GitHub);
+        IReadOnlyList<ReadOnlyMemory<byte>> grepArguments =
+        [
+            "grep"u8.ToArray(),
+            "-q"u8.ToArray(),
+            "^false$"u8.ToArray(),
+        ];
+        IReadOnlyList<ReadOnlyMemory<byte>> grepEnvironment = ShellCommands.Environment(
+            exported: request.Environment,
+            commandPath: plan.Grep
+        );
+        int status = this._tools.Pipeline(
+            left: gitHub,
+            leftArguments: labels,
+            leftEnvironment: gitHubEnvironment,
+            right: plan.Grep,
+            rightArguments: grepArguments,
+            rightEnvironment: grepEnvironment
+        );
+
+        return status == 0;
     }
 
     // The marker cleared, then the counters reset: unknown when the marker is kept, died when the counters are not
@@ -233,23 +254,24 @@ public sealed class PullRequestBlocked
     // _state_tool_write with its stdin /dev/null: whether the tool exited 0, else after its warning
     private bool Written(PullRequestBlockedRequest request, Plan plan, string command, IReadOnlyList<string> values)
     {
-        int status = this._tools.RunFromNull(
-            path: plan.Command,
-            arguments: StateArguments(request: request, command: command, values: values),
-            environment: ShellCommands.Environment(exported: request.Environment, commandPath: plan.Command)
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments = StateArguments(
+            request: request,
+            command: command,
+            values: values
         );
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ShellCommands.Environment(
+            exported: request.Environment,
+            commandPath: plan.Command
+        );
+        int status = this._tools.RunFromNull(path: plan.Command, arguments: arguments, environment: environment);
 
         if (status == 0)
         {
             return true;
         }
 
-        this.Warn(
-            request: request,
-            text: "state " + command + " failed (exit ",
-            status: status,
-            rest: "); taking the state change as not made"
-        );
+        string text = "state " + command + " failed (exit ";
+        this.Warn(request: request, text: text, status: status, rest: "); taking the state change as not made");
 
         return false;
     }
@@ -257,11 +279,11 @@ public sealed class PullRequestBlocked
     // "<ORCHESTRATOR_CMD> <text><status><rest>"
     private void Warn(PullRequestBlockedRequest request, string text, int status, string rest)
     {
-        this._tools.Warn([
-            .. request.Command.Span,
-            (byte)' ',
-            .. Encoding.ASCII.GetBytes(text + status.ToString(CultureInfo.InvariantCulture) + rest),
-        ]);
+        string exit = status.ToString(CultureInfo.InvariantCulture);
+        string line = text + exit + rest;
+        byte[] message = Encoding.ASCII.GetBytes(line);
+        byte[] warning = [.. request.Command.Span, (byte)' ', .. message];
+        this._tools.Warn(warning);
     }
 
     // ORCHESTRATOR_CMD state <command> --session-dir <dir> --type PullRequest --id <number>, then the values
@@ -301,20 +323,18 @@ public sealed class PullRequestBlocked
         return Locals.Contains(value: name, comparer: StringComparer.Ordinal);
     }
 
-    // null for a command not found (an if, not ?:, whose null would convert through byte[] to an empty path)
+    // null for a command not found: both arms are typed ReadOnlyMemory<byte>, so the null cannot convert through
+    // byte[] to an empty path
     private static ReadOnlyMemory<byte>? Optional(byte[]? path)
     {
-        if (path is null)
-        {
-            return null;
-        }
-
-        return path;
+        return path is null ? default(ReadOnlyMemory<byte>?) : new ReadOnlyMemory<byte>(path);
     }
 
     private static byte[] Answer(string verdict)
     {
-        return Encoding.ASCII.GetBytes("blocked\0" + verdict + "\0");
+        string answer = "blocked\0" + verdict + "\0";
+
+        return Encoding.ASCII.GetBytes(answer);
     }
 
     [DebuggerDisplay("GitHub={GitHub}")]

@@ -292,12 +292,15 @@ public static class RunCommandParser
             return $"{LOOP} needs {CHILD} and {START_UP}";
         }
 
-        if (flags.PrRead && !flags.Loop)
-        {
-            return $"{PR_READ} needs {LOOP}";
-        }
+        bool readWithoutLoop = flags.PrRead && !flags.Loop;
+        bool blockedWithoutRead = flags.PrBlocked && !flags.PrRead;
 
-        return flags.PrBlocked && !flags.PrRead ? $"{PR_BLOCKED} needs {PR_READ}" : null;
+        return (readWithoutLoop, blockedWithoutRead) switch
+        {
+            (true, _) => $"{PR_READ} needs {LOOP}",
+            (false, true) => $"{PR_BLOCKED} needs {PR_READ}",
+            _ => null,
+        };
     }
 
     // Reads the options before "--" into values (and lists, for those given any number of times) and the five that take

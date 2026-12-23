@@ -133,8 +133,10 @@ public sealed class PullRequestRead
             return this.HandBack(verdict: FieldsFailed, reason: reason, json: json, fields: []);
         }
 
-        bool open = CommandSubstitution.Text(records[STATE_FIELD]).AsSpan().SequenceEqual("OPEN"u8);
-        byte[] answer = this.HandBack(verdict: open ? Open : Closed, reason: string.Empty, json: json, fields: fields);
+        byte[] state = CommandSubstitution.Text(records[STATE_FIELD]);
+        bool open = state.AsSpan().SequenceEqual("OPEN"u8);
+        string verdict = open ? Open : Closed;
+        byte[] answer = this.HandBack(verdict: verdict, reason: string.Empty, json: json, fields: fields);
 
         if (open && !answer.AsSpan().SequenceEqual(RefusedAnswer))
         {
