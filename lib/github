@@ -1256,3 +1256,27 @@ pr_blocked_for_item() {
     ! pr_json_has_blocked_label "${pr_json}" fields || return 1
     reset_pr_invocation_counts_if_capped "$2" "$3"
 }
+
+# The Blocked side of main's direct pull-request path (slice 121 of ~128 of #252), less the Discord notice, for pull
+# request <number> in <repository>, the loop's item <index>, which main takes for one its Blocked step found Blocked:
+# the tool's run takes it when its Blocked step answered that (run_pr_blocked_side, lib/pinned-exec), else main's own
+# lines run here: try_auto_unblock_env_diagnosed_pr, then the "is blocked" line and mark_capped_block_for_forgiveness.
+# Returns 4 when the pull request was auto-unblocked, 1 when it stays Blocked (main then posts the Discord notice) and 2
+# when the run gave no usable answer (unknown: skip it this tick), or does not return when the attempts count could not
+# be written. It declares no locals, so the commands of main's side see the variables they saw from main.
+pr_blocked_side_for_item() {
+    run_pr_blocked_side "$1" "$2" "$3"
+    case "$?" in
+        1) return 1 ;;
+        2) return 2 ;;
+        4) return 4 ;;
+        5)
+            mark_capped_block_for_forgiveness "PullRequest" "$2" "$3"
+            return 1
+            ;;
+    esac
+    ! try_auto_unblock_env_diagnosed_pr "$2" "$3" "${pr_json}" || return 4
+    info "PR #$2 in $3 is blocked — skipping (not counting as active work)"
+    mark_capped_block_for_forgiveness "PullRequest" "$2" "$3"
+    return 1
+}

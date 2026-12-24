@@ -143,7 +143,8 @@ public sealed class PullRequestRead
             this.LastOpen = new(
                 Number: request.Number,
                 Repository: request.Repository,
-                Blocked: records[BLOCKED_FIELD].AsSpan().SequenceEqual("true"u8)
+                Blocked: records[BLOCKED_FIELD].AsSpan().SequenceEqual("true"u8),
+                Json: json
             );
         }
 

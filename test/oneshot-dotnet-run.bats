@@ -54,6 +54,8 @@ LOOP_OPTIONS=(loop)
 PR_OPTIONS=(pr-read)
 # and the one that has it take that pull request's Blocked step (slice 120)
 PR_BLOCKED_OPTIONS=(pr-blocked)
+# and the one that has it take the Blocked side of one it found Blocked (slice 121)
+PR_BLOCKED_SIDE_OPTIONS=(pr-blocked-side)
 
 # Prints a capability list as ORCHESTRATOR_CMD_CAPABILITIES holds one (newline-led, its last newline left to the
 # caller): `run <command>` and `run <command> --<option>` for each command in $1 and each option after it
@@ -68,7 +70,7 @@ _run_capabilities() {
 }
 
 # What this slice's tool lists of run, and of run exec alone before --loop (take_run_start_up_mark reads only that)
-RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}" "${PR_OPTIONS[@]}" "${PR_BLOCKED_OPTIONS[@]}")"$'\n'
+RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}" "${PR_OPTIONS[@]}" "${PR_BLOCKED_OPTIONS[@]}" "${PR_BLOCKED_SIDE_OPTIONS[@]}")"$'\n'
 EXEC_CAPABILITIES="$(_run_capabilities exec "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}")"$'\n'
 # and with --loop (slice 118), which the start-up mark tests before it leave out: a re-run taking the work queue under a
 # tool that lists it also takes the loop, or warns
@@ -77,6 +79,8 @@ LOOP_EXEC_CAPABILITIES="${EXEC_CAPABILITIES}run exec --loop"$'\n'
 PR_EXEC_CAPABILITIES="${LOOP_EXEC_CAPABILITIES}run exec --pr-read"$'\n'
 # and with --pr-blocked (slice 120), which it reads with --pr-read
 BLOCKED_EXEC_CAPABILITIES="${PR_EXEC_CAPABILITIES}run exec --pr-blocked"$'\n'
+# and with --pr-blocked-side (slice 121), which it reads with --pr-blocked
+SIDE_EXEC_CAPABILITIES="${BLOCKED_EXEC_CAPABILITIES}run exec --pr-blocked-side"$'\n'
 
 # The GitHub steps' arguments the hand-over passes with lib/globals' defaults (the status URL is test_helper's)
 _github_step_arguments() {
@@ -114,10 +118,12 @@ teardown() {
 # answer); refused without it. A Blocked step (slice 120 of ~127) likewise: its eight values and the count to
 # $1/blocked-requests, the entries to $1/blocked-environ, answered with $1/blocked-replies' lines in turn: "verdict <v>",
 # "raw <printf format>", "close" or "none"; refused without it. What the child's and this function's stdout and stderr
-# are once a Blocked step's count is read goes to $1/blocked-fds (a line, a space between).
+# are once a Blocked step's count is read goes to $1/blocked-fds (a line, a space between). A Blocked side (slice 121 of
+# ~128) likewise: its twelve values and the count to $1/side-requests, the entries to $1/side-environ, answered with
+# $1/side-replies' lines in turn: "side <v>", "raw <printf format>", "close" or "none"; refused without it.
 _loop_serve() {
     local t="$1" items="$2" to from child given=0 kind index reply status=0 asked=0 held="" value count n
-    local verdict reason file prefix part="" kept="" blocked_asked=0 me="${BASHPID}"
+    local verdict reason file prefix part="" kept="" blocked_asked=0 side_asked=0 me="${BASHPID}"
     local -a values
     shift 2
     exec {to}<> <(:) {from}<> <(:)
@@ -176,6 +182,21 @@ _loop_serve() {
             blocked_asked=$((blocked_asked + 1))
             reply="verdict refused"
             [ ! -e "${t}/blocked-replies" ] || reply=$(sed -n "${blocked_asked}p" "${t}/blocked-replies")
+        elif [ "${kind}" = blocked-side ]; then
+            values=()
+            for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+                IFS= read -r -d '' -u "${from}" value
+                values+=("${value}")
+            done
+            IFS= read -r -d '' -u "${from}" count
+            (IFS='|' && printf '%s|%s\n' "${values[*]}" "${count}") >> "${t}/side-requests"
+            for ((n = 0; n < count; n++)); do
+                IFS= read -r -d '' -u "${from}" value
+                printf '%s\0' "${value}" >> "${t}/side-environ"
+            done
+            side_asked=$((side_asked + 1))
+            reply="side refused"
+            [ ! -e "${t}/side-replies" ] || reply=$(sed -n "${side_asked}p" "${t}/side-replies")
         elif [ -e "${t}/loop-replies" ]; then
             reply=$(sed -n "$((given + 1))p" "${t}/loop-replies")
         elif [ "${given}" -lt "${items}" ]; then
@@ -183,12 +204,13 @@ _loop_serve() {
         else
             reply=end
         fi
-        [ "${kind}" = pr ] || [ "${kind}" = blocked ] || given=$((given + 1))
+        [ "${kind}" = pr ] || [ "${kind}" = blocked ] || [ "${kind}" = blocked-side ] || given=$((given + 1))
         [ -n "${to}" ] || continue
         case "${reply}" in
             "item "*) printf 'item\0%s\0' "${reply#item }" >&"${to}" ;;
             "read "*) printf 'read\0%s\0%s\0%s\0' "${verdict}" "${reason}" "${reply#read }" >&"${to}" ;;
             "verdict "*) printf 'blocked\0%s\0' "${reply#verdict }" >&"${to}" ;;
+            "side "*) printf 'blocked-side\0%s\0' "${reply#side }" >&"${to}" ;;
             end) printf 'end\0' >&"${to}" ;;
             "raw "*)
                 # shellcheck disable=SC2059  # the reply is the format
@@ -227,7 +249,7 @@ _install_run_stand_in() {
         printf '        printf "mark=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" >> "${t}/exec-env"\n'
         printf '        shift 2; o=""; d=""; s=""; w=""; c=""; la=""; pu=""; pa=""; pd=""\n'
         printf '        while [ "$1" != -- ]; do\n'
-        printf '            case "$1" in --start-up | --child | --loop | --pr-read | --pr-blocked) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
+        printf '            case "$1" in --start-up | --child | --loop | --pr-read | --pr-blocked | --pr-blocked-side) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
         printf '            case "$1" in --command) c="$2" ;; --login-attempts) la="$2" ;; --priorities-url) pu="$2" ;; --priorities-attempts) pa="$2" ;; --priorities-delay) pd="$2" ;; esac\n'
         printf '            shift 2\n'
         printf '        done\n'
@@ -350,7 +372,7 @@ _run_calls() {
     [ "${check#run check }" = "${exec#run exec }" ]
     [[ "${check}" =~ ^run\ check\ --oneshot\ (.*)\ --ignored-signals\ [0-9a-f]{16}\ --blocked-signals\ [0-9a-f]{16}\ --open-files\ ([0-9]+|unlimited)\ (--start-up\ .*)\ --\ --owner\ acme$ ]]
     [ "${BASH_REMATCH[1]}" = "$0" ]
-    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop --pr-read --pr-blocked" ]
+    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side" ]
     [ "$(cat "${TEST_TMP}/exec-env")" = "mark=$$" ]
 }
 
@@ -625,7 +647,7 @@ _run_calls() {
     [ "${status}" -eq 0 ]
     local line
     for line in "$(_run_calls | sed -n 1p)" "$(_run_calls | sed -n 2p)"; do
-        [[ "${line}" == *" --home ${HOME} --child --loop --pr-read --pr-blocked -- --owner acme --child" ]]
+        [[ "${line}" == *" --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side -- --owner acme --child" ]]
         [ "$(grep -o -- ' --child' <<< "${line}" | wc -l)" -eq 2 ]
         [ "$(grep -o -- ' --loop' <<< "${line}" | wc -l)" -eq 1 ]
     done
@@ -732,7 +754,7 @@ _run_calls() {
     export SSH_AUTH_SOCK="${TEST_TMP}/agent sock"
     run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --pr-read --pr-blocked --" ]]
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --pr-read --pr-blocked --pr-blocked-side --" ]]
 
     _checked
     SSH_AUTH_SOCK=""
@@ -743,7 +765,7 @@ _run_calls() {
         exec_oneshot_through_tool ""'
     line=$(_run_calls | sed -n 1p)
     [[ "${line}" == *" --env-file /x/orchestrator/.env "* ]]
-    [[ "${line}" == *" --path ${PATH} --child --loop --pr-read --pr-blocked --" ]]
+    [[ "${line}" == *" --path ${PATH} --child --loop --pr-read --pr-blocked --pr-blocked-side --" ]]
     [[ "${line}" != *" --home "* ]]
     [[ "${line}" != *" --ssh-auth-sock "* ]]
 }
@@ -2567,6 +2589,7 @@ _pr_blocked_in_the_loop() {
             rc=0
             pr_blocked_for_item 0 5 acme/r1 || rc=$?
             printf "rc=%s rearmed=%s pr-blocked=%s\n" "${rc}" "${_PR_BLOCKED_REARMED}" "${ONESHOT_RUN_PR_BLOCKED}"
+            [ -z "${PB_SHOW_BY_RUN:-}" ] || printf "by-run=[%s]\n" "${_PR_BLOCKED_BY_RUN}"
         done' 1
 }
 
@@ -2857,4 +2880,297 @@ CASES
     # the direct path's step only: the open-PR pivot takes its own
     [ "$(grep -c 'reset_pr_invocation_counts_if_capped "\${item_id}"' <<< "${body}")" -eq 0 ]
     [ "$(grep -c 'reset_pr_invocation_counts_if_capped "\${open_pr}"' <<< "${body}")" -eq 1 ]
+}
+
+# --- the Blocked side (slice 121 of ~128) ------------------------------------------------------------------------------
+
+# Runs main's Blocked side for pull request 5 of acme/r1, item 0 of a loop of one the tool's run drives (_in_the_loop),
+# asked of the run when $1 is on: the Blocked step was the run's (_PR_BLOCKED_BY_RUN 0, or PS_BLOCKED_BY when set),
+# ORCHESTRATOR_CMD is /opt/the-tool, ORCHESTRATOR_IMAGE ghcr.io/x/agent, the caps 3, 10 and 5, SESSION_BASE_DIR
+# PS_SESSION or /s/sessions and ORCHESTRATOR_CMD_UNLISTED_OPTIONS PS_UNLISTED; the loop is not the run's with
+# PS_NO_LOOP set, and LC_COLLATE is set without being exported with PS_UNEXPORTED set. try_auto_unblock_env_diagnosed_pr
+# stands in for bash's own auto-unblock, printing "bash try <id> <repo> <json>" and returning PS_TRY_RC (1 by default),
+# and mark_capped_block_for_forgiveness for its forgiveness, printing "bash forgive <type> <id> <repo>"; the answer is
+# waited for PS_SECS seconds when set. Prints the side's status and ONESHOT_RUN_PR_BLOCKED_SIDE; with PS_TWICE set it
+# takes the side again after, its Blocked step the run's again.
+_pr_side_in_the_loop() {
+    export PS_ON="$1"
+    _in_the_loop 'ONESHOT_RUN_LOOP=1 ONESHOT_RUN_PR_BLOCKED_SIDE=0; [ "${PS_ON}" != on ] || ONESHOT_RUN_PR_BLOCKED_SIDE=1
+        [ -z "${PS_NO_LOOP:-}" ] || ONESHOT_RUN_LOOP=0
+        [ -z "${PS_UNEXPORTED:-}" ] || { LC_COLLATE=C; export -n LC_COLLATE; }
+        ORCHESTRATOR_CMD=/opt/the-tool ORCHESTRATOR_IMAGE=ghcr.io/x/agent SESSION_BASE_DIR="${PS_SESSION:-/s/sessions}"
+        ORCHESTRATOR_CMD_UNLISTED_OPTIONS="${PS_UNLISTED:-}" pr_json="{\"n\":5}"
+        MAX_PR_ENV_AUTO_UNBLOCKS=3 MAX_PR_TOTAL_INVOCATIONS=10 MAX_PR_IDLE_INVOCATIONS=5
+        try_auto_unblock_env_diagnosed_pr() { printf "bash try %s %s %s\n" "$1" "$2" "$3"; return "${PS_TRY_RC:-1}"; }
+        mark_capped_block_for_forgiveness() { printf "bash forgive %s %s %s\n" "$1" "$2" "$3"; }
+        [ -z "${PS_SECS:-}" ] || _RUN_PR_BLOCKED_SIDE_ANSWER_SECS="${PS_SECS}"
+        run_loop_next_item 0 1 || printf "no item\n"
+        for n in 1 ${PS_TWICE:+2}; do
+            rc=0
+            _PR_BLOCKED_BY_RUN="${PS_BLOCKED_BY-0}"
+            pr_blocked_side_for_item 0 5 acme/r1 || rc=$?
+            printf "rc=%s side=%s by-run=[%s]\n" "${rc}" "${ONESHOT_RUN_PR_BLOCKED_SIDE}" "${_PR_BLOCKED_BY_RUN}"
+        done' 1
+}
+
+# bash's own lines for the side: try_auto_unblock_env_diagnosed_pr, then the "is blocked" line and the forgiveness
+_PS_BASH_BLOCKED=$'bash try 5 acme/r1 {"n":5}\n\n→ PR #5 in acme/r1 is blocked — skipping (not counting as active work)\nbash forgive PullRequest 5 acme/r1'
+
+@test "a Blocked side the tool's run answers gives main the status bash's own lines give" {
+    local reply expected
+    while IFS='|' read -r reply expected; do
+        rm -f "${TEST_TMP}/loop-requests" "${TEST_TMP}/side-requests" "${TEST_TMP}/side-environ"
+        printf '%s\n' "${reply}" > "${TEST_TMP}/side-replies"
+
+        run _pr_side_in_the_loop on
+
+        echo "${reply}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "${expected//\\n/$'\n'}" ]
+        [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nblocked-side 0' ]
+    done << 'CASES'
+side auto-unblocked|rc=4 side=1 by-run=[]
+side blocked|rc=1 side=1 by-run=[]
+side blocked-unmarked|bash forgive PullRequest 5 acme/r1\nrc=1 side=1 by-run=[]
+CASES
+    # bash's own lines give the same statuses
+    run _pr_side_in_the_loop off
+    [ "${output}" = "${_PS_BASH_BLOCKED}"$'\nrc=1 side=0 by-run=[0]' ]
+    export PS_TRY_RC=0
+    run _pr_side_in_the_loop off
+    [ "${output}" = $'bash try 5 acme/r1 {"n":5}\nrc=4 side=0 by-run=[0]' ]
+}
+
+@test "a Blocked side the tool's run could not write the attempts count in dies as bash's own side dies" {
+    export PS_SESSION="${TEST_TMP}/sessions"
+    printf 'side died\n' > "${TEST_TMP}/side-replies"
+
+    run _pr_side_in_the_loop on
+
+    [ "${status}" -eq 1 ]
+    [ "${output}" = $'\n'"✗ Failed to write env-unblock-attempts guard file: ${TEST_TMP}/sessions/PullRequest_5.env-unblocks" ]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nblocked-side 0' ]
+}
+
+# Nothing that changes anything ran: bash takes the side itself, for this pull request and every later one
+@test "a Blocked side the tool's run refuses warns once and is bash's, and so is every later one" {
+    export PS_TWICE=1
+    printf 'side refused\n' > "${TEST_TMP}/side-replies"
+
+    run _pr_side_in_the_loop on
+
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'\n'"! The tool's run (ORCHESTRATOR_DOTNET_RUN): /opt/the-tool refused the Blocked side of PR #5; taking it and every later one in bash"$'\n'"${_PS_BASH_BLOCKED}"$'\nrc=1 side=0 by-run=[]\n'"${_PS_BASH_BLOCKED}"$'\nrc=1 side=0 by-run=[0]' ]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nblocked-side 0' ]
+}
+
+# The run may have removed the label or commented: the side is not taken again, never counted as auto-unblocked, and
+# the pull request is skipped this tick (2)
+@test "a Blocked side answered in a way bash's side could not give, or not in time, warns once, skips the pull request and leaves every later one to bash" {
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): /opt/the-tool gave no usable answer for the Blocked side of PR #5; skipping it this tick and taking the side in bash for later pull requests"
+    local reply
+    export PS_TWICE=1 PS_SECS=1
+    while IFS= read -r reply; do
+        rm -f "${TEST_TMP}/loop-requests"
+        printf '%s\n' "${reply}" > "${TEST_TMP}/side-replies"
+
+        run _pr_side_in_the_loop on
+
+        echo "${reply}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output}" = $'\n'"${warning}"$'\nrc=2 side=0 by-run=[]\n'"${_PS_BASH_BLOCKED}"$'\nrc=1 side=0 by-run=[0]' ]
+        [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nblocked-side 0' ]
+    done << 'CASES'
+side unblocked
+side still-blocked
+side unknown
+side Blocked
+side auto-unblocked x
+side
+raw blocked-side\0auto-\0unblocked\0
+raw blocked-side\0auto-unblocked
+raw blocked-side\0refused
+raw blocked-side\0
+raw blocked\0blocked\0
+raw Blocked-side\0blocked\0
+raw junk\0
+raw end\0
+raw item\00\0
+none
+close
+CASES
+}
+
+@test "the Blocked side asks the tool's run with main's values and the environment a command of this shell gets" {
+    printf 'side blocked\n' > "${TEST_TMP}/side-replies"
+    # exported names of run_pr_blocked_side's own locals: what cat read was read before them
+    export PS_SESSION="${TEST_TMP}/the sessions" secs=outer kind=outer
+
+    run _pr_side_in_the_loop on
+
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${TEST_TMP}/side-requests")" = "5|acme/r1|${TEST_TMP}/the sessions|/opt/the-tool|ghcr.io/x/agent|3|10|5|set|${PATH}|set|${HOME}|$(tr -cd '\0' < "${TEST_TMP}/side-environ" | wc -c)" ]
+    tr '\0' '\n' < "${TEST_TMP}/side-environ" | grep -qx "HOME=${HOME}"
+    tr '\0' '\n' < "${TEST_TMP}/side-environ" | grep -qx "secs=outer"
+    tr '\0' '\n' < "${TEST_TMP}/side-environ" | grep -qx "kind=outer"
+    [[ "$(tr '\0' '\n' < "${TEST_TMP}/side-environ" | tail -n 1)" == _=*/cat ]]
+}
+
+@test "the Blocked side is bash's own, with one warning, when this shell's environment cannot be read" {
+    printf 'side blocked\n' > "${TEST_TMP}/side-replies"
+    # shellcheck disable=SC2329 # replaces cat for run_pr_blocked_side's environment read
+    cat() { [ "${1-}" != /proc/self/environ ] || return 1; command cat "$@"; }
+    export -f cat
+
+    run _pr_side_in_the_loop on
+
+    unset -f cat
+    echo "${output}"
+    [ "${status}" -eq 0 ]
+    [ "$(grep -c "this shell's environment could not be read for the Blocked side of PR #5; taking it and every later one in bash" <<< "${output}")" -eq 1 ]
+    [ "$(grep -v "environment could not be read" <<< "${output}")" = $'\n'"${_PS_BASH_BLOCKED}"$'\nrc=1 side=0 by-run=[]' ]
+    [ ! -e "${TEST_TMP}/side-requests" ]
+}
+
+@test "the Blocked side is bash's own, without a word, when it is not asked of the run" {
+    local expected="${_PS_BASH_BLOCKED}"$'\nrc=1 side=0 by-run=[0]' variable value
+    run _pr_side_in_the_loop off
+    [ "${output}" = "${expected}" ]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = "next 0" ]
+    # the Blocked step not the run's (another item's, or none), an attempts or counters option an older tool would not
+    # take, the loop not the run's, a locale variable set without being exported
+    for variable in PS_BLOCKED_BY=1 PS_BLOCKED_BY= "PS_UNLISTED=state env-unblock-attempts --ctype" \
+        "PS_UNLISTED=state invocations --collate" PS_NO_LOOP=1 PS_UNEXPORTED=1; do
+        rm -f "${TEST_TMP}/loop-requests"
+        value="${expected/side=0/side=1}"
+        case "${variable}" in
+            PS_BLOCKED_BY=1) value="${value/by-run=\[0\]/by-run=[1]}" ;;
+            PS_BLOCKED_BY=) value="${value/by-run=\[0\]/by-run=[]}" ;;
+            PS_UNLISTED=* | PS_UNEXPORTED=1) value="${value/by-run=\[0\]/by-run=[]}" ;;
+        esac
+        export "${variable?}"
+
+        run _pr_side_in_the_loop on
+
+        echo "${variable}: ${output}"
+        [ "${output}" = "${value}" ]
+        run grep -qs '^blocked-side' "${TEST_TMP}/loop-requests"
+        [ "${status}" -ne 0 ]
+        [ ! -e "${TEST_TMP}/side-requests" ]
+        unset "${variable%%=*}"
+    done
+    # an option line for another state command does not count
+    export PS_UNLISTED="state marker --kind"
+    printf 'side blocked\n' > "${TEST_TMP}/side-replies"
+    run _pr_side_in_the_loop on
+    [ "${output}" = "rc=1 side=1 by-run=[]" ]
+}
+
+@test "run_pr_blocked records the item whose Blocked step the tool's run answered blocked or still-blocked, and nothing for any other answer" {
+    local fields reply expected
+    export PB_SHOW_BY_RUN=1 PB_SECS=1
+    while IFS='|' read -r fields reply expected; do
+        printf '%s\n' "${reply}" > "${TEST_TMP}/blocked-replies"
+        export PB_FIELDS="${fields}"
+
+        run _pr_blocked_in_the_loop on
+
+        echo "${fields} ${reply}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output##*$'\n'}" = "by-run=[${expected}]" ]
+    done << 'CASES'
+true|verdict blocked|0
+false|verdict still-blocked|0
+false|verdict unblocked|
+false|verdict unknown|
+false|verdict refused|
+false|none|
+CASES
+    # bash's own step: nothing
+    export PB_FIELDS=true
+    run _pr_blocked_in_the_loop off
+    [ "${output##*$'\n'}" = "by-run=[]" ]
+}
+
+# The record is cleared at the start of each Blocked step, so a second step for the same item index that the run does
+# not answer blocked or still-blocked leaves nothing from the first behind
+@test "run_pr_blocked asked twice for one item index records only what the second answer gives" {
+    local second expected
+    export PB_SHOW_BY_RUN=1 PB_SECS=1 PB_TWICE=1 PB_FIELDS=false
+    while IFS='|' read -r second expected; do
+        printf 'verdict still-blocked\n%s\n' "${second}" > "${TEST_TMP}/blocked-replies"
+
+        run _pr_blocked_in_the_loop on
+
+        echo "${second}: ${output}"
+        [ "${status}" -eq 0 ]
+        [[ "${output}" == *$'by-run=[0]\n'* ]]
+        [ "${output##*$'\n'}" = "by-run=[${expected}]" ]
+    done << 'CASES'
+verdict still-blocked|0
+verdict unblocked|
+verdict unknown|
+verdict refused|
+none|
+CASES
+}
+
+@test "take_run_start_up_mark hands the Blocked side over only with the Blocked step and run exec listing --pr-blocked-side" {
+    ONESHOT_RUN_REEXEC=1 ORCHESTRATOR_CMD_CHECKED=1 ORCHESTRATOR_CMD_CAPABILITIES="${SIDE_EXEC_CAPABILITIES}"
+    _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT=""
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/locks"
+    exec 9> "${ORCHESTRATOR_STATE_DIR}/locks/acme.lock"
+    _ONESHOT_RUN_LOCKED=1 _ONESHOT_RUN_GH_ME_GIVEN=1 _ONESHOT_RUN_GH_ME=tool-login
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0)
+
+    _ONESHOT_RUN_LOOP_READ=12 _ONESHOT_RUN_LOOP_WRITE=13 ONESHOT_RUN_PR_BLOCKED_SIDE=x
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ ! -s "${TEST_TMP}/said" ]
+    [ "${ONESHOT_RUN_PR_BLOCKED}" = 1 ]
+    [ "${ONESHOT_RUN_PR_BLOCKED_SIDE}" = 1 ]
+
+    # slice 120's tool (or one listing it for check alone, or without --pr-blocked): not a word, no Blocked side
+    local caps
+    for caps in "${BLOCKED_EXEC_CAPABILITIES}" "${BLOCKED_EXEC_CAPABILITIES}run check --pr-blocked-side"$'\n' \
+        "${PR_EXEC_CAPABILITIES}run exec --pr-blocked-side"$'\n'; do
+        ORCHESTRATOR_CMD_CAPABILITIES="${caps}" ONESHOT_RUN_PR_BLOCKED_SIDE=x
+        take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+        [ ! -s "${TEST_TMP}/said" ]
+        [ "${ONESHOT_RUN_PR_READ}" = 1 ]
+        [ "${ONESHOT_RUN_PR_BLOCKED_SIDE}" = 0 ]
+    done
+    [ "${ONESHOT_RUN_PR_BLOCKED}" = 0 ]
+
+    # not the re-run: no Blocked side either
+    ORCHESTRATOR_CMD_CAPABILITIES="${SIDE_EXEC_CAPABILITIES}" ONESHOT_RUN_REEXEC=0 ONESHOT_RUN_PR_BLOCKED_SIDE=x
+    take_run_start_up_mark acme 2> /dev/null
+    [ "${ONESHOT_RUN_PR_BLOCKED_SIDE}" = 0 ]
+}
+
+@test "a tool that lists run with --pr-blocked but not --pr-blocked-side (slice 120's) is never asked, and the tick runs in bash" {
+    local lacks
+    for lacks in "run check --pr-blocked-side" "run exec --pr-blocked-side" $'run check --pr-blocked-side\nrun exec --pr-blocked-side'; do
+        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
+        _checked
+
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
+
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --pr-blocked-side" ]
+        [ -z "$(_run_calls)" ]
+    done
+}
+
+@test "main takes a blocked pull-request item's Blocked side through pr_blocked_side_for_item, the Discord notice left to main" {
+    local body
+    body=$(declare -f main)
+    grep -q '^ *\[ "\${capped_reset_status}" -ne 1 \] || pr_blocked_side_for_item "\$((item_index - 1))" "\${item_id}" "\${item_repo}" || capped_reset_status=\$?;\?$' <<< "${body}"
+    [ "$(grep -c 'pr_blocked_side_for_item ' <<< "${body}")" -eq 1 ]
+    [ "$(grep -c 'if \[ "\${capped_reset_status}" -eq 4 \]; then' <<< "${body}")" -eq 1 ]
+    [ "$(grep -c 'notify_discord_blocked_item "PullRequest" "\${item_id}"' <<< "${body}")" -eq 1 ]
+    # the direct path's side only: the open-PR pivot keeps its own
+    [ "$(grep -c 'try_auto_unblock_env_diagnosed_pr "\${item_id}"' <<< "${body}")" -eq 0 ]
+    [ "$(grep -c 'mark_capped_block_for_forgiveness "PullRequest" "\${item_id}"' <<< "${body}")" -eq 0 ]
+    [ "$(grep -c 'try_auto_unblock_env_diagnosed_pr "\${open_pr}"' <<< "${body}")" -eq 1 ]
 }
