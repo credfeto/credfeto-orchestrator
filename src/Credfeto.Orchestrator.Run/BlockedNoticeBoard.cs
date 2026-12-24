@@ -200,7 +200,7 @@ internal sealed class BlockedNoticeBoard
                 .. ListingWarning,
                 .. "board listing for "u8,
                 .. this.Repository(),
-                .. " returned an empty page — falling back to per-item reads for misses"u8,
+                .. " returned an empty page - falling back to per-item reads for misses"u8,
             ]);
         }
 
