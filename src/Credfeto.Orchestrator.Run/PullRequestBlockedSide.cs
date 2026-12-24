@@ -127,11 +127,18 @@ public sealed class PullRequestBlockedSide
 
     public static byte[] RefusedAnswer => Answer(Refused);
 
+    // Whether the last Take answered blocked or blocked-unmarked (slice 122 of ~128: bash then posts the Discord blocked
+    // notice, which is then the run's to take, PullRequestBlockedNotice)
+    public bool LeftBlocked { get; private set; }
+
     // The side for the pull request whose JSON the run's read held as main's pr_json
     public byte[] Take(PullRequestBlockedSideRequest request, ReadOnlyMemory<byte> json, int child)
     {
         Plan? plan = this.Prepare(request: request, child: child);
         string verdict = plan is null ? Refused : this.Run(request: request, plan: plan, json: json);
+        this.LeftBlocked =
+            StringComparer.Ordinal.Equals(x: verdict, y: Blocked)
+            || StringComparer.Ordinal.Equals(x: verdict, y: BlockedUnmarked);
 
         return Answer(verdict);
     }

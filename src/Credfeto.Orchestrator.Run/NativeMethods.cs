@@ -33,6 +33,11 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int SignalAction(int signal, IntPtr action, [Out] ulong[] previous);
 
+    // sigaction with both structs as raw memory: one read into a buffer, then given back as it was
+    [LibraryImport("libc", EntryPoint = "sigaction", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int SignalActionAt(int signal, IntPtr action, IntPtr previous);
+
     [LibraryImport("libc", EntryPoint = "signal", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial IntPtr Signal(int signal, IntPtr handler);
