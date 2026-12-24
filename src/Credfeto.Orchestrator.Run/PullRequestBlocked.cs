@@ -81,19 +81,31 @@ public sealed class PullRequestBlocked
 
     public static byte[] RefusedAnswer => Answer(Refused);
 
+    // Whether the last Take answered blocked or still-blocked (slice 121 of ~128: the Blocked side is then the run's to
+    // take, PullRequestBlockedSide)
+    public bool LeftBlocked { get; private set; }
+
     // The step for the pull request the run read, whose fields say it carries Blocked when blocked is true
     public byte[] Take(PullRequestBlockedRequest request, bool blocked, int child)
     {
+        string verdict = this.Verdict(request: request, blocked: blocked, child: child);
+        this.LeftBlocked =
+            StringComparer.Ordinal.Equals(x: verdict, y: Blocked)
+            || StringComparer.Ordinal.Equals(x: verdict, y: StillBlocked);
+
+        return Answer(verdict);
+    }
+
+    private string Verdict(PullRequestBlockedRequest request, bool blocked, int child)
+    {
         if (blocked)
         {
-            return Answer(Blocked);
+            return Blocked;
         }
 
         Plan? plan = this.Prepare(request: request, child: child);
 
-        string verdict = plan is null ? Refused : this.Run(request: request, plan: plan);
-
-        return Answer(verdict);
+        return plan is null ? Refused : this.Run(request: request, plan: plan);
     }
 
     // The commands the step runs, found as bash finds them, or null when bash's step could differ from the run's

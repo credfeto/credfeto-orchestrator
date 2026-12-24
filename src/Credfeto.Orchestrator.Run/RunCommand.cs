@@ -10,7 +10,9 @@ namespace Credfeto.Orchestrator.Run;
 // as its child and wait for it, instead of replacing itself with it. Loop (--loop, slice 118 of ~123) makes it drive
 // that child's per-item loop over the work queue (LoopSkeleton). PrRead (--pr-read, slice 119 of ~126) makes it read a
 // pull request item's pull request for that loop when the child asks (PullRequestRead). PrBlocked (--pr-blocked, slice
-// 120 of ~127) makes it also take the Blocked step of a pull request it read (PullRequestBlocked).
+// 120 of ~127) makes it also take the Blocked step of a pull request it read (PullRequestBlocked). PrBlockedSide
+// (--pr-blocked-side, slice 121 of ~128) makes it also take the Blocked side of a pull request whose Blocked step it
+// found Blocked (PullRequestBlockedSide).
 [DebuggerDisplay("Query={Query}")]
 public sealed record RunCommand(
     string Query,
@@ -29,4 +31,6 @@ public sealed record RunCommand(
     public bool PrRead { get; init; }
 
     public bool PrBlocked { get; init; }
+
+    public bool PrBlockedSide { get; init; }
 }

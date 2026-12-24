@@ -371,6 +371,277 @@ public sealed class LoopSkeletonTests : TestBase
         Assert.Equal(expected: stops, actual: skeleton.Take(Encoding.ASCII.GetBytes(written)) is null);
     }
 
+    // The Blocked side (slice 121 of ~128): "blocked-side", the index, thirteen values and the environment's entries,
+    // answered from the read's own JSON for the item given last whose Blocked step was answered blocked or
+    // still-blocked last, with the same number and repository
+    [Theory]
+    [InlineData(true, false, "blocked")]
+    [InlineData(false, true, "still-blocked")]
+    public static void TheBlockedSideOfAPullRequestFoundBlockedIsAnswered(bool carriesBlocked, bool marked, string step)
+    {
+        (LoopSkeleton skeleton, FakePullRequestBlockedSideTools side) = WithSide(
+            count: 2,
+            carriesBlocked: carriesBlocked,
+            marked: marked
+        );
+
+        Assert.Equal(expected: @"item\00\0", actual: Escaped(skeleton.Take("next\00\0"u8)));
+        Assert.Equal(expected: @"read\0open\0\042\0", actual: Escaped(skeleton.Take(ReadRequest("0"))));
+        Assert.Equal(expected: @"blocked\0" + step + @"\0", actual: Escaped(skeleton.Take(BlockedRequest("0"))));
+        Assert.Equal(expected: @"blocked-side\0auto-unblocked\0", actual: Escaped(skeleton.Take(SideRequest("0"))));
+        Assert.Equal(expected: "input /opt/tool /opt/tool predicate pr-env-block-image-sha", actual: side.Calls[0]);
+        Assert.Equal(expected: "{}", actual: side.Inputs[0]);
+        Assert.Equal(
+            expected: ["A=1", "_=/opt/tool", "B="],
+            actual: side.Environments[0].Select(static e => Encoding.UTF8.GetString(e.Span)).ToArray()
+        );
+        Assert.Equal(expected: @"item\01\0", actual: Escaped(skeleton.Take("next\01\0"u8)));
+    }
+
+    [Theory]
+    [InlineData("before any step")]
+    [InlineData("after an unblocked step")]
+    [InlineData("after a refused step")]
+    [InlineData("another index")]
+    [InlineData("another number")]
+    [InlineData("another repository")]
+    [InlineData("a later item")]
+    [InlineData("after another read")]
+    [InlineData("asked twice")]
+    public static void TheBlockedSideOfAnythingElseIsRefused(string situation)
+    {
+        bool unblocked = Is(situation, "after an unblocked step");
+        (LoopSkeleton skeleton, FakePullRequestBlockedSideTools side) = WithSide(
+            count: 3,
+            carriesBlocked: !unblocked,
+            marked: false
+        );
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        string index = "0";
+        string number = "5";
+        string repository = "acme/r1";
+
+        switch (situation)
+        {
+            case "before any step":
+                break;
+            case "after a refused step":
+                _ = skeleton.Take(BlockedRequest(index: "0", number: "6"));
+
+                break;
+            case "a later item":
+                _ = skeleton.Take(BlockedRequest("0"));
+                _ = skeleton.Take("next\01\0"u8);
+                index = "1";
+
+                break;
+            case "after another read":
+                _ = skeleton.Take(BlockedRequest("0"));
+                _ = skeleton.Take(ReadRequest("0"));
+
+                break;
+            case "asked twice":
+                _ = skeleton.Take(BlockedRequest("0"));
+                Assert.Equal(
+                    expected: @"blocked-side\0auto-unblocked\0",
+                    actual: Escaped(skeleton.Take(SideRequest("0")))
+                );
+                side.Calls.Clear();
+
+                break;
+            default:
+                _ = skeleton.Take(BlockedRequest("0"));
+                _ = skeleton.Take("next\01\0"u8);
+                _ = skeleton.Take(ReadRequest("1"));
+                _ = skeleton.Take(BlockedRequest("1"));
+                index = Is(situation, "another index") ? "0" : "1";
+                number = Is(situation, "another number") ? "6" : number;
+                repository = Is(situation, "another repository") ? "acme/r2" : repository;
+
+                break;
+        }
+
+        Assert.Equal(
+            expected: @"blocked-side\0refused\0",
+            actual: Escaped(skeleton.Take(SideRequest(index: index, number: number, repository: repository)))
+        );
+        Assert.Empty(side.Calls);
+    }
+
+    // The default case above with the same values is answered: only the one value differing refuses
+    [Fact]
+    public static void TheBlockedSideOfALaterItemFoundBlockedIsAnswered()
+    {
+        (LoopSkeleton skeleton, _) = WithSide(count: 3, carriesBlocked: true, marked: false);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        _ = skeleton.Take(BlockedRequest("0"));
+        _ = skeleton.Take("next\01\0"u8);
+        _ = skeleton.Take(ReadRequest("1"));
+        _ = skeleton.Take(BlockedRequest("1"));
+
+        Assert.Equal(expected: @"blocked-side\0auto-unblocked\0", actual: Escaped(skeleton.Take(SideRequest("1"))));
+    }
+
+    // A next answered end does not move the item count on, so the item given last is still the one the Blocked step
+    // was answered for: the side must be refused all the same, as nothing kept from before the next may be used
+    [Fact]
+    public static void TheBlockedSideAfterTheEndIsRefused()
+    {
+        (LoopSkeleton skeleton, FakePullRequestBlockedSideTools side) = WithSide(
+            count: 1,
+            carriesBlocked: true,
+            marked: false
+        );
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        _ = skeleton.Take(BlockedRequest("0"));
+
+        Assert.Equal(expected: @"end\0", actual: Escaped(skeleton.Take("next\01\0"u8)));
+        Assert.Equal(expected: @"blocked-side\0refused\0", actual: Escaped(skeleton.Take(SideRequest("0"))));
+        Assert.Empty(side.Calls);
+    }
+
+    [Fact]
+    public static void WithoutTheSideABlockedSideRequestStopsTheAnswers()
+    {
+        (LoopSkeleton skeleton, _) = WithBlocked(count: 2, carriesBlocked: true);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        _ = skeleton.Take(BlockedRequest("0"));
+
+        Assert.Null(skeleton.Take(SideRequest("0")));
+        Assert.Null(skeleton.Take("next\01\0"u8));
+    }
+
+    // A side without the Blocked step is never asked: the skeleton keeps none
+    [Fact]
+    public static void ASideWithoutTheBlockedStepIsNotTaken()
+    {
+        FakePullRequestReadTools tools = new();
+        LoopSkeleton skeleton = new(count: 1, reader: new(tools), side: new(new FakePullRequestBlockedSideTools()));
+
+        Assert.Null(skeleton.Take(SideRequest("0")));
+    }
+
+    [Fact]
+    public static void ABlockedSideRequestInPiecesIsAnsweredOnceWhole()
+    {
+        (LoopSkeleton skeleton, _) = WithSide(count: 1, carriesBlocked: true, marked: false);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        _ = skeleton.Take(BlockedRequest("0"));
+        byte[] request = SideRequest("0");
+
+        for (int i = 0; i < request.Length - 1; ++i)
+        {
+            Assert.Equal(expected: string.Empty, actual: Escaped(skeleton.Take(request.AsSpan(start: i, length: 1))));
+        }
+
+        Assert.Equal(
+            expected: @"blocked-side\0auto-unblocked\0",
+            actual: Escaped(skeleton.Take(request.AsSpan(request.Length - 1)))
+        );
+    }
+
+    [Theory]
+    [InlineData("", "set", "set", "3")]
+    [InlineData("x", "set", "set", "3")]
+    [InlineData("0", "yes", "set", "3")]
+    [InlineData("0", "set", "SET", "3")]
+    [InlineData("0", "set", "set", "")]
+    [InlineData("0", "set", "set", "x")]
+    [InlineData("0", "set", "set", "1234567")]
+    public static void AMalformedBlockedSideRequestStopsTheAnswersForGood(
+        string index,
+        string pathSet,
+        string homeSet,
+        string count
+    )
+    {
+        (LoopSkeleton skeleton, FakePullRequestBlockedSideTools side) = WithSide(
+            count: 2,
+            carriesBlocked: true,
+            marked: false
+        );
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        _ = skeleton.Take(BlockedRequest("0"));
+
+        Assert.Null(skeleton.Take(SideRequest(index: index, pathSet: pathSet, homeSet: homeSet, count: count)));
+        Assert.Null(skeleton.Take("next\01\0"u8));
+        Assert.Empty(side.Calls);
+    }
+
+    [Theory]
+    [InlineData("blocked-", false)]
+    [InlineData("blocked-sid", false)]
+    [InlineData("blocked-side", false)]
+    [InlineData("blocked-sidex", true)]
+    [InlineData("blocked-x", true)]
+    public static void OnlyTheSidesStartWaits(string written, bool stops)
+    {
+        (LoopSkeleton skeleton, _) = WithSide(count: 1, carriesBlocked: true, marked: false);
+
+        Assert.Equal(expected: stops, actual: skeleton.Take(Encoding.ASCII.GetBytes(written)) is null);
+    }
+
+    private static (LoopSkeleton Skeleton, FakePullRequestBlockedSideTools Side) WithSide(
+        int count,
+        bool carriesBlocked,
+        bool marked
+    )
+    {
+        string field = carriesBlocked ? "true\0" : "false\0";
+        FakePullRequestReadTools tools = new()
+        {
+            ToolOutput = Encoding.ASCII.GetBytes(
+                "OPEN\0" + string.Concat(Enumerable.Range(start: 1, count: 20).Select(i => i == 10 ? field : "f\0"))
+            ),
+        };
+
+        for (int i = 0; i < 4; ++i)
+        {
+            tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: "{}"));
+        }
+
+        FakePullRequestBlockedTools blocked = new() { Marker = marked ? 0 : 1 };
+        FakePullRequestBlockedSideTools side = new();
+
+        return (new(count: count, reader: new(tools), blocked: new(blocked), side: new(side)), side);
+    }
+
+    private static byte[] SideRequest(
+        string index,
+        string number = "5",
+        string repository = "acme/r1",
+        string pathSet = "set",
+        string homeSet = "set",
+        string count = "3"
+    )
+    {
+        return Encoding.UTF8.GetBytes(
+            "blocked-side\0"
+                + index
+                + "\0"
+                + number
+                + "\0"
+                + repository
+                + "\0/s\0/opt/tool\0ghcr.io/x/agent\0"
+                + "3\0"
+                + "10\0"
+                + "5\0"
+                + pathSet
+                + "\0/bin\0"
+                + homeSet
+                + "\0/home/x\0"
+                + count
+                + "\0"
+                + "A=1\0_=/usr/bin/cat\0B=\0"
+        );
+    }
+
     private static bool Is(string situation, string name)
     {
         return StringComparer.Ordinal.Equals(x: situation, y: name);

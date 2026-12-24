@@ -25,7 +25,8 @@ namespace Credfeto.Orchestrator.Run;
 // for the next item before each one, over a channel the child opens through this process's descriptor table
 // (LoopChannel, LoopSkeleton), and with --pr-read (slice 119 of ~126) it reads a pull request item's pull request for
 // it when asked (PullRequestRead), and with --pr-blocked (slice 120 of ~127) takes that pull request's Blocked step
-// (PullRequestBlocked).
+// (PullRequestBlocked), and with --pr-blocked-side (slice 121 of ~128) the Blocked side of one it found Blocked
+// (PullRequestBlockedSide).
 public sealed class RunCommandRunner
 {
     public const int Ready = 0;
@@ -276,7 +277,8 @@ public sealed class RunCommandRunner
     }
 
     // The loop's service (slice 118 of ~123): the channel and the skeleton over the work queue's items, with the pull
-    // request reader with --pr-read (slice 119 of ~126) and the Blocked step with --pr-blocked (slice 120 of ~127)
+    // request reader with --pr-read (slice 119 of ~126), the Blocked step with --pr-blocked (slice 120 of ~127) and its
+    // Blocked side with --pr-blocked-side (slice 121 of ~128)
     private static LoopService Loop(RunCommand command, LoopChannel channel, int count)
     {
         PullRequestRead? reader =
@@ -287,8 +289,12 @@ public sealed class RunCommandRunner
             command.PrBlocked && OperatingSystem.IsLinux()
                 ? new PullRequestBlocked(new PullRequestBlockedTools(command.BlockedSignals))
                 : null;
+        PullRequestBlockedSide? side =
+            command.PrBlockedSide && OperatingSystem.IsLinux()
+                ? new PullRequestBlockedSide(new PullRequestBlockedSideTools(command.BlockedSignals))
+                : null;
 
-        return new(channel: channel, skeleton: new(count: count, reader: reader, blocked: blocked));
+        return new(channel: channel, skeleton: new(count: count, reader: reader, blocked: blocked, side: side));
     }
 
     // --child (slice 117 of ~123): oneshot started as the exec would have run it, the work queue's descriptor

@@ -26,9 +26,7 @@ public sealed class BashLog : IBashLog
     {
         return WriteAsync(
             stream: this._output,
-            line: this._outputIsTerminal
-                ? Line(mark: "\n\u001b[32m\u2192\u001b[0m "u8, message: message.Span)
-                : Line(mark: "\n\u2192 "u8, message: message.Span),
+            line: InfoLine(message: message.Span, terminal: this._outputIsTerminal),
             cancellationToken: cancellationToken
         );
     }
@@ -40,6 +38,14 @@ public sealed class BashLog : IBashLog
             line: WarnLine(message: message.Span, terminal: this._errorIsTerminal),
             cancellationToken: cancellationToken
         );
+    }
+
+    // info's line, for a stream that is a terminal or not (slice 121 of ~128: the Blocked side writes it at once)
+    public static byte[] InfoLine(ReadOnlySpan<byte> message, bool terminal)
+    {
+        return terminal
+            ? Line(mark: "\n\u001b[32m\u2192\u001b[0m "u8, message: message)
+            : Line(mark: "\n\u2192 "u8, message: message);
     }
 
     // warn's line, for a stream that is a terminal or not (slice 120 of ~127: the Blocked step writes it at once)
