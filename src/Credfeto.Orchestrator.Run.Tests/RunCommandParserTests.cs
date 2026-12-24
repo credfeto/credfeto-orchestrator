@@ -326,6 +326,100 @@ public sealed class RunCommandParserTests : TestBase
         Assert.Equal(expected: "--pr-blocked-side given more than once", actual: error);
     }
 
+    // --pr-blocked-notice (slice 122 of ~128) takes no value, once, and needs --pr-blocked-side
+    [Fact]
+    public static void PrBlockedNoticeIsReadWithTheBlockedSide()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "exec",
+                "--pr-blocked-notice",
+                "--pr-blocked-side",
+                "--pr-blocked",
+                "--pr-read",
+                "--loop",
+                "--child",
+                .. InAnyOrder[2..],
+            ],
+            error: out string error
+        );
+
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.NotNull(command);
+        Assert.True(condition: command.PrBlockedNotice, userMessage: "--pr-blocked-notice");
+        Assert.True(condition: command.PrBlockedSide, userMessage: "--pr-blocked-side");
+    }
+
+    [Fact]
+    public static void WithoutPrBlockedNoticeTheRunTakesNoNotice()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "exec",
+                "--pr-blocked-side",
+                "--pr-blocked",
+                "--pr-read",
+                "--loop",
+                "--child",
+                .. InAnyOrder[2..],
+            ],
+            error: out _
+        );
+
+        Assert.NotNull(command);
+        Assert.False(condition: command.PrBlockedNotice, userMessage: "no --pr-blocked-notice");
+    }
+
+    [Fact]
+    public static void PrBlockedNoticeWithoutTheBlockedSideIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "check",
+                "--pr-blocked-notice",
+                "--pr-blocked",
+                "--pr-read",
+                "--loop",
+                "--child",
+                .. InAnyOrder[2..],
+            ],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--pr-blocked-notice needs --pr-blocked-side", actual: error);
+    }
+
+    [Fact]
+    public static void PrBlockedNoticeGivenTwiceIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "check",
+                "--pr-blocked-notice",
+                "--pr-blocked-side",
+                "--pr-blocked-notice",
+                "--pr-blocked",
+                "--pr-read",
+                "--loop",
+                "--child",
+                .. InAnyOrder[2..],
+            ],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--pr-blocked-notice given more than once", actual: error);
+    }
+
     [Fact]
     public static void LoopIsListedForBothCommands()
     {
@@ -795,6 +889,7 @@ public sealed class RunCommandParserTests : TestBase
                 "check --priorities-delay",
                 "check --priorities-url",
                 "check --pr-blocked",
+                "check --pr-blocked-notice",
                 "check --pr-blocked-side",
                 "check --pr-read",
                 "check --retention-days",
@@ -816,6 +911,7 @@ public sealed class RunCommandParserTests : TestBase
                 "exec --priorities-delay",
                 "exec --priorities-url",
                 "exec --pr-blocked",
+                "exec --pr-blocked-notice",
                 "exec --pr-blocked-side",
                 "exec --pr-read",
                 "exec --retention-days",

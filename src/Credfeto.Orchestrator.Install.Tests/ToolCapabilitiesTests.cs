@@ -39,6 +39,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         "outage-status",
         "owner",
         "pr-blocked",
+        "pr-blocked-notice",
         "pr-blocked-side",
         "pr-read",
         "priorities-attempts",
