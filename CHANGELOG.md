@@ -76,6 +76,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The development-full image build also probes zizmor, now that the tools image ships it (#2258)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN hands the tick to the tool run, which re-runs oneshot
 ### Fixed
+- Projects drop obsolete SecurityCodeScan/SourceLink packages; the tool imports NativeAot.props
 - The cfwf MCP connection race closes losing attempts without suppressing VSTHRD003 (#2325)
 - Workflows tag required jobs `@@required: merge`, so branch-protection sync runs again
 - Managed settings allow `Bash(acceptance-test)`; the entry was misspelt `Basj` and never matched

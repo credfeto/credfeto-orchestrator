@@ -65,29 +65,7 @@
     <ValidateExecutableReferencesMatchSelfContained>true</ValidateExecutableReferencesMatchSelfContained>
     <WarningsAsErrors />
   </PropertyGroup>
-  <!-- Native AOT: managed symbols of referenced projects are useless next to the native binary, keep them out of the tool package -->
-  <Target Name="_RemoveManagedSymbolsFromPublish" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishAot)' == 'true'">
-    <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
-    </ItemGroup>
-  </Target>
-  <!--
-    Native AOT tool: a plain (RID-less) `dotnet pack` only makes the pointer package. The SDK's _CreateRIDSpecificToolPackages
-    skips the RID-specific packages when the inner builds are AOT (_InnerToolsPublishAot), because AOT can't cross-compile.
-    Pack them here instead, under the same condition the SDK skips them, so CI's plain pack writes the pointer package and
-    every ToolPackageRuntimeIdentifiers package to the same folder. Each RID must be AOT-buildable on the host.
-  -->
-  <Target Name="_PackAotRidSpecificToolPackages" AfterTargets="Pack" Condition="'$(RuntimeIdentifier)' == '' and '$(PackAsTool)' == 'true' and '$(CreateRidSpecificToolPackages)' == 'true' and '$(_InnerToolsPublishAot)' == 'true'">
-    <PropertyGroup>
-      <_AotToolPackageRids>$(ToolPackageRuntimeIdentifiers)</_AotToolPackageRids>
-      <_AotToolPackageRids Condition="'$(_AotToolPackageRids)' == ''">$(RuntimeIdentifiers)</_AotToolPackageRids>
-    </PropertyGroup>
-    <ItemGroup>
-      <_AotToolPackageRid Include="$(_AotToolPackageRids)" />
-      <_AotToolPackageProject Include="$(MSBuildProjectFullPath)" AdditionalProperties="RuntimeIdentifier=%(_AotToolPackageRid.Identity)" />
-    </ItemGroup>
-    <MSBuild Projects="@(_AotToolPackageProject)" Targets="Pack" />
-  </Target>
+  <Import Project="$(SolutionDir)NativeAot.props" Condition="Exists('$(SolutionDir)NativeAot.props')" />
   <ItemGroup>
     <ProjectReference Include="../Credfeto.Orchestrator.Agents/Credfeto.Orchestrator.Agents.csproj" />
     <ProjectReference Include="../Credfeto.Orchestrator.Commands/Credfeto.Orchestrator.Commands.csproj" />
@@ -110,10 +88,8 @@
     <PackageReference Include="Philips.CodeAnalysis.DuplicateCodeAnalyzer" Version="2.0.0" PrivateAssets="All" ExcludeAssets="runtime" />
     <PackageReference Include="Philips.CodeAnalysis.MaintainabilityAnalyzers" Version="2.0.0" PrivateAssets="All" ExcludeAssets="runtime" />
     <PackageReference Include="Roslynator.Analyzers" Version="5.0.1" PrivateAssets="All" ExcludeAssets="runtime" Condition="Exists('$(SolutionDir)DoesNotExist.props')" />
-    <PackageReference Include="SecurityCodeScan.VS2019" Version="5.6.7" PrivateAssets="All" ExcludeAssets="runtime" />
     <PackageReference Include="SmartAnalyzers.CSharpExtensions.Annotations" Version="4.2.11" PrivateAssets="All" ExcludeAssets="runtime" />
     <PackageReference Include="SonarAnalyzer.CSharp" Version="10.35.0.4138" PrivateAssets="All" ExcludeAssets="runtime" />
-    <PackageReference Include="SourceLink.Create.CommandLine" Version="2.8.3" PrivateAssets="All" ExcludeAssets="runtime" />
     <PackageReference Include="ToStringWithoutOverrideAnalyzer" Version="0.6.0" PrivateAssets="All" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>
