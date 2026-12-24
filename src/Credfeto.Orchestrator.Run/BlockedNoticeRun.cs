@@ -18,7 +18,7 @@ internal sealed class BlockedNoticeRun
     private static readonly byte[] NoLabels = "[]"u8.ToArray();
 
     private static readonly byte[] NoReason = Encoding.UTF8.GetBytes(
-        "No reason found in the automation's own comments — check the item's labels and comment history on GitHub."
+        "No reason found in the automation's own comments - check the item's labels and comment history on GitHub."
     );
 
     private readonly List<byte[]> _held = [];

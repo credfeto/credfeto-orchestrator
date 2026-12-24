@@ -46,7 +46,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
     private const string MAKE_DIRECTORY = "run /bin/mkdir mkdir -p /s d";
 
     private const string NO_REASON =
-        "No reason found in the automation's own comments — check the item's labels and comment history on GitHub.";
+        "No reason found in the automation's own comments - check the item's labels and comment history on GitHub.";
 
     private static readonly string[] Checks = ["test-f " + MARKER, "exists " + MARKER, "dir /s d"];
 
@@ -576,7 +576,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
             actual: tools.Calls.Count(static call =>
                 StringComparer.Ordinal.Equals(
                     x: call,
-                    y: "warn fetch_board_item_statuses: board listing for acme/r1 returned an empty page — falling back "
+                    y: "warn fetch_board_item_statuses: board listing for acme/r1 returned an empty page - falling back "
                         + "to per-item reads for misses"
                 )
             )
