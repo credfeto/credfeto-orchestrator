@@ -611,8 +611,8 @@ fetch_pr_required_check_names() {
 # itself rather than from a head commit, so it tells apart the two cases where
 # fetch_pr_required_check_names prints "[]": a branch that requires nothing, and one whose required
 # checks have not reported on this commit yet (just after a push, or a workflow whose paths filter
-# this PR does not match). The tool reads it through the cfwf MCP server's branch_required_checks
-# (#252). Returns 1 when the read fails or base_branch is empty, so the caller treats required-ness as
+# this PR does not match). The tool reads it through the cfwf MCP server's pr_checks in its
+# required-only mode (#252, #2178). Returns 1 when the read fails or base_branch is empty, so the caller treats required-ness as
 # unknown.
 fetch_branch_requires_status_checks() {
     local base_branch="$1" repo_full="${2:-${REPO_FULL}}"
@@ -625,8 +625,8 @@ fetch_branch_requires_status_checks() {
 # conclusion is set is done, whatever its status says, as pr_json_has_pending_ci_checks also
 # assumes). Returns 1 when every check run on the commit has finished, or there is none, and 2 when
 # the lookup fails. Every run on the commit counts, including push-triggered ones that are not in
-# the PR's statusCheckRollup (#1860). The tool counts them through the cfwf MCP server's
-# commit_check_runs, which reads every page (#252); any exit status but 0 or 1 is a failed lookup.
+# the PR's statusCheckRollup (#1860). The tool counts them through the cfwf MCP server's pr_checks
+# (runningCheckRuns), which reads every page (#252, #2178); any exit status but 0 or 1 is a failed lookup.
 head_commit_has_running_check_runs() {
     local repo_full="$1" head_sha="$2" status=0
     [ -n "${repo_full}" ] && [ -n "${head_sha}" ] || return 2

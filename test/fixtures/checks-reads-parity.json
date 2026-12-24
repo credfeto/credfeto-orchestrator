@@ -1,5 +1,5 @@
 {
-  "description": "Golden parity cases for the CHECKS reads that ask GitHub (#252): fetch_pr_required_check_names and head_commit_has_running_check_runs in lib/github, recorded from their gh paths before slice 70 of ~95 deleted them. Each case holds the gh response the shell function read (null: that gh call failed; for the check runs, one entry a page), the cfwf MCP server result the tool reads (mcp) or its failure (mcpError), what the tool does (required names: answers, fails with exit 1 or refuses with exit 3; check runs: toolStatus), and what the shell function printed (expected, null when it failed) or returned (expected). The shell now reads any exit status but 0 as a failed lookup, and for the check runs any but 0 or 1.",
+  "description": "Golden parity cases for the CHECKS reads that ask GitHub (#252): fetch_pr_required_check_names and head_commit_has_running_check_runs in lib/github, recorded from their gh paths before slice 70 of ~95 deleted them. Each case holds the gh response the shell function read (null: that gh call failed; for the check runs, one entry a page), the cfwf MCP server result the tool reads (mcp; for the check runs, pr_checks with sha and all, whose runningCheckRuns the tool reads) or its failure (mcpError), what the tool does (required names: answers, fails with exit 1 or refuses with exit 3; check runs: toolStatus), and what the shell function printed (expected, null when it failed) or returned (expected). The shell now reads any exit status but 0 as a failed lookup, and for the check runs any but 0 or 1.",
   "requiredCheckNames": [
     {
       "name": "recorded from a live pull request: 17 of its 34 checks are required, some run twice",
@@ -4670,211 +4670,244 @@
       "mcp": {
         "repo": "org/repo",
         "sha": "396ae460991df3d7c4ccdf13a00736fa587c8932",
-        "running": 0,
-        "checkRuns": [
+        "verdict": "Passed",
+        "passed": 29,
+        "failed": 0,
+        "pending": 0,
+        "notReported": 0,
+        "runningCheckRuns": 0,
+        "checks": [
           {
-            "id": 140759314905,
-            "name": "cleanup-cache",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140717919194,
-            "name": "Trivy",
-            "status": "completed",
-            "conclusion": "neutral"
-          },
-          {
-            "id": 140717917628,
             "name": "Microsoft (R) Visual C# Compiler",
-            "status": "completed",
-            "conclusion": "neutral"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 140715481475,
-            "name": "build-pre-release",
-            "status": "completed",
-            "conclusion": "success"
+            "name": "Trivy",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 140715059520,
-            "name": "poutine",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140715035146,
-            "name": "info",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140715028771,
-            "name": "info",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140715019443,
-            "name": "auto_approve_dependabot",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140715013681,
-            "name": "approve-dependabot",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140714984830,
-            "name": "allocate-build-number",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140714983816,
-            "name": "no-merge-commits",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983815,
-            "name": "no-expressions-in-scripts",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983776,
-            "name": "no-ignored-files",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983754,
-            "name": "build-pre-release (built by push)",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983726,
-            "name": "valid-changelog",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983694,
-            "name": "poutine",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983674,
-            "name": "has-no-file-or-folder-case-sensitivity-issues",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983666,
-            "name": "has-no-merge-conflicts",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983631,
-            "name": "no-prohibited-files",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983617,
-            "name": "dependency-review",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983579,
-            "name": "changelog-has-no-placeholders",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983560,
-            "name": "changelog-template-unreleased-is-empty",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983553,
-            "name": "include-changelog-entry",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983520,
-            "name": "repo-info",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983511,
-            "name": "change-log-entry-is-in-unreleased",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983499,
-            "name": "lint-code",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983414,
-            "name": "does-not-contain-secrets",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983378,
-            "name": "update-pull-request",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714983293,
             "name": "ai-instructions-lint",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 140714983219,
-            "name": "repo-info",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140714977953,
-            "name": "update-pull-request",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140714977288,
-            "name": "enable-auto-merge",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140714958872,
             "name": "allocate-build-number",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 140714958585,
+            "name": "approve-dependabot",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "auto_approve_dependabot",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-pre-release",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-pre-release (built by push)",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "change-log-entry-is-in-unreleased",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "changelog-has-no-placeholders",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "changelog-template-unreleased-is-empty",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "cleanup-cache",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "dependency-review",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "does-not-contain-secrets",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "enable-auto-merge",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "has-no-file-or-folder-case-sensitivity-issues",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "has-no-merge-conflicts",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "include-changelog-entry",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "info",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "lint-code",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "no-expressions-in-scripts",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "no-ignored-files",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "no-merge-commits",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "no-prohibited-files",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "poutine",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
             "name": "pull-request",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "repo-info",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "update-pull-request",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "valid-changelog",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           }
         ]
       },
@@ -5147,259 +5180,308 @@
       "mcp": {
         "repo": "org/repo",
         "sha": "e6d03edd467b48905d806ad69373201c7dcc27de",
-        "running": 0,
-        "checkRuns": [
+        "verdict": "Failed",
+        "passed": 36,
+        "failed": 1,
+        "pending": 0,
+        "notReported": 0,
+        "runningCheckRuns": 0,
+        "checks": [
           {
-            "id": 140671185686,
-            "name": "cleanup-cache",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140654483562,
-            "name": "Trivy",
-            "status": "completed",
-            "conclusion": "neutral"
-          },
-          {
-            "id": 140654481372,
             "name": "Microsoft (R) Visual C# Compiler",
-            "status": "completed",
-            "conclusion": "neutral"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 140652472301,
-            "name": "build-pre-release",
-            "status": "completed",
-            "conclusion": "success"
+            "name": "Trivy",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 140652393605,
-            "name": "poutine",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652265152,
-            "name": "info",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140652260637,
-            "name": "auto_approve_dependabot",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140652255397,
-            "name": "info",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140652212801,
-            "name": "update-pull-request",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140652210498,
-            "name": "enable-auto-merge",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140652210315,
-            "name": "poutine",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652210062,
-            "name": "no-expressions-in-scripts",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652210020,
-            "name": "valid-changelog",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209998,
-            "name": "changelog-has-no-placeholders",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209988,
-            "name": "has-no-merge-conflicts",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209959,
-            "name": "no-ignored-files",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209952,
-            "name": "no-prohibited-files",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209938,
-            "name": "no-merge-commits",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209912,
-            "name": "has-no-file-or-folder-case-sensitivity-issues",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209904,
-            "name": "changelog-template-unreleased-is-empty",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209868,
-            "name": "include-changelog-entry",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209858,
-            "name": "dependency-review",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209843,
-            "name": "lint-code",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209779,
-            "name": "repo-info",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209724,
-            "name": "does-not-contain-secrets",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652209409,
-            "name": "change-log-entry-is-in-unreleased",
-            "status": "completed",
-            "conclusion": "failure"
-          },
-          {
-            "id": 140652209279,
-            "name": "approve-dependabot",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140652208694,
-            "name": "allocate-build-number",
-            "status": "completed",
-            "conclusion": "skipped"
-          },
-          {
-            "id": 140652207361,
-            "name": "update-pull-request",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652206652,
-            "name": "repo-info",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652206429,
-            "name": "build-pre-release (built by push)",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652205948,
-            "name": "build-development-node",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652205829,
-            "name": "build-development-credfeto-tools",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652205084,
-            "name": "build-development-agent",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652204827,
-            "name": "build-development-full",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652204316,
             "name": "ai-instructions-lint",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 140652204215,
-            "name": "shell-tests",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652203824,
-            "name": "build-development-tools",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652203671,
-            "name": "build-development-python",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652203669,
-            "name": "build-development-dotnet-tools",
-            "status": "completed",
-            "conclusion": "success"
-          },
-          {
-            "id": 140652180513,
             "name": "allocate-build-number",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 140652179888,
+            "name": "approve-dependabot",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "auto_approve_dependabot",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-development-agent",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-development-credfeto-tools",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-development-dotnet-tools",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-development-full",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-development-node",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-development-python",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-development-tools",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-pre-release",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "build-pre-release (built by push)",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "change-log-entry-is-in-unreleased",
+            "verdict": "Failed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "changelog-has-no-placeholders",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "changelog-template-unreleased-is-empty",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "cleanup-cache",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "dependency-review",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "does-not-contain-secrets",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "enable-auto-merge",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "has-no-file-or-folder-case-sensitivity-issues",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "has-no-merge-conflicts",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "include-changelog-entry",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "info",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "lint-code",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "no-expressions-in-scripts",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "no-ignored-files",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "no-merge-commits",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "no-prohibited-files",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "poutine",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
             "name": "pull-request",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "repo-info",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "shell-tests",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "update-pull-request",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
+          },
+          {
+            "name": "valid-changelog",
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           }
         ]
       },
@@ -5432,17 +5514,27 @@
       "mcp": {
         "repo": "org/repo",
         "sha": "cc06194dbb5c8a8d6342a487c00f0c6784049528",
-        "running": 1,
-        "checkRuns": [
+        "verdict": "Pending",
+        "passed": 1,
+        "failed": 0,
+        "pending": 1,
+        "notReported": 0,
+        "runningCheckRuns": 1,
+        "checks": [
           {
-            "id": 1001,
             "name": "build",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1002,
             "name": "lint",
+            "verdict": "Pending",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
             "status": "queued"
           }
         ]
@@ -5488,26 +5580,43 @@
       "mcp": {
         "repo": "org/repo",
         "sha": "3ee249e62cd133d0ba8cc6f7cc37efcb8b1ec87d",
-        "running": 4,
-        "checkRuns": [
+        "verdict": "Pending",
+        "passed": 0,
+        "failed": 0,
+        "pending": 4,
+        "notReported": 0,
+        "runningCheckRuns": 4,
+        "checks": [
           {
-            "id": 1001,
             "name": "a",
+            "verdict": "Pending",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
             "status": "in_progress"
           },
           {
-            "id": 1002,
             "name": "b",
+            "verdict": "Pending",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
             "status": "waiting"
           },
           {
-            "id": 1003,
             "name": "c",
+            "verdict": "Pending",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
             "status": "pending"
           },
           {
-            "id": 1004,
             "name": "d",
+            "verdict": "Pending",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
             "status": "requested"
           }
         ]
@@ -5541,19 +5650,28 @@
       "mcp": {
         "repo": "org/repo",
         "sha": "bc9a23d7cd41ac44c8c966ebb5e85fe7e9dc76bd",
-        "running": 0,
-        "checkRuns": [
+        "verdict": "Failed",
+        "passed": 1,
+        "failed": 1,
+        "pending": 0,
+        "notReported": 0,
+        "runningCheckRuns": 0,
+        "checks": [
           {
-            "id": 1001,
             "name": "build",
-            "status": "in_progress",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "in_progress"
           },
           {
-            "id": 1002,
             "name": "lint",
-            "status": "queued",
-            "conclusion": "cancelled"
+            "verdict": "Failed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "queued"
           }
         ]
       },
@@ -5586,16 +5704,27 @@
       "mcp": {
         "repo": "org/repo",
         "sha": "2676bbc9912ff28a9a02c060ddd5391cdae13278",
-        "running": 0,
-        "checkRuns": [
+        "verdict": "Pending",
+        "passed": 0,
+        "failed": 0,
+        "pending": 2,
+        "notReported": 0,
+        "runningCheckRuns": 0,
+        "checks": [
           {
-            "id": 1001,
             "name": "build",
+            "verdict": "Pending",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
             "status": "completed"
           },
           {
-            "id": 1002,
             "name": "lint",
+            "verdict": "Pending",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
             "status": "stale"
           }
         ]
@@ -5616,8 +5745,13 @@
       "mcp": {
         "repo": "org/repo",
         "sha": "a78ca96697e04e4af15cc1d1818d4d2973c9dc3b",
-        "running": 0,
-        "checkRuns": []
+        "verdict": "NoChecks",
+        "passed": 0,
+        "failed": 0,
+        "pending": 0,
+        "notReported": 0,
+        "runningCheckRuns": 0,
+        "checks": []
       },
       "toolStatus": 1,
       "expected": 1
@@ -6247,611 +6381,819 @@
       "mcp": {
         "repo": "org/repo",
         "sha": "9eed71e658060e85b8332b283c60aa8562671608",
-        "running": 1,
-        "checkRuns": [
+        "verdict": "Pending",
+        "passed": 100,
+        "failed": 0,
+        "pending": 1,
+        "notReported": 0,
+        "runningCheckRuns": 1,
+        "checks": [
           {
-            "id": 1000,
             "name": "job-000",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1001,
             "name": "job-001",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1002,
             "name": "job-002",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1003,
             "name": "job-003",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1004,
             "name": "job-004",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1005,
             "name": "job-005",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1006,
             "name": "job-006",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1007,
             "name": "job-007",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1008,
             "name": "job-008",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1009,
             "name": "job-009",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1010,
             "name": "job-010",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1011,
             "name": "job-011",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1012,
             "name": "job-012",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1013,
             "name": "job-013",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1014,
             "name": "job-014",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1015,
             "name": "job-015",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1016,
             "name": "job-016",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1017,
             "name": "job-017",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1018,
             "name": "job-018",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1019,
             "name": "job-019",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1020,
             "name": "job-020",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1021,
             "name": "job-021",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1022,
             "name": "job-022",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1023,
             "name": "job-023",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1024,
             "name": "job-024",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1025,
             "name": "job-025",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1026,
             "name": "job-026",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1027,
             "name": "job-027",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1028,
             "name": "job-028",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1029,
             "name": "job-029",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1030,
             "name": "job-030",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1031,
             "name": "job-031",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1032,
             "name": "job-032",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1033,
             "name": "job-033",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1034,
             "name": "job-034",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1035,
             "name": "job-035",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1036,
             "name": "job-036",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1037,
             "name": "job-037",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1038,
             "name": "job-038",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1039,
             "name": "job-039",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1040,
             "name": "job-040",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1041,
             "name": "job-041",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1042,
             "name": "job-042",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1043,
             "name": "job-043",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1044,
             "name": "job-044",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1045,
             "name": "job-045",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1046,
             "name": "job-046",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1047,
             "name": "job-047",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1048,
             "name": "job-048",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1049,
             "name": "job-049",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1050,
             "name": "job-050",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1051,
             "name": "job-051",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1052,
             "name": "job-052",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1053,
             "name": "job-053",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1054,
             "name": "job-054",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1055,
             "name": "job-055",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1056,
             "name": "job-056",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1057,
             "name": "job-057",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1058,
             "name": "job-058",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1059,
             "name": "job-059",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1060,
             "name": "job-060",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1061,
             "name": "job-061",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1062,
             "name": "job-062",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1063,
             "name": "job-063",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1064,
             "name": "job-064",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1065,
             "name": "job-065",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1066,
             "name": "job-066",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1067,
             "name": "job-067",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1068,
             "name": "job-068",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1069,
             "name": "job-069",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1070,
             "name": "job-070",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1071,
             "name": "job-071",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1072,
             "name": "job-072",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1073,
             "name": "job-073",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1074,
             "name": "job-074",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1075,
             "name": "job-075",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1076,
             "name": "job-076",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1077,
             "name": "job-077",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1078,
             "name": "job-078",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1079,
             "name": "job-079",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1080,
             "name": "job-080",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1081,
             "name": "job-081",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1082,
             "name": "job-082",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1083,
             "name": "job-083",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1084,
             "name": "job-084",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1085,
             "name": "job-085",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1086,
             "name": "job-086",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1087,
             "name": "job-087",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1088,
             "name": "job-088",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1089,
             "name": "job-089",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1090,
             "name": "job-090",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1091,
             "name": "job-091",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1092,
             "name": "job-092",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1093,
             "name": "job-093",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1094,
             "name": "job-094",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1095,
             "name": "job-095",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1096,
             "name": "job-096",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1097,
             "name": "job-097",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1098,
             "name": "job-098",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1099,
             "name": "job-099",
-            "status": "completed",
-            "conclusion": "success"
+            "verdict": "Passed",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
+            "status": "completed"
           },
           {
-            "id": 1100,
             "name": "late",
+            "verdict": "Pending",
+            "required": false,
+            "reported": true,
+            "kind": "CheckRun",
             "status": "in_progress"
           }
         ]
@@ -6876,8 +7218,13 @@
       "mcp": {
         "repo": "",
         "sha": "11f6ad8ec52a2984abaafd7c3b516503785c2072",
-        "running": 1,
-        "checkRuns": []
+        "verdict": "NoChecks",
+        "passed": 0,
+        "failed": 0,
+        "pending": 0,
+        "notReported": 0,
+        "runningCheckRuns": 1,
+        "checks": []
       },
       "toolStatus": 2,
       "expected": 2
@@ -6890,8 +7237,13 @@
       "mcp": {
         "repo": "org/repo",
         "sha": "",
-        "running": 1,
-        "checkRuns": []
+        "verdict": "NoChecks",
+        "passed": 0,
+        "failed": 0,
+        "pending": 0,
+        "notReported": 0,
+        "runningCheckRuns": 1,
+        "checks": []
       },
       "toolStatus": 2,
       "expected": 2

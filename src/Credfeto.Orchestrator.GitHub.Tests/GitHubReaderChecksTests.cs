@@ -95,10 +95,14 @@ public sealed class GitHubReaderChecksTests : TestBase
     }
 
     [Fact]
-    public async Task TheRunningCountIsAskedOfCommitCheckRunsAsync()
+    public async Task TheRunningCountIsAskedOfPrChecksForEveryCheckAsync()
     {
         FakeMcpToolCaller tools = new(
-            result: "{\"repo\":\"org/repo\",\"sha\":\"" + SHA + "\",\"running\":2,\"checkRuns\":[]}",
+            result: "{\"repo\":\"org/repo\",\"sha\":\""
+                + SHA
+                + "\",\"verdict\":\"Pending\",\"passed\":0,\"failed\":0,\"pending\":1,\"notReported\":0,"
+                + "\"runningCheckRuns\":2,\"checks\":[{\"name\":\"build\",\"verdict\":\"Pending\",\"required\":true,"
+                + "\"reported\":true,\"kind\":\"CheckRun\",\"appId\":15368,\"status\":\"in_progress\"}]}",
             error: null
         );
 
@@ -109,17 +113,23 @@ public sealed class GitHubReaderChecksTests : TestBase
         );
 
         Assert.Equal(expected: 2, actual: running);
-        Assert.Equal(expected: "commit_check_runs", actual: tools.Tool);
+        Assert.Equal(expected: "pr_checks", actual: tools.Tool);
         Assert.Equal(
-            expected: new Dictionary<string, string>(StringComparer.Ordinal) { ["repo"] = "org/repo", ["sha"] = SHA },
+            expected: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["repo"] = "org/repo",
+                ["sha"] = SHA,
+                ["all"] = "true",
+            },
             actual: tools.Arguments
         );
     }
 
     [Theory]
     [InlineData("""{"repo":"org/repo"}""")]
-    [InlineData("""{"running":-1}""")]
-    [InlineData("""{"running":null}""")]
+    [InlineData("""{"running":2}""")]
+    [InlineData("""{"runningCheckRuns":-1}""")]
+    [InlineData("""{"runningCheckRuns":null}""")]
     public async Task ARunningCountInAnotherShapeIsAFailedReadAsync(string result)
     {
         GitHubReadException exception = await Assert.ThrowsAsync<GitHubReadException>(() =>
@@ -133,7 +143,7 @@ public sealed class GitHubReaderChecksTests : TestBase
         );
 
         Assert.Equal(
-            expected: "the cfwf MCP server's commit_check_runs result is not in the expected shape",
+            expected: "the cfwf MCP server's pr_checks result is not in the expected shape",
             actual: exception.Message
         );
     }

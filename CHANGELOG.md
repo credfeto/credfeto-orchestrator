@@ -96,6 +96,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Lint baseline: command-allowlist ends in one newline; apt installs carry hadolint DL3008 ignores
 - oneshot: shellcheck no longer follows lib/pinned-exec, so its lint fits the 6 GiB memory cap
 - PR rebases route ordinary conflicts to Code Fixer and re-run the review loop instead of stopping
+- Required and running check reads ask pr_checks; the server dropped the old tools (#2178)
 ### Changed
 - .NET rewrite (#252): the tool works out the resume time of a Claude 429 rate limit
 - .NET rewrite (#252): the tool decides oneshot's runaway backstop and a PR's first touch
