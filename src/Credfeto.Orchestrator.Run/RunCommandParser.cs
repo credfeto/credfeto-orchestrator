@@ -11,7 +11,7 @@ namespace Credfeto.Orchestrator.Run;
 //      --login-attempts <n> --login-delay <n> --priorities-url <url> --priorities-attempts <n>
 //      --priorities-delay <n> [--component <name>]... [--serious-impact <impact>]...
 //      [--outage-status <status>]... [--owner <owner>] [--path <PATH>] [--home <HOME>] [--ssh-auth-sock <path>]]
-//     [--child [--loop [--pr-read [--pr-blocked [--pr-blocked-side]]]]] -- <arg>...
+//     [--child [--loop [--pr-read [--pr-blocked [--pr-blocked-side [--pr-blocked-notice]]]]]] -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
 // would take, then execs the tool with run exec, which runs that oneshot again with the arguments after "--"
@@ -33,7 +33,9 @@ namespace Credfeto.Orchestrator.Run;
 // (PullRequestRead). --pr-blocked (slice 120 of ~127) takes no value and needs --pr-read: the run then also takes the
 // Blocked step of a pull request it read (PullRequestBlocked). --pr-blocked-side (slice 121 of ~128) takes no value and
 // needs --pr-blocked: the run then also takes the Blocked side of a pull request whose Blocked step it found Blocked
-// (PullRequestBlockedSide). Bash hands the tick only to a tool that lists them.
+// (PullRequestBlockedSide). --pr-blocked-notice (slice 122 of ~128) takes no value and needs --pr-blocked-side: the run
+// then also takes the Discord blocked notice of a pull request whose Blocked side it left Blocked
+// (PullRequestBlockedNotice). Bash hands the tick only to a tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -65,6 +67,8 @@ public static class RunCommandParser
     private const string PR_BLOCKED = "--pr-blocked";
 
     private const string PR_BLOCKED_SIDE = "--pr-blocked-side";
+
+    private const string PR_BLOCKED_NOTICE = "--pr-blocked-notice";
 
     private const string COMMAND = "--command";
 
@@ -175,7 +179,8 @@ public static class RunCommandParser
     // --config-dir, --work, --retention-days and (slice 115 of ~122) --status-url, --mcp-url, --login-attempts,
     // --login-delay, --component, --serious-impact and --outage-status, and (slice 116 of ~122) --priorities-url,
     // --priorities-attempts and --priorities-delay, and (slice 117 of ~123) --child, and (slice 118 of ~123) --loop, and
-    // (slice 119 of ~126) --pr-read, and (slice 120 of ~127) --pr-blocked, and (slice 121 of ~128) --pr-blocked-side
+    // (slice 119 of ~126) --pr-read, and (slice 120 of ~127) --pr-blocked, and (slice 121 of ~128) --pr-blocked-side, and
+    // (slice 122 of ~128) --pr-blocked-notice
     public static IReadOnlyList<string> OptionNames { get; } =
     [
         Check + " " + CHILD,
@@ -191,6 +196,7 @@ public static class RunCommandParser
         Check + " " + PRIORITIES_DELAY,
         Check + " " + PRIORITIES_URL,
         Check + " " + PR_BLOCKED,
+        Check + " " + PR_BLOCKED_NOTICE,
         Check + " " + PR_BLOCKED_SIDE,
         Check + " " + PR_READ,
         Check + " " + RETENTION_DAYS,
@@ -212,6 +218,7 @@ public static class RunCommandParser
         Exec + " " + PRIORITIES_DELAY,
         Exec + " " + PRIORITIES_URL,
         Exec + " " + PR_BLOCKED,
+        Exec + " " + PR_BLOCKED_NOTICE,
         Exec + " " + PR_BLOCKED_SIDE,
         Exec + " " + PR_READ,
         Exec + " " + RETENTION_DAYS,
@@ -244,13 +251,7 @@ public static class RunCommandParser
 
         Dictionary<string, int> values = [with(StringComparer.Ordinal)];
         Dictionary<string, List<int>> lists = [with(StringComparer.Ordinal)];
-        int index = ReadOptions(
-            args: args,
-            values: values,
-            lists: lists,
-            flags: out (bool StartUp, bool Child, bool Loop, bool PrRead, bool PrBlocked, bool PrBlockedSide) flags,
-            error: out error
-        );
+        int index = ReadOptions(args: args, values: values, lists: lists, flags: out RunFlags flags, error: out error);
 
         if (index < 0)
         {
@@ -278,23 +279,27 @@ public static class RunCommandParser
             error: out error
         );
 
-        return command is null
-            ? null
-            : command with
-            {
-                Child = flags.Child,
-                Loop = flags.Loop,
-                PrRead = flags.PrRead,
-                PrBlocked = flags.PrBlocked,
-                PrBlockedSide = flags.PrBlockedSide,
-            };
+        return command is null ? null : WithFlags(command: command, flags: flags);
+    }
+
+    // The command with the options that take no value as given
+    private static RunCommand WithFlags(RunCommand command, RunFlags flags)
+    {
+        return command with
+        {
+            Child = flags.Child,
+            Loop = flags.Loop,
+            PrRead = flags.PrRead,
+            PrBlocked = flags.PrBlocked,
+            PrBlockedSide = flags.PrBlockedSide,
+            PrBlockedNotice = flags.PrBlockedNotice,
+        };
     }
 
     // Why the options that take no value cannot be given together, or null when they can: --loop needs --child and
-    // --start-up, --pr-read needs --loop, --pr-blocked needs --pr-read and --pr-blocked-side needs --pr-blocked
-    private static string? Needs(
-        (bool StartUp, bool Child, bool Loop, bool PrRead, bool PrBlocked, bool PrBlockedSide) flags
-    )
+    // --start-up, --pr-read needs --loop, --pr-blocked needs --pr-read, --pr-blocked-side needs --pr-blocked and
+    // --pr-blocked-notice needs --pr-blocked-side
+    private static string? Needs(RunFlags flags)
     {
         if (flags.Loop && !(flags.Child && flags.StartUp))
         {
@@ -304,35 +309,37 @@ public static class RunCommandParser
         bool readWithoutLoop = flags.PrRead && !flags.Loop;
         bool blockedWithoutRead = flags.PrBlocked && !flags.PrRead;
         bool sideWithoutBlocked = flags.PrBlockedSide && !flags.PrBlocked;
+        bool noticeWithoutSide = flags.PrBlockedNotice && !flags.PrBlockedSide;
 
-        return (readWithoutLoop, blockedWithoutRead, sideWithoutBlocked) switch
+        return (readWithoutLoop, blockedWithoutRead, sideWithoutBlocked, noticeWithoutSide) switch
         {
-            (true, _, _) => $"{PR_READ} needs {LOOP}",
-            (false, true, _) => $"{PR_BLOCKED} needs {PR_READ}",
-            (false, false, true) => $"{PR_BLOCKED_SIDE} needs {PR_BLOCKED}",
+            (true, _, _, _) => $"{PR_READ} needs {LOOP}",
+            (false, true, _, _) => $"{PR_BLOCKED} needs {PR_READ}",
+            (false, false, true, _) => $"{PR_BLOCKED_SIDE} needs {PR_BLOCKED}",
+            (false, false, false, true) => $"{PR_BLOCKED_NOTICE} needs {PR_BLOCKED_SIDE}",
             _ => null,
         };
     }
 
-    // Reads the options before "--" into values (and lists, for those given any number of times) and the six that take
+    // Reads the options before "--" into values (and lists, for those given any number of times) and the seven that take
     // no value into flags: where "--" is, or -1 with why not
     private static int ReadOptions(
         IReadOnlyList<string> args,
         Dictionary<string, int> values,
         Dictionary<string, List<int>> lists,
-        out (bool StartUp, bool Child, bool Loop, bool PrRead, bool PrBlocked, bool PrBlockedSide) flags,
+        out RunFlags flags,
         out string error
     )
     {
         int index = 2;
-        flags = (false, false, false, false, false, false);
+        flags = new();
         error = string.Empty;
 
         while (index < args.Count && !StringComparer.Ordinal.Equals(x: args[index], y: END_OF_OPTIONS))
         {
             string option = args[index];
 
-            bool? flag = TakeFlag(option: option, flags: ref flags);
+            bool? flag = TakeFlag(option: option, flags: flags);
 
             if (flag is false)
             {
@@ -371,10 +378,7 @@ public static class RunCommandParser
 
     // One of the options that take no value: true when it is one and now set, false when it was given before, null when
     // the option is not one of them
-    private static bool? TakeFlag(
-        string option,
-        ref (bool StartUp, bool Child, bool Loop, bool PrRead, bool PrBlocked, bool PrBlockedSide) flags
-    )
+    private static bool? TakeFlag(string option, RunFlags flags)
     {
         bool given;
 
@@ -407,6 +411,11 @@ public static class RunCommandParser
         {
             given = flags.PrBlockedSide;
             flags.PrBlockedSide = true;
+        }
+        else if (StringComparer.Ordinal.Equals(x: option, y: PR_BLOCKED_NOTICE))
+        {
+            given = flags.PrBlockedNotice;
+            flags.PrBlockedNotice = true;
         }
         else
         {

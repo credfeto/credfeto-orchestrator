@@ -58,6 +58,21 @@ internal static class ChildProcess
 
     private const int READ_BYTES = 65536;
 
+    // SIGINT and SIGQUIT, which bash ignores in the commands of an asynchronous list while job control is off
+    private const int INTERRUPT = 2;
+
+    private const int QUIT = 3;
+
+    // glibc's struct sigaction is 152 bytes on x64 and arm64
+    private const int SIGACTION_BYTES = 256;
+
+    private static readonly IntPtr SignalIgnore = new(1);
+
+    private static readonly IntPtr SignalError = new(-1);
+
+    // Held while this process ignores SIGINT and SIGQUIT to start a command of an asynchronous list
+    private static readonly Lock Interrupts = new();
+
     private static readonly byte[] Null = "/dev/null\0"u8.ToArray();
 
     public static int Run(
@@ -310,6 +325,46 @@ internal static class ChildProcess
         ReadOnlyMemory<byte> input
     )
     {
+        return FromInputQuietly(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            input: input,
+            asynchronous: false
+        );
+    }
+
+    // ReadFromInputQuietly in an asynchronous list (slice 122 of ~128: lib/workflow-board's board_item_statuses_page,
+    // which fetch_board_item_statuses reads from a process substitution): the command started with SIGINT and SIGQUIT
+    // ignored, as bash, with job control off, starts every command of one
+    public static ChildOutput ReadFromInputQuietlyAsynchronously(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals,
+        ReadOnlyMemory<byte> input
+    )
+    {
+        return FromInputQuietly(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            input: input,
+            asynchronous: true
+        );
+    }
+
+    private static ChildOutput FromInputQuietly(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals,
+        ReadOnlyMemory<byte> input,
+        bool asynchronous
+    )
+    {
         int[] inputPipe = new int[2];
 
         if (NativeMethods.Pipe(descriptors: inputPipe, flags: CLOSE_ON_EXEC) != 0)
@@ -331,7 +386,8 @@ internal static class ChildProcess
 
         try
         {
-            pid = Spawn(
+            pid = SpawnIn(
+                asynchronous: asynchronous,
                 path: path,
                 arguments: arguments,
                 environment: environment,
@@ -404,6 +460,28 @@ internal static class ChildProcess
             redirect: (actions, writeEnd) =>
                 NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0
                 && NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: input, target: INPUT) == 0
+        );
+    }
+
+    // "$(command <<< text 2>/dev/null)" with the here-string already open on input (slice 122 of ~128: lib/discord's
+    // _discord_text_from_tool reads run with their caller's 2>/dev/null): stdin that descriptor, stdout read through a
+    // pipe to its end, then the command waited for; stderr /dev/null
+    public static ChildOutput ReadFromDescriptorQuietly(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals,
+        int input
+    )
+    {
+        return Piped(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            redirect: (actions, writeEnd) =>
+                NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: input, target: INPUT) == 0
+                && Captured(actions: actions, writeEnd: writeEnd)
         );
     }
 
@@ -509,6 +587,90 @@ internal static class ChildProcess
         );
 
         return pid < 0 ? -pid : Wait(pid);
+    }
+
+    // Spawn, as a command of an asynchronous list or not
+    private static int SpawnIn(
+        bool asynchronous,
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        Func<IntPtr, bool> redirect,
+        ulong blockedSignals
+    )
+    {
+        return asynchronous
+            ? SpawnIgnoringInterrupts(
+                path: path,
+                arguments: arguments,
+                environment: environment,
+                redirect: redirect,
+                blockedSignals: blockedSignals
+            )
+            : Spawn(
+                path: path,
+                arguments: arguments,
+                environment: environment,
+                redirect: redirect,
+                blockedSignals: blockedSignals
+            );
+    }
+
+    // Spawn with SIGINT and SIGQUIT ignored in the child: posix_spawn can only set a signal back to the default, and one
+    // this process ignores stays ignored through the exec, so this process ignores both just while the command starts,
+    // then gives them back the actions they had (a SIGINT or SIGQUIT sent to this process in that moment is not acted on)
+    private static int SpawnIgnoringInterrupts(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        Func<IntPtr, bool> redirect,
+        ulong blockedSignals
+    )
+    {
+        IntPtr interrupt = Marshal.AllocHGlobal(SIGACTION_BYTES);
+        IntPtr quit = Marshal.AllocHGlobal(SIGACTION_BYTES);
+
+        try
+        {
+            lock (Interrupts)
+            {
+                bool saved =
+                    NativeMethods.SignalActionAt(signal: INTERRUPT, action: IntPtr.Zero, previous: interrupt) == 0
+                    && NativeMethods.SignalActionAt(signal: QUIT, action: IntPtr.Zero, previous: quit) == 0;
+
+                if (!saved)
+                {
+                    return -CannotRun;
+                }
+
+                try
+                {
+                    bool ignored =
+                        NativeMethods.Signal(signal: INTERRUPT, handler: SignalIgnore) != SignalError
+                        && NativeMethods.Signal(signal: QUIT, handler: SignalIgnore) != SignalError;
+
+                    return ignored
+                        ? Spawn(
+                            path: path,
+                            arguments: arguments,
+                            environment: environment,
+                            redirect: redirect,
+                            blockedSignals: blockedSignals
+                        )
+                        : -CannotRun;
+                }
+                finally
+                {
+                    _ = NativeMethods.SignalActionAt(signal: INTERRUPT, action: interrupt, previous: IntPtr.Zero);
+                    _ = NativeMethods.SignalActionAt(signal: QUIT, action: quit, previous: IntPtr.Zero);
+                }
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(interrupt);
+            Marshal.FreeHGlobal(quit);
+        }
     }
 
     // The child's pid, or the status bash gave a command it could not start, negated

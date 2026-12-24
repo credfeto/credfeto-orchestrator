@@ -56,6 +56,8 @@ PR_OPTIONS=(pr-read)
 PR_BLOCKED_OPTIONS=(pr-blocked)
 # and the one that has it take the Blocked side of one it found Blocked (slice 121)
 PR_BLOCKED_SIDE_OPTIONS=(pr-blocked-side)
+# and the one that has it post the Discord blocked notice of one its side left Blocked (slice 122)
+PR_BLOCKED_NOTICE_OPTIONS=(pr-blocked-notice)
 
 # Prints a capability list as ORCHESTRATOR_CMD_CAPABILITIES holds one (newline-led, its last newline left to the
 # caller): `run <command>` and `run <command> --<option>` for each command in $1 and each option after it
@@ -70,7 +72,7 @@ _run_capabilities() {
 }
 
 # What this slice's tool lists of run, and of run exec alone before --loop (take_run_start_up_mark reads only that)
-RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}" "${PR_OPTIONS[@]}" "${PR_BLOCKED_OPTIONS[@]}" "${PR_BLOCKED_SIDE_OPTIONS[@]}")"$'\n'
+RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}" "${PR_OPTIONS[@]}" "${PR_BLOCKED_OPTIONS[@]}" "${PR_BLOCKED_SIDE_OPTIONS[@]}" "${PR_BLOCKED_NOTICE_OPTIONS[@]}")"$'\n'
 EXEC_CAPABILITIES="$(_run_capabilities exec "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}")"$'\n'
 # and with --loop (slice 118), which the start-up mark tests before it leave out: a re-run taking the work queue under a
 # tool that lists it also takes the loop, or warns
@@ -81,6 +83,8 @@ PR_EXEC_CAPABILITIES="${LOOP_EXEC_CAPABILITIES}run exec --pr-read"$'\n'
 BLOCKED_EXEC_CAPABILITIES="${PR_EXEC_CAPABILITIES}run exec --pr-blocked"$'\n'
 # and with --pr-blocked-side (slice 121), which it reads with --pr-blocked
 SIDE_EXEC_CAPABILITIES="${BLOCKED_EXEC_CAPABILITIES}run exec --pr-blocked-side"$'\n'
+# and with --pr-blocked-notice (slice 122), which it reads with --pr-blocked-side
+NOTICE_EXEC_CAPABILITIES="${SIDE_EXEC_CAPABILITIES}run exec --pr-blocked-notice"$'\n'
 
 # The GitHub steps' arguments the hand-over passes with lib/globals' defaults (the status URL is test_helper's)
 _github_step_arguments() {
@@ -120,10 +124,13 @@ teardown() {
 # "raw <printf format>", "close" or "none"; refused without it. What the child's and this function's stdout and stderr
 # are once a Blocked step's count is read goes to $1/blocked-fds (a line, a space between). A Blocked side (slice 121 of
 # ~128) likewise: its twelve values and the count to $1/side-requests, the entries to $1/side-environ, answered with
-# $1/side-replies' lines in turn: "side <v>", "raw <printf format>", "close" or "none"; refused without it.
+# $1/side-replies' lines in turn: "side <v>", "raw <printf format>", "close" or "none"; refused without it. A Discord
+# blocked notice (slice 122 of ~128) likewise: its sixteen values and the count to $1/notice-requests, the entries to
+# $1/notice-environ, answered with $1/notice-replies' lines in turn: "notice <v>", "raw <printf format>", "close" or
+# "none"; refused without it.
 _loop_serve() {
     local t="$1" items="$2" to from child given=0 kind index reply status=0 asked=0 held="" value count n
-    local verdict reason file prefix part="" kept="" blocked_asked=0 side_asked=0 me="${BASHPID}"
+    local verdict reason file prefix part="" kept="" blocked_asked=0 side_asked=0 notice_asked=0 me="${BASHPID}"
     local -a values
     shift 2
     exec {to}<> <(:) {from}<> <(:)
@@ -197,6 +204,21 @@ _loop_serve() {
             side_asked=$((side_asked + 1))
             reply="side refused"
             [ ! -e "${t}/side-replies" ] || reply=$(sed -n "${side_asked}p" "${t}/side-replies")
+        elif [ "${kind}" = blocked-notice ]; then
+            values=()
+            for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+                IFS= read -r -d '' -u "${from}" value
+                values+=("${value}")
+            done
+            IFS= read -r -d '' -u "${from}" count
+            (IFS='|' && printf '%s|%s\n' "${values[*]}" "${count}") >> "${t}/notice-requests"
+            for ((n = 0; n < count; n++)); do
+                IFS= read -r -d '' -u "${from}" value
+                printf '%s\0' "${value}" >> "${t}/notice-environ"
+            done
+            notice_asked=$((notice_asked + 1))
+            reply="notice refused"
+            [ ! -e "${t}/notice-replies" ] || reply=$(sed -n "${notice_asked}p" "${t}/notice-replies")
         elif [ -e "${t}/loop-replies" ]; then
             reply=$(sed -n "$((given + 1))p" "${t}/loop-replies")
         elif [ "${given}" -lt "${items}" ]; then
@@ -204,13 +226,15 @@ _loop_serve() {
         else
             reply=end
         fi
-        [ "${kind}" = pr ] || [ "${kind}" = blocked ] || [ "${kind}" = blocked-side ] || given=$((given + 1))
+        [ "${kind}" = pr ] || [ "${kind}" = blocked ] || [ "${kind}" = blocked-side ] || [ "${kind}" = blocked-notice ] \
+            || given=$((given + 1))
         [ -n "${to}" ] || continue
         case "${reply}" in
             "item "*) printf 'item\0%s\0' "${reply#item }" >&"${to}" ;;
             "read "*) printf 'read\0%s\0%s\0%s\0' "${verdict}" "${reason}" "${reply#read }" >&"${to}" ;;
             "verdict "*) printf 'blocked\0%s\0' "${reply#verdict }" >&"${to}" ;;
             "side "*) printf 'blocked-side\0%s\0' "${reply#side }" >&"${to}" ;;
+            "notice "*) printf 'blocked-notice\0%s\0' "${reply#notice }" >&"${to}" ;;
             end) printf 'end\0' >&"${to}" ;;
             "raw "*)
                 # shellcheck disable=SC2059  # the reply is the format
@@ -249,7 +273,7 @@ _install_run_stand_in() {
         printf '        printf "mark=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" >> "${t}/exec-env"\n'
         printf '        shift 2; o=""; d=""; s=""; w=""; c=""; la=""; pu=""; pa=""; pd=""\n'
         printf '        while [ "$1" != -- ]; do\n'
-        printf '            case "$1" in --start-up | --child | --loop | --pr-read | --pr-blocked | --pr-blocked-side) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
+        printf '            case "$1" in --start-up | --child | --loop | --pr-read | --pr-blocked | --pr-blocked-side | --pr-blocked-notice) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
         printf '            case "$1" in --command) c="$2" ;; --login-attempts) la="$2" ;; --priorities-url) pu="$2" ;; --priorities-attempts) pa="$2" ;; --priorities-delay) pd="$2" ;; esac\n'
         printf '            shift 2\n'
         printf '        done\n'
@@ -372,7 +396,7 @@ _run_calls() {
     [ "${check#run check }" = "${exec#run exec }" ]
     [[ "${check}" =~ ^run\ check\ --oneshot\ (.*)\ --ignored-signals\ [0-9a-f]{16}\ --blocked-signals\ [0-9a-f]{16}\ --open-files\ ([0-9]+|unlimited)\ (--start-up\ .*)\ --\ --owner\ acme$ ]]
     [ "${BASH_REMATCH[1]}" = "$0" ]
-    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side" ]
+    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice" ]
     [ "$(cat "${TEST_TMP}/exec-env")" = "mark=$$" ]
 }
 
@@ -647,7 +671,7 @@ _run_calls() {
     [ "${status}" -eq 0 ]
     local line
     for line in "$(_run_calls | sed -n 1p)" "$(_run_calls | sed -n 2p)"; do
-        [[ "${line}" == *" --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side -- --owner acme --child" ]]
+        [[ "${line}" == *" --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice -- --owner acme --child" ]]
         [ "$(grep -o -- ' --child' <<< "${line}" | wc -l)" -eq 2 ]
         [ "$(grep -o -- ' --loop' <<< "${line}" | wc -l)" -eq 1 ]
     done
@@ -754,7 +778,7 @@ _run_calls() {
     export SSH_AUTH_SOCK="${TEST_TMP}/agent sock"
     run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --pr-read --pr-blocked --pr-blocked-side --" ]]
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --" ]]
 
     _checked
     SSH_AUTH_SOCK=""
@@ -765,7 +789,7 @@ _run_calls() {
         exec_oneshot_through_tool ""'
     line=$(_run_calls | sed -n 1p)
     [[ "${line}" == *" --env-file /x/orchestrator/.env "* ]]
-    [[ "${line}" == *" --path ${PATH} --child --loop --pr-read --pr-blocked --pr-blocked-side --" ]]
+    [[ "${line}" == *" --path ${PATH} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --" ]]
     [[ "${line}" != *" --home "* ]]
     [[ "${line}" != *" --ssh-auth-sock "* ]]
 }
@@ -2904,10 +2928,20 @@ _pr_side_in_the_loop() {
         try_auto_unblock_env_diagnosed_pr() { printf "bash try %s %s %s\n" "$1" "$2" "$3"; return "${PS_TRY_RC:-1}"; }
         mark_capped_block_for_forgiveness() { printf "bash forgive %s %s %s\n" "$1" "$2" "$3"; }
         [ -z "${PS_SECS:-}" ] || _RUN_PR_BLOCKED_SIDE_ANSWER_SECS="${PS_SECS}"
+        if [ -n "${PS_NOTICE:-}" ]; then
+            ONESHOT_RUN_PR_BLOCKED_NOTICE=1 REPO_FULL=acme/r1 _WF_CACHED_REPO=acme/r1
+            [ -z "${PN_SECS:-}" ] || _RUN_PR_BLOCKED_NOTICE_ANSWER_SECS="${PN_SECS}"
+            notify_discord_blocked_item() { printf "bash notify %s %s\n" "$1" "$2"; }
+        fi
         run_loop_next_item 0 1 || printf "no item\n"
         for n in 1 ${PS_TWICE:+2}; do
             rc=0
             _PR_BLOCKED_BY_RUN="${PS_BLOCKED_BY-0}"
+            if [ -n "${PS_SHOW_SIDE_BY:-}" ]; then
+                run_pr_blocked_side 0 5 acme/r1 || rc=$?
+                printf "side-by=[%s]\n" "${_PR_SIDE_BY_RUN}"
+                continue
+            fi
             pr_blocked_side_for_item 0 5 acme/r1 || rc=$?
             printf "rc=%s side=%s by-run=[%s]\n" "${rc}" "${ONESHOT_RUN_PR_BLOCKED_SIDE}" "${_PR_BLOCKED_BY_RUN}"
         done' 1
@@ -3162,15 +3196,295 @@ CASES
     done
 }
 
-@test "main takes a blocked pull-request item's Blocked side through pr_blocked_side_for_item, the Discord notice left to main" {
+@test "main takes a blocked pull-request item's Blocked side and its Discord notice through pr_blocked_side_for_item" {
     local body
     body=$(declare -f main)
     grep -q '^ *\[ "\${capped_reset_status}" -ne 1 \] || pr_blocked_side_for_item "\$((item_index - 1))" "\${item_id}" "\${item_repo}" || capped_reset_status=\$?;\?$' <<< "${body}"
     [ "$(grep -c 'pr_blocked_side_for_item ' <<< "${body}")" -eq 1 ]
     [ "$(grep -c 'if \[ "\${capped_reset_status}" -eq 4 \]; then' <<< "${body}")" -eq 1 ]
-    [ "$(grep -c 'notify_discord_blocked_item "PullRequest" "\${item_id}"' <<< "${body}")" -eq 1 ]
+    [ "$(grep -c 'notify_discord_blocked_item "PullRequest" "\${item_id}"' <<< "${body}")" -eq 0 ]
     # the direct path's side only: the open-PR pivot keeps its own
     [ "$(grep -c 'try_auto_unblock_env_diagnosed_pr "\${item_id}"' <<< "${body}")" -eq 0 ]
     [ "$(grep -c 'mark_capped_block_for_forgiveness "PullRequest" "\${item_id}"' <<< "${body}")" -eq 0 ]
     [ "$(grep -c 'try_auto_unblock_env_diagnosed_pr "\${open_pr}"' <<< "${body}")" -eq 1 ]
+}
+
+# --- the Discord blocked notice (slice 122 of ~128) -------------------------------------------------------------------
+
+# Runs pr_blocked_notice_for_item for pull request 5 of acme/r1, item 0 of a one-item loop whose Blocked side the run
+# answered (_PR_SIDE_BY_RUN 0, PN_SIDE_BY for another), the notice handed over when $1 is "on", board discovery done for
+# acme/r1 with two options, and bash's notify_discord_blocked_item standing in as one line: prints what it printed,
+# its status and the switch after it, twice with PN_TWICE
+_pr_notice_in_the_loop() {
+    export PN_ON="$1"
+    _in_the_loop 'ONESHOT_RUN_LOOP=1 ONESHOT_RUN_PR_BLOCKED_NOTICE=0; [ "${PN_ON}" != on ] || ONESHOT_RUN_PR_BLOCKED_NOTICE=1
+        [ -z "${PN_NO_LOOP:-}" ] || ONESHOT_RUN_LOOP=0
+        ORCHESTRATOR_CMD=/opt/the-tool SESSION_BASE_DIR="${PN_SESSION:-/s/sessions}" REPO_FULL=acme/r1
+        _WF_CACHED_REPO="${PN_CACHED-acme/r1}" _WF_PROJECT_ID=P1
+        _WF_OPTION_IDS=([Todo]=o1 ["AI Review"]=o2)
+        [ -z "${PN_BAD_OPTION:-}" ] || _WF_OPTION_IDS[$(printf "a\037b")]=o3
+        _WF_ITEM_STATUS_FETCHED[acme/r1]=1 _WF_ITEM_STATUS_OPTION_ID[acme/r1/5]=o2 _WF_ITEM_BOARD_PRESENCE[acme/r1/5]=present
+        DISCORD_WEBHOOK_URL_BLOCKED_PR="http://127.0.0.1:9/hook-a http://127.0.0.1:9/hook-b"
+        notify_discord_blocked_item() { printf "bash notify %s %s\n" "$1" "$2"; }
+        [ -z "${PN_SECS:-}" ] || _RUN_PR_BLOCKED_NOTICE_ANSWER_SECS="${PN_SECS}"
+        run_loop_next_item 0 1 || printf "no item\n"
+        [ -z "${PN_IFS:-}" ] || IFS=,
+        [ -z "${PN_NOCLOBBER:-}" ] || set -C
+        for n in 1 ${PN_TWICE:+2}; do
+            rc=0
+            _PR_SIDE_BY_RUN="${PN_SIDE_BY-0}"
+            pr_blocked_notice_for_item 0 5 acme/r1 || rc=$?
+            printf "rc=%s notice=%s side-by-run=[%s]\n" "${rc}" "${ONESHOT_RUN_PR_BLOCKED_NOTICE}" "${_PR_SIDE_BY_RUN}"
+        done' 1
+}
+
+@test "a Discord blocked notice the tool's run answers posted, skipped or unbuilt leaves the pull request Blocked, bash posting nothing" {
+    local reply
+    for reply in posted skipped unbuilt; do
+        rm -f "${TEST_TMP}/loop-requests"
+        printf 'notice %s\n' "${reply}" > "${TEST_TMP}/notice-replies"
+
+        run _pr_notice_in_the_loop on
+
+        echo "${reply}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "rc=1 notice=1 side-by-run=[]" ]
+        [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nblocked-notice 0' ]
+    done
+    # bash's own notice gives the same status
+    run _pr_notice_in_the_loop off
+    [ "${output}" = $'bash notify PullRequest 5\nrc=1 notice=0 side-by-run=[0]' ]
+}
+
+# Nothing was posted or written: bash posts the notice itself, for this pull request and every later one
+@test "a Discord blocked notice the tool's run refuses warns once and is bash's, and so is every later one" {
+    export PN_TWICE=1
+    printf 'notice refused\n' > "${TEST_TMP}/notice-replies"
+
+    run _pr_notice_in_the_loop on
+
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'\n'"! The tool's run (ORCHESTRATOR_DOTNET_RUN): /opt/the-tool refused the Discord blocked notice of PR #5; posting it and every later one in bash"$'\nbash notify PullRequest 5\nrc=1 notice=0 side-by-run=[]\nbash notify PullRequest 5\nrc=1 notice=0 side-by-run=[0]' ]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nblocked-notice 0' ]
+}
+
+# The run may have posted it: it is not posted again, and the pull request is skipped this tick (2)
+@test "a Discord blocked notice answered in a way bash could not give, or not in time, warns once, skips the pull request and leaves every later one to bash" {
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): /opt/the-tool gave no usable answer for the Discord blocked notice of PR #5; skipping it this tick and posting the notice in bash for later pull requests"
+    local reply
+    export PN_TWICE=1 PN_SECS=1
+    while IFS= read -r reply; do
+        rm -f "${TEST_TMP}/loop-requests"
+        printf '%s\n' "${reply}" > "${TEST_TMP}/notice-replies"
+
+        run _pr_notice_in_the_loop on
+
+        echo "${reply}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output}" = $'\n'"${warning}"$'\nrc=2 notice=0 side-by-run=[]\nbash notify PullRequest 5\nrc=1 notice=0 side-by-run=[0]' ]
+        [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nblocked-notice 0' ]
+    done << 'CASES'
+notice failed
+notice Posted
+notice blocked
+notice posted x
+notice
+raw blocked-notice\0pos\0ted\0
+raw blocked-notice\0posted
+raw blocked-notice\0refused
+raw blocked-notice\0
+raw blocked-side\0posted\0
+raw Blocked-notice\0posted\0
+raw junk\0
+raw end\0
+raw item\00\0
+none
+close
+CASES
+}
+
+@test "the Discord blocked notice asks the tool's run with main's values, the webhook list and the environment a command of this shell gets" {
+    printf 'notice posted\n' > "${TEST_TMP}/notice-replies"
+    # exported names of run_pr_blocked_notice's own locals: what cat read was read before them
+    export PN_SESSION="${TEST_TMP}/the sessions" secs=outer key=outer
+    local -A options=([Todo]=o1 ["AI Review"]=o2)
+    local name expected_options=""
+    for name in "${!options[@]}"; do expected_options+="${name}"$'\x1f'"${options[${name}]}"$'\x1e'; done
+
+    run _pr_notice_in_the_loop on
+
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "rc=1 notice=1 side-by-run=[]" ]
+    [ "$(cat "${TEST_TMP}/notice-requests")" = "5|acme/r1|acme/r1|${TEST_TMP}/the sessions|/opt/the-tool|http://127.0.0.1:9/hook-a http://127.0.0.1:9/hook-b|P1|1|o2|present|2|${expected_options}|set|${PATH}|set|${HOME}|$(tr -cd '\0' < "${TEST_TMP}/notice-environ" | wc -c)" ]
+    tr '\0' '\n' < "${TEST_TMP}/notice-environ" | grep -qx "HOME=${HOME}"
+    tr '\0' '\n' < "${TEST_TMP}/notice-environ" | grep -qx "secs=outer"
+    tr '\0' '\n' < "${TEST_TMP}/notice-environ" | grep -qx "key=outer"
+    [[ "$(tr '\0' '\n' < "${TEST_TMP}/notice-environ" | tail -n 1)" == _=*/cat ]]
+}
+
+@test "the Discord blocked notice is bash's own, with one warning, when this shell's environment cannot be read" {
+    printf 'notice posted\n' > "${TEST_TMP}/notice-replies"
+    # shellcheck disable=SC2329 # replaces cat for run_pr_blocked_notice's environment read
+    cat() {
+        [ "${1-}" != /proc/self/environ ] || return 1
+        command cat "$@"
+    }
+    export -f cat
+
+    run _pr_notice_in_the_loop on
+
+    unset -f cat
+    echo "${output}"
+    [ "${status}" -eq 0 ]
+    [ "$(grep -c "this shell's environment could not be read for the Discord blocked notice of PR #5; posting it and every later one in bash" <<< "${output}")" -eq 1 ]
+    [ "$(grep -v "environment could not be read" <<< "${output}")" = $'\nbash notify PullRequest 5\nrc=1 notice=0 side-by-run=[]' ]
+    [ ! -e "${TEST_TMP}/notice-requests" ]
+}
+
+@test "the Discord blocked notice is bash's own, without a word, when it is not asked of the run" {
+    local variable value
+    printf 'notice posted\n' > "${TEST_TMP}/notice-replies"
+    # the side not the run's (another item's, or none), the loop not the run's, board discovery not done for this
+    # repository, an IFS that is not the default, noclobber on, a board option holding a separator
+    for variable in PN_SIDE_BY=1 PN_SIDE_BY= PN_NO_LOOP=1 PN_CACHED=acme/other PN_CACHED= PN_IFS=1 PN_NOCLOBBER=1 \
+        PN_BAD_OPTION=1; do
+        rm -f "${TEST_TMP}/loop-requests"
+        value=""
+        case "${variable}" in
+            PN_SIDE_BY=1) value=1 ;;
+            PN_NO_LOOP=1) value=0 ;;
+        esac
+        export "${variable?}"
+
+        run _pr_notice_in_the_loop on
+
+        echo "${variable}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output}" = $'bash notify PullRequest 5\nrc=1 notice=1 side-by-run=['"${value}"']' ]
+        run grep -qs '^blocked-notice' "${TEST_TMP}/loop-requests"
+        [ "${status}" -ne 0 ]
+        [ ! -e "${TEST_TMP}/notice-requests" ]
+        unset "${variable%%=*}"
+    done
+}
+
+# Main's side through pr_blocked_side_for_item: the notice asked of the run only after the run's blocked or
+# blocked-unmarked answer, bash's own side posting bash's own notice
+@test "pr_blocked_side_for_item asks the run for the notice after the run's blocked or blocked-unmarked side, and bash posts it after bash's side" {
+    local reply expected
+    export PS_NOTICE=1
+    while IFS='|' read -r reply expected; do
+        rm -f "${TEST_TMP}/loop-requests" "${TEST_TMP}/notice-requests"
+        printf '%s\n' "${reply}" > "${TEST_TMP}/side-replies"
+        printf 'notice posted\n' > "${TEST_TMP}/notice-replies"
+
+        run _pr_side_in_the_loop on
+
+        echo "${reply}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "${expected//\\n/$'\n'}" ]
+    done << 'CASES'
+side auto-unblocked|rc=4 side=1 by-run=[]
+side blocked|rc=1 side=1 by-run=[]
+side blocked-unmarked|bash forgive PullRequest 5 acme/r1\nrc=1 side=1 by-run=[]
+CASES
+    [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nblocked-side 0\nblocked-notice 0' ]
+    # a notice the run gives no usable answer for skips the pull request
+    printf 'side blocked\n' > "${TEST_TMP}/side-replies"
+    printf 'junk\n' > "${TEST_TMP}/notice-replies"
+    export PN_SECS=1
+    run _pr_side_in_the_loop on
+    [[ "${output}" == *"gave no usable answer for the Discord blocked notice of PR #5"*$'\nrc=2 side=1 by-run=[]' ]]
+    # bash's own side: bash's own notice, the run not asked
+    rm -f "${TEST_TMP}/loop-requests"
+    run _pr_side_in_the_loop off
+    [ "${output}" = "${_PS_BASH_BLOCKED}"$'\nbash notify PullRequest 5\nrc=1 side=0 by-run=[0]' ]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = "next 0" ]
+}
+
+@test "run_pr_blocked_side records the item whose Blocked side the tool's run answered blocked or blocked-unmarked, and nothing for any other answer" {
+    local reply expected
+    export PS_SHOW_SIDE_BY=1 PS_SECS=1
+    while IFS='|' read -r reply expected; do
+        printf '%s\n' "${reply}" > "${TEST_TMP}/side-replies"
+
+        run _pr_side_in_the_loop on
+
+        echo "${reply}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output##*$'\n'}" = "side-by=[${expected}]" ]
+    done << 'CASES'
+side blocked|0
+side blocked-unmarked|0
+side auto-unblocked|
+side refused|
+none|
+CASES
+    # bash's own side: nothing
+    run _pr_side_in_the_loop off
+    [ "${output##*$'\n'}" = "side-by=[]" ]
+}
+
+@test "the pull request read, the Blocked step and the Blocked side each clear the record of the run's side" {
+    local step
+    for step in run_pr_read run_pr_blocked run_pr_blocked_side; do
+        _PR_SIDE_BY_RUN=0 ONESHOT_RUN_LOOP=0
+        "${step}" 0 5 acme/r1 || true
+        [ -z "${_PR_SIDE_BY_RUN}" ]
+    done
+}
+
+@test "take_run_start_up_mark hands the Discord blocked notice over only with the Blocked side and run exec listing --pr-blocked-notice" {
+    ONESHOT_RUN_REEXEC=1 ORCHESTRATOR_CMD_CHECKED=1 ORCHESTRATOR_CMD_CAPABILITIES="${NOTICE_EXEC_CAPABILITIES}"
+    _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT=""
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/locks"
+    exec 9> "${ORCHESTRATOR_STATE_DIR}/locks/acme.lock"
+    _ONESHOT_RUN_LOCKED=1 _ONESHOT_RUN_GH_ME_GIVEN=1 _ONESHOT_RUN_GH_ME=tool-login
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0)
+
+    _ONESHOT_RUN_LOOP_READ=12 _ONESHOT_RUN_LOOP_WRITE=13 ONESHOT_RUN_PR_BLOCKED_NOTICE=x
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ ! -s "${TEST_TMP}/said" ]
+    [ "${ONESHOT_RUN_PR_BLOCKED_SIDE}" = 1 ]
+    [ "${ONESHOT_RUN_PR_BLOCKED_NOTICE}" = 1 ]
+
+    # slice 121's tool (or one listing it for check alone, or without --pr-blocked-side): not a word, no notice
+    local caps
+    for caps in "${SIDE_EXEC_CAPABILITIES}" "${SIDE_EXEC_CAPABILITIES}run check --pr-blocked-notice"$'\n' \
+        "${BLOCKED_EXEC_CAPABILITIES}run exec --pr-blocked-notice"$'\n'; do
+        ORCHESTRATOR_CMD_CAPABILITIES="${caps}" ONESHOT_RUN_PR_BLOCKED_NOTICE=x
+        take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+        [ ! -s "${TEST_TMP}/said" ]
+        [ "${ONESHOT_RUN_PR_BLOCKED}" = 1 ]
+        [ "${ONESHOT_RUN_PR_BLOCKED_NOTICE}" = 0 ]
+    done
+    [ "${ONESHOT_RUN_PR_BLOCKED_SIDE}" = 0 ]
+
+    # not the re-run: no notice either
+    ORCHESTRATOR_CMD_CAPABILITIES="${NOTICE_EXEC_CAPABILITIES}" ONESHOT_RUN_REEXEC=0 ONESHOT_RUN_PR_BLOCKED_NOTICE=x
+    take_run_start_up_mark acme 2> /dev/null
+    [ "${ONESHOT_RUN_PR_BLOCKED_NOTICE}" = 0 ]
+}
+
+@test "a tool that lists run with --pr-blocked-side but not --pr-blocked-notice (slice 121's) is never asked, and the tick runs in bash" {
+    local lacks
+    for lacks in "run check --pr-blocked-notice" "run exec --pr-blocked-notice" $'run check --pr-blocked-notice\nrun exec --pr-blocked-notice'; do
+        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
+        _checked
+
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
+
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --pr-blocked-notice" ]
+        [ -z "$(_run_calls)" ]
+    done
+}
+
+@test "pr_blocked_side_for_item posts the notice through pr_blocked_notice_for_item after each Blocked answer, and that posts bash's own" {
+    local body
+    body=$(declare -f pr_blocked_side_for_item)
+    [ "$(grep -c 'pr_blocked_notice_for_item "\$1" "\$2" "\$3"' <<< "${body}")" -eq 3 ]
+    body=$(declare -f pr_blocked_notice_for_item)
+    [ "$(grep -c 'notify_discord_blocked_item "PullRequest" "\$2"' <<< "${body}")" -eq 1 ]
 }
