@@ -12,7 +12,8 @@ namespace Credfeto.Orchestrator.Run;
 // pull request item's pull request for that loop when the child asks (PullRequestRead). PrBlocked (--pr-blocked, slice
 // 120 of ~127) makes it also take the Blocked step of a pull request it read (PullRequestBlocked). PrBlockedSide
 // (--pr-blocked-side, slice 121 of ~128) makes it also take the Blocked side of a pull request whose Blocked step it
-// found Blocked (PullRequestBlockedSide).
+// found Blocked (PullRequestBlockedSide). PrBlockedNotice (--pr-blocked-notice, slice 122 of ~128) makes it also take
+// the Discord blocked notice of a pull request whose Blocked side it left Blocked (PullRequestBlockedNotice).
 [DebuggerDisplay("Query={Query}")]
 public sealed record RunCommand(
     string Query,
@@ -33,4 +34,6 @@ public sealed record RunCommand(
     public bool PrBlocked { get; init; }
 
     public bool PrBlockedSide { get; init; }
+
+    public bool PrBlockedNotice { get; init; }
 }

@@ -28,7 +28,14 @@ namespace Credfeto.Orchestrator.Run;
 // three caps, "set" or nothing and PATH, "set" or nothing and HOME, and the count of environment entries) and that many
 // entries, each ended by a NUL; the answer is the side's (PullRequestBlockedSide), from the JSON of the run's own read,
 // for the item given last whose Blocked step was answered last, blocked or still-blocked, with the same number and
-// repository, once, or "refused".
+// repository, once, or "refused". With the Discord blocked notice too (--pr-blocked-notice, slice 122 of ~128) the
+// child may then ask for the notice of the pull request whose Blocked side was answered last: the fields
+// "blocked-notice", the item's index, the request's seventeen values (PullRequestBlockedNoticeRequest: the number,
+// repository, REPO_FULL, session directory, command, webhook list, the four board cache values, the option count and
+// options, "set" or nothing and PATH, "set" or nothing and HOME, and the count of environment entries) and that many
+// entries, each ended by a NUL; the answer is the notice's (PullRequestBlockedNotice) for the item given last whose
+// Blocked side was answered last, blocked or blocked-unmarked, with the same number and repository, once, or
+// "refused".
 public sealed class LoopSkeleton
 {
     // The most digits an index in a request may have, as the work queue's counts
@@ -66,6 +73,13 @@ public sealed class LoopSkeleton
 
     private const int SIDE_HOME_SET = 10;
 
+    // and after "blocked-notice" and the index
+    private const int NOTICE_FIELDS = 17;
+
+    private const int NOTICE_PATH_SET = 12;
+
+    private const int NOTICE_HOME_SET = 14;
+
     private static readonly byte[] Next = "next"u8.ToArray();
 
     private static readonly byte[] Read = "pr"u8.ToArray();
@@ -74,14 +88,20 @@ public sealed class LoopSkeleton
 
     private static readonly byte[] BlockedSide = "blocked-side"u8.ToArray();
 
+    private static readonly byte[] BlockedNotice = "blocked-notice"u8.ToArray();
+
     private readonly PullRequestBlocked? _blocked;
     private readonly int _count;
+    private readonly PullRequestBlockedNotice? _notice;
     private readonly List<byte> _pending = [];
     private readonly PullRequestRead? _reader;
     private readonly PullRequestBlockedSide? _side;
 
     // The item whose Blocked step was answered last, blocked or still-blocked, and its read; null otherwise
     private (int Index, PullRequestOpenRead Read)? _lastBlocked;
+
+    // The item whose Blocked side was answered last, blocked or blocked-unmarked, and its read; null otherwise
+    private (int Index, PullRequestOpenRead Read)? _lastSide;
 
     // The item whose pull request the reader read last, open, and what it read; null when the last read was not one
     private (int Index, PullRequestOpenRead Read)? _lastOpen;
@@ -91,13 +111,15 @@ public sealed class LoopSkeleton
         int count,
         PullRequestRead? reader = null,
         PullRequestBlocked? blocked = null,
-        PullRequestBlockedSide? side = null
+        PullRequestBlockedSide? side = null,
+        PullRequestBlockedNotice? notice = null
     )
     {
         this._count = count;
         this._reader = reader;
         this._blocked = reader is null ? null : blocked;
         this._side = this._blocked is null ? null : side;
+        this._notice = this._side is null ? null : notice;
     }
 
     // How many items have been given
@@ -162,6 +184,11 @@ public sealed class LoopSkeleton
             return this.TakeBlockedSide(answers);
         }
 
+        if (first == BlockedNotice.Length && this.PendingStartsWith(BlockedNotice))
+        {
+            return this.TakeBlockedNotice(answers);
+        }
+
         if (first != Next.Length || !this.PendingStartsWith(Next))
         {
             return null;
@@ -183,6 +210,7 @@ public sealed class LoopSkeleton
 
         this._lastOpen = null;
         this._lastBlocked = null;
+        this._lastSide = null;
         answers.AddRange(this.Answer());
 
         return second + 1;
@@ -214,6 +242,7 @@ public sealed class LoopSkeleton
 
         this._lastOpen = null;
         this._lastBlocked = null;
+        this._lastSide = null;
 
         if (this.Given > 0 && request.Index == this.Given - 1)
         {
@@ -260,6 +289,7 @@ public sealed class LoopSkeleton
         (int Index, PullRequestOpenRead Read)? last = this._lastOpen;
         this._lastOpen = null;
         this._lastBlocked = null;
+        this._lastSide = null;
 
         if (last is { } open && this.IsLastOpen(request: request, open: open))
         {
@@ -330,10 +360,57 @@ public sealed class LoopSkeleton
 
         this._lastOpen = null;
         this._lastBlocked = null;
+        this._lastSide = null;
 
-        return last is { } kept && this.IsLastSide(request: request, kept: kept)
-            ? side.Take(request: request, json: kept.Read.Json, child: this.Child)
-            : PullRequestBlockedSide.RefusedAnswer;
+        if (last is not { } kept || !this.IsLastSide(request: request, kept: kept))
+        {
+            return PullRequestBlockedSide.RefusedAnswer;
+        }
+
+        byte[] answer = side.Take(request: request, json: kept.Read.Json, child: this.Child);
+
+        if (side.LeftBlocked)
+        {
+            this._lastSide = kept;
+        }
+
+        return answer;
+    }
+
+    // A notice request at the start of what is pending, as TakeBlockedSide: answered for the pull request whose Blocked
+    // side was answered last, blocked or blocked-unmarked, of the item given last, with the same number and
+    // repository, else refused; the side's answer is used up either way
+    private int? TakeBlockedNotice(List<byte> answers)
+    {
+        PullRequestBlockedNotice? notice = this._notice;
+
+        return notice is null
+            ? null
+            : this.Whole(start: BlockedNotice.Length + 1, values: NOTICE_FIELDS, answers: answers, answer: fields =>
+                this.AnswerNotice(notice: notice, fields: fields)
+            );
+    }
+
+    // The notice's answer to the request in fields, or null when they are not one
+    private byte[]? AnswerNotice(PullRequestBlockedNotice notice, List<byte[]> fields)
+    {
+        PullRequestBlockedNoticeRequest? request = NoticeRequest(fields);
+        (int Index, PullRequestOpenRead Read)? last = this._lastSide;
+
+        if (request is null)
+        {
+            return null;
+        }
+
+        this._lastOpen = null;
+        this._lastBlocked = null;
+        this._lastSide = null;
+
+        bool kept =
+            last is { } side
+            && this.IsLast(index: request.Index, number: request.Number, repository: request.Repository, last: side);
+
+        return kept ? notice.Take(request: request, child: this.Child) : PullRequestBlockedNotice.RefusedAnswer;
     }
 
     // Reads a request's fields from start: the index, values more (an entry count the last) and that many entries,
@@ -454,6 +531,47 @@ public sealed class LoopSkeleton
         );
     }
 
+    // The request in the fields after "blocked-notice" (the index first), or null when the index or a set mark is not
+    // one
+    private static PullRequestBlockedNoticeRequest? NoticeRequest(List<byte[]> fields)
+    {
+        int? index = Digits(field: fields[0], most: MAX_INDEX_DIGITS);
+
+        bool marked = Mark(fields[1 + NOTICE_PATH_SET]) && Mark(fields[1 + NOTICE_HOME_SET]);
+
+        return index is null || !marked ? null : NoticeRequest(fields: fields, index: index.Value);
+    }
+
+    // The request in the fields after "blocked-notice", its index and set marks already checked
+    private static PullRequestBlockedNoticeRequest NoticeRequest(List<byte[]> fields, int index)
+    {
+        ReadOnlyMemory<byte>? path = SetValue(fields: fields, at: 1 + NOTICE_PATH_SET);
+        ReadOnlyMemory<byte>? home = SetValue(fields: fields, at: 1 + NOTICE_HOME_SET);
+        IReadOnlyList<ReadOnlyMemory<byte>> environment =
+        [
+            .. fields.Skip(1 + NOTICE_FIELDS).Select(static entry => (ReadOnlyMemory<byte>)entry),
+        ];
+
+        return new(
+            Index: index,
+            Number: fields[1],
+            Repository: fields[2],
+            RepositoryFull: fields[3],
+            SessionDirectory: fields[4],
+            Command: fields[5],
+            Webhooks: fields[6],
+            ProjectId: fields[7],
+            Fetched: fields[8],
+            CachedOption: fields[9],
+            CachedPresence: fields[10],
+            OptionCount: fields[11],
+            Options: fields[12],
+            Path: path,
+            Home: home,
+            Environment: environment
+        );
+    }
+
     // The value after the set mark at, or null when it is not set
     private static ReadOnlyMemory<byte>? SetValue(List<byte[]> fields, int at)
     {
@@ -557,7 +675,8 @@ public sealed class LoopSkeleton
         return this.PendingIsPrefixOf(Next)
             || this.PendingIsPrefixOf(Read)
             || this.PendingIsPrefixOf(Blocked)
-            || this.PendingIsPrefixOf(BlockedSide);
+            || this.PendingIsPrefixOf(BlockedSide)
+            || this.PendingIsPrefixOf(BlockedNotice);
     }
 
     private bool PendingIsPrefixOf(byte[] kind)
