@@ -62,7 +62,7 @@ setup_isolated_env() {
     # Fail-closed local-escape guard: make_repo_fixture_dir creates fixtures nested INSIDE
     # this real repo's working tree (under test/.fixture.XXXXXX), with no .git of their own.
     # Without this, a git command run with -C pointed at such a fixture (or with cwd inside
-    # one) doesn't fail — git's normal repository-discovery walks up parent directories until
+    # one) doesn't fail - git's normal repository-discovery walks up parent directories until
     # it finds a .git, silently escapes the fixture, and finds THIS repo's real .git, so the
     # command operates on the real repo instead of erroring "not a git repository" as intended
     # (confirmed incident, #1185 review: a test-only script bug left a loop iteration running
@@ -71,7 +71,7 @@ setup_isolated_env() {
     # upward search AT (and excluding) REPO_ROOT, so any git command inside a fixture that
     # lacks its own .git fails fast instead of discovering the enclosing real repo. Does not
     # affect fixtures that `git init`/`git clone` their own nested repo (e.g.
-    # setup_local_git_remote) — git finds their own .git before ever reaching the ceiling.
+    # setup_local_git_remote) - git finds their own .git before ever reaching the ceiling.
     export GIT_CEILING_DIRECTORIES="${REPO_ROOT}"
 
     # Unset host-level env vars that leak from the container/agent environment
@@ -91,7 +91,7 @@ setup_isolated_env() {
     unset DISCORD_WEBHOOK_URL_BLOCKED DISCORD_WEBHOOK_URL_AWAITING_APPROVAL DISCORD_WEBHOOK_URL_PERMISSIONS DISCORD_WEBHOOK_URL_SLOW_PULL
     unset SSH_AUTH_SOCK
     # Prevent the host gpg-agent's runtime socket from leaking into tests that
-    # exercise add_gpg_podman_args — a live socket at $XDG_RUNTIME_DIR/gnupg/
+    # exercise add_gpg_podman_args - a live socket at $XDG_RUNTIME_DIR/gnupg/
     # S.gpg-agent.extra would bypass the "socket absent" code path and fail the
     # isolation test.  Tests that need this path set it explicitly.
     unset XDG_RUNTIME_DIR
@@ -222,8 +222,8 @@ _finalize_stub() {
 
 # Writes an executable PATH stub named "$1" whose body is the remaining arguments,
 # in the per-test stub directory that is first on PATH. Use this for commands invoked
-# as subprocesses. For commands that the test must inspect or vary per call — or that
-# the host environment resolves regardless of PATH — override the matching shell
+# as subprocesses. For commands that the test must inspect or vary per call - or that
+# the host environment resolves regardless of PATH - override the matching shell
 # function directly in the test instead.
 # Example: make_stub gh 'echo "{}"'
 make_stub() {
@@ -362,7 +362,7 @@ setup_local_git_remote() {
 }
 
 # Advances remote_dir's main branch by pushing `commits` empty commits from a fresh, independent
-# clone under TEST_TMP — used to simulate "origin/main moved on without this checkout" scenarios
+# clone under TEST_TMP - used to simulate "origin/main moved on without this checkout" scenarios
 # (e.g. a stale/behind checkout) without touching whichever clone is actually under test.
 advance_remote_main() {
     local remote_dir="$1" commits="${2:-1}"

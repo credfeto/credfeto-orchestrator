@@ -105,7 +105,7 @@ load oneshot_helper
 }
 
 @test "reset_pr_invocation_counts_if_capped does NOT reset when the marker is present and the live re-check itself fails (fail-safe, #1310)" {
-    # A gh error/empty response must not be treated as confirmation of "unblocked" — that would
+    # A gh error/empty response must not be treated as confirmation of "unblocked" - that would
     # defeat the whole point of re-checking. It must defer, exactly like a confirmed-still-blocked
     # read, rather than falling back to trusting the original (already-suspect) cached reading.
     save_pr_invocation_counts 42 "${MAX_PR_TOTAL_INVOCATIONS}" 0
@@ -159,7 +159,7 @@ load oneshot_helper
 }
 
 @test "reset_issue_invocation_counts_if_capped does not reset a total that just now reached the cap without a marker" {
-    # Regression guard: same rationale as the PR-side test — a not-yet-blocked Issue whose total
+    # Regression guard: same rationale as the PR-side test - a not-yet-blocked Issue whose total
     # just reached the cap must not be reset before the backstop gets a chance to fire.
     save_issue_invocation_counts 99 "${MAX_ISSUE_TOTAL_INVOCATIONS}" 0
     run reset_issue_invocation_counts_if_capped 99 "org/repo"

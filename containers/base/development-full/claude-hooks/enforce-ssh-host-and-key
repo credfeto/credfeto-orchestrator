@@ -120,7 +120,7 @@ block_retry() {
   exit 2
 }
 
-# Known wrapper names for the defense-in-depth `sudo ssh ...` check below —
+# Known wrapper names for the defense-in-depth `sudo ssh ...` check below -
 # mirrors the "Wrapper commands" section of command-blocklist, which is what
 # actually bans these upstream in the normal PreToolUse chain. Only the
 # fixed position immediately after a wrapper name is checked, so a wrapper

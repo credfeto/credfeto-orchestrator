@@ -6,12 +6,12 @@
 
 # Runs a single podman-based claude invocation, writing JSON output to tmpfile.
 # On non-zero exit: handles timeout (exit 124), container-name conflict, or general failure.
-# Returns 0 on success (including a valid is_error=true result — the caller inspects that).
-# Returns 2 when the container exited before Claude ever produced a result at all — most
+# Returns 0 on success (including a valid is_error=true result - the caller inspects that).
+# Returns 2 when the container exited before Claude ever produced a result at all - most
 # commonly an entrypoint.sh pre-flight check dying before `exec claude` runs (e.g. #1133's
 # workspace-trust guard). Claude never started, so this is an infra/pre-flight failure, not a
 # Claude-level one; the caller must not count it against the item's invocation budget and must
-# not die the whole run over it — return a distinguishable code instead so main() can skip just
+# not die the whole run over it - return a distinguishable code instead so main() can skip just
 # this item and retry it next tick (#1133).
 # On a return of 2, PREFLIGHT_GITHUB_SSH_AUTH_FAILED is 1 when the container's stderr holds the
 # entrypoint's GitHub SSH-auth message (PREFLIGHT_GITHUB_SSH_AUTH_TEXT), and 0 otherwise (#1846),
@@ -24,12 +24,12 @@ run_claude_fresh() {
     PREFLIGHT_GITHUB_SSH_AUTH_FAILED=0
     PREFLIGHT_FAILURE_KIND=""
     stderrfile=$(mktemp --suffix=.stderr) || die "Failed to create temp file for podman stderr"
-    [ -n "${CLAUDE_PROMPT}" ] || die "Prompt is empty — refusing to start container"
+    [ -n "${CLAUDE_PROMPT}" ] || die "Prompt is empty - refusing to start container"
     validate_bind_mounts
     info "Starting new Claude session in container ${PODMAN_CONTAINER_NAME}..." >&2
     # The prompt is passed as a positional argument in PODMAN_CLAUDE_ARGS, not via
     # stdin, so run_container_with_timeout gives podman /dev/null as stdin explicitly rather
-    # than letting it inherit whatever this process happens to have — closing off the
+    # than letting it inherit whatever this process happens to have - closing off the
     # host<->container stdin-attach race that caused #281, #288, and #1062.
     run_container_with_timeout "${AGENT_TIMEOUT_SECS}" "${tmpfile}" "${stderrfile}" \
         "${ORCHESTRATOR_IMAGE}" "${PODMAN_CLAUDE_ARGS[@]}" \
@@ -40,7 +40,7 @@ run_claude_fresh() {
             rm -f "${stderrfile}"
             remove_container "${PODMAN_CONTAINER_NAME}" quiet || true
             notify_discord_claude_error "${item_type}" "${item_id}" \
-                "Container ${PODMAN_CONTAINER_NAME} timed out after ${AGENT_TIMEOUT_MINUTES} minutes — killed"
+                "Container ${PODMAN_CONTAINER_NAME} timed out after ${AGENT_TIMEOUT_MINUTES} minutes - killed"
             # Claude did run, so this is a real session and gets its line in the per-day record
             # before the die; there is no result to read, so it is recorded with no denials, no
             # quit and not stalled. The SESSION_* globals still hold the reset invoke_claude did
@@ -53,7 +53,7 @@ run_claude_fresh() {
             rm -f "${stderrfile}"
             # Claude never started, so this is a pre-flight/infra failure: return 2 rather than
             # die, exactly as the header comment above describes. This branch used to die, which
-            # silently bypassed main()'s MAX_CONSECUTIVE_INFRA_FAILURES escalation (#1133) — the
+            # silently bypassed main()'s MAX_CONSECUTIVE_INFRA_FAILURES escalation (#1133) - the
             # mechanism written specifically so "a persistently broken container would retry
             # silently forever with no human ever notified" could not happen. Because that
             # escalation only ever triggers on a return of 2, dying here meant the counter never
@@ -80,12 +80,12 @@ run_claude_fresh() {
         rm -f "${stderrfile}"
         # Claude CLI exits non-zero for API-level errors (e.g. 429 rate-limit) even
         # when it has written a valid result JSON to stdout.  Return 0 whenever a valid
-        # result object exists AT ALL — not only when is_error is true — so invoke_claude's
+        # result object exists AT ALL - not only when is_error is true - so invoke_claude's
         # own is_error inspection (which already handles both true and false correctly) does
         # the classification. Requiring is_error==true here would misclassify the narrow but
         # real case of podman exiting non-zero (e.g. an OOM-kill racing a clean exit) AFTER
         # Claude had already written a genuinely successful (is_error:false) result: that
-        # completed work would be treated as a pre-flight infra failure — not counted, and
+        # completed work would be treated as a pre-flight infra failure - not counted, and
         # silently re-invoked next tick, risking duplicated agent actions (#1133 review).
         # When the tool cannot say whether the file is a result message (2, unknown), this returns 0 as well, so
         # invoke_claude judges the file and stops the run if it cannot read it either: an unreadable result is never
@@ -118,7 +118,7 @@ PODMAN_SECRET_NAME=""
 GH_ENTERPRISE_SECRET_NAME=""
 KB_MCP_SECRET_NAME=""
 # Host-side per-invocation scratch dir bind-mounted read-write at CONTAINER_SCRATCH_PATH and
-# exposed to the agent via TMPDIR/TMP/TEMP (#1351) — throwaway space, wiped every invocation,
+# exposed to the agent via TMPDIR/TMP/TEMP (#1351) - throwaway space, wiped every invocation,
 # distinct from the persistent sessions/plans/cache/backups state dirs.
 CLAUDE_SCRATCH_TMPDIR=""
 # Pre-check state (#1785). PRECHECK_STATUS is pass, fail, timeout or error for the most recent
@@ -145,7 +145,7 @@ PREFLIGHT_FAILURE_KIND=""
 
 # Handles is_error=true in the Claude JSON response.
 # On blocking_limit: every run is already a fresh single-phase session, so there is nothing
-#   to retry by dropping history — surface it as a hard error for a human to look at.
+#   to retry by dropping history - surface it as a hard error for a human to look at.
 # On 429: persists the owner's resume time (rate_limit_resume_verdict), or reports a message with no reset time the
 #   shell could read, notifies Discord, dies.
 # On anything else: notifies Discord, dies.
@@ -159,7 +159,7 @@ handle_claude_is_error() {
     info "Claude error: ${result_text}" >&2
 
     if [ "${terminal_reason}" = "blocking_limit" ]; then
-        warn "Fresh single-phase session still exceeded the context window for ${REPO_FULL} — a single phase is too large to fit; a human should split the work" >&2
+        warn "Fresh single-phase session still exceeded the context window for ${REPO_FULL} - a single phase is too large to fit; a human should split the work" >&2
     fi
 
     if [ "${api_error_status}" = "429" ]; then
@@ -275,14 +275,14 @@ _claude_text_tool_answers() {
 # consecutive invocations over 5.5 hours, every one of them backgrounding the mandatory Pre-Work
 # Baseline Check and ending its turn on phrasing this pattern matches (e.g. "I'll pause here and
 # wait for the Monitor notification when it completes", "I'll continue automatically once that
-# completes") — before being wrongly auto-Blocked for "no progress". Every invocation here is
+# completes") - before being wrongly auto-Blocked for "no progress". Every invocation here is
 # fresh and non-resumed: the backgrounded process and the container running it are both killed
 # the instant the turn ends, so no such notification is ever actually delivered.
 # Deliberately narrow to "background"/"Monitor"/"notification" phrasing so it does not fire on
-# the legitimate, instructed form of stopping a turn — e.g. "stopping here, the next cycle will
-# pick up once CI settles" — which waits on GitHub-side state that genuinely does survive between
+# the legitimate, instructed form of stopping a turn - e.g. "stopping here, the next cycle will
+# pick up once CI settles" - which waits on GitHub-side state that genuinely does survive between
 # invocations and is explicitly allowed by the Container-vs-GitHub rule.
-# Takes the already-extracted result TEXT (not a tmpfile) — the caller already runs the one
+# Takes the already-extracted result TEXT (not a tmpfile) - the caller already runs the one
 # canonical `jq -r '.result // ""'` query for logging; reusing that string here, matched with a
 # case-insensitive extended regex, avoids a second jq invocation entirely. The tool matches it
 # (_claude_text_tool_answers); returns 2 when the tool gives no answer, which every caller takes for "not a stall".
@@ -611,7 +611,7 @@ record_last_session_diagnostic() {
 # (memory, cpu, pids).  For Type=oneshot services the process lands directly
 # in the service cgroup.  Delegate=cpu memory pids io grants permission to
 # write subtree_control but does NOT write it automatically (verified on
-# systemd 260); the process must do it itself — but only after moving to a
+# systemd 260); the process must do it itself - but only after moving to a
 # leaf, because writing subtree_control while tasks are present fails with EBUSY.
 #
 # This function handles both cases:
@@ -631,7 +631,7 @@ setup_cgroup_leaf() {
     case "${svcgroup}" in
         /system.slice/*/*)
             # systemd placed us in a leaf sub-cgroup like
-            # /system.slice/<service>.service/0 — strip the last component
+            # /system.slice/<service>.service/0 - strip the last component
             # to get the service cgroup itself as the container parent.
             svcgroup="${svcgroup%/*}"
             ;;
@@ -645,7 +645,7 @@ setup_cgroup_leaf() {
             cgroupfs_path="/sys/fs/cgroup${svcgroup}"
             leaf_dir="${cgroupfs_path}/init"
             mkdir -p "${leaf_dir}" 2>/dev/null \
-                || { warn "Cannot create leaf cgroup ${leaf_dir} — container resource limits may not apply"; return 0; }
+                || { warn "Cannot create leaf cgroup ${leaf_dir} - container resource limits may not apply"; return 0; }
             local pids pid
             pids=$(cat "${cgroupfs_path}/cgroup.procs" 2>/dev/null) || pids=""
             for pid in ${pids}; do
@@ -655,7 +655,7 @@ setup_cgroup_leaf() {
             # domain controllers so container child cgroups have pids.max etc.
             for controller in cpu memory pids io; do
                 printf '+%s\n' "${controller}" > "${cgroupfs_path}/cgroup.subtree_control" 2>/dev/null \
-                    || warn "Cannot enable ${controller} controller in ${svcgroup} — container resource limits may not apply"
+                    || warn "Cannot enable ${controller} controller in ${svcgroup} - container resource limits may not apply"
             done
             ;;
         *)
@@ -667,7 +667,7 @@ setup_cgroup_leaf() {
 }
 
 # Removes dangling (untagged) container images to free disk space.
-# Only untagged images are pruned — the current ORCHESTRATOR_IMAGE is always
+# Only untagged images are pruned - the current ORCHESTRATOR_IMAGE is always
 # tagged and is never removed.  Suppresses errors so that a failure to prune
 # (e.g. no images to prune, podman storage not initialised) is never fatal.
 # The tool always prunes them (podman prune-images, _podman_tool_did; since slice 95 of ~109 there is no switch, dry
@@ -766,7 +766,7 @@ prune_codegraph_indexes() {
 # prepare_claude_container_args (whose trap replaces main's), so it runs on any exit: success,
 # die, or signal, whether or not invoke_claude was called.
 # Scoped to the agent bound to SSH_AUTH_SOCK's own socket and this user (the processes the service unit's
-# ExecStartPre pkill in lib/systemd-units matches) — an unscoped 'pkill ssh-agent' matches any process with that
+# ExecStartPre pkill in lib/systemd-units matches) - an unscoped 'pkill ssh-agent' matches any process with that
 # name system-wide, including an unrelated interactive login agent (#1122).
 # Credfeto.Orchestrator.Cmd (#252) finds and signals those processes itself: it sends SIGTERM to each, prints nothing
 # and exits 0, whether or not there were any. Any other status (2 a usage error, 3 it cannot tell exactly which
@@ -809,7 +809,7 @@ ssh_agent_key_state() {
 # currently holds no keys.  Silent when keys are already loaded (avoids
 # redundant re-adds across timer firings) or when SSH_AUTH_SOCK is entirely
 # absent.  Dies (host-health path, same as the gpg-agent check beside it in
-# main) when the socket exists but nothing answers on it — a dead/stale agent
+# main) when the socket exists but nothing answers on it - a dead/stale agent
 # would otherwise pass silently, get mounted into every agent container, and
 # fail every push inside it instead of failing fast here (#1103). Fails closed the same way when
 # ssh_agent_key_state cannot tell whether the agent holds a key (status 3, or anything else it
@@ -820,28 +820,28 @@ preload_ssh_keys() {
     ssh_agent_key_state || ssh_keys_status=$?
     case "${ssh_keys_status}" in
         0) return 0 ;;  # already loaded
-        1) ;;           # agent reachable but empty — fall through to load keys
+        1) ;;           # agent reachable but empty - fall through to load keys
         2)
             notify_discord_host_health ssh_agent_down \
-                "Cannot preload SSH keys: the agent at \`${SSH_AUTH_SOCK}\` is unreachable — the socket exists but nothing is listening on it."
-            die "ssh-add: cannot connect to the agent at ${SSH_AUTH_SOCK} — the socket exists but nothing is listening on it"
+                "Cannot preload SSH keys: the agent at \`${SSH_AUTH_SOCK}\` is unreachable - the socket exists but nothing is listening on it."
+            die "ssh-add: cannot connect to the agent at ${SSH_AUTH_SOCK} - the socket exists but nothing is listening on it"
             ;;
         *)
             notify_discord_host_health ssh_agent_unknown \
-                "Cannot preload SSH keys: the keys of the agent at \`${SSH_AUTH_SOCK}\` could not be checked — \`${ORCHESTRATOR_CMD:-ORCHESTRATOR_CMD} agent ssh-key-state\` gave no answer (its exit status is in the run's log)."
-            die "Cannot tell whether the agent at ${SSH_AUTH_SOCK} holds a key — ${ORCHESTRATOR_CMD:-ORCHESTRATOR_CMD} agent ssh-key-state gave no answer"
+                "Cannot preload SSH keys: the keys of the agent at \`${SSH_AUTH_SOCK}\` could not be checked - \`${ORCHESTRATOR_CMD:-ORCHESTRATOR_CMD} agent ssh-key-state\` gave no answer (its exit status is in the run's log)."
+            die "Cannot tell whether the agent at ${SSH_AUTH_SOCK} holds a key - ${ORCHESTRATOR_CMD:-ORCHESTRATOR_CMD} agent ssh-key-state gave no answer"
             ;;
     esac
     ssh-add -q 2>/dev/null || {
         notify_discord_host_health ssh_agent_no_keys \
-            "Cannot preload SSH keys: no SSH keys could be loaded into the agent at \`${SSH_AUTH_SOCK}\` — import a key with 'ssh-add <key-file>' on the host."
-        die "ssh-add: no SSH keys could be loaded — import a key with 'ssh-add <key-file>'"
+            "Cannot preload SSH keys: no SSH keys could be loaded into the agent at \`${SSH_AUTH_SOCK}\` - import a key with 'ssh-add <key-file>' on the host."
+        die "ssh-add: no SSH keys could be loaded - import a key with 'ssh-add <key-file>'"
     }
 }
 
 # Fast-fails if GIT_SIGNING_KEY is set but gpg-agent is not running or the key is absent from the
 # keyring. Notifies the operator via Discord (host-infrastructure failure, not item-specific)
-# before dying — never touches GitHub (#1101): a dead host gpg-agent is not a fault of whichever
+# before dying - never touches GitHub (#1101): a dead host gpg-agent is not a fault of whichever
 # issue/PR happened to be selected this tick.
 verify_gpg_signing_ready() {
     [ -n "${GIT_SIGNING_KEY}" ] || return 0
@@ -849,19 +849,19 @@ verify_gpg_signing_ready() {
     if ! gpg-connect-agent /bye >/dev/null 2>&1; then
         notify_discord_host_health gpg_agent_down \
             "Cannot start agent session: \`gpg-agent\` is not running on the host. Run \`gpgconf --launch gpg-agent\` and retry."
-        die "gpg-agent is not running — run 'gpgconf --launch gpg-agent' to start it"
+        die "gpg-agent is not running - run 'gpgconf --launch gpg-agent' to start it"
     fi
 
     if ! gpg --batch --no-tty --list-secret-keys "${GIT_SIGNING_KEY}" >/dev/null 2>&1; then
         notify_discord_host_health gpg_key_missing \
             "Cannot start agent session: signing key \`${GIT_SIGNING_KEY}\` is not in the GPG keyring. Import it with \`gpg --import <key-file>\` on the host."
-        die "Signing key ${GIT_SIGNING_KEY} not found in GPG keyring — import it with 'gpg --import'"
+        die "Signing key ${GIT_SIGNING_KEY} not found in GPG keyring - import it with 'gpg --import'"
     fi
 }
 
 # Appends GPG volume/socket args to PODMAN_RUN_ARGS.
 # Creates a tmpdir containing only the signing public key and forwards the
-# gpg-agent extra socket into it — no private key material is exposed to the
+# gpg-agent extra socket into it - no private key material is exposed to the
 # container.  Dies if GIT_SIGNING_KEY is set but the secure path is not available,
 # because there is no safe fallback (mounting ~/.gnupg exposes private keys).
 add_gpg_podman_args() {
@@ -881,14 +881,14 @@ add_gpg_podman_args() {
     [ -n "${GIT_SIGNING_KEY}" ] || return 0
 
     [ -S "${extra_socket}" ] \
-        || die "GPG agent extra socket not available — run 'gpgconf --launch gpg-agent' and ensure it creates an extra socket"
+        || die "GPG agent extra socket not available - run 'gpgconf --launch gpg-agent' and ensure it creates an extra socket"
 
     GPG_PUBKEY_TMPDIR=$(TMPDIR="${XDG_RUNTIME_DIR:-/tmp}" mktemp -d --suffix=.gnupghome) \
         || die "Failed to create tmpdir for GPG pubkey gnupghome"
     chmod 0700 "${GPG_PUBKEY_TMPDIR}"
     gpg --batch --no-tty --export "${GIT_SIGNING_KEY}" 2>/dev/null \
             | GNUPGHOME="${GPG_PUBKEY_TMPDIR}" gpg --batch --no-tty --import --quiet 2>/dev/null \
-        || die "GPG public key export/import failed for ${GIT_SIGNING_KEY} — ensure the key is in the local keyring"
+        || die "GPG public key export/import failed for ${GIT_SIGNING_KEY} - ensure the key is in the local keyring"
     PODMAN_RUN_ARGS+=( --volume "${GPG_PUBKEY_TMPDIR}:/home/developer/.gnupg:rw" )
     PODMAN_RUN_ARGS+=( --volume "${extra_socket}:/home/developer/.gnupg/S.gpg-agent:ro" )
 }
@@ -907,7 +907,7 @@ add_agent_session_podman_args() {
     if [ -f "${HOME}/.database" ]; then
         PODMAN_RUN_ARGS+=( --volume "${HOME}/.database:/home/developer/.database:ro" )
     else
-        warn "\$HOME/.database not found — database credentials will not be available in the agent container"
+        warn "\$HOME/.database not found - database credentials will not be available in the agent container"
     fi
     for d in sessions session-env plans cache backups; do
         PODMAN_RUN_ARGS+=( --volume "${CLAUDE_STATE_DIR}/${d}:/home/developer/.claude/${d}:rw" )
@@ -1078,12 +1078,12 @@ validate_bind_mounts() {
 # Removes the per-invocation CLAUDE.md tempfile, GPG pubkey tempdir, and any podman secrets
 # created for this invocation (Claude OAuth / GH Enterprise tokens, plus the kb token secret KB_MCP_SECRET_NAME when KB_MCP_TOKEN is set), resetting their globals.
 # Shared by every invoke_claude exit path (success, infra-failure early-return, and the "no
-# result object" die) so cleanup cannot drift between them, AND by the EXIT trap — which used
+# result object" die) so cleanup cannot drift between them, AND by the EXIT trap - which used
 # to be the ONLY thing that removed the podman secrets, firing only when the whole oneshot
 # process exits. That was fine while every invocation was followed by an immediate process
 # exit, but the #1133 infra-failure path uses `continue` to keep the main loop scanning other
 # items in the same run, so a secret created for a failed item could sit in the podman secret
-# store — readable by anything else with local podman access — for the rest of the run instead
+# store - readable by anything else with local podman access - for the rest of the run instead
 # of being removed immediately (#1133 review). Calling this explicitly on every path closes
 # that gap regardless of how long the caller's process keeps running afterwards.
 cleanup_claude_invocation_tmpfiles() {
@@ -1164,9 +1164,9 @@ root_only_secret_options() {
 
 # Runs a single FRESH claude session for one workflow phase and returns 0 on success.
 # All user-visible messages and Claude's text response go to stderr so the caller can
-# review what was done.  No session is persisted — every invocation starts clean.
+# review what was done.  No session is persisted - every invocation starts clean.
 # Runs claude inside a rootless Podman container named orchestrator-<OWNER>.
-# Returns 2 when the container failed before Claude ever ran (see run_claude_fresh) — the
+# Returns 2 when the container failed before Claude ever ran (see run_claude_fresh) - the
 # caller (main) must skip this item without counting it against the invocation budget (#1133).
 invoke_claude() {
     local prompt="$1" item_type="${2:-}" item_id="${3:-}" claude_md_content="${4:-}"
@@ -1216,7 +1216,7 @@ invoke_claude() {
         --permission-mode dontAsk
         --add-dir "${CONTAINER_REPO_PATH}" "${CONTAINER_RULES_PATH}" "${CONTAINER_SCRATCH_PATH}"
         # -- terminates option/variadic parsing before the positional prompt.
-        # --add-dir takes <directories...> (variadic) — without this separator the
+        # --add-dir takes <directories...> (variadic) - without this separator the
         # CLI parser greedily swallows the prompt as an extra --add-dir value
         # instead of recognizing it as the [prompt] argument, which then dies with
         # "Input must be provided either through stdin or as a prompt argument"
@@ -1230,7 +1230,7 @@ invoke_claude() {
     run_claude_fresh "${tmpfile}" "${item_type}" "${item_id}"
     local run_claude_exit=$?
     if [ "${run_claude_exit}" -eq 2 ]; then
-        # Infra/pre-flight failure — Claude never started (#1133). run_claude_fresh already
+        # Infra/pre-flight failure - Claude never started (#1133). run_claude_fresh already
         # removed tmpfile; propagate the distinguishable code so main() skips just this item
         # instead of dying the whole run and counting it against the invocation budget.
         cleanup_claude_invocation_tmpfiles
@@ -1286,7 +1286,7 @@ invoke_claude() {
 
     # Persist whether THIS session ended in the background-stall pattern (see
     # claude_result_indicates_background_stall above) so the next invocation's prompt can warn
-    # about it explicitly — deliberately overwritten every time, not accumulated, so the marker
+    # about it explicitly - deliberately overwritten every time, not accumulated, so the marker
     # always reflects only the most recent session's outcome.
     if claude_result_indicates_background_stall "${result_text}"; then
         mark_background_stall "${item_type}" "${item_id}"
@@ -1297,7 +1297,7 @@ invoke_claude() {
     printf '%s\n' "${result_text}" >&2
 
     # Sanity check that Claude actually produced a JSON result object rather than empty output
-    # or a stream fragment — a fresh run that dies before the final result would otherwise be
+    # or a stream fragment - a fresh run that dies before the final result would otherwise be
     # treated as a silent success.
     # Only a yes (0) lets the run go on: no (1) and no answer from the tool (2, unknown) both stop it.
     claude_result_has_result_object "${tmpfile}" \
@@ -1591,8 +1591,8 @@ ensure_agent_container_ready() {
     agent_container_exists "${container_name}" || exists_status=$?
     if [ "${exists_status}" -ne 0 ] && [ "${exists_status}" -ne 1 ]; then
         notify_discord_claude_error "${item_type}" "${item_id}" \
-            "Could not tell whether container ${container_name} already exists — not launching"
-        die "Could not tell whether container ${container_name} already exists — not launching"
+            "Could not tell whether container ${container_name} already exists - not launching"
+        die "Could not tell whether container ${container_name} already exists - not launching"
     fi
     if [ "${exists_status}" -eq 0 ]; then
         # A container left behind by a hard host crash (despite --rm) previously made every
@@ -1603,12 +1603,12 @@ ensure_agent_container_ready() {
         agent_container_running "${container_name}" || running_status=$?
         if [ "${running_status}" -eq 0 ]; then
             notify_discord_claude_error "${item_type}" "${item_id}" \
-                "Container ${container_name} already exists and is running — remove it manually before running"
-            die "Container ${container_name} already exists and is running — remove it manually before running"
+                "Container ${container_name} already exists and is running - remove it manually before running"
+            die "Container ${container_name} already exists and is running - remove it manually before running"
         elif [ "${running_status}" -ne 1 ]; then
             notify_discord_claude_error "${item_type}" "${item_id}" \
-                "Container ${container_name} already exists and whether it is running could not be read — not removing it"
-            die "Container ${container_name} already exists and whether it is running could not be read — not removing it"
+                "Container ${container_name} already exists and whether it is running could not be read - not removing it"
+            die "Container ${container_name} already exists and whether it is running could not be read - not removing it"
         fi
         warn "Removing leftover (non-running) container ${container_name} from a previous run"
         remove_container "${container_name}" \
@@ -1632,7 +1632,7 @@ pull_agent_image_once() {
     # One pull per oneshot run, not one per item: a moved :latest can take many minutes to pull,
     # and a tick with several actionable items would otherwise pay that cost once per item.
     if [ "${ORCHESTRATOR_IMAGE_PULLED_THIS_RUN}" = "1" ]; then
-        info "Image ${ORCHESTRATOR_IMAGE} already pulled this run — not re-pulling" >&2
+        info "Image ${ORCHESTRATOR_IMAGE} already pulled this run - not re-pulling" >&2
     else
         info "Pulling latest image ${ORCHESTRATOR_IMAGE}..." >&2
         local pull_start_unix pull_end_unix pull_duration_secs
@@ -1655,10 +1655,10 @@ pull_agent_image_once() {
             record_pull_duration "${pull_duration_secs}"
         elif agent_image_cached "${ORCHESTRATOR_IMAGE}"; then
             # A registry hiccup should not fail the run when a usable cached image already exists
-            # locally — fall back to it instead of dying outright (#1090). Deliberately leaves the
+            # locally - fall back to it instead of dying outright (#1090). Deliberately leaves the
             # flag at 0 so the next item in this run retries the pull rather than being stuck on
             # the fallback for the whole tick.
-            warn "Failed to pull ${ORCHESTRATOR_IMAGE} — falling back to the cached local image"
+            warn "Failed to pull ${ORCHESTRATOR_IMAGE} - falling back to the cached local image"
         else
             notify_discord_pull_failed "${item_type}" "${item_id}" \
                 "Failed to pull ${ORCHESTRATOR_IMAGE} and no cached local image is available"
@@ -1739,7 +1739,7 @@ prepare_claude_container_args() {
 
     trap 'cleanup_claude_invocation_tmpfiles; stop_ssh_agent' EXIT
 
-    # CLAUDE.md content is mandatory — every invocation must supply it.
+    # CLAUDE.md content is mandatory - every invocation must supply it.
     if [ -z "${claude_md_content}" ]; then
         notify_discord_claude_error "${item_type}" "${item_id}" "claude_md_content is required but was not provided"
         die "claude_md_content is required but was not provided"
@@ -1749,7 +1749,7 @@ prepare_claude_container_args() {
     # containers/base/development-full/Dockerfile) and mount only the pieces of
     # ~/.claude that must vary per invocation or persist across invocations:
     #   - CLAUDE.md: single read-only file mount. Safe now that the image already
-    #     creates /home/developer/.claude with correct ownership — the old
+    #     creates /home/developer/.claude with correct ownership - the old
     #     whole-directory mount trick existed only to work around Podman creating
     #     an unmounted parent directory with wrong ownership when bind-mounting a
     #     single file into a path whose parent didn't exist yet in the image.
@@ -1836,7 +1836,7 @@ prepare_claude_container_args() {
         PODMAN_RUN_ARGS+=( --volume "${SSH_AUTH_SOCK}:/tmp/ssh-agent.sock:ro" )
         PODMAN_RUN_ARGS+=( --env "SSH_AUTH_SOCK=/tmp/ssh-agent.sock" )
     else
-        warn "SSH_AUTH_SOCK is not set or socket is absent — SSH git operations will not be available in the agent container"
+        warn "SSH_AUTH_SOCK is not set or socket is absent - SSH git operations will not be available in the agent container"
     fi
     add_secret_mask_podman_args
     PODMAN_RUN_ARGS+=( --volume "${CLAUDE_MD_TMPFILE}:/home/developer/.claude/CLAUDE.md:ro" )
@@ -2121,10 +2121,10 @@ agent_image_cached() {
 }
 
 # Prints the git SHA baked into the agent image's IMAGE_SHA_DEVELOPMENT_AGENT env var (set at build
-# time — see containers/agent/Dockerfile), read directly off the image config without running a
+# time - see containers/agent/Dockerfile), read directly off the image config without running a
 # container (#1118), as the tool reads it (_podman_tool_answers: podman inspect of the image's
 # environment). Assumes invoke_claude has already pulled ${ORCHESTRATOR_IMAGE} at least once
-# so far this run (ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=1) — not necessarily on this specific call.
+# so far this run (ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=1) - not necessarily on this specific call.
 # Returns 1, printing nothing, when the image has no such SHA or podman cannot inspect it, and 2,
 # printing nothing, when the tool gives no answer or answers with an empty SHA; every caller
 # (lib/state) takes either for "the image SHA cannot be read" and changes nothing it would change

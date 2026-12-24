@@ -659,7 +659,7 @@ work_queue_answer() {
         work_queue_answer "${good}"
         run --separate-stderr read_work_queue ""
         [ "${status}" -eq 3 ]
-        [[ "${stderr}" == *"discovery work-queue failed (exit ${rc}) — cannot read the work list"* ]]
+        [[ "${stderr}" == *"discovery work-queue failed (exit ${rc}) - cannot read the work list"* ]]
     done
 
     printf '0' > "${TEST_TMP}/discovery_rc"
@@ -671,7 +671,7 @@ work_queue_answer() {
         work_queue_answer "${answer}"
         run --separate-stderr read_work_queue ""
         [ "${status}" -eq 3 ]
-        [[ "${stderr}" == *"discovery work-queue printed an answer the shell cannot read — cannot read the work list"* ]]
+        [[ "${stderr}" == *"discovery work-queue printed an answer the shell cannot read - cannot read the work list"* ]]
     done
 
     work_queue_answer "${good}"
@@ -809,7 +809,7 @@ _STANDOFF_PRS='[{"number":5,"author":{"login":"me"},"closingIssuesReferences":[{
         run --separate-stderr standoff_candidates "${_STANDOFF_PRS}" 12 '["friend"]'
         [ "${status}" -eq 1 ]
         [ -z "${output}" ]
-        [[ "${stderr}" == *"discovery standoff-candidates failed (exit ${rc}) — cannot tell which pull requests may own Issue #12"* ]]
+        [[ "${stderr}" == *"discovery standoff-candidates failed (exit ${rc}) - cannot tell which pull requests may own Issue #12"* ]]
     done
 
     printf '0' > "${TEST_TMP}/discovery_rc"
@@ -860,7 +860,7 @@ _QUEUED_ITEMS='[{"repository":"o/r","itemType":"Issue","id":3},{"repository":"o/
         run --separate-stderr queued_items_in_repo "${_QUEUED_ITEMS}" o/r
         [ "${status}" -eq 1 ]
         [ -z "${output}" ]
-        [[ "${stderr}" == *"discovery queued-items failed (exit ${rc}) — cannot read the queue for o/r"* ]]
+        [[ "${stderr}" == *"discovery queued-items failed (exit ${rc}) - cannot read the queue for o/r"* ]]
     done
 
     printf '0' > "${TEST_TMP}/discovery_rc"
@@ -1307,16 +1307,16 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
 @test "github_health_gate logs the tool's message and skips the tick on skip, carries on on warn (#252)" {
     make_orchestrator_discovery_stub
 
-    printf 'skip GitHub incident open (Git is down, since t) — skipping work this tick\n' > "${TEST_TMP}/discovery_output"
+    printf 'skip GitHub incident open (Git is down, since t) - skipping work this tick\n' > "${TEST_TMP}/discovery_output"
     run --separate-stderr github_health_gate
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
-    [ "${stderr}" = '! GitHub incident open (Git is down, since t) — skipping work this tick' ]
+    [ "${stderr}" = '! GitHub incident open (Git is down, since t) - skipping work this tick' ]
 
-    printf 'warn Could not read GitHub status from u — carrying on as if GitHub is healthy\n' > "${TEST_TMP}/discovery_output"
+    printf 'warn Could not read GitHub status from u - carrying on as if GitHub is healthy\n' > "${TEST_TMP}/discovery_output"
     run --separate-stderr github_health_gate
     [ "${status}" -eq 0 ]
-    [ "${stderr}" = '! Could not read GitHub status from u — carrying on as if GitHub is healthy' ]
+    [ "${stderr}" = '! Could not read GitHub status from u - carrying on as if GitHub is healthy' ]
 }
 
 @test "github_health_gate stops the run when the tool gives no answer or one it does not apply (#252)" {
@@ -1406,7 +1406,7 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     tool_stub_answer 3 "" discovery issue-standoff
     issue_standoff_verdict '{}' > "${TEST_TMP}/out" 2>&1
     [ "${_ISSUE_STANDOFF}" = assignees-unknown ]
-    grep -q "discovery issue-standoff failed (exit 3) — cannot tell whether someone else holds the Issue" "${TEST_TMP}/out"
+    grep -q "discovery issue-standoff failed (exit 3) - cannot tell whether someone else holds the Issue" "${TEST_TMP}/out"
     tool_stub_answer 1 $'none\n' discovery issue-standoff
     issue_standoff_verdict '{}' > "${TEST_TMP}/out" 2>&1
     [ "${_ISSUE_STANDOFF}" = assignees-unknown ]
@@ -1416,7 +1416,7 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
         tool_stub_answer 0 "${answer}" discovery issue-standoff
         issue_standoff_verdict '{}' > "${TEST_TMP}/out" 2>&1
         [ "${_ISSUE_STANDOFF}" = assignees-unknown ]
-        grep -q "discovery issue-standoff printed an answer the shell cannot read — cannot tell whether someone else holds the Issue" "${TEST_TMP}/out"
+        grep -q "discovery issue-standoff printed an answer the shell cannot read - cannot tell whether someone else holds the Issue" "${TEST_TMP}/out"
     done
 }
 
@@ -1487,7 +1487,7 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     tool_stub_answer 3 "" discovery pr-standoff
     pr_standoff_verdict '{}' '["alice"]' > "${TEST_TMP}/out" 2>&1
     [ "${_PR_STANDOFF}" = authorship-unknown ]
-    grep -q "discovery pr-standoff failed (exit 3) — cannot tell who is developing the pull request" "${TEST_TMP}/out"
+    grep -q "discovery pr-standoff failed (exit 3) - cannot tell who is developing the pull request" "${TEST_TMP}/out"
     tool_stub_answer 1 $'none\n' discovery pr-standoff
     pr_standoff_verdict '{}' '["alice"]' > "${TEST_TMP}/out" 2>&1
     [ "${_PR_STANDOFF}" = authorship-unknown ]
@@ -1496,7 +1496,7 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
         tool_stub_answer 0 "${answer}" discovery pr-standoff
         pr_standoff_verdict '{}' '["alice"]' > "${TEST_TMP}/out" 2>&1
         [ "${_PR_STANDOFF}" = authorship-unknown ]
-        grep -q "discovery pr-standoff printed an answer the shell cannot read — cannot tell who is developing the pull request" "${TEST_TMP}/out"
+        grep -q "discovery pr-standoff printed an answer the shell cannot read - cannot tell who is developing the pull request" "${TEST_TMP}/out"
     done
 }
 

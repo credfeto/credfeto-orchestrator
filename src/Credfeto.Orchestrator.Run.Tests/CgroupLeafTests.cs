@@ -17,7 +17,7 @@ public sealed class CgroupLeafTests : TestBase
 
     private const string SUBTREE = SERVICE + "/cgroup.subtree_control";
 
-    private const string LIMITS = " — container resource limits may not apply";
+    private const string LIMITS = " - container resource limits may not apply";
 
     [Theory]
     [InlineData("0::/system.slice/o.service\n", "/system.slice/o.service\n")]

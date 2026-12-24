@@ -7,7 +7,7 @@ namespace Credfeto.Orchestrator.Run.Tests;
 
 public sealed class RunLockTests : TestBase
 {
-    private const string HELD_LINE = "info Another oneshot instance is already running for 'acme' — exiting cleanly";
+    private const string HELD_LINE = "info Another oneshot instance is already running for 'acme' - exiting cleanly";
 
     [Fact]
     public async Task TheLockIsTakenOnDescriptorNineInTheOwnersFileAsync()
@@ -45,7 +45,7 @@ public sealed class RunLockTests : TestBase
 
     [Theory]
     [InlineData("acme", HELD_LINE)]
-    [InlineData("", "info Another oneshot instance is already running for 'global' — exiting cleanly")]
+    [InlineData("", "info Another oneshot instance is already running for 'global' - exiting cleanly")]
     public async Task ALockAnotherRunHoldsEndsTheRunWithStatusZeroAndMainsLineAsync(string owner, string line)
     {
         FakeStartUpTools tools = new();

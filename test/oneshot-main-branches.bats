@@ -17,7 +17,7 @@ declare -g OWNER REPO
 # plumbing (clone/commit/push/rebase) against a local bare "remote" fixture using the
 # real git binary rather than a stub. If REPO_WORK_DIR or a remote URL were ever
 # misresolved for any reason, the only acceptable failure mode is the git command
-# failing fast — never a real network call reaching a real remote. Confirms
+# failing fast - never a real network call reaching a real remote. Confirms
 # setup_isolated_env's GIT_ALLOW_PROTOCOL=file guard actually blocks a non-file
 # transport before any test below is trusted to run "push origin" for real.
 @test "setup_isolated_env blocks git push over ssh/https (fail-closed network guard)" {
@@ -37,7 +37,7 @@ declare -g OWNER REPO
 # Regression guard (#1185 incident): a git command run with -C (or cwd) pointed at a directory
 # nested inside this real repo but WITHOUT its own .git (e.g. make_repo_fixture_dir's
 # test/.fixture.XXXXXX) must never silently discover and operate on this repo's real .git by
-# walking up parent directories — that let a stripped-down test session run real
+# walking up parent directories - that let a stripped-down test session run real
 # `git switch main` against the enclosing repo on every loop iteration for hours. Confirms
 # setup_isolated_env's GIT_CEILING_DIRECTORIES=REPO_ROOT guard actually stops the walk.
 @test "setup_isolated_env blocks git repo-discovery from escaping a fixture into the real repo" {
@@ -97,7 +97,7 @@ declare -g OWNER REPO
 
 @test "recover_orphaned_branch does not warn about discarded work when the tree is clean (#1281)" {
     # Regression guard: the #1281 discard-visibility warning must only fire when there is
-    # actually something about to be lost — the overwhelmingly common case (a branch merged and
+    # actually something about to be lost - the overwhelmingly common case (a branch merged and
     # deleted, working tree clean) must stay exactly as quiet as before.
     local remote_dir
     remote_dir=$(setup_local_git_remote)
@@ -145,7 +145,7 @@ declare -g OWNER REPO
     # The actual silent-discard mechanism #1281 documents: checkout -f below has no dirty-tree
     # check of its own, so a session whose commit never landed (e.g. its backgrounding attempt
     # was denied and misread as still running) loses real work with no trace. This asserts the
-    # trace now exists — the branch name, the reason, and the affected file are all named.
+    # trace now exists - the branch name, the reason, and the affected file are all named.
     local remote_dir
     remote_dir=$(setup_local_git_remote)
     git -C "${REPO_WORK_DIR}" checkout -b feature/dirty-warned >/dev/null 2>&1
@@ -603,7 +603,7 @@ make_dirty_branch_checkout() {
 
 @test "git_commits_behind reports 0 when ref and upstream are the same commit" {
     # setup_local_git_remote's own push already updates REPO_WORK_DIR's origin/main tracking ref
-    # locally — no separate fetch needed to observe it.
+    # locally - no separate fetch needed to observe it.
     setup_local_git_remote >/dev/null
 
     run git_commits_behind "${REPO_WORK_DIR}" HEAD origin/main
@@ -615,7 +615,7 @@ make_dirty_branch_checkout() {
     local remote_dir
     remote_dir=$(setup_local_git_remote)
 
-    # Advance the remote via a second, independent clone — REPO_WORK_DIR (the one under test)
+    # Advance the remote via a second, independent clone - REPO_WORK_DIR (the one under test)
     # must NOT itself merge these commits, only fetch, so its own HEAD stays behind.
     advance_remote_main "${remote_dir}" 2
 
@@ -764,7 +764,7 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #42 in org/repo unchanged — skipping"* ]]
+    [[ "${output}" == *"Issue #42 in org/repo unchanged - skipping"* ]]
     [[ "${output}" != *"Found actionable Issue #42"* ]]
 }
 
@@ -788,7 +788,7 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"branch 'chore/42-fix' has commits ahead of main and no open PR — resuming stalled work"* ]]
+    [[ "${output}" == *"branch 'chore/42-fix' has commits ahead of main and no open PR - resuming stalled work"* ]]
     [[ "${output}" == *"Found actionable Issue #42"* ]]
 }
 
@@ -811,7 +811,7 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #42 in org/repo unchanged — skipping"* ]]
+    [[ "${output}" == *"Issue #42 in org/repo unchanged - skipping"* ]]
     [[ "${output}" != *"Found actionable Issue #42"* ]]
 }
 
@@ -896,7 +896,7 @@ make_dirty_branch_checkout() {
     run main
     [ "${status}" -eq 0 ]
     [ -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"fingerprint unchanged but plan approved — re-invoking to check progress"* ]]
+    [[ "${output}" == *"fingerprint unchanged but plan approved - re-invoking to check progress"* ]]
     [[ "${output}" == *"Found actionable Issue #42"* ]]
     # Idle counter bumped from 0 to 1 for this re-poke.
     [ "$(cat "${SESSION_BASE_DIR}/Issue_42.invocations")" = "1 1" ]
@@ -928,7 +928,7 @@ make_dirty_branch_checkout() {
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"idle budget exhausted with plan approved but no progress — blocking"* ]]
+    [[ "${output}" == *"idle budget exhausted with plan approved but no progress - blocking"* ]]
     grep -q "issue comment 42 --repo org/repo --body This issue's plan is approved" "${GH_CALL_LOG}"
     grep -q 'Blocked' "${GH_CALL_LOG}"
 }
@@ -973,7 +973,7 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #317 in org/repo: PR #318 is being developed by a human — standing off"* ]]
+    [[ "${output}" == *"Issue #317 in org/repo: PR #318 is being developed by a human - standing off"* ]]
     [[ "${output}" == *"human-driven: 1"* ]]
     [[ "${output}" == *"repo-active: 0"* ]]
     [[ "${output}" != *"active-branch/PR slot occupied"* ]]
@@ -1005,7 +1005,7 @@ make_dirty_branch_checkout() {
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"plan posted but never marked Blocked — self-healing"* ]]
+    [[ "${output}" == *"plan posted but never marked Blocked - self-healing"* ]]
     grep -q "issue comment 42 --repo org/repo" "${GH_CALL_LOG}"
     grep -q 'add-label Blocked' "${GH_CALL_LOG}"
     [ -f "${SESSION_BASE_DIR}/Issue_42.plan-block" ]
@@ -1038,7 +1038,7 @@ make_dirty_branch_checkout() {
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"Issue #42 in org/repo unchanged — skipping"* ]]
+    [[ "${output}" == *"Issue #42 in org/repo unchanged - skipping"* ]]
     [[ "${output}" != *"self-healing"* ]]
     run grep -q 'add-label Blocked' "${GH_CALL_LOG}"
     [ "${status}" -ne 0 ]
@@ -1074,7 +1074,7 @@ make_dirty_branch_checkout() {
 @test "main clears a stale plan-block marker for a card that has already progressed past Approved (#1321)" {
     # Regression coverage: the marker must clear once the plan is genuinely approved even when
     # the board has since moved on to a later column, so the exact-match issue_plan_approved
-    # (which reads false here) must NOT be what gates this — only issue_plan_approved_or_later.
+    # (which reads false here) must NOT be what gates this - only issue_plan_approved_or_later.
     setup_main_mocks
     recover_orphaned_branch() { return 1; }
     resolve_resumable_issue_branch() { return 1; }
@@ -1112,7 +1112,7 @@ make_dirty_branch_checkout() {
     # Captures the 7th positional argument specifically (not just "$*"): build_issue_claude_md's
     # signature is (item_id, ai_instructions, repo_path, plan_approved, trusted_logins,
     # dirty_branch, stale_branch), so this pins that the branch landed in its own dedicated
-    # stale_branch slot, distinct from dirty_branch (arg 6) — a swapped-argument regression at
+    # stale_branch slot, distinct from dirty_branch (arg 6) - a swapped-argument regression at
     # the call site would go undetected by a substring-anywhere check on the full argument list.
     local captured_arg7="${TEST_TMP}/build-issue-claude-md-arg7"
     build_issue_claude_md() { printf '%s\n' "$7" > "${captured_arg7}"; printf 'mock-issue-claude-md\n'; }
@@ -1195,7 +1195,7 @@ make_dirty_branch_checkout() {
     # comments/assignees/milestone) are identical to what was last cached, but the Workflow board
     # now says Approved. This bug is invisible if fingerprint_issue_json/compute_issue_fingerprint
     # are mocked away (as setup_main_mocks does by default), since the whole point is what the
-    # REAL functions do with board-approval status — so restore them here.
+    # REAL functions do with board-approval status - so restore them here.
     setup_main_mocks
     # shellcheck source=/dev/null
     source "${REPO_ROOT}/lib/fingerprints"
@@ -1204,7 +1204,7 @@ make_dirty_branch_checkout() {
     # instead of the blanket no-op set_repo_context() setup_main_mocks stubs in.
     set_repo_context() { REPO_FULL="$1"; }
 
-    # Named to avoid colliding with main()'s own "local issue_json" — bash's dynamic scoping
+    # Named to avoid colliding with main()'s own "local issue_json" - bash's dynamic scoping
     # means a stub referencing a same-named test-body variable would see main()'s (still-empty)
     # local instead of this one once main() declares its locals.
     local fixture_issue_json='{"title":"T","body":"B","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}'
@@ -1225,7 +1225,7 @@ make_dirty_branch_checkout() {
     _WF_PROJECT_ID="PVT_test"
     fetch_board_approved_items() { _WF_APPROVED_ITEMS["org/repo/42"]=1; }
     # issue_plan_approved_or_later is unrelated to what this test exercises (the exact-match
-    # fetch_board_approved_items path feeding the fingerprint) — stub it directly so it doesn't
+    # fetch_board_approved_items path feeding the fingerprint) - stub it directly so it doesn't
     # fall through to a real, unstubbed gh api graphql call now that oneshot calls it
     # unconditionally for every Issue (#1321 review).
     issue_plan_approved_or_later() { printf 'true'; }
@@ -1274,13 +1274,13 @@ make_dirty_branch_checkout() {
     saved_fp=$(load_issue_fingerprint 42)
     [ "${saved_fp}" != "${stale_fp}" ]
 
-    # The fingerprint itself has now stabilised (matches on the next tick) — but since the plan
+    # The fingerprint itself has now stabilised (matches on the next tick) - but since the plan
     # is approved, this no longer means silence forever: it means the idle-invocation budget
     # takes over instead (#1264), re-poking a bounded number of times rather than looping
     # infinitely or going permanently quiet.
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"fingerprint unchanged but plan approved — re-invoking to check progress"* ]]
+    [[ "${output}" == *"fingerprint unchanged but plan approved - re-invoking to check progress"* ]]
 }
 
 # --- human-driven PR stand-off integration (#1131) -----------------------------
@@ -1320,7 +1320,7 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #164 in org/repo: PR #167 is being developed by a human — standing off"* ]]
+    [[ "${output}" == *"Issue #164 in org/repo: PR #167 is being developed by a human - standing off"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"human-driven: 1"* ]]
 }
@@ -1344,7 +1344,7 @@ make_dirty_branch_checkout() {
     run main
     [ "${status}" -eq 0 ]
     # Issue #164 is stood off, but the repo is NOT marked active...
-    [[ "${output}" == *"Issue #164 in org/repo: PR #167 is being developed by a human — standing off"* ]]
+    [[ "${output}" == *"Issue #164 in org/repo: PR #167 is being developed by a human - standing off"* ]]
     [[ "${output}" != *"repo already has active work"* ]]
     # ...so issue #200 in the same repo is still worked.
     [[ "${output}" == *"Found actionable Issue #200 in org/repo"* ]]
@@ -1381,11 +1381,11 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is being developed by a human — standing off"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is being developed by a human - standing off"* ]]
     # The repo is NOT marked active: issue #10 reaches its own evaluation (blocked path)
     # instead of being skipped with "repo already has active work".
     [[ "${output}" != *"repo already has active work"* ]]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [[ "${output}" == *"human-driven: 1"* ]]
 }
 
@@ -1401,8 +1401,8 @@ make_dirty_branch_checkout() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Failed to determine commit authorship for PR #5 in org/repo"* ]]
-    # The unknown-status PR must still serialize the repo — issue #10 is skipped as active.
-    [[ "${output}" == *"Skipping Issue #10 in org/repo — repo already has active work"* ]]
+    # The unknown-status PR must still serialize the repo - issue #10 is skipped as active.
+    [[ "${output}" == *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
 }
 
 @test "main tags a human-driven PR for investigation when its issue is no longer open (#1134)" {
@@ -1417,9 +1417,9 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #164 in org/repo is closed but human-driven PR #167 is still open — tagging for investigation"* ]]
+    [[ "${output}" == *"Issue #164 in org/repo is closed but human-driven PR #167 is still open - tagging for investigation"* ]]
     [[ "${output}" == *"TAGGED pr=167 issue=164"* ]]
-    [[ "${output}" == *"Issue #164 in org/repo is no longer open — skipping"* ]]
+    [[ "${output}" == *"Issue #164 in org/repo is no longer open - skipping"* ]]
     # One-time check: the marker must exist so later ticks pay no API cost and post no repeat comment.
     [ -f "${SESSION_BASE_DIR}/Issue_164.closed-takeover-checked" ]
 }
@@ -1454,7 +1454,7 @@ make_dirty_branch_checkout() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Failed to tag PR #167"* ]]
-    # Marker unwritten — the tagging retries next tick instead of being lost forever.
+    # Marker unwritten - the tagging retries next tick instead of being lost forever.
     [ ! -f "${SESSION_BASE_DIR}/Issue_164.closed-takeover-checked" ]
 }
 
@@ -1472,7 +1472,7 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo is assigned to another user — standing off"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is assigned to another user - standing off"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"human-driven: 1"* ]]
 }
@@ -1539,10 +1539,10 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
     # The repo is NOT marked active: issue #10 reaches its own evaluation (blocked path)
     [[ "${output}" != *"repo already has active work"* ]]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [[ "${output}" == *"human-driven: 1"* ]]
 }
 
@@ -1622,7 +1622,7 @@ main_assigned_pr() {
 @test "main stands off a dependency PR assigned to a user who is not trusted (#1977)" {
     main_assigned_pr "depends/update-foo/1.2.3" '[{"name":"auto-pr"}]' '[{"login":"mallory"}]'
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"human-driven: 1"* ]]
 }
@@ -1630,33 +1630,33 @@ main_assigned_pr() {
 @test "main stands off a dependency PR assigned to a trusted maintainer and an untrusted user, or to the PR create bot (#1977)" {
     main_assigned_pr "dependabot/npm_and_yarn/foo-1.2.3" '[]' '[{"login":"credfeto"},{"login":"mallory"}]'
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
     [[ "${output}" != *"Found actionable"* ]]
 
     main_assigned_pr "dependabot/npm_and_yarn/foo-1.2.3" '[]' '[{"login":"prpixie"}]' false '["credfeto","prpixie"]'
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
 }
 
 @test "main stands off a dependencies-labelled PR or a fork's depends/ PR assigned to anyone else, a trusted maintainer included (#1977)" {
     main_assigned_pr "chore/update-pins" '[{"name":"npm dependencies"}]' '[{"login":"mallory"}]'
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
     [[ "${output}" != *"Found actionable"* ]]
 
     main_assigned_pr "chore/update-pins" '[{"name":"npm dependencies"}]' '[{"login":"credfeto"}]'
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
 
     main_assigned_pr "depends/update-foo/1.2.3" '[]' '[{"login":"credfeto"}]' true
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
 }
 
 @test "main still stands off a feature PR assigned only to a trusted maintainer (#1977)" {
     main_assigned_pr "feat/1977-x" '[]' '[{"login":"credfeto"}]'
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user — standing off"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
 }
 
 @test "main marks the repo active when a feed PR's state fetch fails, keeping issues serialized (#1134)" {
@@ -1669,7 +1669,7 @@ main_assigned_pr() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Failed to fetch state for PR #5 in org/repo"* ]]
-    [[ "${output}" == *"Skipping Issue #10 in org/repo — repo already has active work"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
 }
 
 @test "main does not repeat the closed-issue takeover check once the marker exists (#1134)" {
@@ -1687,7 +1687,7 @@ main_assigned_pr() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"TAGGED"* ]]
-    [[ "${output}" == *"Issue #164 in org/repo is no longer open — skipping"* ]]
+    [[ "${output}" == *"Issue #164 in org/repo is no longer open - skipping"* ]]
 }
 
 # --- main startup GPG key check -----------------------------------------------
@@ -1710,7 +1710,7 @@ main_assigned_pr() {
     make_stub gpg 'exit 1'
     mkdir -p "${XDG_CONFIG_HOME}/orchestrator"
     printf 'DISCORD_WEBHOOK=https://example.com/hook\n' > "${XDG_CONFIG_HOME}/orchestrator/.env"
-    # Should not reach the gpg check — verify it doesn't die due to gpg failure
+    # Should not reach the gpg check - verify it doesn't die due to gpg failure
     make_stub gh 'printf "{\"items\":[]}\n"'
     make_stub curl 'exit 0'
     make_stub flock 'shift; shift; exec "$@"'
@@ -1786,9 +1786,9 @@ main_assigned_pr() {
     [ ! -f "${claude_log}" ]
 }
 
-@test "main does not refuse to run when ORCHESTRATOR_SELF_UPDATE_MANAGED is unset, even when the checkout is behind origin/main (#1298 review — loop/manual invocation must not be gated by the systemd-only policy)" {
+@test "main does not refuse to run when ORCHESTRATOR_SELF_UPDATE_MANAGED is unset, even when the checkout is behind origin/main (#1298 review - loop/manual invocation must not be gated by the systemd-only policy)" {
     setup_main_mocks
-    # ORCHESTRATOR_SELF_UPDATE_MANAGED deliberately left unset by setup_main_mocks — this is
+    # ORCHESTRATOR_SELF_UPDATE_MANAGED deliberately left unset by setup_main_mocks - this is
     # loop's or a manual invocation's shape, neither of which lib/systemd-units' ExecStartPre ran
     # ahead of. Deliberately NOT testing this via systemd's generic INVOCATION_ID: a manual shell
     # descended from an unrelated systemd --user session would have that set too, which is
@@ -1975,7 +1975,7 @@ _setup_stale_pr_branch() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Could not check Issue #10 in org/repo from the priorities API — skipping this item"* ]]
+    [[ "${output}" == *"Could not check Issue #10 in org/repo from the priorities API - skipping this item"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
@@ -1992,7 +1992,7 @@ _setup_stale_pr_branch() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the state of Issue #10 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to read the state of Issue #10 in org/repo - skipping this item for now"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" != *"closed"* ]]
     [[ "${output}" == *"errors: 1"* ]]
@@ -2011,7 +2011,7 @@ _setup_stale_pr_branch() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the assignees of Issue #10 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to read the assignees of Issue #10 in org/repo - skipping this item for now"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
@@ -2029,7 +2029,7 @@ _setup_stale_pr_branch() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to determine current GitHub user for Issue #10 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to determine current GitHub user for Issue #10 in org/repo - skipping this item for now"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"errors: 1"* ]]
     [ "$(tool_stub_call_count discovery issue-standoff)" -eq 0 ]
@@ -2050,8 +2050,8 @@ _setup_stale_pr_branch() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"discovery pr-standoff failed (exit 3) — cannot tell who is developing the pull request"* ]]
-    [[ "${output}" == *"Failed to determine commit authorship for PR #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"discovery pr-standoff failed (exit 3) - cannot tell who is developing the pull request"* ]]
+    [[ "${output}" == *"Failed to determine commit authorship for PR #5 in org/repo - skipping this item for now"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
@@ -2067,7 +2067,7 @@ _setup_stale_pr_branch() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the fields of Issue #10 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to read the fields of Issue #10 in org/repo - skipping this item for now"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" != *"no longer open"* ]]
     [[ "${output}" == *"errors: 1"* ]]
@@ -2087,7 +2087,7 @@ _setup_stale_pr_branch() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the fields of PR #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to read the fields of PR #5 in org/repo - skipping this item for now"* ]]
     [[ "${output}" != *"TAGGED"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" != *"Issue #11"*"switching to PR workflow"* ]]
@@ -2106,7 +2106,7 @@ _setup_stale_pr_branch() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the fields of PR #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to read the fields of PR #5 in org/repo - skipping this item for now"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }

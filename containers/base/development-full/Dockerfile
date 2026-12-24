@@ -16,11 +16,11 @@ ARG CC_DEVOPS_SKILLS_REF=v1.0.0
 # is baked into the image. Policy per repo (re-evaluate the choice, not just
 # the value, whenever bumping):
 #   - Third-party repos with a current, compatible tagged release: pin to
-#     that tag (REF) and verify the commit it resolves to (COMMIT) — a tag
+#     that tag (REF) and verify the commit it resolves to (COMMIT) - a tag
 #     mutation is caught immediately. See cc-devops-skills / markdown-linter-fixer.
 #   - Third-party repos with no usable tag: pin to an exact commit SHA,
 #     fetched directly (`git fetch <url> <sha>`) rather than cloned from the
-#     moving default-branch tip — this only fails the build if that commit
+#     moving default-branch tip - this only fails the build if that commit
 #     becomes unreachable (a force-push/history rewrite), not merely because
 #     main has advanced. dotnet-claude-kit's only tag (v0.7.0) is stale and
 #     predates a skill-catalog refactor this image depends on, so it is
@@ -38,7 +38,7 @@ ARG DOTNET_SKILLS_COMMIT=874ff14cff1015104cf343ed480a6879020b4820
 
 # NuGet.Config, NUGET_PACKAGES, claude-code, all the .NET global tools and their
 # dotnet-* subcommand aliases are already baked in by development-dotnet-tools /
-# development-credfeto-tools (this image's base chain) — nothing to redo here.
+# development-credfeto-tools (this image's base chain) - nothing to redo here.
 
 # ---- dotnet-claude-kit repo (cloned for the Claude Code plugin side) ---------
 # Fetches the exact pinned commit directly (not the moving default-branch
@@ -49,12 +49,12 @@ RUN git init -q /opt/dotnet-claude-kit \
     && git -C /opt/dotnet-claude-kit checkout -q FETCH_HEAD \
     && chown -R root:root /opt/dotnet-claude-kit
 
-# ---- wshobson/agents marketplace — sparse-checkout three plugins -------------
+# ---- wshobson/agents marketplace - sparse-checkout three plugins -------------
 # The full repo is ~78 plugins; we only want javascript-typescript, python-
 # development, and shell-scripting. `--filter=blob:none` pulls only the
 # metadata up front, then sparse-checkout materialises just those subtrees.
 # Upstream publishes no tags, so this fetches the exact pinned commit
-# directly (not the moving default-branch tip) — see dotnet-claude-kit above.
+# directly (not the moving default-branch tip) - see dotnet-claude-kit above.
 # hadolint ignore=DL3059
 RUN git init -q /opt/wshobson-agents \
     && git -C /opt/wshobson-agents sparse-checkout init --cone \
@@ -110,7 +110,7 @@ RUN git clone --depth 1 --branch "${MARKDOWN_LINTER_FIXER_REF}" \
     && chown -R root:root /opt/markdown-linter-fixer
 
 # ---- credfeto/credfeto-ai-skills (Claude Code skill definitions) ------------
-# credfeto-owned, so — like credfeto-global-pre-commit — this always tracks
+# credfeto-owned, so - like credfeto-global-pre-commit - this always tracks
 # live main HEAD with no pinned-commit assertion. Unlike the pinned
 # third-party sources above, the skill set here is explicitly expected to
 # grow and shrink over time, so it is not counted against a fixed number.
@@ -130,7 +130,7 @@ RUN : "${CREDFETO_AI_SKILLS_CACHE_BUST}"; \
 # non-writable by developer even though the symlink itself is created under
 # ~/.claude. Driven by `find -maxdepth 1` over each repo's skills/ subtree
 # (rather than a hardcoded name list) so newly added upstream skills are
-# picked up automatically as long as they still land under a skills/ folder —
+# picked up automatically as long as they still land under a skills/ folder -
 # credfeto-ai-skills in particular is expected to gain/lose skills over time.
 # The resulting count is recorded to /opt/.claude-skill-count (rather than
 # hardcoded in the sanity check below) so the check stays correct as any
@@ -298,7 +298,7 @@ RUN chown root:root /etc/claude-code /etc/claude-code/hooks /etc/claude-code/mcp
 # Clone the upstream config repo, record provenance in .env, strip git
 # metadata, then wire up shims in /opt/git-global-hooks (referenced by
 # core.hooksPath in /etc/gitconfig). credfeto/credfeto-global-pre-commit is
-# credfeto-owned, so this always tracks live main HEAD — no pinned-commit
+# credfeto-owned, so this always tracks live main HEAD - no pinned-commit
 # assertion, unlike the third-party clones above.
 # install, install-deps-arch, install-deps-debian and lib/ are kept here and
 # only pruned once the upstream acceptance suite below has passed, because that
@@ -382,7 +382,7 @@ RUN chown root:root /etc/gitconfig \
     && chmod 0444 /etc/gitconfig \
     && git config --file /etc/gitconfig --list >/dev/null
 
-# gpg2 symlink — Debian's convention; gitconfigs that pin gpg.program=/usr/bin/gpg2
+# gpg2 symlink - Debian's convention; gitconfigs that pin gpg.program=/usr/bin/gpg2
 # work without an env override.
 # hadolint ignore=DL3059
 RUN ln -sf /usr/bin/gpg /usr/bin/gpg2
@@ -392,11 +392,11 @@ RUN ln -sf /usr/bin/gpg /usr/bin/gpg2
 # so this stage's report covers only what development-full itself adds: the
 # pinned/resolved refs for each cloned repo (ARGs for the pinned third-party
 # ones) plus the linked skill count. credfeto-ai-skills and
-# credfeto-global-pre-commit are deliberately not repeated here — on the
+# credfeto-global-pre-commit are deliberately not repeated here - on the
 # push path, the workflow's "Summarise" step already prints both from the
 # pre-build git ls-remote resolution, and showing both there risks
 # confusing readers if the two (independently resolved, moments apart)
-# values ever disagree. (pull_request runs don't print them either way —
+# values ever disagree. (pull_request runs don't print them either way -
 # that step is push-only, matching every other pre-build-resolved value
 # in this repo's build-development-*.yml workflows.) Read back post-build
 # by .github/actions/report-installed-versions.
@@ -475,7 +475,7 @@ RUN set -e; \
         [ -x "/usr/local/bin/$script" ] \
             || { echo "FATAL sanity: /usr/local/bin/$script is missing or not executable" >&2; exit 1; }; \
     done; \
-    echo "== HTTPS clone (dnyw4l3n13/scratch — sacrificial sanity target) =="; \
+    echo "== HTTPS clone (dnyw4l3n13/scratch - sacrificial sanity target) =="; \
     rm -rf /tmp/sanity-clone; \
     GIT_CONFIG_SYSTEM=/dev/null git clone --depth 1 https://github.com/dnyw4l3n13/scratch.git /tmp/sanity-clone; \
     test -d /tmp/sanity-clone/.git; \
@@ -493,7 +493,7 @@ RUN set -e; \
         || { echo "FATAL sanity: /usr/local/bin/push-keeps-remote-commits is not executable" >&2; exit 1; }; \
     for wrapper in run-eslint run-stylelint run-bats; do \
         command -v "$wrapper" >/dev/null 2>&1 \
-            || { echo "FATAL sanity: $wrapper not on PATH — /opt/pre-commit/src/scripts/ missing from PATH?" >&2; exit 1; }; \
+            || { echo "FATAL sanity: $wrapper not on PATH - /opt/pre-commit/src/scripts/ missing from PATH?" >&2; exit 1; }; \
     done; \
     [ "${SHELLCHECK_MEMORY_LIMIT_BYTES}" = "6442450944" ] \
         || { echo "FATAL sanity: SHELLCHECK_MEMORY_LIMIT_BYTES must be 6442450944 (6 GiB), so the hook's shellcheck step can lint large scripts such as oneshot" >&2; exit 1; }; \
@@ -675,7 +675,7 @@ RUN set -e; \
 # check-setup validates the bundled pre-commit config (`pre-commit validate-config`)
 # and asserts every tool the hooks dispatch is installed and on PATH, exiting
 # non-zero if the config is invalid or anything is missing. On a generic CI runner
-# some tools are legitimately absent, so its non-zero exit is tolerated there — but
+# some tools are legitimately absent, so its non-zero exit is tolerated there - but
 # this image installs the full toolchain by design, so a non-zero exit here means a
 # tool or config regression and MUST fail the build. Run as the developer user so it
 # sees the same PATH and per-user dotnet global tools (cscleanup, …) that exist

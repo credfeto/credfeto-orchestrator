@@ -408,7 +408,7 @@ main_dependency_flag() {
 
 # --- main() skip_repos integration tests -------------------------------------
 # These tests exercise the multi-repo iteration logic in main() by overriding
-# all external-call functions.  No PATH stubs are used — all overrides are
+# all external-call functions.  No PATH stubs are used - all overrides are
 # function-level so no teardown stub cleanup is required beyond the common hook.
 
 @test "main is_skipped resets between iterations so different-repo items are not incorrectly skipped" {
@@ -424,7 +424,7 @@ main_dependency_flag() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false},{"id":20,"itemType":"Issue","repository":"other/repo","priority":3,"status":"Open","isOnHold":false}]'
     }
     # Auto-merge enabled makes the unchanged PR terminal, so it skips (rather than being
-    # re-invoked to advance a phase) — this test exercises the skip_repos/is_skipped logic.
+    # re-invoked to advance a phase) - this test exercises the skip_repos/is_skipped logic.
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"autoMergeRequest":{"enabledAt":"now"}}\n'; }
     pr_json_has_blocked_label() { return 1; }
     fingerprint_pr_json()       { printf 'fp-same\n'; }
@@ -438,11 +438,11 @@ main_dependency_flag() {
     # Item 1: PR terminal (settled) → skip_repos += org/repo
     [[ "${output}" == *"PR #5 in org/repo: settled"* ]]
     # Item 2: Issue #10 correctly skipped via skip_repos (is_skipped=true at end of this iteration)
-    [[ "${output}" == *"Skipping Issue #10 in org/repo — repo already has active work"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
     # Item 3: Issue #20 must be evaluated (is_skipped reset to false) and hit the "blocked" path
-    [[ "${output}" == *"Issue #20 in other/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #20 in other/repo is blocked - skipping"* ]]
     # Must NOT see "repo already has active work" for other/repo (that would be the stale-is_skipped bug)
-    [[ "${output}" != *"Skipping Issue #20 in other/repo — repo already has active work"* ]]
+    [[ "${output}" != *"Skipping Issue #20 in other/repo - repo already has active work"* ]]
     [[ "${output}" == *"No actionable work items found"* ]]
 }
 
@@ -456,7 +456,7 @@ main_dependency_flag() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]'
     }
     # Auto-merge enabled makes the unchanged PR terminal, so it skips (rather than being
-    # re-invoked to advance a phase) — this test exercises the skip_repos guard.
+    # re-invoked to advance a phase) - this test exercises the skip_repos guard.
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"autoMergeRequest":{"enabledAt":"now"}}\n'; }
     pr_json_has_blocked_label() { return 1; }
     fingerprint_pr_json()       { printf 'fp-same\n'; }
@@ -465,7 +465,7 @@ main_dependency_flag() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"PR #5 in org/repo: settled"* ]]
-    [[ "${output}" == *"Skipping Issue #10 in org/repo — repo already has active work"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
     [[ "${output}" == *"No actionable work items found"* ]]
 }
 
@@ -531,7 +531,7 @@ main_dependency_flag() {
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) — no agent needed"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) - no agent needed"* ]]
     [ -f "${discord_log}" ]
     grep -q '^notified 5: .*"title":"T"' "${discord_log}"
 }
@@ -588,7 +588,7 @@ main_dependency_flag() {
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/arm_log" ]
-    [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) — no agent needed"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) - no agent needed"* ]]
 }
 
 @test "main defers a direct PR whose checks are pending without arming a missing auto-merge (#1798)" {
@@ -608,7 +608,7 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo: CI checks pending — deferring"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: CI checks pending - deferring"* ]]
     [ ! -f "${TEST_TMP}/arm_log" ]
 }
 
@@ -633,7 +633,7 @@ main_dependency_flag() {
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/arm_log" ]
-    [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) — no agent needed"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) - no agent needed"* ]]
 }
 
 @test "main does not call a direct PR settled when arming its missing auto-merge fails, so the agent finalises it (#1798)" {
@@ -656,7 +656,7 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo: could not arm the missing auto-merge — not settled"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: could not arm the missing auto-merge - not settled"* ]]
     [[ "${output}" != *"settled (ready to merge"* ]]
     [ -f "${TEST_TMP}/claude_log" ]
 }
@@ -729,7 +729,7 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo: CI checks pending — deferring"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: CI checks pending - deferring"* ]]
     [ -f "${waiting_log}" ]
     grep -q '^id=5 branch=feature/x progress=Waiting on CI$' "${waiting_log}"
 }
@@ -764,7 +764,7 @@ main_dependency_flag() {
     tool_stub_answer_once 0 "" predicate pr-is-terminal
     tool_stub_answer_once 3 "" predicate pr-is-terminal
     # Item 1 (PR #5, org/repo): open, non-blocked, unchanged → skip_repos += org/repo, continue
-    # Item 2 (PR #17, org/repo): same repo — PRs bypass the skip_repos guard → evaluated
+    # Item 2 (PR #17, org/repo): same repo - PRs bypass the skip_repos guard → evaluated
     #   PR #17 fingerprint differs from saved → actionable → Claude invoked → exit 0
     setup_main_mocks
     priorities_feed_stub() {
@@ -799,7 +799,7 @@ main_dependency_flag() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"PR #5 in org/repo: settled"* ]]
-    [[ "${output}" != *"Skipping PullRequest #17 in org/repo — repo already has active work"* ]]
+    [[ "${output}" != *"Skipping PullRequest #17 in org/repo - repo already has active work"* ]]
     [[ "${output}" == *"Found actionable PullRequest #17 in org/repo"* ]]
 }
 
@@ -818,16 +818,16 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is blocked — skipping (not counting as active work)"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is blocked - skipping (not counting as active work)"* ]]
     # Issue #10 must be evaluated (not falsely skipped due to skip_repos from the blocked PR)
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
-    [[ "${output}" != *"Skipping Issue #10 in org/repo — repo already has active work"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
+    [[ "${output}" != *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
     [[ "${output}" == *"No actionable work items found"* ]]
 }
 
 @test "main does not add repo to skip_repos when switched-to PR is no longer open" {
     # Item 1 (Issue #10, org/repo): issue is open+unblocked, finds PR #99 via list (open at
-    #   list time), but fetch returns MERGED — race condition.  Repo must NOT be added to
+    #   list time), but fetch returns MERGED - race condition.  Repo must NOT be added to
     #   skip_repos.
     # Item 2 (Issue #20, org/repo): same repo must still be evaluated; second call to
     #   find_open_nonblocked_pr_for_repo returns empty (PR gone); issue is blocked → no work.
@@ -847,7 +847,7 @@ main_dependency_flag() {
         [ "${_count}" -eq 1 ] && printf '99\n' || printf ''
     }
     stub_pr_merged
-    # Issue #10 (first call, pivot path): open, not blocked — allows the PR-state check to fire.
+    # Issue #10 (first call, pivot path): open, not blocked - allows the PR-state check to fire.
     # Issue #20 (second call, no-PR path): open, blocked.
     local _issue_call_file="${TEST_TMP}/_issue_call"
     printf '0' > "${_issue_call_file}"
@@ -865,10 +865,10 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #99 in org/repo is no longer open — skipping"* ]]
+    [[ "${output}" == *"PR #99 in org/repo is no longer open - skipping"* ]]
     # Issue #20 must be evaluated (repo NOT in skip_repos)
-    [[ "${output}" == *"Issue #20 in org/repo is blocked — skipping"* ]]
-    [[ "${output}" != *"Skipping Issue #20 in org/repo — repo already has active work"* ]]
+    [[ "${output}" == *"Issue #20 in org/repo is blocked - skipping"* ]]
+    [[ "${output}" != *"Skipping Issue #20 in org/repo - repo already has active work"* ]]
     [[ "${output}" == *"No actionable work items found"* ]]
 }
 
@@ -877,7 +877,7 @@ main_dependency_flag() {
     tool_stub_answer 0 "" predicate pr-is-terminal
     # Item 1 (Issue #10, org/repo): find_open_nonblocked_pr_for_repo returns PR #99.
     #   Issue is open and unblocked; PR is open, non-blocked, fingerprint matches saved;
-    #   issue fingerprint also matches saved → "unchanged — skipping repo".
+    #   issue fingerprint also matches saved → "unchanged - skipping repo".
     #   org/repo is added to skip_repos.
     # Item 2 (Issue #20, org/repo): same repo → "repo already has active work".
     setup_main_mocks
@@ -887,7 +887,7 @@ main_dependency_flag() {
     find_open_nonblocked_pr_for_repo() { printf '99\n'; }
     fetch_issue_json()          { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     # Auto-merge enabled makes the unchanged pivot PR terminal, so it skips the repo rather than
-    # being re-invoked to advance a phase — this test exercises the skip_repos pivot logic.
+    # being re-invoked to advance a phase - this test exercises the skip_repos pivot logic.
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"autoMergeRequest":{"enabledAt":"now"}}\n'; }
     pr_json_has_blocked_label() { return 1; }
     fingerprint_pr_json()       { printf 'fp-same\n'; }
@@ -898,7 +898,7 @@ main_dependency_flag() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"PR #99 in org/repo: settled"* ]]
-    [[ "${output}" == *"Skipping Issue #20 in org/repo — repo already has active work"* ]]
+    [[ "${output}" == *"Skipping Issue #20 in org/repo - repo already has active work"* ]]
     [[ "${output}" == *"No actionable work items found"* ]]
 }
 
@@ -907,7 +907,7 @@ main_dependency_flag() {
     tool_stub_answer 0 "" predicate pr-is-terminal
     tool_stub_answer 0 "" predicate pr-needs-review-approval
     # Same pivot scenario as above (Issue #10 → linked PR #99, settled), but the linked PR's
-    # reviewDecision is REVIEW_REQUIRED — the notifier must fire from the issue-pivot call site,
+    # reviewDecision is REVIEW_REQUIRED - the notifier must fire from the issue-pivot call site,
     # not just the direct-PR one.
     setup_main_mocks
     priorities_feed_stub() {
@@ -958,14 +958,14 @@ main_dependency_flag() {
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"PR #99 in org/repo: settled (ready to merge, nothing failed/pending) — no agent needed"* ]]
+    [[ "${output}" == *"PR #99 in org/repo: settled (ready to merge, nothing failed/pending) - no agent needed"* ]]
     [ -f "${discord_log}" ]
     grep -q '^notified 99: .*"title":"PR title"' "${discord_log}"
 }
 
 @test "main notifies Discord waiting on CI for a pivot PR with pending required checks (#1375)" {
     tool_stub_answer 0 "" predicate pr-has-pending-ci-checks
-    # This is the ONLY CI-pending check a pivoted PR ever reaches (#1375 review) — the shared
+    # This is the ONLY CI-pending check a pivoted PR ever reaches (#1375 review) - the shared
     # Work block used to have its own (unreachable) copy where this notification was originally,
     # and mistakenly, wired up.
     setup_main_mocks
@@ -985,7 +985,7 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #99 in org/repo: CI checks pending — deferring"* ]]
+    [[ "${output}" == *"PR #99 in org/repo: CI checks pending - deferring"* ]]
     [ -f "${waiting_log}" ]
     grep -q '^id=99 branch=feature/y progress=Waiting on CI$' "${waiting_log}"
 }
@@ -1037,7 +1037,7 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo changed — re-running against PR #99"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo changed - re-running against PR #99"* ]]
     [ -f "${_invoke_log}" ]
 }
 
@@ -1068,7 +1068,7 @@ main_dependency_flag() {
 @test "main invokes the agent for an unchanged draft PR within the idle budget via issue pivot (#1447)" {
     # Both the PR's and the linked issue's fingerprints are unchanged, and the PR is a draft: this
     # must still route through the same pr_should_advance_unchanged idle-budget check a non-draft
-    # pivot PR already gets, not the old unconditional "still in draft — re-running" bypass.
+    # pivot PR already gets, not the old unconditional "still in draft - re-running" bypass.
     setup_main_mocks
     priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1087,7 +1087,7 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #99 in org/repo unchanged — re-invoking to advance the next workflow phase"* ]]
+    [[ "${output}" == *"PR #99 in org/repo unchanged - re-invoking to advance the next workflow phase"* ]]
     [ -f "${_invoke_log}" ]
 }
 
@@ -1143,10 +1143,10 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #99 in org/repo: settled (ready to merge, nothing failed/pending) but BEHIND — trying the non-agentic rebase"* ]]
+    [[ "${output}" == *"PR #99 in org/repo: settled (ready to merge, nothing failed/pending) but BEHIND - trying the non-agentic rebase"* ]]
     [[ "${output}" != *"no agent needed"* ]]
     [[ "${output}" == *"PR #99 in org/repo unchanged but BEHIND - re-running (idle budget 2/${MAX_PR_IDLE_INVOCATIONS})"* ]]
-    [[ "${output}" == *"PR #99 in org/repo rebased non-agentically — idle budget reset"* ]]
+    [[ "${output}" == *"PR #99 in org/repo rebased non-agentically - idle budget reset"* ]]
     grep -qx 'rebased fix/x' "${TEST_TMP}/rebase_log"
     grep -qx '99 Waiting on human review' "${TEST_TMP}/waiting_log"
     [ ! -f "${_invoke_log}" ]
@@ -1179,8 +1179,8 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #99 in org/repo: settled (ready to merge, nothing failed/pending) but BEHIND — trying the non-agentic rebase"* ]]
-    [[ "${output}" == *"Non-agentic rebase of PR #99 in org/repo had conflicts — handing off to agent"* ]]
+    [[ "${output}" == *"PR #99 in org/repo: settled (ready to merge, nothing failed/pending) but BEHIND - trying the non-agentic rebase"* ]]
+    [[ "${output}" == *"Non-agentic rebase of PR #99 in org/repo had conflicts - handing off to agent"* ]]
     [ -f "${TEST_TMP}/rebase_log" ]
     [ -f "${_invoke_log}" ]
 }
@@ -1209,7 +1209,7 @@ main_dependency_flag() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #99 in org/repo: settled (ready to merge, nothing failed/pending) — no agent needed"* ]]
+    [[ "${output}" == *"PR #99 in org/repo: settled (ready to merge, nothing failed/pending) - no agent needed"* ]]
     [[ "${output}" != *"re-running"* ]]
     [ ! -f "${TEST_TMP}/rebase_log" ]
     [ ! -f "${_invoke_log}" ]
@@ -1250,7 +1250,7 @@ main_dependency_flag() {
     make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #99 in org/repo: idle budget exhausted while unchanged and DIRTY — blocking"* ]]
+    [[ "${output}" == *"PR #99 in org/repo: idle budget exhausted while unchanged and DIRTY - blocking"* ]]
     [ ! -f "${_invoke_log}" ]
     grep -q 'pr comment 99 --repo org/repo --body This PR has merge conflicts that the automation could not resolve' "${GH_CALL_LOG}"
 }
@@ -1279,7 +1279,7 @@ main_dependency_flag() {
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${_invoke_log}" ]
-    [[ "${output}" == *"PR #99 in org/repo: CI checks pending — deferring"* ]]
+    [[ "${output}" == *"PR #99 in org/repo: CI checks pending - deferring"* ]]
     [ "$(cat "${TEST_TMP}/head_lookups")" = "org/repo abc" ]
     load_pr_invocation_counts 99
     [ "${PR_INVOCATION_IDLE}" -eq 2 ]
@@ -1323,7 +1323,7 @@ main_dependency_flag() {
     run main
     [ "${status}" -eq 0 ]
     [ -f "${_invoke_log}" ]
-    [[ "${output}" == *"PR #99 in org/repo: still CI-pending after this session — not counting it against the idle budget"* ]]
+    [[ "${output}" == *"PR #99 in org/repo: still CI-pending after this session - not counting it against the idle budget"* ]]
     load_pr_invocation_counts 99
     [ "${PR_INVOCATION_IDLE}" -eq 2 ]
     [ "${PR_INVOCATION_TOTAL}" -eq 3 ]
@@ -1560,7 +1560,7 @@ STUBEOF
     # Exits 1, not 0, since #1361: a pre-flight container failure must make the systemd unit fail
     # so its OnFailure= handler alerts. Without that the unit reports success and the only
     # alerting path that survives a broken oneshot never fires. The budget exemption this test
-    # exists for is unaffected — that is asserted below.
+    # exists for is unaffected - that is asserted below.
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"not counted against the invocation budget"* ]]
     [[ "${output}" == *"errors: 1"* ]]
@@ -1609,7 +1609,7 @@ STUBEOF
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"pre-flight git SSH auth failed — treating as a likely GitHub outage, skipping the rest of this tick"* ]]
+    [[ "${output}" == *"pre-flight git SSH auth failed - treating as a likely GitHub outage, skipping the rest of this tick"* ]]
     [[ "${output}" == *"not counted against the invocation budget"* ]]
     [[ "${output}" != *"exiting non-zero"* ]]
     # Only the first item was tried: the tick stopped picking items after it.
@@ -1638,7 +1638,7 @@ STUBEOF
     run main
     [ "${status}" -eq 1 ]
     [[ "${output}" != *"pre-flight git SSH auth failed"* ]]
-    [[ "${output}" == *"2 item(s) had an agent container fail before Claude started — exiting non-zero"* ]]
+    [[ "${output}" == *"2 item(s) had an agent container fail before Claude started - exiting non-zero"* ]]
     [ "$(cat "${claude_log}")" = "$(printf '10\n11')" ]
 }
 
@@ -1661,8 +1661,8 @@ STUBEOF
 
     run main
     [ "${status}" -eq 1 ]
-    [[ "${output}" == *"pre-flight git SSH auth failed — treating as a likely GitHub outage, skipping the rest of this tick"* ]]
-    [[ "${output}" == *"1 earlier item(s) had an agent container fail before Claude started — exiting non-zero"* ]]
+    [[ "${output}" == *"pre-flight git SSH auth failed - treating as a likely GitHub outage, skipping the rest of this tick"* ]]
+    [[ "${output}" == *"1 earlier item(s) had an agent container fail before Claude started - exiting non-zero"* ]]
     [ "$(cat "${claude_log}")" = "$(printf '10\n11')" ]
 }
 
@@ -1689,7 +1689,7 @@ STUBEOF
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"BLOCKED Issue #10"* ]]
-    [[ "${output}" == *"pre-flight git SSH auth failed — treating as a likely GitHub outage, skipping the rest of this tick"* ]]
+    [[ "${output}" == *"pre-flight git SSH auth failed - treating as a likely GitHub outage, skipping the rest of this tick"* ]]
     [ "$(cat "${claude_log}")" = "10" ]
 }
 
@@ -1804,7 +1804,7 @@ setup_main_feed_issue() {
 
     run main
     [ "${status}" -eq 0 ]
-    [ "$(grep -c "could not check out its branch 'feature/sdk-bump' — retrying next tick" <<< "${output}")" -eq 1 ]
+    [ "$(grep -c "could not check out its branch 'feature/sdk-bump' - retrying next tick" <<< "${output}")" -eq 1 ]
     [[ "${output}" != *"BLOCKED"* ]]
     [ ! -f "${claude_log}" ]
     [ ! -f "$(pr_invocation_guard_file_path 5)" ]
@@ -1882,7 +1882,7 @@ setup_main_feed_issue() {
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Skipping PullRequest #5 in org/repo: the checkout has uncommitted changes on 'fix/10-precheck', which is not this item's branch (Issue #10 in the queue owns it)"* ]]
     # The skipped PR did not serialize the repo, so the owning Issue gets the checkout.
-    [[ "${output}" != *"Skipping Issue #10 in org/repo — repo already has active work"* ]]
+    [[ "${output}" != *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
     [ "$(cat "${log}")" = "invoke Issue 10" ]
 }
 
@@ -1910,7 +1910,7 @@ setup_main_feed_issue() {
     [[ "${output}" == *"Failed to fetch state for PR #4 in org/repo"* ]]
     [[ "${output}" == *"Skipping PullRequest #5 in org/repo: the checkout has uncommitted changes on 'fix/10-precheck'"* ]]
     # PR #5 only drops its own mark: the repo stays serialized by PR #4.
-    [[ "${output}" == *"Skipping Issue #10 in org/repo — repo already has active work"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
     [ ! -f "${log}" ]
 }
 
@@ -2030,7 +2030,7 @@ setup_main_feed_issue() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Repo not clean for org/repo — handing off to agent to recover"* ]]
+    [[ "${output}" == *"Repo not clean for org/repo - handing off to agent to recover"* ]]
     [ "$(cat "${log}")" = "invoke 5" ]
 }
 
@@ -2058,7 +2058,7 @@ setup_main_feed_issue() {
     [ "${status}" -eq 1 ]
     [[ "${output}" != *"BLOCKED"* ]]
     [[ "${output}" != *"times in a row before Claude could even start"* ]]
-    [ "$(grep -c "agent container failed its pre-flight on 'main' (head1) with image img1 — skipping it until the image or the branch changes" <<< "${output}")" -eq 1 ]
+    [ "$(grep -c "agent container failed its pre-flight on 'main' (head1) with image img1 - skipping it until the image or the branch changes" <<< "${output}")" -eq 1 ]
     [ "$(cat "$(preflight_failure_file_path Issue 10)")" = "img1 head1 2" ]
     [ ! -f "$(invocation_guard_file_path Issue 10)" ]
     # The host-fault counter is left as it was.
@@ -2078,7 +2078,7 @@ setup_main_feed_issue() {
 
     run main
     [ "${status}" -eq 1 ]
-    [[ "${output}" == *"agent container failed its pre-flight on 'main' (head1) with image img1 (1/${PREFLIGHT_FAILURES_BEFORE_SKIP}) — retrying next tick"* ]]
+    [[ "${output}" == *"agent container failed its pre-flight on 'main' (head1) with image img1 (1/${PREFLIGHT_FAILURES_BEFORE_SKIP}) - retrying next tick"* ]]
     [ "$(cat "$(preflight_failure_file_path Issue 10)")" = "img1 head1 1" ]
     [ ! -f "$(invocation_guard_file_path Issue 10)" ]
     # The first failure still marks the item as touched, so the board is not reset on the retry.
@@ -2101,7 +2101,7 @@ setup_main_feed_issue() {
     run main
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"state record-preflight-failure failed (exit 1); taking the state change as not made"* ]]
-    [[ "${output}" == *"agent container failed its pre-flight on 'main' (head1) and the image SHA could not be read or the failure could not be recorded — retrying next tick"* ]]
+    [[ "${output}" == *"agent container failed its pre-flight on 'main' (head1) and the image SHA could not be read or the failure could not be recorded - retrying next tick"* ]]
     [[ "${output}" != *"with image img1"* ]]
     [[ "${output}" == *"errors: 1"* ]]
     [ ! -f "$(preflight_failure_file_path Issue 10)" ]
@@ -2138,7 +2138,7 @@ setup_main_feed_issue() {
     run main
     [ "${status}" -eq 0 ]
     [ "$(cat "${claude_log}")" = "10" ]
-    [[ "${output}" == *"agent image is now img2 (pre-flight failed on img1) — trying again"* ]]
+    [[ "${output}" == *"agent image is now img2 (pre-flight failed on img1) - trying again"* ]]
     [ ! -f "$(preflight_failure_file_path Issue 10)" ]
 }
 
@@ -2279,7 +2279,7 @@ STUBEOF
 
 @test "main tags a closed-issue PR only once across ticks via the marker file, regardless of the PR's own labels (#1103 review)" {
     # Reproduces the reviewer-found regression: tag_pr_closed_issue must not be skipped just
-    # because the PR happens to already carry Blocked (for a totally unrelated reason) — dedup
+    # because the PR happens to already carry Blocked (for a totally unrelated reason) - dedup
     # is the marker file keyed on the Issue, not a check of the PR's current labels. Two ticks:
     # first tags (marker absent), second is a no-op (marker present).
     setup_main_mocks
@@ -2315,7 +2315,7 @@ STUBEOF
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [[ "${output}" != *"switching to PR workflow"* ]]
     [[ "${output}" != *"Starting new Claude session"* ]]
     [[ "${output}" == *"No actionable work items found"* ]]
@@ -2477,7 +2477,7 @@ STUBEOF
 
 @test "main does not block same-repo Issue after a successful non-agentic rebase of a direct PR (#1114)" {
     # PR #5 (org/repo): BEHIND → non-agentic rebase succeeds → item_repo removed from skip_repos.
-    # Issue #10 (org/repo): same repo — must be evaluated, not skipped as "active work".
+    # Issue #10 (org/repo): same repo - must be evaluated, not skipped as "active work".
     setup_main_mocks
     priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]'
@@ -2493,14 +2493,14 @@ STUBEOF
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"PR #5 in org/repo rebased non-agentically"* ]]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
-    [[ "${output}" != *"Skipping Issue #10 in org/repo — repo already has active work"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
+    [[ "${output}" != *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
 }
 
 @test "main does not block same-repo Issue after a successful non-agentic rebase via issue-to-PR pivot (#1114)" {
     # Issue #10 (org/repo): pivots to PR #99 which is BEHIND → non-agentic rebase succeeds
     #   → item_repo removed from skip_repos.
-    # Issue #20 (org/repo): same repo — must be evaluated, not skipped as "active work".
+    # Issue #20 (org/repo): same repo - must be evaluated, not skipped as "active work".
     setup_main_mocks
     priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":20,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]'
@@ -2531,8 +2531,8 @@ STUBEOF
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"PR #99 in org/repo rebased non-agentically"* ]]
-    [[ "${output}" == *"Issue #20 in org/repo is blocked — skipping"* ]]
-    [[ "${output}" != *"Skipping Issue #20 in org/repo — repo already has active work"* ]]
+    [[ "${output}" == *"Issue #20 in org/repo is blocked - skipping"* ]]
+    [[ "${output}" != *"Skipping Issue #20 in org/repo - repo already has active work"* ]]
 }
 
 # --- main() blocked Discord notification integration --------------------------
@@ -2592,7 +2592,7 @@ setup_main_blocked_issue_mocks() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Issue #10 in org/repo is blocked with no plan posted, re-invoking to plan"* ]]
-    [[ "${output}" != *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" != *"Issue #10 in org/repo is blocked - skipping"* ]]
     grep -q 'invoked' "${TEST_TMP}/invoke_log"
     grep -q 'replanning id=10' "${TEST_TMP}/replan_notif_log"
     issue_blocked_replan_marked 10
@@ -2612,7 +2612,7 @@ setup_main_blocked_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [[ "${output}" != *"re-invoking to plan"* ]]
     [ ! -f "${TEST_TMP}/invoke_log" ]
     [ ! -f "${TEST_TMP}/replan_notif_log" ]
@@ -2623,7 +2623,7 @@ setup_main_blocked_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [ ! -f "${TEST_TMP}/invoke_log" ]
 }
 
@@ -2632,7 +2632,7 @@ setup_main_blocked_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [ ! -f "${TEST_TMP}/invoke_log" ]
 }
 
@@ -2642,7 +2642,7 @@ setup_main_blocked_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [ ! -f "${TEST_TMP}/invoke_log" ]
 }
 
@@ -2653,7 +2653,7 @@ setup_main_blocked_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [ ! -f "${TEST_TMP}/invoke_log" ]
 }
 
@@ -2666,7 +2666,7 @@ setup_main_blocked_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [ ! -f "${TEST_TMP}/invoke_log" ]
 }
 
@@ -2697,10 +2697,10 @@ setup_main_blocked_issue_mocks() {
     tool_stub_answer 0 "" predicate commits-have-author-identity
     # Regression test for the real end-to-end bug: find_open_nonblocked_pr_for_repo used to
     # exclude Blocked PRs from its own candidates, making a Blocked linked PR invisible to the
-    # issue-pivot lookup — the Issue then fell through into "plan approved, no PR yet" idle
+    # issue-pivot lookup - the Issue then fell through into "plan approved, no PR yet" idle
     # re-invocation instead of recognizing "this issue's own PR exists, but is blocked" and
     # standing off. Deliberately does NOT stub find_open_nonblocked_pr_for_repo itself, so the
-    # real function — and the include_blocked=true argument threaded from oneshot's call site —
+    # real function - and the include_blocked=true argument threaded from oneshot's call site -
     # is exercised end to end, unlike the test above which stubs the lookup away entirely.
     setup_main_mocks
     priorities_feed_stub() {
@@ -2720,8 +2720,8 @@ setup_main_blocked_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo: found open PR #99 — switching to PR workflow"* ]]
-    [[ "${output}" == *"PR #99 in org/repo is blocked — skipping (not counting as active work)"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo: found open PR #99 - switching to PR workflow"* ]]
+    [[ "${output}" == *"PR #99 in org/repo is blocked - skipping (not counting as active work)"* ]]
     [[ "${output}" != *"plan approved"* ]]
     [ ! -f "${_invoke_log}" ]
 }

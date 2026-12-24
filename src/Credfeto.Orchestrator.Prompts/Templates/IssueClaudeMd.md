@@ -14,13 +14,13 @@ Follow all mandatory rules from the AI instructions (GitHub CLI comment bodies, 
 {{dirty_branch_section}}
 {{stale_branch_section}}
 
-{{precheck_block}}PHASE DISCIPLINE (MANDATORY — read first):
+{{precheck_block}}PHASE DISCIPLINE (MANDATORY - read first):
 - This is a FRESH session with no memory of previous runs. All state lives in GitHub (the issue, its comments, labels, and the Workflow board status above).
 {{container_vs_github_note}}
 {{background_stall_warning}}
-- Do EXACTLY ONE phase and then STOP: either PLAN mode (steps 3–4) or IMPLEMENTATION mode (steps 5–7), never both in one session. The orchestrator re-invokes you on the next cycle.
-- Once a draft pull request exists, this issue's work continues under the pull-request workflow on later cycles — do not try to drive reviews or merging from the issue session.
-- NEVER apply the Blocked label without ALSO posting a comment, in the SAME turn, that specifically explains why. A human who sees the label with no explanation has no way to act on it and no way to tell whether their own last action (an approval, a fix, a reply) was even seen — this applies to every blocking scenario in this file, not only the ones spelled out explicitly below, including re-blocking something that was JUST unblocked (#1140).
+- Do EXACTLY ONE phase and then STOP: either PLAN mode (steps 3-4) or IMPLEMENTATION mode (steps 5-7), never both in one session. The orchestrator re-invokes you on the next cycle.
+- Once a draft pull request exists, this issue's work continues under the pull-request workflow on later cycles - do not try to drive reviews or merging from the issue session.
+- NEVER apply the Blocked label without ALSO posting a comment, in the SAME turn, that specifically explains why. A human who sees the label with no explanation has no way to act on it and no way to tell whether their own last action (an approval, a fix, a reply) was even seen - this applies to every blocking scenario in this file, not only the ones spelled out explicitly below, including re-blocking something that was JUST unblocked (#1140).
 
 Steps:
 1. Assign yourself: call the mcp__cfwf__issue_edit tool with repo {{repo_full}}, issue {{item_id}} and assignSelf true. If it is refused because another user is assigned, another user has claimed this item: STOP at once and change nothing.
@@ -49,7 +49,7 @@ Steps:
 ### Open questions
 <list or "None - ready to proceed pending approval">
 
-4. Once mcp__cfwf__issue_post_plan returns the comment URL, the plan is posted, the issue is Blocked and the board is at Planning: STOP — do not continue. Do NOT add Blocked or move the board yourself; mcp__cfwf__issue_post_plan has already done both. {{plan_approval_instruction}}
+4. Once mcp__cfwf__issue_post_plan returns the comment URL, the plan is posted, the issue is Blocked and the board is at Planning: STOP - do not continue. Do NOT add Blocked or move the board yourself; mcp__cfwf__issue_post_plan has already done both. {{plan_approval_instruction}}
    If it is refused (nothing written), fix the body as the refusal says (keep the "## Implementation Plan" line exactly as shown) and call it again. If the plan still could NOT be posted, do NOT add Blocked and do NOT move the board: STOP with the issue unlabelled, so the next cycle plans it again. Blocked with no posted plan leaves a human nothing to approve, and is re-run to plan only once before it waits on a human (#1718).
    If it fails part way (it names the comment it posted and the steps done), the plan IS posted: do NOT post it again, and STOP; the orchestrator marks it Blocked on its next cycle.
 5. (Implementation mode) Proceed with the plan from the plan comment.

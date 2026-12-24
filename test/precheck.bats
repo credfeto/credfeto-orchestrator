@@ -374,7 +374,7 @@ setup_full_agent_environment() {
 @test "summarise_precheck_log quotes the last lines before a hook script's die line (#1785)" {
     local log="${TEST_TMP}/die.log"
     {
-        printf '\n\033[32m→\033[0m Detected .NET changes — running buildtest...\n'
+        printf '\n\033[32m→\033[0m Detected .NET changes - running buildtest...\n'
         for i in $(seq 1 14); do printf 'build-line-%s\n' "${i}"; done
         printf '\n\033[31m✗\033[0m dotnet buildtest\n'
         printf '\n✗ pre-commit hook failed\n'
@@ -424,7 +424,7 @@ setup_full_agent_environment() {
     stub_precheck_podman
     write_run_body \
         'printf "→ orchestrator-precheck: running pre-commit-check\n"' \
-        'printf "→ Detected .NET changes — running buildtest...\n"' \
+        'printf "→ Detected .NET changes - running buildtest...\n"' \
         'exec sleep 30'
     PRECHECK_TIMEOUT_SECS=1
 
@@ -433,7 +433,7 @@ setup_full_agent_environment() {
     [ "${PRECHECK_STATUS}" = "timeout" ]
     [[ "${PRECHECK_SECTION}" == *$'\nprecheck-timeout-minutes=20\n'* ]]
     [[ "${PRECHECK_SECTION}" == *$'\nsha='"${HEAD_SHA}"$'\nstatus=timeout\n'* ]]
-    [[ "${PRECHECK_SECTION}" == *"      → Detected .NET changes — running buildtest..."* ]]
+    [[ "${PRECHECK_SECTION}" == *"      → Detected .NET changes - running buildtest..."* ]]
     grep -q "rm -f orchestrator-" "${TEST_TMP}/podman_rm"
     [ "$(sed -n 2p "${SESSION_BASE_DIR}/PullRequest_7.precheck")" = "timeout" ]
     [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]

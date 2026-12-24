@@ -4,12 +4,12 @@
 # scanning.
 #
 # History (PR #1159 / issue #1105): eight code-review rounds each found a new
-# bypass in the previous, hand-rolled regex/character-scanning approach —
+# bypass in the previous, hand-rolled regex/character-scanning approach -
 # separators, keyword prefixes, quote-splicing, ${IFS} word-splitting,
 # brace expansion, redirection prefixes, wrapper flags (`env -i`), and
-# eval — because approximating shell tokenization with text scanning is an
+# eval - because approximating shell tokenization with text scanning is an
 # arms race that never converges. This version delegates parsing to shfmt
-# (mvdan/sh — a complete, battle-tested shell parser, already baked into
+# (mvdan/sh - a complete, battle-tested shell parser, already baked into
 # this image and self-checked by the Dockerfile) and applies policy to the
 # resulting AST instead. A new obfuscation technique needs no change here:
 # anything that does not parse into plain-literal command words is rejected
@@ -23,14 +23,14 @@
 # Decision layers, in order (all fail closed):
 #   0. A fixed, small table of known-benign Unicode punctuation (em/en dash,
 #      curly quotes, arrows, ellipsis, non-breaking space) is normalized to
-#      its plain-ASCII equivalent first — AI-authored commands routinely
+#      its plain-ASCII equivalent first - AI-authored commands routinely
 #      pick this up as gratuitous formatting, not obfuscation. Any
 #      non-printable or non-ASCII byte still present after that fixed
 #      substitution (control bytes, homoglyphs, zero-width/bidi-override
 #      characters, or anything else outside the table): reject. If
 #      normalization changed anything and the command clears every layer
 #      below, the normalized command is returned via
-#      hookSpecificOutput.updatedInput instead of the original — the
+#      hookSpecificOutput.updatedInput instead of the original - the
 #      command that actually runs is the corrected one, not a shrug.
 #   1. shfmt missing, or the command does not parse as shell: reject.
 #   2. Structure: function definitions and declare/export/local/readonly
@@ -39,15 +39,15 @@
 #      printf -v, read, mapfile/readarray, getopts, unset, let, arithmetic,
 #      a for/select loop variable or ${NAME:=x}/${NAME=x}, must not target a
 #      variable on env-var-blocklist, and its target name must be a plain
-#      literal; every command name in the AST — at any nesting
-#      depth, including inside $(...)/backtick substitutions — must be a
+#      literal; every command name in the AST - at any nesting
+#      depth, including inside $(...)/backtick substitutions - must be a
 #      single plain literal word matching ^[A-Za-z0-9_./][A-Za-z0-9_./-]*$,
 #      with one carved-out exception: the literal single-character name `[`
 #      (the `test` builtin's bracket form).
 #      Anything else (quote-splice, escape, substitution, brace expansion,
 #      leading redirection or dash) is obfuscation by definition: reject.
 #   3. Known interpreters handed an inline-code flag (bash -c, python3 -c,
-#      perl -e, ...): reject — the string argument is a second command line
+#      perl -e, ...): reject - the string argument is a second command line
 #      this hook cannot see into.
 #   4. command-blocklist (known-bad names: eval, sub-shells, wrapper
 #      commands like env/nice/sudo that can smuggle another command behind
@@ -62,7 +62,7 @@
 # Deliberate residual gaps (accepted, ~1%): a listed command doing damage
 # via plain arguments (the claude-managed-settings.json allow/deny layer covers
 # that), and writing a script file then executing it under an allowlisted
-# basename — no command-string filter can close that class.
+# basename - no command-string filter can close that class.
 #
 # This hook runs second in the Bash PreToolUse chain, after require-git-mcp,
 # which refuses raw git first so its refusal names the mcp__git__* tool for the
@@ -209,9 +209,9 @@ raw_cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // .command // ""') 
 # quotes, arrows, ellipsis, non-breaking space) that is gratuitous
 # formatting, not obfuscation. Rewrite exactly this fixed, small,
 # unconditionally-applied substitution table before the ASCII check; every
-# other byte — control bytes, homoglyphs of shell metacharacters,
+# other byte - control bytes, homoglyphs of shell metacharacters,
 # zero-width/bidi-override characters, or any non-ASCII byte not in this
-# table — still blocks exactly as before. This cannot loosen the check: the
+# table - still blocks exactly as before. This cannot loosen the check: the
 # table never grows implicitly and nothing outside it is ever accepted.
 cmd="$raw_cmd"
 cmd=${cmd//$'\xe2\x80\x94'/-}   # em dash -> hyphen
@@ -619,7 +619,7 @@ done <<< "$calls"
 
 # Everything above ran against the normalized command and none of it
 # blocked. If Layer 0's substitution table actually changed anything, hand
-# the normalized command back so it's what actually executes — rather than
+# the normalized command back so it's what actually executes - rather than
 # just allowing the original text, which would still contain the
 # now-pointless Unicode punctuation.
 #

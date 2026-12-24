@@ -173,13 +173,13 @@ ls'
 }
 
 @test "a command substitution used as the command name is blocked" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook '$(echo git) push'
     [ "${status}" -eq 2 ]
 }
 
 @test "a backtick substitution used as the command name is blocked" {
-    # shellcheck disable=SC2016  # literal backticks — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal backticks - must reach the hook unexpanded
     run_hook '`echo git` push'
     [ "${status}" -eq 2 ]
 }
@@ -261,13 +261,13 @@ ls'
 }
 
 @test "output-capturing command substitution assigned to a variable is allowed" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook 'build_output=$(dotnet build /path 2>&1) || true'
     [ "${status}" -eq 0 ]
 }
 
 @test "a command inside a variable-assigned substitution is allowed" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook 'x=$(ls -d .)'
     [ "${status}" -eq 0 ]
 }
@@ -319,13 +319,13 @@ ls'
 }
 
 @test "the standard heredoc message idiom is not falsely blocked" {
-    # shellcheck disable=SC2016  # literal $(...) in the printf format — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) in the printf format - must reach the hook unexpanded
     run_hook "$(printf 'echo "$(cat <<%s\nCommit message here.\n%s\n)"' "'EOF'" "EOF")"
     [ "${status}" -eq 0 ]
 }
 
 @test "the standard heredoc cfwf comment-body idiom is not falsely blocked" {
-    # shellcheck disable=SC2016  # literal $(...) in the printf format — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) in the printf format - must reach the hook unexpanded
     run_hook "$(printf 'cfwf pr comment --repo o/r --pr 1 --body "$(cat <<COMMENT\nhello\n%s\n)"' "COMMENT")"
     [ "${status}" -eq 0 ]
 }
@@ -336,7 +336,7 @@ ls'
 }
 
 @test "IFS word-splitting to reconstruct a bare git invocation is blocked" {
-    # shellcheck disable=SC2016  # literal ${IFS} — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal ${IFS} - must reach the hook unexpanded
     run_hook 'git${IFS}push'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'not a simple, obvious command'* ]]
@@ -355,7 +355,7 @@ ls'
 }
 
 @test "a bare variable used as the command name is blocked" {
-    # shellcheck disable=SC2016  # literal $ALIAS — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $ALIAS - must reach the hook unexpanded
     run_hook '$ALIAS push'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'not a simple, obvious command'* ]]
@@ -716,7 +716,7 @@ ls'
 }
 
 @test "an unknown command inside a command substitution is blocked" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook 'x=$(mystery-tool)'
     [ "${status}" -eq 2 ]
 }
@@ -1009,7 +1009,7 @@ ls'
 
 @test "a builtin, arithmetic, loop or parameter-expansion assignment to a blocklisted variable is blocked" {
     local entry cmd name
-    # shellcheck disable=SC2016  # literal $((...)) and ${...} — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $((...)) and ${...} - must reach the hook unexpanded
     for entry in \
         'PATH|printf -v PATH /tmp/evil' \
         'IFS|printf -vIFS ,' \
@@ -1051,7 +1051,7 @@ ls'
 
 @test "an assignment whose target variable name cannot be resolved statically is blocked" {
     local cmd
-    # shellcheck disable=SC2016  # literal $v and ${...} — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $v and ${...} - must reach the hook unexpanded
     for cmd in \
         'printf -v "$v" x' \
         'printf "$opt" PATH /tmp/evil' \
@@ -1092,7 +1092,7 @@ stub_shfmt_rewriting() {
 
 @test "a \${...} operator whose offset is missing fails closed" {
     stub_shfmt_rewriting 'walk(if type == "object" and .Type == "ParamExp" then del(.Param.ValueEnd) else . end)'
-    # shellcheck disable=SC2016  # literal ${...} — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal ${...} - must reach the hook unexpanded
     run_hook 'echo "${FOO:-x}"'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'assignment to a variable whose name is not a plain literal is not permitted'* ]]
@@ -1100,18 +1100,18 @@ stub_shfmt_rewriting() {
 
 @test "a \${...} word whose offset is missing fails closed rather than being read up to the closing brace" {
     stub_shfmt_rewriting 'walk(if type == "object" and .Type == "ParamExp" and .Exp.Word != null then del(.Exp.Word.Pos) else . end)'
-    # shellcheck disable=SC2016  # literal ${...} — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal ${...} - must reach the hook unexpanded
     run_hook 'echo "${PATH=x}"'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'assignment to a variable whose name is not a plain literal is not permitted'* ]]
 }
 
 @test "a \${...} assignment with an empty word is read up to the closing brace" {
-    # shellcheck disable=SC2016  # literal ${...} — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal ${...} - must reach the hook unexpanded
     run_hook 'echo ${PATH:=}'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'assignment to PATH is not permitted'* ]]
-    # shellcheck disable=SC2016  # literal ${...} — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal ${...} - must reach the hook unexpanded
     run_hook 'echo ${FOO:-}'
     [ "${status}" -eq 0 ]
 }
@@ -1123,7 +1123,7 @@ stub_shfmt_rewriting() {
 
 @test "builtin, arithmetic, loop and parameter-expansion forms that assign no blocklisted variable stay allowed" {
     local cmd
-    # shellcheck disable=SC2016  # literal $x, ${...} and $((...)) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $x, ${...} and $((...)) - must reach the hook unexpanded
     for cmd in \
         "printf '%s' PATH" \
         'printf -v FOO x' \
@@ -1201,7 +1201,7 @@ stub_shfmt_rewriting() {
 }
 
 @test "a non-literal argument before a nested python3 -c is still blocked" {
-    # shellcheck disable=SC2016  # literal $X — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $X - must reach the hook unexpanded
     run_hook 'uv run "$X" python3 -c "import os"'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'interpreter re-invocation'* ]]

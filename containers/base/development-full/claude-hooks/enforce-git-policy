@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Blocks git commands that don't use `git -C <dir>` format — unless the missing -C can be
+# Blocks git commands that don't use `git -C <dir>` format - unless the missing -C can be
 # safely auto-corrected (see "Auto-correcting a missing -C" below).
 # Exit 2 = blocked, 0 = allowed (with or without a rewrite).
 #
 # Like reject-obfuscated-commands (which runs before this hook in the
 # PreToolUse chain), this parses the command with shfmt (mvdan/sh) and walks
 # the resulting AST instead of approximating shell tokenization with text
-# scanning — the previous hand-rolled quote/substitution/segment engine
+# scanning - the previous hand-rolled quote/substitution/segment engine
 # accumulated eight review rounds of bypasses (see PR #1159 / issue #1105)
 # and is gone. The AST walk visits every call expression at any nesting
 # depth ($()/backtick substitutions, loop/if bodies, pipelines, subshells),
@@ -16,19 +16,19 @@
 # checked.
 #
 # Rules, per call expression:
-#   * eval/source/. are blocked outright — their string argument is a
+#   * eval/source/. are blocked outright - their string argument is a
 #     second command line whose git hardening this hook cannot verify.
 #   * A plain-literal token spelled `git` (or a path ending in /git) in the
 #     command-name position, or in the position immediately after a known
 #     wrapper name in the command-name position (which covers
 #     wrapper-prefixed forms like `sudo git ...` for defense-in-depth, even
-#     though wrappers are banned upstream), must be followed by `-C` —
+#     though wrappers are banned upstream), must be followed by `-C` -
 #     optionally preceded by `-c <key>=<value>` global option pairs, e.g.
 #     `git -c core.pager=cat -C /repo status`. `--config-env` (either
 #     spelling, before or after -C) is blocked outright: its value names an
 #     environment variable git reads at run time, so the config value git
 #     applies is never visible to a hook. Only these two positions are
-#     checked — a `git` token appearing elsewhere is an ordinary argument
+#     checked - a `git` token appearing elsewhere is an ordinary argument
 #     (e.g. `grep -r git .`), not a git invocation.
 #   * Subcommand allowlist (#1387): whatever git subcommand follows -C (or
 #     the bare git token, before any -C auto-correction below) must be in
@@ -48,23 +48,23 @@
 #     those rules deny Bash(git) and Bash(git *) outright and
 #     require-git-mcp refuses every raw git call, so there this gate only
 #     backs them up.
-#   * Exemptions from the `-C` requirement, kept deliberately narrow — do
+#   * Exemptions from the `-C` requirement, kept deliberately narrow - do
 #     not widen without re-reading the PR #1159/#1105 bypass history above:
-#       - `git clone ...` — creates a new repo, doesn't read an existing one.
-#       - `git config ...` — governed by the config policy below instead.
+#       - `git clone ...` - creates a new repo, doesn't read an existing one.
+#       - `git config ...` - governed by the config policy below instead.
 #   * `git config` policy (applies with or without -C):
 #       - Reads (--get, --get-all, --get-regexp, --get-urlmatch, --list) of
 #         --global/--system scope are allowed anywhere; any other read still
 #         requires -C like the rest of git.
 #       - ALL writes (plain `key value` set, --add, --replace-all,
-#         --unset, --unset-all) are blocked at every scope — local, global
+#         --unset, --unset-all) are blocked at every scope - local, global
 #         and system. There is never a good reason for a session to change
 #         git config: identity/signing are baked into the environment, and
 #         many keys (alias.*, core.hooksPath, core.fsmonitor,
 #         credential.*, filter/diff/merge drivers, ...) are arbitrary
 #         code-execution vectors. git config is read-only here.
 #       - --edit/-e, --file/-f, --blob, --rename-section and
-#         --remove-section are blocked outright — interactive,
+#         --remove-section are blocked outright - interactive,
 #         arbitrary-file or whole-section forms this hook cannot classify
 #         as pure reads.
 #   * Hook-bypass flags and overrides (#1399): blocks `--no-verify` (and its
@@ -77,7 +77,7 @@
 #     rationale: ai/local/claude-hooks.instructions.md.
 #
 # Obfuscated command names (quote-splices, substitutions, ${IFS} games) are
-# NOT this hook's job — reject-obfuscated-commands rejects those
+# NOT this hook's job - reject-obfuscated-commands rejects those
 # categorically before this hook ever runs. Anything here that is not a
 # plain literal word is deliberately treated as opaque.
 #
@@ -150,7 +150,7 @@ in_list() {
   return 1
 }
 
-# Known wrapper names for the defense-in-depth `sudo git ...` check below —
+# Known wrapper names for the defense-in-depth `sudo git ...` check below -
 # mirrors the "Wrapper commands" section of command-blocklist, which is what
 # actually bans these upstream in the normal PreToolUse chain.
 WRAPPERS=(env nice command sudo doas exec nohup stdbuf builtin setsid timeout ionice taskset chroot nsenter flock watch time)
@@ -470,7 +470,7 @@ check_config_call() {
   done
 
   # A write is any explicit write flag, or the plain `git config key value`
-  # set form (no read flag, more than one non-flag token — non-literal
+  # set form (no read flag, more than one non-flag token - non-literal
   # tokens count via the \u0001 marker, so a quoted/variable value cannot
   # disguise a write as a single-key read). git config is strictly
   # read-only for sessions, at every scope.
@@ -579,7 +579,7 @@ while IFS= read -r words_line && IFS= read -r ends_line && IFS= read -r resolved
   esac
 
   # Only the command-name position, and the position immediately after a
-  # known wrapper name in the command-name position, are checked — a `git`
+  # known wrapper name in the command-name position, are checked - a `git`
   # token appearing anywhere else is an ordinary argument, not a git
   # invocation (e.g. `grep -r git .`, `find . -name git`).
   positions=(0)

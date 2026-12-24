@@ -1,7 +1,7 @@
 ---
 name: "Build development-tools base image"
 
-# Build and push the development-tools base image — apt packages, GitHub CLI,
+# Build and push the development-tools base image - apt packages, GitHub CLI,
 # static binary linters (hadolint, dotenv-linter, sqlcmd, actionlint,
 # trufflehog, composite-action-lint), and the .NET SDK.
 #
@@ -9,11 +9,11 @@ name: "Build development-tools base image"
 #   :latest       what consumers resolve by default
 #
 # Pushes to GitHub Container Registry (ghcr.io). Auth via the workflow's
-# built-in GITHUB_TOKEN — no extra secrets to manage.
+# built-in GITHUB_TOKEN - no extra secrets to manage.
 
 on:
   schedule:
-    # Daily, and the only cron anywhere in the image chain — every downstream stage rebuilds via
+    # Daily, and the only cron anywhere in the image chain - every downstream stage rebuilds via
     # its workflow_run trigger from this one tick. Real changes still rebuild immediately via
     # push (paths-filtered), for development-full, repository_dispatch: pre-commit-updated /
     # ai-skills-updated, and for development-credfeto-tools, check-credfeto-tools-updates.yml's
@@ -31,7 +31,7 @@ on:
       - ".github/workflows/build-development-tools.yml"
       - ".github/actions/trivy-scan/**"
   pull_request:
-    # No paths: filter here (unlike push above) — this workflow must always
+    # No paths: filter here (unlike push above) - this workflow must always
     # run and report a status on every PR to main, since it is a required
     # status check (see .github/actions/pr-touches-paths). It skips straight
     # to a trivial success when the PR doesn't touch anything relevant.
@@ -77,7 +77,7 @@ jobs:
             .github/workflows/build-development-tools.yml
             .github/actions/trivy-scan/
 
-      # GITHUB_TOKEN is automatically provided by GitHub Actions — no secret
+      # GITHUB_TOKEN is automatically provided by GitHub Actions - no secret
       # configuration required. It has packages:write permission declared above.
       - name: "Log in to GHCR"
         if: ${{ steps.relevance.outputs.relevant == 'true' }}
@@ -220,7 +220,7 @@ jobs:
         shell: "bash"
         run: |
           {
-            echo "## development-tools image built (not pushed — pull_request run)"
+            echo "## development-tools image built (not pushed - pull_request run)"
             echo ""
             echo "Verified the Dockerfile builds; nothing was pushed to \`${REGISTRY}\`."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -231,12 +231,12 @@ jobs:
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
 
-      - name: "Summarise (skipped — no relevant changes)"
+      - name: "Summarise (skipped - no relevant changes)"
         if: ${{ steps.relevance.outputs.relevant != 'true' }}
         shell: "bash"
         run: |
           {
             echo "## development-tools build skipped"
             echo ""
-            echo "No changed file touched a watched path — nothing to rebuild."
+            echo "No changed file touched a watched path - nothing to rebuild."
           } >> "$GITHUB_STEP_SUMMARY"

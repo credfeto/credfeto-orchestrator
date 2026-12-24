@@ -265,7 +265,7 @@ _install_run_stand_in() {
         elif [ ! -e "${t}/not-locked" ]; then
             mkdir -p "${s}/locks" || { printf '\n✗ Failed to create lock directory at %s\n' "${s}/locks" >&2; exit 1; }
             exec 9> "${s}/locks/${w:-_global}.lock"
-            flock --exclusive --nonblock 9 || { printf "\n→ Another oneshot instance is already running for '%s' — exiting cleanly\n" "${w:-global}"; exit 0; }
+            flock --exclusive --nonblock 9 || { printf "\n→ Another oneshot instance is already running for '%s' - exiting cleanly\n" "${w:-global}"; exit 0; }
             export ORCHESTRATOR_RUN_LOCKED=1
             if [ ! -e "${t}/no-login-mark" ]; then
                 ORCHESTRATOR_RUN_GH_ME=stand-in-login
@@ -283,7 +283,7 @@ _install_run_stand_in() {
                     --skip-repos "${ORCHESTRATOR_SKIP_REPOS-}" --attempts "${pa}" --delay-secs "${pd}" > "${q}" || rc=$?
                 if [ "${rc}" -ne 0 ]; then
                     rm -f "${q}"
-                    printf '\n! %s discovery work-queue failed (exit %s) — cannot read the work list\n' "${c}" "${rc}" >&2
+                    printf '\n! %s discovery work-queue failed (exit %s) - cannot read the work list\n' "${c}" "${rc}" >&2
                     printf '\n✗ Failed to read the work list from priorities\n' >&2
                     exit 1
                 fi
@@ -1631,7 +1631,7 @@ _empty_queue_answer() {
     run _oneshot_to_the_health_gate 0
     local off_status="${status}" off_output="${output}"
     [ "${off_status}" -eq 1 ]
-    [[ "${off_output}" == *" discovery work-queue failed (exit 9) — cannot read the work list"$'\n\n'"✗ Failed to read the work list from priorities" ]]
+    [[ "${off_output}" == *" discovery work-queue failed (exit 9) - cannot read the work list"$'\n\n'"✗ Failed to read the work list from priorities" ]]
     rm -rf "${TEST_TMP}/calls" "${TEST_TMP}/env-env" "${ORCHESTRATOR_STATE_DIR:?}/locks"
 
     run _oneshot_to_the_health_gate 1
@@ -1651,7 +1651,7 @@ _empty_queue_answer() {
     run _oneshot_to_the_health_gate 0
     local off_output="${output}"
     [ "${status}" -eq 0 ]
-    [[ "${off_output}" == *$'\n'"→ Another oneshot instance is already running for 'acme' — exiting cleanly" ]]
+    [[ "${off_output}" == *$'\n'"→ Another oneshot instance is already running for 'acme' - exiting cleanly" ]]
     [ "$(grep -c '^state ' "${TEST_TMP}/calls")" -eq 0 ]
     rm -f "${TEST_TMP}/calls"
 
@@ -2086,8 +2086,8 @@ _three_item_queue_answer() {
 
     run _oneshot_to_the_health_gate 0
     local off_status="${status}" off_output="${output}"
-    [[ "${off_output}" == *"Non-numeric id from priorities API: x — skipping this item"* ]]
-    [[ "${off_output}" == *"Unexpected itemType from priorities API: Bogus — skipping this item"* ]]
+    [[ "${off_output}" == *"Non-numeric id from priorities API: x - skipping this item"* ]]
+    [[ "${off_output}" == *"Unexpected itemType from priorities API: Bogus - skipping this item"* ]]
     [[ "${off_output}" == *"No actionable work items found across all priorities"* ]]
     rm -rf "${TEST_TMP}/calls" "${TEST_TMP}/env-env" "${ORCHESTRATOR_STATE_DIR:?}/locks"
     [ ! -e "${TEST_TMP}/loop-requests" ]
@@ -2205,7 +2205,7 @@ _three_item_queue_answer() {
         [ "$(grep -c '^discovery work-queue .* by=tool ' "${TEST_TMP}/github-calls")" -eq 1 ]
         [ "$(grep -c ' by=bash ' "${TEST_TMP}/github-calls")" -eq 0 ]
     done
-    [[ "${output}" == *"Malformed repository from priorities API: acme/bad repo — skipping this item"* ]]
+    [[ "${output}" == *"Malformed repository from priorities API: acme/bad repo - skipping this item"* ]]
     rm -f "${TEST_TMP}/queue-answer"
 }
 
@@ -2914,7 +2914,7 @@ _pr_side_in_the_loop() {
 }
 
 # bash's own lines for the side: try_auto_unblock_env_diagnosed_pr, then the "is blocked" line and the forgiveness
-_PS_BASH_BLOCKED=$'bash try 5 acme/r1 {"n":5}\n\n→ PR #5 in acme/r1 is blocked — skipping (not counting as active work)\nbash forgive PullRequest 5 acme/r1'
+_PS_BASH_BLOCKED=$'bash try 5 acme/r1 {"n":5}\n\n→ PR #5 in acme/r1 is blocked - skipping (not counting as active work)\nbash forgive PullRequest 5 acme/r1'
 
 @test "a Blocked side the tool's run answers gives main the status bash's own lines give" {
     local reply expected

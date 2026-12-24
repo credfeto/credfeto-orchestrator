@@ -141,7 +141,7 @@ run_hook_enter_worktree() {
 }
 
 @test "a double-quoted subcommand containing an expansion stays opaque" {
-    # shellcheck disable=SC2016  # literal $x — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $x - must reach the hook unexpanded
     run_hook 'git worktree "a$x" ../foo'
     [ "${status}" -eq 0 ]
 }
@@ -197,7 +197,7 @@ run_hook_enter_worktree() {
 }
 
 @test "a command substitution invoking worktree add is blocked" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook 'x=$(git worktree add ../foo)'
     [ "${status}" -eq 2 ]
 }
@@ -358,7 +358,7 @@ run_hook_enter_worktree() {
     # placeholder as an empty string, which tab word-splitting silently
     # collapsed away, shifting "worktree add" one position to the left and
     # out of where the check looked.
-    # shellcheck disable=SC2016  # literal "$dir" — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal "$dir" - must reach the hook unexpanded
     run_hook 'git -C "$dir" worktree add ../foo'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'git worktree add is prohibited'* ]]

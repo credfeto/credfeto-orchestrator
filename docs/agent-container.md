@@ -4,7 +4,7 @@
 
 When `oneshot` decides an Issue or Pull Request needs a turn of AI work, it doesn't run the AI
 agent directly on the host machine. Instead it starts a brand-new, throwaway, locked-down
-container — think of it like handing the agent a sealed room with only the tools and doors it's
+container - think of it like handing the agent a sealed room with only the tools and doors it's
 allowed to use, that gets thrown away completely the moment the agent finishes its one turn. The
 agent can read and write the specific repository checkout it's working on, and nothing else on
 the host.
@@ -25,7 +25,7 @@ Something has to make unattended operation safe. The container is that something
 
 - It runs as an ordinary, unprivileged user (`developer`), not root.
 - **Every tool that could install new software or escalate privilege is physically deleted from
-  the image** — not merely restricted: `apt`, `apt-get`, `dpkg` and friends, plus `sudo`, `su`,
+  the image** - not merely restricted: `apt`, `apt-get`, `dpkg` and friends, plus `sudo`, `su`,
   `newgrp`, `sg`, `pkexec`. There is no path by which the agent could apt-install something new
   or become root, even if it tried.
 - It only gets the specific host directories it needs, explicitly bind-mounted in: the target
@@ -53,7 +53,7 @@ Something has to make unattended operation safe. The container is that something
   2 GiB default, which is too small for a large script such as `oneshot`. The agent session and
   the pre-commit pre-check both inherit it. It caps address space (`prlimit --as`), not resident
   memory, so it does not compete with the `--memory` limit above.
-- The container is destroyed (`--rm`) the instant the session ends — a fresh container, with a
+- The container is destroyed (`--rm`) the instant the session ends - a fresh container, with a
   fresh session, for every single invocation. Nothing an agent does inside one session can
   persist into the next except via the state directories explicitly listed above, or (the whole
   point) commits it actually pushed to GitHub.
@@ -71,7 +71,7 @@ On top of all of that, this final image:
 4. Bakes GitHub's SSH host key into the system-wide `known_hosts` at build time, so the running
    container never needs to make a network call just to learn who it's talking to.
 5. Runs a long build-time sanity check that fails the whole image build if any expected tool
-   is missing, any removed tool is somehow still reachable, or the entrypoint itself is broken —
+   is missing, any removed tool is somehow still reachable, or the entrypoint itself is broken -
    catching a broken image at build time, not three hours into an unattended overnight run.
 
 Claude Code can reach only the MCP servers pinned by `development-full` in a root-owned
@@ -118,17 +118,17 @@ Every single container start runs through a chain of pre-flight checks (`entrypo
 `claude` itself is even executed. Any one of these failing means the container exits immediately
 with a clear error, and `oneshot` treats that as "the environment/infrastructure was broken,"
 not "the agent failed at its task" (see the `invoke_claude`/`run_claude_fresh` distinction in
-[oneshot.md](oneshot.md) — this is exactly why that distinction exists):
+[oneshot.md](oneshot.md) - this is exactly why that distinction exists):
 
 - The required environment variables are actually set (an OAuth token, git identity, a signing
-  key) — no silent "works by accident" fallback.
+  key) - no silent "works by accident" fallback.
 - GPG signing actually works end-to-end: the agent, the key, and a real test signature.
 - SSH signing/push access to GitHub actually works end-to-end, with a clear, specific error for
   each distinct way it could fail (no agent running at all, no keys loaded, the key not
   registered with GitHub, too many keys offered).
 - The repository checkout's git remote is genuinely `git@github.com:...` (SSH), never rewritten
   to something else.
-- The repository checkout carries no local `[url insteadOf]` rewrite rules — those are only
+- The repository checkout carries no local `[url insteadOf]` rewrite rules - those are only
   permitted in the container's own system-wide git config, never something a PR branch could
   have smuggled in.
 - **The repository checkout carries no `.claude/settings.json`, `.claude/settings.local.json`,
@@ -384,7 +384,7 @@ session for that item starts with an empty directory, so the entrypoint runs a f
 ## Assumptions
 
 - The host has already loaded a usable SSH key (via `ssh-agent`) and GPG signing key before
-  `oneshot` ever tries to start a container — the entrypoint's checks exist to catch a *broken*
+  `oneshot` ever tries to start a container - the entrypoint's checks exist to catch a *broken*
   setup fast and clearly, not to set one up from nothing.
 - The image is rebuilt and re-pulled often enough that a fixed baked-in GitHub SSH host key
   doesn't itself become stale in a way that matters (GitHub host key rotations are rare and

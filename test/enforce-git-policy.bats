@@ -285,25 +285,25 @@ make_writable_repo() {
 }
 
 @test "command substitution without -C is blocked" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook_in_dir 'x=$(git rev-parse HEAD)'
     [ "${status}" -eq 2 ]
 }
 
 @test "command substitution with -C is allowed" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook_in_dir 'x=$(git -C . rev-parse HEAD)'
     [ "${status}" -eq 0 ]
 }
 
 @test "backtick command substitution without -C is blocked" {
-    # shellcheck disable=SC2016  # literal `...` — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal `...` - must reach the hook unexpanded
     run_hook_in_dir 'x=`git push`'
     [ "${status}" -eq 2 ]
 }
 
 @test "backtick command substitution with -C is allowed" {
-    # shellcheck disable=SC2016  # literal `...` — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal `...` - must reach the hook unexpanded
     run_hook_in_dir 'x=`git -C . push`'
     [ "${status}" -eq 0 ]
 }
@@ -319,31 +319,31 @@ make_writable_repo() {
 }
 
 @test "a command substitution inside double quotes is still checked" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook_in_dir 'echo "$(git push)"'
     [ "${status}" -eq 2 ]
 }
 
 @test "a hardened command substitution inside double quotes is allowed" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook_in_dir 'echo "$(git -C . push)"'
     [ "${status}" -eq 0 ]
 }
 
 @test "a bare git after a quoted close-paren inside a top-level command substitution is blocked" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook_in_dir '$(echo ")" && git push)'
     [ "${status}" -eq 2 ]
 }
 
 @test "a bare git after a quoted close-paren inside a top-level backtick substitution is blocked" {
-    # shellcheck disable=SC2016  # literal backticks — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal backticks - must reach the hook unexpanded
     run_hook_in_dir 'echo `echo ")" && git push`'
     [ "${status}" -eq 2 ]
 }
 
 @test "a hardened git after a quoted close-paren inside a top-level command substitution is allowed" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook_in_dir '$(echo ")" && git -C . push)'
     [ "${status}" -eq 0 ]
 }
@@ -1129,21 +1129,21 @@ line two" && git -C . push'
 # closed, letting the resulting -n bypass straight through unblocked.
 
 @test "a parameter expansion spliced into a bundle (e.g. -\${x}n) is blocked" {
-    # shellcheck disable=SC2016  # literal ${x} — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal ${x} - must reach the hook unexpanded
     run_hook_in_dir 'git -C . commit -${x}n -m "wip"'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'cannot be checked for a hook-bypass flag'* ]]
 }
 
 @test "a command substitution spliced into a bundle (e.g. -\$(true)n) is blocked" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook_in_dir 'git -C . commit -$(true)n -m "wip"'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'cannot be checked for a hook-bypass flag'* ]]
 }
 
 @test "a parameter expansion spliced into --no-verify is blocked" {
-    # shellcheck disable=SC2016  # literal ${x} — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal ${x} - must reach the hook unexpanded
     run_hook_in_dir 'git -C . push --no-${x}verify'
     [ "${status}" -eq 2 ]
     [[ "${output}" == *'cannot be checked for a hook-bypass flag'* ]]

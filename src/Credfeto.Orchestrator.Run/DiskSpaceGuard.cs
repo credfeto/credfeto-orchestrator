@@ -54,7 +54,7 @@ public sealed class DiskSpaceGuard
         if (available.Length == 0)
         {
             await this._log.WarnAsync(
-                message: "Could not determine available disk space — proceeding"u8.ToArray(),
+                message: "Could not determine available disk space - proceeding"u8.ToArray(),
                 cancellationToken: cancellationToken
             );
 
@@ -132,7 +132,7 @@ public sealed class DiskSpaceGuard
         }
 
         await this._log.WarnAsync(
-            message: "Insufficient disk space — skipping all work this cycle"u8.ToArray(),
+            message: "Insufficient disk space - skipping all work this cycle"u8.ToArray(),
             cancellationToken: cancellationToken
         );
 

@@ -15,7 +15,7 @@ tools this project depends on. `development-credfeto-tools` (stage 5) layers the
 
 ## Why this image exists
 
-`development-full` used to bake every .NET global tool — third-party and first-party alike —
+`development-full` used to bake every .NET global tool - third-party and first-party alike -
 under a single blind daily cache-bust, positioned early enough in that Dockerfile to invalidate
 everything downstream (skill clones, Claude Code hooks, the pre-commit orchestrator, and the
 whole build-time verification tail) once a day regardless of whether anything actually changed.
@@ -30,9 +30,9 @@ longer forces this layer to rebuild, and vice versa.
 A `NuGet.Config` is baked into the image at `/home/developer/.nuget/NuGet/NuGet.Config`. It
 clears the default NuGet source and registers three FunFair-specific caching proxies:
 
-- `Cache: api.nuget.org` — `https://api-nuget.markridgwell.com/v3/index.json`
-- `Cache: FunFair` — `https://funfair-nuget.markridgwell.com/index.json`
-- `Cache: FunFair (Prerelease)` — `https://funfair-prerelease-nuget.markridgwell.com/index.json`
+- `Cache: api.nuget.org` - `https://api-nuget.markridgwell.com/v3/index.json`
+- `Cache: FunFair` - `https://funfair-nuget.markridgwell.com/index.json`
+- `Cache: FunFair (Prerelease)` - `https://funfair-prerelease-nuget.markridgwell.com/index.json`
 
 The package restore cache is redirected to `/home/developer/.nuget-cache` (developer-owned) via
 `NUGET_PACKAGES` so that `dotnet restore` and `dotnet tool install -g` remain writable without
@@ -95,5 +95,5 @@ the container at runtime) if anything is missing:
   took effect).
 
 `development-full`'s own build-time sanity check still probes the full inherited toolchain
-end-to-end as an integration test — this stage's check exists to fail fast, at this layer,
+end-to-end as an integration test - this stage's check exists to fail fast, at this layer,
 instead of surfacing two images downstream.

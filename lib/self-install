@@ -60,11 +60,11 @@ _self_install_feed_read() {
     text=${text%.*}
     if [ "${status}" != 0 ]; then
         [ "${status}" = 3 ] \
-            || warn "${ORCHESTRATOR_CMD} discovery feed-response-field failed (exit ${status}) — reading the feed with jq instead"
+            || warn "${ORCHESTRATOR_CMD} discovery feed-response-field failed (exit ${status}) - reading the feed with jq instead"
         return 1
     fi
     if ! [[ "${text}" =~ ${_SELF_INSTALL_FEED_ANSWER_PATTERN} ]]; then
-        warn "${ORCHESTRATOR_CMD} discovery feed-response-field printed an answer the shell cannot read — reading the feed with jq instead"
+        warn "${ORCHESTRATOR_CMD} discovery feed-response-field printed an answer the shell cannot read - reading the feed with jq instead"
         return 1
     fi
     printf '%s' "${text}"
@@ -78,13 +78,13 @@ _self_install_newest_version() {
         prerelease) pattern='^[0-9]+([.][0-9]+){0,3}-main$' ;;
         stable) pattern='^[0-9]+([.][0-9]+){0,3}$' ;;
         *)
-            warn "Self-install: unknown ORCHESTRATOR_CMD_CHANNEL '${channel}' (expected prerelease or stable) — keeping the installed tool"
+            warn "Self-install: unknown ORCHESTRATOR_CMD_CHANNEL '${channel}' (expected prerelease or stable) - keeping the installed tool"
             return 1
             ;;
     esac
 
     if ! index=$(_self_install_fetch "${ORCHESTRATOR_CMD_FEED_URL%/}/${ORCHESTRATOR_CMD_PACKAGE_ID}/index.json"); then
-        warn "Self-install: could not read the version index from ${ORCHESTRATOR_CMD_FEED_URL} — keeping the installed tool"
+        warn "Self-install: could not read the version index from ${ORCHESTRATOR_CMD_FEED_URL} - keeping the installed tool"
         return 1
     fi
 
@@ -99,7 +99,7 @@ _self_install_newest_version() {
     fi
 
     if [ -z "${version}" ]; then
-        warn "Self-install: the feed lists no ${channel} version of ${ORCHESTRATOR_CMD_PACKAGE_ID} — keeping the installed tool"
+        warn "Self-install: the feed lists no ${channel} version of ${ORCHESTRATOR_CMD_PACKAGE_ID} - keeping the installed tool"
         return 1
     fi
     printf '%s' "${version}"
@@ -113,7 +113,7 @@ _self_install_wanted_version() {
     if [ -n "${ORCHESTRATOR_CMD_VERSION}" ]; then
         version="${ORCHESTRATOR_CMD_VERSION,,}"
         if ! [[ "${version}" =~ ${_SELF_INSTALL_VERSION_PATTERN} ]]; then
-            warn "Self-install: ORCHESTRATOR_CMD_VERSION '${ORCHESTRATOR_CMD_VERSION}' is not a package version — keeping the installed tool"
+            warn "Self-install: ORCHESTRATOR_CMD_VERSION '${ORCHESTRATOR_CMD_VERSION}' is not a package version - keeping the installed tool"
             return 1
         fi
         printf '%s' "${version}"
@@ -133,7 +133,7 @@ _self_install_wanted_version() {
 
     version=$(_self_install_newest_version "${channel}") || return 1
     if ! [[ "${version}" =~ ${_SELF_INSTALL_VERSION_PATTERN} ]]; then
-        warn "Self-install: the feed's newest ${channel} version '${version}' is not a usable version — keeping the installed tool"
+        warn "Self-install: the feed's newest ${channel} version '${version}' is not a usable version - keeping the installed tool"
         return 1
     fi
     printf '%s %s\n' "${channel}" "${version}" > "${cache}.tmp" && mv -f "${cache}.tmp" "${cache}"
@@ -160,7 +160,7 @@ _self_install_published_sha512() {
             || jq -r '.catalogEntry | if type == "object" then .["@id"] else . end | strings' <<< "${leaf}" 2> /dev/null) \
         || [ -z "${catalog_url}" ] \
         || ! entry=$(_self_install_fetch "${catalog_url}"); then
-        warn "Self-install: could not read the published hash of ${ORCHESTRATOR_CMD_PACKAGE_ID} ${version} — keeping the installed tool"
+        warn "Self-install: could not read the published hash of ${ORCHESTRATOR_CMD_PACKAGE_ID} ${version} - keeping the installed tool"
         return 1
     fi
 
@@ -172,7 +172,7 @@ _self_install_published_sha512() {
         hex=$(printf '%s' "${hash}" | base64 -d 2> /dev/null | od -An -v -tx1 | tr -d ' \n')
     fi
     if [ "${#hex}" -ne 128 ]; then
-        warn "Self-install: the feed publishes no SHA-512 hash for ${ORCHESTRATOR_CMD_PACKAGE_ID} ${version} — keeping the installed tool"
+        warn "Self-install: the feed publishes no SHA-512 hash for ${ORCHESTRATOR_CMD_PACKAGE_ID} ${version} - keeping the installed tool"
         return 1
     fi
     printf '%s' "${hex}"
@@ -183,7 +183,7 @@ _self_install_published_sha512() {
 _self_install_extract_binary() {
     local package="$1" target="$2" tool entries entry count
     if ! tool=$(_self_install_zip_tool); then
-        warn "Self-install: neither unzip nor bsdtar is installed, so the package cannot be unpacked — keeping the installed tool"
+        warn "Self-install: neither unzip nor bsdtar is installed, so the package cannot be unpacked - keeping the installed tool"
         return 1
     fi
 
@@ -195,7 +195,7 @@ _self_install_extract_binary() {
     entries=$(grep -E "^tools/[A-Za-z0-9.]+/linux-x64/${ORCHESTRATOR_CMD_BINARY//./[.]}\$" <<< "${entries}") || entries=""
     count=$(grep -c . <<< "${entries}")
     if [ "${count}" -ne 1 ]; then
-        warn "Self-install: the package holds ${count} linux-x64 ${ORCHESTRATOR_CMD_BINARY} binaries, not one — keeping the installed tool"
+        warn "Self-install: the package holds ${count} linux-x64 ${ORCHESTRATOR_CMD_BINARY} binaries, not one - keeping the installed tool"
         return 1
     fi
     entry="${entries}"
@@ -206,7 +206,7 @@ _self_install_extract_binary() {
         bsdtar -xOf "${package}" "${entry}" > "${target}" 2> /dev/null || { rm -f "${target}"; }
     fi
     if [ ! -s "${target}" ]; then
-        warn "Self-install: could not unpack ${entry} from the package — keeping the installed tool"
+        warn "Self-install: could not unpack ${entry} from the package - keeping the installed tool"
         return 1
     fi
     chmod 0755 "${target}"
@@ -218,18 +218,18 @@ _self_install_check_binary() {
     local binary="$1" version="$2" reported status=0 errors
     reported=$(timeout 30 "${binary}" --version 2> /dev/null) || status=$?
     if [ "${status}" -ne 0 ]; then
-        warn "Self-install: ${ORCHESTRATOR_CMD_BINARY} ${version} --version failed (exit ${status}) — keeping the installed tool"
+        warn "Self-install: ${ORCHESTRATOR_CMD_BINARY} ${version} --version failed (exit ${status}) - keeping the installed tool"
         return 1
     fi
     reported="${reported%%+*}"
     if [ "${reported,,}" != "${version}" ]; then
-        warn "Self-install: ${ORCHESTRATOR_CMD_BINARY} ${version} --version printed '${reported:0:80}', not ${version} — keeping the installed tool"
+        warn "Self-install: ${ORCHESTRATOR_CMD_BINARY} ${version} --version printed '${reported:0:80}', not ${version} - keeping the installed tool"
         return 1
     fi
 
     errors=$(timeout 120 "${binary}" --self-test 2>&1 > /dev/null) || status=$?
     if [ "${status}" -ne 0 ]; then
-        warn "Self-install: ${ORCHESTRATOR_CMD_BINARY} ${version} --self-test failed (exit ${status}): $(head -n 1 <<< "${errors}" | cut -c1-200) — keeping the installed tool"
+        warn "Self-install: ${ORCHESTRATOR_CMD_BINARY} ${version} --self-test failed (exit ${status}): $(head -n 1 <<< "${errors}" | cut -c1-200) - keeping the installed tool"
         return 1
     fi
 }
@@ -261,12 +261,12 @@ _self_install_version_in() {
 
     if ! _self_install_fetch "${ORCHESTRATOR_CMD_FEED_URL%/}/${id}/${version}/${id}.${version}.nupkg" 600 \
         > "${work}/package.nupkg"; then
-        warn "Self-install: could not download ${id} ${version} — keeping the installed tool"
+        warn "Self-install: could not download ${id} ${version} - keeping the installed tool"
         return 1
     fi
     actual=$(sha512sum < "${work}/package.nupkg" | awk '{ print $1 }')
     if [ "${actual}" != "${expected}" ]; then
-        warn "Self-install: ${id} ${version} does not match the SHA-512 the feed publishes — keeping the installed tool"
+        warn "Self-install: ${id} ${version} does not match the SHA-512 the feed publishes - keeping the installed tool"
         return 1
     fi
 
@@ -277,7 +277,7 @@ _self_install_version_in() {
     old=$(_self_install_current_version "${dir}")
     if ! { rm -rf "${dir:?}/${version}" && mv "${work}/${version}" "${dir}/${version}" \
         && _self_install_link "${dir}" current "${version}"; }; then
-        warn "Self-install: could not move ${version} into ${dir} — keeping the installed tool"
+        warn "Self-install: could not move ${version} into ${dir} - keeping the installed tool"
         return 1
     fi
     if [ -n "${old}" ] && [ "${old}" != "${version}" ]; then
@@ -299,12 +299,12 @@ _self_install_locked() {
     [[ "${minutes}" =~ ^[1-9][0-9]{0,5}$ ]] || minutes=60
     failed=$(cat "${dir}/failed-version" 2> /dev/null) || failed=""
     if [ "${failed}" = "${version}" ] && [ -n "$(find "${dir}/failed-version" -mmin "-${minutes}" 2> /dev/null)" ]; then
-        warn "Self-install: ${version} failed to install less than ${minutes} minutes ago — keeping the installed tool"
+        warn "Self-install: ${version} failed to install less than ${minutes} minutes ago - keeping the installed tool"
         return 1
     fi
 
     if ! work=$(mktemp -d "${dir}/.download.XXXXXX"); then
-        warn "Self-install: could not create a download directory in ${dir} — keeping the installed tool"
+        warn "Self-install: could not create a download directory in ${dir} - keeping the installed tool"
         return 1
     fi
     _self_install_version_in "${dir}" "${version}" "${work}" || status=$?
@@ -349,7 +349,7 @@ self_install_orchestrator_cmd() {
     [ "${ONESHOT_RUN_REEXEC}" != 1 ] || return 0
 
     if ! mkdir -p "${dir}" 2> /dev/null; then
-        warn "Self-install: could not create ${dir} — keeping the installed tool"
+        warn "Self-install: could not create ${dir} - keeping the installed tool"
         return 0
     fi
 
@@ -357,7 +357,7 @@ self_install_orchestrator_cmd() {
     # the other one. A subshell, so the lock's fd closes with it.
     (
         if ! flock --exclusive --nonblock 8; then
-            info "Self-install: another run is installing the tool — skipping"
+            info "Self-install: another run is installing the tool - skipping"
             exit 0
         fi
         _self_install_locked "${dir}"

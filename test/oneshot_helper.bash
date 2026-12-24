@@ -48,11 +48,11 @@ setup_main_mocks() {
     checkout_head_sha() { return 1; }
     pull_agent_image_once() { return 0; }
     make_stub podman 'exit 1'
-    # Default: no human-taken-over PR for an Issue (#1131) — tests that exercise the
+    # Default: no human-taken-over PR for an Issue (#1131) - tests that exercise the
     # stand-off paths override it individually. A PR's own stand-off (pr_standoff_verdict) is
     # answered by the tool stub's discovery pr-standoff stand-in, from the PR JSON the test gives.
     find_human_taken_over_pr_for_issue() { return 1; }
-    # Default: the auto-merge-unsupported board fallback never matches (#1479) — matches every
+    # Default: the auto-merge-unsupported board fallback never matches (#1479) - matches every
     # pre-existing test's expectation byte-for-byte, since pr_json_is_terminal's behaviour before
     # this fallback existed is exactly what "no fallback match" reproduces. Tests exercising the
     # fallback itself override this individually.
@@ -61,7 +61,7 @@ setup_main_mocks() {
     # tests above stay settled and no test reaches the real gh. Tests of the re-arm path override.
     repo_allows_auto_merge() { return 1; }
     arm_missing_auto_merge() { return 1; }
-    # Stub resolve_gh_me for the assignee standoff check (#1142) — no real gh call
+    # Stub resolve_gh_me for the assignee standoff check (#1142) - no real gh call
     # in integration tests.  := preserves any _GH_ME set directly by unit tests.
     resolve_gh_me()                      { _GH_ME="${_GH_ME:-testuser}"; return 0; }
     find_ai_instructions()      { printf '/mock/.ai-instructions\n'; }
@@ -81,7 +81,7 @@ setup_main_mocks() {
     compute_issue_fingerprint() { printf 'new-fp\n'; }
     save_pr_fingerprint()       { return 0; }
     save_issue_fingerprint()    { return 0; }
-    # Default: no unaddressed trusted comment recorded/observed (#1307) — tests exercising the
+    # Default: no unaddressed trusted comment recorded/observed (#1307) - tests exercising the
     # unaddressed-comment override (terminal-skip/non-agentic-rebase bypass, save timing) set
     # fetch_pr_json's "comments" and/or these individually.
     load_pr_last_agent_comment_seen()    { printf ''; }
@@ -89,7 +89,7 @@ setup_main_mocks() {
     fetch_pr_latest_trusted_comment_timestamp() { printf ''; }
     fingerprint_issue_json()    { printf 'issue-fp-default\n'; }
     load_issue_fingerprint()    { printf ''; }
-    # No Workflow board by default (#1204) — tests exercising board-approval behaviour override
+    # No Workflow board by default (#1204) - tests exercising board-approval behaviour override
     # these individually, matching how fetch_board_approved_items itself is a no-op when
     # _WF_PROJECT_ID is empty.
     discover_or_create_workflow_project() { return 0; }

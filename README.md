@@ -50,13 +50,13 @@ $XDG_CONFIG_HOME/orchestrator/tokens/<owner>
 The file should contain the raw OAuth token; any surrounding whitespace is stripped automatically.
 The token is scoped to the `claude` invocation via `env CLAUDE_CODE_OAUTH_TOKEN=...` and is never written to log output.
 
-**File permissions — set `600` to prevent other users from reading the token:**
+**File permissions - set `600` to prevent other users from reading the token:**
 
 ```sh
 chmod 600 "${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/tokens/<owner>"
 ```
 
-Example — storing a token for the `credfeto` owner:
+Example - storing a token for the `credfeto` owner:
 
 ```sh
 mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/tokens"
@@ -90,7 +90,7 @@ $XDG_CONFIG_HOME/orchestrator/.env
 
 (defaults to `~/.config/orchestrator/.env` when `$XDG_CONFIG_HOME` is not set)
 
-**File permissions — set `600` to prevent credentials being read by other users:**
+**File permissions - set `600` to prevent credentials being read by other users:**
 
 ```sh
 chmod 600 "${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/.env"
@@ -99,8 +99,8 @@ chmod 600 "${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/.env"
 ### GitHub CLI proxy (`GH_HOST` + `GH_TOKEN`)
 
 When `GH_HOST` and `GH_TOKEN` are both set, `oneshot` exports them as `GH_HOST` and
-`GH_ENTERPRISE_TOKEN` so that all `gh` CLI calls — both on the host and inside the agent
-container — route through the same GitHub API proxy:
+`GH_ENTERPRISE_TOKEN` so that all `gh` CLI calls - both on the host and inside the agent
+container - route through the same GitHub API proxy:
 
 ```dotenv
 GH_HOST=github-api.example.com
@@ -160,7 +160,7 @@ incident is serious when its impact is **major** or **critical**, or when one of
 it names is in **partial outage** or **major outage**. It logs one line:
 
 ```text
-GitHub incident open (<incident name>, since <start time>) — skipping work this tick
+GitHub incident open (<incident name>, since <start time>) - skipping work this tick
 ```
 
 and exits 0, as the low-disk-space skip does, so the systemd unit does not record a failure.
@@ -172,7 +172,7 @@ in a tick the gate stops, so no idle budget is charged and no PR is parked.
 
 - A minor incident on one of those components (minor or no impact, with the component only
   degraded) does not stop the tick: GitHub still works, so `oneshot` logs
-  `GitHub incident open (<incident name>, since <start time>, <component>: <status>) — minor, continuing`
+  `GitHub incident open (<incident name>, since <start time>, <component>: <status>) - minor, continuing`
   and carries on.
 - Incidents only on other components (for example Codespaces, Copilot or Actions) do not stop
   the tick.
@@ -206,7 +206,7 @@ that message, `oneshot` treats it as a likely GitHub outage, because every furth
 tick would fail the same check. It logs:
 
 ```text
-pre-flight git SSH auth failed — treating as a likely GitHub outage, skipping the rest of this tick
+pre-flight git SSH auth failed - treating as a likely GitHub outage, skipping the rest of this tick
 ```
 
 picks no further items and exits 0, so the unit does not record a failure.
@@ -265,7 +265,7 @@ The item is never Blocked for this.
 
 It exists because every alert `oneshot` sends is one `oneshot` was healthy enough to send: a
 failure that stops it before it reaches its own notification code is invisible. Running the
-alert from a *separate* unit is what makes that class of failure audible — a stale podman
+alert from a *separate* unit is what makes that class of failure audible - a stale podman
 container name once made every invocation fail for 19.5 hours with no alert at all
 (credfeto-orchestrator#1361).
 
@@ -300,7 +300,7 @@ View [changelog](CHANGELOG.md)
 
 Additional documentation is in the [docs/](docs/) folder:
 
-- [Architecture](docs/architecture.md) — the map tying every subsystem doc together.
+- [Architecture](docs/architecture.md) - the map tying every subsystem doc together.
 - [How `oneshot` works](docs/oneshot.md)
 - [How the Workflow board works](docs/workflow-board.md)
 - [How fingerprinting works](docs/fingerprinting.md)
@@ -310,13 +310,13 @@ Additional documentation is in the [docs/](docs/) folder:
 - [How GitHub integration works](docs/github-integration.md)
 - [How Discord notifications work](docs/discord-notifications.md)
 - [How deployment and setup work](docs/deployment-and-setup.md)
-- [Development guide](docs/development/README.md) — how the scripts are written, tested and changed, with a guide for each script.
+- [Development guide](docs/development/README.md) - how the scripts are written, tested and changed, with a guide for each script.
 
 ## Operational tasks
 
 Re-runnable prompts for operating the live fleet are in the [tasks/](tasks/) folder:
 
-- [Fleet health check](tasks/healthcheck.md) — paste into a Claude Code session to check both
+- [Fleet health check](tasks/healthcheck.md) - paste into a Claude Code session to check both
   owners' services on `nanoclaw.lan` for wedged loops, unit failures, container-name orphans,
   host-resource problems and new permission denials. Tests for the *absence of expected
   success* as well as the presence of errors, because every failure that stops Claude starting

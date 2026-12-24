@@ -22,8 +22,8 @@ setup() {
 
     # Override getent so get_owner_home resolves to a deterministic, test-controlled home
     # directory regardless of which user is looked up (some tests pass "root" or the real
-    # test-runner account as the unit user to exercise the ownership-heal ExecStartPre lines
-    # — see ownership_heal_cmd_for/local_ownership_heal_cmd_for below).
+    # test-runner account as the unit user to exercise the ownership-heal ExecStartPre lines -
+    # see ownership_heal_cmd_for/local_ownership_heal_cmd_for below).
     # shellcheck disable=SC2329
     getent() {
         printf '%s:x:1001:1001:Test User:%s:/bin/bash\n' "$1" "${TEST_TMP}/home"
@@ -42,7 +42,7 @@ teardown() {
 }
 
 # Asserts the self-update ExecStartPre lines: the fetch step, and the merge step's
-# retry-with-stale-lock-cleanup (#1298) — shared by both the default and --owner unit tests so
+# retry-with-stale-lock-cleanup (#1298) - shared by both the default and --owner unit tests so
 # the assertion is written once, not duplicated per test.
 assert_selfupdate_execstartpre() {
     local svc="$1"
@@ -140,7 +140,7 @@ run_execstartpre_cmd() {
 # text-surgery/retargeting needed.
 selfupdate_retry_cmd_for() {
     local repo_dir="$1"
-    # "timeout 30 /bin/sh -c '" is unique to the merge-retry line — the unrelated gpg-agent socket
+    # "timeout 30 /bin/sh -c '" is unique to the merge-retry line - the unrelated gpg-agent socket
     # step a few lines below also matches a bare "/bin/sh -c '".
     generated_execstartpre_cmd "timeout 30 /bin/sh -c '" "testuser" "${repo_dir}"
 }
@@ -148,14 +148,14 @@ selfupdate_retry_cmd_for() {
 @test "the merge ExecStartPre retry actually recovers from a stale nested lock file (#1298 regression, real repro)" {
     # Reproduces the exact failure the retry exists to recover from: a merge killed while
     # updating the branch ref leaves its lock at .git/refs/heads/<branch>.lock, not directly
-    # under .git/ — a flat .git/*.lock glob would miss it entirely.
+    # under .git/ - a flat .git/*.lock glob would miss it entirely.
     local repo="${TEST_TMP}/retry-repo"
     local remote
     remote=$(setup_local_git_remote "${repo}")
     advance_remote_main "${remote}" 1
     git -C "${repo}" fetch -q origin
 
-    # A lock from a process killed well before this tick — old enough that the age gate (-mmin
+    # A lock from a process killed well before this tick - old enough that the age gate (-mmin
     # +1, comfortably above the step's own 30-second timeout) must treat it as safe to clear.
     touch -d '-10 minutes' "${repo}/.git/refs/heads/main.lock"
 
@@ -169,7 +169,7 @@ selfupdate_retry_cmd_for() {
     [ "${head}" = "${output}" ]
 }
 
-@test "the merge ExecStartPre retry does NOT clear a fresh lock (#1298 review — must not race a sibling --owner unit's in-flight merge)" {
+@test "the merge ExecStartPre retry does NOT clear a fresh lock (#1298 review - must not race a sibling --owner unit's in-flight merge)" {
     # REPO_DIR is the SAME checkout for every --owner variant installed for this user (#1298
     # review). Without the age gate, this retry would delete a lock a DIFFERENT, concurrently-
     # running unit's merge is still legitimately holding, racing it. A fresh-mtime lock here
@@ -389,7 +389,7 @@ local_ownership_heal_cmd_for() {
     local svc="${TEST_TMP}/units/credfeto-orchestrator-testuser.service"
     [ -f "${svc}" ]
     # OnFailure points at a SEPARATE unit so alerting survives oneshot being too broken to
-    # report on itself — the whole reason the 19.5h outage went unnoticed.
+    # report on itself - the whole reason the 19.5h outage went unnoticed.
     grep -q "OnFailure=credfeto-orchestrator-testuser-failure.service" "${svc}"
 }
 
@@ -401,7 +401,7 @@ local_ownership_heal_cmd_for() {
     [ -f "${svc}" ]
     # StartLimitIntervalSec/StartLimitBurst rate-limit ALL starts, not just failed ones, so any
     # burst small enough to catch a wedged service also throttles a healthy one against the 30s
-    # timer — and a rate-limited unit self-clears anyway, so it never delivers the "stop until a
+    # timer - and a rate-limited unit self-clears anyway, so it never delivers the "stop until a
     # human looks" behaviour it appears to promise. Asserted absent so it cannot be reintroduced
     # without revisiting that reasoning.
     [ "$(grep -c '^StartLimitIntervalSec=' "${svc}")" -eq 0 ]
@@ -421,7 +421,7 @@ local_ownership_heal_cmd_for() {
     grep -q "TimeoutStopSec=90" "${svc}"
     # KillMode must stay at the default (control-group): it SIGTERMs the whole cgroup so podman
     # can tear the container down. KillMode=mixed would SIGTERM only the main process and SIGKILL
-    # podman after the timeout — re-creating the mid-teardown kill that caused #1361.
+    # podman after the timeout - re-creating the mid-teardown kill that caused #1361.
     [ "$(grep -c '^KillMode=' "${svc}")" -eq 0 ]
 }
 

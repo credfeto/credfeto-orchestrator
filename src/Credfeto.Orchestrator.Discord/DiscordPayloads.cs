@@ -26,7 +26,7 @@ public static class DiscordPayloads
         + " re-invoked to plan once in this Blocked spell.";
 
     public const string PrNeedsApprovalText =
-        "Auto-merge is armed and all required checks pass, but this PR has no approving review — it cannot merge"
+        "Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge"
         + " until a human approves it.";
 
     // The longest integer the tool passes on: jq keeps any number literal as written, but a longer one is not worth

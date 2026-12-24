@@ -107,7 +107,7 @@ read_token_if_safe() {
     [ -f "${token_file}" ] || return
     problem=$(token_file_problem "${token_file}" "${EUID}")
     if [ -n "${problem}" ]; then
-        warn "Token file ${token_file} is unsafe (${problem}) — expected a regular file you own with permissions 600; skipping"
+        warn "Token file ${token_file} is unsafe (${problem}) - expected a regular file you own with permissions 600; skipping"
         return
     fi
     tr -d '[:space:]' < "${token_file}"
@@ -116,7 +116,7 @@ read_token_if_safe() {
 # Outputs the OAuth token for the given owner, or empty string if not configured.
 # Lookup order:
 #   1. $XDG_CONFIG_HOME/orchestrator/tokens/<owner>  (preferred XDG location, defaults to ~/.config)
-#   2. Empty string — caller falls back to CLAUDE_CODE_OAUTH_TOKEN from the environment.
+#   2. Empty string - caller falls back to CLAUDE_CODE_OAUTH_TOKEN from the environment.
 # Token files must be readable only by the owner (chmod 600).
 load_token_for_owner() {
     local owner="$1"
@@ -290,7 +290,7 @@ validate_config() {
         done <<< "${answer}"
     fi
 
-    [ "${errors}" -eq 0 ] || die "Config validation failed — fix the above and re-run"
+    [ "${errors}" -eq 0 ] || die "Config validation failed - fix the above and re-run"
 }
 
 # Outputs the space free, in KiB, on the file system holding WORK (HOME when WORK is unset, empty or not a
@@ -315,7 +315,7 @@ check_disk_space() {
     local available_kb
     available_kb=$(disk_space_available_kb) || exit 1
     if ! [[ "${available_kb}" =~ ^[0-9]+$ ]]; then
-        warn "Could not determine available disk space — proceeding"
+        warn "Could not determine available disk space - proceeding"
         return 0
     fi
     [ "${available_kb}" -ge "${MIN_DISK_SPACE_KB}" ]
@@ -342,6 +342,6 @@ migrate_legacy_orchestrator_state() {
     if mv "${legacy_dir}" "${ORCHESTRATOR_STATE_DIR}" 2>/dev/null; then
         info "Migrated legacy session state from ${legacy_dir} to ${ORCHESTRATOR_STATE_DIR}"
     else
-        warn "Failed to migrate legacy session state from ${legacy_dir} to ${ORCHESTRATOR_STATE_DIR} — leaving both in place"
+        warn "Failed to migrate legacy session state from ${legacy_dir} to ${ORCHESTRATOR_STATE_DIR} - leaving both in place"
     fi
 }

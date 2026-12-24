@@ -16,7 +16,7 @@ public sealed class StaleCheckoutTests : TestBase
     private const string ONESHOT_DIR = "/o";
 
     private const string STALE =
-        "warn This checkout is 3 commit(s) behind origin/main \u2014 the self-update step did not converge "
+        "warn This checkout is 3 commit(s) behind origin/main - the self-update step did not converge "
         + "(see ai/local/debugging.instructions.md State Inventory #1)";
 
     private const string STATE_FILE = "/state/.self_update_stale_acme.state";

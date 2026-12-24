@@ -235,7 +235,7 @@ STUBEOF
 
 @test "board_substatus_for_item calls discover_or_create_workflow_project first (#1136 review)" {
     # Most notify_discord_blocked_item call sites fire before the per-item work block's own
-    # discovery call ever runs — board_substatus_for_item must trigger discovery itself so it
+    # discovery call ever runs - board_substatus_for_item must trigger discovery itself so it
     # doesn't always report Unknown for those.
     _WF_PROJECT_ID=""
     local call_log="${TEST_TMP}/discover_calls"
@@ -246,7 +246,7 @@ STUBEOF
 
 @test "board_substatus_for_item returns the resolved status name for a known item" {
     set_repo_context "org/repo"
-    # Simulates discovery having already resolved this repo's project — the fast-path guard
+    # Simulates discovery having already resolved this repo's project - the fast-path guard
     # in discover_or_create_workflow_project (_WF_CACHED_REPO == REPO_FULL) makes it a no-op
     # so it does not overwrite the project ID set up below via a real (unstubbed) discovery.
     _WF_CACHED_REPO="org/repo"
@@ -870,7 +870,7 @@ EOF
     git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q -m "coverage"
     git -C "${REPO_WORK_DIR}" push origin feature/cov >/dev/null 2>&1
     # The working tree is left checked out on feature/cov above, but the function must not rely
-    # on that — switch back to main to prove it reads via origin/<branch>, not the working tree.
+    # on that - switch back to main to prove it reads via origin/<branch>, not the working tree.
     git -C "${REPO_WORK_DIR}" checkout main >/dev/null 2>&1
     git -C "${REPO_WORK_DIR}" fetch origin >/dev/null 2>&1
 

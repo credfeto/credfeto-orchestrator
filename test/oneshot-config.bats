@@ -124,7 +124,7 @@ load oneshot_helper
 
 @test "load_token_for_owner rejects owners with invalid characters" {
     local bad
-    # shellcheck disable=SC2016  # 'owner$x' is a deliberate literal — testing that a '$' in the owner is rejected
+    # shellcheck disable=SC2016  # 'owner$x' is a deliberate literal - testing that a '$' in the owner is rejected
     for bad in 'owner;rm' 'owner space' 'owner/slash' 'owner$x' 'owner.dot'; do
         run load_token_for_owner "${bad}"
         [ "${status}" -eq 0 ]
@@ -651,7 +651,7 @@ write_validate_config_fixture() {
 
     run main
     [ "${status}" -eq 0 ]
-    # Valid repo name accepted — issue processed (then skipped as blocked)
+    # Valid repo name accepted - issue processed (then skipped as blocked)
     [[ "${output}" == *"Issue #1 in org/my-repo is blocked"* ]]
 }
 
@@ -667,12 +667,12 @@ write_validate_config_fixture() {
     # A transient PR-lookup failure must skip the item, not abort the run.
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"Failed to query open PRs for org/my-repo — skipping"* ]]
+    [[ "${output}" == *"Failed to query open PRs for org/my-repo - skipping"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
 
 @test "main accepts a repo name starting with underscore from priorities API" {
-    # GitHub allows repo names like _git_ignore_patterns — must not die with "Malformed"
+    # GitHub allows repo names like _git_ignore_patterns - must not die with "Malformed"
     setup_main_mocks
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"isaacs/_git_ignore_patterns","priority":1,"status":"Open","isOnHold":false}]'

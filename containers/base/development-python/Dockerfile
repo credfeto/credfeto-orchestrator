@@ -3,17 +3,17 @@
 FROM ghcr.io/credfeto/development-node:latest
 
 # ---- Build-time arguments ----------------------------------------------------
-# Trixie ships an old sqlfluff (3.3.1) — pinned-pip install gives us 4.x.
+# Trixie ships an old sqlfluff (3.3.1) - pinned-pip install gives us 4.x.
 ARG SQLFLUFF_VERSION=4.2.2
 
 # ---- Python tooling not available in apt -------------------------------------
 # The development-tools base image installs yamllint / ansible-lint / flake8 /
 # pylint / pre-commit from pip. What this stage adds on pip:
-#   - uv, ruff           — Astral toolchain, too new for stable Debian.
-#   - cfn-lint           — AWS CloudFormation linter, not in Debian.
-#   - sqlfluff           — Trixie ships 3.3.1; we want the 4.x line. Pin via
+#   - uv, ruff           - Astral toolchain, too new for stable Debian.
+#   - cfn-lint           - AWS CloudFormation linter, not in Debian.
+#   - sqlfluff           - Trixie ships 3.3.1; we want the 4.x line. Pin via
 #     SQLFLUFF_VERSION so rebuilds don't silently bump.
-#   - pre-commit-hooks   — provides ~20 console_script bins (check-merge-
+#   - pre-commit-hooks   - provides ~20 console_script bins (check-merge-
 #     conflict, end-of-file-fixer, etc.) that the credfeto pre-commit config
 #     calls as `language: system` entries. Without these the global pre-
 #     commit hook fails with "Executable check-merge-conflict not found".
@@ -27,7 +27,7 @@ ARG SQLFLUFF_VERSION=4.2.2
 # RECORD file (which apt-managed ones don't), so the upgrade attempt fails with
 # `error: uninstall-no-record-file`. `--ignore-installed` tells pip to skip
 # the uninstall step entirely and drop fresh copies into
-# /usr/local/lib/python3.X/dist-packages — that path has higher priority
+# /usr/local/lib/python3.X/dist-packages - that path has higher priority
 # than apt's /usr/lib path, so the new versions win at import time.
 # uv/ruff don't have this problem because they're standalone Rust binaries
 # with no Python dep tree to reconcile.
@@ -61,7 +61,7 @@ RUN { \
 #
 # pre-commit-hooks console_script bins are tiny argparse entry points that
 # don't support --version (just --help). Probe them by presence only using
-# `command -v` — the credfeto pre-commit config exercises each one at runtime
+# `command -v` - the credfeto pre-commit config exercises each one at runtime
 # as a `language: system` entry.
 # hadolint ignore=DL3001
 RUN set -e; \
@@ -89,7 +89,7 @@ RUN set -e; \
     if ! ssh -V >/dev/null 2>&1; then \
         echo "FATAL sanity: ssh -V did not exit 0" >&2; exit 1; \
     fi; \
-    echo "== HTTPS clone (dnyw4l3n13/scratch — sacrificial sanity target) =="; \
+    echo "== HTTPS clone (dnyw4l3n13/scratch - sacrificial sanity target) =="; \
     rm -rf /tmp/sanity-clone-python; \
     GIT_CONFIG_SYSTEM=/dev/null git clone --depth 1 \
         https://github.com/dnyw4l3n13/scratch.git /tmp/sanity-clone-python; \
@@ -107,7 +107,7 @@ RUN set -e; \
     for cmd in check-merge-conflict check-case-conflict end-of-file-fixer \
                trailing-whitespace-fixer detect-private-key; do \
         if ! command -v "$cmd" >/dev/null 2>&1; then \
-            echo "FATAL sanity: pre-commit-hooks bin '$cmd' is missing — run 'pip install pre-commit-hooks'" >&2; exit 1; \
+            echo "FATAL sanity: pre-commit-hooks bin '$cmd' is missing - run 'pip install pre-commit-hooks'" >&2; exit 1; \
         fi; \
     done; \
     echo "== all build-time checks passed =="

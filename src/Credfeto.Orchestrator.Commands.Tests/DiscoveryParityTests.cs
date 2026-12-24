@@ -1613,26 +1613,18 @@ public sealed class DiscoveryParityTests : TestBase
 
         if (status == 0)
         {
-            return "skip GitHub incident open (" + name + ", since " + rest + ") \u2014 skipping work this tick";
+            return "skip GitHub incident open (" + name + ", since " + rest + ") - skipping work this tick";
         }
 
         if (status == 2)
         {
-            return "warn Could not read GitHub status from "
-                + STATUS_URL
-                + " \u2014 carrying on as if GitHub is healthy";
+            return "warn Could not read GitHub status from " + STATUS_URL + " - carrying on as if GitHub is healthy";
         }
 
         string[] second = rest.Split(separator: '\t', count: 2);
         string tail = second.Length == 2 ? second[1] : rest;
 
-        return "warn GitHub incident open ("
-            + name
-            + ", since "
-            + second[0]
-            + ", "
-            + tail
-            + ") \u2014 minor, continuing";
+        return "warn GitHub incident open (" + name + ", since " + second[0] + ", " + tail + ") - minor, continuing";
     }
 
     private async Task AddListAsync(List<string> args, string option, string list)

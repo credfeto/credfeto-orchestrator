@@ -371,7 +371,7 @@ preflight 1" ]
         [ "$(grep -c "state [a-z-]* failed (exit ${tool_status}); taking the state change as not made" <<< "${stderr}")" \
             -eq "$([ "${tool_status}" = 127 ] && printf 7 || printf 6)" ]
         [[ "${stderr}" == *"Failed to cache the pre-check result for PullRequest_7 at abc; the next session on it runs the check again"* ]]
-        [[ "${stderr}" == *"Failed to write last-diagnostic marker for PullRequest #7 — a later Blocked comment will not include it"* ]]
+        [[ "${stderr}" == *"Failed to write last-diagnostic marker for PullRequest #7 - a later Blocked comment will not include it"* ]]
         [[ "${stderr}" == *"Failed to write pull-duration file: ${ORCHESTRATOR_STATE_DIR}/owner/pull-durations"* ]]
         [[ "${stderr}" == *"Failed to append the session outcome for PullRequest #7 to ${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-28: the daily digest will not count it"* ]]
         [[ "${stderr}" != *"in bash instead"* ]]

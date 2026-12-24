@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1.7
-# development-tools base image — CI/CD and linting toolchain, no entrypoint or
+# development-tools base image - CI/CD and linting toolchain, no entrypoint or
 # workspace setup.
 #
 # This image packages the full suite of development and linting tools used by
 # the credfeto orchestrator: static analysers, linters, the GitHub CLI, .NET
 # SDK, and various language-specific tooling. It intentionally contains no
-# application source, entrypoint scripts, or user workspace — those belong in
+# application source, entrypoint scripts, or user workspace - those belong in
 # the customisation layer that FROMs this image.
 #
 # Built and pushed daily by .github/workflows/build-development-tools.yml as
@@ -16,7 +16,7 @@
 # toolchain.
 
 # ---- composite-action-lint builder (Go multi-stage) -------------------------
-# bettermarks/composite-action-lint ships no GitHub releases — it's a Go CLI
+# bettermarks/composite-action-lint ships no GitHub releases - it's a Go CLI
 # meant to be `go install`d. We build it once in a throwaway Go stage so the
 # final image doesn't carry the ~500 MB Go toolchain. Pinned to upstream
 # master with a daily/SHA cache-bust below; HEAD is captured for the .env.
@@ -46,7 +46,7 @@ FROM debian:trixie-slim
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # ---- Build-time arguments ----------------------------------------------------
-# Pin CLI versions for reproducibility. Bump deliberately — unpinned installs
+# Pin CLI versions for reproducibility. Bump deliberately - unpinned installs
 # silently pick up the latest and can break in lockstep across all users.
 ARG HADOLINT_VERSION=v2.17.0
 ARG HADOLINT_SHA256_AMD64=f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3
@@ -131,33 +131,33 @@ RUN useradd -m -s /bin/bash developer
 # via debconf so the install is fully non-interactive.
 #
 # Package notes:
-#   bubblewrap — provides bwrap; required for Claude Code's own Linux Bash-tool
+#   bubblewrap - provides bwrap; required for Claude Code's own Linux Bash-tool
 #                      sandbox (bwrap-based unprivileged-namespace sandboxing) to
 #                      initialize inside the agent container. Absent, the sandbox
 #                      fails closed and denies every command needing an escape from
 #                      it (redirect/write outside the registered directories,
-#                      dangerouslyDisableSandbox) regardless of path or flags —
+#                      dangerouslyDisableSandbox) regardless of path or flags -
 #                      see credfeto-orchestrator#1351.
-#   tini       — correct PID 1 / signal forwarding
-#   shfmt      — shell formatter and parser. From Debian rather than the
+#   tini       - correct PID 1 / signal forwarding
+#   shfmt      - shell formatter and parser. From Debian rather than the
 #                      upstream mvdan/sh release binary, whose bundled Go
 #                      standard library can carry CVEs until upstream rebuilds;
 #                      Debian's package is rebuilt and patched with the
 #                      distribution. The Claude Code hooks parse every Bash
 #                      command with `shfmt --tojson` and handle both the
 #                      pre-3.14 and 3.14+ AST encodings.
-#   parallel   — parrallel task execution e.g. with bats
-#   libicu76   — ICU Unicode library (required by .NET)
-#   libxml2-utils — provides xmllint (used by the credfeto pre-commit chain)
-#   ttf-mscorefonts-installer — real MS fonts needed by tools (e.g.
+#   parallel   - parrallel task execution e.g. with bats
+#   libicu76   - ICU Unicode library (required by .NET)
+#   libxml2-utils - provides xmllint (used by the credfeto pre-commit chain)
+#   ttf-mscorefonts-installer - real MS fonts needed by tools (e.g.
 #                      SixLabors.Fonts) that match by internal family-name
 #                      records rather than fontconfig aliases
-#   procps     — provides ps/pkill/free; needed by .NET benchmark tooling
+#   procps     - provides ps/pkill/free; needed by .NET benchmark tooling
 #                      (BenchmarkDotNet process-priority/affinity handling),
 #                      e.g. funfair-server-code-analysis#463
-#   python3-venv — provides ensurepip/the venv module, which python3-pip alone does
+#   python3-venv - provides ensurepip/the venv module, which python3-pip alone does
 #                      not; without it `python3 -m venv` fails outright (#1289)
-#   shellcheck, devscripts (checkbashisms) — from trixie-backports: trixie's
+#   shellcheck, devscripts (checkbashisms) - from trixie-backports: trixie's
 #                      shellcheck lags the version developer machines and
 #                      super-linter run, so the findings differ. Backports
 #                      has apt pin priority 100, so only the -t trixie-backports
@@ -247,18 +247,18 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o 
 # Route gh CLI traffic through the local credfeto/github-api-proxy by default.
 # The proxy validates a fake "proxy token" (held in OneCLI's vault), swaps
 # it for the real GitHub PAT (which lives only in the proxy's .env), and
-# forwards to api.github.com — blocking all git-write operations on the way.
+# forwards to api.github.com - blocking all git-write operations on the way.
 # The real PAT NEVER enters this container.
 #
 # GH_ENTERPRISE_TOKEN is a sentinel placeholder. gh sends it in the
 # Authorization header; OneCLI's egress middleware substitutes it for the
 # actual fake-proxy-token before the request reaches the proxy. Any non-empty
-# string works here — gh doesn't validate the token format upfront. The
+# string works here - gh doesn't validate the token format upfront. The
 # "ghp_PLACEHOLDER…" shape makes accidental leaks visually obvious as a
 # placeholder rather than confused with a real PAT.
 #
 # Override per-spawn by exporting GH_HOST / GH_ENTERPRISE_TOKEN in the host
-# env — those take precedence over these defaults.
+# env - those take precedence over these defaults.
 ENV GH_HOST=github-api.markridgwell.com
 # hadolint ignore=DL3064
 ENV GH_ENTERPRISE_TOKEN=ghp_PLACEHOLDER_OneCLI_substitutes_this_at_egress
@@ -275,7 +275,7 @@ RUN mkdir -p /home/developer/.config/gh \
     && printf 'git_protocol: ssh\n' > /home/developer/.config/gh/config.yml \
     && chown -R developer:developer /home/developer/.config/gh
 
-# ---- hadolint — Dockerfile linter -------------------------------------------
+# ---- hadolint - Dockerfile linter -------------------------------------------
 # Static binary; arch suffix differs (x86_64 / arm64). Downloaded from the
 # GitHub releases page for the pinned HADOLINT_VERSION.
 # SHA256 verified against the per-file .sha256 published alongside each release.
@@ -291,9 +291,9 @@ RUN ARCH=$(dpkg --print-architecture) \
     && chmod 0755 /usr/local/bin/hadolint \
     && hadolint --version
 
-# ---- dotenv-linter — .env file linter ----------------------------------------
+# ---- dotenv-linter - .env file linter ----------------------------------------
 # Static binary shipped as a .tar.gz archive. Arch suffix follows the dotenv-
-# linter release naming convention (x86_64 / aarch64 — note: Linux arm64 assets
+# linter release naming convention (x86_64 / aarch64 - note: Linux arm64 assets
 # are named aarch64, not arm64).
 # SHA256 verified against the downloaded archive before extraction.
 RUN ARCH=$(dpkg --print-architecture) \
@@ -310,9 +310,9 @@ RUN ARCH=$(dpkg --print-architecture) \
     && rm /tmp/dotenv-linter.tgz \
     && dotenv-linter --version
 
-# ---- sqlcmd (microsoft/go-sqlcmd) — modern SQL Server CLI -------------------
+# ---- sqlcmd (microsoft/go-sqlcmd) - modern SQL Server CLI -------------------
 # Static Go binary; replaces the legacy mssql-tools sqlcmd. Asset name is
-# unversioned (sqlcmd-linux-<arch>.tar.bz2) — version comes from the URL path.
+# unversioned (sqlcmd-linux-<arch>.tar.bz2) - version comes from the URL path.
 # SHA256 verified against the downloaded archive before extraction.
 RUN ARCH=$(dpkg --print-architecture) \
     && case "$ARCH" in \
@@ -328,7 +328,7 @@ RUN ARCH=$(dpkg --print-architecture) \
     && rm /tmp/sqlcmd.tar.bz2 \
     && sqlcmd --version
 
-# ---- actionlint — GitHub Actions workflow linter ----------------------------
+# ---- actionlint - GitHub Actions workflow linter ----------------------------
 # Static binary; downloaded directly from GitHub releases and verified against
 # the pinned SHA256 checksum. Replaces the former curl|bash installer to avoid
 # executing remotely-fetched code without integrity verification.
@@ -347,7 +347,7 @@ RUN ARCH=$(dpkg --print-architecture) \
     && chmod 0755 /usr/local/bin/actionlint \
     && actionlint -version
 
-# ---- zizmor — GitHub Actions security scanner --------------------------------
+# ---- zizmor - GitHub Actions security scanner --------------------------------
 # Static binary; downloaded directly from GitHub releases and verified against
 # the pinned SHA256 checksum. actionlint checks workflow syntax; zizmor checks
 # workflow security (template injection, credential persistence, permissions).
@@ -366,7 +366,7 @@ RUN ARCH=$(dpkg --print-architecture) \
     && chmod 0755 /usr/local/bin/zizmor \
     && zizmor --version
 
-# ---- trufflehog — secret scanner --------------------------------------------
+# ---- trufflehog - secret scanner --------------------------------------------
 # Static binary; downloaded directly from GitHub releases and verified against
 # the pinned SHA256 checksum. Replaces the former curl|bash installer to avoid
 # executing remotely-fetched code without integrity verification.
@@ -385,7 +385,7 @@ RUN ARCH=$(dpkg --print-architecture) \
     && chmod 0755 /usr/local/bin/trufflehog \
     && trufflehog --version
 
-# ---- trivy — dependency vulnerability scanner -------------------------------
+# ---- trivy - dependency vulnerability scanner -------------------------------
 # Static binary; downloaded directly from GitHub releases and verified against
 # the pinned SHA256 checksum. Asset naming uses "64bit"/"ARM64" rather than the
 # amd64/arm64 convention the other tools above use.
@@ -431,7 +431,7 @@ RUN ARCH=$(dpkg --print-architecture) \
     && ln -s /opt/codegraph/bin/codegraph /usr/local/bin/codegraph \
     && codegraph --version
 
-# ---- bats (bats-core) — Bash Automated Testing System -----------------------
+# ---- bats (bats-core) - Bash Automated Testing System -----------------------
 # Cloned at the pinned tag and checked against the pinned commit, so a moved
 # or re-pointed tag fails the build. install.sh copies bin/bats, libexec/ and
 # lib/bats-core into /usr/local; the clone is removed so no .git is left for an
@@ -465,7 +465,7 @@ RUN printf 'HEAD=%s\nUPSTREAM=%s\n' \
         || composite-action-lint --help >/dev/null 2>&1 \
         || test -x /usr/local/bin/composite-action-lint
 
-# ---- Claude Code apt source (keyring only — package installed in development-full) ----
+# ---- Claude Code apt source (keyring only - package installed in development-full) ----
 # The keyring and sources list entry are added here (stable, rarely changes)
 # so they are baked into the earliest base image. The actual claude-code
 # package is installed in development-full where it can be refreshed
@@ -529,7 +529,7 @@ ENV MSBUILDTERMINALLOGGER="auto"
 # spawned by the container entrypoint, but anything that runs through
 # /etc/profile (login shells, husky's `bash --login`, some pre-commit
 # invocations, sshd sessions) rebuilds PATH from scratch via
-# /etc/login.defs ENV_PATH and wipes /home/developer/.dotnet/tools —
+# /etc/login.defs ENV_PATH and wipes /home/developer/.dotnet/tools -
 # making every dotnet tool invisible exactly when the pre-commit hook tries
 # to run them. This profile.d snippet re-augments PATH for login shells.
 # Idempotent (uses `case` guard so sourcing multiple times is harmless).
@@ -544,11 +544,11 @@ RUN { \
 # Appends this stage's remaining explicitly-installed tool versions to the
 # report started by the dotnet SDK install above. Read back post-build by
 # .github/actions/report-installed-versions for the workflow job summary.
-# composite-action-lint's version is deliberately not repeated here — on
+# composite-action-lint's version is deliberately not repeated here - on
 # the push path, the workflow's "Summarise" step already prints it from
 # the pre-build git ls-remote resolution, and showing both there risks
 # confusing readers if the two (independently resolved, moments apart)
-# values ever disagree. (pull_request runs don't print it either way —
+# values ever disagree. (pull_request runs don't print it either way -
 # that step is push-only, matching every other pre-build-resolved value
 # in this repo's build-development-*.yml workflows.)
 # Locked down root:root 0444 once complete, matching other baked-in artefacts.
@@ -599,12 +599,12 @@ RUN set -e; \
     done; \
     echo "== Native AOT prerequisites (clang linker driver + zlib headers for ILCompiler) =="; \
     if [ ! -f /usr/include/zlib.h ]; then \
-        echo "FATAL sanity: /usr/include/zlib.h is missing — zlib1g-dev not installed?" >&2; exit 1; \
+        echo "FATAL sanity: /usr/include/zlib.h is missing - zlib1g-dev not installed?" >&2; exit 1; \
     fi; \
     echo "== shellcheck minimum version (0.11, matching developer machines) =="; \
     shellcheck_version=$(shellcheck --version | sed -n 's/^version: //p'); \
     if ! dpkg --compare-versions "${shellcheck_version}" ge 0.11; then \
-        echo "FATAL sanity: shellcheck '${shellcheck_version}' is older than 0.11 — not installed from trixie-backports?" >&2; exit 1; \
+        echo "FATAL sanity: shellcheck '${shellcheck_version}' is older than 0.11 - not installed from trixie-backports?" >&2; exit 1; \
     fi; \
     echo "== Python linters come from pip, not apt =="; \
     for cmd in ansible-lint flake8 pre-commit pylint yamllint; do \
@@ -627,7 +627,7 @@ RUN set -e; \
     if ! ssh -V >/dev/null 2>&1; then \
         echo "FATAL sanity: ssh -V did not exit 0" >&2; exit 1; \
     fi; \
-    echo "== HTTPS clone (dnyw4l3n13/scratch — sacrificial sanity target) =="; \
+    echo "== HTTPS clone (dnyw4l3n13/scratch - sacrificial sanity target) =="; \
     rm -rf /tmp/sanity-clone1; \
     GIT_CONFIG_SYSTEM=/dev/null git clone --depth 1 \
         https://github.com/dnyw4l3n13/scratch.git /tmp/sanity-clone1; \
@@ -636,7 +636,7 @@ RUN set -e; \
     rm -rf /tmp/sanity-venv; \
     python3 -m venv /tmp/sanity-venv; \
     /tmp/sanity-venv/bin/python3 -m pip --version >/dev/null 2>&1 \
-        || { echo "FATAL sanity: venv's pip is not functional — python3-venv/ensurepip broken" >&2; exit 1; }; \
+        || { echo "FATAL sanity: venv's pip is not functional - python3-venv/ensurepip broken" >&2; exit 1; }; \
     rm -rf /tmp/sanity-venv; \
     echo "== all build-time checks passed =="
 

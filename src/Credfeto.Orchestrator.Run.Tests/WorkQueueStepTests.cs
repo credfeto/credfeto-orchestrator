@@ -27,7 +27,7 @@ public sealed class WorkQueueStepTests : TestBase
     private const string FETCH_DIES = "die Failed to fetch priorities from file:///f/feed.json";
 
     private const string UNREADABLE =
-        "warn /t/tool discovery work-queue printed an answer the shell cannot read — cannot read the work list";
+        "warn /t/tool discovery work-queue printed an answer the shell cannot read - cannot read the work list";
 
     // Two items, one Issue and one pull request, and one ORCHESTRATOR_SKIP_REPOS entry that is not owner/name
     private const string TWO_ITEMS =
@@ -146,7 +146,7 @@ public sealed class WorkQueueStepTests : TestBase
             expected:
             [
                 FETCHING,
-                $"warn /t/tool discovery work-queue failed (exit {status}) — cannot read the work list",
+                $"warn /t/tool discovery work-queue failed (exit {status}) - cannot read the work list",
                 LIST_DIES,
             ],
             actual: log.Lines
@@ -163,7 +163,7 @@ public sealed class WorkQueueStepTests : TestBase
 
         Assert.Equal(expected: 1, actual: outcome.StopStatus);
         Assert.Equal(
-            expected: "warn /t/tool discovery work-queue failed (exit 1) — cannot read the work list",
+            expected: "warn /t/tool discovery work-queue failed (exit 1) - cannot read the work list",
             actual: log.Lines[1]
         );
     }

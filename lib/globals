@@ -2,7 +2,7 @@
 # Global state for oneshot: config env-var defaults, mutable counters, and the associative-array
 # caches used by the Workflow-board functions in lib/workflow-board.
 #
-# This file must be sourced FIRST, before any other lib/* file — every other library reads or
+# This file must be sourced FIRST, before any other lib/* file - every other library reads or
 # writes globals declared here, and bash requires an associative array to be `declare -A`'d
 # before any assignment into it. Declarations only: no function definitions, no I/O, no command
 # calls.
@@ -66,7 +66,7 @@ WORK="${XDG_PROJECTS_DIR:-${HOME}/work}"
 # shellcheck disable=SC2034  # read by lib/core, lib/discord, lib/git, lib/state and oneshot after sourcing
 ORCHESTRATOR_STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/orchestrator"
 # Set to 1 by invoke_claude after its first successful pull in this process. Deliberately NOT
-# seeded from the environment (no ${VAR:-0} indirection) — an inherited value would let a stray
+# seeded from the environment (no ${VAR:-0} indirection) - an inherited value would let a stray
 # export permanently suppress image pulls for a whole run.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=0
@@ -78,7 +78,7 @@ CONTAINER_RULES_PATH="/workspace/rules"
 # scratch space (mktemp -d on the host, bind-mounted read-write; entrypoint.sh exports
 # TMPDIR/TMP/TEMP/XDG_RUNTIME_DIR pointing here, matching this same fixed path as a hardcoded
 # default) for the #1351 experiment testing whether Claude Code's own file-write trust
-# boundary — independent of permissions.allow — respects --add-dir for redirect targets outside
+# boundary - independent of permissions.allow - respects --add-dir for redirect targets outside
 # the repo checkout. Not one of the persistent sessions/plans/cache/backups state dirs.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 CONTAINER_SCRATCH_PATH="/workspace/tmp"
@@ -86,7 +86,7 @@ CONTAINER_SCRATCH_PATH="/workspace/tmp"
 # Bump whenever a field is added to or removed from fingerprint_issue_json or
 # fingerprint_pr_json (lib/fingerprints). Prepended to every computed fingerprint so a saved
 # fingerprint from a prior schema always compares unequal to a freshly computed one, forcing a
-# recheck of every open Issue/PR on the next tick each is seen — a deliberate, one-line way to
+# recheck of every open Issue/PR on the next tick each is seen - a deliberate, one-line way to
 # invalidate every cached fingerprint fleet-wide, decoupled from whether the jq filter's output
 # text happens to differ (which incidental/cosmetic filter edits could otherwise trigger by
 # accident). This is NOT overridable from the environment: it describes what the code hashes,
@@ -296,8 +296,8 @@ ORCHESTRATOR_CMD_VERSION="${ORCHESTRATOR_CMD_VERSION:-}"
 ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES="${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES:-60}"
 
 # Conservative pre-send guard against grossly oversized prompts.
-# The launch prompt is deliberately tiny ("Work on <item> in <repo>") — everything of
-# substance lives in the generated CLAUDE.md — so this cap is only a sanity backstop and
+# The launch prompt is deliberately tiny ("Work on <item> in <repo>") - everything of
+# substance lives in the generated CLAUDE.md - so this cap is only a sanity backstop and
 # is NOT the mechanism that prevents "Prompt is too long".  That failure comes from
 # accumulated conversation over many turns exceeding the model context window; the
 # phase-per-invocation design (fresh session, one phase, then stop) is what bounds it.
@@ -654,13 +654,13 @@ MIN_REVIEW_CONVERGENCE_ROUNDS="${MIN_REVIEW_CONVERGENCE_ROUNDS:-3}"
 # require the agent to post on every round of that phase that continues, and
 # _round_marker_and_cap_for_substatus (lib/workflow-board) greps the PR's comment history for to
 # count how many rounds have run, for the Discord round-progress display (#1375). Defined once
-# here and referenced from both sides so a future reword of either can't silently desync the two
-# — an earlier version of this feature hardcoded the same three literals independently in each
+# here and referenced from both sides so a future reword of either can't silently desync the two -
+# an earlier version of this feature hardcoded the same three literals independently in each
 # file, with nothing to catch a drift between them. Not overridable via the environment, unlike
 # the budgets above: these are internal wire-format constants between two parts of this codebase,
 # not an operator-facing tuning knob. ROUND_MARKER_COVERAGE is not a marker invented for this
-# purpose — it's a substring of PHASE G's own pre-existing decision-procedure line format
-# ("<lang> <pct>% < main <pct>% - returning to Development") — but is still defined here rather
+# purpose - it's a substring of PHASE G's own pre-existing decision-procedure line format
+# ("<lang> <pct>% < main <pct>% - returning to Development") - but is still defined here rather
 # than left as an independently-hardcoded literal, for the same single-source-of-truth reason as
 # the other three (see _round_marker_and_cap_for_substatus's own comment).
 # shellcheck disable=SC2034  # read by lib/prompts and lib/workflow-board after sourcing
@@ -716,7 +716,7 @@ unset _max_pr_total_invocations_computed_default
 # Runaway backstop for Issues: max agent invocations spent on one Issue before marking it
 # Blocked for a human. MAX_PR_TOTAL_INVOCATIONS is PR-only; an Issue that keeps being worked
 # without producing a PR (agent keeps planning/erroring and posting comments) re-fires every
-# tick with no cap (#1093). Default is lower than the PR cap — the Issue-only phase count
+# tick with no cap (#1093). Default is lower than the PR cap - the Issue-only phase count
 # (plan → produce PR) should be small; once a PR exists the PR backstop takes over.
 MAX_ISSUE_TOTAL_INVOCATIONS="${MAX_ISSUE_TOTAL_INVOCATIONS:-15}"
 [[ "${MAX_ISSUE_TOTAL_INVOCATIONS}" =~ ^[1-9][0-9]*$ ]] || MAX_ISSUE_TOTAL_INVOCATIONS=15
@@ -725,7 +725,7 @@ MAX_ISSUE_TOTAL_INVOCATIONS="${MAX_ISSUE_TOTAL_INVOCATIONS:-15}"
 # before parking it.  Phases that advance the board without pushing (a clean code/security
 # review, or the finalize step on a repo where auto-merge cannot be enabled) do not change the
 # fingerprint, so the orchestrator re-invokes an unchanged non-terminal PR to let the next phase
-# run — but only up to this many times, so a PR that is genuinely done just goes quiet.
+# run - but only up to this many times, so a PR that is genuinely done just goes quiet.
 # Override with MAX_PR_IDLE_INVOCATIONS in the environment before calling oneshot.
 MAX_PR_IDLE_INVOCATIONS="${MAX_PR_IDLE_INVOCATIONS:-5}"
 [[ "${MAX_PR_IDLE_INVOCATIONS}" =~ ^[1-9][0-9]*$ ]] || MAX_PR_IDLE_INVOCATIONS=5
@@ -745,7 +745,7 @@ MAX_ISSUE_IDLE_INVOCATIONS="${MAX_ISSUE_IDLE_INVOCATIONS:-5}"
 # How many times oneshot will auto-clear the Blocked label on a PR the agent itself diagnosed as
 # blocked by an environment/infrastructure failure (#1118) once a newer agent image has been
 # built. Bounds the (rare, low-frequency) case where the "environment" diagnosis was actually
-# wrong — a real code bug mistaken for one — which would otherwise auto-clear and immediately
+# wrong - a real code bug mistaken for one - which would otherwise auto-clear and immediately
 # re-block every time the image happens to rebuild, forever, with no human ever notified.
 # Override with MAX_PR_ENV_AUTO_UNBLOCKS.
 MAX_PR_ENV_AUTO_UNBLOCKS="${MAX_PR_ENV_AUTO_UNBLOCKS:-3}"
@@ -772,12 +772,12 @@ AUTOSTASH_KEEP="${AUTOSTASH_KEEP:-20}"
 [[ "${AUTOSTASH_KEEP}" =~ ^[1-9][0-9]*$ ]] || AUTOSTASH_KEEP=20
 
 # How many CONSECUTIVE agent-container failures before Claude ever starts (invoke_claude
-# returning 2 — see run_claude_fresh, #1133) caused by the host (PREFLIGHT_FAILURE_KIND
+# returning 2 - see run_claude_fresh, #1133) caused by the host (PREFLIGHT_FAILURE_KIND
 # github-ssh-auth or name-conflict) an item tolerates before being marked Blocked for a human.
 # The entrypoint refusing the item's own checkout (kind container) never counts here and never
 # Blocks: it is recorded against the image and skipped until that changes (lib/state). This budget is separate from MAX_PR_TOTAL_INVOCATIONS/MAX_ISSUE_TOTAL_INVOCATIONS,
 # which a pre-flight failure never touches: without a SEPARATE escalation path, a persistently
-# broken container (bad image, always-failing pre-flight check) would retry silently forever —
+# broken container (bad image, always-failing pre-flight check) would retry silently forever -
 # previously any such failure called die(), killing the whole oneshot run and giving an
 # operator an immediate, visible signal; #1133's fix to stop killing the run for a genuinely
 # transient failure must not also remove the only escalation path for a non-transient one
@@ -831,7 +831,7 @@ GH_USER_RETRY_DELAY_SECS="${GH_USER_RETRY_DELAY_SECS:-2}"
 [[ "${GH_USER_RETRY_DELAY_SECS}" =~ ^[0-9]+$ ]] || GH_USER_RETRY_DELAY_SECS=2
 
 # How many times to retry fetching the priorities feed, and how long to wait between attempts,
-# before giving up. This is the single most load-bearing network call in the script — a transient
+# before giving up. This is the single most load-bearing network call in the script - a transient
 # blip here must not be reported to the operator as a healthy "no work" run (#1089). Overridable
 # from the environment (tests set the delay to 0 to keep the suite fast).
 PRIORITIES_FETCH_RETRY_ATTEMPTS="${PRIORITIES_FETCH_RETRY_ATTEMPTS:-3}"
@@ -840,7 +840,7 @@ PRIORITIES_FETCH_RETRY_DELAY_SECS="${PRIORITIES_FETCH_RETRY_DELAY_SECS:-2}"
 [[ "${PRIORITIES_FETCH_RETRY_DELAY_SECS}" =~ ^[0-9]+$ ]] || PRIORITIES_FETCH_RETRY_DELAY_SECS=2
 
 # Same retry treatment for the per-item gh fetches (fetch_pr_json/fetch_issue_json) called
-# throughout the main loop — a transient blip on any one of these previously died the whole run
+# throughout the main loop - a transient blip on any one of these previously died the whole run
 # and threw away every other priority item in the cycle (#1090). Overridable from the environment
 # (tests set the delay to 0 to keep the suite fast).
 GH_ITEM_FETCH_RETRY_ATTEMPTS="${GH_ITEM_FETCH_RETRY_ATTEMPTS:-3}"
@@ -848,7 +848,7 @@ GH_ITEM_FETCH_RETRY_ATTEMPTS="${GH_ITEM_FETCH_RETRY_ATTEMPTS:-3}"
 GH_ITEM_FETCH_RETRY_DELAY_SECS="${GH_ITEM_FETCH_RETRY_DELAY_SECS:-2}"
 [[ "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" =~ ^[0-9]+$ ]] || GH_ITEM_FETCH_RETRY_DELAY_SECS=2
 
-# Same retry treatment for the repo-collaborators fetch inside get_trusted_logins — a transient
+# Same retry treatment for the repo-collaborators fetch inside get_trusted_logins - a transient
 # blip here previously got swallowed and cached as a silently shrunken (but valid-looking) trust
 # list for the rest of the item's processing (#1094). Overridable from the environment (tests
 # set the delay to 0 to keep the suite fast).
@@ -1005,7 +1005,7 @@ SESSION_TOOL_DENIED_QUIT=0
 # shellcheck disable=SC2034  # read by lib/state after sourcing
 SESSION_RESULT_TEXT=""
 
-# Workflow project cache — populated by discover_or_create_workflow_project (lib/workflow-board).
+# Workflow project cache - populated by discover_or_create_workflow_project (lib/workflow-board).
 # Empty _WF_PROJECT_ID disables all update_workflow_status calls (no-op mode). _WF_STATUS_FIELD_ID
 # is the project's built-in "Status" field, which carries the workflow states (#1519).
 _WF_PROJECT_ID=""
@@ -1034,13 +1034,13 @@ _WF_CREATION_FAILED=""
 # rather than work an item on a board that is not converted (#1519).
 _WF_CONVERSION_FAILED=""
 
-# Board-approved items cache — populated by fetch_board_approved_items.
+# Board-approved items cache - populated by fetch_board_approved_items.
 # Keys are "owner/repo/number"; value is "1" when issue is in Approved status.
 declare -gA _WF_APPROVED_ITEMS
 # Per-repo fetch guard: value "1" means fetch_board_approved_items has already run for that repo.
 declare -gA _WF_APPROVED_FETCHED
 
-# Board item-status cache — populated by fetch_board_item_statuses (#1136).
+# Board item-status cache - populated by fetch_board_item_statuses (#1136).
 # Keys are "owner/repo/number"; value is the Workflow Status field's current option ID for
 # that item. Covers BOTH Issues and PRs (unlike _WF_APPROVED_ITEMS, which only ever needs
 # Issues for the plan-approval flow).
@@ -1051,7 +1051,7 @@ declare -gA _WF_ITEM_STATUS_FETCHED
 # values present / absent / unknown. Filled lazily, only for items the board listing missed.
 declare -gA _WF_ITEM_BOARD_PRESENCE
 
-# Per-repo allow_auto_merge cache — populated by repo_allows_auto_merge (lib/github-status, #1798).
+# Per-repo allow_auto_merge cache - populated by repo_allows_auto_merge (lib/github-status, #1798).
 # Keys are "owner/repo"; value is "true" or "false" as the repository settings read.
 declare -gA _REPO_AUTO_MERGE_ALLOWED
 

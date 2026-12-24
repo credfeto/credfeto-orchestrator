@@ -135,7 +135,7 @@ public sealed class HostChecksTests : TestBase
                 "text   fix one\n",
                 "text    and more\n",
                 "text \n✗ two\n",
-                "die Config validation failed — fix the above and re-run",
+                "die Config validation failed - fix the above and re-run",
             ],
             actual: log.Lines
         );
@@ -200,7 +200,7 @@ public sealed class HostChecksTests : TestBase
             [
                 "die Signing key "
                     + KEY
-                    + " is set in .env but not found in the GPG keyring — import it with 'gpg --import <key-file>'",
+                    + " is set in .env but not found in the GPG keyring - import it with 'gpg --import <key-file>'",
             ],
             actual: log.Lines
         );
@@ -274,14 +274,14 @@ public sealed class HostChecksTests : TestBase
                 "discord payload host-health --title Host Health: ssh_agent_no_keys --message Cannot preload SSH keys: no "
                     + "SSH keys could be loaded into the agent at `"
                     + SOCKET
-                    + "` — import a key with 'ssh-add <key-file>' on the host.",
+                    + "` - import a key with 'ssh-add <key-file>' on the host.",
                 "curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"payload\":1} https://a >null",
                 "record /state /state/.host_health_ssh_agent_no_keys__global.state 1766000000\n",
             ],
             actual: tools.Calls.Skip(4).ToList()
         );
         Assert.Equal(
-            expected: ["die ssh-add: no SSH keys could be loaded — import a key with 'ssh-add <key-file>'"],
+            expected: ["die ssh-add: no SSH keys could be loaded - import a key with 'ssh-add <key-file>'"],
             actual: log.Lines
         );
     }
@@ -312,7 +312,7 @@ public sealed class HostChecksTests : TestBase
             [
                 "die ssh-add: cannot connect to the agent at "
                     + SOCKET
-                    + " — the socket exists but nothing is listening on it",
+                    + " - the socket exists but nothing is listening on it",
             ],
             actual: log.Lines
         );
@@ -344,7 +344,7 @@ public sealed class HostChecksTests : TestBase
                     + "); cannot tell whether the agent holds a key",
                 "die Cannot tell whether the agent at "
                     + SOCKET
-                    + " holds a key — "
+                    + " holds a key - "
                     + COMMAND
                     + " agent ssh-key-state gave no answer",
             ],
@@ -423,7 +423,7 @@ public sealed class HostChecksTests : TestBase
                 "warn Discord: failed to build host health payload",
                 "die ssh-add: cannot connect to the agent at "
                     + SOCKET
-                    + " — the socket exists but nothing is listening on it",
+                    + " - the socket exists but nothing is listening on it",
             ],
             actual: log.Lines
         );

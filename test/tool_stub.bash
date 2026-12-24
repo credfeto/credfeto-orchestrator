@@ -551,12 +551,12 @@ case "$1 ${2:-}" in
             done
         fi
         if [ -z "${gh_proxy}" ] && [ ! -f "${config_dir}/gh/hosts.yml" ]; then
-            printf "error %s/gh/hosts.yml is missing — run 'gh auth login' first\n" "${config_dir}"
+            printf "error %s/gh/hosts.yml is missing - run 'gh auth login' first\n" "${config_dir}"
         fi
         if [ -n "${owner}" ]; then
             token_file="${config_dir}/orchestrator/tokens/${owner}"
             if [ ! -f "${token_file}" ]; then
-                printf 'error %s is missing — create it with the Claude OAuth token (chmod 600)\n' "${token_file}"
+                printf 'error %s is missing - create it with the Claude OAuth token (chmod 600)\n' "${token_file}"
             else
                 problem=""
                 if [ -L "${token_file}" ]; then
@@ -569,7 +569,7 @@ case "$1 ${2:-}" in
                         *) problem="wrong mode: permissions $(stat -c '%a' "${token_file}")" ;;
                     esac
                 fi
-                [ -z "${problem}" ] || printf 'error %s is unsafe (%s) — must be a regular file you own with permissions 600 (run: chmod 600 %s)\n' \
+                [ -z "${problem}" ] || printf 'error %s is unsafe (%s) - must be a regular file you own with permissions 600 (run: chmod 600 %s)\n' \
                     "${token_file}" "${problem}" "${token_file}"
             fi
         fi
@@ -1266,11 +1266,11 @@ case "$1 ${2:-}" in
                 # github-gate: main's decision as it made it before the tool did (slice 100)
                 incident_rest="${incident_line#*$'\t'}"
                 case "${incident_rc}" in
-                    0) printf 'skip GitHub incident open (%s, since %s) — skipping work this tick\n' \
+                    0) printf 'skip GitHub incident open (%s, since %s) - skipping work this tick\n' \
                         "${incident_line%%$'\t'*}" "${incident_rest}" ;;
-                    3) printf 'warn GitHub incident open (%s, since %s, %s) — minor, continuing\n' \
+                    3) printf 'warn GitHub incident open (%s, since %s, %s) - minor, continuing\n' \
                         "${incident_line%%$'\t'*}" "${incident_rest%%$'\t'*}" "${incident_rest#*$'\t'}" ;;
-                    1) printf 'warn Could not read GitHub status from %s — carrying on as if GitHub is healthy\n' \
+                    1) printf 'warn Could not read GitHub status from %s - carrying on as if GitHub is healthy\n' \
                         "${opt[url]:-}" ;;
                 esac
                 exit 0

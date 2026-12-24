@@ -48,7 +48,7 @@ setup_skip_main() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping Issue #5 in org/repo — repository listed in ORCHESTRATOR_SKIP_REPOS"* ]]
+    [[ "${output}" == *"Skipping Issue #5 in org/repo - repository listed in ORCHESTRATOR_SKIP_REPOS"* ]]
     [[ "${output}" != *"Checking Issue #5"* ]]
     [ ! -s "${CALLS}" ]
 }
@@ -59,7 +59,7 @@ setup_skip_main() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping PullRequest #5 in org/repo — repository listed in ORCHESTRATOR_SKIP_REPOS"* ]]
+    [[ "${output}" == *"Skipping PullRequest #5 in org/repo - repository listed in ORCHESTRATOR_SKIP_REPOS"* ]]
     [[ "${output}" != *"Checking PullRequest #5"* ]]
     [ ! -s "${CALLS}" ]
 }

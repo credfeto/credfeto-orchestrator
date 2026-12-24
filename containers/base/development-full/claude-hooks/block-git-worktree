@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Blocks `git worktree add` outright — the subcommand that creates a new
-# linked worktree — and `git worktree move`, which relocates one and so
+# Blocks `git worktree add` outright - the subcommand that creates a new
+# linked worktree - and `git worktree move`, which relocates one and so
 # keeps a linked-worktree layout in use rather than cleaning it up. Other
 # worktree subcommands (list/remove/prune/lock/unlock/repair/...) are
 # inspection or cleanup of worktrees that already exist and are left alone.
 #
 # Also registered (in claude-managed-settings.json) against Claude Code's native
 # EnterWorktree tool, a first-class tool that performs the equivalent of
-# `git worktree add` directly — no shell command string involved, so the
+# `git worktree add` directly - no shell command string involved, so the
 # usual shfmt/AST parsing below does not apply to it. That call shape is
 # dispatched on up front, via the hook payload's own .tool_name field:
 # "EnterWorktree" -> the dedicated check below; "Bash", or empty/absent
@@ -21,19 +21,19 @@
 #
 # Git worktrees split repo state across multiple linked checkouts that share
 # one object store and one set of refs. That composes badly with this
-# project's tooling, which assumes a single checkout per repo directory —
+# project's tooling, which assumes a single checkout per repo directory -
 # an errant `git worktree add` has previously left the primary checkout
 # registered as bare with no work tree of its own, breaking `git pull`/
 # `git status` there until manually repaired.
 #
 # Parses with shfmt (mvdan/sh) and walks the resulting AST, same approach as
 # the sibling enforce-git-policy (see that script's header for the full
-# rationale) — text/regex scanning for `worktree` would miss obfuscated
+# rationale) - text/regex scanning for `worktree` would miss obfuscated
 # forms and false-positive on unrelated text, so this only inspects the
 # subcommand position of an actual git call expression.
 #
 # Obfuscated command names (quote-splices, substitutions, ${IFS} games) are
-# NOT this hook's job — reject-obfuscated-commands rejects those
+# NOT this hook's job - reject-obfuscated-commands rejects those
 # categorically before this hook ever runs. Anything here that is not a
 # literal word (plain, single-quoted, or double-quoted with no expansion
 # inside) is deliberately treated as opaque. (This does not apply
@@ -55,7 +55,7 @@
 # could lose the `$dir` word entirely, shifting `worktree add` left). Both
 # are closed at once here: each call becomes one compact JSON array (a word
 # that isn't a single plain `Lit` becomes JSON null), and each call's words
-# are then individually base64-encoded, one per line — no word's content,
+# are then individually base64-encoded, one per line - no word's content,
 # whatever bytes it contains, can ever be mistaken for a delimiter. Literal
 # recognition matches enforce-ssh-host-and-key's: a quoted literal such as
 # `"add"` or `'add'` runs exactly as the bare word does, so treating it as
@@ -67,13 +67,13 @@
 # jq is required, and every jq call is guarded: a missing jq, or any jq
 # invocation failing outright, blocks rather than silently disabling this
 # hook's checks (#1324 found both the `tool_name` and `raw_cmd` extractions
-# unguarded — a jq failure silently disabled both the EnterWorktree
+# unguarded - a jq failure silently disabled both the EnterWorktree
 # guardrail and the shell-command git worktree add block in the same call).
 # base64 is required and guarded the same way: it is a dependency this PR
 # itself introduces (the old tab-joined transport never used it), and an
 # unguarded failure would decode every literal word to an empty string,
 # so `tok` never equals `git` and the command is allowed instead of
-# blocked — the same fail-open shape as the jq bugs above (#1324).
+# blocked - the same fail-open shape as the jq bugs above (#1324).
 #
 # Fails closed: jq or base64 missing/failing, shfmt missing, or the
 # command not parsing as shell all block the command.
@@ -99,7 +99,7 @@ block_retry() {
 }
 
 # Known wrapper names for the defense-in-depth `sudo git worktree ...` check
-# below — mirrors the "Wrapper commands" section of command-blocklist, which
+# below - mirrors the "Wrapper commands" section of command-blocklist, which
 # is what actually bans these upstream in the normal PreToolUse chain.
 WRAPPERS=(env nice command sudo doas exec nohup stdbuf builtin setsid timeout ionice taskset chroot nsenter flock watch time)
 
@@ -209,7 +209,7 @@ while IFS= read -r call_line; do
   done <<< "$entries"
 
   # Only the command-name position, and the position immediately after a
-  # known wrapper name in the command-name position, are checked — a `git`
+  # known wrapper name in the command-name position, are checked - a `git`
   # token appearing anywhere else is an ordinary argument, not a git
   # invocation (e.g. `grep -r git .`, `find . -name git`).
   positions=(0)
@@ -221,7 +221,7 @@ while IFS= read -r call_line; do
       j=$((i + 1))
       # skip `-C <dir>` / `-c <key>=<value>` / `--config-env <key>=<env>` global
       # option pairs and the one-word `--config-env=<key>=<env>` form before the
-      # subcommand, in any order — e.g. `git -c core.pager=cat -C . worktree add ...`.
+      # subcommand, in any order - e.g. `git -c core.pager=cat -C . worktree add ...`.
       # This hook must find worktree on its own, whichever other hooks are installed.
       while :; do
         case "${words[$j]:-}" in

@@ -3,10 +3,10 @@
 ## The simplest possible explanation
 
 `oneshot` is the script that does one round of "go check on everything and do a bit of work if
-needed, then stop." It's called `oneshot` because it isn't a long-running program — it starts,
+needed, then stop." It's called `oneshot` because it isn't a long-running program - it starts,
 looks at a list of work items, does at most one small piece of work, and exits. Something else
 (a timer, described in [deployment-and-setup.md](deployment-and-setup.md)) runs it again a short
-while later. Run it enough times in a row and, bit by bit, all the work gets done — like reading
+while later. Run it enough times in a row and, bit by bit, all the work gets done - like reading
 one page of a book every time someone taps you on the shoulder, instead of trying to read the
 whole book in one sitting.
 
@@ -14,12 +14,12 @@ whole book in one sitting.
 
 An AI coding agent (Claude) can only hold so much conversation in its head at once. If `oneshot`
 tried to keep one agent "session" open for an entire Pull Request from creation to merge, that
-session would eventually run out of room and fail partway through — often at the worst possible
+session would eventually run out of room and fail partway through - often at the worst possible
 moment. So instead, every single agent invocation is a **completely fresh session with no
 memory of anything before it**. Every time the agent starts, it has to figure out from scratch
 what's going on by reading the actual current state on GitHub (the issue, its comments and
 labels, the PR's commits and reviews, a status marker on a project board). It then does exactly
-one small "phase" of work — write a plan, fix one review comment, run one test round — and
+one small "phase" of work - write a plan, fix one review comment, run one test round - and
 stops. `oneshot` is what decides, each time it runs, which single item most needs that one phase
 done next.
 
@@ -58,9 +58,9 @@ skipped with one log line and a clean exit. See [the README](../README.md#github
    after, in priority order." See `PRIORITIES_URL` in `lib/globals`.
 2. **Walk the list, highest priority first.** For each item:
    - Skip it immediately if a *different* Issue in the same repository is already being worked
-     (only one active item per repository per tick — see "One repo at a time" below).
+     (only one active item per repository per tick - see "One repo at a time" below).
    - If it's an Issue with an already-open Pull Request driving it, switch to treating it as
-     that Pull Request instead (the "pivot" — see below).
+     that Pull Request instead (the "pivot" - see below).
    - Skip it if it's already closed, carries the `Blocked` label, or is assigned to a human
      other than the bot. One exception: a `Blocked` Issue (with no open Pull Request) whose
      Workflow board status is `Not Started` or `Planning` and which has no
@@ -71,7 +71,7 @@ skipped with one log line and a clean exit. See [the README](../README.md#github
      the board status cannot be read. A `Blocked` Issue that has a plan stays skipped, so the
      human approval gate is unchanged.
    - Compute a **fingerprint** of its current state and compare it to the fingerprint saved the
-     last time this item was looked at. If they match, nothing has changed since last time —
+     last time this item was looked at. If they match, nothing has changed since last time -
      skip it, unless the local checkout was left on an orphaned or stalled branch for this Issue
      (see [fingerprinting.md](fingerprinting.md) for exactly how fingerprinting works, and both of
      these bypasses, including a real bug each one caused).
@@ -79,7 +79,7 @@ skipped with one log line and a clean exit. See [the README](../README.md#github
      instructions (a generated `CLAUDE.md`, see [workflow-board.md](workflow-board.md) for what
      goes in it) and launch one agent container session against it (see
      [agent-container.md](agent-container.md)).
-   - Once one item has been worked, `oneshot` stops — it does not try to work a second item in
+   - Once one item has been worked, `oneshot` stops - it does not try to work a second item in
      the same run. The next timer tick starts the search again from the top of the priority
      list.
 3. **If nothing needed doing**, report a one-line summary (how many were unchanged, blocked,
@@ -93,7 +93,7 @@ work, even though they're different GitHub objects. Each tick, before treating s
 priorities list as "just an Issue," `oneshot` checks: is there already an open, non-blocked Pull
 Request for this repository that the bot itself created (as the AI agent, or through the PR
 create bot) *and* has committed to? If yes, it
-switches to working that Pull Request instead — the Issue's own plan-approval phase is long
+switches to working that Pull Request instead - the Issue's own plan-approval phase is long
 done, and the interesting question now is "what's the next PR phase" (see the PR phase list in
 [workflow-board.md](workflow-board.md)).
 
@@ -101,20 +101,20 @@ Telling "the bot is driving this PR" apart from "a human took the branch over" m
 human rebases the bot's placeholder commit away and starts pushing their own work, `oneshot`
 must recognise that and leave the PR alone rather than re-invoking the agent on top of someone
 else's in-progress changes. This is done by checking whether the bot has authored *any* commit
-still on the branch — not just who opened the PR.
+still on the branch - not just who opened the PR.
 
 ## One repository at a time
 
-A single `oneshot` run only ever invokes the agent once, full stop — the moment one item has been
+A single `oneshot` run only ever invokes the agent once, full stop - the moment one item has been
 worked, the whole process exits, regardless of how many other repositories also had actionable
 items waiting. So this isn't about two agent sessions racing each other within one run (that can
 never happen). It's about what happens on a tick where a repository's Pull Request is scanned
 *first*, ranks higher priority, but doesn't itself need a new invocation this tick (say, its CI
-checks are still pending) — the loop keeps scanning, and without a guard it could reach a
+checks are still pending) - the loop keeps scanning, and without a guard it could reach a
 lower-priority Issue in that *same* repository and start brand-new work on it, right alongside a
 Pull Request that's already mid-flight there. A repository is marked "already active" for the
 rest of the tick the moment any open, non-blocked Pull Request for it is seen in the priorities
-list — even one that doesn't need action this specific tick — so that lower-priority Issue waits
+list - even one that doesn't need action this specific tick - so that lower-priority Issue waits
 its turn instead.
 
 ## Guard rails against an item looping forever
@@ -123,16 +123,16 @@ Because every invocation only advances one phase, a genuinely broken item (an ag
 trying and failing to converge) could otherwise be re-invoked every single tick, forever, burning
 time and money with nothing to show for it. Two independent budgets catch this:
 
-- **Total invocation cap** — every Issue and every Pull Request has a maximum number of agent
+- **Total invocation cap** - every Issue and every Pull Request has a maximum number of agent
   invocations `oneshot` will ever spend on it (before a Pull Request exists for an Issue; and for
   the Pull Request itself once one does). Hit the cap without converging, and the item is marked
   `Blocked` for a human to look at, with an explanation of exactly why.
-- **Idle invocation cap** — some phases legitimately don't change anything a human would call
+- **Idle invocation cap** - some phases legitimately don't change anything a human would call
   "progress" (a clean code review that finds nothing to fix just advances the board and stops,
   or an approved Issue whose last invocation only posted a status-update comment without opening
   a Pull Request). A PR or a plan-approved Issue that keeps getting re-invoked with nothing
   changing, tick after tick, is parked once it hits this smaller cap, rather than treated as
-  broken outright — it might genuinely be done and just waiting on something (auto-merge to
+  broken outright - it might genuinely be done and just waiting on something (auto-merge to
   catch up, a human review). An Issue that never had a plan posted at all is treated the same way,
   re-invoked up to this cap to actually produce one; only an Issue whose plan *was* posted and is
   awaiting a human decision skips this cap entirely, since that's the ordinary "waiting on a
@@ -146,8 +146,8 @@ time and money with nothing to show for it. Two independent budgets catch this:
   approving review, even where the base requires branches to be up to date; only a rebase that
   conflicts is handed to an agent.
 
-Both caps reset automatically once a human clears the `Blocked` label on an item that was capped
-— but *only* if it was actually blocked *because* it was capped; a PR blocked for an unrelated
+Both caps reset automatically once a human clears the `Blocked` label on an item that was capped -
+but *only* if it was actually blocked *because* it was capped; a PR blocked for an unrelated
 reason (a failed CI check, a pending review) keeps its existing count when unblocked, since
 nothing about the underlying churn problem has actually been addressed. The reset itself
 re-confirms with a fresh, direct GitHub check before trusting a "not blocked" reading, so a stale
@@ -160,7 +160,7 @@ Anyone can comment on a public GitHub Issue or Pull Request. If the orchestrator
 *every* comment, a random stranger could trigger (and pay for) an AI agent session just by
 leaving a comment. So every comment, review, and inline review comment is checked against a
 trusted-logins list (the repository owner, its collaborators, GitHub's own Copilot review bot,
-and an explicit allow-list) before it's allowed to change anything — including whether it counts
+and an explicit allow-list) before it's allowed to change anything - including whether it counts
 towards a fingerprint (see [fingerprinting.md](fingerprinting.md)) or towards "is this a
 human-driven PR" (see [github-integration.md](github-integration.md)).
 
@@ -168,16 +168,16 @@ human-driven PR" (see [github-integration.md](github-integration.md)).
 
 - The priorities API (`PRIORITIES_URL`) is reachable and returns well-formed JSON most of the
   time; when it isn't, `oneshot` retries a few times, then gives up loudly (dies and alerts)
-  rather than silently reporting "no work found" — a masked priorities-API outage previously
+  rather than silently reporting "no work found" - a masked priorities-API outage previously
   looked identical to a genuinely quiet day.
 - `gh` (the GitHub CLI) is already authenticated with enough permission to read/write issues,
   PRs, labels, and comments on every repository this owner is configured to work on.
 - Every agent invocation either converges within the invocation budgets above, or leaves enough
-  of a trail (a pushed commit, a status comment) that the next tick can tell what to do next — an
+  of a trail (a pushed commit, a status comment) that the next tick can tell what to do next - an
   invocation that does nothing durable at all is handled by the idle-invocation cap above rather
   than being invisible forever (see ["When 'unchanged' still isn't the end of the
   story"](fingerprinting.md#when-unchanged-still-isnt-the-end-of-the-story) in
   [fingerprinting.md](fingerprinting.md)).
-- Only one `oneshot` process runs at a time per owner (enforced by a lock file) — running two
+- Only one `oneshot` process runs at a time per owner (enforced by a lock file) - running two
   concurrently against the same repositories would race on the same git checkouts and container
   names.

@@ -12,7 +12,7 @@ public sealed class DiskSpaceGuardTests : TestBase
 
     private const string ASK = "config disk-space --work /w --home /h";
 
-    private const string SKIPPED = "warn Insufficient disk space — skipping all work this cycle";
+    private const string SKIPPED = "warn Insufficient disk space - skipping all work this cycle";
 
     private const string STATE = "/state/.low_disk_space_acme.state";
 
@@ -42,7 +42,7 @@ public sealed class DiskSpaceGuardTests : TestBase
         (int? stopped, FakeBashLog log) = await this.RunAsync(tools: tools, webhook: "https://h/x");
 
         Assert.Null(stopped);
-        Assert.Equal(expected: ["warn Could not determine available disk space — proceeding"], actual: log.Lines);
+        Assert.Equal(expected: ["warn Could not determine available disk space - proceeding"], actual: log.Lines);
     }
 
     [Theory]

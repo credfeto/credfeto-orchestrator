@@ -46,7 +46,7 @@ info "  development-agent:   ${IMAGE_SHA_DEVELOPMENT_AGENT:-unknown}"
 
 # WORK_ITEM_URL is set by oneshot when it knows which Issue/PR this invocation
 # is working on. It's optional so this entrypoint stays compatible with older
-# oneshot invocations and with manual/local runs that don't set it — omit the
+# oneshot invocations and with manual/local runs that don't set it - omit the
 # line entirely rather than printing a confusing "unknown".
 [ -n "${WORK_ITEM_URL:-}" ] && info "Working on: ${WORK_ITEM_URL}"
 
@@ -97,34 +97,34 @@ verify_hooks_fresh() {
     local remote_prefix="${remote_sha:0:${compare_length}}"
 
     if [ "${installed_prefix,,}" != "${remote_prefix,,}" ]; then
-        warn "Pre-commit rules checkout is stale (installed: ${installed_sha}, latest: ${remote_sha}) — continuing with the installed rules; update /workspace/rules to pick up the latest"
+        warn "Pre-commit rules checkout is stale (installed: ${installed_sha}, latest: ${remote_sha}) - continuing with the installed rules; update /workspace/rules to pick up the latest"
     fi
     return 0
 }
 
 verify_gpg_signing() {
     timeout 30 gpg-connect-agent /bye >/dev/null 2>&1 \
-        || die "gpg-agent is not responding (or timed out after 30s) — run 'gpgconf --launch gpg-agent' on the host"
+        || die "gpg-agent is not responding (or timed out after 30s) - run 'gpgconf --launch gpg-agent' on the host"
     gpg --batch --no-tty --list-secret-keys "${GIT_SIGNING_KEY}" >/dev/null 2>&1 \
-        || die "Signing key ${GIT_SIGNING_KEY} not found in GPG keyring — import it with 'gpg --import'"
+        || die "Signing key ${GIT_SIGNING_KEY} not found in GPG keyring - import it with 'gpg --import'"
     # Herestring, not a `printf 'test' | ...` pipe: avoids a SIGPIPE/pipefail race under
     # CPU contention - see verify_ssh_signing below for the full explanation.
     timeout 30 gpg --batch --no-tty --armor --detach-sign \
         --default-key "${GIT_SIGNING_KEY}" --output - <<< 'test' >/dev/null 2>&1 \
-        || die "GPG signing test failed (or timed out after 30s) — ensure key ${GIT_SIGNING_KEY} is unlocked and the agent is accessible"
+        || die "GPG signing test failed (or timed out after 30s) - ensure key ${GIT_SIGNING_KEY} is unlocked and the agent is accessible"
 }
 
 verify_ssh_signing() {
     [ -n "${SSH_AUTH_SOCK:-}" ] \
-        || die "SSH_AUTH_SOCK is not set — SSH agent forwarding is required"
+        || die "SSH_AUTH_SOCK is not set - SSH agent forwarding is required"
     [ -S "${SSH_AUTH_SOCK}" ] \
-        || die "SSH agent socket ${SSH_AUTH_SOCK} does not exist — check SSH agent forwarding"
+        || die "SSH agent socket ${SSH_AUTH_SOCK} does not exist - check SSH agent forwarding"
 
     local ssh_status=0
     timeout 10 ssh-add -l >/dev/null 2>&1 || ssh_status=$?
     case "${ssh_status}" in
         0) ;;
-        1) die "SSH agent has no keys loaded — run 'ssh-add' on the host before starting the container" ;;
+        1) die "SSH agent has no keys loaded - run 'ssh-add' on the host before starting the container" ;;
         *) die "SSH agent at ${SSH_AUTH_SOCK} is not responding (or timed out after 10s; ssh-add -l exited ${ssh_status})" ;;
     esac
 
@@ -147,19 +147,19 @@ verify_ssh_signing() {
     local sign_err sign_status=0
     sign_err=$(ssh-keygen -Y sign -f <(printf '%s\n' "${pubkey}") -n git - <<< 'test' 2>&1 >/dev/null) || sign_status=$?
     [ "${sign_status}" -eq 0 ] \
-        || die "SSH signing test failed (ssh-keygen exited ${sign_status}: ${sign_err:-no output}) — ensure the loaded SSH key supports signing"
+        || die "SSH signing test failed (ssh-keygen exited ${sign_status}: ${sign_err:-no output}) - ensure the loaded SSH key supports signing"
 
     # BatchMode=yes disables any interactive prompt (host-key confirmation, password);
     # ConnectTimeout/ServerAliveInterval/ServerAliveCountMax bound both a dropped SYN
     # (previously ~127s per retry with no cap) and a stalled established connection
-    # (previously only the ~2h TCP keepalive — longer than AGENT_TIMEOUT, #1099).
+    # (previously only the ~2h TCP keepalive - longer than AGENT_TIMEOUT, #1099).
     local github_auth ssh_rc=0
     github_auth=$(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 \
         -o ServerAliveCountMax=3 -nT git@github.com 2>&1) || ssh_rc=$?
     if grep -q 'successfully authenticated' <<<"${github_auth}"; then
         return 0
     fi
-    # GitHub always responds even on a rejected key (never silence) — the response text
+    # GitHub always responds even on a rejected key (never silence) - the response text
     # itself, not the exit code, is what distinguishes "reached GitHub, key rejected"
     # from "never reached GitHub at all" (both can share ssh's generic exit 255).
     # Checked separately from "permission denied" below (review finding on #1099): an
@@ -167,12 +167,12 @@ verify_ssh_signing() {
     # with this message before ever presenting the right key, which is a distinct
     # problem (too many identities offered) from that key being genuinely unregistered.
     if grep -qi 'too many authentication failures' <<<"${github_auth}"; then
-        die "SSH agent offered too many keys to GitHub before trying the right one (exceeds GitHub's auth-attempt limit) — reduce the keys loaded in the agent, or use 'IdentitiesOnly=yes' with an explicit IdentityFile: ${github_auth}"
+        die "SSH agent offered too many keys to GitHub before trying the right one (exceeds GitHub's auth-attempt limit) - reduce the keys loaded in the agent, or use 'IdentitiesOnly=yes' with an explicit IdentityFile: ${github_auth}"
     fi
     if grep -qiE 'permission denied|denied \(publickey\)' <<<"${github_auth}"; then
-        die "SSH key is not authorized to access GitHub — this can also be a GitHub Git Operations outage, when GitHub refuses git over SSH for keys that are fine: check https://www.githubstatus.com before re-registering the public key at https://github.com/settings/keys"
+        die "SSH key is not authorized to access GitHub - this can also be a GitHub Git Operations outage, when GitHub refuses git over SSH for keys that are fine: check https://www.githubstatus.com before re-registering the public key at https://github.com/settings/keys"
     fi
-    # Deliberately no specific cause claimed here (e.g. "network failure") — this branch
+    # Deliberately no specific cause claimed here (e.g. "network failure") - this branch
     # also covers non-network failures such as host-key verification, and the raw ssh
     # output above already carries whatever detail there is (review finding on #1099).
     die "SSH to git@github.com failed (exit ${ssh_rc}): ${github_auth}"
@@ -180,7 +180,7 @@ verify_ssh_signing() {
 
 # GitHub's host key is baked into the system-wide known_hosts at image build time
 # (containers/agent/Dockerfile), which ssh checks automatically alongside the
-# per-user file — the normal case here is a same-process no-op with no network call.
+# per-user file - the normal case here is a same-process no-op with no network call.
 # SYSTEM_KNOWN_HOSTS overrides the system-wide path (used by tests).
 # The runtime ssh-keyscan below is only a fallback for an image built before that
 # change, or a system file that has somehow gone missing.
@@ -197,7 +197,7 @@ ensure_github_known_hosts() {
     local scanned
     scanned=$(timeout 10 ssh-keyscan github.com 2>/dev/null) || true
     [ -n "${scanned}" ] \
-        || die "ssh-keyscan for github.com returned no output — cannot verify its host key, refusing to proceed with no known_hosts entry (the baked system-wide known_hosts is also missing one — is this an outdated image?)"
+        || die "ssh-keyscan for github.com returned no output - cannot verify its host key, refusing to proceed with no known_hosts entry (the baked system-wide known_hosts is also missing one - is this an outdated image?)"
     printf '%s\n' "${scanned}" >> "${known_hosts}"
     chmod 600 "${known_hosts}"
 }
@@ -213,7 +213,7 @@ verify_repo_ssh_remotes() {
     # Read raw stored values from .git/config only (--local), not the insteadOf/pushInsteadOf
     # resolved URLs that `git remote -v` returns. System-level pushInsteadOf rules can rewrite
     # a correct git@github.com: fetch URL to something else in the push-URL display even though
-    # the stored value is correct — causing a false-positive failure here.
+    # the stored value is correct - causing a false-positive failure here.
     local non_ssh_remotes
     non_ssh_remotes=$({
         git -C "${repo_dir}" config --local --get-all remote.origin.url 2>/dev/null
@@ -248,20 +248,20 @@ verify_no_user_insteadof() {
 }
 
 # Workspace trust is what actually gates whether Claude Code auto-loads and acts on a
-# project's own .claude/settings(.local).json and .mcp.json — including hooks (e.g.
+# project's own .claude/settings(.local).json and .mcp.json - including hooks (e.g.
 # SessionStart, PreToolUse) and MCP server definitions that execute arbitrary commands.
 # --permission-mode dontAsk (#1331) does not grant this either; it only governs whether
 # Claude asks for approval on a tool call once it is already running. Pre-accepting trust below
 # for the repo checkout is safe ONLY because any such config it carries is verified
 # below to be byte-identical to the human-reviewed version already merged to
-# origin/main — some repos legitimately commit a .claude/settings.json (e.g. a
+# origin/main - some repos legitimately commit a .claude/settings.json (e.g. a
 # permissions.allow linter allowlist) and that must not be treated as untrusted
 # (#1133). A file that differs from origin/main, or does not exist there at all, is
 # unreviewed content that could have been introduced or modified by an untrusted PR
 # branch and would auto-run the instant trust is granted with no confirmation from
-# Claude itself — refuse to proceed rather than silently trust it.
+# Claude itself - refuse to proceed rather than silently trust it.
 # Comparison is via git blob SHA (git hash-object on the working-tree file vs. git
-# rev-parse on the origin/main tree entry), not `$(cat ...)` — bash command substitution
+# rev-parse on the origin/main tree entry), not `$(cat ...)` - bash command substitution
 # silently strips embedded NUL bytes and would treat two files differing only by a NUL
 # as identical; hash-object reads raw bytes and cannot be fooled that way (#1133 review).
 # WORKSPACE_REPO_DIR overrides the repo path (used by tests).
@@ -272,15 +272,15 @@ verify_no_repo_claude_config() {
         # -L must come before -e: -e follows the link, so a dangling symlink would otherwise
         # be skipped as absent and later resolved by Claude Code to whatever it then points at.
         if [ -L "${f}" ]; then
-            die "Repo checkout contains ${f} as a symbolic link — refusing to grant workspace trust (its target is outside the reviewed origin/main content and may change after this check)"
+            die "Repo checkout contains ${f} as a symbolic link - refusing to grant workspace trust (its target is outside the reviewed origin/main content and may change after this check)"
         fi
         [ -e "${f}" ] || continue
-        [ -f "${f}" ] || die "Repo checkout contains ${f} that is not a regular file — refusing to grant workspace trust"
+        [ -f "${f}" ] || die "Repo checkout contains ${f} that is not a regular file - refusing to grant workspace trust"
         rel_path="${f#"${repo_dir}"/}"
         local_sha=$(git -C "${repo_dir}" hash-object "${f}" 2>/dev/null) || local_sha=""
         main_sha=$(git -C "${repo_dir}" rev-parse "origin/main:${rel_path}" 2>/dev/null) || main_sha=""
         if [ -z "${local_sha}" ] || [ -z "${main_sha}" ] || [ "${local_sha}" != "${main_sha}" ]; then
-            die "Repo checkout contains ${f} that differs from the reviewed origin/main version — refusing to grant workspace trust (a checked-out hook/MCP config would auto-run once the workspace is trusted, and this checkout may contain untrusted PR content)"
+            die "Repo checkout contains ${f} that differs from the reviewed origin/main version - refusing to grant workspace trust (a checked-out hook/MCP config would auto-run once the workspace is trusted, and this checkout may contain untrusted PR content)"
         fi
         # A matching blob SHA alone is not enough: a symlink on origin/main stores its target
         # path as the blob, so a regular file containing that path text hashes identically.
@@ -289,7 +289,7 @@ verify_no_repo_claude_config() {
         main_entry=$(git -C "${repo_dir}" ls-tree origin/main -- "${rel_path}" 2>/dev/null) || main_entry=""
         main_mode="${main_entry%% *}"
         if [ "${local_mode}" != "${main_mode}" ]; then
-            die "Repo checkout contains ${f} whose type/mode (${local_mode}) differs from the reviewed origin/main entry (${main_mode:-missing}) — refusing to grant workspace trust"
+            die "Repo checkout contains ${f} whose type/mode (${local_mode}) differs from the reviewed origin/main entry (${main_mode:-missing}) - refusing to grant workspace trust"
         fi
     done
 }
@@ -511,7 +511,7 @@ fi
 # first run; the only required key is firstStartTime.
 #
 # Also pre-accept the workspace-trust dialog for the repo checkout (CONTAINER_REPO_PATH
-# in oneshot, and this image's WORKDIR — verify_no_repo_claude_config above has already
+# in oneshot, and this image's WORKDIR - verify_no_repo_claude_config above has already
 # confirmed it carries no .claude/.mcp config of its own, or one byte-identical to the
 # reviewed origin/main version): every invocation is a fresh container with no memory of
 # prior runs (by design, see oneshot's PHASE DISCIPLINE), so there is never a prior run to

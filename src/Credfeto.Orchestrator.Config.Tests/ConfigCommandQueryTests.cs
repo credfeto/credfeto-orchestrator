@@ -71,10 +71,10 @@ public sealed class ConfigCommandQueryTests : TestBase, IDisposable
                 + "hint Create it with: GIT_USER_NAME, GIT_USER_EMAIL, GIT_SIGNING_KEY, DISCORD_WEBHOOK\n"
                 + "error "
                 + this._root
-                + "/gh/hosts.yml is missing — run 'gh auth login' first\n"
+                + "/gh/hosts.yml is missing - run 'gh auth login' first\n"
                 + "error "
                 + this._root
-                + "/orchestrator/tokens/o is missing — create it with the Claude OAuth token (chmod 600)\n",
+                + "/orchestrator/tokens/o is missing - create it with the Claude OAuth token (chmod 600)\n",
             actual: output
         );
     }

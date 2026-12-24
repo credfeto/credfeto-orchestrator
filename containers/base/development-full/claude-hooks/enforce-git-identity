@@ -2,7 +2,7 @@
 # Blocks git subcommands that create/rewrite commits (or that precede one, like
 # `fetch`) unless git identity and GPG signing are correctly configured.
 # The die() helper is intentionally minimal (not the shell-scripts.examples.md
-# die()/info() convention) — this script only ever needs a single stderr
+# die()/info() convention) - this script only ever needs a single stderr
 # message plus a non-zero exit, matching its sibling enforce-git-policy.
 # Exit 2 = blocked, 0 = allowed.
 
@@ -50,7 +50,7 @@ SUBCMDS='commit|fetch|pull|rebase|merge|cherry-pick|revert|am'
 VALTOKEN="(\"[^\"]*\"|'[^']*'|[^[:space:]]+)"
 
 # Zero or more `-C <dir>` / `-c <key>=<value>` global option pairs, in any
-# order, before the subcommand — e.g. `git -c core.pager=cat -C /repo commit`.
+# order, before the subcommand - e.g. `git -c core.pager=cat -C /repo commit`.
 FLAGS="((-C|-c)[[:space:]]+${VALTOKEN}[[:space:]]+)*"
 
 input=$(cat)
@@ -70,7 +70,7 @@ printf '%s' "$cmd" | grep -qE "$GATE" || exit 0
 
 # Identity is checked against --global config deliberately: the policy is that
 # the machine-wide identity must be correct. Resolving the repo from the
-# command's `-C` value is not possible in general — the value may be an
+# command's `-C` value is not possible in general - the value may be an
 # unexpanded shell variable (e.g. `REPO=/x; git -C "$REPO" commit`), which
 # would make the lookup fail and misreport a correctly-set identity as unset.
 git_cfg() {
@@ -79,19 +79,19 @@ git_cfg() {
 
 CURRENT_EMAIL=$(git_cfg user.email)
 
-[ -z "$CURRENT_EMAIL" ] && die "git user.email is not set — run: git config --global user.email \"you@example.com\""
+[ -z "$CURRENT_EMAIL" ] && die "git user.email is not set - run: git config --global user.email \"you@example.com\""
 
-[ "$CURRENT_EMAIL" = "andy@nanoclaw.ai" ] && die "git is configured with the wrong identity (${CURRENT_EMAIL}) — aborting"
+[ "$CURRENT_EMAIL" = "andy@nanoclaw.ai" ] && die "git is configured with the wrong identity (${CURRENT_EMAIL}) - aborting"
 
-[ "$(git_cfg commit.gpgsign)" = "true" ] || die "GPG signing is not enabled — run: git config --global commit.gpgsign true"
+[ "$(git_cfg commit.gpgsign)" = "true" ] || die "GPG signing is not enabled - run: git config --global commit.gpgsign true"
 
-command -v gpg > /dev/null 2>&1 || die "gpg is not installed — cannot verify signing key"
+command -v gpg > /dev/null 2>&1 || die "gpg is not installed - cannot verify signing key"
 
 gpg --list-secret-keys "$CURRENT_EMAIL" > /dev/null 2>&1 \
-    || die "no GPG secret key found for ${CURRENT_EMAIL} — run: gpg --gen-key"
+    || die "no GPG secret key found for ${CURRENT_EMAIL} - run: gpg --gen-key"
 
 SIGNING_KEY=$(git_cfg user.signingkey)
-[ -z "$SIGNING_KEY" ] && die "git user.signingkey is not set — run: git config --global user.signingkey <keyid>"
+[ -z "$SIGNING_KEY" ] && die "git user.signingkey is not set - run: git config --global user.signingkey <keyid>"
 
 signing_key_info=$(gpg --list-secret-keys "$SIGNING_KEY" 2>/dev/null)
 [ -n "$signing_key_info" ] \

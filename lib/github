@@ -73,7 +73,7 @@ get_trusted_users() {
 # comment-trust and fingerprint reads use this combined list.
 # The result is cached in _TRUSTED_LOGINS_JSON; cache is cleared by set_repo_context.
 # Returns non-zero (and leaves _TRUSTED_LOGINS_JSON empty) if the collaborators list cannot be
-# read after retrying — callers must skip the item this tick rather than proceed with a
+# read after retrying - callers must skip the item this tick rather than proceed with a
 # silently shrunken (and therefore wrong) trust list (#1094): a fingerprint/trust comparison
 # using the wrong set of trusted users is worse than doing nothing for one tick.
 get_trusted_logins() {
@@ -100,13 +100,13 @@ get_trusted_logins() {
 # Fetches trusted logins for the current repo into the caller's `trusted_logins` variable,
 # warning and bumping the caller's `count_error` on failure (#1094 review). Relies on bash's
 # dynamic scoping of `local`s: this must only be called from within main()'s per-item loop,
-# where `trusted_logins`, `count_error` and `item_repo` are already declared local — `continue` itself
+# where `trusted_logins`, `count_error` and `item_repo` are already declared local - `continue` itself
 # can't live inside a called function, so callers combine this with `|| continue` to skip the
 # item this tick, e.g.: `require_trusted_logins || continue`.
 require_trusted_logins() {
     trusted_logins=$(get_trusted_logins) && return 0
     # shellcheck disable=SC2154  # item_repo is the caller's local, reached by dynamic scoping (see above)
-    warn "Failed to fetch trusted collaborators for ${item_repo} — skipping this item for now"
+    warn "Failed to fetch trusted collaborators for ${item_repo} - skipping this item for now"
     count_error=$((count_error + 1))
     return 1
 }
@@ -151,7 +151,7 @@ read_work_queue() {
     [ "${cmd_rc}" -ne 0 ] || mapfile -d '' -t answer < "${answer_file}"
     rm -f "${answer_file}"
     if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery work-queue failed (exit ${cmd_rc}) — cannot read the work list"
+        warn "${ORCHESTRATOR_CMD} discovery work-queue failed (exit ${cmd_rc}) - cannot read the work list"
         return 3
     fi
     # The answer read as _work_queue_parse reads it, which is also how the tool's re-run reads the answer the tool's run
@@ -171,7 +171,7 @@ read_work_queue() {
     esac
     # Any other answer (not ok, unreachable or unparseable, counts that are not digits or do not match the fields, or a
     # gate the main loop does not know): the tool printed something the shell cannot read; every global is left empty
-    warn "${ORCHESTRATOR_CMD} discovery work-queue printed an answer the shell cannot read — cannot read the work list"
+    warn "${ORCHESTRATOR_CMD} discovery work-queue printed an answer the shell cannot read - cannot read the work list"
     return 3
 }
 
@@ -219,7 +219,7 @@ accept_owner_repo_invitations() {
     local owner="$1" invitations id repository expired marker
     [ -n "${owner}" ] || return 0
     if ! invitations=$(fetch_owner_repo_invitations "${owner}"); then
-        warn "Could not read the repository invitations for ${owner} — trying again next tick"
+        warn "Could not read the repository invitations for ${owner} - trying again next tick"
         return 0
     fi
     while IFS=$'\t' read -r id repository expired; do
@@ -229,14 +229,14 @@ accept_owner_repo_invitations() {
         if [ "${expired}" = true ]; then
             marker=$(repo_invitation_expired_marker_file_path "${owner}" "${id}")
             [ -f "${marker}" ] && continue
-            warn "The invitation to ${repository} has expired and cannot be accepted — ask the owner to send a new one"
+            warn "The invitation to ${repository} has expired and cannot be accepted - ask the owner to send a new one"
             mkdir -p "${marker%/*}" 2> /dev/null && touch "${marker}" 2> /dev/null
             continue
         fi
         if accept_repo_invitation "${id}"; then
             info "✓ Accepted the invitation to ${repository}"
         else
-            warn "Could not accept the invitation to ${repository} — trying again next tick"
+            warn "Could not accept the invitation to ${repository} - trying again next tick"
         fi
     done <<< "${invitations}"
     return 0
@@ -402,7 +402,7 @@ issue_standoff_verdict() {
     answer=$(printf '%s' "${issue_json}" | "${ORCHESTRATOR_CMD}" discovery issue-standoff --me "${_GH_ME}" \
         && printf x) || cmd_rc=$?
     if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery issue-standoff failed (exit ${cmd_rc}) — cannot tell whether someone else holds the Issue"
+        warn "${ORCHESTRATOR_CMD} discovery issue-standoff failed (exit ${cmd_rc}) - cannot tell whether someone else holds the Issue"
         return 0
     fi
     case "${answer}" in
@@ -410,7 +410,7 @@ issue_standoff_verdict() {
             _ISSUE_STANDOFF="${answer%$'\n'x}"
             ;;
         *)
-            warn "${ORCHESTRATOR_CMD} discovery issue-standoff printed an answer the shell cannot read — cannot tell whether someone else holds the Issue"
+            warn "${ORCHESTRATOR_CMD} discovery issue-standoff printed an answer the shell cannot read - cannot tell whether someone else holds the Issue"
             ;;
     esac
     return 0
@@ -453,7 +453,7 @@ item_gate() {
 }
 
 # Resolves the current GitHub login into the cached _GH_ME, retrying a few times on failure.
-# Returns 0 with _GH_ME set on success; on ultimate failure warns and returns 1 WITHOUT dying —
+# Returns 0 with _GH_ME set on success; on ultimate failure warns and returns 1 WITHOUT dying -
 # a transient identity-lookup blip should skip the current item, not abort the whole run (#1085).
 resolve_gh_me() {
     [ -n "${_GH_ME}" ] && return 0
@@ -475,7 +475,7 @@ resolve_gh_me() {
 # gh pr list order.  Shared by find_open_nonblocked_pr_for_repo and
 # find_human_taken_over_pr_for_issue so the author filter cannot drift between the pivot and
 # stand-off paths (#1134).  PRs carrying the Blocked label are excluded unless include_blocked
-# is "true" — the pivot must never work a Blocked PR, but the takeover stand-off must still see
+# is "true" - the pivot must never work a Blocked PR, but the takeover stand-off must still see
 # a Blocked human-driven PR, otherwise tagging it Blocked blinds the stand-off and a reopened
 # issue gets duplicate work (#1134 review).
 # Returns 1 if the identity lookup or the read fails.
@@ -657,16 +657,16 @@ pr_branch_behind_base() {
 }
 
 # Reads JSON with a .commits array on stdin and succeeds when any commit matches the given
-# identity — by resolved GitHub login (of that commit's author OR co-author), or, ONLY when that
+# identity - by resolved GitHub login (of that commit's author OR co-author), or, ONLY when that
 # ENTIRE COMMIT has no resolved login at all (neither author nor any co-author), by raw
 # commit-author email. GitHub maps commit author emails to logins asynchronously after a push; a
 # freshly-pushed commit's login can be temporarily empty even though the raw email (whatever the
-# committer's git identity actually wrote) is present immediately (#1294 — confirmed live: a
+# committer's git identity actually wrote) is present immediately (#1294 - confirmed live: a
 # genuinely bot-authored PR was misclassified as human-driven for ~1h48m purely because the login
 # resolution for its latest commit hadn't landed yet).
 #
 # The email match is deliberately gated per COMMIT, not per individual author entry (#1294
-# review, round 2): raw commit-author email is unauthenticated — anyone with push access can set
+# review, round 2): raw commit-author email is unauthenticated - anyone with push access can set
 # `git config user.email`, or add a free-text `Co-authored-by:` trailer, to any string, including
 # a value copied from the bot's own commit history (it is literally the author email on every
 # commit the bot makes). Gating per author-entry instead of per commit was itself found to be
@@ -674,18 +674,18 @@ pr_branch_behind_base() {
 # co-author trailer whose email matched, still matched via that co-author entry even though the
 # commit as a whole was unambiguously human-authored. Grouping by commit and requiring NONE of
 # that commit's authors to have a resolved login before trusting any of their emails closes that
-# gap: a commit whose primary author OR any co-author DOES resolve — to the bot, to a human
-# taking over, or to anyone else — is decided by that verified signal alone; email only ever
+# gap: a commit whose primary author OR any co-author DOES resolve - to the bot, to a human
+# taking over, or to anyone else - is decided by that verified signal alone; email only ever
 # fills the gap when GitHub has told us nothing at all about that commit's identity, never
 # overrides what GitHub has already told us about it.
 #
 # Comparison is case-insensitive on the email side: a commit's raw author email can be recorded
 # in different case than GIT_USER_EMAIL depending on how it was set, and this is not a security
-# boundary (unlike the login match, which is exact) — it only ever fires for the one identity we
+# boundary (unlike the login match, which is exact) - it only ever fires for the one identity we
 # supply statically in advance, so any is-obviously-a-different-string values still stay refused.
 #
 # The email match exists only for identities we know statically in advance (the bot's own
-# GIT_USER_EMAIL) — there is no general "trusted emails" list, so this is not a substitute for
+# GIT_USER_EMAIL) - there is no general "trusted emails" list, so this is not a substitute for
 # the login check for OTHER (non-bot) trusted identities, only a lag-immune addition to it for
 # the one identity callers can supply an email for. Single definition shared by the pivot and
 # human-driven predicates so they cannot diverge (#1134).
@@ -705,21 +705,21 @@ commits_json_has_author_identity() {
 
 # Queries GitHub for the first open, non-blocked PR in the given repo that the bot is actually
 # driving: created by @me AND containing at least one commit authored by @me (#1131).  PR
-# creation authorship alone is not enough — the issue workflow creates the draft PR, but a human
+# creation authorship alone is not enough - the issue workflow creates the draft PR, but a human
 # can take over the branch afterwards (rebasing the bot's placeholder commit away), and such a
 # PR must be left alone rather than re-invoked against the human's work.
 # Outputs the PR number on stdout, or empty string if no candidate qualifies.
-# A candidate whose commits cannot be fetched is scanned past — one broken PR (e.g. from a
-# deleted fork) must not block pivoting to a healthy later one (#1134) — but if no bot-driven PR
+# A candidate whose commits cannot be fetched is scanned past - one broken PR (e.g. from a
+# deleted fork) must not block pivoting to a healthy later one (#1134) - but if no bot-driven PR
 # is found after such a failure the lookup returns 1, because misreading "could not tell" as
 # "PR-less" would let the issue workflow open a duplicate branch.
 # Returns 1 if the PR list fetch fails.
 # Optional second argument include_blocked ("true"/"false", default "false"): by default a
 # Blocked PR is filtered out of the candidate list entirely, same as list_bot_created_open_prs'
-# own default — right for a caller that only wants a PR it should actively pivot into and drive.
+# own default - right for a caller that only wants a PR it should actively pivot into and drive.
 # A caller that instead needs to recognize "this issue's own PR exists but is Blocked" (so it can
 # stand off explicitly, rather than fall through to Blocked-PR-shaped candidates being invisible
-# and misread as "no PR yet, still needs one opened") must pass "true" here (#1463 review — see
+# and misread as "no PR yet, still needs one opened") must pass "true" here (#1463 review - see
 # oneshot's issue-pivot call site, which pairs this with its own existing pr_json_has_blocked_label
 # check once the candidate is fetched).
 find_open_nonblocked_pr_for_repo() {
@@ -736,23 +736,23 @@ find_open_nonblocked_pr_for_repo() {
             return 0
         fi
         if [ "${commit_rc}" -eq 2 ]; then
-            warn "Failed to fetch commits for PR #${candidate} in ${repo_full} — continuing scan"
+            warn "Failed to fetch commits for PR #${candidate} in ${repo_full} - continuing scan"
             scan_error=1
             continue
         fi
         # Diagnosable trail for a systemic misclassification: if GIT_USER_EMAIL stops mapping
         # to the bot account, every bot PR lands here and the orchestrator goes quiet with only
         # a "human-driven" count to show for it (#1134).
-        warn "PR #${candidate} in ${repo_full}: created by the bot but has no bot-authored commits — treating as human-driven"
+        warn "PR #${candidate} in ${repo_full}: created by the bot but has no bot-authored commits - treating as human-driven"
     done <<< "${candidates}"
     [ "${scan_error}" -eq 0 ] || return 1
     return 0
 }
 
 # Tests whether the bot (_GH_ME) has authored (or co-authored) at least one commit on the given
-# PR — the signal that the bot, not a human, is driving the branch (#1131).
+# PR - the signal that the bot, not a human, is driving the branch (#1131).
 # Returns 0 when a bot-authored commit exists, 1 when none does, and 2 when the gh fetch fails
-# after retries — distinct from 1 so callers can propagate a transient error instead of
+# after retries - distinct from 1 so callers can propagate a transient error instead of
 # misreading it as "human-driven".
 pr_has_bot_authored_commit() {
     local repo_full="$1" pr_number="$2" commits_json
@@ -775,14 +775,14 @@ standoff_candidates() {
         "${ORCHESTRATOR_CMD}" discovery standoff-candidates --issue "${issue_id}" --trusted "${trusted}" \
         --me "${_GH_ME}" --creator "${PR_CREATOR_LOGIN}") || cmd_rc=$?
     if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery standoff-candidates failed (exit ${cmd_rc}) — cannot tell which pull requests may own Issue #${issue_id}"
+        warn "${ORCHESTRATOR_CMD} discovery standoff-candidates failed (exit ${cmd_rc}) - cannot tell which pull requests may own Issue #${issue_id}"
         return 1
     fi
     if [ -z "${answer}" ] || [[ "${answer}" =~ ^[0-9]+($'\n'[0-9]+)*$ ]]; then
         printf '%s' "${answer}"
         return 0
     fi
-    warn "${ORCHESTRATOR_CMD} discovery standoff-candidates printed an answer the shell cannot read — cannot tell which pull requests may own Issue #${issue_id}"
+    warn "${ORCHESTRATOR_CMD} discovery standoff-candidates printed an answer the shell cannot read - cannot tell which pull requests may own Issue #${issue_id}"
     return 1
 }
 
@@ -832,14 +832,14 @@ find_human_taken_over_pr_for_issue() {
 }
 
 # Combines find_stale_issue_branch (lib/git) with a confirmation that no open pull request
-# already covers the candidate branch (#1262) — the one paid gh call, made only when a
+# already covers the candidate branch (#1262) - the one paid gh call, made only when a
 # candidate actually exists. This is a genuinely separate check from the stand-offs above: those
 # find a PR through the issue it closes (or its branch name when it closes none), so they cannot
 # catch a human who has independently opened their own PR from the exact branch name the bot's
 # earlier, now-dead session pushed without linking it to the issue.
 # Called from two places that both need the same answer: the fingerprint-unchanged skip
 # decision (should this Issue be re-run instead of skipped?) and the work-block prompt build
-# (what branch guidance, if any, should the agent be given?) — kept as one function so they
+# (what branch guidance, if any, should the agent be given?) - kept as one function so they
 # cannot silently diverge.
 # Uses REPO_FULL from the current repo context (set_repo_context), matching the convention of
 # find_human_taken_over_pr_for_issue above.
@@ -887,7 +887,7 @@ queued_items_in_repo() {
     line=$'[^\t\n]*\t[^\t\n]*\t[^\t\n]*'
     answer=$(printf '%s' "${items_json}" | "${ORCHESTRATOR_CMD}" discovery queued-items --repo "${repo}") || cmd_rc=$?
     if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery queued-items failed (exit ${cmd_rc}) — cannot read the queue for ${repo}"
+        warn "${ORCHESTRATOR_CMD} discovery queued-items failed (exit ${cmd_rc}) - cannot read the queue for ${repo}"
         return 1
     fi
     if [ -z "${answer}" ]; then
@@ -897,7 +897,7 @@ queued_items_in_repo() {
         printf '%s\n' "${answer}"
         return 0
     fi
-    warn "${ORCHESTRATOR_CMD} discovery queued-items printed an answer the shell cannot read — cannot read the queue for ${repo}"
+    warn "${ORCHESTRATOR_CMD} discovery queued-items printed an answer the shell cannot read - cannot read the queue for ${repo}"
     return 1
 }
 
@@ -1119,7 +1119,7 @@ pr_standoff_verdict() {
         --email "${GIT_USER_EMAIL:-}" --creator "${PR_CREATOR_LOGIN:-prpixie}" \
         ${trusted_args[@]+"${trusted_args[@]}"} && printf x) || cmd_rc=$?
     if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery pr-standoff failed (exit ${cmd_rc}) — cannot tell who is developing the pull request"
+        warn "${ORCHESTRATOR_CMD} discovery pr-standoff failed (exit ${cmd_rc}) - cannot tell who is developing the pull request"
         return 0
     fi
     case "${answer}" in
@@ -1127,7 +1127,7 @@ pr_standoff_verdict() {
             _PR_STANDOFF="${answer%$'\n'x}"
             ;;
         *)
-            warn "${ORCHESTRATOR_CMD} discovery pr-standoff printed an answer the shell cannot read — cannot tell who is developing the pull request"
+            warn "${ORCHESTRATOR_CMD} discovery pr-standoff printed an answer the shell cannot read - cannot tell who is developing the pull request"
             ;;
     esac
     return 0
@@ -1137,7 +1137,7 @@ pr_standoff_verdict() {
 # Never removes existing labels. Uses --add-label for each missing one.
 # Excludes Blocked, On Hold and On-Hold in any case (fetch_closing_issue_labels): those are
 # workflow-control labels scoped to the issue they were applied to, not classification labels meant to
-# propagate — task-workflow.instructions.md's PR Title/Body/Label Sync rule already states this
+# propagate - task-workflow.instructions.md's PR Title/Body/Label Sync rule already states this
 # explicitly for the agent-driven sync path, but this shell-level helper previously copied them anyway,
 # silently re-adding Blocked to a PR every tick even after a human removed it, with no comment
 # explaining why (#1321).
@@ -1161,7 +1161,7 @@ sync_pr_labels_from_linked_issues() {
         pr_label_names="${_PR_FIELDS_LABELS[1]}"
     elif ! pr_label_names=$(_discovery_tool_read github-response-names "${_LABEL_NAMES_PATTERN}" "${pr_json}" \
         --field label-names); then
-        warn "PR #${pr_id}: could not read its labels — not syncing labels from its linked issues this time"
+        warn "PR #${pr_id}: could not read its labels - not syncing labels from its linked issues this time"
         return 0
     fi
     while IFS= read -r issue_label; do
@@ -1276,7 +1276,7 @@ pr_blocked_side_for_item() {
             ;;
     esac
     ! try_auto_unblock_env_diagnosed_pr "$2" "$3" "${pr_json}" || return 4
-    info "PR #$2 in $3 is blocked — skipping (not counting as active work)"
+    info "PR #$2 in $3 is blocked - skipping (not counting as active work)"
     mark_capped_block_for_forgiveness "PullRequest" "$2" "$3"
     return 1
 }

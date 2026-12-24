@@ -69,7 +69,7 @@ The build-time sanity `RUN` step verifies all binaries accumulated across all
 three stages before the image layer is committed. It fails the build (not the
 container at runtime) if any check fails.
 
-**Stage 1 + 2 binary presence and `--version` probe** — every binary in the
+**Stage 1 + 2 binary presence and `--version` probe** - every binary in the
 list below must be on `PATH` and respond successfully to `--version`:
 
 `git`, `gpg`, `curl`, `dotnet`, `shellcheck`, `shfmt`, `bats`, `sqlite3`,
@@ -78,19 +78,19 @@ list below must be on `PATH` and respond successfully to `--version`:
 `yamllint`, `pre-commit`, `xmllint`, `node`, `bun`, `markdownlint-cli2`,
 `markdownlint`, `stylelint`, `eslint`
 
-**`claude`** — probed with `--version` first; falls back to `--help` because
+**`claude`** - probed with `--version` first; falls back to `--help` because
 some releases do not support `--version`.
 
-**`block-no-verify`** — presence-only check via `command -v`; no version flag.
+**`block-no-verify`** - presence-only check via `command -v`; no version flag.
 
-**`ssh -V`** — SSH uses `-V` rather than `--version`; verified separately.
+**`ssh -V`** - SSH uses `-V` rather than `--version`; verified separately.
 
-**HTTPS clone** — a `git clone --depth 1` of
+**HTTPS clone** - a `git clone --depth 1` of
 `https://github.com/dnyw4l3n13/scratch.git` (a sacrificial public repo) is
 performed and then deleted. This confirms the certificate chain, network
 connectivity, and proxy configuration are all working at build time.
 
-**Stage 3 pip tool version probes** — each of the pip-installed tools is called
+**Stage 3 pip tool version probes** - each of the pip-installed tools is called
 to report its version:
 
 ```shell
@@ -100,7 +100,7 @@ sqlfluff --version
 cfn-lint --version
 ```
 
-**`pre-commit-hooks` console_script presence** — the five most critical entry
+**`pre-commit-hooks` console_script presence** - the five most critical entry
 points are probed with `command -v` (they do not support `--version` or
 `--help`):
 

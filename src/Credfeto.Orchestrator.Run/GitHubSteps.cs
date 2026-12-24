@@ -187,7 +187,7 @@ public sealed class GitHubSteps
                 message: new MessageBytes()
                     .Add("Could not read the repository invitations for "u8)
                     .Add(owner)
-                    .Add(" — trying again next tick"u8)
+                    .Add(" - trying again next tick"u8)
                     .ToArray()
             );
 
@@ -311,7 +311,7 @@ public sealed class GitHubSteps
             message: new MessageBytes()
                 .Add("Could not accept the invitation to "u8)
                 .Add(fields.Repository.Span)
-                .Add(" — trying again next tick"u8)
+                .Add(" - trying again next tick"u8)
                 .ToArray()
         );
     }
@@ -346,7 +346,7 @@ public sealed class GitHubSteps
             message: new MessageBytes()
                 .Add("The invitation to "u8)
                 .Add(fields.Repository.Span)
-                .Add(" has expired and cannot be accepted — ask the owner to send a new one"u8)
+                .Add(" has expired and cannot be accepted - ask the owner to send a new one"u8)
                 .ToArray()
         );
 

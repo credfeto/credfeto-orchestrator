@@ -1,7 +1,7 @@
 ---
 name: "Build development-full base image"
 
-# Build and push the development-full base image — skill repos, Claude Code
+# Build and push the development-full base image - skill repos, Claude Code
 # settings/hooks, and the credfeto global pre-commit hook chain layered on
 # top of development-credfeto-tools.
 #
@@ -9,7 +9,7 @@ name: "Build development-full base image"
 #   :latest       what consumers resolve by default
 #
 # Pushes to GitHub Container Registry (ghcr.io). Auth via the workflow's
-# built-in GITHUB_TOKEN — no extra secrets to manage.
+# built-in GITHUB_TOKEN - no extra secrets to manage.
 #
 # Build context is containers/base/development-full because system-gitconfig
 # now lives inside that folder alongside the Dockerfile.
@@ -36,7 +36,7 @@ on:
       - ".github/workflows/build-development-full.yml"
       - ".github/actions/trivy-scan/**"
   pull_request:
-    # No paths: filter here (unlike push above) — this workflow must always
+    # No paths: filter here (unlike push above) - this workflow must always
     # run and report a status on every PR to main, since it is a required
     # status check (see .github/actions/pr-touches-paths). It skips straight
     # to a trivial success when the PR doesn't touch anything relevant.
@@ -83,7 +83,7 @@ jobs:
             .github/workflows/build-development-full.yml
             .github/actions/trivy-scan/
 
-      # GITHUB_TOKEN is automatically provided by GitHub Actions — no secret
+      # GITHUB_TOKEN is automatically provided by GitHub Actions - no secret
       # configuration required. It has packages:write permission declared above.
       - name: "Log in to GHCR"
         if: ${{ steps.relevance.outputs.relevant == 'true' }}
@@ -155,7 +155,7 @@ jobs:
         shell: "bash"
         run: |
           {
-            echo "## development-full image built (not pushed — pull_request run)"
+            echo "## development-full image built (not pushed - pull_request run)"
             echo ""
             echo "Verified the Dockerfile builds; nothing was pushed to \`${REGISTRY}\`."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -166,12 +166,12 @@ jobs:
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
 
-      - name: "Summarise (skipped — no relevant changes)"
+      - name: "Summarise (skipped - no relevant changes)"
         if: ${{ steps.relevance.outputs.relevant != 'true' }}
         shell: "bash"
         run: |
           {
             echo "## development-full build skipped"
             echo ""
-            echo "No changed file touched a watched path — nothing to rebuild."
+            echo "No changed file touched a watched path - nothing to rebuild."
           } >> "$GITHUB_STEP_SUMMARY"

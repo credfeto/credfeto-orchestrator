@@ -71,8 +71,8 @@ set_repo_context() {
     _TRUSTED_LOGINS_JSON=""
 }
 
-# Returns 0 on success, 1 on failure (a transient network blip on the rules repo — unrelated to
-# any individual work item — must not die the whole run and throw away every other priority item
+# Returns 0 on success, 1 on failure (a transient network blip on the rules repo - unrelated to
+# any individual work item - must not die the whole run and throw away every other priority item
 # in the cycle, #1090). A stale or absent rules checkout is handled gracefully downstream by
 # find_ai_instructions, which already has its own "no .ai-instructions found" fallback. A switch, pull or clone the
 # tool gives no answer for (it has warned why, a clone parent it cannot make among them) is a failure too.
@@ -443,7 +443,7 @@ autostashes_beyond_keep() {
     return "${git_tool_status}"
 }
 
-# Returns 0 on success. Returns 1 for a dirty working tree — the existing "hand off to agent to
+# Returns 0 on success. Returns 1 for a dirty working tree - the existing "hand off to agent to
 # recover" signal (oneshot hands it over only to the item whose branch the checkout is on, see
 # dirty_branch_belongs_to_item). Returns 2 for a transient git-fetch failure specifically: unlike
 # a dirty tree, there is nothing for the agent to recover from a network blip, so the caller must
@@ -478,7 +478,7 @@ ensure_repo_current() {
         # A branch that cannot be read is not a detached HEAD, and changes that cannot be read are neither
         # dirty (an autostash) nor clean (a checkout over them): skip the item this tick
         if ! current_branch=$(checkout_current_branch); then
-            warn "Could not read which branch the checkout for ${REPO_FULL} is on — skipping it this tick"
+            warn "Could not read which branch the checkout for ${REPO_FULL} is on - skipping it this tick"
             return 3
         fi
         checkout_has_uncommitted_changes || changes_status=$?
@@ -486,21 +486,21 @@ ensure_repo_current() {
             0)
                 # shellcheck disable=SC2034  # read by oneshot after sourcing
                 DIRTY_BRANCH="${current_branch}"
-                warn "Working tree has uncommitted changes on '${current_branch}' for ${REPO_FULL} — handing off to agent to recover"
+                warn "Working tree has uncommitted changes on '${current_branch}' for ${REPO_FULL} - handing off to agent to recover"
                 return 1
                 ;;
             1) ;;
             *)
-                warn "Could not read whether the checkout for ${REPO_FULL} has uncommitted changes — skipping it this tick"
+                warn "Could not read whether the checkout for ${REPO_FULL} has uncommitted changes - skipping it this tick"
                 return 3
                 ;;
         esac
         if [ "${current_branch}" != "main" ]; then
             local left_on="${current_branch:-a detached HEAD}"
             if [ -n "${current_branch}" ] && origin_branch_exists "${current_branch}"; then
-                info "Checkout for ${REPO_FULL} was left on '${left_on}' by an earlier session — returning to main"
+                info "Checkout for ${REPO_FULL} was left on '${left_on}' by an earlier session - returning to main"
             else
-                warn "Branch '${left_on}' no longer exists on origin for ${REPO_FULL} — returning to main"
+                warn "Branch '${left_on}' no longer exists on origin for ${REPO_FULL} - returning to main"
             fi
             if ! checkout_branch main; then
                 warn "Failed to switch to main from '${left_on}' for ${REPO_FULL}"
@@ -659,25 +659,25 @@ recover_orphaned_branch() {
         0) return 1 ;;
         1) ;;
         *)
-            warn "Could not read whether branch '${current_branch}' for ${REPO_FULL} still exists on origin — leaving the checkout as it is"
+            warn "Could not read whether branch '${current_branch}' for ${REPO_FULL} still exists on origin - leaving the checkout as it is"
             return 1
             ;;
     esac
 
-    # checkout -f below has no dirty-tree check of its own — warn first so a discarded branch's
+    # checkout -f below has no dirty-tree check of its own - warn first so a discarded branch's
     # work leaves a trace a human could search for (#1281). A listing that cannot be read leaves
     # the checkout alone: nothing is discarded that could not be listed.
     local dirty_status
     if ! dirty_status=$(checkout_porcelain_status); then
-        warn "Could not list the uncommitted changes on orphaned branch '${current_branch}' for ${REPO_FULL} — leaving the checkout as it is"
+        warn "Could not list the uncommitted changes on orphaned branch '${current_branch}' for ${REPO_FULL} - leaving the checkout as it is"
         return 1
     fi
     if [ -n "${dirty_status}" ]; then
-        warn "Branch '${current_branch}' for ${REPO_FULL} is orphaned (no longer exists on origin) AND has uncommitted changes that are about to be discarded by the recovery below — this usually means a prior session's commit never landed (e.g. its backgrounding attempt was denied by a container hook and misread as still running, #1281). Files affected:
+        warn "Branch '${current_branch}' for ${REPO_FULL} is orphaned (no longer exists on origin) AND has uncommitted changes that are about to be discarded by the recovery below - this usually means a prior session's commit never landed (e.g. its backgrounding attempt was denied by a container hook and misread as still running, #1281). Files affected:
 $(printf '%s' "${dirty_status}" | head -20)"
     fi
 
-    warn "Branch '${current_branch}' no longer exists on origin for ${REPO_FULL} — returning to main"
+    warn "Branch '${current_branch}' no longer exists on origin for ${REPO_FULL} - returning to main"
     force_checkout_branch main \
         || die "Failed to switch to main after orphaned branch '${current_branch}' for ${REPO_FULL}"
     rebase_onto_origin_main \
@@ -699,12 +699,12 @@ issue_branch_regex() {
 }
 
 # Detects a branch on origin matching issue_branch_regex for this issue that has commits ahead
-# of origin/main — the signature of an agent session that pushed work for this issue and then
+# of origin/main - the signature of an agent session that pushed work for this issue and then
 # died before opening a pull request (#1262). Performs no fetch of its own: called both from the
 # fingerprint-unchanged skip decision (where the remote refs are those of the last fetch: either
 # recover_orphaned_branch's own, when a session left the checkout off main, or the previous work
 # block's, since ensure_repo_current returns the checkout to main) and, for the authoritative
-# answer, from the work block right after ensure_repo_current's own fetch — see oneshot and its
+# answer, from the work block right after ensure_repo_current's own fetch - see oneshot and its
 # "#1262 review" comment for why the second call exists.
 # Outputs the branch name (without the "origin/" prefix) and returns 0 when found; returns 1
 # when the repo has never been cloned locally, no branch matches the convention, or the only
@@ -773,11 +773,11 @@ find_ai_instructions() {
 
 # Returns the number of commits `upstream` has that `ref` doesn't (git rev-list --count
 # ref..upstream) on stdout. Used by oneshot to detect its OWN checkout falling behind
-# origin/main — the service unit's (lib/systemd-units) ExecStartPre self-update steps are deliberately '-'-prefixed
+# origin/main - the service unit's (lib/systemd-units) ExecStartPre self-update steps are deliberately '-'-prefixed
 # (tolerate failure, #1098), so a merge that gets permanently wedged (e.g. a stale lock file left
 # by a killed git process, #1298) is otherwise swallowed silently forever with nothing surfacing
-# it. Returns 1 with no output if the count could not be determined — e.g. `upstream` doesn't
-# exist because a fetch has never succeeded — callers must treat that as INCONCLUSIVE, never as
+# it. Returns 1 with no output if the count could not be determined - e.g. `upstream` doesn't
+# exist because a fetch has never succeeded - callers must treat that as INCONCLUSIVE, never as
 # "definitely stale", so a checkout that has simply never fetched yet is not wrongly refused.
 # The tool counts (_git_tool_answers); when it gives no answer (none installed yet, say) this also returns 1 with no
 # output: inconclusive.

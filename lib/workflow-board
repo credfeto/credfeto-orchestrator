@@ -183,7 +183,7 @@ save_project_cache() {
 # (_WF_CACHE entry, and the live globals if they belong to this repo) so both this run and
 # the next fully re-discover from the API. Called when a board mutation is rejected in a
 # way that suggests the cached project/field IDs are stale (e.g. a deleted/recreated
-# project) — leaving stale IDs in memory would otherwise keep failing for the rest of this run.
+# project) - leaving stale IDs in memory would otherwise keep failing for the rest of this run.
 invalidate_project_cache() {
     rm -f "$(project_cache_file_path)" 2>/dev/null || true
 
@@ -233,7 +233,7 @@ _wf_conversion_failed_recently() {
 # converted board costs no extra call. When a conversion step is refused, the Workflow Status
 # field is kept (no value is lost), a Discord alert names the repository and the step, and
 # _WF_CONVERSION_FAILED is set so the caller skips the repository this tick.
-# Safe to call multiple times — returns immediately when the cache is valid for REPO_FULL.
+# Safe to call multiple times - returns immediately when the cache is valid for REPO_FULL.
 discover_or_create_workflow_project() {
     # The live globals belong to the repository last discovered successfully; the failure flag is
     # per call, so a failure recorded for another repository never carries over to this one.
@@ -288,9 +288,9 @@ discover_or_create_workflow_project() {
     projects_enabled=$(gh repo view "${REPO_FULL}" --json hasProjectsEnabled \
         --jq '.hasProjectsEnabled' 2>/dev/null) || true
     if [ "${projects_enabled}" = "false" ]; then
-        info "Workflow project: Projects disabled on ${REPO_FULL} — enabling"
+        info "Workflow project: Projects disabled on ${REPO_FULL} - enabling"
         gh repo edit "${REPO_FULL}" --enable-projects > /dev/null 2>&1 \
-            || warn "Workflow project: could not enable Projects on ${REPO_FULL} — discovery may fail"
+            || warn "Workflow project: could not enable Projects on ${REPO_FULL} - discovery may fail"
     fi
 
     local query="query(\$owner:String!,\$repo:String!,\$cursor:String){repository(owner:\$owner,name:\$repo){projectsV2(first:100,after:\$cursor){nodes{id title fields(first:50){nodes{...on ProjectV2SingleSelectField{id name options{id name color description}}}} workflows(first:30){nodes{id name enabled}}}pageInfo{endCursor hasNextPage}}}}"
@@ -309,9 +309,9 @@ discover_or_create_workflow_project() {
             graphql_err_content=$(head -3 "${graphql_stderr}" 2>/dev/null | tr '\n' ' ' | sed 's/[[:space:]]*$//')
             rm -f "${graphql_stderr}"
             if printf '%s' "${graphql_err_content}" | grep -qiE 'scope|permission|authoriz'; then
-                warn "Workflow project: GraphQL auth failed for ${REPO_FULL} — run 'gh auth refresh -s project' on the host to enable Projects API access"
+                warn "Workflow project: GraphQL auth failed for ${REPO_FULL} - run 'gh auth refresh -s project' on the host to enable Projects API access"
             else
-                warn "Workflow project: GraphQL query failed for ${REPO_FULL}${graphql_err_content:+ — ${graphql_err_content}} — status updates disabled"
+                warn "Workflow project: GraphQL query failed for ${REPO_FULL}${graphql_err_content:+ - ${graphql_err_content}} - status updates disabled"
             fi
             return 0
         fi
@@ -328,9 +328,9 @@ discover_or_create_workflow_project() {
     done
 
     if [ -z "${project_json}" ]; then
-        info "Workflow project: no 'Workflow' project found for ${REPO_FULL} — creating one"
+        info "Workflow project: no 'Workflow' project found for ${REPO_FULL} - creating one"
         project_json=$(_wf_create_project) || {
-            warn "Workflow project: creation failed for ${REPO_FULL} — status updates disabled"
+            warn "Workflow project: creation failed for ${REPO_FULL} - status updates disabled"
             _WF_CREATION_FAILED="1"
             return 0
         }
@@ -338,7 +338,7 @@ discover_or_create_workflow_project() {
 
     _WF_PROJECT_ID=$(printf '%s' "${project_json}" | jq -r '.id // empty')
     [ -n "${_WF_PROJECT_ID}" ] || {
-        warn "Workflow project: could not read project ID — status updates disabled"
+        warn "Workflow project: could not read project ID - status updates disabled"
         return 0
     }
 
@@ -349,13 +349,13 @@ discover_or_create_workflow_project() {
     # failure is recorded or alerted, so the next discovery asks again.
     local board status_field_node known_board="" converted=0
     if ! board=$(printf '%s' "${project_json}" | project_status_board_shape); then
-        warn "Workflow project: could not read the board of ${REPO_FULL} — status updates disabled this tick"
+        warn "Workflow project: could not read the board of ${REPO_FULL} - status updates disabled this tick"
         _WF_PROJECT_ID=""
         return 0
     fi
     project_status_is_converted "${board}" || converted=$?
     if [ "${converted}" = 2 ]; then
-        warn "Workflow project: could not tell whether the board of ${REPO_FULL} is converted — status updates disabled this tick"
+        warn "Workflow project: could not tell whether the board of ${REPO_FULL} is converted - status updates disabled this tick"
         _WF_PROJECT_ID=""
         return 0
     fi
@@ -368,7 +368,7 @@ discover_or_create_workflow_project() {
         [ "$(project_status_board_status_id "${board}")" = "" ] || known_board="${board}"
         # Called directly, never in $(...), so PROJECT_STATUS_FAILED_STEP survives for the alert.
         if ! project_status_convert "${_WF_PROJECT_ID}" "${known_board}"; then
-            warn "Workflow project: converting ${REPO_FULL} failed at ${PROJECT_STATUS_FAILED_STEP:-an unknown step} — skipping the repository"
+            warn "Workflow project: converting ${REPO_FULL} failed at ${PROJECT_STATUS_FAILED_STEP:-an unknown step} - skipping the repository"
             notify_discord_board_conversion_failed "${REPO_FULL}" "${PROJECT_STATUS_FAILED_STEP:-an unknown step}"
             _wf_record_conversion_failure
             _WF_CACHE["${REPO_FULL}:conversion_failed"]="1"
@@ -382,7 +382,7 @@ discover_or_create_workflow_project() {
 
     _WF_STATUS_FIELD_ID=$(project_status_field_id "${status_field_node}")
     [ -n "${_WF_STATUS_FIELD_ID}" ] || {
-        warn "Workflow project: Status field not found in project ${_WF_PROJECT_ID} — status updates disabled"
+        warn "Workflow project: Status field not found in project ${_WF_PROJECT_ID} - status updates disabled"
         _WF_PROJECT_ID=""
         return 0
     }
@@ -416,7 +416,7 @@ report_missing_workflow_project() {
     esac
 
     local existing
-    # Skip filing if the issue list check itself fails (transient error) — conservative to
+    # Skip filing if the issue list check itself fails (transient error) - conservative to
     # avoid duplicates on the next successful run.
     # We use repo: in the search query because --repo + --search is known to fail with
     # "malformed version" in some environments.
@@ -460,10 +460,10 @@ report_missing_workflow_project() {
 _wf_invite_trusted_collaborators() {
     local project_id="$1"
 
-    # Phase 1 — collect the trusted users (no gh calls yet)
+    # Phase 1 - collect the trusted users (no gh calls yet)
     local trusted_json
     trusted_json=$(get_trusted_users) || {
-        warn "Workflow project: failed to fetch trusted collaborators for ${REPO_FULL} — skipping collaborator invites"
+        warn "Workflow project: failed to fetch trusted collaborators for ${REPO_FULL} - skipping collaborator invites"
         return 0
     }
     local lookup count query
@@ -472,14 +472,14 @@ _wf_invite_trusted_collaborators() {
     [ "${count}" = 0 ] && return 0
     query="${lookup#*$'\n'}"
 
-    # Phase 2 — single batched GraphQL user-node lookup using field aliases
+    # Phase 2 - single batched GraphQL user-node lookup using field aliases
     local lookup_result lookup_err
     lookup_err=$(mktemp --suffix=.stderr) || lookup_err=/dev/null
     lookup_result=$(gh api graphql -f query="${query}" 2> "${lookup_err}") || {
         local err_content
         err_content=$(head -3 "${lookup_err}" 2> /dev/null | tr '\n' ' ')
         rm -f "${lookup_err}"
-        warn "Workflow project: user-node lookup failed${err_content:+ — ${err_content}}"
+        warn "Workflow project: user-node lookup failed${err_content:+ - ${err_content}}"
         return 0
     }
     rm -f "${lookup_err}"
@@ -495,7 +495,7 @@ _wf_invite_trusted_collaborators() {
         | gh api graphql --input - > /dev/null 2> "${mut_err}"; then
         local err_content
         err_content=$(head -3 "${mut_err}" 2> /dev/null | tr '\n' ' ')
-        warn "Workflow project: updateProjectV2Collaborators failed${err_content:+ — ${err_content}} — add collaborators manually at github.com"
+        warn "Workflow project: updateProjectV2Collaborators failed${err_content:+ - ${err_content}} - add collaborators manually at github.com"
     fi
     rm -f "${mut_err}"
 }
@@ -545,14 +545,14 @@ _wf_create_project() {
         local user_err_content
         user_err_content=$(head -3 "${user_err}" 2>/dev/null | tr '\n' ' ' | sed 's/[[:space:]]*$//')
         rm -f "${org_err}" "${user_err}"
-        warn "Workflow project: cannot resolve owner node ID for ${OWNER}${owner_err_content:+ — org: ${owner_err_content}}${user_err_content:+ — user: ${user_err_content}}"
+        warn "Workflow project: cannot resolve owner node ID for ${OWNER}${owner_err_content:+ - org: ${owner_err_content}}${user_err_content:+ - user: ${user_err_content}}"
         return 1
     fi
     rm -f "${org_err}" "${user_err}"
 
     # Resolve the repo node ID first so we can pass repositoryId to createProjectV2.
     # This creates a repo-scoped project (sets the default repository and auto-links it)
-    # without a separate linkProjectV2ToRepository call — and ensures the project appears
+    # without a separate linkProjectV2ToRepository call - and ensures the project appears
     # in repository.projectsV2 so the next discover run finds it immediately.
     local repo_node_id repo_err repo_err_content
     repo_err=$(mktemp --suffix=.stderr) || repo_err=/dev/null
@@ -562,7 +562,7 @@ _wf_create_project() {
         --jq '.data.repository.id' 2>"${repo_err}") || {
         repo_err_content=$(head -3 "${repo_err}" 2>/dev/null | tr '\n' ' ' | sed 's/[[:space:]]*$//')
         rm -f "${repo_err}"
-        warn "Workflow project: cannot resolve repo node ID for ${REPO_FULL}${repo_err_content:+ — ${repo_err_content}}"
+        warn "Workflow project: cannot resolve repo node ID for ${REPO_FULL}${repo_err_content:+ - ${repo_err_content}}"
         return 1
     }
     rm -f "${repo_err}"
@@ -579,7 +579,7 @@ _wf_create_project() {
         local project_err_content
         project_err_content=$(head -3 "${project_err}" 2>/dev/null | tr '\n' ' ' | sed 's/[[:space:]]*$//')
         rm -f "${project_err}"
-        warn "Workflow project: createProjectV2 failed${project_err_content:+ — ${project_err_content}}"
+        warn "Workflow project: createProjectV2 failed${project_err_content:+ - ${project_err_content}}"
         return 1
     }
     rm -f "${project_err}"
@@ -603,7 +603,7 @@ update_workflow_status() {
 
     local opt_id="${_WF_OPTION_IDS["${status_name}"]:-}"
     if [ -z "${opt_id}" ]; then
-        warn "Workflow: unknown status '${status_name}' — skipping update for ${item_type} #${item_number}"
+        warn "Workflow: unknown status '${status_name}' - skipping update for ${item_type} #${item_number}"
         return 0
     fi
 
@@ -615,7 +615,7 @@ update_workflow_status() {
     fi
     item_node_id=$(_wf_gh_read /dev/null board-response-field --field node-id $'^[^\n]*\n$' \
         api "${api_path}") || {
-        warn "Workflow: failed to get node ID for ${item_type} #${item_number} — skipping board update"
+        warn "Workflow: failed to get node ID for ${item_type} #${item_number} - skipping board update"
         return 0
     }
 
@@ -627,9 +627,9 @@ update_workflow_status() {
         -f p="${_WF_PROJECT_ID}" -f c="${item_node_id}") || {
         add_err_content=$(head -3 "${add_err}" 2>/dev/null | tr '\n' ' ' | sed 's/[[:space:]]*$//')
         rm -f "${add_err}"
-        warn "Workflow: failed to add ${item_type} #${item_number} to project${add_err_content:+ — ${add_err_content}} — skipping board update"
+        warn "Workflow: failed to add ${item_type} #${item_number} to project${add_err_content:+ - ${add_err_content}} - skipping board update"
         # The mutation may be failing because the cached project ID refers to a
-        # deleted/recreated project — invalidate so the next run (and any later item this
+        # deleted/recreated project - invalidate so the next run (and any later item this
         # run) re-discovers from the API instead of repeating the same failure silently.
         invalidate_project_cache
         return 0
@@ -751,7 +751,7 @@ _discovery_tool_read() {
 # the Workflow board. Calls fetch_board_approved_items first (idempotent/cached per repo per
 # tick), so this is safe to call from multiple sites in the same tick without extra GraphQL
 # calls. Single source of truth for the "repo/id" key format and "1" sentinel value used by
-# _WF_APPROVED_ITEMS — every caller needing this must go through here rather than re-deriving it,
+# _WF_APPROVED_ITEMS - every caller needing this must go through here rather than re-deriving it,
 # so a future change to either only needs updating in one place (#1204 review).
 issue_plan_approved() {
     local item_repo="$1" item_id="$2"
@@ -765,14 +765,14 @@ issue_plan_approved() {
 
 # Returns "true"/"false" on stdout: whether item_id's Workflow board card is CURRENTLY at or
 # past "Approved" in _WF_STATUS_ORDER (lib/globals), via an ordinal comparison rather than an
-# exact match against "Approved" alone — a present-moment snapshot of the card's position, not a
+# exact match against "Approved" alone - a present-moment snapshot of the card's position, not a
 # history check (a card a human drags backward, e.g. for a plan revision, reads false again here,
 # same as issue_plan_approved would). Unlike issue_plan_approved above (an exact-match check that
-# underpins fingerprint_issue_json's edge-trigger semantics and must never change behaviour — see
+# underpins fingerprint_issue_json's edge-trigger semantics and must never change behaviour - see
 # docs/fingerprinting.md), this predicate is for callers that need "is the card at or past
 # Approved right now", not "is it on exactly Approved right now": a card that has since moved on
 # to a later column is unambiguously still approved, and treating it as unapproved incorrectly
-# re-blocks an Issue whose work is already under way (#1321 — see there for the full rationale;
+# re-blocks an Issue whose work is already under way (#1321 - see there for the full rationale;
 # kept here rather than repeated at each call site). Fails closed to "false" when the board is
 # not configured or the item's status is unrecognised ("Unknown"), matching issue_plan_approved's
 # own no-board behaviour. Relies on REPO_FULL already being set for the item's repo (via
@@ -789,10 +789,10 @@ issue_plan_approved_or_later() {
 }
 
 # Populates _WF_ITEM_STATUS_OPTION_ID with every project item's current Status field
-# option ID, keyed "owner/repo/number" — covers BOTH Issues and PRs (unlike
+# option ID, keyed "owner/repo/number" - covers BOTH Issues and PRs (unlike
 # fetch_board_approved_items, which only ever needs Issues for the plan-approval flow).
 # Results are cached per repo per tick; a no-op when the board is not configured. Used to show
-# the fine-grained workflow phase in Discord notifications at zero agentic cost — a pure GitHub
+# the fine-grained workflow phase in Discord notifications at zero agentic cost - a pure GitHub
 # API read, no Claude invocation (#1136).
 fetch_board_item_statuses() {
     [ -n "${_WF_PROJECT_ID}" ] || return 0
@@ -820,7 +820,7 @@ fetch_board_item_statuses() {
         # listing is short (#1688). Misses are then read per item by board_substatus_for_item.
         if [ "${page_listing}" = "empty" ] \
             && { [ -n "${cursor}" ] || [ "${has_next_page}" = "true" ]; }; then
-            warn "fetch_board_item_statuses: board listing for ${REPO_FULL} returned an empty page — falling back to per-item reads for misses"
+            warn "fetch_board_item_statuses: board listing for ${REPO_FULL} returned an empty page - falling back to per-item reads for misses"
         fi
         cursor="${next_cursor}"
         [ "${has_next_page}" = "true" ] || break
@@ -908,20 +908,20 @@ _wf_read_item_card() {
     return 0
 }
 
-# Returns the current fine-grained Workflow-board sub-status name for an item — "Unknown" when
+# Returns the current fine-grained Workflow-board sub-status name for an item - "Unknown" when
 # the board is not configured, the item isn't on the board yet, or its status can't be
 # resolved. Triggers fetch_board_item_statuses (a per-repo-per-tick cached GraphQL read, not a
-# Claude invocation — #1136).
+# Claude invocation - #1136).
 board_substatus_for_item() {
     local item_id="$1" opt_id substatus
     # Ensures _WF_PROJECT_ID is resolved for the CURRENT REPO_FULL before fetch_board_item_
-    # statuses checks it — most callers of this function (notify_discord_blocked_item's ~12
+    # statuses checks it - most callers of this function (notify_discord_blocked_item's ~12
     # call sites) fire from scan/skip branches that `continue` long before the per-item work
     # block's own discover_or_create_workflow_project call, so without this every one of them
     # would see an empty _WF_PROJECT_ID and report "Unknown" regardless of whether a board is
     # actually configured (#1136 review). discover_or_create_workflow_project's own
     # _WF_CACHED_REPO guard makes this a cheap no-op when already resolved for this repo, and
-    # correctly RE-resolves when REPO_FULL has changed since the last call — which also closes
+    # correctly RE-resolves when REPO_FULL has changed since the last call - which also closes
     # the multi-repo staleness gap (a stale _WF_PROJECT_ID from a previously processed repo
     # silently poisoning this repo's lookup and permanently caching "Unknown" against it).
     discover_or_create_workflow_project
@@ -962,16 +962,16 @@ pr_review_pipeline_finished_without_auto_merge() {
 }
 
 # Returns the current fine-grained Workflow-board sub-status name for a single Issue or PR via
-# one targeted GraphQL read of that item's own project-item field value — no per-repo board walk.
+# one targeted GraphQL read of that item's own project-item field value - no per-repo board walk.
 # Unlike board_substatus_for_item (backed by fetch_board_item_statuses' per-repo-per-tick cache,
 # the right choice when several items in the same repo may need checking in the same tick), this
 # is for a caller that needs one fresh read of exactly one item without forcing everyone else's
-# already-cached board data in that repo to be re-fetched too — e.g. confirming a single PR's own
+# already-cached board data in that repo to be re-fetched too - e.g. confirming a single PR's own
 # card moved during a session just run for it (#1474). Mirrors update_workflow_status's own
 # node-id-then-item-id resolution (above): addProjectV2ItemById is idempotent, so calling it again
 # for an item already on the board just returns its existing item id rather than duplicating it.
 # Outputs "Unknown" when the board isn't configured, the item can't be resolved, or the query
-# fails — the same fallback board_substatus_for_item uses for the same situations.
+# fails - the same fallback board_substatus_for_item uses for the same situations.
 fetch_single_item_workflow_status() {
     local item_type="$1" item_number="$2" api_path item_node_id project_item_id opt_id
     discover_or_create_workflow_project
@@ -1026,16 +1026,16 @@ _wf_status_ordinal() {
 # cards, and nothing else keeps them in step: oneshot used to stamp every newly-touched PR's
 # card with a hardcoded "Not Started" regardless of its issue's actual status. A PR only ever
 # exists once its issue has passed the human Approved gate, so the issue's card is always the
-# source of truth for "has this been authorised" — a PR-phase session that dies between opening
+# source of truth for "has this been authorised" - a PR-phase session that dies between opening
 # the draft PR and advancing its own card to "Development" otherwise leaves that card reading
 # "Not Started" indefinitely, which is indistinguishable, to a later PR-phase session reading
 # only the PR's own card, from an issue that was never approved at all (#1276).
 #
-# One-directional (issue -> PR only — never write the issue's card from the PR's; nothing in
+# One-directional (issue -> PR only - never write the issue's card from the PR's; nothing in
 # this codebase may ever write "Approved" itself, see docs/workflow-board.md) and forward-only
 # (never lowers the PR's card): once the PR starts driving its own status through AI Simplify /
 # AI Review / AI Coverage / etc. it legitimately runs ahead of its issue, and this must never
-# pull it back. The floor is "Development" — a PR's card is never mirrored below that, since
+# pull it back. The floor is "Development" - a PR's card is never mirrored below that, since
 # Development is the status a PR-phase session is entitled to assume once its PR exists at all,
 # regardless of the exact status still recorded on the issue (e.g. if the issue-phase session
 # itself died before advancing the issue past "Approved").
@@ -1054,7 +1054,7 @@ sync_pr_workflow_status_from_linked_issues() {
     local linked_issues
     # A failed read is not "no linked issues": with nothing known, the board is left alone until the next tick
     if ! linked_issues=$(fetch_pr_closing_issue_numbers "${REPO_FULL}" "${pr_number}"); then
-        warn "Could not read the issues PR #${pr_number} in ${REPO_FULL} closes — leaving its board status until the next tick"
+        warn "Could not read the issues PR #${pr_number} in ${REPO_FULL} closes - leaving its board status until the next tick"
         return 0
     fi
 
@@ -1080,7 +1080,7 @@ sync_pr_workflow_status_from_linked_issues() {
         # writing the floor would lower it and loop the agent through the phases again (#1688).
         presence=$(_wf_lookup_item_on_board "${pr_number}")
         if [ "${presence}" = "unknown" ]; then
-            info "Workflow: could not read PullRequest #${pr_number}'s card — leaving its board status unchanged this tick"
+            info "Workflow: could not read PullRequest #${pr_number}'s card - leaving its board status unchanged this tick"
             return 0
         fi
     fi
@@ -1110,15 +1110,15 @@ coarse_status_for_substatus() {
 # Maps the priorities feed's own numeric .priority rank (0-5, ascending urgency: 0 Default, 1
 # Low, 2 Medium, 3 High, 4 Urgent, 5 Security) to the same tier-name vocabulary
 # priority_for_labels below produces, for display in the Discord "start/resume" notification
-# (#1375). This is the item's REAL priority — the one the priorities feed itself used to decide
+# (#1375). This is the item's REAL priority - the one the priorities feed itself used to decide
 # this item was worth working on this tick (oneshot's item_priority, see read_work_queue in
-# lib/github) — unlike priority_for_labels, which only ever approximates it from whatever labels
+# lib/github) - unlike priority_for_labels, which only ever approximates it from whatever labels
 # happen to be on the item and was never actually the same value (#1375 found the two had quietly
 # diverged: notify_discord_work_item computed its Priority field from labels alone, discarding
 # the feed's own numeric rank after using it once for a log line). "Undefined" is reserved for a
 # missing/non-numeric/out-of-range rank (the field the priorities feed always sends, but a
 # defensive fallback if it doesn't), never confused with the valid rank 0 ("Default"). Pure
-# function — no I/O.
+# function - no I/O.
 priority_name_for_rank() {
     local rank="$1"
     case "${rank}" in
@@ -1134,9 +1134,9 @@ priority_name_for_rank() {
 
 # Maps an item's labels (a JSON array of {name,...} objects) to its priority, matching
 # Security > Urgent > High > Medium > Low (first match wins, case-insensitive label name),
-# else "Undefined". Pure function — no I/O (#1136). Used only by notify_discord_blocked_item,
+# else "Undefined". Pure function - no I/O (#1136). Used only by notify_discord_blocked_item,
 # whose ~12 call sites don't have the priorities feed's own numeric rank in scope (see that
-# function's header comment) — notify_discord_work_item uses priority_name_for_rank above
+# function's header comment) - notify_discord_work_item uses priority_name_for_rank above
 # instead, since it does have the real value (#1375). The tool answers it (`checks priority-for-labels`); when it
 # fails, this prints Undefined, as for labels that cannot be read (#252).
 priority_for_labels() {
@@ -1150,13 +1150,13 @@ priority_for_labels() {
 
 # Maps a board substatus to the literal marker-comment prefix lib/prompts' PHASE D/E/F/G
 # instructions require on every round of that phase that continues (not the final "clean"/give-up
-# comment — see each phase's own instructions), and the MAX_*_ITERATIONS cap it's bounded by
+# comment - see each phase's own instructions), and the MAX_*_ITERATIONS cap it's bounded by
 # (#1375). Output is "marker<TAB>cap"; empty output means substatus isn't one of the four
 # bounded-loop phases, so no round count applies (also true for every Issue-only substatus, since
 # these four only ever apply to a PullRequest). The marker literals themselves are the same
-# ROUND_MARKER_* constants lib/prompts interpolates into the agent's own instructions (lib/globals)
-# — a single source of truth, not independently hardcoded on each side, so a future reword of
-# either can't silently desync round-counting from what actually gets posted. Pure function — no I/O.
+# ROUND_MARKER_* constants lib/prompts interpolates into the agent's own instructions (lib/globals) -
+# a single source of truth, not independently hardcoded on each side, so a future reword of
+# either can't silently desync round-counting from what actually gets posted. Pure function - no I/O.
 _round_marker_and_cap_for_substatus() {
     local substatus="$1"
     case "${substatus}" in
@@ -1173,17 +1173,17 @@ _round_marker_and_cap_for_substatus() {
     esac
 }
 
-# Counts how many of a PR's comments contain the given literal marker substring — each
+# Counts how many of a PR's comments contain the given literal marker substring - each
 # qualifying comment represents exactly one completed round of whichever phase that marker
-# belongs to (#1375). Arguments: item_id, marker, comments_json (optional — a PR's own
+# belongs to (#1375). Arguments: item_id, marker, comments_json (optional - a PR's own
 # already-fetched .comments array, e.g. from fetch_pr_json/pr_json). When comments_json is
-# non-empty, filters it directly rather than fetching — the caller already paid for that data
+# non-empty, filters it directly rather than fetching - the caller already paid for that data
 # this tick, so a fresh fetch here would be a redundant round-trip, including on ticks whose
 # resulting notification the dedup latch in lib/discord will discard unsent. Falls back to
 # fetch_pr_fields_json (lib/github) when comments_json is empty (e.g. no caller-side pr_json was
 # available), the same retry-wrapped partial-PR fetch every other partial-field lookup in this
 # codebase uses (#1090), rather than a bare `gh pr view` with no retry protection of its own.
-# Never dies — a fetch/parse failure counts as zero rounds rather than blocking the notification.
+# Never dies - a fetch/parse failure counts as zero rounds rather than blocking the notification.
 count_pr_comments_matching() {
     local item_id="$1" marker="$2" comments_json="${3:-}" count comments_source
     if [ -n "${comments_json}" ]; then
@@ -1191,7 +1191,7 @@ count_pr_comments_matching() {
     else
         comments_source=$(fetch_pr_fields_json "${item_id}" comments) || comments_source=""
     fi
-    # gh's own --jq flag takes exactly one argument (the filter string) — it has no equivalent
+    # gh's own --jq flag takes exactly one argument (the filter string) - it has no equivalent
     # of jq's --arg for safely binding a shell variable into the filter, so the comments JSON is
     # piped into a separate real `jq --arg` call instead, rather than interpolating ${marker}
     # into the filter text directly (which would break/misbehave on a marker containing a quote).
@@ -1206,14 +1206,14 @@ count_pr_comments_matching() {
 # Extracts each language's Overall coverage percentage from a PR branch's own COVERAGE.md, for
 # appending to the "AI Coverage" sub-status (#1375). Reads it via `git show` against the branch's
 # already-fetched origin/<branch> ref, NOT the working tree: ensure_repo_current (lib/git) only
-# fetches — it never checks out the item's own branch, that happens later inside the agent's own
-# container session — so REPO_WORK_DIR's working tree can be sitting on a completely different
+# fetches - it never checks out the item's own branch, that happens later inside the agent's own
+# container session - so REPO_WORK_DIR's working tree can be sitting on a completely different
 # branch's checkout at the point this is called. Matches the same "**Overall (<Lang>)** |
 # **<pct>%**" row format the coverage-ratchet skill's own COVERAGE.md template produces, skipping
 # language sections marked "excluded"/"n/a" (those rows are never in that exact bold format, so
 # the pattern naturally excludes them without special-casing). Returns an empty string (never
-# dies) if the branch/file/format lookup fails for any reason — COVERAGE.md not existing yet on
-# this branch, no REPO_WORK_DIR checkout yet, or no matching rows — since this is purely a
+# dies) if the branch/file/format lookup fails for any reason - COVERAGE.md not existing yet on
+# this branch, no REPO_WORK_DIR checkout yet, or no matching rows - since this is purely a
 # display enhancement, never a gate: e.g. ".NET 82.1%, Node 91.4%".
 coverage_summary_for_branch() {
     local branch_name="$1" cov_content line joined=""
@@ -1237,13 +1237,13 @@ coverage_summary_for_branch() {
 # Enriches a board substatus with round-progress detail for the four bounded-loop phases
 # (#1375): "AI Review" becomes e.g. "AI Review (round 2 of 15)". "AI Coverage" additionally
 # appends the measured percentage per language (coverage_summary_for_branch above), since that
-# data is already written to COVERAGE.md every round at no extra agentic cost — the other three
+# data is already written to COVERAGE.md every round at no extra agentic cost - the other three
 # phases show only the round count, since nothing analogous to COVERAGE.md exists for them.
 # Returns substatus unchanged for any other phase (Issues, or a PR not yet in one of these four
 # states). Only meaningful for a PullRequest; branch_name may be empty for an Issue, which
 # harmlessly falls through the same unchanged-substatus path via
 # _round_marker_and_cap_for_substatus's own empty-output case. comments_json (optional) is
-# forwarded to count_pr_comments_matching unchanged — see that function's own doc comment.
+# forwarded to count_pr_comments_matching unchanged - see that function's own doc comment.
 enrich_substatus_with_round_progress() {
     local item_id="$1" substatus="$2" branch_name="${3:-}" comments_json="${4:-}"
     local marker_and_cap marker cap round_count cov_summary

@@ -75,7 +75,7 @@ public sealed class ConfigValidationTests : TestBase, IDisposable
         File.Delete(Path.Combine(this._config, "gh", "hosts.yml"));
 
         Assert.Equal(
-            expected: ["error " + this._config + "/gh/hosts.yml is missing — run 'gh auth login' first"],
+            expected: ["error " + this._config + "/gh/hosts.yml is missing - run 'gh auth login' first"],
             actual: this.Lines(owner: null)
         );
         Assert.Empty(this.Lines(owner: null, ghProxy: true));
@@ -88,7 +88,7 @@ public sealed class ConfigValidationTests : TestBase, IDisposable
         string token = Path.Combine(this._config, "orchestrator", "tokens", "other");
 
         Assert.Equal(
-            expected: ["error " + token + " is missing — create it with the Claude OAuth token (chmod 600)"],
+            expected: ["error " + token + " is missing - create it with the Claude OAuth token (chmod 600)"],
             actual: this.Lines(owner: "other")
         );
     }
@@ -121,7 +121,7 @@ public sealed class ConfigValidationTests : TestBase, IDisposable
             [
                 "error "
                     + link
-                    + " is unsafe (symlink) — must be a regular file you own with permissions 600 (run: chmod 600 "
+                    + " is unsafe (symlink) - must be a regular file you own with permissions 600 (run: chmod 600 "
                     + link
                     + ")",
             ],

@@ -14,7 +14,7 @@
 # build time (see the "dotnet tools" sanity-check block in this image's
 # Dockerfile, which asserts an exact set of tool names is present via
 # `dotnet tool list -g`). A runtime `dotnet tool install` would add an
-# unpinned, unreviewed tool outside that list — not reproducible across
+# unpinned, unreviewed tool outside that list - not reproducible across
 # containers and not subject to the dependency-selection review the pinned
 # set went through. `dotnet tool exec` downloads and runs a package without
 # installing it, the same bypass. `dotnet new tool-manifest` is blocked for
@@ -37,13 +37,13 @@
 #
 # Parses with shfmt (mvdan/sh) and walks the resulting AST, same approach as
 # the sibling block-git-worktree/enforce-git-policy (see those scripts'
-# header comments for the full rationale) — text/regex scanning for `tool
+# header comments for the full rationale) - text/regex scanning for `tool
 # install`/`build` would miss obfuscated forms and false-positive on
 # unrelated text, so this only inspects the subcommand position of an actual
 # dotnet call expression.
 #
 # Obfuscated command names (quote-splices, substitutions, ${IFS} games) are
-# NOT this hook's job — reject-obfuscated-commands rejects those
+# NOT this hook's job - reject-obfuscated-commands rejects those
 # categorically before this hook ever runs. An argument word resolves to its
 # text when it is a plain literal or one layer of ordinary quoting with no
 # expansion inside (the literal_value rule enforce-background-for-long-running-commands
@@ -76,7 +76,7 @@ block_retry() {
 }
 
 # Known wrapper names for the defense-in-depth `sudo dotnet tool install ...`
-# check below — mirrors the "Wrapper commands" section of command-blocklist,
+# check below - mirrors the "Wrapper commands" section of command-blocklist,
 # which is what actually bans these upstream in the normal PreToolUse chain.
 WRAPPERS=(env nice command sudo doas exec nohup stdbuf builtin setsid timeout ionice taskset chroot nsenter flock watch time)
 
@@ -102,7 +102,7 @@ ast=$(printf '%s' "$raw_cmd" | shfmt --tojson 2> /dev/null) || block 'command co
 # raw backslash in Lit.Value), or one layer of single or double quoting
 # holding only literal text, resolves to that text. Anything else (a
 # substitution, an expansion, ANSI-C or locale quoting, mixed parts, an empty
-# quoted word) is a \x01 marker — layer 0 of reject-obfuscated-commands (which
+# quoted word) is a \x01 marker - layer 0 of reject-obfuscated-commands (which
 # runs before this hook) already guarantees a real \x01 byte can never appear
 # in the input, so the marker is unambiguous and, unlike an empty string, is
 # never dropped by IFS=<tab> word-splitting's collapsing of consecutive
@@ -168,7 +168,7 @@ while IFS= read -r call_line; do
   IFS=$'\t' read -ra words <<< "$call_line"
 
   # Only the command-name position, and the position immediately after a
-  # known wrapper name in the command-name position, are checked — a
+  # known wrapper name in the command-name position, are checked - a
   # `dotnet` token appearing anywhere else is an ordinary argument, not a
   # dotnet invocation (e.g. `grep -r dotnet .`, `find . -name dotnet`).
   positions=(0)

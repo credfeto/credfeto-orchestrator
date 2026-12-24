@@ -196,14 +196,14 @@ set_pr_required_checks() {
 # Returns 0 (true) if the PR has reached a terminal state the orchestrator should stop driving:
 # auto-merge is enabled and no required check has hard-failed (it will merge once the remaining
 # checks/approvals land).  Merged/closed PRs never reach here (filtered earlier as non-OPEN);
-# Blocked PRs are filtered by their label.  Auto-merge alone is not enough — it can be enabled
+# Blocked PRs are filtered by their label.  Auto-merge alone is not enough - it can be enabled
 # long before a later push breaks a required check, at which point GitHub will never complete
 # the merge and the orchestrator needs to step back in and fix it rather than walk away.  Uses
 # the same CheckRun-vs-legacy-StatusContext classification as pr_json_has_pending_ci_checks.
 # Unlike pr_json_has_failed_required_check, a failing check whose required-ness is unknown still
 # blocks "terminal" here: walking away from a PR that may never merge is the costlier mistake.
 # Superseded runs are ignored, as they are there.
-# GitHub's own mergeStateStatus (e.g. BLOCKED) is deliberately not consulted here — it reflects
+# GitHub's own mergeStateStatus (e.g. BLOCKED) is deliberately not consulted here - it reflects
 # GitHub's own merge-readiness computation (missing reviews, branch-protection rules, etc.), not
 # something the orchestrator itself has any part in, and is not a reliable signal that the PR
 # needs a human (#1266). isDraft is checked explicitly rather than trusted to keep
@@ -213,13 +213,13 @@ set_pr_required_checks() {
 # Optional second argument review_pipeline_finished ("true"/"false", default "false"): substitutes
 # for the autoMergeRequest check, for a repo where auto-merge cannot be armed at all (unsupported,
 # so agent-roles.instructions.md's Phase D P3 fell back to `gh pr ready` instead). autoMergeRequest
-# is only ever a proxy for "the review pipeline actually finished" — a caller unable to arm
+# is only ever a proxy for "the review pipeline actually finished" - a caller unable to arm
 # auto-merge must supply that same fact some other way (see pr_review_pipeline_finished_without_
 # auto_merge, lib/workflow-board) rather than this PR staying permanently non-terminal (#1479: on
 # such a repo, a settled PR was invoked repeatedly forever, and never got the review-needed
 # notification, because both were gated on autoMergeRequest alone). The remaining checks (no
 # CHANGES_REQUESTED, no failed required check) still apply regardless of which signal made the
-# pipeline "finished" — either can go stale after the fact and both still need a human.
+# pipeline "finished" - either can go stale after the fact and both still need a human.
 pr_json_is_terminal() {
     local pr_json="$1" review_pipeline_finished="${2:-false}"
     _predicate_with_orchestrator_cmd pr-is-terminal "${pr_json}" \
@@ -314,20 +314,20 @@ arm_missing_auto_merge() {
     [ "${armed}" = true ]
 }
 
-# Returns the newest trusted-activity timestamp in pr_json — top-level comments, reviews, inline
+# Returns the newest trusted-activity timestamp in pr_json - top-level comments, reviews, inline
 # review comments (via the optional third argument), AND (via the optional fourth argument)
-# REST-fetched top-level issue comments — or empty string if there is none. trusted_logins,
+# REST-fetched top-level issue comments - or empty string if there is none. trusted_logins,
 # review_comments_json, and issue_comments_json follow fingerprint_pr_json's shapes exactly (JSON
 # array or "null" to trust everyone; REST-shaped comments, author under `.user.login`, timestamp
 # under `.updated_at`), and this deliberately covers the same activity sources fingerprint_pr_json
-# hashes — omitting reviews/inline comments here would let a trusted review or inline comment
+# hashes - omitting reviews/inline comments here would let a trusted review or inline comment
 # change the general PR fingerprint while never registering as "unaddressed", reproducing #1307's
 # exact symptom via a different surface. GitHub CLI's `--json comments` never actually populates
-# `updatedAt` (verified live — only `createdAt` is present), so pr_json.comments alone only ever
+# `updatedAt` (verified live - only `createdAt` is present), so pr_json.comments alone only ever
 # detects a *new* top-level comment, never an edit to an already-seen one; the fourth argument
 # closes that gap by feeding in fetch_pr_issue_comments's REST-shaped array, which does carry a
 # real `updated_at` per comment (#1309). Kept alongside rather than replacing pr_json.comments so
-# every existing call site/test built on the latter keeps working unchanged — the two sources
+# every existing call site/test built on the latter keeps working unchanged - the two sources
 # describe the same underlying comments, so folding both into the same max-timestamp union is
 # always safe (a real edit's `updated_at` can only be >= its `created_at`/`createdAt`).
 # Used to record the newest trusted comment a genuine agent invocation was given (oneshot computes it
@@ -353,7 +353,7 @@ pr_json_latest_trusted_comment_timestamp() {
 # load_pr_last_agent_comment_seen) counts any trusted activity as unaddressed, so a PR with no
 # recorded history is never silently skipped. This is a deliberate one-time cost on first deploy:
 # every already-open PR with any trusted comment history gets exactly one forced real invocation
-# the first time it's observed (no marker file yet) before the marker exists to compare against —
+# the first time it's observed (no marker file yet) before the marker exists to compare against -
 # accepted rather than "fixed" (e.g. by seeding the marker without an invocation whenever the
 # general fingerprint already matches) because the PR that motivated this fix
 # (funfair-tech/funfair-treasury-reporting#3622) is *exactly* that shape: no marker file, general
@@ -363,7 +363,7 @@ pr_json_latest_trusted_comment_timestamp() {
 # otherwise never let a plain PR comment (as opposed to a formal CHANGES_REQUESTED review) reach a
 # real agent invocation (#1307). Deliberately built on pr_json_latest_trusted_comment_timestamp
 # rather than a second jq pass, so the two functions cannot drift on what counts as "trusted
-# activity" — plain
+# activity" - plain
 # string comparison is safe here because GitHub always emits these as fixed-width ISO-8601 UTC
 # timestamps. Optional sixth argument exclude_login is passed straight through, so the
 # orchestrator's own comments are never "unaddressed" and this agrees with the last-seen marker.
@@ -459,7 +459,7 @@ pr_merge_state_stuck_behind() {
 # conclusion such as FAILURE, CANCELLED or TIMED_OUT, or legacy StatusContext state FAILURE/ERROR;
 # see _JQ_DEF_CHECK_FAILED in lib/globals).  Used to distinguish a PR that has legitimately
 # settled (idle-parked while waiting on a human, e.g. for review/approval) from one that is
-# idle-parked *despite* an active failure nobody is fixing — the idle-invocation budget alone
+# idle-parked *despite* an active failure nobody is fixing - the idle-invocation budget alone
 # cannot tell these apart.  Uses the same CheckRun-vs-legacy-StatusContext classification as
 # pr_json_has_pending_ci_checks / pr_json_is_terminal.
 # Only a check positively known to be required counts (isRequired == true, set by
@@ -493,8 +493,8 @@ gh_noun_for_item_type() {
     fi
 }
 
-# Issues a single live, direct `gh ... view --json labels` call — never the tick's own
-# already-fetched JSON — and prints "true"/"false" (or nothing, on failure) for whether the item
+# Issues a single live, direct `gh ... view --json labels` call - never the tick's own
+# already-fetched JSON - and prints "true"/"false" (or nothing, on failure) for whether the item
 # currently carries a Blocked label. Shared by apply_blocked_label (verify-after-write) and
 # item_confirmed_not_blocked_live (verify-before-reset) so the endpoint/jq shape lives in exactly
 # one place; each caller greps the raw output for the specific literal/fail-safe direction it
@@ -507,7 +507,7 @@ _live_item_blocked_label_status() {
         --jq '[.labels[].name] | index("Blocked") != null' 2>/dev/null
 }
 
-# Applies the Blocked label to an Issue or PullRequest and VERIFIES it actually landed —
+# Applies the Blocked label to an Issue or PullRequest and VERIFIES it actually landed -
 # `gh ... edit --add-label` can fail silently (e.g. the repo has no "Blocked" label yet), and an
 # unverified label-add is how every escalation path in this file used to lose its escalation:
 # the label never lands, so the next tick's pr_json_has_blocked_label check never catches it, the
@@ -533,7 +533,7 @@ apply_blocked_label() {
 }
 
 # Returns 0 (true) only when a live, direct re-check positively confirms the item does NOT
-# currently carry a Blocked label (#1310) — see reset_pr_invocation_counts_if_capped/
+# currently carry a Blocked label (#1310) - see reset_pr_invocation_counts_if_capped/
 # reset_issue_invocation_counts_if_capped (lib/state) for why this re-check exists. Fails safe:
 # a failed/empty gh response counts as still-blocked, since an inconclusive re-check can't
 # overrule the cached read it exists to double-check.
@@ -541,7 +541,7 @@ item_confirmed_not_blocked_live() {
     _live_item_blocked_label_status "$1" "$2" "$3" | grep -q '^false$'
 }
 
-# Applies the Blocked label, posts an explanatory comment (only once the label is CONFIRMED —
+# Applies the Blocked label, posts an explanatory comment (only once the label is CONFIRMED -
 # see apply_blocked_label), sends the Discord blocked notification with the same reason, and
 # marks the item for forgiveness, the sequence every automatic blocking path in this file needs,
 # previously copy-pasted at every call site (#1140 review). Forgiveness-marking is centralised
@@ -603,7 +603,7 @@ append_last_diagnostic_to_reason() {
 
 # Posts a Blocked-marking comment and label when a PR's idle-invocation budget has been
 # exhausted while a required check is still definitively failed, so a human is pulled in instead
-# of the PR silently rotting forever — the idle budget alone has no way to escalate. The label is
+# of the PR silently rotting forever - the idle budget alone has no way to escalate. The label is
 # applied and VERIFIED first; the comment is only posted once the label is confirmed, so a label
 # failure never produces a comment-without-a-label (which would otherwise re-trigger this same
 # escalation every tick forever, see apply_blocked_label). notify_discord_blocked_item is called
@@ -618,9 +618,9 @@ block_pr_for_idle_exhausted_failure() {
     apply_blocked_label_with_reason "PullRequest" "${item_id}" "${item_repo}" "${reason}"
 }
 
-# Returns 0 (true) if GitHub's own review-decision aggregate is CHANGES_REQUESTED — a reviewer
+# Returns 0 (true) if GitHub's own review-decision aggregate is CHANGES_REQUESTED - a reviewer
 # has asked for changes and not yet re-approved or dismissed. GitHub does not clear this on a new
-# push, so it stays true until a human is satisfied — exactly the signal needed to keep driving a
+# push, so it stays true until a human is satisfied - exactly the signal needed to keep driving a
 # PR that already has auto-merge enabled (which otherwise makes pr_json_is_terminal stop early).
 # Optional second argument "fields": as for pr_json_has_placeholder_file (#252).
 pr_json_has_unaddressed_review_request() {
@@ -632,7 +632,7 @@ pr_json_has_unaddressed_review_request() {
     _predicate_with_orchestrator_cmd pr-has-unaddressed-review-request "${pr_json}" > /dev/null 2>&1 || return 1
 }
 
-# Returns 0 (true) if GitHub's own review-decision aggregate is REVIEW_REQUIRED — auto-merge is
+# Returns 0 (true) if GitHub's own review-decision aggregate is REVIEW_REQUIRED - auto-merge is
 # armed and no required check has failed (i.e. the PR is otherwise "settled", see
 # pr_json_is_terminal), but it cannot merge because no approving review exists yet, whether that
 # review was dismissed by a later force-push or was never requested at all. Distinct from
@@ -659,12 +659,12 @@ block_pr_for_idle_exhausted_review() {
 }
 
 # Posts a Blocked-marking comment and label when a PR's idle-invocation budget has been exhausted
-# with neither a failed required check nor an unaddressed review request to explain why — the
+# with neither a failed required check nor an unaddressed review request to explain why - the
 # third PR escalation path, covering the "everything's fine, just idle" gap the two siblings above
 # don't (#1463). Without this, pr_should_advance_unchanged keeps returning "park" forever once the
 # idle budget is exhausted and neither sibling condition applies (e.g. a PR sitting at a board
 # column between workflow phases with CI green and no requested changes), with nothing left in
-# oneshot's decision tree to call — the PR silently rotted with zero signal except a human noticing
+# oneshot's decision tree to call - the PR silently rotted with zero signal except a human noticing
 # and commenting. Same shape as its two siblings; the "no known blocking reason" wording mirrors
 # block_issue_for_idle_exhausted_no_progress below so a human immediately understands why the PR
 # was blocked despite nothing being visibly wrong.
@@ -684,7 +684,7 @@ block_pr_for_idle_exhausted_review() {
 block_pr_for_idle_exhausted_no_progress() {
     local item_id="$1" item_repo="$2" required_checks_unknown="${3:-false}" pr_json="${4:-}" has_unaddressed_comment="${5:-false}"
     local board_status next_phase
-    local reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted with no known blocking reason — no required check has failed and there is no unaddressed review request. Blocking this PR until a human investigates."
+    local reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted with no known blocking reason - no required check has failed and there is no unaddressed review request. Blocking this PR until a human investigates."
     if [ "${has_unaddressed_comment}" = "true" ] && [ "${required_checks_unknown}" = "true" ]; then
         reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted while a trusted comment newer than the automation's last session is still unaddressed: the sessions made no progress on it. The lookup of which checks are required failed, so a failed required check could not be ruled out. Blocking this PR until a human investigates."
     elif [ "${has_unaddressed_comment}" = "true" ]; then
@@ -724,7 +724,7 @@ block_pr_for_idle_exhausted_merge_state() {
 
 # Posts a Blocked-marking comment and label when a plan-approved Issue's idle-invocation budget
 # has been exhausted with no durable progress observed (no new PR, no new trusted comment/label/
-# state change) — mirrors block_pr_for_idle_exhausted_failure/_review for Issues (#1264). Pushing
+# state change) - mirrors block_pr_for_idle_exhausted_failure/_review for Issues (#1264). Pushing
 # more agent invocations at an Issue that already isn't producing anything won't help; a human
 # needs to check whether work genuinely stalled (e.g. an expected PR was never opened).
 block_issue_for_idle_exhausted_no_progress() {
@@ -796,8 +796,8 @@ issue_json_has_human_plan_approval() {
         --me "${me_login}" --trusted-file "${trusted_logins_json:-null}"
 }
 
-# Returns 0 (true) if the Issue has a plan comment with no genuine human approval following it —
-# the drift oneshot self-heals by applying Blocked (#1286) — 1 (false) if not, and 2 (unknown) when
+# Returns 0 (true) if the Issue has a plan comment with no genuine human approval following it -
+# the drift oneshot self-heals by applying Blocked (#1286) - 1 (false) if not, and 2 (unknown) when
 # either predicate gives no answer, so no Blocked is applied on a failure. Operates on
 # already-fetched issue JSON, no extra API call. See issue_json_has_plan_comment /
 # issue_json_has_human_plan_approval for what "plan" and "approved" mean. Optional fourth argument
@@ -826,7 +826,7 @@ issue_plan_awaiting_human_approval() {
 }
 
 # Posts a Blocked-marking comment and label when an Issue's own posted plan was never followed by
-# the Blocked label — the self-heal for #1286 (an agent posted "## Implementation Plan" and ended
+# the Blocked label - the self-heal for #1286 (an agent posted "## Implementation Plan" and ended
 # its session without applying Blocked; the fingerprint then never changes, so Claude is never
 # re-invoked to notice its own omission). Reuses _build_plan_approval_instruction (lib/prompts) so
 # the human-facing wording of what to do next (board vs. comment-based approval) stays in exactly
@@ -834,18 +834,18 @@ issue_plan_awaiting_human_approval() {
 block_issue_for_unapplied_plan_approval() {
     local item_id="$1" item_repo="$2"
     local reason
-    reason="This issue has a posted Implementation Plan with no human approval since, but the Blocked label was never applied — self-healing by applying it now. $(_build_plan_approval_instruction)"
+    reason="This issue has a posted Implementation Plan with no human approval since, but the Blocked label was never applied - self-healing by applying it now. $(_build_plan_approval_instruction)"
     apply_blocked_label_with_reason "Issue" "${item_id}" "${item_repo}" "${reason}"
 }
 
 # Decides whether to re-invoke a PR whose fingerprint is UNCHANGED, so the next workflow phase
-# can run (phases that only advance the board — e.g. a clean review — leave the fingerprint
+# can run (phases that only advance the board - e.g. a clean review - leave the fingerprint
 # unchanged because the orchestrator re-saves it after each run).  Returns 0 (advance) when the
 # PR is non-terminal and still within the idle budget; 1 (park) otherwise.  Read-only: the idle
 # counter is persisted at invocation time via save_pr_invocation_counts.
 # Optional third argument has_unaddressed_comment ("true"/"false", default "false"): an
 # unaddressed trusted PR comment (#1307) is treated as its own advance-reason that overrides the
-# terminal short-circuit — a comment left on an otherwise-"done" PR still deserves a real look —
+# terminal short-circuit - a comment left on an otherwise-"done" PR still deserves a real look -
 # but it is NOT exempt from the idle budget below: once PR_INVOCATION_IDLE reaches the cap this
 # still returns 1 (park) exactly like any other stuck-unchanged reason, so the caller's
 # failed-check/unaddressed-review-request escalation gets a real chance to fire instead of being
@@ -1004,7 +1004,7 @@ plan_unchanged_pr_reinvocation() {
 
 # Decides whether to re-invoke an Issue whose fingerprint is UNCHANGED, mirroring
 # pr_should_advance_unchanged (#1264). Issues have no CI/review sub-state to distinguish
-# "terminal" from "stuck" the way pr_json_is_terminal does for PRs — plan approval is the only
+# "terminal" from "stuck" the way pr_json_is_terminal does for PRs - plan approval is the only
 # available "is there still real intent here" signal, but there are three states, not two:
 # plan approved, plan posted and awaiting a human decision, and no plan posted at all. The middle
 # state must stay silent here, since issue_plan_awaiting_human_approval below self-heals a missing
@@ -1102,13 +1102,13 @@ annotate_pr_json_head_check_runs() {
 
 # Posts a Blocked-marking comment and label when a PR's CI checks have been pending past the
 # configured timeout, so a human is pulled in. The label is applied and VERIFIED first (see
-# apply_blocked_label); the pending-CI state file is only cleared once the label is confirmed —
+# apply_blocked_label); the pending-CI state file is only cleared once the label is confirmed -
 # otherwise the timeout clock is left alone so the NEXT tick re-attempts the escalation, rather
 # than silently re-arming a fresh full-length wait every tick forever (#1092).
 block_pr_for_ci_timeout() {
     local item_id="$1" item_repo="$2"
     local reason="CI checks have been pending for over ${CI_CHECK_TIMEOUT_MINUTES} minutes. Blocking this PR until a human investigates."
-    info "PR #${item_id} in ${item_repo}: CI checks pending past ${CI_CHECK_TIMEOUT_MINUTES}-minute timeout — blocking"
+    info "PR #${item_id} in ${item_repo}: CI checks pending past ${CI_CHECK_TIMEOUT_MINUTES}-minute timeout - blocking"
     if ! apply_blocked_label_with_reason "PullRequest" "${item_id}" "${item_repo}" "${reason}"; then
         return 1
     fi
@@ -1135,13 +1135,13 @@ pr_json_has_blocked_label() {
 }
 
 # Extracts the image SHA an agent recorded when it self-diagnosed a Blocked-ing failure as an
-# environment/infrastructure problem (#1118) — e.g. a missing tool in the container, not a bug in
+# environment/infrastructure problem (#1118) - e.g. a missing tool in the container, not a bug in
 # the PR's own code. The agent leaves a machine-readable trailer alongside its human-facing
 # diagnosis comment:
 #   <!-- orchestrator:env-block image-sha=<sha> -->
 # Uses the LAST matching comment (not the first) so a later re-diagnosis on the same PR always
 # wins over a stale one. Outputs the SHA on stdout; empty output (and non-zero status) if no PR
-# comment carries the marker — the normal case for every other kind of Blocked.
+# comment carries the marker - the normal case for every other kind of Blocked.
 pr_json_env_block_image_sha() {
     local pr_json="$1" sha
     sha=$(_predicate_with_orchestrator_cmd pr-env-block-image-sha "${pr_json}" 2> /dev/null)

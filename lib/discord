@@ -113,10 +113,10 @@ discord_item_field() {
 
 # Builds one work-item's terminal-status JSON object for this tick, for notify_discord_no_work's
 # per-item breakdown (#1291). Arguments: item_type, item_id, item_repo, reason (derived from the
-# reason already given to info/warn at the call site — the redundant "<Type> #<id> in <repo>"
+# reason already given to info/warn at the call site - the redundant "<Type> #<id> in <repo>"
 # prefix stripped, since those are captured as separate fields here, but otherwise not
 # reinvented). Outputs the compact JSON object on stdout; the caller (oneshot's main loop)
-# appends it to its own item_status_log array — kept a pure function, not a caller-array
+# appends it to its own item_status_log array - kept a pure function, not a caller-array
 # mutator, so the data flow is an explicit argument/return at every call site rather than bash's
 # dynamic scoping (a rename of item_status_log in oneshot would otherwise silently break this
 # with no error, per #1291 review). The tool prints it (_discord_text_from_tool).
@@ -131,7 +131,7 @@ record_item_status() {
 # elements as positional arguments ("${item_status_log[@]}") rather than reading a same-named
 # variable by dynamic scope, matching record_item_status's explicit-data-flow convention (#1291
 # review). Guards the no-arguments case explicitly rather than piping a possibly-empty expansion
-# into jq -s — an empty `printf` still succeeds and jq -s on empty stdin already yields "[]", but
+# into jq -s - an empty `printf` still succeeds and jq -s on empty stdin already yields "[]", but
 # the explicit check avoids depending on that behaviour and keeps this readable as "nothing to do".
 # The tool serializes the entries (_discord_text_from_tool).
 serialize_item_status_log() {
@@ -167,37 +167,37 @@ build_discord_work_item_payload() {
 # Sends a Discord embed notification for an item's state this tick: starting/resuming real work,
 # or (since #1375) observed parked waiting on something external. Arguments: msg_type
 # (start|resume|waiting), item_type, item_id, item_title, priority_rank (the priorities feed's
-# own numeric .priority for this item — see read_work_queue in lib/github — mapped to a tier
+# own numeric .priority for this item - see read_work_queue in lib/github - mapped to a tier
 # name via priority_name_for_rank for the Priority field; #1375), branch_name (a PR's own head
 # branch, used to enrich Sub-status with round-progress detail via
-# enrich_substatus_with_round_progress — #1375; empty/omitted for an Issue, which has no round-
-# tracked phases anyway), progress_state (free text for the Progress field — "Running" by default,
-# or e.g. "Waiting on CI"/"Waiting on human review" for msg_type=waiting — #1375), overall_text
-# (optional "N / cap" invocation-count text for the Overall field; omitted entirely when empty —
-# #1375), comments_json (optional — the PR's own already-fetched .comments array, e.g. from
+# enrich_substatus_with_round_progress - #1375; empty/omitted for an Issue, which has no round-
+# tracked phases anyway), progress_state (free text for the Progress field - "Running" by default,
+# or e.g. "Waiting on CI"/"Waiting on human review" for msg_type=waiting - #1375), overall_text
+# (optional "N / cap" invocation-count text for the Overall field; omitted entirely when empty -
+# #1375), comments_json (optional - the PR's own already-fetched .comments array, e.g. from
 # fetch_pr_json/pr_json; forwarded to enrich_substatus_with_round_progress so its round count is
 # read from data the caller already has in hand instead of count_pr_comments_matching issuing its
 # own redundant `gh pr view` call every tick a round-tracked PR is touched, including ticks whose
 # resulting payload the dedup latch above will just discard unsent. Omit for an Issue, or when the
-# caller has no pr_json handy — count_pr_comments_matching falls back to fetching fresh itself)
+# caller has no pr_json handy - count_pr_comments_matching falls back to fetching fresh itself)
 # Silent when DISCORD_WEBHOOK_URL is unset; logs a warning on curl failure.
 # Status/Sub-status/Priority/Progress are derived entirely from already-tracked GitHub/priorities-
-# feed state — no Claude invocation, zero extra agentic cost (#1136). Every session is a fresh
+# feed state - no Claude invocation, zero extra agentic cost (#1136). Every session is a fresh
 # single-phase run, so "New vs. Resume" (the old Status field) was never actually meaningful;
 # this replaces it with the coarse board lifecycle stage instead.
-# start/resume fire every time, every tick, same as before #1375 (see docs/discord-notifications.md)
-# — waiting is different on purpose: it fires once per tick an item is OBSERVED parked, which
+# start/resume fire every time, every tick, same as before #1375 (see docs/discord-notifications.md) -
+# waiting is different on purpose: it fires once per tick an item is OBSERVED parked, which
 # without suppression would repeat identically every single tick for as long as it stays parked
 # (potentially indefinitely, e.g. waiting on a slow human review). It is deduped on a content
 # hash of substatus+progress_state+priority, latched (no time-based re-arm, unlike the rolling-
 # window alerts elsewhere in this file) until that content actually changes, matching
 # notify_discord_blocked_item's persistent-latch shape rather than notify_discord_no_work's
-# hourly-heartbeat one — #1375 asked only for "don't repeat every tick", not a heartbeat. Every
+# hourly-heartbeat one - #1375 asked only for "don't repeat every tick", not a heartbeat. Every
 # start/resume call clears that latch (#1375 review): without an explicit episode boundary, a
 # later, genuinely new waiting episode that happens to reproduce the exact same content hash as an
 # earlier, already-notified one (e.g. round-tripping back through the same substatus/progress/
 # priority after an intervening review cycle) would otherwise compare equal to the stale hash and
-# silently never notify — the same problem notify_discord_blocked_item avoids via
+# silently never notify - the same problem notify_discord_blocked_item avoids via
 # clear_blocked_marker on its own observed-open-and-unblocked path.
 notify_discord_work_item() {
     [ -n "${DISCORD_WEBHOOK_URL}" ] || return 0
@@ -214,12 +214,12 @@ notify_discord_work_item() {
     case "${msg_type}" in
         start)   color=3066993 ;;  # green (#2ECC71)
         resume)  color=15844367 ;; # gold  (#F1C40F)
-        waiting) color=9807270 ;;  # grey  (#95A5A6) — parked, not actively running (#1375)
+        waiting) color=9807270 ;;  # grey  (#95A5A6) - parked, not actively running (#1375)
     esac
 
     substatus=$(board_substatus_for_item "${item_id}")
     status=$(coarse_status_for_substatus "${substatus}")
-    # Coarse status is derived from the RAW substatus above, before enrichment below — its case
+    # Coarse status is derived from the RAW substatus above, before enrichment below - its case
     # statement matches exact board names ("AI Review"), not the enriched display text ("AI
     # Review (round 2 of 15)"), which would otherwise silently fall through to "Unknown" (#1375).
     substatus=$(enrich_substatus_with_round_progress "${item_id}" "${substatus}" "${branch_name}" "${comments_json}")
@@ -241,7 +241,7 @@ notify_discord_work_item() {
     if [ "${msg_type}" != "waiting" ]; then
         # A start/resume observation means the item is no longer parked, the same "episode
         # boundary" signal notify_discord_blocked_item's clear_blocked_marker call sites use to
-        # re-arm that latch — so the waiting latch below must not stay keyed off content from a
+        # re-arm that latch - so the waiting latch below must not stay keyed off content from a
         # now-closed episode: a later, genuinely new waiting episode that happens to reproduce the
         # exact same substatus+progress+priority text (e.g. round-tripping back to "Human Review"/
         # "Waiting on human review"/"High" after an intervening review cycle) would otherwise
@@ -260,7 +260,7 @@ notify_discord_work_item() {
         fi
         # Reuses the same send-only-record-on-success helper every other deduped notifier in this
         # file already calls, passing the content hash in place of the timestamp its other callers
-        # use — see _discord_send_and_record's own doc comment for why that's a valid drop-in.
+        # use - see _discord_send_and_record's own doc comment for why that's a valid drop-in.
         _discord_send_and_record "${payload}" "${state_file}" "${dedup_hash}"
         return 0
     fi
@@ -271,10 +271,10 @@ notify_discord_work_item() {
 # Sends a msg_type=waiting notify_discord_work_item notification for a PullRequest, deriving
 # title/branch_name/comments from the caller's already-fetched pr_json rather than each of
 # oneshot's four "PR parked waiting on something external" call sites re-deriving title and
-# headRefName via their own inline `jq` expressions (#1375 review) — title+branch_name are
+# headRefName via their own inline `jq` expressions (#1375 review) - title+branch_name are
 # extracted in a single jq call (rather than one each) since both are plain scalars; comments
 # stays a separate call so its JSON array output is never squeezed through @tsv's row format.
-# Arguments: item_id, pr_json, item_priority (the priorities feed's own numeric rank — passed
+# Arguments: item_id, pr_json, item_priority (the priorities feed's own numeric rank - passed
 # straight through to notify_discord_work_item, same as its own priority_rank argument),
 # progress_text (free text for the Progress field, e.g. "Waiting on CI"/"Waiting on human
 # review"). Also runs discover_or_create_workflow_project first, idempotent/cached, same as every
@@ -359,7 +359,7 @@ build_discord_no_work_payload() {
 # Sends a Discord notification when no actionable work items are found.
 # Arguments: owner (optional), count_blocked, count_unchanged, count_active_repo, count_not_open,
 # count_error, count_human_driven, items_json (optional, JSON array of {type,id,repo,reason}
-# objects from serialize_item_status_log — defaults to "[]")
+# objects from serialize_item_status_log - defaults to "[]")
 # Silent when DISCORD_WEBHOOK_URL is unset; logs a warning on curl failure.
 # Suppresses duplicate messages: if the same title+breakdown was sent within the last hour, it is
 # silently dropped.  A changed title or breakdown is always sent immediately.  At most one send
@@ -424,7 +424,7 @@ _discord_dedup_state_file() {
 }
 
 # Returns success (allowed to send) unless state_file records a send within the last hour.
-# Arguments: state_file, now (unix timestamp — shared with _discord_send_and_record so both
+# Arguments: state_file, now (unix timestamp - shared with _discord_send_and_record so both
 # calls in a single notify_discord_* invocation agree on "now" without forking `date` twice).
 # state_file is keyed by item/owner (see each caller's own _discord_dedup_state_file call), not
 # by which webhook the send actually used - a caller routed via _discord_webhook_for (#1456)
@@ -502,12 +502,12 @@ _discord_post() {
 }
 
 # Posts payload to webhook_url and, only on success, records the given value verbatim in
-# state_file so a later call can compare against it. A failed post must NOT be recorded —
+# state_file so a later call can compare against it. A failed post must NOT be recorded -
 # otherwise a Discord-webhook outage coincident with the condition being reported would silently
 # suppress retries of an alert that never actually reached anyone. Named for its original callers
-# (a time-window dedup, so the recorded value is "now", a unix timestamp — see
+# (a time-window dedup, so the recorded value is "now", a unix timestamp - see
 # _discord_dedup_allowed above), but the third argument is written as-is with no interpretation,
-# so a content-hash-latch caller (notify_discord_work_item's "waiting" branch — #1375) can pass a
+# so a content-hash-latch caller (notify_discord_work_item's "waiting" branch - #1375) can pass a
 # hash instead and compare it directly on its own next call, rather than every caller needing its
 # own hand-rolled curl-then-record. It posts through _discord_post, so webhook_url may be a list and the value
 # is recorded when at least one target accepted it (#2167). webhook_url defaults to DISCORD_WEBHOOK_URL when omitted, so
@@ -570,11 +570,11 @@ build_discord_host_health_payload() {
 }
 
 # Sends a Discord embed notification for a host-infrastructure failure (gpg-agent down, signing
-# key missing, ssh-agent unreachable, etc.) — conditions that belong to the host running the
+# key missing, ssh-agent unreachable, etc.) - conditions that belong to the host running the
 # orchestrator, not to whichever GitHub item happened to be selected this tick (#1101). Unlike
 # notify_github_blocked, this never touches GitHub: there is no "item" to blame, only the
 # operator to page. Deduplicates per failure_key (e.g. "gpg_agent_down", "ssh_agent_no_keys"), at
-# most one notification per hour per key, same shape as notify_discord_low_disk_space — a
+# most one notification per hour per key, same shape as notify_discord_low_disk_space - a
 # persistent outage would otherwise page on every ~30s tick.
 # Silent when DISCORD_WEBHOOK_URL is unset; logs a warning on curl failure.
 notify_discord_host_health() {
@@ -722,7 +722,7 @@ build_discord_self_update_stale_payload() {
 }
 
 # Sends a Discord embed notification when oneshot detects its OWN checkout is behind
-# origin/main — the service unit's (lib/systemd-units) self-update ExecStartPre steps are '-'-prefixed (tolerate
+# origin/main - the service unit's (lib/systemd-units) self-update ExecStartPre steps are '-'-prefixed (tolerate
 # failure, #1098), so a permanently wedged merge (e.g. a stale git lock left by a killed process,
 # #1298) is otherwise swallowed silently forever. Deduplicates per owner: at most one
 # notification per hour, same as notify_discord_low_disk_space.
@@ -762,9 +762,9 @@ build_discord_priorities_unreachable_payload() {
 # failing. Without this, a sustained priorities-API outage dies loudly in the journal but
 # produces no visible alert, so an outage can run for hours with nobody notified (#1171).
 # Arguments: owner (optional, included in the alert title only)
-# Deduplicates: at most one notification per hour, shared across all owners — PRIORITIES_URL is
+# Deduplicates: at most one notification per hour, shared across all owners - PRIORITIES_URL is
 # a single global endpoint, so an outage isn't scoped per-owner the way disk space is.
-# Silent when DISCORD_WEBHOOK_URL is unset; logs a warning on curl failure — a Discord outage
+# Silent when DISCORD_WEBHOOK_URL is unset; logs a warning on curl failure - a Discord outage
 # must never prevent the caller's own die() from firing.
 notify_discord_priorities_unreachable() {
     [ -n "${DISCORD_WEBHOOK_URL}" ] || return 0
@@ -815,14 +815,14 @@ build_discord_blocked_item_payload() {
 # when the resolved list is empty, logs a warning for each target that fails.
 # Priority/Sub-status are derived from already-tracked GitHub state, not a Claude invocation
 # (#1136). Unlike notify_discord_work_item, this function's ~12 call sites mostly don't have
-# the item's labels/title JSON already in scope, so it fetches them itself — the marker-file
+# the item's labels/title JSON already in scope, so it fetches them itself - the marker-file
 # early-return above means that fetch only ever happens once per NEW blocked spell, not every
 # tick a blocked item is (re-)observed.
-# The title uses the item's actual title text, not just "Issue #67" — a bare number tells a
+# The title uses the item's actual title text, not just "Issue #67" - a bare number tells a
 # human nothing without clicking through (#1140). The embed also carries a Reason field:
 # callers that already know why (oneshot's own blocking paths) pass it explicitly; callers that
 # only OBSERVE a label already applied (e.g. by the agent's own session on a prior tick) fall
-# back to the item's most recent comment as a best-effort excerpt — reliable so long as the
+# back to the item's most recent comment as a best-effort excerpt - reliable so long as the
 # agent follows the "always explain a block in the same turn" mandatory rule in build_issue_
 # claude_md/build_pr_claude_md, since that comment is then the last thing posted before the
 # label landed (#1140).
@@ -839,7 +839,7 @@ notify_discord_blocked_item() {
     local url payload marker_file gh_noun item_json item_title labels_json substatus priority truncated_reason
 
     marker_file=$(blocked_marker_file_path "${item_type}" "${item_id}")
-    # Already notified for this blocked spell — stay silent until re-armed. Keyed only by
+    # Already notified for this blocked spell - stay silent until re-armed. Keyed only by
     # item_type/item_id, not by webhook_url: an item already notified via DISCORD_WEBHOOK_URL
     # before DISCORD_WEBHOOK_URL_BLOCKED was configured stays silent on the new channel for the
     # rest of that same blocked spell (re-arms normally once the item is next seen unblocked).
@@ -854,7 +854,7 @@ notify_discord_blocked_item() {
     item_title=$(discord_item_field title "${item_json}" 2>/dev/null)
     [ -n "${item_title}" ] || item_title="${item_type} #${item_id}"
     # Discord embed titles are capped at 256 characters; "Blocked: " adds 9, so keep the raw
-    # title itself well under that (240) — a GitHub issue/PR title can run close to GitHub's
+    # title itself well under that (240) - a GitHub issue/PR title can run close to GitHub's
     # own ~256-char limit, and without this curl --fail would reject the whole payload with a
     # 4xx, yet the blocked-marker file is still written unconditionally afterward, permanently
     # suppressing any notification for this blocked spell (#1140 review). Sliced via jq (codepoint-
@@ -868,7 +868,7 @@ notify_discord_blocked_item() {
 
     if [ -z "${reason}" ]; then
         reason=$(discord_item_field last-comment-body "${item_json}" 2>/dev/null)
-        [ -n "${reason}" ] || reason="No reason found in the automation's own comments — check the item's labels and comment history on GitHub."
+        [ -n "${reason}" ] || reason="No reason found in the automation's own comments - check the item's labels and comment history on GitHub."
     fi
     # Same codepoint-aware slicing as item_title above, and for the same reason (#1140 review).
     truncated_reason=$(discord_text_slice 900 "${reason}" 2>/dev/null)
@@ -931,19 +931,19 @@ build_discord_pr_needs_approval_payload() {
 }
 
 # Sends a Discord embed notification when a PR is settled (auto-merge armed, nothing
-# failed/pending — see pr_json_is_terminal) but reviewDecision is REVIEW_REQUIRED: the PR is
+# failed/pending - see pr_json_is_terminal) but reviewDecision is REVIEW_REQUIRED: the PR is
 # mergeable in every way except a missing human approval, whether that approval was dismissed by
 # a later force-push or never requested at all. Without this the PR sits invisibly "complete"
-# indefinitely — oneshot correctly declines to waste an agent invocation on it, but nothing tells
+# indefinitely - oneshot correctly declines to waste an agent invocation on it, but nothing tells
 # a human it is waiting (#1278).
 # Arguments: item_id, pr_json (the pre-fetched PR JSON, so the title is extracted here rather
-# than by every caller — see below)
+# than by every caller - see below)
 # Uses the REPO_FULL global (set by set_repo_context) for both the URL and the Repository field,
 # matching every other per-item notifier in this file (e.g. notify_discord_blocked_item).
 # Deduplicates like notify_discord_low_disk_space/notify_discord_priorities_unreachable: at most
 # one notification per hour. Scoped per-repo-and-PR (not per-owner) so two different PRs, or the
 # same PR number in two different repos, never suppress each other's alert. Checked before the
-# title is extracted, so a `jq` fork over pr_json is only ever paid on ticks that actually send —
+# title is extracted, so a `jq` fork over pr_json is only ever paid on ticks that actually send -
 # every other tick this fires on (Discord unconfigured, or the once-an-hour dedup window not yet
 # open) returns early with no extra work (#1278 review).
 # Routed via DISCORD_WEBHOOK_URL_AWAITING_APPROVAL if set, else DISCORD_WEBHOOK_URL (see
