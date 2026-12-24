@@ -112,9 +112,14 @@ public sealed class ChecksReadParityTests : TestBase
             return;
         }
 
-        Assert.Equal(expected: "commit_check_runs", actual: tools.Tool);
+        Assert.Equal(expected: "pr_checks", actual: tools.Tool);
         Assert.Equal(
-            expected: new Dictionary<string, string>(StringComparer.Ordinal) { ["repo"] = repository, ["sha"] = sha },
+            expected: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["repo"] = repository,
+                ["sha"] = sha,
+                ["all"] = "true",
+            },
             actual: tools.Arguments
         );
     }

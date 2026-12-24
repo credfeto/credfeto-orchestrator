@@ -93,12 +93,13 @@ public sealed class GitHubReaderTests : TestBase
         );
 
         Assert.Equal(expected: expected, actual: required);
-        Assert.Equal(expected: "branch_required_checks", actual: tools.Tool);
+        Assert.Equal(expected: "pr_checks", actual: tools.Tool);
         Assert.Equal(
             expected: new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["repo"] = "org/repo",
                 ["branch"] = "release/1.0",
+                ["requiredOnly"] = "true",
             },
             actual: tools.Arguments
         );
@@ -122,7 +123,7 @@ public sealed class GitHubReaderTests : TestBase
         );
 
         Assert.Equal(
-            expected: "the cfwf MCP server's branch_required_checks result is not in the expected shape",
+            expected: "the cfwf MCP server's pr_checks result is not in the expected shape",
             actual: exception.Message
         );
     }

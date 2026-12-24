@@ -32,7 +32,7 @@ internal static class GitHubParityFixture
         Read: "branch-requires-status-checks",
         NameField: "branch",
         ExpectedField: "expected",
-        Tool: "branch_required_checks",
+        Tool: "pr_checks",
         NameArgument: "branch"
     );
 

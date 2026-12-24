@@ -12,7 +12,7 @@ namespace Credfeto.Orchestrator.GitHub;
 public sealed class GitHubReader : IGitHubReader
 {
     private const string PR_LIST = "pr_list";
-    private const string BRANCH_REQUIRED_CHECKS = "branch_required_checks";
+    private const string PR_CHECKS = "pr_checks";
     private const string AUTH_STATUS = "auth_status";
     private const string PR_VIEW = "pr_view";
     private const string BRANCH_COMPARE = "branch_compare";
@@ -21,7 +21,6 @@ public sealed class GitHubReader : IGitHubReader
     private const string APP_PREFIX = "app/";
     private const string BOT_SUFFIX = "[bot]";
     private const string REPO_COLLABORATORS = "repo_collaborators";
-    private const string COMMIT_CHECK_RUNS = "commit_check_runs";
     private const string REPO_INVITATION_LIST = "repo_invitation_list";
 
     private readonly IMcpToolCaller _tools;
@@ -128,24 +127,26 @@ public sealed class GitHubReader : IGitHubReader
         CancellationToken cancellationToken
     )
     {
+        // pr_checks in its required-only mode lists the branch's required check names and judges nothing
         BranchRequiredChecksResult result = await this.CallAsync(
-            tool: BRANCH_REQUIRED_CHECKS,
+            tool: PR_CHECKS,
             arguments: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 ["repo"] = McpArgument.Of(repository),
                 ["branch"] = McpArgument.Of(branch),
+                ["requiredOnly"] = McpArgument.Of(true),
             },
             typeInfo: GitHubJsonContext.Default.BranchRequiredChecksResult,
             cancellationToken: cancellationToken
         );
 
-        IReadOnlyList<string?> checks = result.Checks ?? throw Unexpected(BRANCH_REQUIRED_CHECKS);
+        IReadOnlyList<string?> checks = result.Checks ?? throw Unexpected(PR_CHECKS);
 
         return checks.Count switch
         {
             0 => false,
             _ when checks.All(check => !string.IsNullOrEmpty(check)) => true,
-            _ => throw Unexpected(BRANCH_REQUIRED_CHECKS),
+            _ => throw Unexpected(PR_CHECKS),
         };
     }
 
@@ -510,18 +511,20 @@ public sealed class GitHubReader : IGitHubReader
         CancellationToken cancellationToken
     )
     {
-        CommitCheckRunsResult result = await this.CallAsync(
-            tool: COMMIT_CHECK_RUNS,
+        // pr_checks counts every check run on the commit that is still running, whichever checks it judges
+        PrChecksRunningResult result = await this.CallAsync(
+            tool: PR_CHECKS,
             arguments: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 ["repo"] = McpArgument.Of(repository),
                 ["sha"] = McpArgument.Of(sha),
+                ["all"] = McpArgument.Of(true),
             },
-            typeInfo: GitHubJsonContext.Default.CommitCheckRunsResult,
+            typeInfo: GitHubJsonContext.Default.PrChecksRunningResult,
             cancellationToken: cancellationToken
         );
 
-        return result.Running is { } running and >= 0 ? running : throw Unexpected(COMMIT_CHECK_RUNS);
+        return result.RunningCheckRuns is { } running and >= 0 ? running : throw Unexpected(PR_CHECKS);
     }
 
     private async ValueTask<T> CallAsync<T>(

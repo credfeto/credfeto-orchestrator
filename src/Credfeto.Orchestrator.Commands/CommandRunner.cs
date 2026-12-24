@@ -203,9 +203,9 @@ public sealed class CommandRunner
         required-check-names prints the names of the checks GitHub requires for merging the pull request,
         unique and sorted, as one line of JSON (exit 1 when the read fails or the pull request has more
         than 100 checks); has-running-check-runs exits 0 when a check run on the commit is still running,
-        1 when none is and 2 when the lookup fails or --repo or --sha is empty. Both exit 3, refusing, when
-        the server is older than the read needs (pr_view's checks carry no required flag, or it does not
-        list commit_check_runs), so the shell answers instead.
+        1 when none is and 2 when the lookup fails or --repo or --sha is empty. required-check-names exits
+        3, refusing, when the server is older than the read needs (pr_view's checks carry no required
+        flag), so the shell answers instead.
 
         Exit codes: 0 printed; 1 the fingerprint could not be computed, the read failed or the predicate's
         input is not what jq could read; 2 a usage error; 3 as discovery, predicate and checks describe; 4
