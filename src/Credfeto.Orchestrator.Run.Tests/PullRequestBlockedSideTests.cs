@@ -24,7 +24,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
 
     private const string ATTEMPTS = "read " + TOOL + "state env-unblock-attempts --session-dir /s d --id 5" + LOCALES;
 
-    private const string BLOCKED_LINE = "info PR #5 in acme/r1 is blocked — skipping (not counting as active work)";
+    private const string BLOCKED_LINE = "info PR #5 in acme/r1 is blocked - skipping (not counting as active work)";
 
     private const string COUNTERS =
         "read " + TOOL + "state invocations --session-dir /s d --type PullRequest --id 5" + LOCALES;
@@ -40,7 +40,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
     private const string SAVE = "run " + TOOL + "state save-env-unblock-attempts --session-dir /s d --id 5 --total ";
 
     private const string UNBLOCKED_BODY =
-        "Automatically unblocked — this PR was blocked for an environment/infrastructure reason (image sha `abc`), and "
+        "Automatically unblocked - this PR was blocked for an environment/infrastructure reason (image sha `abc`), and "
         + "the agent container has since been rebuilt (now `def`). Resuming automatically.";
 
     private static readonly string[] Blocked = [BLOCKED_LINE, COUNTERS];
@@ -102,7 +102,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
 
         Assert.Equal(expected: @"blocked-side\0auto-unblocked\0", actual: Take(tools));
         Assert.Equal(
-            expected: "info PR #5 in acme/r1: environment-block image sha abc superseded by  — auto-clearing Blocked "
+            expected: "info PR #5 in acme/r1: environment-block image sha abc superseded by  - auto-clearing Blocked "
                 + "(attempt 1/3)",
             actual: tools.Calls[4]
         );
@@ -128,7 +128,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
                 "warn /opt/tool state env-unblock-attempts failed (exit "
                     + Number(status)
                     + "); taking its answer as unknown",
-                "warn PR #5 in acme/r1: could not read how many times Blocked was auto-cleared — leaving it Blocked "
+                "warn PR #5 in acme/r1: could not read how many times Blocked was auto-cleared - leaving it Blocked "
                     + "this tick",
                 .. Blocked,
             ],
@@ -185,7 +185,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
                 IMAGE,
                 ATTEMPTS,
                 SAVE + "3",
-                "info PR #5 in acme/r1: environment-block image sha abc superseded by def — auto-clearing Blocked "
+                "info PR #5 in acme/r1: environment-block image sha abc superseded by def - auto-clearing Blocked "
                     + "(attempt 3/03)",
                 "gh-discard /bin/gh gh pr edit 5 --repo acme/r1 --remove-label Blocked",
                 "heredoc /bin/cat cat",
@@ -248,7 +248,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
             "This PR has been auto-unblocked "
             + attempts
             + " times after the agent diagnosed an environment/"
-            + "infrastructure failure, but the same failure recurred each time after the container was rebuilt — the "
+            + "infrastructure failure, but the same failure recurred each time after the container was rebuilt - the "
             + "diagnosis may be wrong (a real code issue, not an environment one). Leaving Blocked for a human to "
             + "investigate; no further automatic unblocking will happen for this PR.";
 
@@ -263,7 +263,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
                 "warn PR #5 in acme/r1: environment auto-unblock already attempted "
                     + attempts
                     + " times without the "
-                    + "underlying failure clearing — leaving Blocked for a human",
+                    + "underlying failure clearing - leaving Blocked for a human",
                 NOTICE_MARK,
                 "heredoc /bin/cat cat",
                 "gh-quiet /bin/gh gh pr comment 5 --repo acme/r1 --body " + body,
@@ -301,7 +301,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
                 ATTEMPTS,
                 NOTICE_FILE,
                 "warn PR #5 in acme/r1: environment auto-unblock already attempted 4 times without the underlying "
-                    + "failure clearing — leaving Blocked for a human",
+                    + "failure clearing - leaving Blocked for a human",
                 NOTICE_MARK,
                 "warn /opt/tool state mark failed (exit 1); taking the state change as not made",
                 "warn Failed to write the env auto-unblock cap notice marker for PR #5: the cap comment is not posted "

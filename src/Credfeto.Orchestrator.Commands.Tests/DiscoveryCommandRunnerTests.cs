@@ -260,20 +260,20 @@ public sealed class DiscoveryCommandRunnerTests : TestBase
     [Theory]
     [InlineData(
         """{"incidents":[{"name":"Down","impact":"major","created_at":"t","components":[{"name":"Issues"}]}]}""",
-        "skip GitHub incident open (Down, since t) \u2014 skipping work this tick\n"
+        "skip GitHub incident open (Down, since t) - skipping work this tick\n"
     )]
     [InlineData(
         """{"incidents":[{"name":"Slow","impact":"minor","created_at":"t","components":[{"name":"Issues"}]}]}""",
-        "warn GitHub incident open (Slow, since t, Issues: unknown) \u2014 minor, continuing\n"
+        "warn GitHub incident open (Slow, since t, Issues: unknown) - minor, continuing\n"
     )]
     [InlineData(
         """{"components":[{"name":"Issues","status":"partial_outage"}],"incidents":[{"name":"Slow","impact":"minor","cre"""
             + """ated_at":"t","components":[{"name":"Issues"}]}]}""",
-        "skip GitHub incident open (Slow, since t) \u2014 skipping work this tick\n"
+        "skip GitHub incident open (Slow, since t) - skipping work this tick\n"
     )]
     [InlineData(
         """{"incidents":[{"name":"A\tB","impact":"minor","created_at":"1\n2","components":[{"name":"Issues"}]}]}""",
-        "warn GitHub incident open (A B, since 1 2, Issues: unknown) \u2014 minor, continuing\n"
+        "warn GitHub incident open (A B, since 1 2, Issues: unknown) - minor, continuing\n"
     )]
     [InlineData(
         """{"incidents":[{"name":"Copilot is slow","impact":"major","created_at":"t","comp"""
@@ -308,9 +308,7 @@ public sealed class DiscoveryCommandRunnerTests : TestBase
 
         Assert.Equal(expected: ExitCodes.Success, actual: result.ExitCode);
         Assert.Equal(
-            expected: "warn Could not read GitHub status from "
-                + STATUS
-                + " \u2014 carrying on as if GitHub is healthy\n",
+            expected: "warn Could not read GitHub status from " + STATUS + " - carrying on as if GitHub is healthy\n",
             actual: result.Output
         );
         Assert.StartsWith(
@@ -337,9 +335,7 @@ public sealed class DiscoveryCommandRunnerTests : TestBase
         Assert.Equal(
             expected: new(
                 ExitCode: ExitCodes.Success,
-                Output: "warn Could not read GitHub status from "
-                    + url
-                    + " \u2014 carrying on as if GitHub is healthy\n",
+                Output: "warn Could not read GitHub status from " + url + " - carrying on as if GitHub is healthy\n",
                 Error: "credfeto-orchestrator: --url must be an absolute URL\n"
             ),
             actual: result

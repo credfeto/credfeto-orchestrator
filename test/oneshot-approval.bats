@@ -65,7 +65,7 @@ load oneshot_helper
 
 @test "issue_plan_awaiting_human_approval is false when there is no plan comment at all (key negative case, #3613-shaped)" {
     # funfair-ethereum-proxy-server-monitor#3613: a tracking issue whose own open questions live on
-    # sub-issues, not itself — must never be flagged just because it has comments.
+    # sub-issues, not itself - must never be flagged just because it has comments.
     local issue='{"comments":[{"author":{"login":"bot"},"body":"Status update. Sub-issue status: ..."}]}'
     run issue_plan_awaiting_human_approval "${issue}" "bot" '["credfeto"]'
     [ "${status}" -ne 0 ]

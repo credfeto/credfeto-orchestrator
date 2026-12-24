@@ -66,7 +66,7 @@ load oneshot_helper
     run add_gpg_podman_args
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"GPG agent extra socket not available"* ]]
-    # No ~/.gnupg mount should be added — there is no safe fallback
+    # No ~/.gnupg mount should be added - there is no safe fallback
     local found=0
     for arg in "${PODMAN_RUN_ARGS[@]}"; do
         [[ "${arg}" == *".gnupg"* ]] && found=1
@@ -96,7 +96,7 @@ STUBEOF
     run add_gpg_podman_args
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"GPG public key export/import failed"* ]]
-    # No ~/.gnupg mount should be added — there is no safe fallback
+    # No ~/.gnupg mount should be added - there is no safe fallback
     local found=0
     for arg in "${PODMAN_RUN_ARGS[@]}"; do
         [[ "${arg}" == *".gnupg"* ]] && found=1
@@ -238,7 +238,7 @@ _preload_fixture() {
     run preload_ssh_keys
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"cannot connect to the agent"* ]]
-    [ "$(cat "${TEST_TMP}/discord.log")" = "ssh_agent_down Cannot preload SSH keys: the agent at \`${SSH_AUTH_SOCK}\` is unreachable — the socket exists but nothing is listening on it." ]
+    [ "$(cat "${TEST_TMP}/discord.log")" = "ssh_agent_down Cannot preload SSH keys: the agent at \`${SSH_AUTH_SOCK}\` is unreachable - the socket exists but nothing is listening on it." ]
     [ ! -f "${TEST_TMP}/ssh-add.log" ]
 }
 
@@ -252,8 +252,8 @@ _preload_fixture() {
         [ "${status}" -eq 1 ]
         [ -z "${output}" ]
         [[ "${stderr}" == *"agent ssh-key-state failed (exit ${tool_status}); cannot tell whether the agent holds a key"* ]]
-        [[ "${stderr}" == *"✗ Cannot tell whether the agent at ${SSH_AUTH_SOCK} holds a key — ${ORCHESTRATOR_CMD} agent ssh-key-state gave no answer" ]]
-        [ "$(cat "${TEST_TMP}/discord.log")" = "ssh_agent_unknown Cannot preload SSH keys: the keys of the agent at \`${SSH_AUTH_SOCK}\` could not be checked — \`${ORCHESTRATOR_CMD} agent ssh-key-state\` gave no answer (its exit status is in the run's log)." ]
+        [[ "${stderr}" == *"✗ Cannot tell whether the agent at ${SSH_AUTH_SOCK} holds a key - ${ORCHESTRATOR_CMD} agent ssh-key-state gave no answer" ]]
+        [ "$(cat "${TEST_TMP}/discord.log")" = "ssh_agent_unknown Cannot preload SSH keys: the keys of the agent at \`${SSH_AUTH_SOCK}\` could not be checked - \`${ORCHESTRATOR_CMD} agent ssh-key-state\` gave no answer (its exit status is in the run's log)." ]
     done
     [ ! -f "${TEST_TMP}/ssh-add.log" ]
 }
@@ -454,7 +454,7 @@ STUBEOF
 
 @test "invoke_claude retries the pull on the next item after a fallback within the same run (#1401)" {
     # Deliberately does NOT use bats' "run" helper for the invoke_claude calls: "run" captures
-    # output via command substitution, which forks a subshell — any mutation invoke_claude makes
+    # output via command substitution, which forks a subshell - any mutation invoke_claude makes
     # to ORCHESTRATOR_IMAGE_PULLED_THIS_RUN inside that subshell would be lost on return, making
     # it impossible to observe whether the flag was really left clear across the two calls.
     local call_log="${TEST_TMP}/podman_calls"

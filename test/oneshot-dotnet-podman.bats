@@ -212,7 +212,7 @@ orchestrator-org
     [ "${status}" -ne 0 ]
     [[ "${stderr}" == *"podman container-exists failed (exit 3); taking its answer as unknown"* ]]
     [[ "${stderr}" == *"Could not tell whether container orchestrator-org already exists"* ]]
-    [ "$(cat "${TEST_TMP}/notified")" = "Could not tell whether container orchestrator-org already exists — not launching" ]
+    [ "$(cat "${TEST_TMP}/notified")" = "Could not tell whether container orchestrator-org already exists - not launching" ]
     [ "$(grep -c '^container-running$' "${TEST_TMP}/cmd_args")" -eq 0 ]
     [ ! -f "${TEST_TMP}/removed" ]
     [ ! -f "${pulled}" ]
@@ -236,7 +236,7 @@ orchestrator-org
     run --separate-stderr ensure_agent_container_ready orchestrator-org Issue 7
     [ "${status}" -ne 0 ]
     [[ "${stderr}" == *"podman container-running failed (exit 125); taking its answer as unknown"* ]]
-    [ "$(cat "${TEST_TMP}/notified")" = "Container orchestrator-org already exists and whether it is running could not be read — not removing it" ]
+    [ "$(cat "${TEST_TMP}/notified")" = "Container orchestrator-org already exists and whether it is running could not be read - not removing it" ]
     [ ! -f "${TEST_TMP}/removed" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
 }

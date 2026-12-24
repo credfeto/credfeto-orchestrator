@@ -84,7 +84,7 @@ public sealed class CgroupLeaf
                 message: new MessageBytes()
                     .Add("Cannot create leaf cgroup "u8)
                     .Add(leafDirectory)
-                    .Add(" — container resource limits may not apply"u8)
+                    .Add(" - container resource limits may not apply"u8)
                     .ToArray()
             );
 
@@ -119,7 +119,7 @@ public sealed class CgroupLeaf
                     .Add(controller)
                     .Add(" controller in "u8)
                     .Add(serviceGroup)
-                    .Add(" — container resource limits may not apply"u8)
+                    .Add(" - container resource limits may not apply"u8)
                     .ToArray()
             );
         }

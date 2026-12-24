@@ -131,7 +131,7 @@ public sealed class GitHubStepsTests : TestBase
 
         Assert.Null(outcome.StopStatus);
         Assert.Equal(
-            expected: ["warn Could not read the repository invitations for acme — trying again next tick"],
+            expected: ["warn Could not read the repository invitations for acme - trying again next tick"],
             actual: log.Lines
         );
         Assert.Equal(expected: "tool github whoami", actual: tools.Calls[^1]);
@@ -174,7 +174,7 @@ public sealed class GitHubStepsTests : TestBase
 
         Assert.Null(outcome.StopStatus);
         Assert.Equal(
-            expected: ["warn Could not accept the invitation to acme/a — trying again next tick"],
+            expected: ["warn Could not accept the invitation to acme/a - trying again next tick"],
             actual: log.Lines
         );
     }
@@ -244,7 +244,7 @@ public sealed class GitHubStepsTests : TestBase
         Assert.Equal(
             expected:
             [
-                "warn The invitation to acme/a has expired and cannot be accepted — ask the owner to send a new one",
+                "warn The invitation to acme/a has expired and cannot be accepted - ask the owner to send a new one",
             ],
             actual: log.Lines
         );

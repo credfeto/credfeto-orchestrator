@@ -2,7 +2,7 @@
 
 # Idempotently provisions the "Workflow" GitHub Project (v2) for a repository so the
 # orchestrator can drive its board.  Only the repository owner can create a project under a
-# personal account, so run this authenticated as that owner — not as the orchestrator bot.
+# personal account, so run this authenticated as that owner - not as the orchestrator bot.
 #
 # Each step is skipped when already done, so the script is safe to re-run:
 #   1. create a "Workflow" project owned by the repository owner
@@ -124,7 +124,7 @@ ensure_projects_enabled() {
     if [ "${enabled}" = "true" ]; then
         return 0
     fi
-    info "Projects disabled on ${repo_full} — enabling..."
+    info "Projects disabled on ${repo_full} - enabling..."
     gh repo edit "${repo_full}" --enable-projects \
         || die "Could not enable Projects on ${repo_full}"
     success "Projects enabled on ${repo_full}"
@@ -163,7 +163,7 @@ ensure_project_description() {
         -f query="query(\$p:ID!){node(id:\$p){...on ProjectV2{shortDescription}}}" \
         -f p="${project_id}" --jq '.data.node.shortDescription // ""') || true
     if [ "${current}" = "${desc}" ]; then
-        info "Project description already correct — skipping"
+        info "Project description already correct - skipping"
         return 0
     fi
     info "Setting project description to \"${desc}\"..."
@@ -204,7 +204,7 @@ ensure_bot_collaborator() {
     bot_id=$(gh api graphql -f query="query(\$l:String!){user(login:\$l){id}}" \
         -f l="${BOT_LOGIN}" --jq '.data.user.id' 2>/dev/null) || true
     if [ -z "${bot_id}" ] || [ "${bot_id}" = "null" ]; then
-        warn "Could not resolve node ID for bot user ${BOT_LOGIN} — add ${BOT_LOGIN} as a collaborator manually at github.com"
+        warn "Could not resolve node ID for bot user ${BOT_LOGIN} - add ${BOT_LOGIN} as a collaborator manually at github.com"
         return 0
     fi
     info "Granting ${BOT_LOGIN} WRITER access to the project..."
@@ -215,7 +215,7 @@ ensure_bot_collaborator() {
         | gh api graphql --input - >/dev/null 2>&1; then
         success "${BOT_LOGIN} has WRITER access"
     else
-        warn "Failed to grant ${BOT_LOGIN} access to project ${project_id} — add access manually at github.com"
+        warn "Failed to grant ${BOT_LOGIN} access to project ${project_id} - add access manually at github.com"
     fi
 }
 
@@ -233,13 +233,13 @@ bootstrap_board_items() {
 
     local issue_ids pr_ids n_issues n_prs
     issue_ids=$(gh issue list --repo "${repo_full}" --state open --limit 1001 --json id --jq '.[].id') \
-        || die "Failed to list open issues for ${repo_full} — board seeding aborted"
+        || die "Failed to list open issues for ${repo_full} - board seeding aborted"
     pr_ids=$(gh pr list --repo "${repo_full}" --state open --limit 1001 --json id --jq '.[].id') \
-        || die "Failed to list open PRs for ${repo_full} — board seeding aborted"
+        || die "Failed to list open PRs for ${repo_full} - board seeding aborted"
     n_issues=$(printf '%s\n' "${issue_ids}" | awk 'NF' | wc -l | tr -d ' ')
     n_prs=$(printf '%s\n' "${pr_ids}" | awk 'NF' | wc -l | tr -d ' ')
-    [ "${n_issues}" -gt 1000 ] && { warn "More than 1000 open issues — board seed limited to first 1000"; issue_ids=$(printf '%s\n' "${issue_ids}" | head -1000); }
-    [ "${n_prs}" -gt 1000 ] && { warn "More than 1000 open PRs — board seed limited to first 1000"; pr_ids=$(printf '%s\n' "${pr_ids}" | head -1000); }
+    [ "${n_issues}" -gt 1000 ] && { warn "More than 1000 open issues - board seed limited to first 1000"; issue_ids=$(printf '%s\n' "${issue_ids}" | head -1000); }
+    [ "${n_prs}" -gt 1000 ] && { warn "More than 1000 open PRs - board seed limited to first 1000"; pr_ids=$(printf '%s\n' "${pr_ids}" | head -1000); }
 
     local content_ids
     content_ids=$(printf '%s\n%s\n' "${issue_ids}" "${pr_ids}" | awk 'NF')
@@ -258,7 +258,7 @@ bootstrap_board_items() {
             -f p="${project_id}" -f c="${cid}" \
             --jq '.data.addProjectV2ItemById.item.id' 2>/dev/null) || true
         if [ -z "${item_id}" ] || [ "${item_id}" = "null" ]; then
-            info "Could not add ${cid} to the board — skipping"
+            info "Could not add ${cid} to the board - skipping"
             continue
         fi
         gh api graphql \
@@ -286,9 +286,9 @@ provision_project() {
 
     if [ -n "${project_json}" ]; then
         project_id=$(printf '%s' "${project_json}" | jq -r '.id')
-        info "\"${PROJECT_TITLE}\" project already linked to ${repo_full} (${project_id}) — skipping create + link"
+        info "\"${PROJECT_TITLE}\" project already linked to ${repo_full} (${project_id}) - skipping create + link"
     else
-        info "No \"${PROJECT_TITLE}\" project linked to ${repo_full} — creating one..."
+        info "No \"${PROJECT_TITLE}\" project linked to ${repo_full} - creating one..."
         local owner_node_id
         owner_node_id=$(resolve_owner_node_id "${owner}") || exit 1
         project_id=$(create_project "${owner_node_id}" "${repo_node_id}") || exit 1

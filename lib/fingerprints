@@ -15,18 +15,18 @@ fetch_pr_json() {
     fetch_pr_fields_json "$1" state,title,body,isDraft,labels,headRefOid,headRefName,baseRefName,comments,reviews,reviewDecision,reviewRequests,assignees,milestone,statusCheckRollup,mergeable,mergeStateStatus,autoMergeRequest,author,commits,files,isCrossRepository,closingIssuesReferences
 }
 
-# Fetches inline (diff-level) PR review comments via the REST comments endpoint — a separate
+# Fetches inline (diff-level) PR review comments via the REST comments endpoint - a separate
 # GitHub object model from `gh pr view`'s `reviews`/`comments` fields. A reviewer can submit a
 # CHANGES_REQUESTED review with an empty top-level body and put their actual feedback only in an
 # inline diff comment; that feedback was previously invisible to both the fingerprint and the
 # re-invoked agent (confirmed against credfeto-global-pre-commit#163: the review body was blank,
 # the real question ("Why this change?") was an inline comment, and the PR idled out to a Blocked
-# label instead of being answered — see #1127). Same retry treatment as fetch_pr_json (#1090).
+# label instead of being answered - see #1127). Same retry treatment as fetch_pr_json (#1090).
 # `--paginate` alone prints each page's JSON array back-to-back (e.g. `[...][...]` for a PR with
 # enough inline comments to span two pages), which is not valid JSON on its own and breaks the
 # downstream `jq --argjson`. `--slurp` wraps the pages into one outer array of page-arrays
 # instead, so a separate `flatten(1)` un-wraps that one level of page-nesting into a single flat
-# array of comment objects — done as its own command substitution (not piped) so a `gh` failure
+# array of comment objects - done as its own command substitution (not piped) so a `gh` failure
 # is detected via its own exit code rather than being masked by jq's (no `pipefail` in this file).
 # Prints one line of JSON holding, in id order, only the REST fields the callers read:
 # [{"user":{"login":L},"path":P,"body":B,"updated_at":T}], with "user" null for a deleted account.
@@ -36,9 +36,9 @@ fetch_pr_review_comments() {
 }
 
 # Fetches top-level PR comments via the REST issues-comments endpoint (PRs are issues under
-# the hood — same underlying object `fetch_pr_review_comments` above targets for inline
+# the hood - same underlying object `fetch_pr_review_comments` above targets for inline
 # comments, just the issues-comments variant instead of pulls-comments). Unlike `gh pr view
-# --json comments` (which only ever populates `createdAt` — confirmed live, `updatedAt` is
+# --json comments` (which only ever populates `createdAt` - confirmed live, `updatedAt` is
 # never actually set), this REST endpoint returns a real `updated_at` per comment, letting a
 # human's edit to an already-seen top-level comment be detected rather than silently ignored
 # (#1309). Mirrors fetch_pr_review_comments's shape/retry/pagination-flatten behaviour exactly
@@ -101,7 +101,7 @@ _fingerprint_with_orchestrator_cmd() {
 # reviews, and inline review comments from those users are included so untrusted activity does
 # not trigger re-runs.
 # Optional third argument: JSON array of inline review comments from fetch_pr_review_comments
-# (REST shape — author under `.user.login`, timestamp under `.updated_at`), defaulting to an
+# (REST shape - author under `.user.login`, timestamp under `.updated_at`), defaulting to an
 # empty array for callers that predate #1127.
 # Outputs "<FINGERPRINT_SCHEMA_VERSION>:<hash>" on stdout; returns non-zero if the tool fails.
 fingerprint_pr_json() {
@@ -113,7 +113,7 @@ fingerprint_pr_json() {
 
 # Computes a deterministic hash of the PR's current state, folding in inline review comments
 # (#1127) alongside the gh pr view fields. Outputs "<FINGERPRINT_SCHEMA_VERSION>:<hash>" on
-# stdout; returns non-zero if any gh call or jq fails — fails closed rather than fingerprinting
+# stdout; returns non-zero if any gh call or jq fails - fails closed rather than fingerprinting
 # against stale/empty inline comment data (mirrors the get_trusted_logins fail-closed rule, #1094).
 compute_pr_fingerprint() {
     local item_id="$1"
@@ -187,7 +187,7 @@ pr_ci_gate() {
         --state-file "$(pr_head_oid_file_path "${item_id}")" ${head_args[@]+"${head_args[@]}"} \
         --now "${now}" --timeout-minutes "${CI_CHECK_TIMEOUT_MINUTES}" && printf x) || cmd_rc=$?
     if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery pr-ci-gate failed (exit ${cmd_rc}) — cannot tell whether the pull request's CI checks are pending"
+        warn "${ORCHESTRATOR_CMD} discovery pr-ci-gate failed (exit ${cmd_rc}) - cannot tell whether the pull request's CI checks are pending"
         return 0
     fi
     case "${answer}" in
@@ -199,7 +199,7 @@ pr_ci_gate() {
             _PR_CI_GATE=pending
             ;;
         *)
-            warn "${ORCHESTRATOR_CMD} discovery pr-ci-gate printed an answer the shell cannot read — cannot tell whether the pull request's CI checks are pending"
+            warn "${ORCHESTRATOR_CMD} discovery pr-ci-gate printed an answer the shell cannot read - cannot tell whether the pull request's CI checks are pending"
             ;;
     esac
     return 0
@@ -272,7 +272,7 @@ pr_last_agent_comment_file_path() {
 # the session's unaddressed-comment text was quoted from, never a post-session re-fetch, so a trusted
 # comment posted while the session ran stays unaddressed and triggers the next run.
 # Deliberately never called by the non-agentic-rebase path or the terminal/"settled" skip in
-# oneshot — only a genuine agent turn is allowed to advance this, so a trusted comment left while
+# oneshot - only a genuine agent turn is allowed to advance this, so a trusted comment left while
 # a PR is BEHIND or already "settled" still forces a real invocation instead of being silently
 # folded into the general PR fingerprint by one of those free paths (#1307).
 save_pr_last_agent_comment_seen() {
@@ -345,7 +345,7 @@ fetch_issue_json() {
 # Computes a deterministic fingerprint from pre-fetched Issue state JSON (_fingerprint_with_orchestrator_cmd).
 # Optional second argument: JSON array of trusted logins; when provided, only comments
 # from those users are included in the fingerprint so untrusted commenters do not trigger re-runs.
-# Optional third argument: "true"/"false" (default "false") — whether the item's plan is
+# Optional third argument: "true"/"false" (default "false") - whether the item's plan is
 # currently Approved on the Workflow board (fetch_board_approved_items). The board is a separate
 # GitHub object from the issue itself, so without this the fingerprint has no way to notice a
 # plan being approved purely via the board: once the issue's own fields (title/body/state/

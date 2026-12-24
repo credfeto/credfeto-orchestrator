@@ -90,7 +90,7 @@ LD_*, GIT_*, ...) are all rejected categorically. Surviving command names are th
 two data files baked in alongside the hook: names on `claude-hooks/command-blocklist` (eval, sub-shells,
 wrapper commands like sudo/env/nice/timeout) are rejected with a per-name message, and anything not on
 `claude-hooks/command-allowlist` (known-good tools, matched by basename for path-qualified invocations) is
-rejected too — extending policy is a one-line data-file change, not hook logic. A data file that is
+rejected too - extending policy is a one-line data-file change, not hook logic. A data file that is
 missing or unreadable (a dangling symlink into a moved checkout, say) rejects every command rather than
 being read as an empty policy; the message names the file, not its host path. Known interpreters
 (python3, ...) are additionally refused inline-code flags (`-c`/`-e`/...). `enforce-allowed-dirs` runs
@@ -123,12 +123,12 @@ command does not parse.
 `enforce-git-identity` blocks `git commit`/`fetch`/`pull`/`rebase`/`merge`/`cherry-pick`/`revert`/`am` unless
 git identity and GPG signing are correctly configured, and runs before `enforce-git-policy` in the chain.
 `block-git-worktree` runs after `enforce-git-policy`, and uses the same shfmt-parsed AST to block
-`git worktree add` (creating a new linked worktree; `list`/`remove`/`prune`/... stay allowed) — a linked
+`git worktree add` (creating a new linked worktree; `list`/`remove`/`prune`/... stay allowed) - a linked
 worktree splits repo state across multiple checkouts sharing one object store, which has previously left
 a primary checkout registered as bare with no work tree of its own; it also fails closed if shfmt is
 missing or the command does not parse. `block-dotnet-tool-install` runs next, using the same shfmt-parsed
 AST to block `dotnet tool install` (local or global; `list`/`restore`/`uninstall`/`update`/`run`/... stay
-allowed), `dotnet tool exec` and `dotnet new tool-manifest` — this container's .NET global tools are pinned
+allowed), `dotnet tool exec` and `dotnet new tool-manifest` - this container's .NET global tools are pinned
 and baked into the image at build time, and each would add or run an unpinned, unreviewed tool outside that
 set. It also blocks the commands the build-dotnet MCP server runs (`dotnet build`, `test`, `restore`,
 `clean`, `cscleanup`, `buildcheck`, `format`, `reportgenerator`, `package search`, and `dotnet tool run`
@@ -170,7 +170,7 @@ Every hook command in `managed-settings.json`'s `PreToolUse` block is an absolut
 root-owned copies run in the container and on a host set up with `install-claude-hooks` below. The
 Dockerfile's own build-time sanity check fails the build if any hook command is anything else.
 `oneshot` does not bind-mount over any of these
-paths at runtime (see `containers/agent/Dockerfile` for the full mount contract) — only `CLAUDE.md` and
+paths at runtime (see `containers/agent/Dockerfile` for the full mount contract) - only `CLAUDE.md` and
 the persistent state subdirectories (`sessions/`, `session-env/`, `plans/`, `cache/`, `backups/`) and the
 per-work-item transcript directory (`projects/`) are mounted per invocation.
 
@@ -334,7 +334,7 @@ falling back to `sudo` if the plain removal fails (typically because that direct
 anything if a tool the hooks depend on (`jq`, `shfmt`, `base64`, `realpath`, `git`, `gpg`, `ssh-add`, `sed`,
 `grep`) is missing, since a hook whose tool is missing blocks every command. It refuses to
 run inside a live Claude Code session (it would be rewriting the very hooks/settings governing that
-session mid-run) — run it from a plain host shell.
+session mid-run) - run it from a plain host shell.
 
 ### credfeto-global-pre-commit clone
 
@@ -375,7 +375,7 @@ Every name is registered on `claude-hooks/command-allowlist` and `claude-managed
 
 The `developer` user, the NuGet configuration, and the .NET global tools are all inherited from
 the `development-tools` / `development-python` / `development-dotnet-tools` / `development-credfeto-tools`
-chain — see those images' own READMEs for details. All `dotnet tool install -g` commands upstream
+chain - see those images' own READMEs for details. All `dotnet tool install -g` commands upstream
 are run as `developer` via `su developer -c "..."` so that the tools land in the correct per-user
 profile and are executable by the agent at runtime, and all pass `--allow-roll-forward` so a tool
 built for an older .NET runtime than the image ships (such as `tsqllint`) still starts on the newer
@@ -386,7 +386,7 @@ runtimes for every caller.
 ## Locked-down paths
 
 Paths locked down by this image. NuGet.Config and the .NET tool paths are locked down by
-`development-dotnet-tools` / `development-credfeto-tools` instead — see those images' READMEs.
+`development-dotnet-tools` / `development-credfeto-tools` instead - see those images' READMEs.
 
 | Path | Owner | Mode | Purpose |
 | --- | --- | --- | --- |
@@ -468,27 +468,27 @@ pre-commit hooks) could do this; that is the accepted "code run by a writer" gap
 
 The build runs two distinct verification stages.
 
-### Stage 1 — build-time sanity check
+### Stage 1 - build-time sanity check
 
 Executed as root. Fails the build immediately if anything is missing or broken.
 
-**Binary presence and `--version` probe** — all of the following must be on `PATH` and exit 0 for `--version`:
+**Binary presence and `--version` probe** - all of the following must be on `PATH` and exit 0 for `--version`:
 
 `git`, `gh`, `dotnet`, `python3`, `gpg`, `curl`, `sqlite3`, `shellcheck`, `bats`, `shfmt`, `checkbashisms`, `uv`, `ruff`, `sqlfluff`, `actionlint`, `zizmor`, `markdownlint-cli2`, `pre-commit`, `trufflehog`, `hadolint`, `dotenv-linter`, `sqlcmd`, `composite-action-lint`, `yamllint`, `ansible-lint`, `flake8`, `pylint`, `cfn-lint`, `markdownlint`, `stylelint`, `eslint`, `xmllint`, `codegraph`
 
-**dotnet global tool verification** — `dotnet tool list -g` is run as `developer` and each of the following package IDs must appear (case-insensitive):
+**dotnet global tool verification** - `dotnet tool list -g` is run as `developer` and each of the following package IDs must appear (case-insensitive):
 
 `credfeto.changelog.cmd`, `credfeto.dotnet.code.analysis.overrides.cmd`, `tsqllint`, `funfair.buildcheck`, `funfair.buildversion`, `cwm.roslynnavigator`, `ilspycmd`, `microsoft.sqlpackage`, `credfeto.dotnet.repo.formatter`, `dotnet-script`, `credfeto.build.dotnet.server`, `credfeto.build.node.server`
 
-**cwm-roslyn-navigator functional probe** — `cwm-roslyn-navigator --help` is run as `developer` and must exit 0.
+**cwm-roslyn-navigator functional probe** - `cwm-roslyn-navigator --help` is run as `developer` and must exit 0.
 
-**gpg self-check** — `echo "probe" | gpg --dearmor` is piped and must not error (or `gpg --version` must exit 0 as a fallback).
+**gpg self-check** - `echo "probe" | gpg --dearmor` is piped and must not error (or `gpg --version` must exit 0 as a fallback).
 
-**sqlite3 self-check** — `sqlite3 :memory: "SELECT 1;"` must return `1`.
+**sqlite3 self-check** - `sqlite3 :memory: "SELECT 1;"` must return `1`.
 
-**Repo-local `scripts/` scripts** — `pre-commit-check`, `querydb`, `cfwf` and `cfwf-task-wait` support no `--version` probe, so `/usr/local/bin/pre-commit-check`, `/usr/local/bin/querydb`, `/usr/local/bin/cfwf` and `/usr/local/bin/cfwf-task-wait` are instead checked for presence and the executable bit only.
+**Repo-local `scripts/` scripts** - `pre-commit-check`, `querydb`, `cfwf` and `cfwf-task-wait` support no `--version` probe, so `/usr/local/bin/pre-commit-check`, `/usr/local/bin/querydb`, `/usr/local/bin/cfwf` and `/usr/local/bin/cfwf-task-wait` are instead checked for presence and the executable bit only.
 
-**HTTPS clone** — a sacrificial public repository (`github.com/dnyw4l3n13/scratch`) is cloned over HTTPS with `GIT_CONFIG_SYSTEM=/dev/null` to verify outbound TLS connectivity. The clone is removed immediately after.
+**HTTPS clone** - a sacrificial public repository (`github.com/dnyw4l3n13/scratch`) is cloned over HTTPS with `GIT_CONFIG_SYSTEM=/dev/null` to verify outbound TLS connectivity. The clone is removed immediately after.
 
 **pre-commit wiring checks**:
 
@@ -539,7 +539,7 @@ default `agent` set in `settings.json` must be named (`name:` frontmatter) by on
 an upstream rename in the unpinned `credfeto-ai-skills` fails the build instead of silently dropping
 the default agent.
 
-### Stage 2 — acceptance test suite
+### Stage 2 - acceptance test suite
 
 After the sanity check passes, the upstream acceptance test suite (`/opt/pre-commit/acceptance-test`) is run as the `developer` user against the installed hook chain:
 
@@ -556,8 +556,8 @@ The build fails if the acceptance suite exits non-zero.
 
 ## Suggestions for further lock-down
 
-- **`chattr +i` on NuGet.Config** — if the host kernel supports it and the build tooling does not object, setting the immutable attribute (`chattr +i /home/developer/.nuget/NuGet/NuGet.Config`) prevents even root from removing or overwriting the file at runtime without explicitly clearing the attribute first. This is an additional defence in depth on top of the 0444 mode.
+- **`chattr +i` on NuGet.Config** - if the host kernel supports it and the build tooling does not object, setting the immutable attribute (`chattr +i /home/developer/.nuget/NuGet/NuGet.Config`) prevents even root from removing or overwriting the file at runtime without explicitly clearing the attribute first. This is an additional defence in depth on top of the 0444 mode.
 
-- **Separate `$HOME` for agent vs. tooling** — the agent process and the .NET tools currently share `/home/developer`. Giving the agent process a distinct home directory (e.g. `/home/agent`) while keeping .NET tools under `/home/developer` would further reduce the blast radius if the agent gains unexpected write access in its own home.
+- **Separate `$HOME` for agent vs. tooling** - the agent process and the .NET tools currently share `/home/developer`. Giving the agent process a distinct home directory (e.g. `/home/agent`) while keeping .NET tools under `/home/developer` would further reduce the blast radius if the agent gains unexpected write access in its own home.
 
-- **Read-only filesystem mounts for `/opt/*` at runtime** — directories such as `/opt/pre-commit`, `/opt/git-global-hooks`, `/opt/cc-devops-skills`, and `/opt/dotnet-claude-kit` could be bind-mounted read-only at container startup (`--mount type=bind,source=...,target=...,readonly` or a `tmpfs` overlay). This prevents runtime tampering even if a process escalates to root inside the container.
+- **Read-only filesystem mounts for `/opt/*` at runtime** - directories such as `/opt/pre-commit`, `/opt/git-global-hooks`, `/opt/cc-devops-skills`, and `/opt/dotnet-claude-kit` could be bind-mounted read-only at container startup (`--mount type=bind,source=...,target=...,readonly` or a `tmpfs` overlay). This prevents runtime tampering even if a process escalates to root inside the container.

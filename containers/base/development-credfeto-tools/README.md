@@ -11,20 +11,20 @@ development-tools  →  development-node  →  development-python
 
 It adds the first-party `Credfeto.*`/`FunFair.*` .NET global tools this project actively ships,
 on top of the stable third-party tools installed by `development-dotnet-tools` (stage 4).
-`development-full` (stage 6) layers everything else — skills, hooks/settings, pre-commit, the
-full verification tail — on top of this image.
+`development-full` (stage 6) layers everything else - skills, hooks/settings, pre-commit, the
+full verification tail - on top of this image.
 
 ## Why this image exists
 
 Splitting the first-party tools into their own layer, separate from the third-party ones in
 `development-dotnet-tools`, means a new release of an org-owned package (which the project
-controls and may ship more often) never busts the third-party layer's cache, and vice versa —
+controls and may ship more often) never busts the third-party layer's cache, and vice versa -
 each layer only rebuilds when a tool it actually installs ships a new version.
 
 ## What it installs
 
 NuGet.Config, `NUGET_PACKAGES`, and `claude-code` are already baked in by
-`development-dotnet-tools` (this image's base) — nothing to redo here.
+`development-dotnet-tools` (this image's base) - nothing to redo here.
 
 ### .NET global tools
 
@@ -78,5 +78,5 @@ the container at runtime) if anything is missing:
 - Each of the five `dotnet-*` subcommand aliases resolves on `PATH`.
 
 `development-full`'s own build-time sanity check still probes the full inherited toolchain
-end-to-end as an integration test — this stage's check exists to fail fast, at this layer,
+end-to-end as an integration test - this stage's check exists to fail fast, at this layer,
 instead of surfacing one image downstream.

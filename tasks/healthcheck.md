@@ -17,14 +17,14 @@ single time.
 The reason it reported healthy is the single most important thing this prompt exists to prevent:
 it was grepping the journal for `"permission_denials":[...]`, a field that **only appears inside
 the result JSON emitted at the end of a successful Claude session**. No session starts, no result
-JSON, no matches, scored as "quiet — healthy". Total fleet failure and perfect health produced
+JSON, no matches, scored as "quiet - healthy". Total fleet failure and perfect health produced
 identical output. Broken actually looked *cleaner* than working, because a healthy window
 contains 1-4 denial batches and a completely dead one contains none at all.
 
 **The generalisable rule: every failure that stops Claude starting also silences every
 Claude-derived signal.** Error-shaped monitoring is therefore structurally blind to the worst
-outages. Any health check must test for the **absence of expected success** — a dead man's
-switch — not merely the presence of errors.
+outages. Any health check must test for the **absence of expected success** - a dead man's
+switch - not merely the presence of errors.
 
 That is why check 1 below is "are sessions completing at all", and why it comes first.
 
@@ -46,15 +46,15 @@ that has repeatedly tripped the local permission classifier.
   ssh nanoclaw.lan 'sudo journalctl --since "60 min ago" -u "credfeto-orchestrator-*" --no-pager 2>&1' > /tmp/fleet.log
 
 Work through ALL of the following. Report a short summary per check. Do not stop at the
-first clean result — a quiet journal is itself ambiguous and is exactly what check 1 is for.
+first clean result - a quiet journal is itself ambiguous and is exactly what check 1 is for.
 
---- 1. ARE SESSIONS ACTUALLY COMPLETING? (most important — do this first) ---
+--- 1. ARE SESSIONS ACTUALLY COMPLETING? (most important - do this first) ---
 
 Count completed Claude sessions in the window: grep -c '"type":"result"' /tmp/fleet.log
 (equivalently, count occurrences of '"permission_denials":[').
 
 A healthy hour normally contains several. ZERO completed sessions is an ALARM, not a quiet
-period — unless the journal also shows the scheduler genuinely found no actionable work
+period - unless the journal also shows the scheduler genuinely found no actionable work
 ("No actionable work items found across all priorities"). Distinguish those two cases
 explicitly; they look nothing alike in the journal but both produce zero denials.
 
@@ -83,7 +83,7 @@ same item being started over and over with no session ever completing.
 Cross-reference against check 1. Many starts + zero completions = a wedged loop; investigate
 before anything else. Also look for a single item dominating the window, and for:
 
-  grep -c "unchanged but still in draft — re-running" /tmp/fleet.log
+  grep -c "unchanged but still in draft - re-running" /tmp/fleet.log
   grep -c "handing off to agent to recover" /tmp/fleet.log
 
 A repo stuck "not clean / handing off to agent to recover" every cycle means a dirty working
@@ -101,7 +101,7 @@ If "already in use" appears, check whether it is the storage-layer orphan class 
 
 If podman run rejects the name but ps -a and inspect show nothing, that is the orphan:
 podman's storage layer holds the name reservation while libpod has no record of it. It is
-boot-persistent and NEVER self-heals. Clearing it needs (ASK FIRST — this is a live
+boot-persistent and NEVER self-heals. Clearing it needs (ASK FIRST - this is a live
 production action):
   podman rm -f orchestrator-<owner>
 
@@ -118,7 +118,7 @@ host rebooted recently, which is what triggered the #1361 outage:
 
   ssh nanoclaw.lan 'last -x reboot shutdown 2>&1 | head -5'
 
-A reboot in the window is a strong prompt to check 4 — an unclean shutdown can strand a
+A reboot in the window is a strong prompt to check 4 - an unclean shutdown can strand a
 container name.
 
 --- 6. RATE LIMITS / API ERRORS ---
@@ -253,7 +253,7 @@ Both are labelled Blocked so they are not picked up as work items. Leave them th
   gh pr list --repo credfeto/credfeto-orchestrator --state open --json number,title,isDraft,mergeStateStatus,updatedAt
 
 Flag anything DIRTY (merge conflict) or open with no movement for over ~24h. Verify PR state
-live with `gh pr view <n> --json state,mergedAt` rather than trusting earlier assumptions —
+live with `gh pr view <n> --json state,mergedAt` rather than trusting earlier assumptions -
 PRs merge while you work.
 
 --- REPORTING ---
@@ -282,7 +282,7 @@ Rules:
 
 ## Related
 
-- #1361 — the incident this prompt was written in response to.
-- #1342 / #1343 — the standing permission-denial tracking issues findings go to.
-- [docs/agent-container.md](../docs/agent-container.md) — how the container is locked down.
-- [docs/deployment-and-setup.md](../docs/deployment-and-setup.md) — how the services are installed.
+- #1361 - the incident this prompt was written in response to.
+- #1342 / #1343 - the standing permission-denial tracking issues findings go to.
+- [docs/agent-container.md](../docs/agent-container.md) - how the container is locked down.
+- [docs/deployment-and-setup.md](../docs/deployment-and-setup.md) - how the services are installed.

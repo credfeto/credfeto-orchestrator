@@ -458,7 +458,7 @@ fix it' predicate pr-unaddressed-trusted-comments
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo: idle budget exhausted with an unaddressed trusted comment — blocking"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: idle budget exhausted with an unaddressed trusted comment - blocking"* ]]
     [[ "${output}" != *"no known blocking reason"* ]]
     [ "$(cat "${TEST_TMP}/has_unaddressed_comment")" = "true" ]
     [ ! -f "${TEST_TMP}/claude_log" ]
@@ -473,7 +473,7 @@ fix it' predicate pr-unaddressed-trusted-comments
     run main
     [ "${status}" -eq 0 ]
     [ -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"PR #5 in org/repo: assigned to another user after this session, so the session stopped at the assign step — not counting it against the idle budget"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: assigned to another user after this session, so the session stopped at the assign step - not counting it against the idle budget"* ]]
     [[ "${output}" != *"no progress this session"* ]]
     load_pr_invocation_counts 5
     [ "${PR_INVOCATION_IDLE}" -eq 2 ]

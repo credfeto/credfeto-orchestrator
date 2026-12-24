@@ -418,7 +418,7 @@ STUBEOF
     grep -q "https://discord.example.com/hook" "${args_log}"
     grep -q "Fix the bug" "${args_log}"
     grep -q "https://github.com/org/repo/issues/42" "${args_log}"
-    # No board configured and no labels passed — status/sub-status/priority fall back
+    # No board configured and no labels passed - status/sub-status/priority fall back
     # gracefully (#1136) rather than the old meaningless New/Resume "session status".
     grep -qF '"priority": "Undefined"' "${args_log}"
     grep -qF '"status": "Unknown"' "${args_log}"
@@ -473,7 +473,7 @@ STUBEOF
 @test "notify_discord_work_item enriches Sub-status with round progress and keeps Status derived from the raw substatus (#1375)" {
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     set_repo_context "org/repo"
-    # Shadow board_substatus_for_item rather than standing up a full fake GraphQL board — proves
+    # Shadow board_substatus_for_item rather than standing up a full fake GraphQL board - proves
     # notify_discord_work_item feeds its raw output into enrich_substatus_with_round_progress for
     # display, while still deriving the coarse Status field from the raw (unenriched) name (a real
     # ordering bug caught during review: computing Status from the already-enriched text made
@@ -532,12 +532,12 @@ STUBEOF
     [ "${status}" -eq 0 ]
     [ "$(wc -l < "${call_log}")" -eq 1 ]
 
-    # Identical content again — suppressed, no second curl call.
+    # Identical content again - suppressed, no second curl call.
     run notify_discord_work_item "waiting" "PullRequest" "42" "Fix the bug" "" "" "Waiting on CI"
     [ "${status}" -eq 0 ]
     [ "$(wc -l < "${call_log}")" -eq 1 ]
 
-    # Genuine state change (now waiting on human review instead) — sends again.
+    # Genuine state change (now waiting on human review instead) - sends again.
     run notify_discord_work_item "waiting" "PullRequest" "42" "Fix the bug" "" "" "Waiting on human review"
     [ "${status}" -eq 0 ]
     [ "$(wc -l < "${call_log}")" -eq 2 ]
@@ -556,7 +556,7 @@ STUBEOF
     [ "${status}" -eq 0 ]
     [ "$(wc -l < "${call_log}")" -eq 1 ]
 
-    # Item observed actively running again — closes the waiting episode.
+    # Item observed actively running again - closes the waiting episode.
     run notify_discord_work_item "start" "PullRequest" "42" "Fix the bug"
     [ "${status}" -eq 0 ]
 
@@ -744,7 +744,7 @@ STUBEOF
 
 @test "notify_discord_no_work resends same content after one hour has elapsed" {
     # Two sequential real calls with IDENTICAL args, so the second call's dedup_hash genuinely
-    # matches the state file the first call wrote — this is what actually exercises the
+    # matches the state file the first call wrote - this is what actually exercises the
     # elapsed-time branch (elapsed > 3600), rather than a placeholder hash that can never match
     # regardless of timing (#1291 review: the prior version of this test used a hand-seeded
     # placeholder hash and would still pass even if the elapsed-time check were broken).
@@ -757,7 +757,7 @@ STUBEOF
     [ "${status}" -eq 0 ]
     [ -f "${args_log1}" ]
 
-    make_stub date "echo 1700003601"   # 3601s later — just past the one-hour window
+    make_stub date "echo 1700003601"   # 3601s later - just past the one-hour window
     local args_log2="${TEST_TMP}/curl_second"
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log2}'"
     run notify_discord_no_work "" 0 0 0 0
@@ -768,7 +768,7 @@ STUBEOF
 
 @test "notify_discord_no_work sends different content immediately even within the last hour" {
     # Two sequential real calls with DIFFERENT args at the SAME timestamp, so the second call's
-    # dedup_hash genuinely differs from the state file the first call wrote (#1291 review — see
+    # dedup_hash genuinely differs from the state file the first call wrote (#1291 review - see
     # rationale on the sibling elapsed-time test above).
     DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
     make_stub date "echo 1700000000"
@@ -799,7 +799,7 @@ STUBEOF
     [ -f "${state_file}" ]
     local stored_hash
     stored_hash=$(sed -n '1p' "${state_file}")
-    # sha256 hex digest: 64 lowercase hex characters — the dedup key, not the message text
+    # sha256 hex digest: 64 lowercase hex characters - the dedup key, not the message text
     # (#1291: the breakdown can now be multi-line and much larger than a single content string).
     [[ "${stored_hash}" =~ ^[0-9a-f]{64}$ ]]
     grep -q "1700000000" "${state_file}"
@@ -815,14 +815,14 @@ STUBEOF
     [ "${status}" -eq 0 ]
     [ -f "${args_log1}" ]
 
-    # Same message, same owner — should be suppressed
+    # Same message, same owner - should be suppressed
     local args_log2="${TEST_TMP}/curl_second"
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log2}'"
     run notify_discord_no_work "myorg" 0 5 0 0
     [ "${status}" -eq 0 ]
     [ ! -f "${args_log2}" ]
 
-    # Same message, different owner — should still send (different state file)
+    # Same message, different owner - should still send (different state file)
     local args_log3="${TEST_TMP}/curl_third"
     make_stub curl "printf '%s\n' \"\$@\" >> '${args_log3}'"
     run notify_discord_no_work "otherorg" 0 5 0 0
@@ -1201,7 +1201,7 @@ STUBEOF
     [ ! -f "$(blocked_marker_file_path Issue 42)" ]
     notify_discord_blocked_item "Issue" "42"
 
-    # Two distinct blocked spells — two notifications.
+    # Two distinct blocked spells - two notifications.
     [ "$(grep -c 'https://discord.example.com/hook' "${args_log}")" -eq 2 ]
 }
 
@@ -1348,7 +1348,7 @@ STUBEOF
     make_stub curl "printf 'called\n' >> ${curl_log}"
     hash curl
 
-    # Write a state file for a different owner — should not suppress this call.
+    # Write a state file for a different owner - should not suppress this call.
     mkdir -p "${ORCHESTRATOR_STATE_DIR}"
     printf '%s\n' "$(( $(date +%s) - 1800 ))" > "${ORCHESTRATOR_STATE_DIR}/.low_disk_space_other_owner.state"
 
@@ -1666,7 +1666,7 @@ STUBEOF
     make_stub curl "printf 'called\n' >> ${curl_log}"
     hash curl
 
-    # Write a state file for a different owner — should not suppress this call.
+    # Write a state file for a different owner - should not suppress this call.
     mkdir -p "${ORCHESTRATOR_STATE_DIR}"
     printf '%s\n' "$(( $(date +%s) - 1800 ))" > "${ORCHESTRATOR_STATE_DIR}/.self_update_stale_other_owner.state"
 
@@ -1746,7 +1746,7 @@ STUBEOF
     make_stub curl "printf 'called\n' >> ${curl_log}"
     hash curl
 
-    # PRIORITIES_URL is one global endpoint, not per-owner — a recent alert for a different
+    # PRIORITIES_URL is one global endpoint, not per-owner - a recent alert for a different
     # owner must suppress this call too, rather than each owner getting its own hourly quota.
     mkdir -p "${ORCHESTRATOR_STATE_DIR}"
     printf '%s\n' "$(( $(date +%s) - 1800 ))" > "${ORCHESTRATOR_STATE_DIR}/.priorities_unreachable__global.state"
@@ -1868,7 +1868,7 @@ STUBEOF
     make_stub curl "printf 'called\n' >> ${curl_log}"
     hash curl
 
-    # A recent alert for PR #397 in a DIFFERENT repo must not suppress this call — same PR
+    # A recent alert for PR #397 in a DIFFERENT repo must not suppress this call - same PR
     # number, different repo, is a different PR.
     mkdir -p "${ORCHESTRATOR_STATE_DIR}"
     printf '%s\n' "$(( $(date +%s) - 1800 ))" > "${ORCHESTRATOR_STATE_DIR}/.pr_needs_approval_other_repo_397.state"

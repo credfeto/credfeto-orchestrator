@@ -66,12 +66,13 @@ _regen_is_utf8() {
 # Writes JSON from stdin to file $1 with every character the JSON linter (eslint no-irregular-whitespace) refuses
 # written as its \u escape: the same JSON value, but a raw U+2028 in a string reads to the linter as a line break.
 # jq already escapes the control characters among them.
+# The en and em dashes (U+2013, U+2014) that the no-em-dashes lint refuses in any tracked file are written the same way.
 _regen_write_json() {
     local pair hex bytes script=""
     # UTF-8 bytes in hex : code point
     for pair in c285:0085 c2a0:00a0 e19a80:1680 e1a08e:180e e28080:2000 e28081:2001 e28082:2002 e28083:2003 \
         e28084:2004 e28085:2005 e28086:2006 e28087:2007 e28088:2008 e28089:2009 e2808a:200a e2808b:200b \
-        e280a8:2028 e280a9:2029 e280af:202f e2819f:205f e38080:3000 efbbbf:feff; do
+        e280a8:2028 e280a9:2029 e280af:202f e2819f:205f e38080:3000 efbbbf:feff e28093:2013 e28094:2014; do
         hex="${pair%%:*}"
         bytes=""
         while [ -n "${hex}" ]; do

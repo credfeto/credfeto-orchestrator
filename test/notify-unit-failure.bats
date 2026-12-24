@@ -113,7 +113,7 @@ teardown() {
 @test "notify-unit-failure still alerts when jq is unavailable (#1361)" {
     printf 'DISCORD_WEBHOOK=https://discord.com/api/webhooks/1/abc\n' > "${CONFIG_DIR}/.env"
     # Under set -e a missing jq would otherwise abort before curl ever ran, and the notifier unit
-    # deliberately has no OnFailure= of its own — so that failure would be completely silent.
+    # deliberately has no OnFailure= of its own - so that failure would be completely silent.
     # `command -v jq` must find nothing, so build a PATH containing every tool the script needs
     # EXCEPT jq. Simply emptying PATH would remove grep/sed/cut too and prove nothing.
     local nojq="${TEST_TMP}/nojq"
@@ -130,7 +130,7 @@ teardown() {
     PATH="${nojq}" run "${SCRIPT}" my-unit.service
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"jq unavailable"* ]]
-    # The alert must still go out — losing the journal context is acceptable, losing the alert is not.
+    # The alert must still go out - losing the journal context is acceptable, losing the alert is not.
     grep -q "my-unit.service" "${CURL_LOG}"
 }
 

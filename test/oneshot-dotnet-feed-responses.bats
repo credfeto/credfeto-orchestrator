@@ -86,7 +86,7 @@ _fr_capable() {
     run --separate-stderr _self_install_newest_version prerelease
     [ "${status}" -eq 0 ]
     [ "${output}" = "0.0.10-main" ]
-    [[ "${stderr}" == *"discovery feed-response-field failed (exit 1) — reading the feed with jq instead"* ]]
+    [[ "${stderr}" == *"discovery feed-response-field failed (exit 1) - reading the feed with jq instead"* ]]
 }
 
 @test "the self-install's feed reads fall back to the bootstrap jq, with a warning, on an answer the shell cannot read (#252)" {
@@ -96,7 +96,7 @@ _fr_capable() {
     run --separate-stderr _self_install_newest_version prerelease
     [ "${status}" -eq 0 ]
     [ "${output}" = "0.0.10-main" ]
-    [[ "${stderr}" == *"printed an answer the shell cannot read — reading the feed with jq instead"* ]]
+    [[ "${stderr}" == *"printed an answer the shell cannot read - reading the feed with jq instead"* ]]
 }
 
 @test "the self-install's feed reads fall back to the bootstrap jq quietly when the tool refuses the response (#252)" {

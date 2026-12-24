@@ -61,7 +61,7 @@ STUBEOF
     chmod +x "${STUB_BIN}/podman"
 
     invoke_claude "unique-prompt-marker-xyz" "Issue" "42" "# mock CLAUDE.md" 2>/dev/null
-    # --add-dir takes <directories...> (variadic) — without a "--" separator right
+    # --add-dir takes <directories...> (variadic) - without a "--" separator right
     # before the prompt, the CLI parser swallows the prompt as an extra --add-dir
     # value instead of the positional [prompt] argument. Assert "--" is the line
     # immediately preceding the prompt marker in the logged argv.
@@ -127,7 +127,7 @@ STUBEOF
     # container-side suffix to recover the host-side scratch dir invoke_claude created.
     local scratch_dir
     scratch_dir=$(grep -E -- ":${CONTAINER_SCRATCH_PATH}:rw\$" "${args_log}" | sed -E "s#:${CONTAINER_SCRATCH_PATH}:rw\$##")
-    # invoke_claude resets CLAUDE_SCRATCH_TMPDIR to "" on its own cleanup path once removed —
+    # invoke_claude resets CLAUDE_SCRATCH_TMPDIR to "" on its own cleanup path once removed -
     # the directory it captured in argv above must no longer exist on disk.
     [ -n "${scratch_dir}" ]
     [ ! -d "${scratch_dir}" ]
@@ -307,7 +307,7 @@ STUBEOF
 
 @test "cleanup_claude_invocation_tmpfiles is safe to call twice in a row" {
     # Mirrors the real EXIT-trap backstop calling it again after the explicit call on every
-    # normal path already cleared these globals to empty — must not error the second time.
+    # normal path already cleared these globals to empty - must not error the second time.
     local tmpfile gpgdir
     tmpfile=$(mktemp)
     gpgdir=$(mktemp -d)
@@ -858,7 +858,7 @@ STUBEOF
 [ "$1" = "pull" ] && exit 0
 [ "$1" = "inspect" ] && exit 1
 if [ "$1" = "run" ]; then
-    printf '✗ Repo checkout contains /workspace/repo/.claude/settings.json — refusing to grant workspace trust\n' >&2
+    printf '✗ Repo checkout contains /workspace/repo/.claude/settings.json - refusing to grant workspace trust\n' >&2
     exit 1
 fi
 exit 0
@@ -876,7 +876,7 @@ STUBEOF
 [ "$1" = "pull" ] && exit 0
 [ "$1" = "inspect" ] && exit 1
 if [ "$1" = "run" ]; then
-    printf '✗ SSH key is not authorized to access GitHub — this can also be a GitHub Git Operations outage\n' >&2
+    printf '✗ SSH key is not authorized to access GitHub - this can also be a GitHub Git Operations outage\n' >&2
     exit 1
 fi
 exit 0
@@ -897,7 +897,7 @@ STUBEOF
 [ "$1" = "pull" ] && exit 0
 [ "$1" = "inspect" ] && exit 1
 if [ "$1" = "run" ]; then
-    printf '✗ Repo checkout contains /workspace/repo/.claude/settings.json — refusing to grant workspace trust\n' >&2
+    printf '✗ Repo checkout contains /workspace/repo/.claude/settings.json - refusing to grant workspace trust\n' >&2
     exit 1
 fi
 exit 0
@@ -1013,7 +1013,7 @@ STUBEOF
 
 @test "invoke_claude does not return 2 when podman exits nonzero but Claude produced a genuinely successful result (#1133 review, Copilot)" {
     # A valid is_error:false result proves Claude actually ran, even if the container's own
-    # exit code is nonzero for an unrelated reason (e.g. a kill racing a clean exit) — this
+    # exit code is nonzero for an unrelated reason (e.g. a kill racing a clean exit) - this
     # must be classified as a real (successful) invocation, not a pre-flight infra failure.
     mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}"
     cat > "${STUB_BIN}/podman" << 'STUBEOF'
@@ -1273,7 +1273,7 @@ STUBEOF
 
 @test "claude_result_indicates_diagnostic_refusal matches confirmed #182 incident phrasing" {
     local texts=(
-        "Every invocation of gh — in any form, with any arguments — is denied by the permission system in this session (\"don't ask mode\")."
+        "Every invocation of gh - in any form, with any arguments - is denied by the permission system in this session (\"don't ask mode\")."
         "I need you to either confirm gh should be allowlisted, or tell me an alternative way to interact with GitHub here."
         "git push is denied. I can't proceed without a working git remote."
     )
@@ -1320,7 +1320,7 @@ STUBEOF
     run handle_claude_is_error "${tmpfile}" "" "Issue" "42"
     # Still fails (rate-limited).
     [ "${status}" -ne 0 ]
-    # gh must NOT have been called — no tracking issue created.
+    # gh must NOT have been called - no tracking issue created.
     [ ! -f "${gh_log}" ] || [ ! -s "${gh_log}" ]
 }
 
@@ -1333,7 +1333,7 @@ STUBEOF
         "I'll pause here and wait for the pre-commit Monitor task to notify me before continuing."
         "Still waiting on the background pre-commit/test run to complete."
         "I'll skip detailed task tracking overhead and just wait for the baseline check notification before proceeding."
-        "I'm now waiting on the mandatory Pre-Work Baseline Check (pre-commit --all-files, running in background) to finish before creating the branch — I'll continue automatically once that completes."
+        "I'm now waiting on the mandatory Pre-Work Baseline Check (pre-commit --all-files, running in background) to finish before creating the branch - I'll continue automatically once that completes."
     )
     local t
     for t in "${texts[@]}"; do
@@ -1344,7 +1344,7 @@ STUBEOF
 
 @test "claude_result_indicates_background_stall matches the #1374 recurrence phrasing that slipped past the #215 patterns" {
     local texts=(
-        "Build and monitor are running in the background — I'll pick this up once the completion notification arrives."
+        "Build and monitor are running in the background - I'll pick this up once the completion notification arrives."
         "I'll pick it up once the background test run finishes."
         "I'll resume once the background job completes."
         "I'll continue this once the background check finishes."
@@ -1368,13 +1368,13 @@ STUBEOF
 
 @test "claude_result_indicates_background_stall does not match legitimate GitHub-side stop reasons" {
     local texts=(
-        "PHASE H complete: PR #216 was still a draft, so it was moved out of draft and auto-merge was enabled, with a status comment posted. Stopping here per phase discipline — the next cycle will pick up once GitHub settles this state."
-        "Auto-merge is already enabled and no other phase applies — the PR is ready and just waiting on the required human review/checks, which is expected branch-protection behavior."
-        "Phase F (Security review) is complete: security review found no findings, board advanced from AI Security Review to AI Coverage. Per phase discipline, stopping here — the next cycle will pick up PHASE G (Coverage)."
+        "PHASE H complete: PR #216 was still a draft, so it was moved out of draft and auto-merge was enabled, with a status comment posted. Stopping here per phase discipline - the next cycle will pick up once GitHub settles this state."
+        "Auto-merge is already enabled and no other phase applies - the PR is ready and just waiting on the required human review/checks, which is expected branch-protection behavior."
+        "Phase F (Security review) is complete: security review found no findings, board advanced from AI Security Review to AI Coverage. Per phase discipline, stopping here - the next cycle will pick up PHASE G (Coverage)."
         "Work on issue #177 is complete for this cycle. Opened draft PR #216, assigned myself. Updated Workflow board status to Development."
-        "Issue #244 is blocked pending explicit human approval — done for this session."
+        "Issue #244 is blocked pending explicit human approval - done for this session."
         "Waiting for a human to review and approve the plan before proceeding."
-        "PR #99 CI checks pending — deferring to the next cycle when GitHub settles."
+        "PR #99 CI checks pending - deferring to the next cycle when GitHub settles."
         ""
     )
     local t

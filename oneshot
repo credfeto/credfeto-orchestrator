@@ -132,7 +132,7 @@ source "${ONESHOT_DIR}/lib/pinned-exec" \
 # Workflow project cache globals (_WF_PROJECT_ID, _WF_STATUS_FIELD_ID, _WF_OPTION_IDS,
 # _WF_CACHED_REPO, _WF_CACHE, _WF_REPORTED_REPOS, _WF_CREATION_FAILED, _WF_APPROVED_ITEMS,
 # _WF_APPROVED_FETCHED, _WF_ITEM_STATUS_OPTION_ID, _WF_ITEM_STATUS_FETCHED, _WF_ITEM_BOARD_PRESENCE,
-# _WF_STATUS_ORDER, PROJECT_CACHE_TTL) are declared in lib/globals — populated by discover_or_create_workflow_project
+# _WF_STATUS_ORDER, PROJECT_CACHE_TTL) are declared in lib/globals - populated by discover_or_create_workflow_project
 # (lib/workflow-board).
 
 # project_cache_file_path, load_project_cache, save_project_cache, invalidate_project_cache,
@@ -190,7 +190,7 @@ main() {
     # Registered first, before any die-capable step below, so an early failure
     # (bad argument, missing tool, invalid config, missing signing key) still
     # cleans up the ssh-agent the service unit's ExecStartPre already started
-    # before oneshot ran — otherwise it leaks and systemd logs "Found
+    # before oneshot ran - otherwise it leaks and systemd logs "Found
     # left-over process ... in control group" on the next timer firing (#1103).
     trap stop_ssh_agent EXIT
 
@@ -261,11 +261,11 @@ main() {
     fi
 
     # The service unit's (lib/systemd-units) self-update ExecStartPre steps are '-'-prefixed (tolerate failure, #1098) so
-    # a bad network day never blocks a run — but that also means a permanently wedged merge (e.g.
+    # a bad network day never blocks a run - but that also means a permanently wedged merge (e.g.
     # a stale git lock left by a killed process) is swallowed silently forever, with nothing ever
     # surfacing it short of manually reading journalctl (#1298). A confirmed positive count here
     # means this checkout is definitely stale; refuse to run this tick on stale code rather than
-    # silently continuing. An inconclusive result (git_commits_behind returns 1 — e.g. origin/main
+    # silently continuing. An inconclusive result (git_commits_behind returns 1 - e.g. origin/main
     # doesn't exist yet because a fetch has never succeeded, or the .NET tool gave no answer, #252)
     # must never block a run. Checked here,
     # right after load_env_config (notify_discord_self_update_stale needs DISCORD_WEBHOOK_URL; that in
@@ -274,12 +274,12 @@ main() {
     # check below, only to throw all of that away on this exit anyway.
     #
     # Scoped to the systemd path only, via ORCHESTRATOR_SELF_UPDATE_MANAGED (a variable the service unit
-    # lib/systemd-units generates declares explicitly, alongside its other Environment= lines) — NOT systemd's
+    # lib/systemd-units generates declares explicitly, alongside its other Environment= lines) - NOT systemd's
     # generic INVOCATION_ID, which is set for ANY unit's main process and would also wrongly catch a manual shell
     # descended from an unrelated systemd --user session. loop has its own, deliberately looser recovery policy for
     # the same underlying condition: a failed/stale git pull there just warns and keeps going, since loop's own
     # retry cadence recovers it on a later iteration (loop:19-23, #1104) rather than being wedged forever the way a
-    # stale ExecStartPre lock is — this check must not override that decision. A manual/interactive invocation may
+    # stale ExecStartPre lock is - this check must not override that decision. A manual/interactive invocation may
     # also legitimately be on a different commit for reasons unrelated to a wedged self-update.
     #
     # It checks the checkout the unit updates (ORCHESTRATOR_CHECKOUT_DIR), not the code that runs: a pinned re-run's
@@ -288,7 +288,7 @@ main() {
     # ran this check itself (the warning, the notice and the stop), so it is not repeated here.
     if [ "${ONESHOT_RUN_START_UP_DONE}" != 1 ] && [ -n "${ORCHESTRATOR_SELF_UPDATE_MANAGED:-}" ] \
         && behind_count=$(git_commits_behind "${ORCHESTRATOR_CHECKOUT_DIR}" HEAD origin/main) && [ "${behind_count}" -gt 0 ]; then
-        warn "This checkout is ${behind_count} commit(s) behind origin/main — the self-update step did not converge (see ai/local/debugging.instructions.md State Inventory #1)"
+        warn "This checkout is ${behind_count} commit(s) behind origin/main - the self-update step did not converge (see ai/local/debugging.instructions.md State Inventory #1)"
         notify_discord_self_update_stale "${owner_filter}" "${checkout_sha}" "${behind_count}"
         exit 1
     fi
@@ -296,14 +296,14 @@ main() {
     [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || validate_config "${owner_filter}"
     if [ "${ONESHOT_RUN_START_UP_DONE}" != 1 ] && [ -n "${GIT_SIGNING_KEY}" ]; then
         gpg --batch --no-tty --list-secret-keys "${GIT_SIGNING_KEY}" >/dev/null 2>&1 \
-            || die "Signing key ${GIT_SIGNING_KEY} is set in .env but not found in the GPG keyring — import it with 'gpg --import <key-file>'"
+            || die "Signing key ${GIT_SIGNING_KEY} is set in .env but not found in the GPG keyring - import it with 'gpg --import <key-file>'"
     fi
     [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || preload_ssh_keys
     [ "${ONESHOT_RUN_CGROUP_DONE}" = 1 ] || setup_cgroup_leaf
 
     if [ "${ONESHOT_RUN_CGROUP_DONE}" != 1 ] && ! check_disk_space; then
         notify_discord_low_disk_space "${owner_filter}"
-        warn "Insufficient disk space — skipping all work this cycle"
+        warn "Insufficient disk space - skipping all work this cycle"
         exit 0
     fi
 
@@ -314,7 +314,7 @@ main() {
     # fd 9 stays open (and lock held) until the process exits; in the tool's re-run it is the descriptor the tool opened.
     [ "${ONESHOT_RUN_LOCK_DONE}" = 1 ] || exec 9>"${lock_dir}/${owner_filter:-_global}.lock"
     if [ "${ONESHOT_RUN_LOCK_DONE}" != 1 ] && ! flock --exclusive --nonblock 9; then
-        info "Another oneshot instance is already running for '${owner_filter:-global}' — exiting cleanly"
+        info "Another oneshot instance is already running for '${owner_filter:-global}' - exiting cleanly"
         exit 0
     fi
 
@@ -354,7 +354,7 @@ main() {
         0) ;;
         1|2)
             # rc 1 = genuinely unreachable after retries; rc 2 = API answered but the body failed
-            # to parse — only the former is a connectivity outage worth a Discord alert.
+            # to parse - only the former is a connectivity outage worth a Discord alert.
             [ "${queue_rc}" -eq 1 ] && notify_discord_priorities_unreachable "${owner_filter}"
             die "Failed to fetch priorities from ${PRIORITIES_URL}"
             ;;
@@ -364,14 +364,14 @@ main() {
     item_count="${_WORK_LIST_COUNT}"
     if [ "${item_count}" -eq 0 ]; then
         success "No open work items found in priorities"
-        # No items were ever examined on this path, so the breakdown is trivially empty — pass
+        # No items were ever examined on this path, so the breakdown is trivially empty - pass
         # the literal "[]" rather than referencing item_status_log, which is declared further
         # down (after the loop-body locals block below) and is not yet in scope here.
         notify_discord_no_work "${owner_filter}" "" "" "" "" "" "" "[]"
         exit 0
     fi
 
-    info "Found ${item_count} open work item(s) — scanning for actionable work..."
+    info "Found ${item_count} open work item(s) - scanning for actionable work..."
 
     local -a skip_repos=()
     declare -gA reported_rate_limited=()
@@ -433,7 +433,7 @@ main() {
         _ISSUE_FIELDS_BLOCKED=""
 
         # A single malformed entry from the priorities API must not brick every future cycle by
-        # dying on the same bad item every tick (#1090) — warn and skip just this one instead.
+        # dying on the same bad item every tick (#1090) - warn and skip just this one instead.
         # A repository the operator set aside (ORCHESTRATOR_SKIP_REPOS, #2137): nothing is done for
         # its items, not even a skip_repos mark, so the rest of the queue runs as if it were absent.
         # Reset first, so a gate that cannot be decided never inherits the previous item's (#252)
@@ -442,36 +442,36 @@ main() {
         case "${_ITEM_GATE}" in
             ok) ;;
             bad-id)
-                warn "Non-numeric id from priorities API: ${item_id} — skipping this item"
+                warn "Non-numeric id from priorities API: ${item_id} - skipping this item"
                 count_error=$((count_error + 1))
                 continue
                 ;;
             bad-type)
-                warn "Unexpected itemType from priorities API: ${item_type} — skipping this item"
+                warn "Unexpected itemType from priorities API: ${item_type} - skipping this item"
                 count_error=$((count_error + 1))
                 continue
                 ;;
             bad-repo)
-                warn "Malformed repository from priorities API: ${item_repo} — skipping this item"
+                warn "Malformed repository from priorities API: ${item_repo} - skipping this item"
                 count_error=$((count_error + 1))
                 continue
                 ;;
             skip-setting)
-                info "Skipping ${item_type} #${item_id} in ${item_repo} — repository listed in ORCHESTRATOR_SKIP_REPOS"
+                info "Skipping ${item_type} #${item_id} in ${item_repo} - repository listed in ORCHESTRATOR_SKIP_REPOS"
                 item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "repository listed in ORCHESTRATOR_SKIP_REPOS")")
                 continue
                 ;;
             *)
-                warn "Could not check ${item_type} #${item_id} in ${item_repo} from the priorities API — skipping this item"
+                warn "Could not check ${item_type} #${item_id} in ${item_repo} from the priorities API - skipping this item"
                 count_error=$((count_error + 1))
                 continue
                 ;;
         esac
 
         # Skip Issue items in repos that already have an active (non-blocked) PR.
-        # PullRequests are always evaluated regardless of skip_repos — the guard
+        # PullRequests are always evaluated regardless of skip_repos - the guard
         # only prevents starting brand-new work from an Issue in an active repo.
-        # Explicit reset — the 'local' initialiser above only fires once.
+        # Explicit reset - the 'local' initialiser above only fires once.
         is_skipped=false
         # Whether the repo was already serialized before this item (#2051): an item that marks
         # its repo active and is then skipped only because the checkout holds another queued
@@ -510,7 +510,7 @@ main() {
             done
         fi
         if [ "${is_skipped}" = true ]; then
-            info "Skipping Issue #${item_id} in ${item_repo} — repo already has active work"
+            info "Skipping Issue #${item_id} in ${item_repo} - repo already has active work"
             count_active_repo=$((count_active_repo + 1))
             item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "repo already has active work")")
             continue
@@ -527,7 +527,7 @@ main() {
         # from the disk cache, so this costs no API call on most ticks.
         discover_or_create_workflow_project
         if [ -n "${_WF_CONVERSION_FAILED}" ]; then
-            info "Skipping ${item_type} #${item_id} in ${item_repo} — its Workflow board could not be converted"
+            info "Skipping ${item_type} #${item_id} in ${item_repo} - its Workflow board could not be converted"
             count_error=$((count_error + 1))
             item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "Workflow board conversion failed - skipping the repository")")
             continue
@@ -535,17 +535,17 @@ main() {
 
         if [ "${item_type}" = "Issue" ]; then
             # Lazy check: does this repo already have an open PR that we are actually driving
-            # (created by us AND containing at least one commit we authored — #1131)? Blocked
+            # (created by us AND containing at least one commit we authored - #1131)? Blocked
             # candidates are deliberately included (unlike the direct-PR path's own lookups)
             # so a Blocked PR is recognized as "this issue's own PR exists, but is blocked" and
             # the Issue stands off via the existing pr_json_has_blocked_label check below, rather
-            # than being filtered out here and silently misread as "no PR yet" — which re-armed
+            # than being filtered out here and silently misread as "no PR yet" - which re-armed
             # the plan-approved idle-reinvocation path on an issue that already had a PR, wastefully
             # re-invoking a session that could only ever find the same blocked PR and stop (#1463).
             # A transient gh failure here (identity lookup or PR list) should skip just this item,
             # not abort the whole cycle and throw away every other priority item (#1085).
             if ! open_pr=$(find_open_nonblocked_pr_for_repo "${item_repo}" true); then
-                warn "Failed to query open PRs for ${item_repo} — skipping this item for now"
+                warn "Failed to query open PRs for ${item_repo} - skipping this item for now"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to query open PRs - skipping this item for now")")
                 continue
@@ -553,52 +553,52 @@ main() {
 
             if [ -n "${open_pr}" ]; then
                 if [[ ! "${open_pr}" =~ ^[0-9]+$ ]]; then
-                    warn "Non-numeric open PR number from GitHub: ${open_pr} — skipping this item"
+                    warn "Non-numeric open PR number from GitHub: ${open_pr} - skipping this item"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "non-numeric open PR number from GitHub - skipping this item")")
                     continue
                 fi
 
                 # Before pivoting to the PR workflow, verify the issue is still open and
-                # unblocked — a PR can outlive its issue if the issue was closed as not planned.
+                # unblocked - a PR can outlive its issue if the issue was closed as not planned.
                 # A transient fetch failure here skips just this item rather than the whole
-                # run (#1090) — fetch_issue_json already retries before giving up.
+                # run (#1090) - fetch_issue_json already retries before giving up.
                 if ! issue_json=$(fetch_issue_json "${item_id}"); then
-                    warn "Failed to fetch state for Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    warn "Failed to fetch state for Issue #${item_id} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to fetch issue state - skipping this item for now")")
                     continue
                 fi
                 # Read once by the tool. An Issue it cannot read is skipped, so it never passes for a closed one (#252).
                 if ! read_issue_fields "${issue_json}"; then
-                    warn "Failed to read the fields of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    warn "Failed to read the fields of Issue #${item_id} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue fields - skipping this item for now")")
                     continue
                 fi
                 if ! issue_state=$(issue_field state) || [ -z "${issue_state}" ]; then
-                    warn "Failed to read the state of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    warn "Failed to read the state of Issue #${item_id} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue state - skipping this item for now")")
                     continue
                 fi
                 if [ "${issue_state}" != "OPEN" ]; then
-                    # The marker file makes this a one-time tagging per closed issue — without
+                    # The marker file makes this a one-time tagging per closed issue - without
                     # it, a feed that retains closed issues would re-post the investigation
                     # comment and re-add labels on the PR every tick (#1103). Deliberately keyed
-                    # on the Issue, not on the PR's own Blocked label — the PR can be Blocked for
+                    # on the Issue, not on the PR's own Blocked label - the PR can be Blocked for
                     # a totally unrelated reason and still need this tagging done for the first
                     # time (#1103 review). Best-effort: only a total tagging failure leaves the
                     # marker unwritten so the check retries.
                     closed_pr_tagged_marker="${SESSION_BASE_DIR}/Issue_${item_id}.closed-pr-tagged"
                     if [ ! -f "${closed_pr_tagged_marker}" ]; then
-                        info "Issue #${item_id} in ${item_repo} is no longer open — tagging PR #${open_pr} for investigation and skipping"
+                        info "Issue #${item_id} in ${item_repo} is no longer open - tagging PR #${open_pr} for investigation and skipping"
                         if tag_pr_closed_issue "${open_pr}" "${item_id}"; then
                             mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
                             touch "${closed_pr_tagged_marker}" 2>/dev/null \
-                                || warn "Failed to write closed-pr-tagged marker for Issue #${item_id} — the check will repeat next tick"
+                                || warn "Failed to write closed-pr-tagged marker for Issue #${item_id} - the check will repeat next tick"
                         else
-                            warn "Failed to tag PR #${open_pr} in ${item_repo} for closed Issue #${item_id} — will retry next tick"
+                            warn "Failed to tag PR #${open_pr} in ${item_repo} for closed Issue #${item_id} - will retry next tick"
                         fi
                     fi
                     count_not_open=$((count_not_open + 1))
@@ -614,43 +614,43 @@ main() {
                     reset_issue_invocation_counts_if_capped "${item_id}" "${item_repo}" || capped_reset_status=$?
                 fi
                 if [ "${capped_reset_status}" -eq 2 ]; then
-                    warn "Skipping Issue #${item_id} in ${item_repo}: could not read or remove its runaway-blocked marker — retrying next tick"
+                    warn "Skipping Issue #${item_id} in ${item_repo}: could not read or remove its runaway-blocked marker - retrying next tick"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "could not read or remove the runaway-blocked marker - skipping this item for now")")
                     skip_repos+=("${item_repo}")
                     continue
                 fi
                 if [ "${capped_reset_status}" -ne 0 ]; then
-                    info "Issue #${item_id} in ${item_repo} is blocked — skipping"
+                    info "Issue #${item_id} in ${item_repo} is blocked - skipping"
                     mark_capped_block_for_forgiveness "Issue" "${item_id}" "${item_repo}"
                     notify_discord_blocked_item "Issue" "${item_id}"
                     count_blocked=$((count_blocked + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "blocked - skipping")")
                     continue
                 fi
-                # Issue observed open and un-blocked — re-arm its blocked notifier; the budget
+                # Issue observed open and un-blocked - re-arm its blocked notifier; the budget
                 # reset already happened above via reset_issue_invocation_counts_if_capped
                 # (#1093, #1115, #1310).
                 clear_blocked_marker "Issue" "${item_id}"
                 clear_issue_blocked_replan_marker "${item_id}"
-                # Issue observed open — re-arm the one-time closed-issue checks so a future
+                # Issue observed open - re-arm the one-time closed-issue checks so a future
                 # reopen/re-close cycle is tagged again (#1134 review round 3, #1103).
                 rearm_closed_issue_markers "${item_id}"
 
-                info "Issue #${item_id} in ${item_repo}: found open PR #${open_pr} — switching to PR workflow"
+                info "Issue #${item_id} in ${item_repo}: found open PR #${open_pr} - switching to PR workflow"
 
                 if ! pr_json=$(fetch_pr_json "${open_pr}"); then
-                    warn "Failed to fetch state for PR #${open_pr} in ${item_repo} — skipping this item for now"
+                    warn "Failed to fetch state for PR #${open_pr} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "failed to fetch PR state - skipping this item for now")")
-                    # The pivot has already confirmed a bot-driven PR exists here — serialize
+                    # The pivot has already confirmed a bot-driven PR exists here - serialize
                     # the repo even though this tick cannot work it (#1134 review round 3).
                     skip_repos+=("${item_repo}")
                     continue
                 fi
                 # Read once by the tool. A PR it cannot read is skipped, and serialises the repo like a failed fetch (#252).
                 if ! read_pr_fields "${pr_json}"; then
-                    warn "Failed to read the fields of PR #${open_pr} in ${item_repo} — skipping this item for now"
+                    warn "Failed to read the fields of PR #${open_pr} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "failed to read PR fields - skipping this item for now")")
                     skip_repos+=("${item_repo}")
@@ -659,7 +659,7 @@ main() {
 
                 pr_state=$(pr_field state)
                 if [ "${pr_state}" != "OPEN" ]; then
-                    info "PR #${open_pr} in ${item_repo} is no longer open — skipping"
+                    info "PR #${open_pr} in ${item_repo} is no longer open - skipping"
                     count_not_open=$((count_not_open + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "no longer open - skipping")")
                     continue
@@ -682,7 +682,7 @@ main() {
                     reset_pr_invocation_counts_if_capped "${open_pr}" "${item_repo}" || capped_reset_status=$?
                 fi
                 if [ "${capped_reset_status}" -eq 2 ]; then
-                    warn "Skipping PR #${open_pr} in ${item_repo}: could not read or remove its runaway-blocked marker — retrying next tick"
+                    warn "Skipping PR #${open_pr} in ${item_repo}: could not read or remove its runaway-blocked marker - retrying next tick"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "could not read or remove the runaway-blocked marker - skipping this item for now")")
                     skip_repos+=("${item_repo}")
@@ -694,25 +694,25 @@ main() {
                         item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "blocked - auto-unblock attempted this tick")")
                         continue
                     fi
-                    info "PR #${open_pr} in ${item_repo} is blocked — skipping (not counting as active work)"
+                    info "PR #${open_pr} in ${item_repo} is blocked - skipping (not counting as active work)"
                     mark_capped_block_for_forgiveness "PullRequest" "${open_pr}" "${item_repo}"
                     notify_discord_blocked_item "PullRequest" "${open_pr}"
                     count_blocked=$((count_blocked + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "blocked - skipping (not counting as active work)")")
                     continue
                 fi
-                # PR observed open and un-blocked — re-arm its blocked notifier and clear any
+                # PR observed open and un-blocked - re-arm its blocked notifier and clear any
                 # environment-auto-unblock history (#1118); the budget reset already happened
                 # above via reset_pr_invocation_counts_if_capped (#1093, #1115, #1310).
                 clear_blocked_marker "PullRequest" "${open_pr}"
                 reset_env_unblock_attempts "${open_pr}"
 
-                # PR is confirmed open, non-blocked — mark repo as having active work.
+                # PR is confirmed open, non-blocked - mark repo as having active work.
                 skip_repos+=("${item_repo}")
 
                 require_trusted_logins || continue
                 if ! pr_review_comments=$(fetch_pr_review_comments "${open_pr}"); then
-                    warn "Failed to fetch review comments for PR #${open_pr} in ${item_repo} — skipping this item for now"
+                    warn "Failed to fetch review comments for PR #${open_pr} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "failed to fetch review comments - skipping this item for now")")
                     continue
@@ -721,7 +721,7 @@ main() {
                 # set_pr_has_unaddressed_comment (lib/github-status) below, same convention as
                 # pr_review_comments/trusted_logins
                 if ! pr_issue_comments=$(fetch_pr_issue_comments "${open_pr}"); then
-                    warn "Failed to fetch issue comments for PR #${open_pr} in ${item_repo} — skipping this item for now"
+                    warn "Failed to fetch issue comments for PR #${open_pr} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "failed to fetch issue comments - skipping this item for now")")
                     continue
@@ -744,25 +744,25 @@ main() {
                 # An UNKNOWN merge state on a branch that is behind its base is handled as BEHIND on
                 # the tick it is seen (#1701, #2055); see pr_merge_state_stuck_behind (lib/github-status).
                 if pr_merge_state_stuck_behind "${open_pr}" "${item_repo}" "${pr_merge_state}"; then
-                    info "PR #${open_pr} in ${item_repo}: merge state UNKNOWN and the branch is behind its base — treating as BEHIND"
+                    info "PR #${open_pr} in ${item_repo}: merge state UNKNOWN and the branch is behind its base - treating as BEHIND"
                     pr_merge_state="BEHIND"
                 fi
                 # Freshly recomputed every iteration (never left to a stale value from a prior
                 # loop pass, per the "local is a no-op after the first while-loop iteration"
                 # rule above): true when a trusted comment has arrived that no real agent
                 # invocation has read yet. Overrides both the terminal/"settled" skip below and
-                # the general-fingerprint "unchanged" skip further down — neither would otherwise
+                # the general-fingerprint "unchanged" skip further down - neither would otherwise
                 # ever let a plain PR comment reach a real agent (#1307).
                 set_pr_has_unaddressed_comment "${open_pr}"
 
                 # These two checks run regardless of whether the fingerprint changed since last
-                # tick — see the matching comment on the direct-PR path above (#1256) for why:
+                # tick - see the matching comment on the direct-PR path above (#1256) for why:
                 # short version, mergeStateStatus/statusCheckRollup feed the fingerprint and can
                 # flap on their own while nothing about the PR's content changes. This is the ONLY
                 # CI-pending check a pivoted PR ever reaches (#1375 review): the shared Work block
                 # further down has its own copy of this same check, but by the time item_type is
-                # ever set to "PullRequest" — either here (below, once this check is passed) or on
-                # the direct-PR path (which clears its own pending state before falling through) —
+                # ever set to "PullRequest" - either here (below, once this check is passed) or on
+                # the direct-PR path (which clears its own pending state before falling through) -
                 # CI is guaranteed already non-pending, making that later copy permanently
                 # unreachable dead code. It has been removed; this is where the pivot's "waiting"
                 # notification actually needs to fire, not there (a #1375 review-time bug: the
@@ -779,7 +779,7 @@ main() {
                         if [ "${_PR_CI_GATE}" = timed-out ]; then
                             block_pr_for_ci_timeout "${open_pr}" "${item_repo}"
                         else
-                            info "PR #${open_pr} in ${item_repo}: CI checks pending — deferring"
+                            info "PR #${open_pr} in ${item_repo}: CI checks pending - deferring"
                             notify_discord_pr_waiting "${open_pr}" "${pr_json}" "${item_priority}" "Waiting on CI"
                         fi
                         count_unchanged=$((count_unchanged + 1))
@@ -788,7 +788,7 @@ main() {
                         ;;
                     clear) ;;
                     *)
-                        warn "Failed to determine whether the CI checks of PR #${open_pr} in ${item_repo} are pending — skipping this item for now"
+                        warn "Failed to determine whether the CI checks of PR #${open_pr} in ${item_repo} are pending - skipping this item for now"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "failed to determine whether CI checks are pending - skipping this item for now")")
                         continue
@@ -824,28 +824,28 @@ main() {
                             continue
                         fi
                         # Not settled without it: the agent's finalise phase hands it off again.
-                        warn "PR #${open_pr} in ${item_repo}: could not arm the missing auto-merge — not settled"
+                        warn "PR #${open_pr} in ${item_repo}: could not arm the missing auto-merge - not settled"
                         review_pipeline_finished=false
                     fi
                     if pr_json_is_terminal "${pr_json}" "${review_pipeline_finished}"; then
                         # Discord's review-approval nudge fires regardless of
-                        # pr_has_unaddressed_comment below — an unrelated trusted comment must not
+                        # pr_has_unaddressed_comment below - an unrelated trusted comment must not
                         # silently suppress it (#1307 review).
                         if pr_json_needs_review_approval "${pr_json}" fields; then
                             notify_discord_pr_needs_approval "${open_pr}" "${pr_json}"
                         fi
                         if [ "${pr_has_unaddressed_comment}" != "true" ]; then
                             # Same "waiting" notification as the direct-PR settled path above
-                            # (#1375 review) — a pivoted PR going settled must be just as visible
+                            # (#1375 review) - a pivoted PR going settled must be just as visible
                             # as one selected directly from the priorities feed.
                             if [ "${pr_merge_state}" = "BEHIND" ]; then
                                 # Settled but behind (#1889): falls through to the path every other
                                 # BEHIND PR takes (the unchanged-fingerprint idle budget below, then the
                                 # Work block's non-agentic rebase); an agent runs only if it conflicts.
-                                info "PR #${open_pr} in ${item_repo}: settled (ready to merge, nothing failed/pending) but BEHIND — trying the non-agentic rebase"
+                                info "PR #${open_pr} in ${item_repo}: settled (ready to merge, nothing failed/pending) but BEHIND - trying the non-agentic rebase"
                                 notify_discord_pr_waiting "${open_pr}" "${pr_json}" "${item_priority}" "Waiting on human review"
                             else
-                                info "PR #${open_pr} in ${item_repo}: settled (ready to merge, nothing failed/pending) — no agent needed"
+                                info "PR #${open_pr} in ${item_repo}: settled (ready to merge, nothing failed/pending) - no agent needed"
                                 notify_discord_pr_waiting "${open_pr}" "${pr_json}" "${item_priority}" "Waiting on human review"
                                 count_unchanged=$((count_unchanged + 1))
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "settled (ready to merge, nothing failed/pending) - no agent needed")")
@@ -895,7 +895,7 @@ main() {
                             pr_idle_status=0
                             pr_within_idle_budget "${open_pr}" || pr_idle_status=$?
                             if [ "${pr_idle_status}" -eq 2 ]; then
-                                warn "Skipping PR #${open_pr} in ${item_repo}: could not read its invocation counters — retrying next tick"
+                                warn "Skipping PR #${open_pr} in ${item_repo}: could not read its invocation counters - retrying next tick"
                                 count_error=$((count_error + 1))
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
                                 continue
@@ -904,7 +904,7 @@ main() {
                                 info "PR #${open_pr} in ${item_repo} unchanged but ${pr_merge_state} - re-running (idle budget ${PR_INVOCATION_IDLE}/${MAX_PR_IDLE_INVOCATIONS})"
                                 pr_idle_advance=1
                             else
-                                info "PR #${open_pr} in ${item_repo}: idle budget exhausted while unchanged and ${pr_merge_state} — blocking"
+                                info "PR #${open_pr} in ${item_repo}: idle budget exhausted while unchanged and ${pr_merge_state} - blocking"
                                 block_pr_for_idle_exhausted_merge_state "${open_pr}" "${item_repo}" "${pr_merge_state}"
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "idle budget exhausted while unchanged and ${pr_merge_state} - blocking")")
                                 count_unchanged=$((count_unchanged + 1))
@@ -913,32 +913,32 @@ main() {
                         elif pr_advance_status=0; pr_should_advance_unchanged "${open_pr}" "${pr_json}" "${pr_has_unaddressed_comment}" \
                             || pr_advance_status=$?; [ "${pr_advance_status}" -eq 0 ]; then
                             plan_unchanged_pr_reinvocation "${open_pr}" "${item_repo}"
-                            info "PR #${open_pr} in ${item_repo} unchanged — re-invoking to advance the next workflow phase"
+                            info "PR #${open_pr} in ${item_repo} unchanged - re-invoking to advance the next workflow phase"
                             pr_idle_advance=1
                         elif [ "${pr_advance_status}" -eq 2 ]; then
                             # The PR's counters could not be read (unknown): it is neither re-run nor blocked for a spent idle
                             # budget, but skipped this tick
-                            warn "Skipping PR #${open_pr} in ${item_repo}: could not read its invocation counters — retrying next tick"
+                            warn "Skipping PR #${open_pr} in ${item_repo}: could not read its invocation counters - retrying next tick"
                             count_error=$((count_error + 1))
                             item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
                             continue
                         else
                             if pr_json_has_failed_required_check "${pr_json}"; then
-                                info "PR #${open_pr} in ${item_repo}: idle budget exhausted with a failed required check — blocking"
+                                info "PR #${open_pr} in ${item_repo}: idle budget exhausted with a failed required check - blocking"
                                 block_pr_for_idle_exhausted_failure "${open_pr}" "${item_repo}"
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "idle budget exhausted with a failed required check - blocking")")
                             elif pr_json_has_unaddressed_review_request "${pr_json}" fields; then
-                                info "PR #${open_pr} in ${item_repo}: idle budget exhausted with an unaddressed review request — blocking"
+                                info "PR #${open_pr} in ${item_repo}: idle budget exhausted with an unaddressed review request - blocking"
                                 block_pr_for_idle_exhausted_review "${open_pr}" "${item_repo}"
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "idle budget exhausted with an unaddressed review request - blocking")")
                             elif [ "${pr_has_unaddressed_comment}" = "true" ]; then
                                 # Never "no known blocking reason" while a trusted comment the sessions have not
                                 # addressed is waiting (#1977): the reason names the comment instead.
-                                info "PR #${open_pr} in ${item_repo}: idle budget exhausted with an unaddressed trusted comment — blocking"
+                                info "PR #${open_pr} in ${item_repo}: idle budget exhausted with an unaddressed trusted comment - blocking"
                                 block_pr_for_idle_exhausted_no_progress "${open_pr}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}" true
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "idle budget exhausted with an unaddressed trusted comment - blocking")")
                             else
-                                info "PR #${open_pr} in ${item_repo}: idle budget exhausted with no known blocking reason — blocking"
+                                info "PR #${open_pr} in ${item_repo}: idle budget exhausted with no known blocking reason - blocking"
                                 block_pr_for_idle_exhausted_no_progress "${open_pr}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}"
                                 item_status_log+=("$(record_item_status "PullRequest" "${open_pr}" "${item_repo}" "idle budget exhausted with no known blocking reason - blocking")")
                             fi
@@ -946,11 +946,11 @@ main() {
                             continue
                         fi
                     else
-                        info "Issue #${item_id} in ${item_repo} changed — re-running against PR #${open_pr}"
+                        info "Issue #${item_id} in ${item_repo} changed - re-running against PR #${open_pr}"
                     fi
                 fi
 
-                # PR has changed (or issue changed) — work on it.
+                # PR has changed (or issue changed) - work on it.
                 original_issue_id="${item_id}"
                 item_id="${open_pr}"
                 item_type="PullRequest"
@@ -963,23 +963,23 @@ main() {
                 # PR is being developed by a human stands off further down, through
                 # find_human_taken_over_pr_for_issue (#1517).
 
-                # No active PR — check the issue itself.
+                # No active PR - check the issue itself.
                 if ! issue_json=$(fetch_issue_json "${item_id}"); then
-                    warn "Failed to fetch state for Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    warn "Failed to fetch state for Issue #${item_id} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to fetch issue state - skipping this item for now")")
                     continue
                 fi
                 # Read once by the tool. An Issue it cannot read is skipped, so it never passes for a closed one (#252).
                 if ! read_issue_fields "${issue_json}"; then
-                    warn "Failed to read the fields of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    warn "Failed to read the fields of Issue #${item_id} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue fields - skipping this item for now")")
                     continue
                 fi
 
                 if ! issue_state=$(issue_field state) || [ -z "${issue_state}" ]; then
-                    warn "Failed to read the state of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    warn "Failed to read the state of Issue #${item_id} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue state - skipping this item for now")")
                     continue
@@ -997,22 +997,22 @@ main() {
                         standoff_rc=0
                         standoff_pr=$(find_human_taken_over_pr_for_issue "${item_id}") || standoff_rc=$?
                         if [ "${standoff_rc}" -eq 0 ]; then
-                            info "Issue #${item_id} in ${item_repo} is closed but human-driven PR #${standoff_pr} is still open — tagging for investigation"
+                            info "Issue #${item_id} in ${item_repo} is closed but human-driven PR #${standoff_pr} is still open - tagging for investigation"
                             if ! tag_pr_closed_issue "${standoff_pr}" "${item_id}"; then
-                                # Nothing landed on the PR (total gh failure) — leave the marker
+                                # Nothing landed on the PR (total gh failure) - leave the marker
                                 # unwritten so the tagging retries next tick instead of being
                                 # silently lost forever (#1134 review round 3).
-                                warn "Failed to tag PR #${standoff_pr} in ${item_repo} for closed Issue #${item_id} — will retry next tick"
+                                warn "Failed to tag PR #${standoff_pr} in ${item_repo} for closed Issue #${item_id} - will retry next tick"
                                 standoff_rc=2
                             fi
                         fi
                         if [ "${standoff_rc}" -ne 2 ]; then
                             mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null
                             touch "${closed_takeover_marker}" 2>/dev/null \
-                                || warn "Failed to write closed-takeover marker for Issue #${item_id} — the check will repeat next tick"
+                                || warn "Failed to write closed-takeover marker for Issue #${item_id} - the check will repeat next tick"
                         fi
                     fi
-                    info "Issue #${item_id} in ${item_repo} is no longer open — skipping"
+                    info "Issue #${item_id} in ${item_repo} is no longer open - skipping"
                     count_not_open=$((count_not_open + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "no longer open - skipping")")
                     continue
@@ -1025,7 +1025,7 @@ main() {
                     # The marker first, as it is what limits this to once per Blocked spell: one the tool cannot write
                     # leaves the Issue blocked and skipped this tick, rather than re-planned on every tick
                     if ! mark_issue_blocked_replan "${item_id}"; then
-                        info "Issue #${item_id} in ${item_repo} is blocked — skipping"
+                        info "Issue #${item_id} in ${item_repo} is blocked - skipping"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "blocked with no plan, but the blocked-replan marker could not be written - skipping this item for now")")
                         continue
@@ -1038,47 +1038,47 @@ main() {
                     # capped_reset_status 2: the runaway-blocked marker could not be read (unknown) or removed, so the
                     # Issue is neither reset nor taken for blocked: it is skipped this tick
                     if [ "${capped_reset_status}" -eq 2 ]; then
-                        warn "Skipping Issue #${item_id} in ${item_repo}: could not read or remove its runaway-blocked marker — retrying next tick"
+                        warn "Skipping Issue #${item_id} in ${item_repo}: could not read or remove its runaway-blocked marker - retrying next tick"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "could not read or remove the runaway-blocked marker - skipping this item for now")")
                         continue
                     fi
-                    info "Issue #${item_id} in ${item_repo} is blocked — skipping"
+                    info "Issue #${item_id} in ${item_repo} is blocked - skipping"
                     mark_capped_block_for_forgiveness "Issue" "${item_id}" "${item_repo}"
                     notify_discord_blocked_item "Issue" "${item_id}"
                     count_blocked=$((count_blocked + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "blocked - skipping")")
                     continue
                 else
-                    # Issue observed open and un-blocked — re-arm its blocked notifier and its
+                    # Issue observed open and un-blocked - re-arm its blocked notifier and its
                     # blocked-replan recovery; the budget reset already happened above via
                     # reset_issue_invocation_counts_if_capped (#1093, #1115, #1310).
                     clear_blocked_marker "Issue" "${item_id}"
                     clear_issue_blocked_replan_marker "${item_id}"
                 fi
-                # Issue observed open — re-arm the one-time closed-issue checks so a future
+                # Issue observed open - re-arm the one-time closed-issue checks so a future
                 # reopen/re-close cycle is tagged again (#1134 review round 3, #1103).
                 rearm_closed_issue_markers "${item_id}"
 
-                # Stand off if this issue is assigned to someone other than us — prevents
+                # Stand off if this issue is assigned to someone other than us - prevents
                 # duplicate work when a human owns the item (#1142). The tool decides it (slice 104 of ~110, #252).
                 issue_standoff_verdict "${issue_json}"
                 case "${_ISSUE_STANDOFF}" in
                     none) ;;
                     assigned)
-                        info "Issue #${item_id} in ${item_repo} is assigned to another user — standing off"
+                        info "Issue #${item_id} in ${item_repo} is assigned to another user - standing off"
                         count_human_driven=$((count_human_driven + 1))
                         item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "assigned to another user - standing off")")
                         continue
                         ;;
                     me-unknown)
-                        warn "Failed to determine current GitHub user for Issue #${item_id} in ${item_repo} — skipping this item for now"
+                        warn "Failed to determine current GitHub user for Issue #${item_id} in ${item_repo} - skipping this item for now"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to determine current GitHub user - skipping this item for now")")
                         continue
                         ;;
                     *)
-                        warn "Failed to read the assignees of Issue #${item_id} in ${item_repo} — skipping this item for now"
+                        warn "Failed to read the assignees of Issue #${item_id} in ${item_repo} - skipping this item for now"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to read issue assignees - skipping this item for now")")
                         continue
@@ -1087,7 +1087,7 @@ main() {
 
                 require_trusted_logins || continue
                 # Board approval must be checked BEFORE the fingerprint comparison below, not
-                # only later when building the prompt — otherwise a plan approved purely on the
+                # only later when building the prompt - otherwise a plan approved purely on the
                 # Workflow board (no change to the issue's own title/body/state/labels/comments/
                 # assignees/milestone) is invisible to this fingerprint and the item is skipped
                 # as "unchanged" forever, even though it has clearly been approved (#1204).
@@ -1099,20 +1099,20 @@ main() {
                 discover_or_create_workflow_project
                 [ -n "${_WF_CREATION_FAILED}" ] && report_missing_workflow_project
                 plan_approved=$(issue_plan_approved "${item_repo}" "${item_id}")
-                # plan_approved_or_later is the ordinal-aware sibling of plan_approved above — see
+                # plan_approved_or_later is the ordinal-aware sibling of plan_approved above - see
                 # its header comment in lib/workflow-board for why the two must stay separate.
                 # plan_approved itself keeps feeding only fingerprint_issue_json (below), whose
                 # exact-match semantics are baked into every saved fingerprint and must never
-                # change. Every other decision below — including issue_should_advance_unchanged —
+                # change. Every other decision below - including issue_should_advance_unchanged -
                 # uses plan_approved_or_later instead, so a card that has moved on past Approved is
                 # never treated as still-unapproved partway through this same if/elif chain.
                 # Computed eagerly here (not lazily at each use) because it is needed
                 # unconditionally just below, for every Issue.
                 plan_approved_or_later=$(issue_plan_approved_or_later "${item_id}")
                 # The plan-block self-heal marker (#1286) only needs to survive across a human
-                # clearing Blocked WITHOUT approving; once the plan is genuinely approved — including
+                # clearing Blocked WITHOUT approving; once the plan is genuinely approved - including
                 # a card that has since moved on past Approved to Development/AI Review/etc, which is
-                # exactly the case the exact-match plan_approved misses — any earlier unapplied-
+                # exactly the case the exact-match plan_approved misses - any earlier unapplied-
                 # Blocked drift episode is fully resolved, so clear it now rather than risk it
                 # wrongly suppressing self-heal on a LATER, unrelated plan revision (#1321 review).
                 [ "${plan_approved_or_later}" = "true" ] && clear_issue_plan_block_marker "${item_id}"
@@ -1138,25 +1138,25 @@ main() {
                     if [ "${plan_comment_status}" -eq 2 ]; then
                         # The tool could not say whether the Issue has a plan (unknown): it is neither re-invoked,
                         # blocked nor self-healed this tick, since each of those turns on the answer
-                        warn "Skipping Issue #${item_id} in ${item_repo}: could not tell whether it has a plan — retrying next tick"
+                        warn "Skipping Issue #${item_id} in ${item_repo}: could not tell whether it has a plan - retrying next tick"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "could not tell whether it has a plan - skipping this item for now")")
                         continue
                     fi
                     [ "${plan_comment_status}" -ne 0 ] || has_plan_comment=true
                     if recover_orphaned_branch; then
-                        info "Issue #${item_id} in ${item_repo}: fingerprint unchanged but repo was on an orphaned branch — re-running"
+                        info "Issue #${item_id} in ${item_repo}: fingerprint unchanged but repo was on an orphaned branch - re-running"
                     elif resumable_branch=$(resolve_resumable_issue_branch "${item_id}"); then
                         # A stalled Issue branch: a prior agent session pushed a branch for this
                         # issue and died before opening a pull request (#1262). This is only a
                         # cheap heuristic gate on whether to re-run at all; the authoritative branch
                         # name threaded into the generated CLAUDE.md is recomputed later, after
                         # ensure_repo_current's fetch, in case origin/main has moved since.
-                        info "Issue #${item_id} in ${item_repo}: fingerprint unchanged but branch '${resumable_branch}' has commits ahead of main and no open PR — resuming stalled work"
+                        info "Issue #${item_id} in ${item_repo}: fingerprint unchanged but branch '${resumable_branch}' has commits ahead of main and no open PR - resuming stalled work"
                     elif issue_advance_status=0; issue_should_advance_unchanged "${item_id}" "${plan_approved_or_later}" \
                         "${has_plan_comment}" || issue_advance_status=$?; [ "${issue_advance_status}" -eq 0 ]; then
                         # A plan-approved Issue whose last invocation produced no durable change at
-                        # all (no new comment, no branch, no PR — e.g. only a status-update
+                        # all (no new comment, no branch, no PR - e.g. only a status-update
                         # comment), OR an Issue that never had a plan posted at all (e.g. Blocked by
                         # an environment failure before planning started, then unblocked).
                         # Neither of the two checks above found anything to resume from, so this is
@@ -1166,7 +1166,7 @@ main() {
                         # collapsing the two would hide a never-planned Issue behind a misleading
                         # "plan approved" line.
                         if [ "${plan_approved_or_later}" = "true" ]; then
-                            info "Issue #${item_id} in ${item_repo}: fingerprint unchanged but plan approved — re-invoking to check progress"
+                            info "Issue #${item_id} in ${item_repo}: fingerprint unchanged but plan approved - re-invoking to check progress"
                         else
                             info "Issue #${item_id} in ${item_repo}: fingerprint unchanged with no plan ever posted, re-invoking to plan"
                         fi
@@ -1174,7 +1174,7 @@ main() {
                     elif [ "${issue_advance_status}" -eq 2 ]; then
                         # The Issue's counters could not be read (unknown): it is neither re-invoked nor blocked for a
                         # spent idle budget, but skipped this tick
-                        warn "Skipping Issue #${item_id} in ${item_repo}: could not read its invocation counters — retrying next tick"
+                        warn "Skipping Issue #${item_id} in ${item_repo}: could not read its invocation counters - retrying next tick"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
                         continue
@@ -1185,7 +1185,7 @@ main() {
                             # and the orchestrator's own were handled by the pivot, so an Issue
                             # that reaches this point with an approved plan and no progress has
                             # genuinely made none.
-                            info "Issue #${item_id} in ${item_repo}: idle budget exhausted with plan approved but no progress — blocking"
+                            info "Issue #${item_id} in ${item_repo}: idle budget exhausted with plan approved but no progress - blocking"
                             block_issue_for_idle_exhausted_no_progress "${item_id}" "${item_repo}"
                             item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "idle budget exhausted with plan approved but no progress - blocking")")
                         elif plan_block_status=0; issue_plan_block_marked "${item_id}" || plan_block_status=$?; \
@@ -1207,12 +1207,12 @@ main() {
                             # The agent posted a plan and ended its session without applying
                             # Blocked, and no human has approved it since. The fingerprint never
                             # changes from here, so Claude is never re-invoked to notice its own
-                            # omission (#1286) — self-heal directly in the shell instead. Bounded to
+                            # omission (#1286) - self-heal directly in the shell instead. Bounded to
                             # at most once per drift episode via the marker: if a human later clears
                             # Blocked without approving, do NOT re-add it (see the #1115 incident
-                            # this guards against — a bot re-adding Blocked within two hours of a
+                            # this guards against - a bot re-adding Blocked within two hours of a
                             # human clearing it, with zero activity in between).
-                            info "Issue #${item_id} in ${item_repo}: plan posted but never marked Blocked — self-healing"
+                            info "Issue #${item_id} in ${item_repo}: plan posted but never marked Blocked - self-healing"
                             block_issue_for_unapplied_plan_approval "${item_id}" "${item_repo}" \
                                 && mark_issue_plan_block "${item_id}"
                             item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "plan posted but never marked Blocked - self-healing")")
@@ -1227,7 +1227,7 @@ main() {
                             block_issue_for_idle_exhausted_no_plan "${item_id}" "${item_repo}"
                             item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "idle budget exhausted with no plan ever posted - blocking")")
                         else
-                            info "Issue #${item_id} in ${item_repo} unchanged — skipping"
+                            info "Issue #${item_id} in ${item_repo} unchanged - skipping"
                             item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "unchanged - skipping")")
                         fi
                         count_unchanged=$((count_unchanged + 1))
@@ -1236,7 +1236,7 @@ main() {
                 fi
 
                 # A bot-created PR that a human has taken over (zero bot-authored commits) is
-                # invisible to the pivot above, which makes this issue look PR-less — but
+                # invisible to the pivot above, which makes this issue look PR-less - but
                 # re-working it would open a duplicate branch/PR alongside the human's work.
                 # Stand the issue off; other issues in the repo remain workable, so the repo is
                 # deliberately NOT added to skip_repos (#1131).  Checked after the fingerprint
@@ -1245,12 +1245,12 @@ main() {
                 standoff_rc=0
                 standoff_pr=$(find_human_taken_over_pr_for_issue "${item_id}") || standoff_rc=$?
                 if [ "${standoff_rc}" -eq 0 ]; then
-                    info "Issue #${item_id} in ${item_repo}: PR #${standoff_pr} is being developed by a human — standing off"
+                    info "Issue #${item_id} in ${item_repo}: PR #${standoff_pr} is being developed by a human - standing off"
                     count_human_driven=$((count_human_driven + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "linked PR #${standoff_pr} is being developed by a human - standing off")")
                     continue
                 elif [ "${standoff_rc}" -eq 2 ]; then
-                    warn "Failed to check for a human-driven PR for Issue #${item_id} in ${item_repo} — skipping this item for now"
+                    warn "Failed to check for a human-driven PR for Issue #${item_id} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to check for a human-driven PR - skipping this item for now")")
                     continue
@@ -1261,7 +1261,7 @@ main() {
         else
             # PullRequest appearing directly in the priorities list.
             if ! pr_read_for_item "$((item_index - 1))" "${item_id}"; then
-                warn "Failed to fetch state for PR #${item_id} in ${item_repo} — skipping this item for now"
+                warn "Failed to fetch state for PR #${item_id} in ${item_repo} - skipping this item for now"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to fetch PR state - skipping this item for now")")
                 # An open PR whose state cannot be fetched must still serialize its repo, like
@@ -1271,7 +1271,7 @@ main() {
             fi
             # Read by the tool's run or here (pr_read_for_item); a PR it cannot read is skipped, its repo serialised (#252).
             if [ "${_PR_READ}" = fields-failed ]; then
-                warn "Failed to read the fields of PR #${item_id} in ${item_repo} — skipping this item for now"
+                warn "Failed to read the fields of PR #${item_id} in ${item_repo} - skipping this item for now"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to read PR fields - skipping this item for now")")
                 skip_repos+=("${item_repo}")
@@ -1280,7 +1280,7 @@ main() {
 
             pr_state=$(pr_field state)
             if [ "${_PR_READ}" = closed ]; then
-                info "PR #${item_id} in ${item_repo} is no longer open — skipping"
+                info "PR #${item_id} in ${item_repo} is no longer open - skipping"
                 count_not_open=$((count_not_open + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "no longer open - skipping")")
                 continue
@@ -1295,7 +1295,7 @@ main() {
             pr_blocked_for_item "$((item_index - 1))" "${item_id}" "${item_repo}" || capped_reset_status=$?
             [ "${capped_reset_status}" -ne 1 ] || pr_blocked_side_for_item "$((item_index - 1))" "${item_id}" "${item_repo}" || capped_reset_status=$?
             if [ "${capped_reset_status}" -eq 2 ]; then
-                warn "Skipping PR #${item_id} in ${item_repo}: could not read or remove its runaway-blocked marker — retrying next tick"
+                warn "Skipping PR #${item_id} in ${item_repo}: could not read or remove its runaway-blocked marker - retrying next tick"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "could not read or remove the runaway-blocked marker - skipping this item for now")")
                 skip_repos+=("${item_repo}")
@@ -1314,14 +1314,14 @@ main() {
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "blocked - skipping (not counting as active work)")")
                 continue
             fi
-            # PR observed open and un-blocked — re-arm its blocked notifier and clear any
+            # PR observed open and un-blocked - re-arm its blocked notifier and clear any
             # environment-auto-unblock history (#1118), unless the tool's run did both (#252); the budget reset
             # already happened above via reset_pr_invocation_counts_if_capped (#1093, #1115, #1310).
             [ "${_PR_BLOCKED_REARMED}" = 1 ] || clear_blocked_marker "PullRequest" "${item_id}"
             [ "${_PR_BLOCKED_REARMED}" = 1 ] || reset_env_unblock_attempts "${item_id}"
 
             # An open non-blocked PR whose status cannot be determined must still serialize its
-            # repo (#1134) — a transient failure here must not let a lower-priority issue start
+            # repo (#1134) - a transient failure here must not let a lower-priority issue start
             # concurrent work alongside this PR.
             if ! require_trusted_logins; then
                 skip_repos+=("${item_repo}")
@@ -1329,7 +1329,7 @@ main() {
             fi
 
             # Stand off PRs a human is driving (zero bot-authored commits on a bot-created or
-            # trusted-human-committed PR) — the human's session owns the branch — and PRs assigned
+            # trusted-human-committed PR) - the human's session owns the branch - and PRs assigned
             # to someone other than us, which prevents duplicate work when a human owns the item
             # (#1142); the tool decides which (pr_standoff_verdict). The repo is deliberately NOT
             # marked active, so its other issues stay workable (#1131). Dependency PRs are exempt
@@ -1343,20 +1343,20 @@ main() {
             pr_standoff_verdict "${pr_json}" "${trusted_logins}"
             case "${_PR_STANDOFF}" in
                 human-driven)
-                    info "PR #${item_id} in ${item_repo} is being developed by a human — standing off"
+                    info "PR #${item_id} in ${item_repo} is being developed by a human - standing off"
                     count_human_driven=$((count_human_driven + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "being developed by a human - standing off")")
                     continue
                     ;;
                 assigned)
-                    info "PR #${item_id} in ${item_repo} is assigned to another user — standing off"
+                    info "PR #${item_id} in ${item_repo} is assigned to another user - standing off"
                     count_human_driven=$((count_human_driven + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "assigned to another user - standing off")")
                     continue
                     ;;
                 none) ;;
                 *)
-                    warn "Failed to determine commit authorship for PR #${item_id} in ${item_repo} — skipping this item for now"
+                    warn "Failed to determine commit authorship for PR #${item_id} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to determine commit authorship - skipping this item for now")")
                     skip_repos+=("${item_repo}")
@@ -1368,7 +1368,7 @@ main() {
             skip_repos+=("${item_repo}")
 
             if ! pr_review_comments=$(fetch_pr_review_comments "${item_id}"); then
-                warn "Failed to fetch review comments for PR #${item_id} in ${item_repo} — skipping this item for now"
+                warn "Failed to fetch review comments for PR #${item_id} in ${item_repo} - skipping this item for now"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to fetch review comments - skipping this item for now")")
                 continue
@@ -1377,7 +1377,7 @@ main() {
             # set_pr_has_unaddressed_comment (lib/github-status) below, same convention as
             # pr_review_comments/trusted_logins
             if ! pr_issue_comments=$(fetch_pr_issue_comments "${item_id}"); then
-                warn "Failed to fetch issue comments for PR #${item_id} in ${item_repo} — skipping this item for now"
+                warn "Failed to fetch issue comments for PR #${item_id} in ${item_repo} - skipping this item for now"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to fetch issue comments - skipping this item for now")")
                 continue
@@ -1390,7 +1390,7 @@ main() {
             pr_merge_state=$(pr_field merge-state)
             # See the matching comment on the issue-pivot path above (#1701, #2055).
             if pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_merge_state}"; then
-                info "PR #${item_id} in ${item_repo}: merge state UNKNOWN and the branch is behind its base — treating as BEHIND"
+                info "PR #${item_id} in ${item_repo}: merge state UNKNOWN and the branch is behind its base - treating as BEHIND"
                 pr_merge_state="BEHIND"
             fi
             # See the matching comment on the issue-pivot path above (#1307): freshly
@@ -1419,10 +1419,10 @@ main() {
                     if [ "${_PR_CI_GATE}" = timed-out ]; then
                         block_pr_for_ci_timeout "${item_id}" "${item_repo}"
                     else
-                        info "PR #${item_id} in ${item_repo}: CI checks pending — deferring"
+                        info "PR #${item_id} in ${item_repo}: CI checks pending - deferring"
                         # notify_discord_pr_waiting's own discover_or_create_workflow_project call is
-                        # idempotent/cached — see the fuller comment where the active-work notify call
-                        # does the same, further down — so calling it again here (it may already have
+                        # idempotent/cached - see the fuller comment where the active-work notify call
+                        # does the same, further down - so calling it again here (it may already have
                         # run for this item, e.g. via the Issue path above) just means a cheap cache
                         # hit, not a second GraphQL lookup.
                         notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on CI"
@@ -1433,7 +1433,7 @@ main() {
                     ;;
                 clear) ;;
                 *)
-                    warn "Failed to determine whether the CI checks of PR #${item_id} in ${item_repo} are pending — skipping this item for now"
+                    warn "Failed to determine whether the CI checks of PR #${item_id} in ${item_repo} are pending - skipping this item for now"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to determine whether CI checks are pending - skipping this item for now")")
                     continue
@@ -1469,12 +1469,12 @@ main() {
                         continue
                     fi
                     # Not settled without it: the agent's finalise phase hands it off again.
-                    warn "PR #${item_id} in ${item_repo}: could not arm the missing auto-merge — not settled"
+                    warn "PR #${item_id} in ${item_repo}: could not arm the missing auto-merge - not settled"
                     review_pipeline_finished=false
                 fi
                 if pr_json_is_terminal "${pr_json}" "${review_pipeline_finished}"; then
                     # Discord's review-approval nudge fires regardless of
-                    # pr_has_unaddressed_comment below — an unrelated trusted comment must not
+                    # pr_has_unaddressed_comment below - an unrelated trusted comment must not
                     # silently suppress it (#1307 review).
                     if pr_json_needs_review_approval "${pr_json}" fields; then
                         notify_discord_pr_needs_approval "${item_id}" "${pr_json}"
@@ -1484,16 +1484,16 @@ main() {
                         # is a dedicated, hourly-deduped nudge specifically for the review-required
                         # case; this is the general per-item status update the rest of this file
                         # sends, so a human sees this item's Progress go from "Running" to "Waiting
-                        # on human review" the same way they'd see it go to "Waiting on CI" — not a
+                        # on human review" the same way they'd see it go to "Waiting on CI" - not a
                         # substitute for the dedicated alert, both can and do fire together.
                         if [ "${pr_merge_state}" = "BEHIND" ]; then
                             # Settled but behind (#1889): falls through to the path every other
                             # BEHIND PR takes (the unchanged-fingerprint idle budget below, then the
                             # Work block's non-agentic rebase); an agent runs only if it conflicts.
-                            info "PR #${item_id} in ${item_repo}: settled (ready to merge, nothing failed/pending) but BEHIND — trying the non-agentic rebase"
+                            info "PR #${item_id} in ${item_repo}: settled (ready to merge, nothing failed/pending) but BEHIND - trying the non-agentic rebase"
                             notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on human review"
                         else
-                            info "PR #${item_id} in ${item_repo}: settled (ready to merge, nothing failed/pending) — no agent needed"
+                            info "PR #${item_id} in ${item_repo}: settled (ready to merge, nothing failed/pending) - no agent needed"
                             notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on human review"
                             count_unchanged=$((count_unchanged + 1))
                             item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "settled (ready to merge, nothing failed/pending) - no agent needed")")
@@ -1515,16 +1515,16 @@ main() {
                     pr_idle_status=0
                     pr_within_idle_budget "${item_id}" || pr_idle_status=$?
                     if [ "${pr_idle_status}" -eq 2 ]; then
-                        warn "Skipping PR #${item_id} in ${item_repo}: could not read its invocation counters — retrying next tick"
+                        warn "Skipping PR #${item_id} in ${item_repo}: could not read its invocation counters - retrying next tick"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
                         continue
                     fi
                     if [ "${pr_idle_status}" -eq 0 ]; then
-                        info "PR #${item_id} in ${item_repo} unchanged but ${pr_merge_state} — re-running (idle budget ${PR_INVOCATION_IDLE}/${MAX_PR_IDLE_INVOCATIONS})"
+                        info "PR #${item_id} in ${item_repo} unchanged but ${pr_merge_state} - re-running (idle budget ${PR_INVOCATION_IDLE}/${MAX_PR_IDLE_INVOCATIONS})"
                         pr_idle_advance=1
                     else
-                        info "PR #${item_id} in ${item_repo}: idle budget exhausted while unchanged and ${pr_merge_state} — blocking"
+                        info "PR #${item_id} in ${item_repo}: idle budget exhausted while unchanged and ${pr_merge_state} - blocking"
                         block_pr_for_idle_exhausted_merge_state "${item_id}" "${item_repo}" "${pr_merge_state}"
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted while unchanged and ${pr_merge_state} - blocking")")
                         count_unchanged=$((count_unchanged + 1))
@@ -1544,32 +1544,32 @@ main() {
                 elif pr_advance_status=0; pr_should_advance_unchanged "${item_id}" "${pr_json}" "${pr_has_unaddressed_comment}" \
                     || pr_advance_status=$?; [ "${pr_advance_status}" -eq 0 ]; then
                     plan_unchanged_pr_reinvocation "${item_id}" "${item_repo}"
-                    info "PR #${item_id} in ${item_repo} unchanged — re-invoking to advance the next workflow phase"
+                    info "PR #${item_id} in ${item_repo} unchanged - re-invoking to advance the next workflow phase"
                     pr_idle_advance=1
                 elif [ "${pr_advance_status}" -eq 2 ]; then
                     # The PR's counters could not be read (unknown): it is neither re-run nor blocked for a spent idle
                     # budget, but skipped this tick
-                    warn "Skipping PR #${item_id} in ${item_repo}: could not read its invocation counters — retrying next tick"
+                    warn "Skipping PR #${item_id} in ${item_repo}: could not read its invocation counters - retrying next tick"
                     count_error=$((count_error + 1))
                     item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
                     continue
                 else
                     if pr_json_has_failed_required_check "${pr_json}"; then
-                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with a failed required check — blocking"
+                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with a failed required check - blocking"
                         block_pr_for_idle_exhausted_failure "${item_id}" "${item_repo}"
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with a failed required check - blocking")")
                     elif pr_json_has_unaddressed_review_request "${pr_json}" fields; then
-                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with an unaddressed review request — blocking"
+                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with an unaddressed review request - blocking"
                         block_pr_for_idle_exhausted_review "${item_id}" "${item_repo}"
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with an unaddressed review request - blocking")")
                     elif [ "${pr_has_unaddressed_comment}" = "true" ]; then
                         # Never "no known blocking reason" while a trusted comment the sessions have not
                         # addressed is waiting (#1977): the reason names the comment instead.
-                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with an unaddressed trusted comment — blocking"
+                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with an unaddressed trusted comment - blocking"
                         block_pr_for_idle_exhausted_no_progress "${item_id}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}" true
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with an unaddressed trusted comment - blocking")")
                     else
-                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with no known blocking reason — blocking"
+                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with no known blocking reason - blocking"
                         block_pr_for_idle_exhausted_no_progress "${item_id}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}"
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with no known blocking reason - blocking")")
                     fi
@@ -1594,7 +1594,7 @@ main() {
             continue
         fi
 
-        info "Found actionable ${item_type} #${item_id} in ${item_repo} — preparing..."
+        info "Found actionable ${item_type} #${item_id} in ${item_repo} - preparing..."
 
         merge_state=""
         branch_name=""
@@ -1608,10 +1608,10 @@ main() {
             # No CI-pending check here (deliberately, #1375 review): item_type only ever becomes
             # "PullRequest" via the direct-PR path or the pivot path above, and both already check
             # pr_ci_gate and `continue` before item_type is set to
-            # "PullRequest" — so by this point CI is always already non-pending for this pr_json. A
+            # "PullRequest" - so by this point CI is always already non-pending for this pr_json. A
             # duplicate check used to sit here (and was where the pivot's own #1375 "waiting"
             # notification was mistakenly wired up) but could never actually fire; removed rather
-            # than left as unreachable dead code — see the pivot path's own CI-pending check above
+            # than left as unreachable dead code - see the pivot path's own CI-pending check above
             # for where that notification now actually lives.
             clear_pr_ci_pending_state "${item_id}"
             sync_pr_labels_from_linked_issues "${item_id}" "${pr_json}" fields
@@ -1649,7 +1649,7 @@ main() {
             # The checkout could not be put back on main or rebased, or its branch or changes could
             # not be read (ensure_repo_current has warned which): local state, not the item,
             # so skip it this tick (no agent, no Blocked, no budget) and try again next tick.
-            warn "Skipping ${item_type} #${item_id} in ${item_repo}: the checkout could not be returned to main and rebased — retrying next tick"
+            warn "Skipping ${item_type} #${item_id} in ${item_repo}: the checkout could not be returned to main and rebased - retrying next tick"
             count_error=$((count_error + 1))
             item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "checkout could not be returned to main - skipping this item for now")")
             continue
@@ -1658,7 +1658,7 @@ main() {
             # branch: another item's uncommitted work is that item's to recover, and handing it to
             # this one would have the pre-flight and the session judge the wrong branch.
             if ! dirty_branch_belongs_to_item "${item_type}" "${item_id}" "${DIRTY_BRANCH}" "${branch_name}"; then
-                warn "Skipping ${item_type} #${item_id} in ${item_repo}: the checkout has uncommitted changes on '${DIRTY_BRANCH:-a detached HEAD}', which is not this item's branch (${dirty_skip_reason:-it is still dirty after stashing}) — retrying next tick"
+                warn "Skipping ${item_type} #${item_id} in ${item_repo}: the checkout has uncommitted changes on '${DIRTY_BRANCH:-a detached HEAD}', which is not this item's branch (${dirty_skip_reason:-it is still dirty after stashing}) - retrying next tick"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "checkout has uncommitted changes from another item - skipping this item for now")")
                 # This item is not worked, so it is not active work: drop the mark it added, so
@@ -1674,17 +1674,17 @@ main() {
                 fi
                 continue
             fi
-            info "Repo not clean for ${item_repo} — handing off to agent to recover"
+            info "Repo not clean for ${item_repo} - handing off to agent to recover"
         elif [ "${item_type}" = "PullRequest" ]; then
             # pr_has_unaddressed_comment guards this: a trusted comment an agent has not yet
             # read must not be silently folded into the post-rebase fingerprint below by a
-            # mechanical, non-agentic push — that is exactly how #1307 happened. Skipping this
+            # mechanical, non-agentic push - that is exactly how #1307 happened. Skipping this
             # branch here falls through to the normal agentic path further down, which already
             # knows how to rebase a BEHIND/DIRTY branch as part of a real invocation.
             if { [ "${merge_state}" = "BEHIND" ] || [ "${merge_state}" = "DIRTY" ]; } && [ "${pr_has_unaddressed_comment}" != "true" ]; then
                 if try_nonagentic_rebase "${branch_name}"; then
-                    info "PR #${item_id} in ${item_repo} rebased non-agentically — updating fingerprint"
-                    # The rebase itself already succeeded and was force-pushed — that work is
+                    info "PR #${item_id} in ${item_repo} rebased non-agentically - updating fingerprint"
+                    # The rebase itself already succeeded and was force-pushed - that work is
                     # durable in GitHub regardless of what happens next. A transient gh blip here
                     # should not fail the whole run (#1090): worst case of skipping the
                     # fingerprint update is one redundant re-evaluation on the next tick, once
@@ -1692,7 +1692,7 @@ main() {
                     if post_fp=$(compute_pr_fingerprint "${item_id}"); then
                         save_pr_fingerprint "${item_id}" "${post_fp}"
                     else
-                        warn "Failed to compute post-rebase fingerprint for PR #${item_id} in ${item_repo} — will re-evaluate next tick"
+                        warn "Failed to compute post-rebase fingerprint for PR #${item_id} in ${item_repo} - will re-evaluate next tick"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "rebased non-agentically but failed to compute post-rebase fingerprint - will re-evaluate next tick")")
                     fi
@@ -1704,9 +1704,9 @@ main() {
                     # also reset the lifetime total the runaway backstop counts.
                     if load_pr_invocation_counts "${item_id}"; then
                         save_pr_invocation_counts "${item_id}" "${PR_INVOCATION_TOTAL}" 0
-                        info "PR #${item_id} in ${item_repo} rebased non-agentically — idle budget reset"
+                        info "PR #${item_id} in ${item_repo} rebased non-agentically - idle budget reset"
                     else
-                        warn "Could not read the invocation counters of PR #${item_id} in ${item_repo} — its idle budget is not reset this time"
+                        warn "Could not read the invocation counters of PR #${item_id} in ${item_repo} - its idle budget is not reset this time"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "rebased non-agentically but could not read the invocation counters - idle budget not reset")")
                     fi
@@ -1721,7 +1721,7 @@ main() {
                     skip_repos=("${_filtered_repos[@]+"${_filtered_repos[@]}"}")
                     continue
                 fi
-                info "Non-agentic rebase of PR #${item_id} in ${item_repo} had conflicts — handing off to agent"
+                info "Non-agentic rebase of PR #${item_id} in ${item_repo} had conflicts - handing off to agent"
             fi
         fi
 
@@ -1735,7 +1735,7 @@ main() {
             item_branch="${branch_name}"
         fi
         if [ "${ensure_repo_current_status}" -eq 0 ] && ! checkout_item_branch "${item_branch}"; then
-            warn "Skipping ${item_type} #${item_id} in ${item_repo}: could not check out its branch '${item_branch}' — retrying next tick"
+            warn "Skipping ${item_type} #${item_id} in ${item_repo}: could not check out its branch '${item_branch}' - retrying next tick"
             count_error=$((count_error + 1))
             item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "could not check out the item's branch - skipping this item for now")")
             continue
@@ -1757,14 +1757,14 @@ main() {
         rate_limit_status=0
         is_owner_rate_limited || rate_limit_status=$?
         if [ "${rate_limit_status}" -eq 2 ]; then
-            warn "Skipping ${item_type} #${item_id} in ${item_repo}: could not read whether owner ${OWNER} is rate-limited — retrying next tick"
+            warn "Skipping ${item_type} #${item_id} in ${item_repo}: could not read whether owner ${OWNER} is rate-limited - retrying next tick"
             count_error=$((count_error + 1))
             item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "could not read whether the owner is rate-limited - skipping this item for now")")
             continue
         fi
         if [ "${rate_limit_status}" -eq 0 ]; then
             if [ -z "${reported_rate_limited["${OWNER}"]:-}" ]; then
-                info "Owner ${OWNER} is rate-limited — skipping all actionable items"
+                info "Owner ${OWNER} is rate-limited - skipping all actionable items"
                 reported_rate_limited["${OWNER}"]=1
             fi
             continue
@@ -1774,17 +1774,17 @@ main() {
 
         if ! ai_instructions=$(find_ai_instructions); then
             local no_ai_instructions_reason="No .ai-instructions file was found for this repository (checked both the repo checkout and the rules clone), so the automation cannot determine what rules to follow. Blocking until this is resolved."
-            warn "Skipping ${item_type} #${item_id} in ${item_repo}: no .ai-instructions found — marking as blocked"
+            warn "Skipping ${item_type} #${item_id} in ${item_repo}: no .ai-instructions found - marking as blocked"
             apply_blocked_label_with_reason "${item_type}" "${item_id}" "${item_repo}" "${no_ai_instructions_reason}"
             continue
         fi
 
         # Moved ahead of notify_discord_work_item (was originally right before build_issue_prompt/
         # build_pr_prompt below) so _WF_PROJECT_ID is populated before ANY Discord notification
-        # for this item fires this tick — otherwise board_substatus_for_item would always report
+        # for this item fires this tick - otherwise board_substatus_for_item would always report
         # "Unknown" for the very first item touched per repo (#1136). Idempotent/cached, so
         # nothing downstream that still expects it at its old position is affected. For the Issue
-        # path this may already have run above (#1204) — that's fine, it's a cheap cache hit.
+        # path this may already have run above (#1204) - that's fine, it's a cheap cache hit.
         discover_or_create_workflow_project
         [ -n "${_WF_CREATION_FAILED}" ] && report_missing_workflow_project
 
@@ -1794,12 +1794,12 @@ main() {
             item_title=$(pr_field title)
         fi
 
-        # Loaded here — moved ahead of notify_discord_work_item, same reason as
-        # discover_or_create_workflow_project's own move above (#1375) — so the Overall field can
+        # Loaded here - moved ahead of notify_discord_work_item, same reason as
+        # discover_or_create_workflow_project's own move above (#1375) - so the Overall field can
         # show real invocation-count-vs-cap detail on every item's first notification of a run,
         # not just from the second tick onward. The runaway-backstop checks further down reuse
-        # PR_INVOCATION_TOTAL/ISSUE_INVOCATION_TOTAL set here rather than reloading (#1375 review)
-        # — nothing between here and there mutates either guard file (the corresponding
+        # PR_INVOCATION_TOTAL/ISSUE_INVOCATION_TOTAL set here rather than reloading (#1375 review) -
+        # nothing between here and there mutates either guard file (the corresponding
         # save_*_invocation_counts calls happen only after invoke_claude, well after both).
         local overall_text="" counts_status=0 backstop_total="" backstop_max=""
         if [ "${item_type}" = "PullRequest" ]; then
@@ -1816,7 +1816,7 @@ main() {
         # Counters the tool could not read (unknown) skip the item this tick, before anything is notified or launched:
         # the runaway backstop below would start from zero, and the session's count would overwrite the real total.
         if [ "${counts_status}" -ne 0 ]; then
-            warn "Skipping ${item_type} #${item_id} in ${item_repo}: could not read its invocation counters — retrying next tick"
+            warn "Skipping ${item_type} #${item_id} in ${item_repo}: could not read its invocation counters - retrying next tick"
             count_error=$((count_error + 1))
             item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
             continue
@@ -1830,7 +1830,7 @@ main() {
         case "${_RUNAWAY_BACKSTOP}" in
             runaway | first-touch | worked) ;;
             *)
-                warn "Skipping ${item_type} #${item_id} in ${item_repo}: could not tell whether it has used up its invocations — retrying next tick"
+                warn "Skipping ${item_type} #${item_id} in ${item_repo}: could not tell whether it has used up its invocations - retrying next tick"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "could not decide the runaway backstop - skipping this item for now")")
                 continue
@@ -1842,12 +1842,12 @@ main() {
         # on later ticks to advance through the remaining phases.
         info "Starting fresh single-phase session for ${item_type} #${item_id} in ${item_repo}"
         # item_priority is the priorities feed's own numeric rank for this item (set at the top
-        # of this loop iteration, carried through the Issue-to-PR pivot unchanged — see #1375):
+        # of this loop iteration, carried through the Issue-to-PR pivot unchanged - see #1375):
         # passing it straight through gives the notification the item's REAL priority instead of
         # independently re-deriving a possibly-different value from labels (#1375). branch_name
-        # is empty for an Issue — harmless, since an Issue never has a round-tracked substatus.
+        # is empty for an Issue - harmless, since an Issue never has a round-tracked substatus.
         # The final comments_json argument is likewise empty for an Issue (pr_json is unset/stale
-        # in that case) — count_pr_comments_matching falls back to fetching fresh itself, same as
+        # in that case) - count_pr_comments_matching falls back to fetching fresh itself, same as
         # before this argument existed, so an Issue's notification is unaffected either way
         # (#1375 review).
         local start_comments_json=""
@@ -1856,7 +1856,7 @@ main() {
 
         # Runaway backstop (PRs): cap the total number of agent invocations spent on one PR so a
         # non-converging PR cannot loop forever.  Absence of the guard file also tells us this is
-        # the first time we have ever worked this PR (used to initialise the board below) — OR
+        # the first time we have ever worked this PR (used to initialise the board below) - OR
         # that every past attempt was a pre-flight/infra failure (#1133 review): those never
         # write the invocation-count guard file, so the infra-failure guard file is also checked
         # here to avoid re-declaring "first touch" (and re-resetting the board to "Not Started")
@@ -1870,7 +1870,7 @@ main() {
             if [ "${_RUNAWAY_BACKSTOP}" = "runaway" ]; then
                 local pr_runaway_reason="This PR has been worked ${PR_INVOCATION_TOTAL} times by the automation without reaching a mergeable state. Blocking for a human to investigate."
                 pr_runaway_reason=$(append_last_diagnostic_to_reason "PullRequest" "${item_id}" "${pr_runaway_reason}")
-                warn "PR #${item_id} in ${item_repo} used ${PR_INVOCATION_TOTAL} agent invocations without converging — marking Blocked"
+                warn "PR #${item_id} in ${item_repo} used ${PR_INVOCATION_TOTAL} agent invocations without converging - marking Blocked"
                 # apply_blocked_label_with_reason writes the runaway-blocked marker itself, since
                 # PR_INVOCATION_TOTAL is already >= MAX_PR_TOTAL_INVOCATIONS here.
                 apply_blocked_label_with_reason "PullRequest" "${item_id}" "${item_repo}" "${pr_runaway_reason}"
@@ -1886,7 +1886,7 @@ main() {
             if [ "${_RUNAWAY_BACKSTOP}" = "runaway" ]; then
                 local issue_runaway_reason="This issue has been worked ${ISSUE_INVOCATION_TOTAL} times by the automation without producing a mergeable pull request. Blocking for a human to investigate."
                 issue_runaway_reason=$(append_last_diagnostic_to_reason "Issue" "${item_id}" "${issue_runaway_reason}")
-                warn "Issue #${item_id} in ${item_repo} used ${ISSUE_INVOCATION_TOTAL} agent invocations without converging — marking Blocked"
+                warn "Issue #${item_id} in ${item_repo} used ${ISSUE_INVOCATION_TOTAL} agent invocations without converging - marking Blocked"
                 # apply_blocked_label_with_reason writes the runaway-blocked marker itself, since
                 # ISSUE_INVOCATION_TOTAL is already >= MAX_ISSUE_TOTAL_INVOCATIONS here.
                 apply_blocked_label_with_reason "Issue" "${item_id}" "${item_repo}" "${issue_runaway_reason}"
@@ -1899,7 +1899,7 @@ main() {
         container_ai_instructions=$(host_to_container_path "${ai_instructions}")
 
         # Whether the immediately preceding session on THIS exact item (issue or, after a pivot
-        # above, the PR it now points at) ended in the background-stall pattern (#1326/#1335) —
+        # above, the PR it now points at) ended in the background-stall pattern (#1326/#1335) -
         # threaded into the prompt so the agent is warned explicitly instead of silently repeating
         # it. Deliberately re-checked here rather than earlier: item_id/item_type may have just
         # been reassigned by the issue-to-PR pivot, and the marker must match whichever item is
@@ -1934,7 +1934,7 @@ main() {
             fi
         fi
         if [ "${PRECHECK_RESTORE_FAILED}" = 1 ]; then
-            warn "Skipping ${item_type} #${item_id} in ${item_repo}: the checkout could not be put back after the pre-check — retrying next tick"
+            warn "Skipping ${item_type} #${item_id} in ${item_repo}: the checkout could not be put back after the pre-check - retrying next tick"
             count_error=$((count_error + 1))
             item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "checkout could not be put back after the pre-check - skipping this item for now")")
             continue
@@ -1943,7 +1943,7 @@ main() {
         prompts_built=true
         if [ "${item_type}" = "Issue" ]; then
             # plan_approved_or_later is reused as-is from earlier in this same iteration (set
-            # unconditionally above, before the fingerprint-unchanged skip decision) — its
+            # unconditionally above, before the fingerprint-unchanged skip decision) - its
             # underlying board-status fetch is cached per repo for the whole tick, so a fresh
             # call here would just re-read the same cached value (#1321 review).
             stale_issue_branch=$(resolve_resumable_issue_branch "${item_id}") || stale_issue_branch=""
@@ -1976,17 +1976,17 @@ main() {
         # trusted-logins read does, and try it again on the next. This comes before the board sync and the session,
         # so a skipped item has had neither, and a session never starts with an empty or partial CLAUDE.md.
         if [ "${prompts_built}" != true ]; then
-            warn "Could not build the session prompt for ${item_type} #${item_id} in ${item_repo} — skipping this item for now"
+            warn "Could not build the session prompt for ${item_type} #${item_id} in ${item_repo} - skipping this item for now"
             count_error=$((count_error + 1))
             continue
         fi
         [ -n "${prompt}" ] || die "prompt is empty for ${item_type} #${item_id} in ${item_repo}"
 
         # PRs: mirror the linked issue's Workflow Status onto this PR's own card (forward-only,
-        # floor "Development" — see sync_pr_workflow_status_from_linked_issues, lib/workflow-
+        # floor "Development" - see sync_pr_workflow_status_from_linked_issues, lib/workflow-
         # board) every tick, not just first touch, so a card left behind by a session that died
         # between opening the draft PR and advancing it (#1276) self-heals. This must happen
-        # BEFORE invoke_claude — the agent's own session can move the board forward during this
+        # BEFORE invoke_claude - the agent's own session can move the board forward during this
         # very invocation, and setting it afterwards would clobber that.
         #
         # Issues: initialise the board to "Not Started" only on the first-ever touch of the
@@ -2004,13 +2004,13 @@ main() {
         # Captured AFTER sync_pr_workflow_status_from_linked_issues above (so it reflects any
         # forward-only mirroring already applied this tick) and BEFORE invoke_claude, so the
         # post-session check further down can tell "the agent made real progress this session"
-        # (moved the board, or posted a reply) apart from "did literally nothing" — a clean phase
+        # (moved the board, or posted a reply) apart from "did literally nothing" - a clean phase
         # advance (e.g. "Simplify clean - advancing to code review") or a reply-only PHASE C round
         # pushes no commit, so it is otherwise indistinguishable from genuine idleness to
         # pr_should_advance_unchanged, and both were confirmed live to falsely exhaust the idle
         # budget (#1474; #1463's own escalation is what first made this visible instead of a
         # silent parked-forever skip). Only worth capturing when pr_idle_advance is already known
-        # to apply — a PR whose fingerprint changed this tick (a real commit) never reaches the
+        # to apply - a PR whose fingerprint changed this tick (a real commit) never reaches the
         # idle-accounting branch that reads these, so capturing them for it would be wasted work.
         # The comment timestamp is the exception: it is captured for every PR session, because it
         # is also the value the last-agent-comment-seen marker is saved as afterwards. It is
@@ -2035,7 +2035,7 @@ main() {
         clean_ignored_files
 
         if [ "${invoke_claude_exit}" -eq 2 ]; then
-            # Container failed before Claude ever ran (e.g. an entrypoint.sh pre-flight check —
+            # Container failed before Claude ever ran (e.g. an entrypoint.sh pre-flight check -
             # #1133). Nothing agentic happened, so this attempt must not count against the
             # item's normal invocation budget. A fault of the host (a GitHub SSH-auth refusal or
             # a container-name conflict) must still escalate on repeated occurrence, tracked via
@@ -2069,11 +2069,11 @@ main() {
                     <<< "$(record_preflight_failure "${item_type}" "${item_id}" "${item_head_sha}")" || true
                 local preflight_on="'${DIRTY_BRANCH:-${item_branch}}' (${item_head_sha:-unknown head})"
                 if [ -z "${preflight_image_sha}" ]; then
-                    warn "${item_type} #${item_id} in ${item_repo}: agent container failed its pre-flight on ${preflight_on} and the image SHA could not be read or the failure could not be recorded — retrying next tick; not Blocked and not counted against the invocation budget"
+                    warn "${item_type} #${item_id} in ${item_repo}: agent container failed its pre-flight on ${preflight_on} and the image SHA could not be read or the failure could not be recorded - retrying next tick; not Blocked and not counted against the invocation budget"
                 elif [ "${preflight_failures:-0}" -ge "${PREFLIGHT_FAILURES_BEFORE_SKIP}" ]; then
-                    warn "${item_type} #${item_id} in ${item_repo}: agent container failed its pre-flight on ${preflight_on} with image ${preflight_image_sha} — skipping it until the image or the branch changes; not Blocked and not counted against the invocation budget"
+                    warn "${item_type} #${item_id} in ${item_repo}: agent container failed its pre-flight on ${preflight_on} with image ${preflight_image_sha} - skipping it until the image or the branch changes; not Blocked and not counted against the invocation budget"
                 else
-                    warn "${item_type} #${item_id} in ${item_repo}: agent container failed its pre-flight on ${preflight_on} with image ${preflight_image_sha} (${preflight_failures}/${PREFLIGHT_FAILURES_BEFORE_SKIP}) — retrying next tick; not Blocked and not counted against the invocation budget"
+                    warn "${item_type} #${item_id} in ${item_repo}: agent container failed its pre-flight on ${preflight_on} with image ${preflight_image_sha} (${preflight_failures}/${PREFLIGHT_FAILURES_BEFORE_SKIP}) - retrying next tick; not Blocked and not counted against the invocation budget"
                 fi
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "agent container failed its pre-flight on the item's branch - skipped until the image or branch changes, not counted against the invocation budget")")
@@ -2081,17 +2081,17 @@ main() {
             fi
             [ "${infra_count_status}" -ne 0 ] || save_infra_failure_count "${item_type}" "${item_id}" "${new_infra_failures}"
             if [ "${infra_count_status}" -ne 0 ]; then
-                warn "${item_type} #${item_id} in ${item_repo}: agent container failed before Claude started, and its infra-failure count could not be read — nothing recorded, retrying next tick; not counted against the invocation budget"
+                warn "${item_type} #${item_id} in ${item_repo}: agent container failed before Claude started, and its infra-failure count could not be read - nothing recorded, retrying next tick; not counted against the invocation budget"
                 count_error=$((count_error + 1))
                 item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "agent container failed before Claude started and its infra-failure count could not be read - retrying next tick")")
             elif [ "${new_infra_failures}" -ge "${MAX_CONSECUTIVE_INFRA_FAILURES}" ]; then
-                local infra_block_reason="This item's agent container has failed ${new_infra_failures} times in a row before Claude could even start (a pre-flight/infra failure, not a Claude-level one — e.g. a workspace-trust or environment check in entrypoint.sh). Blocking for a human to investigate the container/image rather than retrying forever."
-                warn "${item_type} #${item_id} in ${item_repo}: agent container failed ${new_infra_failures} times in a row before Claude could even start — marking Blocked"
+                local infra_block_reason="This item's agent container has failed ${new_infra_failures} times in a row before Claude could even start (a pre-flight/infra failure, not a Claude-level one - e.g. a workspace-trust or environment check in entrypoint.sh). Blocking for a human to investigate the container/image rather than retrying forever."
+                warn "${item_type} #${item_id} in ${item_repo}: agent container failed ${new_infra_failures} times in a row before Claude could even start - marking Blocked"
                 apply_blocked_label_with_reason "${item_type}" "${item_id}" "${item_repo}" "${infra_block_reason}"
                 count_blocked=$((count_blocked + 1))
                 item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "agent container failed ${new_infra_failures} times in a row before Claude could even start - marking Blocked")")
             else
-                warn "${item_type} #${item_id} in ${item_repo}: agent container failed before Claude started (pre-flight/infra failure, ${new_infra_failures}/${MAX_CONSECUTIVE_INFRA_FAILURES}) — not counted against the invocation budget"
+                warn "${item_type} #${item_id} in ${item_repo}: agent container failed before Claude started (pre-flight/infra failure, ${new_infra_failures}/${MAX_CONSECUTIVE_INFRA_FAILURES}) - not counted against the invocation budget"
                 count_error=$((count_error + 1))
                 # Deliberately omits new_infra_failures/MAX_CONSECUTIVE_INFRA_FAILURES from the
                 # recorded reason (unlike the warn line above): this site recurs every tick while
@@ -2110,9 +2110,9 @@ main() {
             # An earlier item that failed pre-flight for another reason this tick keeps the
             # non-zero exit (#1361).
             if [ "${PREFLIGHT_GITHUB_SSH_AUTH_FAILED:-0}" = "1" ]; then
-                warn "pre-flight git SSH auth failed — treating as a likely GitHub outage, skipping the rest of this tick"
+                warn "pre-flight git SSH auth failed - treating as a likely GitHub outage, skipping the rest of this tick"
                 if [ "${count_infra_failure}" -gt 1 ]; then
-                    warn "$((count_infra_failure - 1)) earlier item(s) had an agent container fail before Claude started — exiting non-zero so the unit's OnFailure= handler reports it"
+                    warn "$((count_infra_failure - 1)) earlier item(s) had an agent container fail before Claude started - exiting non-zero so the unit's OnFailure= handler reports it"
                     return 1
                 fi
                 exit 0
@@ -2121,13 +2121,13 @@ main() {
         fi
         # No other invoke_claude_exit value is reachable here: invoke_claude either dies
         # internally on any real failure (terminating the whole process) or falls through to a
-        # normal return (0) — see invoke_claude's own header comment (#1103).
+        # normal return (0) - see invoke_claude's own header comment (#1103).
 
         # Record this invocation against the budget now that Claude has actually run a session
-        # (a pre-flight/infra failure above never reaches here — #1133): always bump the total;
+        # (a pre-flight/infra failure above never reaches here - #1133): always bump the total;
         # for PRs, bump the idle counter only when this run is a no-external-change phase
         # advance, and reset it to 0 otherwise (a push, a new comment, or CI change is real
-        # progress). A real session running — regardless of how it ends — also clears the
+        # progress). A real session running - regardless of how it ends - also clears the
         # consecutive-infra-failure streak: the container is demonstrably working again.
         clear_infra_failure_count "${item_type}" "${item_id}"
         clear_preflight_failure "${item_type}" "${item_id}"
@@ -2142,9 +2142,9 @@ main() {
                 # slower startup: CI can still be genuinely pending by the time the agent
                 # itself checks, several seconds to a minute later, so its own PHASE B
                 # no-op still lands here as an "unchanged" idle-advance. Re-checking with
-                # freshly fetched PR state — same non-agentic pr_json_has_pending_ci_checks
+                # freshly fetched PR state - same non-agentic pr_json_has_pending_ci_checks
                 # test used pre-invocation, so both v1 (StatusContext) and v2 (CheckRun)
-                # checks are covered identically — catches that race after the fact: if CI
+                # checks are covered identically - catches that race after the fact: if CI
                 # is still pending right now, this tick was really a CI wait, not idleness,
                 # so it must not count against the budget (confirmed live on PR #1473,
                 # whose own idle budget was exhausted by exactly this race one minute
@@ -2163,7 +2163,7 @@ main() {
                     post_run_pr_json=$(annotate_pr_json_head_check_runs "${post_run_pr_json}" "${item_id}" "${item_repo}")
                 fi
                 if [ "${post_run_ok}" -eq 0 ] && pr_json_has_pending_ci_checks "${post_run_pr_json}"; then
-                    info "PR #${item_id} in ${item_repo}: still CI-pending after this session — not counting it against the idle budget"
+                    info "PR #${item_id} in ${item_repo}: still CI-pending after this session - not counting it against the idle budget"
                     pr_new_idle="${PR_INVOCATION_IDLE}"
                 elif [ "${post_run_ok}" -eq 0 ] \
                     && pr_json_assigned_to_another "${post_run_pr_json}" "${_GH_ME:-}" "${trusted_logins:-}"; then
@@ -2171,7 +2171,7 @@ main() {
                     # assign step was refused and it stopped there (#1962). That is a stand-off,
                     # not idleness: it is not charged (#1977), and the next tick stands off the PR
                     # before any session (pr_json_assigned_to_another in the stand-off checks above).
-                    info "PR #${item_id} in ${item_repo}: assigned to another user after this session, so the session stopped at the assign step — not counting it against the idle budget"
+                    info "PR #${item_id} in ${item_repo}: assigned to another user after this session, so the session stopped at the assign step - not counting it against the idle budget"
                     pr_new_idle="${PR_INVOCATION_IDLE}"
                 else
                     # Not CI-pending, but a clean phase advance (e.g. "Simplify clean, advancing
@@ -2216,7 +2216,7 @@ main() {
                         # blocks the PR. The idle count is left where it was, neither charged nor
                         # reset, so a board write that keeps failing is still bounded by the total
                         # invocation budget.
-                        info "PR #${item_id} in ${item_repo}: the session reported a clean review but left the board at ${pre_session_board_status} — advancing it to ${clean_review_next} and not charging the idle budget"
+                        info "PR #${item_id} in ${item_repo}: the session reported a clean review but left the board at ${pre_session_board_status} - advancing it to ${clean_review_next} and not charging the idle budget"
                         update_workflow_status "PullRequest" "${item_id}" "${clean_review_next}"
                         local clean_review_comment
                         clean_review_comment=$(pr_clean_review_status_comment "${clean_review_next}")
@@ -2247,10 +2247,10 @@ main() {
         success "Completed one workflow phase for ${item_type} #${item_id} in ${item_repo}"
 
         # The agent's work (commits, comments, board moves) is already durable in GitHub at this
-        # point — a transient gh failure computing the post-run fingerprint must not fail the run
+        # point - a transient gh failure computing the post-run fingerprint must not fail the run
         # (#1091): the fingerprint would be missing, the same phase would be re-invoked next tick
-        # (potentially duplicating agent actions), and PR_INVOCATION_TOTAL — already incremented
-        # above — would be charged twice for one phase of real work. Both fingerprints (PR + its
+        # (potentially duplicating agent actions), and PR_INVOCATION_TOTAL - already incremented
+        # above - would be charged twice for one phase of real work. Both fingerprints (PR + its
         # linked issue, when pivoting) are computed FIRST and only saved once BOTH succeed, so a
         # failure on one side never leaves the pair half-written (which would itself guarantee a
         # spurious re-invocation via the "PR unchanged, issue changed" branch next tick).
@@ -2268,7 +2268,7 @@ main() {
                 save_pr_fingerprint "${item_id}" "${post_fp}"
                 [ -n "${original_issue_id}" ] && save_issue_fingerprint "${original_issue_id}" "${post_issue_fp}"
             else
-                warn "Failed to compute post-run fingerprint(s) for ${item_type} #${item_id} in ${item_repo} — skipping save, will re-evaluate next tick"
+                warn "Failed to compute post-run fingerprint(s) for ${item_type} #${item_id} in ${item_repo} - skipping save, will re-evaluate next tick"
             fi
             # Only a real agent turn (this point) is allowed to advance what counts as "seen", and
             # only as far as the newest trusted comment this session was given
@@ -2287,7 +2287,7 @@ main() {
             if post_fp=$(compute_issue_fingerprint "${item_id}"); then
                 save_issue_fingerprint "${item_id}" "${post_fp}"
             else
-                warn "Failed to compute post-run fingerprint for Issue #${item_id} in ${item_repo} — skipping save, will re-evaluate next tick"
+                warn "Failed to compute post-run fingerprint for Issue #${item_id} in ${item_repo} - skipping save, will re-evaluate next tick"
             fi
         fi
 
@@ -2307,7 +2307,7 @@ main() {
     # GitHub API failures that already degrade gracefully and self-recover, and would otherwise
     # alert on every upstream blip.
     if [ "${count_infra_failure}" -gt 0 ]; then
-        warn "${count_infra_failure} item(s) had an agent container fail before Claude started — exiting non-zero so the unit's OnFailure= handler reports it"
+        warn "${count_infra_failure} item(s) had an agent container fail before Claude started - exiting non-zero so the unit's OnFailure= handler reports it"
         return 1
     fi
 }

@@ -49,10 +49,10 @@ STUBEOF
     make_stub ssh-keygen 'exit 0'
 
     # SYSTEM_KNOWN_HOSTS: default away from the real /etc/ssh/ssh_known_hosts so no test
-    # depends on (or is silently masked by) the host's real state — individual known_hosts
+    # depends on (or is silently masked by) the host's real state - individual known_hosts
     # tests override this explicitly. ssh-keyscan defaults to succeeding harmlessly, matching
     # every other external command stubbed here, so no test makes a real network call (a host
-    # with real outbound SSH access previously let this fall through silently — #1099 review).
+    # with real outbound SSH access previously let this fall through silently - #1099 review).
     export SYSTEM_KNOWN_HOSTS="${TEST_TMP}/default-system-known-hosts-not-present"
     cat > "${STUB_BIN}/ssh-keyscan" << 'STUBEOF'
 #!/usr/bin/env bash

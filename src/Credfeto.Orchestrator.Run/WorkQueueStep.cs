@@ -252,7 +252,7 @@ public sealed class WorkQueueStep
                     .Add(values.Command.Span)
                     .Add(" discovery work-queue failed (exit "u8)
                     .Add(Encoding.ASCII.GetBytes(status.ToString(CultureInfo.InvariantCulture)))
-                    .Add(") — cannot read the work list"u8)
+                    .Add(") - cannot read the work list"u8)
                     .ToArray()
             );
 
@@ -291,7 +291,7 @@ public sealed class WorkQueueStep
             cancellationToken: cancellationToken,
             message: new MessageBytes()
                 .Add(values.Command.Span)
-                .Add(" discovery work-queue printed an answer the shell cannot read — cannot read the work list"u8)
+                .Add(" discovery work-queue printed an answer the shell cannot read - cannot read the work list"u8)
                 .ToArray()
         );
 

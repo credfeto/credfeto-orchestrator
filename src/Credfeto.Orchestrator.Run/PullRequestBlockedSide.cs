@@ -103,13 +103,13 @@ public sealed class PullRequestBlockedSide
 
     private static readonly byte[] CapBodyEnd = (
         " times after the agent diagnosed an environment/infrastructure failure, "u8
-        + "but the same failure recurred each time after the container was rebuilt — "u8
+        + "but the same failure recurred each time after the container was rebuilt - "u8
         + "the diagnosis may be wrong (a real code issue, not an environment one). "u8
         + "Leaving Blocked for a human to investigate; no further automatic unblocking will happen for this PR.\n"u8
     ).ToArray();
 
     private static readonly byte[] UnblockBodyStart = (
-        "Automatically unblocked — this PR was blocked for an environment/infrastructure reason "u8 + "(image sha `"u8
+        "Automatically unblocked - this PR was blocked for an environment/infrastructure reason "u8 + "(image sha `"u8
     ).ToArray();
 
     private static readonly byte[] UnblockBodyMiddle = (
@@ -215,7 +215,7 @@ public sealed class PullRequestBlockedSide
             .. request.Number.Span,
             .. " in "u8,
             .. request.Repository.Span,
-            .. " is blocked — skipping (not counting as active work)"u8,
+            .. " is blocked - skipping (not counting as active work)"u8,
         ]);
 
         return this.Forgive(request: request, plan: plan);
@@ -351,7 +351,7 @@ public sealed class PullRequestBlockedSide
         {
             this._tools.Warn([
                 .. Subject(request),
-                .. ": could not read how many times Blocked was auto-cleared — leaving it Blocked this tick"u8,
+                .. ": could not read how many times Blocked was auto-cleared - leaving it Blocked this tick"u8,
             ]);
 
             return (null, text, false);
@@ -387,7 +387,7 @@ public sealed class PullRequestBlockedSide
             .. Subject(request),
             .. ": environment auto-unblock already attempted "u8,
             .. attempts,
-            .. " times without the underlying failure clearing — leaving Blocked for a human"u8,
+            .. " times without the underlying failure clearing - leaving Blocked for a human"u8,
         ]);
 
         if (!this.Marked(request: request, plan: plan, kind: "env-unblock-cap-notified"))
@@ -438,7 +438,7 @@ public sealed class PullRequestBlockedSide
             .. blocked,
             .. " superseded by "u8,
             .. current,
-            .. " — auto-clearing Blocked (attempt "u8,
+            .. " - auto-clearing Blocked (attempt "u8,
             .. total,
             .. "/"u8,
             .. request.MaxEnvUnblocks.Span,

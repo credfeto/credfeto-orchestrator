@@ -58,7 +58,7 @@ public sealed class StaleCheckout
             message: new MessageBytes()
                 .Add("This checkout is "u8)
                 .Add(behind)
-                .Add(" commit(s) behind origin/main \u2014 the self-update step did not converge "u8)
+                .Add(" commit(s) behind origin/main - the self-update step did not converge "u8)
                 .Add("(see ai/local/debugging.instructions.md State Inventory #1)"u8)
                 .ToArray()
         );

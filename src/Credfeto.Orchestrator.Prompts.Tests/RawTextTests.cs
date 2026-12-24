@@ -32,7 +32,7 @@ public sealed class RawTextTests : TestBase
 
     [Theory]
     [InlineData("plain ascii")]
-    [InlineData("café — 中")]
+    [InlineData("café \u2014 中")]
     [InlineData("\U0001F600 and \U00010080")]
     [InlineData("� stays")]
     public static void Utf8TextIsReadAsIs(string text)

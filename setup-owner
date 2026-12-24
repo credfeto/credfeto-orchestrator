@@ -73,7 +73,7 @@ validate_source_config() {
     local errors=0
 
     if [ ! -d "${SOURCE_CONFIG}/gh" ] || [ ! -f "${SOURCE_CONFIG}/gh/hosts.yml" ]; then
-        printf '\n✗ %s\n' "${SOURCE_CONFIG}/gh/hosts.yml is missing — run 'gh auth login' first" >&2
+        printf '\n✗ %s\n' "${SOURCE_CONFIG}/gh/hosts.yml is missing - run 'gh auth login' first" >&2
         errors=$((errors + 1))
     fi
 
@@ -85,13 +85,13 @@ validate_source_config() {
 
     local token_file="${SOURCE_CONFIG}/orchestrator/tokens/${owner}"
     if [ ! -f "${token_file}" ]; then
-        printf '\n✗ %s\n' "${token_file} is missing — create it with the Claude OAuth token (chmod 600)" >&2
+        printf '\n✗ %s\n' "${token_file} is missing - create it with the Claude OAuth token (chmod 600)" >&2
         errors=$((errors + 1))
     else
         local problem
         problem=$(token_file_problem "${token_file}" "$(source_config_owner_uid)")
         if [ -n "${problem}" ]; then
-            printf '\n✗ %s\n' "${token_file} is unsafe (${problem}) — must be a regular file you own with permissions 600 (run: chmod 600 ${token_file})" >&2
+            printf '\n✗ %s\n' "${token_file} is unsafe (${problem}) - must be a regular file you own with permissions 600 (run: chmod 600 ${token_file})" >&2
             errors=$((errors + 1))
         fi
     fi
@@ -99,17 +99,17 @@ validate_source_config() {
     local key_id
     key_id=$(read_signing_key_id)
     if [ -n "${key_id}" ] && ! export_signing_key "${key_id}" >/dev/null 2>&1; then
-        printf '\n✗ %s\n' "GIT_SIGNING_KEY ${key_id} cannot be exported from the source keyring — check the key ID in ${SOURCE_CONFIG}/orchestrator/.env" >&2
+        printf '\n✗ %s\n' "GIT_SIGNING_KEY ${key_id} cannot be exported from the source keyring - check the key ID in ${SOURCE_CONFIG}/orchestrator/.env" >&2
         errors=$((errors + 1))
     fi
 
     if ! getent group "${JOURNAL_GROUP}" >/dev/null 2>&1; then
-        printf '\n✗ %s\n' "Group ${JOURNAL_GROUP} does not exist on this machine — is systemd-journald installed?" >&2
+        printf '\n✗ %s\n' "Group ${JOURNAL_GROUP} does not exist on this machine - is systemd-journald installed?" >&2
         errors=$((errors + 1))
     fi
 
     if [ ! -d "${POLKIT_RULES_DIR}" ]; then
-        printf '\n✗ %s\n' "${POLKIT_RULES_DIR} does not exist — is polkit installed?" >&2
+        printf '\n✗ %s\n' "${POLKIT_RULES_DIR} does not exist - is polkit installed?" >&2
         errors=$((errors + 1))
     fi
 
@@ -119,19 +119,19 @@ validate_source_config() {
         if [ -n "${owner_home}" ]; then
             local clone_dir="${owner_home}/credfeto-orchestrator"
             if [ -d "${clone_dir}" ] && [ ! -d "${clone_dir}/.git" ]; then
-                printf '\n✗ %s\n' "${clone_dir} exists but is not a git repository — remove it and re-run" >&2
+                printf '\n✗ %s\n' "${clone_dir} exists but is not a git repository - remove it and re-run" >&2
                 errors=$((errors + 1))
             fi
         fi
     fi
 
-    [ "${errors}" -eq 0 ] || die "Pre-flight checks failed — fix the above and re-run"
+    [ "${errors}" -eq 0 ] || die "Pre-flight checks failed - fix the above and re-run"
 }
 
 ensure_user_exists() {
     local owner="$1"
     if id "${owner}" >/dev/null 2>&1; then
-        info "User ${owner} already exists — skipping"
+        info "User ${owner} already exists - skipping"
         return 0
     fi
     info "Creating user ${owner}..."
@@ -145,7 +145,7 @@ ensure_user_exists() {
 ensure_journal_group() {
     local owner="$1"
     getent group "${JOURNAL_GROUP}" >/dev/null 2>&1 \
-        || die "Group ${JOURNAL_GROUP} does not exist on this machine — is systemd-journald installed?"
+        || die "Group ${JOURNAL_GROUP} does not exist on this machine - is systemd-journald installed?"
     info "Adding ${owner} to the ${JOURNAL_GROUP} group..."
     usermod -aG "${JOURNAL_GROUP}" "${owner}" || die "Failed to add ${owner} to the ${JOURNAL_GROUP} group"
     success "${owner} is a member of ${JOURNAL_GROUP}"
@@ -162,7 +162,7 @@ revoke_sudoers() {
     local owner="$1"
     local sudoers_file="${SUDOERS_DIR}/${owner}"
     if [ ! -f "${sudoers_file}" ]; then
-        info "No sudoers entry for ${owner} — nothing to revoke"
+        info "No sudoers entry for ${owner} - nothing to revoke"
         return 0
     fi
     info "Revoking sudoers entry for ${owner}..."
@@ -185,7 +185,7 @@ copy_dotdir() {
     local dst="${owner_home}/${name}"
 
     if [ ! -d "${src}" ]; then
-        info "No ${name} in ${SOURCE_HOME} — skipping"
+        info "No ${name} in ${SOURCE_HOME} - skipping"
         return 0
     fi
 
@@ -232,11 +232,11 @@ copy_dotfile() {
     local dst="${owner_home}/${name}"
 
     if [ -f "${dst}" ]; then
-        info "${name} already present for ${owner} — skipping"
+        info "${name} already present for ${owner} - skipping"
         return 0
     fi
     if [ ! -f "${src}" ]; then
-        info "No ${name} in ${SOURCE_HOME} — skipping"
+        info "No ${name} in ${SOURCE_HOME} - skipping"
         return 0
     fi
     info "Copying ${name}..."
@@ -273,7 +273,7 @@ copy_config_file() {
     local dst="${owner_config_dir}/${rel_path}"
 
     if [ ! -f "${src}" ]; then
-        die "Expected source file ${src} is missing — this should have been caught by validate_source_config"
+        die "Expected source file ${src} is missing - this should have been caught by validate_source_config"
     fi
     info "Copying .config/${rel_path}..."
     mkdir -p "${dst_dir}" || die "Failed to create ${dst_dir}"
@@ -297,7 +297,7 @@ copy_config_dir() {
     local dst="${owner_config_dir}/${rel_path}"
 
     if [ ! -d "${src}" ]; then
-        die "Expected source directory ${src} is missing — this should have been caught by validate_source_config"
+        die "Expected source directory ${src} is missing - this should have been caught by validate_source_config"
     fi
     info "Copying .config/${rel_path}/..."
     mkdir -p "${owner_config_dir}" || die "Failed to create ${owner_config_dir}"
@@ -355,7 +355,7 @@ sync_gnupg() {
     key_id=$(read_signing_key_id)
 
     if [ -z "${key_id}" ]; then
-        info "GIT_SIGNING_KEY not set in .env — skipping GPG keyring sync"
+        info "GIT_SIGNING_KEY not set in .env - skipping GPG keyring sync"
         return 0
     fi
 
@@ -427,13 +427,13 @@ configure_git() {
     git_signing_key=$(read_signing_key_id)
 
     if [ -z "${git_user_name}" ] || [ -z "${git_user_email}" ]; then
-        info "GIT_USER_NAME/GIT_USER_EMAIL not set in .env — skipping git config"
+        info "GIT_USER_NAME/GIT_USER_EMAIL not set in .env - skipping git config"
         return 0
     fi
 
     info "Configuring git for ${owner}..."
     local gitconfig="${owner_home}/.gitconfig"
-    # Write .gitconfig directly — running git config --global as the owner fails when invoked
+    # Write .gitconfig directly - running git config --global as the owner fails when invoked
     # from a directory the owner cannot stat (git safe.directory check rejects non-owner dirs)
     {
         printf '[user]\n'
@@ -567,7 +567,7 @@ configure_podman_engine() {
     # Use cgroupfs instead of the systemd cgroup manager.  The systemd manager
     # requires runc to create libpod scope units via D-Bus; from inside a system
     # service this is denied even with Delegate=yes.  cgroupfs bypasses D-Bus
-    # entirely.  The cgroup parent is NOT set here — oneshot sets it dynamically
+    # entirely.  The cgroup parent is NOT set here - oneshot sets it dynamically
     # at runtime by moving itself into a leaf cgroup within the delegated service
     # cgroup subtree, then passing --cgroup-parent to every podman run call.
     {

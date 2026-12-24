@@ -384,7 +384,7 @@ prune-images" ]
     printf '1' > "${TEST_TMP}/status"
     run --separate-stderr pull_agent_image_once Issue 7
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"Failed to pull ghcr.io/credfeto/agent:latest — falling back to the cached local image"* ]]
+    [[ "${stderr}" == *"Failed to pull ghcr.io/credfeto/agent:latest - falling back to the cached local image"* ]]
     [ "$(cat "${TEST_TMP}/cached")" = "ghcr.io/credfeto/agent:latest" ]
     [ ! -f "${TEST_TMP}/podman_args" ]
     [ ! -f "${TEST_TMP}/notified" ]
@@ -405,7 +405,7 @@ prune-images" ]
         pull_agent_image_once Issue 7 2> "${TEST_TMP}/stderr"
         [ "${ORCHESTRATOR_IMAGE_PULLED_THIS_RUN}" = 0 ]
         grep -qF "fake-orchestrator podman pull-image failed (exit ${exit_code}); the pull not done" "${TEST_TMP}/stderr"
-        grep -qF "Failed to pull ghcr.io/credfeto/agent:latest — falling back to the cached local image" \
+        grep -qF "Failed to pull ghcr.io/credfeto/agent:latest - falling back to the cached local image" \
             "${TEST_TMP}/stderr"
         # With no cached image (or none the tool can see) the run notifies and dies
         agent_image_cached() { return 2; }

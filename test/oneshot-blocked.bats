@@ -554,7 +554,7 @@ load oneshot_helper
 
 @test "apply_blocked_label_with_reason still notifies and returns success when the label verifies but the comment call itself fails (#1140 review)" {
     # The label is confirmed present, but the "gh ... comment" invocation fails (e.g. a transient
-    # API error) — the 2>/dev/null || true swallows that failure, so the function must still
+    # API error) - the 2>/dev/null || true swallows that failure, so the function must still
     # report the label's own success and must still fire the Discord notification with the reason.
     # shellcheck disable=SC2016
     make_stub gh 'case "$*" in
@@ -700,7 +700,7 @@ load oneshot_helper
 }
 
 @test "block_pr_for_ci_timeout leaves the pending-CI state alone when the label cannot be verified (#1140 review)" {
-    # If escalation itself failed, the timeout clock must NOT be cleared — otherwise the next
+    # If escalation itself failed, the timeout clock must NOT be cleared - otherwise the next
     # tick silently re-arms a fresh full-length wait instead of re-attempting the escalation.
     # shellcheck disable=SC2016
     make_stub gh 'case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'

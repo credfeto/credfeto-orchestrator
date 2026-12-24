@@ -24,19 +24,19 @@ development-tools → development-node → development-python
 | 4 | `development-dotnet-tools` | `claude-code` itself, plus the stable, genuinely-third-party (not org-owned) .NET global tools. |
 | 5 | `development-credfeto-tools` | The first-party `Credfeto.*`/`FunFair.*` .NET global tools this project actively ships and updates itself. |
 | 6 | `development-full` | Everything that isn't a "tool": pinned skill repositories, Claude Code settings/hooks, and the shared pre-commit hook orchestrator. |
-| 7 | `agent` (`containers/agent/`) | Locks the whole thing down for unattended use — see [agent-container.md](agent-container.md). |
+| 7 | `agent` (`containers/agent/`) | Locks the whole thing down for unattended use - see [agent-container.md](agent-container.md). |
 
 ## Why split it this way at all
 
-Every one of these images is rebuilt automatically whenever something it depends on changes —
+Every one of these images is rebuilt automatically whenever something it depends on changes -
 but "something changed" means different things for different layers, and lumping them all
 together used to mean one thing changing forced *everything* downstream of it to rebuild, even
 when nothing about that downstream layer's own content had actually changed:
 
-- Stages 1–3 barely change once set up; they're the OS-and-language-runtime foundation.
+- Stages 1-3 barely change once set up; they're the OS-and-language-runtime foundation.
 - Stage 4's third-party .NET tools ship new versions on their own schedule, entirely outside this
   project's control.
-- Stage 5's first-party tools ship new versions whenever *this org* decides to release one —
+- Stage 5's first-party tools ship new versions whenever *this org* decides to release one -
   independently of stage 4's third-party tools.
 - Stage 6's skill repos and pre-commit orchestrator genuinely change often (they float to the
   live upstream `main` branch of their own separate repos), but have nothing to do with which
@@ -51,19 +51,19 @@ actually contains has genuinely changed.
 
 Every stage's build workflow computes a value that changes only when something real changed for
 that specific stage, and passes it into the Docker build as an argument that's baked into the
-relevant `RUN` instruction's cache key — if the value is identical to last time, Docker reuses
+relevant `RUN` instruction's cache key - if the value is identical to last time, Docker reuses
 the cached layer instead of re-running the install:
 
 - Stages 4 and 5 (the .NET tool layers) query the NuGet registry for the latest published
   version of each tool they install, and hash those versions together. A new tool release
   changes the hash; nothing changing keeps it identical and the layer is a fast cache hit.
 - Stage 6 (`development-full`)'s skill repos and pre-commit orchestrator are cache-busted by the
-  resolved commit SHA of whichever upstream repo they float to — same idea, applied to git
+  resolved commit SHA of whichever upstream repo they float to - same idea, applied to git
   instead of NuGet.
 
 This is deliberately the same *shape* of mechanism as fingerprinting (see
 [fingerprinting.md](fingerprinting.md)): "did the thing that actually matters change, not just
-did some incidental detail change" — just applied to container image layers instead of GitHub
+did some incidental detail change" - just applied to container image layers instead of GitHub
 Issues and Pull Requests.
 
 ## Assumptions
@@ -74,11 +74,11 @@ Issues and Pull Requests.
 - In practice the later stages (`development-full`, `agent`) deliberately go further than just
   checking their own additions: they *also* re-probe a long list of tools inherited from every
   earlier stage (git, gh, dotnet, python3, gpg, curl, and more). This is intentional
-  belt-and-suspenders, not redundant — it catches the case where an earlier layer's tool was
+  belt-and-suspenders, not redundant - it catches the case where an earlier layer's tool was
   fine at *its own* build time but something later (a `COPY`, an `ENV` change, a path
   rearrangement) broke it before the image the agent actually runs was finished. It does mean a
   break several layers upstream can resurface identically in more than one later stage's build
   log, rather than being caught only once at its origin.
-- The chain is a straight line (each stage has exactly one parent), not a diamond — nothing in
+- The chain is a straight line (each stage has exactly one parent), not a diamond - nothing in
   this project currently needs to combine two independently-built branches of this chain back
   together.

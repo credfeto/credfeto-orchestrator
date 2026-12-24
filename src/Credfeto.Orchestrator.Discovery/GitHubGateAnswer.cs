@@ -10,7 +10,7 @@ namespace Credfeto.Orchestrator.Discovery;
 public static class GitHubGateAnswer
 {
     private const char TAB = '\t';
-    private const string DASH = " — ";
+    private const string DASH = " - ";
 
     public static string Decide(GitHubIncident incident, string url)
     {

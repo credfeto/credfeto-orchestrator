@@ -3495,7 +3495,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3507,7 +3507,7 @@
         ""
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"\",\n      \"url\": \"\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"\",\n      \"url\": \"\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3519,7 +3519,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3531,7 +3531,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"**bold** `code` [link](https://example.com/x?y=1&z=2) <t:1764000000:R> @here\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"**bold** `code` [link](https://example.com/x?y=1&z=2) <t:1764000000:R> @here\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3543,7 +3543,7 @@
         "line one\\nline two\\twith tab\\r\\nwindows line\\n"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"line one\\nline two\\twith tab\\r\\nwindows line\\n\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"line one\\nline two\\twith tab\\r\\nwindows line\\n\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3555,7 +3555,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"   indented\\n  two\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"   indented\\n  two\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3567,7 +3567,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"\ud83d\ude00 build \ud83d\ude80 \u2705 done \ud83c\uddec\ud83c\udde7\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"\ud83d\ude00 build \ud83d\ude80 \u2705 done \ud83c\uddec\ud83c\udde7\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3579,7 +3579,7 @@
         "a\\xc2\\xa0b\\xe2\\x80\\x8bc\\xe2\\x80\\x8dd\\xef\\xbb\\xbfe\\xe2\\x81\\xa0f"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"a\u00a0b\u200bc\u200dd\ufeffe\u2060f\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"a\u00a0b\u200bc\u200dd\ufeffe\u2060f\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3591,7 +3591,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"e\u0301 a\u0308 \u1100\u1161\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"e\u0301 a\u0308 \u1100\u1161\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3603,7 +3603,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 \",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 0123456789abcdef \u00e9\ud83d\ude00 \",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3615,7 +3615,7 @@
         "\\xe2\\x80\\x94 em \\xe2\\x80\\x93 en \\xe2\\x80\\x98q\\xe2\\x80\\x99 \\xe2\\x80\\x9cdq\\xe2\\x80\\x9d \\xe2\\x80\\xa6"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"\u2014 em \u2013 en \u2018q\u2019 \u201cdq\u201d \u2026\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"\u2014 em \u2013 en \u2018q\u2019 \u201cdq\u201d \u2026\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3627,7 +3627,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"bad \ufffd byte\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3639,7 +3639,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"cut \ufffd\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"cut \ufffd\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3651,7 +3651,7 @@
         "over \\xc0\\xaf long"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"over \ufffd\ufffd long\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"over \ufffd\ufffd long\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3663,7 +3663,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"sur \ufffd rogate\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"sur \ufffd rogate\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3675,7 +3675,7 @@
         "example-owner/example-repo"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"caf\ufffd\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"caf\ufffd\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"example-owner/example-repo\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {
@@ -3687,7 +3687,7 @@
         "big \\xf4\\x90\\x80\\x80"
       ],
       "tool": "answers",
-      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"big \ufffd\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review \u2014 it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
+      "stdout": "{\n  \"embeds\": [\n    {\n      \"title\": \"Needs Approval: Keep the retry budget when a pull request is rebased\",\n      \"url\": \"https://github.com/example-owner/example-repo/pull/1234\",\n      \"color\": 15844367,\n      \"fields\": [\n        {\n          \"name\": \"Repository\",\n          \"value\": \"big \ufffd\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Reason\",\n          \"value\": \"Auto-merge is armed and all required checks pass, but this PR has no approving review - it cannot merge until a human approves it.\",\n          \"inline\": false\n        }\n      ]\n    }\n  ]\n}\n",
       "status": 0
     },
     {

@@ -598,7 +598,7 @@ state clear" ]
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Issue #10 in org/repo: could not remove its runaway-blocked marker, so its invocation budget is not reset this tick"* ]]
-    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read or remove its runaway-blocked marker — retrying next tick"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read or remove its runaway-blocked marker - retrying next tick"* ]]
     [[ "${output}" == *"errors: 1"* ]]
     [ "$(tool_stub_call_count state save-invocations)" = 0 ]
     [ ! -e "${TEST_TMP}/claude_log" ]
@@ -618,7 +618,7 @@ state clear" ]
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"orchestrator-tool-stub state mark failed (exit 1); taking the state change as not made"* ]]
     [[ "${output}" == *"Failed to write blocked-replan marker for Issue #10: it is not re-invoked to plan this tick"* ]]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [[ "${output}" != *"re-invoking to plan"* ]]
     [[ "${output}" != *"notified replanning"* ]]
     [[ "${output}" == *"errors: 1"* ]]
@@ -691,7 +691,7 @@ state clear" ]
     tool_stub_answer 3 "" state env-unblock-attempts
     run --separate-stderr try_auto_unblock_env_diagnosed_pr 7 owner/repo '{}'
     [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"PR #7 in owner/repo: could not read how many times Blocked was auto-cleared — leaving it Blocked this tick"* ]]
+    [[ "${stderr}" == *"PR #7 in owner/repo: could not read how many times Blocked was auto-cleared - leaving it Blocked this tick"* ]]
     [ ! -e "${GH_CALL_LOG}" ]
     [ "$(cat "${SESSION_BASE_DIR}/PullRequest_7.env-unblocks")" = 1 ]
 }
@@ -762,7 +762,7 @@ _main_pr_then_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping PR #5 in org/repo: could not read or remove its runaway-blocked marker — retrying next tick"* ]]
+    [[ "${output}" == *"Skipping PR #5 in org/repo: could not read or remove its runaway-blocked marker - retrying next tick"* ]]
     [[ "${output}" != *"is blocked"* ]]
     [[ "${output}" == *"errors: 1"* ]]
     [ ! -e "${TEST_TMP}/claude_log" ]
@@ -779,7 +779,7 @@ _main_pr_then_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read or remove its runaway-blocked marker — retrying next tick"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read or remove its runaway-blocked marker - retrying next tick"* ]]
     [[ "${output}" != *"is blocked"* ]]
     [[ "${output}" != *"notified blocked"* ]]
     [[ "${output}" == *"errors: 1"* ]]
@@ -799,9 +799,9 @@ _main_pr_then_issue_mocks() {
         run main
         [ "${status}" -eq 0 ]
         if [ "${type}" = Issue ]; then
-            [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read or remove its runaway-blocked marker — retrying next tick"* ]]
+            [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read or remove its runaway-blocked marker - retrying next tick"* ]]
         else
-            [[ "${output}" == *"Skipping PR #99 in org/repo: could not read or remove its runaway-blocked marker — retrying next tick"* ]]
+            [[ "${output}" == *"Skipping PR #99 in org/repo: could not read or remove its runaway-blocked marker - retrying next tick"* ]]
         fi
         [[ "${output}" == *"errors: 1"* ]]
         [ ! -e "${TEST_TMP}/claude_log" ]
@@ -818,7 +818,7 @@ _main_pr_then_issue_mocks() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read its invocation counters — retrying next tick"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read its invocation counters - retrying next tick"* ]]
     [[ "${output}" != *"notified start"* ]]
     [[ "${output}" != *"agent invocations without converging"* ]]
     [[ "${output}" == *"errors: 1"* ]]
@@ -854,7 +854,7 @@ _backstop_verdict() {
         run --separate-stderr _backstop_verdict Issue 9 1 2
         [ "${status}" -eq 0 ]
         [ "${output}" = unknown ]
-        [[ "${stderr}" == *"state runaway-backstop printed an answer the shell cannot read — cannot tell whether Issue #9 has used up its invocations"* ]]
+        [[ "${stderr}" == *"state runaway-backstop printed an answer the shell cannot read - cannot tell whether Issue #9 has used up its invocations"* ]]
     done
     tool_stub_answer 1 worked$'\n' state runaway-backstop
     run --separate-stderr _backstop_verdict Issue 9 1 2
@@ -880,7 +880,7 @@ _backstop_verdict() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping PullRequest #5 in org/repo: could not tell whether it has used up its invocations — retrying next tick"* ]]
+    [[ "${output}" == *"Skipping PullRequest #5 in org/repo: could not tell whether it has used up its invocations - retrying next tick"* ]]
     [[ "${output}" != *"notified start"* ]]
     [[ "${output}" != *"agent invocations without converging"* ]]
     [[ "${output}" == *"errors: 1"* ]]
@@ -893,7 +893,7 @@ _backstop_verdict() {
     tool_stub_answer 3 "" state runaway-backstop
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not tell whether it has used up its invocations — retrying next tick"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not tell whether it has used up its invocations - retrying next tick"* ]]
     [[ "${output}" != *"notified start"* ]]
     [[ "${output}" != *"agent invocations without converging"* ]]
     [[ "${output}" == *"errors: 1"* ]]
@@ -909,7 +909,7 @@ _backstop_verdict() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #10 in org/repo used 0 agent invocations without converging — marking Blocked"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo used 0 agent invocations without converging - marking Blocked"* ]]
     [ ! -e "${TEST_TMP}/claude_log" ]
 
     tool_stub_answer 0 worked$'\n' state runaway-backstop
@@ -934,7 +934,7 @@ _backstop_verdict() {
 
         run main
         [ "${status}" -eq 0 ]
-        [[ "${output}" == *"Skipping PR #5 in org/repo: could not read its invocation counters — retrying next tick"* ]]
+        [[ "${output}" == *"Skipping PR #5 in org/repo: could not read its invocation counters - retrying next tick"* ]]
         [[ "${output}" != *"idle budget exhausted"* ]]
         [[ "${output}" != *"re-running"* ]]
         [[ "${output}" != *"re-invoking"* ]]
@@ -957,7 +957,7 @@ _backstop_verdict() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read its invocation counters — retrying next tick"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo: could not read its invocation counters - retrying next tick"* ]]
     [[ "${output}" != *"blocked no plan"* ]]
     [[ "${output}" != *"re-invoking"* ]]
     [[ "${output}" == *"errors: 1"* ]]
@@ -980,7 +980,7 @@ _backstop_verdict() {
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"state marker failed (exit 3); taking its answer as unknown"* ]]
     [[ "${output}" != *"self-heal"* ]]
-    [[ "${output}" == *"Issue #10 in org/repo unchanged — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo unchanged - skipping"* ]]
 }
 
 @test "main keeps the invocation counters when the tool cannot read them after a non-agentic rebase (#252)" {
@@ -995,7 +995,7 @@ _backstop_verdict() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Could not read the invocation counters of PR #5 in org/repo — its idle budget is not reset this time"* ]]
+    [[ "${output}" == *"Could not read the invocation counters of PR #5 in org/repo - its idle budget is not reset this time"* ]]
     [[ "${output}" != *"idle budget reset"* ]]
     [[ "${output}" == *"errors: 1"* ]]
     [ "$(cat "${SESSION_BASE_DIR}/PullRequest_5.invocations")" = "3 3" ]
@@ -1017,7 +1017,7 @@ _backstop_verdict() {
 
         run main
         [ "${status}" -eq 1 ]
-        [[ "${output}" == *"Issue #10 in org/repo: agent container failed before Claude started, and its infra-failure count could not be read — nothing recorded, retrying next tick"* ]]
+        [[ "${output}" == *"Issue #10 in org/repo: agent container failed before Claude started, and its infra-failure count could not be read - nothing recorded, retrying next tick"* ]]
         [[ "${output}" != *"BLOCKED"* ]]
         [[ "${output}" != *"recorded pre-flight"* ]]
         [[ "${output}" == *"errors: 1"* ]]
@@ -1059,8 +1059,8 @@ _backstop_verdict() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"state rate-limit failed (exit 3); taking its answer as unknown"* ]]
-    [[ "${output}" == *"Skipping Issue #1 in org/repo: could not read whether owner org is rate-limited — retrying next tick"* ]]
-    [[ "${output}" != *"is rate-limited — skipping all actionable items"* ]]
+    [[ "${output}" == *"Skipping Issue #1 in org/repo: could not read whether owner org is rate-limited - retrying next tick"* ]]
+    [[ "${output}" != *"is rate-limited - skipping all actionable items"* ]]
     [[ "${output}" != *"notified Issue #1"* ]]
     [[ "${output}" == *"errors: 1"* ]]
     [ ! -e "${TEST_TMP}/claude_log" ]
@@ -1072,7 +1072,7 @@ _backstop_verdict() {
     }
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Skipping Issue #1 in org/repo: could not read whether owner org is rate-limited — retrying next tick"* ]]
+    [[ "${output}" == *"Skipping Issue #1 in org/repo: could not read whether owner org is rate-limited - retrying next tick"* ]]
     [[ "${output}" != *"notified Issue #1"* ]]
     [ "$(cat "${TEST_TMP}/claude_log")" = "Issue #2" ]
 }

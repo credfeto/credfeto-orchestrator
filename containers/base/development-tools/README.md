@@ -7,7 +7,7 @@ Built and pushed to `ghcr.io/<owner>/development-tools:latest` daily by
 
 This image packages the full CI/CD and linting toolchain used by the
 credfeto orchestrator. It intentionally contains no application source,
-entrypoint scripts, or user workspace — those belong in a customisation
+entrypoint scripts, or user workspace - those belong in a customisation
 layer that `FROM`s this image.
 
 ## What it installs
@@ -46,7 +46,7 @@ daily build, so these packages pick up Debian's updates without a change here.
 | `procps` | `ps`, `pkill` and `free`, needed by .NET benchmark tooling |
 | `python3` | Python 3 runtime |
 | `python3-pip` | Python package installer |
-| `python3-venv` | Provides `ensurepip`/the `venv` module — without it `python3 -m venv` fails outright |
+| `python3-venv` | Provides `ensurepip`/the `venv` module - without it `python3 -m venv` fails outright |
 | `shfmt` | Shell formatter and parser; the Claude Code hooks parse every Bash command with `shfmt --tojson`. Taken from Debian rather than the upstream release binary, whose bundled Go standard library can carry CVEs until upstream rebuilds it |
 | `sqlite3` | SQLite CLI |
 | `tini` | Minimal PID 1 / signal forwarder |
@@ -213,7 +213,7 @@ afterwards.
 **`python3 -m venv` round-trip.** A throwaway virtual environment is created
 in `/tmp`, its bundled `pip` is invoked with `--version` to confirm
 `ensurepip` actually worked, and the venv is then removed. This is what
-`python3-venv` exists to provide — without it, `python3 -m venv` fails
+`python3-venv` exists to provide - without it, `python3 -m venv` fails
 outright rather than producing a working environment (#1289).
 
 SSH authentication and mount-dependent checks are intentionally deferred to
@@ -245,7 +245,7 @@ available at image build time.
   between the time it is written and the time the image is built.
 
 - **Restrict `GH_ENTERPRISE_TOKEN` scope.** The placeholder token currently
-  has no intrinsic scope — its real power comes from whatever the upstream
+  has no intrinsic scope - its real power comes from whatever the upstream
   proxy exchanges it for. Add a short token lifetime (rotating frequently)
   and an allowlist of permitted GitHub API paths in the proxy to minimise the
   blast radius of a leaked token.

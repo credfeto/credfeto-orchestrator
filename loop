@@ -8,7 +8,7 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SLEEP_SECONDS=300
 
 # A failed source must stop the script immediately rather than leaving die/success/info/warn/
-# is_ai_agent silently undefined — without this fallback, every call site below degrades to a
+# is_ai_agent silently undefined - without this fallback, every call site below degrades to a
 # "command not found" no-op instead of the loud failure it depends on (confirmed incident: this
 # let a stripped-down test fixture missing lib/ fall through into the real while-loop body
 # instead of dying at the oneshot-not-executable check, #1185 review).
@@ -23,10 +23,10 @@ source "${SCRIPT_DIR}/lib/core" \
 # and unlike the systemd path there is no timer to recover it (#1104).
 update_scripts() {
     git -C "${SCRIPT_DIR}" switch main \
-        || die "Failed to switch to main branch in ${SCRIPT_DIR} — stopping rather than running stale or wrong-branch code"
+        || die "Failed to switch to main branch in ${SCRIPT_DIR} - stopping rather than running stale or wrong-branch code"
 
     if ! timeout 60 git -C "${SCRIPT_DIR}" pull; then
-        warn "git pull failed or timed out in ${SCRIPT_DIR} — continuing with the existing checkout"
+        warn "git pull failed or timed out in ${SCRIPT_DIR} - continuing with the existing checkout"
     fi
 }
 
@@ -38,11 +38,11 @@ main() {
     local iteration=0
     while true; do
         iteration=$((iteration + 1))
-        info "Iteration ${iteration} — updating scripts..."
+        info "Iteration ${iteration} - updating scripts..."
         update_scripts
-        info "Iteration ${iteration} — running oneshot..."
+        info "Iteration ${iteration} - running oneshot..."
         "${SCRIPT_DIR}/oneshot"
-        success "Iteration ${iteration} complete — sleeping ${SLEEP_SECONDS}s"
+        success "Iteration ${iteration} complete - sleeping ${SLEEP_SECONDS}s"
         sleep "${SLEEP_SECONDS}"
     done
 }

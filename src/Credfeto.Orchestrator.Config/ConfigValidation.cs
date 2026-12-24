@@ -63,7 +63,7 @@ public static class ConfigValidation
 
         if (!ghProxy && !IsRegularFile(hosts))
         {
-            lines.Add(ErrorPrefix + hosts + " is missing — run 'gh auth login' first");
+            lines.Add(ErrorPrefix + hosts + " is missing - run 'gh auth login' first");
         }
 
         if (!string.IsNullOrEmpty(owner))
@@ -113,7 +113,7 @@ public static class ConfigValidation
     {
         if (!IsRegularFile(tokenFile))
         {
-            lines.Add(ErrorPrefix + tokenFile + " is missing — create it with the Claude OAuth token (chmod 600)");
+            lines.Add(ErrorPrefix + tokenFile + " is missing - create it with the Claude OAuth token (chmod 600)");
 
             return;
         }
@@ -127,7 +127,7 @@ public static class ConfigValidation
                     + tokenFile
                     + " is unsafe ("
                     + problem
-                    + ") — must be a regular file you own with permissions 600 (run: chmod 600 "
+                    + ") - must be a regular file you own with permissions 600 (run: chmod 600 "
                     + tokenFile
                     + ")"
             );

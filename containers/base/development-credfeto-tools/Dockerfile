@@ -8,7 +8,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # ---- Build-time arguments ----------------------------------------------------
 # Resolved by build-development-credfeto-tools.yml via the nuget-latest-versions
-# composite action — a hash of the latest stable (non-pre-release) version of
+# composite action - a hash of the latest stable (non-pre-release) version of
 # every tool this image installs, so the layers below only re-run when one of
 # them actually ships a new stable release (not on a blind daily schedule, and
 # not on a pre-release push).
@@ -21,7 +21,7 @@ ARG CREDFETO_FUNFAIR_TOOLS_CACHE_BUST
 LABEL credfeto.tools-version-hash="${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}"
 
 # NuGet.Config, NUGET_PACKAGES, and claude-code are already baked in by
-# development-dotnet-tools (this image's base) — nothing to redo here.
+# development-dotnet-tools (this image's base) - nothing to redo here.
 
 # ---- .NET global tools: first-party Credfeto.*/FunFair.* packages ------------
 # These are org-owned packages this project actively ships (see
@@ -35,7 +35,7 @@ LABEL credfeto.tools-version-hash="${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}"
 #   - failure on one tool doesn't blow away the cache for the others.
 # `: ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}` substitutes the ARG into the command
 # text (no-op shell `:` discards it) so the buildkit cache key for every layer
-# includes the cache-bust value — the layers re-install in lockstep when the
+# includes the cache-bust value - the layers re-install in lockstep when the
 # ARG changes (i.e. when any one of these tools ships a new version).
 # `--allow-roll-forward` writes rollForward into each tool's runtimeconfig, so
 # a tool built for an older .NET runtime than the image ships (for example a tool
@@ -82,7 +82,7 @@ RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install
 RUN su developer -c ": ${CREDFETO_FUNFAIR_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward Credfeto.Git.Mcp"
 
 # dotnet- subcommand aliases. Several tools install only as `<name>` but
-# agents invoke them via `dotnet <name>` subcommand syntax — which makes
+# agents invoke them via `dotnet <name>` subcommand syntax - which makes
 # the dotnet CLI look for `dotnet-<name>` on PATH. Without the alias the
 # call fails with "Could not execute because the specified command or
 # file was not found". Bake them into the image. Idempotent: ln -sf overwrites.
@@ -112,7 +112,7 @@ RUN su developer -c "dotnet tool list -g" > /tmp/dotnet-tools-list.txt \
 
 # ---- Build-time sanity check ------------------------------------------------
 # Fails the build (not the agent at runtime) if any tool this image installs
-# is missing — fails fast at this layer instead of surfacing two images
+# is missing - fails fast at this layer instead of surfacing two images
 # downstream in development-full's full-stack check.
 # hadolint ignore=DL3059
 RUN set -e; \

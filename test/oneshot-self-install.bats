@@ -256,7 +256,7 @@ _assert_kept_with_warning() {
     _feed_package 1.0.0.2-main
     run --separate-stderr _install
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"discovery feed-response-field failed (exit 70) — reading the feed with jq instead"* ]]
+    [[ "${stderr}" == *"discovery feed-response-field failed (exit 70) - reading the feed with jq instead"* ]]
     [ "$(grep -c 'reading the feed with jq instead' <<< "${stderr}")" -eq 3 ]
     _assert_current 1.0.0.2-main
 }

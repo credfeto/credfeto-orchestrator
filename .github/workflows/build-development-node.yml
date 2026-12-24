@@ -1,7 +1,7 @@
 ---
 name: "Build development-node base image"
 
-# Build and push the development-node base image — Node.js v24.x, Bun runtime,
+# Build and push the development-node base image - Node.js v24.x, Bun runtime,
 # and global npm CLIs (markdownlint-cli2, markdownlint-cli,
 # stylelint, eslint, block-no-verify).
 # Note: claude-code is installed via apt in the development-full stage.
@@ -10,7 +10,7 @@ name: "Build development-node base image"
 #   :latest       what consumers resolve by default
 #
 # Pushes to GitHub Container Registry (ghcr.io). Auth via the workflow's
-# built-in GITHUB_TOKEN — no extra secrets to manage.
+# built-in GITHUB_TOKEN - no extra secrets to manage.
 
 on:
   workflow_run:  # zizmor: ignore[dangerous-triggers] main-only chain: skips pull_request runs, checks out the default branch
@@ -26,7 +26,7 @@ on:
       - ".github/workflows/build-development-node.yml"
       - ".github/actions/trivy-scan/**"
   pull_request:
-    # No paths: filter here (unlike push above) — this workflow must always
+    # No paths: filter here (unlike push above) - this workflow must always
     # run and report a status on every PR to main, since it is a required
     # status check (see .github/actions/pr-touches-paths). It skips straight
     # to a trivial success when the PR doesn't touch anything relevant.
@@ -73,7 +73,7 @@ jobs:
             .github/workflows/build-development-node.yml
             .github/actions/trivy-scan/
 
-      # GITHUB_TOKEN is automatically provided by GitHub Actions — no secret
+      # GITHUB_TOKEN is automatically provided by GitHub Actions - no secret
       # configuration required. It has packages:write permission declared above.
       - name: "Log in to GHCR"
         if: ${{ steps.relevance.outputs.relevant == 'true' }}
@@ -127,7 +127,7 @@ jobs:
         shell: "bash"
         run: |
           {
-            echo "## development-node image built (not pushed — pull_request run)"
+            echo "## development-node image built (not pushed - pull_request run)"
             echo ""
             echo "Verified the Dockerfile builds; nothing was pushed to \`${REGISTRY}\`."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -138,12 +138,12 @@ jobs:
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
 
-      - name: "Summarise (skipped — no relevant changes)"
+      - name: "Summarise (skipped - no relevant changes)"
         if: ${{ steps.relevance.outputs.relevant != 'true' }}
         shell: "bash"
         run: |
           {
             echo "## development-node build skipped"
             echo ""
-            echo "No changed file touched a watched path — nothing to rebuild."
+            echo "No changed file touched a watched path - nothing to rebuild."
           } >> "$GITHUB_STEP_SUMMARY"

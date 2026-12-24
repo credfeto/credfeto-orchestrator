@@ -143,5 +143,5 @@ working at build time.
 
 - **Audit `block-no-verify` placement.** Ensure the git hook that invokes
   `block-no-verify` is installed in a path that itself cannot be overridden by
-  `core.hooksPath` — the tool guards against the override but the hook must
+  `core.hooksPath` - the tool guards against the override but the hook must
   fire first.

@@ -525,7 +525,7 @@ stub_open_prs_and_commits() {
 }
 
 @test "tag_pr_closed_issue still tags a PR that is already Blocked for an unrelated reason (#1103 review)" {
-    # tag_pr_closed_issue itself must not special-case an existing Blocked label — the PR may be
+    # tag_pr_closed_issue itself must not special-case an existing Blocked label - the PR may be
     # blocked for a totally unrelated reason (CI timeout, a human block) and still need the
     # closed-issue investigation comment posted for the first time. Deduplication against
     # repeated calls belongs to the caller (a marker file), not this function.
@@ -647,7 +647,7 @@ STUBEOF
 @test "fetch_pr_json retries and succeeds after a transient gh failure (#1090)" {
     GH_ITEM_FETCH_RETRY_ATTEMPTS=3
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    # shellcheck disable=SC2016  # $n/$(...) are intentionally literal — evaluated inside the stub at run time
+    # shellcheck disable=SC2016  # $n/$(...) are intentionally literal - evaluated inside the stub at run time
     make_stub gh 'n=$(cat "'"${TEST_TMP}"'/ghcount" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > "'"${TEST_TMP}"'/ghcount"; [ "$n" -lt 2 ] && exit 1; printf "{}\n"'
     run fetch_pr_json 5
     [ "${status}" -eq 0 ]
@@ -665,7 +665,7 @@ STUBEOF
 @test "fetch_issue_json retries and succeeds after a transient gh failure (#1090)" {
     GH_ITEM_FETCH_RETRY_ATTEMPTS=3
     GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    # shellcheck disable=SC2016  # $n/$(...) are intentionally literal — evaluated inside the stub at run time
+    # shellcheck disable=SC2016  # $n/$(...) are intentionally literal - evaluated inside the stub at run time
     make_stub gh 'n=$(cat "'"${TEST_TMP}"'/ghcount" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > "'"${TEST_TMP}"'/ghcount"; [ "$n" -lt 2 ] && exit 1; printf "{}\n"'
     run fetch_issue_json 5
     [ "${status}" -eq 0 ]

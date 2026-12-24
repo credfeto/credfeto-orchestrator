@@ -218,7 +218,7 @@ container-log=/log" ]
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
     [ ! -f "${TEST_TMP}/sync_log" ]
-    [[ "${output}" == *"Could not build the session prompt for PullRequest #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Could not build the session prompt for PullRequest #5 in org/repo - skipping this item for now"* ]]
 }
 
 @test "main skips an issue whose launch prompt the tool cannot build, with no session (#252)" {
@@ -238,7 +238,7 @@ container-log=/log" ]
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
     [ ! -f "${TEST_TMP}/claude_md_log" ]
-    [[ "${output}" == *"Could not build the session prompt for Issue #6 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Could not build the session prompt for Issue #6 in org/repo - skipping this item for now"* ]]
 }
 
 @test "_build_plan_approval_instruction, the one prompt text left in bash, is word for word the tool's two templates (#252)" {

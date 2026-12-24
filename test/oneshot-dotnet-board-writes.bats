@@ -129,7 +129,7 @@ take_gh_calls_without_filters() {
         run --separate-stderr update_workflow_status Issue 42 Approved
         [ "${status}" -eq 0 ]
         [[ "${stderr}" == *"fake-orchestrator discovery board-response-field could not read the response (exit ${code})"* ]]
-        [[ "${stderr}" == *"Workflow: failed to get node ID for Issue #42 — skipping board update"* ]]
+        [[ "${stderr}" == *"Workflow: failed to get node ID for Issue #42 - skipping board update"* ]]
         [ "$(cat "${TEST_TMP}/gh_calls")" = "api repos/o/r/issues/42" ]
     done
 }
@@ -149,7 +149,7 @@ take_gh_calls_without_filters() {
     printf 'PVTI_a\nPVTI_b\n' > "${TEST_TMP}/answer_board-response-field_added-item-id"
     run --separate-stderr update_workflow_status Issue 42 Approved
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"Workflow: failed to add Issue #42 to project — skipping board update"* ]]
+    [[ "${stderr}" == *"Workflow: failed to add Issue #42 to project - skipping board update"* ]]
     [ "$(cat "${TEST_TMP}/invalidated")" = invalidated ]
     [ "$(grep -c updateProjectV2ItemFieldValue "${TEST_TMP}/gh_calls")" -eq 0 ]
 }
@@ -161,7 +161,7 @@ take_gh_calls_without_filters() {
     printf 'GraphQL: Could not resolve to a node' > "${TEST_TMP}/fail_add"
     run --separate-stderr update_workflow_status Issue 42 Approved
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"Workflow: failed to add Issue #42 to project — GraphQL: Could not resolve to a node — skipping board update"* ]]
+    [[ "${stderr}" == *"Workflow: failed to add Issue #42 to project - GraphQL: Could not resolve to a node - skipping board update"* ]]
     [ "$(cat "${TEST_TMP}/invalidated")" = invalidated ]
     # No field write, and the failed response never reached the tool
     [ "$(grep -c updateProjectV2ItemFieldValue "${TEST_TMP}/gh_calls")" -eq 0 ]
@@ -175,7 +175,7 @@ take_gh_calls_without_filters() {
     printf 'HTTP 404' > "${TEST_TMP}/fail_node"
     run --separate-stderr update_workflow_status Issue 42 Approved
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"Workflow: failed to get node ID for Issue #42 — skipping board update"* ]]
+    [[ "${stderr}" == *"Workflow: failed to get node ID for Issue #42 - skipping board update"* ]]
     [[ "${stderr}" != *"HTTP 404"* ]]
     [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
     [ ! -f "${TEST_TMP}/cmd_args" ]

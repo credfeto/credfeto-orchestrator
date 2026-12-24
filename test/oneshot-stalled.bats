@@ -319,7 +319,7 @@ _session_outcome() {
         run --separate-stderr _session_outcome 1 0 0
         [ "${status}" -eq 0 ]
         [ "${output}" = unknown ]
-        [[ "${stderr}" == *"state session-outcome printed an answer the shell cannot read — cannot tell whether the session stalled"* ]]
+        [[ "${stderr}" == *"state session-outcome printed an answer the shell cannot read - cannot tell whether the session stalled"* ]]
     done
     tool_stub_answer 1 stalled$'\n' state session-outcome
     run --separate-stderr _session_outcome 1 0 0
@@ -532,7 +532,7 @@ STUBEOF
     tool_stub_answer 0 STALLED$'\n' state session-outcome
     run --separate-stderr record_session_outcome "PullRequest" "7" 1
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"PullRequest #7 in ${REPO_FULL}: could not tell whether the session stalled — not recording it for the daily digest and not alerting"* ]]
+    [[ "${stderr}" == *"PullRequest #7 in ${REPO_FULL}: could not tell whether the session stalled - not recording it for the daily digest and not alerting"* ]]
     [[ "${stderr}" != *"session stalled ("* ]]
     for exit_code in 2 3; do
         tool_stub_answer "${exit_code}" "" state session-outcome

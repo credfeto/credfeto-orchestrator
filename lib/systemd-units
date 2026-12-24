@@ -11,7 +11,7 @@ ORCHESTRATOR_TIMER_INTERVAL="${ORCHESTRATOR_TIMER_INTERVAL:-30sec}"
 
 # Upper bound on how long the ExecStartPre steps plus oneshot itself may run before systemd
 # kills the unit and reports it failed. Type=oneshot has NO start timeout by default (infinity),
-# so a single network hang anywhere in the unit — e.g. the self-update git fetch below — would
+# so a single network hang anywhere in the unit - e.g. the self-update git fetch below - would
 # otherwise leave the service permanently "activating" and the timer would never fire again,
 # silently stopping the orchestrator until a human notices and manually intervenes (#1098). Set
 # comfortably above oneshot's own AGENT_TIMEOUT_MINUTES (default 90) plus the pre-check that can
@@ -162,21 +162,21 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${owner_uid}/bus
 Environment=SSH_AUTH_SOCK=${ssh_socket}
 # Declared explicitly, rather than relying on systemd's generic INVOCATION_ID, so oneshot's
 # self-update staleness check (#1298) has an unambiguous, unit-specific signal that the
-# ExecStartPre self-update below actually ran immediately before it — INVOCATION_ID is set for
+# ExecStartPre self-update below actually ran immediately before it - INVOCATION_ID is set for
 # ANY systemd unit's main process, including a manual shell that happens to be a descendant of an
 # unrelated systemd --user session, which would otherwise wrongly gate a manual/interactive run.
 Environment=ORCHESTRATOR_SELF_UPDATE_MANAGED=1
 WorkingDirectory=${repo_dir}
 # Defense-in-depth self-heal (#1232): after a host reboot, \${owner_home}/.local (including
 # .local/share/containers, rootless Podman's storage/layer directory) was found root-owned,
-# breaking Podman's first pull with \"mkdir .../containers/storage/libpod: permission denied\" —
+# breaking Podman's first pull with \"mkdir .../containers/storage/libpod: permission denied\" -
 # root cause unconfirmed (ai/local/debugging.instructions.md). Placed as the very first
 # ExecStartPre, ahead of every other step below (including the REPO_DIR ownership-heal and
-# self-update steps), so a recurrence self-heals before anything else in the unit — including
-# oneshot's own podman invocation — can fail because of it. Same '+'/'-' prefix rationale,
+# self-update steps), so a recurrence self-heals before anything else in the unit - including
+# oneshot's own podman invocation - can fail because of it. Same '+'/'-' prefix rationale,
 # detect-before-write '\`find\`' idiom, repeated '-print -quit' (instead of \\( -o \\)) to dodge
 # systemd's own Exec-line escape handling, and avoidance of the Exec-line \`%U\` specifier as the
-# REPO_DIR heal below — see that heal's comment for why. Two differences from it: mkdir -p runs
+# REPO_DIR heal below - see that heal's comment for why. Two differences from it: mkdir -p runs
 # unconditionally first (cheap, and succeeds as root even when .local is currently root-owned or
 # missing outright, unlike REPO_DIR which always exists), and the find is bounded with -maxdepth 0
 # to a single stat rather than a full walk, since .local/share/containers can be many GB and a full
@@ -211,21 +211,21 @@ ExecStartPre=+-/bin/sh -c '[ -z \"\$(/usr/bin/find \"${repo_dir}\" -not -user ${
 # orchestrator from running with whatever was last successfully pulled (#1098). Genuine repo
 # corruption still surfaces via oneshot's own git error handling once it starts. The merge step
 # retries once, clearing any stale *.lock file anywhere under .git first, if the first attempt
-# fails — a lock left by a previous merge killed mid-write (e.g. by this same timeout) otherwise
+# fails - a lock left by a previous merge killed mid-write (e.g. by this same timeout) otherwise
 # wedges every subsequent merge identically, forever, since git never clears a stale lock on its
 # own (#1298). A merge killed while updating the branch ref leaves its lock at
 # .git/refs/heads/<branch>.lock, not directly under .git/, so this must search recursively rather
 # than glob only the top level. Deletion is age-gated (-mmin +1, comfortably above this step's own
 # 30-second timeout): REPO_DIR is the SAME checkout for every --owner variant installed for this
 # user, so an unconditional delete could remove a lock a DIFFERENT concurrently-running unit's
-# merge is still legitimately holding, not just one left by a killed process — the age gate is
+# merge is still legitimately holding, not just one left by a killed process - the age gate is
 # what tells a genuinely stale lock (older than any merge this step could still be running) apart
 # from a sibling unit's merge being in flight right now (#1298 review). oneshot's own
 # git_commits_behind check (lib/git) is the backstop if even the retry does not converge.
 ExecStartPre=-/usr/bin/timeout 60 /usr/bin/git -C \"${repo_dir}\" fetch origin
 ExecStartPre=-/usr/bin/timeout 30 /bin/sh -c 'git -C \"${repo_dir}\" merge --ff-only origin/main || { find \"${repo_dir}\"/.git -name \"*.lock\" -mmin +1 -delete; git -C \"${repo_dir}\" merge --ff-only origin/main; }'
 # -f scopes this to the ssh-agent bound to THIS instance's own socket, not every ssh-agent
-# belonging to this user — an unscoped 'pkill -u <user> ssh-agent' kills the agent of any other
+# belonging to this user - an unscoped 'pkill -u <user> ssh-agent' kills the agent of any other
 # concurrently-running instance (--owner variants share the same User=) or interactive session
 # for this user (#1098).
 ExecStartPre=-/usr/bin/pkill -u ${user} -f \"ssh-agent -a ${ssh_socket}\"
@@ -271,7 +271,7 @@ ExecStart=${exec_start}
 # TimeoutStopSec bounds the grace period so a hung teardown cannot delay shutdown indefinitely.
 ${exec_stop}
 TimeoutStopSec=${ORCHESTRATOR_TIMEOUT_STOP_SEC}
-# Security hardening — limit the blast radius if the service is compromised.
+# Security hardening - limit the blast radius if the service is compromised.
 # PrivateTmp is deliberately NOT set: rootless Podman keeps a long-lived pause
 # process that holds the namespace it is first created in, and under PrivateTmp the
 # private (empty) /var/tmp leaks into that persistent process, breaking every later
@@ -279,12 +279,12 @@ TimeoutStopSec=${ORCHESTRATOR_TIMEOUT_STOP_SEC}
 # in a container with its own filesystem, so PrivateTmp adds little isolation here.
 # ProtectSystem=full makes /usr, /boot, and /etc read-only; the home directory
 # and /dev remain writable (rootless Podman needs /dev/fuse for fuse-overlayfs).
-# CapabilityBoundingSet is restricted to CAP_SETUID/CAP_SETGID — the only caps
+# CapabilityBoundingSet is restricted to CAP_SETUID/CAP_SETGID - the only caps
 # rootless Podman needs: its setuid helpers newuidmap/newgidmap require them to
 # map the owner subuid/subgid ranges. An empty set (or dropping these) masks the
 # file capabilities on those helper binaries, breaking container start with
 # \"newuidmap: Could not set caps\". AmbientCapabilities stays empty so the
-# long-running service process itself holds no capabilities — newuidmap gains
+# long-running service process itself holds no capabilities - newuidmap gains
 # CAP_SETUID transiently from its own file caps for the moment it runs.
 # NoNewPrivileges must stay off: with it on, the kernel ignores the newuidmap
 # file capabilities on exec, which also breaks the userns setup. Granting the
@@ -322,13 +322,13 @@ Type=oneshot
 User=${user}
 # Bounded so a blackholed webhook host cannot leave this stuck in 'activating' forever. Without
 # it a hung notifier would coalesce every later OnFailure= activation into the existing job and
-# silently stop alerting — the same class of stall as #1098, reintroduced in the alerting path.
+# silently stop alerting - the same class of stall as #1098, reintroduced in the alerting path.
 TimeoutStartSec=${ORCHESTRATOR_NOTIFY_TIMEOUT_START_SEC}
 # No OnFailure= here: if reporting a failure itself fails there is nothing further to escalate
 # to, and a unit that triggered itself on failure would loop.
 ExecStart=${repo_dir}/notify-unit-failure ${service_name}.service
-# Hardening. Unlike the main unit — which must keep NoNewPrivileges=no and CAP_SETUID/CAP_SETGID
-# for rootless podman's newuidmap/newgidmap helpers (see its own comments) — this unit only runs
+# Hardening. Unlike the main unit - which must keep NoNewPrivileges=no and CAP_SETUID/CAP_SETGID
+# for rootless podman's newuidmap/newgidmap helpers (see its own comments) - this unit only runs
 # grep/journalctl/jq/curl, so it can take the strict settings. Do NOT propagate these back to the
 # main unit; its looser posture is deliberate and documented there.
 NoNewPrivileges=yes

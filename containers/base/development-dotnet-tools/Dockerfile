@@ -8,7 +8,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # ---- Build-time arguments ----------------------------------------------------
 # Resolved by build-development-dotnet-tools.yml via the nuget-latest-versions
-# composite action — a hash of the latest stable (non-pre-release) version of
+# composite action - a hash of the latest stable (non-pre-release) version of
 # every tool this image installs, so the layers below only re-run when one of
 # them actually ships a new stable release (not on a blind daily schedule, and
 # not on a pre-release push).
@@ -18,7 +18,7 @@ ARG STABLE_TOOLS_CACHE_BUST
 # NuGet.Config is baked in root:root mode 0444 so the agent (running as the
 # unprivileged `developer` user) can read it but cannot modify, delete, or
 # replace it in place. The full /home/developer/.nuget/{,NuGet/} hierarchy is
-# also root-owned 0755 — that prevents the agent from `rm`ing the locked-down
+# also root-owned 0755 - that prevents the agent from `rm`ing the locked-down
 # NuGet subdir or swapping the file via a parent rename within .nuget itself.
 #
 # Because /home/developer/.nuget is now root-owned, dotnet's default package
@@ -67,7 +67,7 @@ RUN mkdir -p /home/developer/.nuget/NuGet \
     && mkdir -p /home/developer/.nuget-cache \
     && chown -R developer:developer /home/developer/.nuget-cache
 
-# ---- Claude Code (apt install — keyring baked in development-tools) ----------
+# ---- Claude Code (apt install - keyring baked in development-tools) ----------
 # Installed here rather than in development-node because claude-code releases
 # more frequently than Node/npm globals. The keyring and apt sources list entry
 # were added in development-tools. STABLE_TOOLS_CACHE_BUST busts this layer
@@ -93,7 +93,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 #   - failure on one tool doesn't blow away the cache for the others.
 # `: ${STABLE_TOOLS_CACHE_BUST}` substitutes the ARG into the command text
 # (no-op shell `:` discards it) so the buildkit cache key for every layer
-# includes the cache-bust value — the layers re-install in lockstep when the
+# includes the cache-bust value - the layers re-install in lockstep when the
 # ARG changes (i.e. when any one of these tools ships a new version).
 # `--allow-roll-forward` writes rollForward into each tool's runtimeconfig, so
 # a tool built for an older .NET runtime than the image ships (TSQLLint targets
@@ -110,7 +110,7 @@ RUN su developer -c ": ${STABLE_TOOLS_CACHE_BUST}; dotnet tool install -g --allo
 RUN su developer -c ": ${STABLE_TOOLS_CACHE_BUST}; dotnet tool install -g --allow-roll-forward dotnet-script"
 
 # dotnet- subcommand aliases. Several tools install only as `<name>` but
-# agents invoke them via `dotnet <name>` subcommand syntax — which makes
+# agents invoke them via `dotnet <name>` subcommand syntax - which makes
 # the dotnet CLI look for `dotnet-<name>` on PATH. Without the alias the
 # call fails with "Could not execute because the specified command or
 # file was not found". Bake them into the image. Idempotent: ln -sf overwrites.
@@ -141,7 +141,7 @@ RUN su developer -c "dotnet tool list -g" > /tmp/dotnet-tools-list.txt \
 
 # ---- Build-time sanity check ------------------------------------------------
 # Fails the build (not the agent at runtime) if claude-code or any tool this
-# image installs is missing — fails fast at this layer instead of surfacing
+# image installs is missing - fails fast at this layer instead of surfacing
 # three images downstream in development-full's full-stack check.
 # hadolint ignore=DL3059
 RUN set -e; \

@@ -125,7 +125,7 @@ run_hook() {
 }
 
 @test "a command substitution invoking tool install is blocked" {
-    # shellcheck disable=SC2016  # literal $(...) — must reach the hook unexpanded
+    # shellcheck disable=SC2016  # literal $(...) - must reach the hook unexpanded
     run_hook 'x=$(dotnet tool install -g Foo.Bar)'
     [ "${status}" -eq 2 ]
 }

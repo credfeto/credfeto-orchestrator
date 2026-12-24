@@ -3,7 +3,7 @@
 FROM ghcr.io/credfeto/development-tools:latest
 
 # ---- Build-time arguments ----------------------------------------------------
-# Pin CLI/runtime versions for reproducibility. Bump deliberately — unpinned
+# Pin CLI/runtime versions for reproducibility. Bump deliberately - unpinned
 # installs silently pick up the latest and can break in lockstep across all
 # users (same policy as containers/base/development-tools/Dockerfile).
 ARG NODE_MAJOR=24
@@ -40,7 +40,7 @@ ENV NPM_CONFIG_REGISTRY=https://npm.markridgwell.com/
 
 # ---- Node.js via NodeSource --------------------------------------------------
 # The NodeSource apt repository is configured directly (mirroring what
-# setup_24.x itself does) instead of piping that script to bash — avoids
+# setup_24.x itself does) instead of piping that script to bash - avoids
 # executing remotely-fetched code without integrity verification. The signing
 # key is checked against a pinned SHA256 before being dearmored into a keyring
 # that apt then verifies the repo's Release file against.
@@ -89,7 +89,7 @@ RUN ARCH=$(dpkg --print-architecture) \
 #   the agent reaches for when a project doesn't ship its own.
 # block-no-verify: security guard that blocks `git --no-verify` and
 #   core.hooksPath overrides.
-# Note: claude-code is installed via apt in development-full — it changes more
+# Note: claude-code is installed via apt in development-full - it changes more
 # frequently than Node/npm globals and benefits from a dedicated apt source.
 RUN npm install -g "markdownlint-cli2@${MARKDOWNLINT_CLI2_VERSION}" \
     && npm install -g \
@@ -154,7 +154,7 @@ RUN set -e; \
     if ! ssh -V >/dev/null 2>&1; then \
         echo "FATAL sanity: ssh -V did not exit 0" >&2; exit 1; \
     fi; \
-    echo "== HTTPS clone (dnyw4l3n13/scratch — sacrificial sanity target) =="; \
+    echo "== HTTPS clone (dnyw4l3n13/scratch - sacrificial sanity target) =="; \
     rm -rf /tmp/sanity-clone-node; \
     GIT_CONFIG_SYSTEM=/dev/null git clone --depth 1 \
         https://github.com/dnyw4l3n13/scratch.git /tmp/sanity-clone-node; \

@@ -6,7 +6,7 @@
 # line; blank lines and #-comments are ignored.
 #
 # Assigning any of these changes how OTHER commands are located, parsed, or
-# attributed — word-splitting games (IFS), binary/loader hijack (PATH,
+# attributed - word-splitting games (IFS), binary/loader hijack (PATH,
 # LD_*), shell re-entry configuration (ENV, BASH_ENV), or git
 # identity/config/transport tampering (GIT_*, the #1105 bypass class).
 

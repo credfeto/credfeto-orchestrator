@@ -83,7 +83,7 @@ setup_gate_main() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"GitHub incident open (Incident with Git Operations, since 2026-11-04T10:15:00Z) — skipping work this tick"* ]]
+    [[ "${output}" == *"GitHub incident open (Incident with Git Operations, since 2026-11-04T10:15:00Z) - skipping work this tick"* ]]
     [ "$(grep -c 'skipping work this tick' <<<"${output}")" -eq 1 ]
     # No priorities fetch, no gh call, no session, and so no idle budget charged.
     [ ! -s "${CALLS}" ]
@@ -106,7 +106,7 @@ setup_gate_main() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"skipping work this tick"* ]]
-    [[ "${output}" == *"GitHub incident open (Incident with Pull Requests, since 2026-11-16T11:59:40Z, Pull Requests: degraded_performance) — minor, continuing"* ]]
+    [[ "${output}" == *"GitHub incident open (Incident with Pull Requests, since 2026-11-16T11:59:40Z, Pull Requests: degraded_performance) - minor, continuing"* ]]
     [ "$(grep -c 'minor, continuing' <<<"${output}")" -eq 1 ]
     grep -qx 'priorities_feed_stub' "${CALLS}"
 }
@@ -117,7 +117,7 @@ setup_gate_main() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"GitHub incident open (Git slow, since 2026-11-16T11:59:40Z) — skipping work this tick"* ]]
+    [[ "${output}" == *"GitHub incident open (Git slow, since 2026-11-16T11:59:40Z) - skipping work this tick"* ]]
     [[ "${output}" != *"minor, continuing"* ]]
     [ ! -s "${CALLS}" ]
 }

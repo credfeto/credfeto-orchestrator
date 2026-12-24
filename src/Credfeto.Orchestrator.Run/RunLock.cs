@@ -150,7 +150,7 @@ public sealed class RunLock
             message: Encoding.UTF8.GetBytes(
                 "Another oneshot instance is already running for '"
                     + (values.Owner.Length == 0 ? "global" : values.Owner)
-                    + "' — exiting cleanly"
+                    + "' - exiting cleanly"
             )
         );
 

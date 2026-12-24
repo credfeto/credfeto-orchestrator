@@ -95,7 +95,7 @@ public sealed class HostChecks
 
         return errors == 0
             || await this.DieAsync(
-                message: "Config validation failed — fix the above and re-run"u8.ToArray(),
+                message: "Config validation failed - fix the above and re-run"u8.ToArray(),
                 cancellationToken: cancellationToken
             );
     }
@@ -217,7 +217,7 @@ public sealed class HostChecks
                 message: new MessageBytes()
                     .Add("Signing key "u8)
                     .Add(key.Span)
-                    .Add(" is set in .env but not found in the GPG keyring — import it with "u8)
+                    .Add(" is set in .env but not found in the GPG keyring - import it with "u8)
                     .Add("'gpg --import <key-file>'"u8)
                     .ToArray()
             );
@@ -250,12 +250,12 @@ public sealed class HostChecks
                 notice: new MessageBytes()
                     .Add("Cannot preload SSH keys: the agent at `"u8)
                     .Add(socket.Value.Span)
-                    .Add("` is unreachable — the socket exists but nothing is listening on it."u8)
+                    .Add("` is unreachable - the socket exists but nothing is listening on it."u8)
                     .ToArray(),
                 die: new MessageBytes()
                     .Add("ssh-add: cannot connect to the agent at "u8)
                     .Add(socket.Value.Span)
-                    .Add(" — the socket exists but nothing is listening on it"u8)
+                    .Add(" - the socket exists but nothing is listening on it"u8)
                     .ToArray(),
                 cancellationToken: cancellationToken
             ),
@@ -266,14 +266,14 @@ public sealed class HostChecks
                 notice: new MessageBytes()
                     .Add("Cannot preload SSH keys: the keys of the agent at `"u8)
                     .Add(socket.Value.Span)
-                    .Add("` could not be checked — `"u8)
+                    .Add("` could not be checked - `"u8)
                     .Add(values.Command.Span)
                     .Add(" agent ssh-key-state` gave no answer (its exit status is in the run's log)."u8)
                     .ToArray(),
                 die: new MessageBytes()
                     .Add("Cannot tell whether the agent at "u8)
                     .Add(socket.Value.Span)
-                    .Add(" holds a key — "u8)
+                    .Add(" holds a key - "u8)
                     .Add(values.Command.Span)
                     .Add(" agent ssh-key-state gave no answer"u8)
                     .ToArray(),
@@ -339,9 +339,9 @@ public sealed class HostChecks
                 notice: new MessageBytes()
                     .Add("Cannot preload SSH keys: no SSH keys could be loaded into the agent at `"u8)
                     .Add(socket.Span)
-                    .Add("` — import a key with 'ssh-add <key-file>' on the host."u8)
+                    .Add("` - import a key with 'ssh-add <key-file>' on the host."u8)
                     .ToArray(),
-                die: "ssh-add: no SSH keys could be loaded — import a key with 'ssh-add <key-file>'"u8.ToArray(),
+                die: "ssh-add: no SSH keys could be loaded - import a key with 'ssh-add <key-file>'"u8.ToArray(),
                 cancellationToken: cancellationToken
             );
     }

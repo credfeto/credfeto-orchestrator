@@ -4,7 +4,7 @@
 # (user.name / user.email / user.signingkey) for the host operator.
 #
 # Keep this file in sync with container/CLAUDE.md / startup-check.sh's
-# git_eq verifications — those expect every key here to resolve.
+# git_eq verifications - those expect every key here to resolve.
 
 [core]
 	autocrlf = false
@@ -15,7 +15,7 @@
 	packedGitWindowSize = 512m
 	# Global pre-commit hook wiring. Lives in this file (not in entrypoint
 	# env) so every git invocation in the container picks it up regardless
-	# of process ancestry — env-var-injected config (GIT_CONFIG_*) doesn't
+	# of process ancestry - env-var-injected config (GIT_CONFIG_*) doesn't
 	# always propagate cleanly through the claude SDK's process tree, and
 	# we want hooks active for ALL agent commits, not just the ones whose
 	# bash inherited the right env. The startup-check sanity push uses

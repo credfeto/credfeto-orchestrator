@@ -279,7 +279,7 @@ load oneshot_helper
     tool_stub_answer_once 3 "" discovery pr-ci-gate
     run --separate-stderr pr_ci_gate 42 "${pr_json}"
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"discovery pr-ci-gate failed (exit 3) — cannot tell whether the pull request's CI checks are pending"* ]]
+    [[ "${stderr}" == *"discovery pr-ci-gate failed (exit 3) - cannot tell whether the pull request's CI checks are pending"* ]]
     for answer in "" $'pending' $'pending\n\n' $'pending-restart\nx\n' $'settled\n' $'clear\ntimed-out\n'; do
         tool_stub_answer_once 0 "${answer}" discovery pr-ci-gate
         _PR_CI_GATE=""
@@ -324,8 +324,8 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"Failed to determine whether the CI checks of PR #5 in org/repo are pending — skipping this item for now"* ]]
-    [[ "${output}" == *"Skipping Issue #6 in org/repo — repo already has active work"* ]]
+    [[ "${output}" == *"Failed to determine whether the CI checks of PR #5 in org/repo are pending - skipping this item for now"* ]]
+    [[ "${output}" == *"Skipping Issue #6 in org/repo - repo already has active work"* ]]
 }
 
 @test "main defers agent invocation when PR has pending CI checks within timeout" {
@@ -383,7 +383,7 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"Failed to fetch state for PR #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to fetch state for PR #5 in org/repo - skipping this item for now"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
 
@@ -433,7 +433,7 @@ load oneshot_helper
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
     [ ! -f "${TEST_TMP}/fp_called" ]
-    [[ "${output}" == *"Failed to fetch review comments for PR #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to fetch review comments for PR #5 in org/repo - skipping this item for now"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
 
@@ -454,7 +454,7 @@ load oneshot_helper
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
     [ ! -f "${TEST_TMP}/fp_called" ]
-    [[ "${output}" == *"Failed to fetch review comments for PR #99 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to fetch review comments for PR #99 in org/repo - skipping this item for now"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
 
@@ -472,7 +472,7 @@ load oneshot_helper
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
     [ ! -f "${TEST_TMP}/fp_called" ]
-    [[ "${output}" == *"Failed to fetch issue comments for PR #5 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to fetch issue comments for PR #5 in org/repo - skipping this item for now"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
 
@@ -493,7 +493,7 @@ load oneshot_helper
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
     [ ! -f "${TEST_TMP}/fp_called" ]
-    [[ "${output}" == *"Failed to fetch issue comments for PR #99 in org/repo — skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to fetch issue comments for PR #99 in org/repo - skipping this item for now"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
 
@@ -573,7 +573,7 @@ load oneshot_helper
     load_pr_fingerprint()  { printf 'fp-old\n'; }
     save_pr_invocation_counts 5 "${MAX_PR_TOTAL_INVOCATIONS}" 0
     # Guard file already written above; now make the directory unwritable so the runaway-blocked
-    # marker touch fails — the label/comment escalation (a gh call, unaffected by local fs
+    # marker touch fails - the label/comment escalation (a gh call, unaffected by local fs
     # permissions) must still go through, and the failure must be surfaced via warn rather than
     # silently swallowed.
     chmod 555 "${SESSION_BASE_DIR}"
@@ -600,7 +600,7 @@ load oneshot_helper
     priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    # No Blocked label — a human has already cleared it — but the guard file still holds the
+    # No Blocked label - a human has already cleared it - but the guard file still holds the
     # capped total, and the runaway-blocked marker from the prior blocking tick is still present,
     # exercising the reset-on-unblock path (#1093).
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
@@ -610,7 +610,7 @@ load oneshot_helper
     mkdir -p "${SESSION_BASE_DIR}"
     touch "${SESSION_BASE_DIR}/PullRequest_5.runaway-blocked"
     # The marker is present, so reset_pr_invocation_counts_if_capped re-confirms with a live
-    # check (#1310) before honouring the reset — stub it to agree the label is genuinely gone.
+    # check (#1310) before honouring the reset - stub it to agree the label is genuinely gone.
     # shellcheck disable=SC2016
     make_stub gh 'case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
     invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
@@ -618,7 +618,7 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ -f "${TEST_TMP}/claude_log" ]
-    # Reset to 0/0 then bumped once for this invocation — proof the stale cap did not re-block it.
+    # Reset to 0/0 then bumped once for this invocation - proof the stale cap did not re-block it.
     [ "$(cat "${SESSION_BASE_DIR}/PullRequest_5.invocations")" = "1 0" ]
 }
 
@@ -626,7 +626,7 @@ load oneshot_helper
     # Reproduces #1310: a runaway-blocked marker is present (a prior tick applied and verified
     # Blocked), but THIS tick's own already-fetched JSON is a stale read lagging behind that
     # verified write and shows no Blocked label. The live re-check must catch this and treat the
-    # tick as still blocked — no reset, no agent invocation, no re-post of the runaway comment.
+    # tick as still blocked - no reset, no agent invocation, no re-post of the runaway comment.
     setup_main_mocks
     priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -643,10 +643,10 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"PR #5 in org/repo is blocked — skipping (not counting as active work)"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is blocked - skipping (not counting as active work)"* ]]
     [ "$(cat "${SESSION_BASE_DIR}/PullRequest_5.invocations")" = "${MAX_PR_TOTAL_INVOCATIONS} 0" ]
     [ -f "${SESSION_BASE_DIR}/PullRequest_5.runaway-blocked" ]
-    # No duplicate runaway-cap escalation comment was posted this tick — the item was routed to
+    # No duplicate runaway-cap escalation comment was posted this tick - the item was routed to
     # the ordinary blocked-skip branch, not through the backstop a second time.
     run grep -q 'pr comment 5' "${GH_CALL_LOG}"
     [ "${status}" -ne 0 ]
@@ -655,7 +655,7 @@ load oneshot_helper
 @test "main writes the runaway-blocked marker when observing a PR blocked by a non-backstop rule while at the cap (#1115 regression)" {
     # Reproduces the #116 bug's first half: a PR already carries the Blocked label (applied by
     # something other than oneshot's own backstop, e.g. the code-review workflow's "3+ rounds"
-    # rule — hence no pre-existing marker) while its invocation total already sits at the cap.
+    # rule - hence no pre-existing marker) while its invocation total already sits at the cap.
     setup_main_mocks
     priorities_feed_stub() {
         printf '%s\n' '[{"id":116,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -668,9 +668,9 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"PR #116 in org/repo is blocked — skipping (not counting as active work)"* ]]
+    [[ "${output}" == *"PR #116 in org/repo is blocked - skipping (not counting as active work)"* ]]
     [ -f "${SESSION_BASE_DIR}/PullRequest_116.runaway-blocked" ]
-    # The total is untouched by observing the block — only forgiven once a human clears the label.
+    # The total is untouched by observing the block - only forgiven once a human clears the label.
     [ "$(cat "${SESSION_BASE_DIR}/PullRequest_116.invocations")" = "${MAX_PR_TOTAL_INVOCATIONS} 0" ]
 }
 
@@ -691,13 +691,13 @@ load oneshot_helper
     [ "${status}" -eq 0 ]
     [ -f "${SESSION_BASE_DIR}/PullRequest_116.runaway-blocked" ]
 
-    # Human clears the label — simulate the next tick observing it unblocked.
+    # Human clears the label - simulate the next tick observing it unblocked.
     fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}\n'; }
     pr_json_has_blocked_label() { return 1; }
     fingerprint_pr_json() { printf 'fp-new\n'; }
     load_pr_fingerprint()  { printf 'fp-old\n'; }
     # The marker from tick 1 is still present, so tick 2's reset re-confirms live (#1310) before
-    # honouring it — stub it to agree the label is genuinely gone now.
+    # honouring it - stub it to agree the label is genuinely gone now.
     # shellcheck disable=SC2016
     make_stub gh 'case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
 
@@ -712,7 +712,7 @@ load oneshot_helper
     tool_stub_answer 0 abc1234 predicate pr-env-block-image-sha
     # Reproduces the funfair-server-code-analysis#463 case: the agent diagnosed a missing-tool
     # environment failure and blocked itself; the fix has since shipped (a new image was built);
-    # oneshot must notice on its own, without a human clearing the label — no agent work happens
+    # oneshot must notice on its own, without a human clearing the label - no agent work happens
     # this tick, the PR is simply freed up for the next tick to pick up normally.
     setup_main_mocks
     priorities_feed_stub() {
@@ -750,7 +750,7 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"PR #463 in org/repo is blocked — skipping (not counting as active work)"* ]]
+    [[ "${output}" == *"PR #463 in org/repo is blocked - skipping (not counting as active work)"* ]]
     [[ "$(cat "${GH_CALL_LOG}")" != *"remove-label Blocked"* ]]
 }
 
@@ -923,7 +923,7 @@ load oneshot_helper
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     find_open_nonblocked_pr_for_repo() { printf ''; }
-    # No Blocked label — a human has already cleared it — but the guard file still holds the
+    # No Blocked label - a human has already cleared it - but the guard file still holds the
     # capped total, and the runaway-blocked marker from the prior blocking tick is still present,
     # exercising the reset-on-unblock path (#1093).
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
@@ -931,7 +931,7 @@ load oneshot_helper
     mkdir -p "${SESSION_BASE_DIR}"
     touch "${SESSION_BASE_DIR}/Issue_10.runaway-blocked"
     # The marker is present, so reset_issue_invocation_counts_if_capped re-confirms with a live
-    # check (#1310) before honouring the reset — stub it to agree the label is genuinely gone.
+    # check (#1310) before honouring the reset - stub it to agree the label is genuinely gone.
     # shellcheck disable=SC2016
     make_stub gh 'case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
     invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
@@ -939,7 +939,7 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ -f "${TEST_TMP}/claude_log" ]
-    # Reset to 0 then bumped once for this invocation — proof the stale cap did not re-block it.
+    # Reset to 0 then bumped once for this invocation - proof the stale cap did not re-block it.
     [ "$(cat "${SESSION_BASE_DIR}/Issue_10.invocations")" = "1 0" ]
 }
 
@@ -962,7 +962,7 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked — skipping"* ]]
+    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
     [ "$(cat "${SESSION_BASE_DIR}/Issue_10.invocations")" = "${MAX_ISSUE_TOTAL_INVOCATIONS} 0" ]
     [ -f "${SESSION_BASE_DIR}/Issue_10.runaway-blocked" ]
     run grep -q 'issue comment 10' "${GH_CALL_LOG}"
@@ -1078,7 +1078,7 @@ load oneshot_helper
 
 @test "main invokes the agent for an unchanged draft PR within the idle budget in direct-PR path (#1447)" {
     # A draft PR whose fingerprint hasn't changed must still be re-invoked while under the idle
-    # cap, exactly like a non-draft PR — draft status alone must not change this.
+    # cap, exactly like a non-draft PR - draft status alone must not change this.
     setup_main_mocks
     priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1091,7 +1091,7 @@ load oneshot_helper
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo unchanged — re-invoking to advance the next workflow phase"* ]]
+    [[ "${output}" == *"PR #5 in org/repo unchanged - re-invoking to advance the next workflow phase"* ]]
     [ -f "${TEST_TMP}/claude_log" ]
 }
 
@@ -1133,7 +1133,7 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"PR #5 in org/repo: still CI-pending after this session — not counting it against the idle budget"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: still CI-pending after this session - not counting it against the idle budget"* ]]
     load_pr_invocation_counts 5
     [ "${PR_INVOCATION_IDLE}" -eq 2 ]
     [ "${PR_INVOCATION_TOTAL}" -eq 3 ]
@@ -1191,7 +1191,7 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"PR #5 in org/repo: still CI-pending after this session — not counting it against the idle budget"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: still CI-pending after this session - not counting it against the idle budget"* ]]
     [ "$(cat "${_head_call_file}")" -eq 2 ]
     load_pr_invocation_counts 5
     [ "${PR_INVOCATION_IDLE}" -eq 2 ]
@@ -1258,7 +1258,7 @@ load oneshot_helper
 @test "main resets the idle budget when a new trusted comment is posted during the session, in direct-PR path (#1474)" {
     # A reply-only PHASE C round ("Posted the reply, no commit") leaves the board status
     # unchanged but is still real progress. A new trusted comment appearing after the session
-    # must reset the idle counter to 0 the same as a board move does — using the same
+    # must reset the idle counter to 0 the same as a board move does - using the same
     # trusted-filtered pr_json_latest_trusted_comment_timestamp/fetch_pr_latest_trusted_comment_timestamp
     # machinery the codebase already relies on elsewhere, not a raw unfiltered comment count.
     setup_main_mocks
@@ -1330,7 +1330,7 @@ load oneshot_helper
 @test "main blocks unchanged draft PR with idle budget exhausted and no known blocking reason in direct-PR path (#1463)" {
     # Matches the non-draft case above: with no failed-check/review-request escalation reason, an
     # idle-exhausted draft PR now gets the no-progress escalation instead of being silently
-    # skipped — the same treatment a non-draft PR gets in this exact case (#1463).
+    # skipped - the same treatment a non-draft PR gets in this exact case (#1463).
     setup_main_mocks
     priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
@@ -1428,11 +1428,11 @@ load oneshot_helper
 
         run main
         [ "${status}" -eq 0 ]
-        [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) but BEHIND — trying the non-agentic rebase"* ]]
+        [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) but BEHIND - trying the non-agentic rebase"* ]]
         [[ "${output}" != *"no agent needed"* ]]
-        [[ "${output}" == *"PR #5 in org/repo rebased non-agentically — idle budget reset"* ]]
+        [[ "${output}" == *"PR #5 in org/repo rebased non-agentically - idle budget reset"* ]]
         if [ "${fp_case}" = "unchanged" ]; then
-            [[ "${output}" == *"PR #5 in org/repo unchanged but BEHIND — re-running (idle budget 2/${MAX_PR_IDLE_INVOCATIONS})"* ]]
+            [[ "${output}" == *"PR #5 in org/repo unchanged but BEHIND - re-running (idle budget 2/${MAX_PR_IDLE_INVOCATIONS})"* ]]
         else
             [[ "${output}" != *"re-running"* ]]
         fi
@@ -1462,8 +1462,8 @@ load oneshot_helper
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) but BEHIND — trying the non-agentic rebase"* ]]
-    [[ "${output}" == *"Non-agentic rebase of PR #5 in org/repo had conflicts — handing off to agent"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) but BEHIND - trying the non-agentic rebase"* ]]
+    [[ "${output}" == *"Non-agentic rebase of PR #5 in org/repo had conflicts - handing off to agent"* ]]
     [ -f "${TEST_TMP}/rebase_log" ]
     [ -f "${TEST_TMP}/claude_log" ]
 }
@@ -1493,7 +1493,7 @@ load oneshot_helper
 
         run main
         [ "${status}" -eq 0 ]
-        [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) — no agent needed"* ]]
+        [[ "${output}" == *"PR #5 in org/repo: settled (ready to merge, nothing failed/pending) - no agent needed"* ]]
         [[ "${output}" != *"re-running"* ]]
         [ ! -f "${TEST_TMP}/rebase_log" ]
         [ ! -f "${TEST_TMP}/claude_log" ]
@@ -1568,7 +1568,7 @@ load oneshot_helper
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo unchanged but BEHIND — re-running (idle budget 2/${MAX_PR_IDLE_INVOCATIONS})"* ]]
+    [[ "${output}" == *"PR #5 in org/repo unchanged but BEHIND - re-running (idle budget 2/${MAX_PR_IDLE_INVOCATIONS})"* ]]
     [[ "${output}" == *"PR #5 in org/repo: no progress this session"*"idle budget charged (3/${MAX_PR_IDLE_INVOCATIONS})"* ]]
     [ -f "${TEST_TMP}/claude_log" ]
     load_pr_invocation_counts 5
@@ -1593,8 +1593,8 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"settled"* ]]
-    [[ "${output}" == *"PR #5 in org/repo unchanged but DIRTY — re-running (idle budget 2/${MAX_PR_IDLE_INVOCATIONS})"* ]]
-    [[ "${output}" == *"Non-agentic rebase of PR #5 in org/repo had conflicts — handing off to agent"* ]]
+    [[ "${output}" == *"PR #5 in org/repo unchanged but DIRTY - re-running (idle budget 2/${MAX_PR_IDLE_INVOCATIONS})"* ]]
+    [[ "${output}" == *"Non-agentic rebase of PR #5 in org/repo had conflicts - handing off to agent"* ]]
     [ -f "${TEST_TMP}/rebase_log" ]
     [ -f "${TEST_TMP}/claude_log" ]
     load_pr_invocation_counts 5
@@ -1619,7 +1619,7 @@ load oneshot_helper
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo: idle budget exhausted while unchanged and DIRTY — blocking"* ]]
+    [[ "${output}" == *"PR #5 in org/repo: idle budget exhausted while unchanged and DIRTY - blocking"* ]]
     [[ "${output}" != *"re-running"* ]]
     [ ! -f "${TEST_TMP}/claude_log" ]
     [ ! -f "${TEST_TMP}/rebase_log" ]
@@ -1651,7 +1651,7 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"PR #5 in org/repo unchanged but BEHIND — re-running (idle budget 3/${MAX_PR_IDLE_INVOCATIONS})"* ]]
+    [[ "${output}" == *"PR #5 in org/repo unchanged but BEHIND - re-running (idle budget 3/${MAX_PR_IDLE_INVOCATIONS})"* ]]
     [[ "${output}" == *"PR #5 in org/repo: not charging this session against the idle budget (a commit was pushed)"* ]]
     load_pr_invocation_counts 5
     [ "${PR_INVOCATION_IDLE}" -eq 0 ]
@@ -1673,7 +1673,7 @@ load oneshot_helper
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"rebased non-agentically — idle budget reset"* ]]
+    [[ "${output}" == *"rebased non-agentically - idle budget reset"* ]]
     load_pr_invocation_counts 5
     [ "${PR_INVOCATION_IDLE}" -eq 0 ]
     [ "${PR_INVOCATION_TOTAL}" -eq 3 ]
@@ -1693,7 +1693,7 @@ load oneshot_helper
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"merge state UNKNOWN and the branch is behind its base — treating as BEHIND"* ]]
+    [[ "${output}" == *"merge state UNKNOWN and the branch is behind its base - treating as BEHIND"* ]]
     [[ "${output}" == *"rebased non-agentically"* ]]
     [[ "${output}" != *"settled"* ]]
     [ -f "${TEST_TMP}/rebase_log" ]
@@ -1774,8 +1774,8 @@ load oneshot_helper
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"merge state UNKNOWN and the branch is behind its base — treating as BEHIND"* ]]
-    [[ "${output}" == *"Repo not clean for org/repo — handing off to agent to recover"* ]]
+    [[ "${output}" == *"merge state UNKNOWN and the branch is behind its base - treating as BEHIND"* ]]
+    [[ "${output}" == *"Repo not clean for org/repo - handing off to agent to recover"* ]]
     [ ! -f "${TEST_TMP}/rebase_log" ]
     [ "$(cat "${TEST_TMP}/prompt_log")" = "merge_state=BEHIND dirty=fix/7-thing" ]
     [ -f "${TEST_TMP}/claude_log" ]
@@ -1785,7 +1785,7 @@ load oneshot_helper
     # Reproduces the live incident this bug was reported against (funfair-tech/funfair-treasury-
     # reporting#3622): a prior non-agentic rebase already folded a new trusted comment into the
     # saved general PR fingerprint, so it now reads as "unchanged" AND the PR looks terminal
-    # (auto-merge armed, nothing failed/pending). Neither skip must win — the comment has never
+    # (auto-merge armed, nothing failed/pending). Neither skip must win - the comment has never
     # actually been read by a real agent.
     setup_main_mocks
     priorities_feed_stub() {
@@ -1802,8 +1802,8 @@ load oneshot_helper
     [[ "${output}" != *"settled"* ]]
     # Routed through the idle-tracked "re-invoking to advance" path (not a blanket bypass), so
     # the idle counter and failed-check/unaddressed-review-request escalation stay in force once
-    # genuinely exhausted (#1307 review) — "unchanged" legitimately appears in that log line.
-    [[ "${output}" == *"unchanged — re-invoking to advance the next workflow phase"* ]]
+    # genuinely exhausted (#1307 review) - "unchanged" legitimately appears in that log line.
+    [[ "${output}" == *"unchanged - re-invoking to advance the next workflow phase"* ]]
 }
 
 @test "main invokes the agent for a BEHIND PR with an unaddressed trusted comment instead of a non-agentic rebase (#1307)" {
@@ -1903,7 +1903,7 @@ load oneshot_helper
 
 @test "main still escalates a terminal PR with a failed required check and an unaddressed comment once idle budget is exhausted (#1307 review)" {
     # Regression guard: an unaddressed trusted comment must not permanently exempt a PR from the
-    # idle-exhausted escalation checks — it may force one extra look, but once the idle budget is
+    # idle-exhausted escalation checks - it may force one extra look, but once the idle budget is
     # genuinely spent the failed-check escalation must still fire, not silently churn forever.
     setup_main_mocks
     priorities_feed_stub() {
@@ -2021,7 +2021,7 @@ load oneshot_helper
 
     run main
     [ "${status}" -eq 0 ]
-    # Label was never confirmed present — the 24h timeout clock must NOT be re-armed, and the
+    # Label was never confirmed present - the 24h timeout clock must NOT be re-armed, and the
     # explanatory comment must NOT be posted (both were the exact spam/lost-escalation bug).
     local state_file
     state_file=$(pr_head_oid_file_path 5)

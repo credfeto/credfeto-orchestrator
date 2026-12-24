@@ -100,7 +100,7 @@ _state_tool_cleared() {
 }
 
 # Shared invocation-guard file path for the runaway backstop, keyed by item type + id. The PR
-# and Issue guards below store different shapes (PRs also track an idle counter — see
+# and Issue guards below store different shapes (PRs also track an idle counter - see
 # load/save_pr_invocation_counts vs. the Issue-only total) so their load/save logic stays
 # separate, but the naming/location logic is identical and lives in one place (#1093 review).
 invocation_guard_file_path() {
@@ -108,7 +108,7 @@ invocation_guard_file_path() {
     printf '%s/%s_%s.invocations' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
 }
 
-# Guard-file path for consecutive pre-flight/infra container failures (#1133 review) — separate
+# Guard-file path for consecutive pre-flight/infra container failures (#1133 review) - separate
 # from invocation_guard_file_path's budget, which invoke_claude returning 2 never touches. Also
 # doubles as the "have we ever attempted this item" signal for the first-touch board-init check
 # below: on a persistently failing container, save_pr_invocation_counts/save_issue_invocation_
@@ -143,7 +143,7 @@ save_infra_failure_count() {
         || die "Failed to write infra-failure guard file: $(infra_failure_guard_file_path "${item_type}" "${item_id}")"
 }
 
-# Clears the consecutive-infra-failure guard file — call once a real Claude session has run
+# Clears the consecutive-infra-failure guard file - call once a real Claude session has run
 # (regardless of outcome), so a one-off pre-flight blip does not count towards a later
 # persistent-failure streak. The tool removes it (state clear, through _state_tool_cleared; always, since slice 86 of
 # ~108), as for the other state files below. Returns 0 either way, as the bash did: when the tool does not remove it,
@@ -216,7 +216,7 @@ preflight_failure_still_applies() {
         0) ;;
         1) return 1 ;;
         *)
-            warn "${item_type} #${item_id} in ${REPO_FULL}: could not read the agent image's SHA — taking it as the one the pre-flight failed on"
+            warn "${item_type} #${item_id} in ${REPO_FULL}: could not read the agent image's SHA - taking it as the one the pre-flight failed on"
             current_image="${recorded_image}"
             ;;
     esac
@@ -226,9 +226,9 @@ preflight_failure_still_applies() {
         return
     fi
     if [ "${current_image}" != "${recorded_image}" ]; then
-        info "${item_type} #${item_id} in ${REPO_FULL}: agent image is now ${current_image} (pre-flight failed on ${recorded_image:-an unknown image}) — trying again"
+        info "${item_type} #${item_id} in ${REPO_FULL}: agent image is now ${current_image} (pre-flight failed on ${recorded_image:-an unknown image}) - trying again"
     else
-        info "${item_type} #${item_id} in ${REPO_FULL}: checkout head is now ${head_sha:-unknown} (pre-flight failed on ${recorded_head:-an unknown head}) — trying again"
+        info "${item_type} #${item_id} in ${REPO_FULL}: checkout head is now ${head_sha:-unknown} (pre-flight failed on ${recorded_head:-an unknown head}) - trying again"
     fi
     clear_preflight_failure "${item_type}" "${item_id}"
     return 1
@@ -237,10 +237,10 @@ preflight_failure_still_applies() {
 # Per-PR invocation guard.  Because every run is a fresh session that advances the workflow by
 # one phase, a PR is re-invoked repeatedly across ticks until it reaches a terminal state.  The
 # guard file holds two space-separated counters, "<total> <idle>":
-#   total — every agent invocation ever spent on this PR.  Runaway backstop: at
+#   total - every agent invocation ever spent on this PR.  Runaway backstop: at
 #           MAX_PR_TOTAL_INVOCATIONS the PR is marked Blocked for a human (catches find-fix
 #           churn that keeps pushing new commits but never converges).
-#   idle  — consecutive "in-progress" re-invocations where the PR fingerprint had not changed
+#   idle  - consecutive "in-progress" re-invocations where the PR fingerprint had not changed
 #           (a phase that advanced the board without pushing, e.g. a clean review).  At
 #           MAX_PR_IDLE_INVOCATIONS the PR is parked (skipped) until its state changes again,
 #           so a PR that is done but cannot enable auto-merge does not loop forever.
@@ -287,13 +287,13 @@ save_pr_invocation_counts() {
 }
 
 # Marks that an item is in (or is about to enter) a Blocked spell while its invocation total is
-# already at/above the cap, regardless of which mechanism applied the Blocked label — oneshot's
+# already at/above the cap, regardless of which mechanism applied the Blocked label - oneshot's
 # own runaway backstop, the code-review/security-review/coverage workflow's own rules (e.g.
 # hitting its per-phase round cap, or a coverage trend judged unclosable), CI-timeout, or
 # idle-exhaustion. This is the signal the reset_*_invocation_counts_if_capped
 # helpers use to tell "the count happens to be at/above the cap while this item sits Blocked"
 # apart from "the count just reached the cap this tick and the backstop is about to fire for the
-# first time" — only the former should forgive the counter (#1115). Comparing the counter to the
+# first time" - only the former should forgive the counter (#1115). Comparing the counter to the
 # cap directly, with no marker at all, cannot make that distinction: an unmarked item whose total
 # reaches the cap during active (unblocked) work must still let the backstop actually apply the
 # block, not get silently forgiven before it ever fires.
@@ -303,12 +303,12 @@ runaway_blocked_marker_file_path() {
 }
 
 # Writes the marker for an item observed carrying the Blocked label whose invocation total OR
-# idle counter is already at/above its cap (#1115, extended to the idle cap by #1264 review) —
+# idle counter is already at/above its cap (#1115, extended to the idle cap by #1264 review) -
 # covers blocks NOT authored by oneshot's own backstop, e.g. the code-review/security-review/
 # coverage workflow's own per-phase round-cap rules, none of which call this on their own.
 # Without this, a human clearing such a Blocked label is a no-op: the counters survive
 # untouched, and the very next tick that reaches
-# the item reloads the same at-or-over-cap value and re-blocks it before any new work happens —
+# the item reloads the same at-or-over-cap value and re-blocks it before any new work happens -
 # turning "unblock" into a silent instant re-block. Checking the idle cap too matters just as
 # much as the total cap: an idle-exhausted item's fingerprint is typically still unchanged right
 # after unblocking, so without this it re-blocks on literally the next tick. Best-effort: a
@@ -376,7 +376,7 @@ mark_capped_block_for_forgiveness() {
 # with a fresh, direct call before the reset is honoured. Returns 0 when the caller may safely
 # proceed to treat this tick as unblocked (no marker, or marker present and the reset happened);
 # returns 1 when the live re-check confirms the item is still actually Blocked, so the caller
-# must treat this tick as blocked instead — see the 4 oneshot call sites, each of which folds this
+# must treat this tick as blocked instead - see the 4 oneshot call sites, each of which folds this
 # return into the same condition as their own pr_json_has_blocked_label check.
 # Returns 2 (unknown) when the tool cannot say whether the marker is present (runaway_blocked_marked): nothing is
 # reset or cleared, and every caller skips the item for this tick, as neither answer can be trusted: taking it for
@@ -387,7 +387,7 @@ mark_capped_block_for_forgiveness() {
 # as the clear kept failing. A failed reset after the clear dies (save_*_invocation_counts), leaving the capped
 # counters with no marker: the item is blocked again rather than given a budget it was not.
 # Shared body for reset_pr_invocation_counts_if_capped/reset_issue_invocation_counts_if_capped
-# below — identical for both item types except which save_*_invocation_counts to call once the
+# below - identical for both item types except which save_*_invocation_counts to call once the
 # reset is confirmed.
 _reset_invocation_counts_if_capped() {
     local item_type="$1" item_id="$2" item_repo="$3" marker_status=0
@@ -463,7 +463,7 @@ save_env_unblock_attempts() {
 }
 
 # Clears both the attempts counter and the cap-notice marker. Call alongside
-# reset_pr_invocation_counts_if_capped, every place a PR is observed open and un-blocked — once a
+# reset_pr_invocation_counts_if_capped, every place a PR is observed open and un-blocked - once a
 # PR is genuinely moving again, any prior environment-block history is stale and should not count
 # towards a future MAX_PR_ENV_AUTO_UNBLOCKS budget. The tool removes each (state clear, through _state_tool_cleared;
 # always, since slice 86 of ~108); both are asked whatever the first does, and this returns 0 either way, as the bash
@@ -489,15 +489,15 @@ mark_env_unblock_cap_notified() {
 
 # Attempts to auto-clear Blocked on a PR the agent itself diagnosed as blocked by an environment/
 # infrastructure failure (#1118), once a newer agent image (a different baked-in git SHA) has been
-# built since the diagnosis — see pr_json_env_block_image_sha and current_agent_image_sha. Bounded
+# built since the diagnosis - see pr_json_env_block_image_sha and current_agent_image_sha. Bounded
 # by MAX_PR_ENV_AUTO_UNBLOCKS so a wrong "environment" diagnosis (really a code bug) cannot loop
 # forever unblocking-and-reblocking itself with no human ever notified; once the cap is hit, posts
 # a one-time explanatory comment and leaves Blocked for a human from then on.
 #
 # Returns 0 if it auto-cleared the label this tick (caller should count it and move to the next
-# item — the next tick will observe the PR fresh, no agent work happens in this same tick).
+# item - the next tick will observe the PR fresh, no agent work happens in this same tick).
 # Returns 1 if there is nothing to do (no environment-block marker, image unchanged, or the cap is
-# already hit) — caller falls through to its normal blocked handling.
+# already hit) - caller falls through to its normal blocked handling.
 try_auto_unblock_env_diagnosed_pr() {
     local item_id="$1" item_repo="$2" pr_json="$3"
     local blocked_sha current_sha attempts cap_notice_marker
@@ -509,17 +509,17 @@ try_auto_unblock_env_diagnosed_pr() {
     # Attempts the tool could not read (unknown) leave the PR Blocked: counting them from zero could unblock it past
     # MAX_PR_ENV_AUTO_UNBLOCKS, again and again
     if ! load_env_unblock_attempts "${item_id}"; then
-        warn "PR #${item_id} in ${item_repo}: could not read how many times Blocked was auto-cleared — leaving it Blocked this tick"
+        warn "PR #${item_id} in ${item_repo}: could not read how many times Blocked was auto-cleared - leaving it Blocked this tick"
         return 1
     fi
     if [ "${ENV_UNBLOCK_ATTEMPTS}" -ge "${MAX_PR_ENV_AUTO_UNBLOCKS}" ]; then
         cap_notice_marker=$(env_unblock_cap_notice_marker_file_path "${item_id}")
         if [ ! -f "${cap_notice_marker}" ]; then
-            warn "PR #${item_id} in ${item_repo}: environment auto-unblock already attempted ${ENV_UNBLOCK_ATTEMPTS} times without the underlying failure clearing — leaving Blocked for a human"
+            warn "PR #${item_id} in ${item_repo}: environment auto-unblock already attempted ${ENV_UNBLOCK_ATTEMPTS} times without the underlying failure clearing - leaving Blocked for a human"
             # The marker first: one the tool cannot write would otherwise have the comment posted again every tick
             if mark_env_unblock_cap_notified "${item_id}"; then
                 gh pr comment "${item_id}" --repo "${item_repo}" --body "$(cat <<COMMENT
-This PR has been auto-unblocked ${ENV_UNBLOCK_ATTEMPTS} times after the agent diagnosed an environment/infrastructure failure, but the same failure recurred each time after the container was rebuilt — the diagnosis may be wrong (a real code issue, not an environment one). Leaving Blocked for a human to investigate; no further automatic unblocking will happen for this PR.
+This PR has been auto-unblocked ${ENV_UNBLOCK_ATTEMPTS} times after the agent diagnosed an environment/infrastructure failure, but the same failure recurred each time after the container was rebuilt - the diagnosis may be wrong (a real code issue, not an environment one). Leaving Blocked for a human to investigate; no further automatic unblocking will happen for this PR.
 COMMENT
                 )" 2>/dev/null || true
             fi
@@ -529,29 +529,29 @@ COMMENT
 
     attempts=$((ENV_UNBLOCK_ATTEMPTS + 1))
     save_env_unblock_attempts "${item_id}" "${attempts}"
-    info "PR #${item_id} in ${item_repo}: environment-block image sha ${blocked_sha} superseded by ${current_sha} — auto-clearing Blocked (attempt ${attempts}/${MAX_PR_ENV_AUTO_UNBLOCKS})"
+    info "PR #${item_id} in ${item_repo}: environment-block image sha ${blocked_sha} superseded by ${current_sha} - auto-clearing Blocked (attempt ${attempts}/${MAX_PR_ENV_AUTO_UNBLOCKS})"
     gh pr edit "${item_id}" --repo "${item_repo}" --remove-label Blocked >/dev/null 2>&1
     gh pr comment "${item_id}" --repo "${item_repo}" --body "$(cat <<COMMENT
-Automatically unblocked — this PR was blocked for an environment/infrastructure reason (image sha \`${blocked_sha}\`), and the agent container has since been rebuilt (now \`${current_sha}\`). Resuming automatically.
+Automatically unblocked - this PR was blocked for an environment/infrastructure reason (image sha \`${blocked_sha}\`), and the agent container has since been rebuilt (now \`${current_sha}\`). Resuming automatically.
 COMMENT
     )" 2>/dev/null || true
     return 0
 }
 
-# Per-Issue invocation guard — same runaway-backstop idea as the PR guard above. The guard file
+# Per-Issue invocation guard - same runaway-backstop idea as the PR guard above. The guard file
 # holds two space-separated counters, "<total> <idle>", same shape as the PR guard (#1264):
-#   total — every agent invocation ever spent on this Issue while it has no active PR.  At
-#           MAX_ISSUE_TOTAL_INVOCATIONS the Issue is marked Blocked for a human (#1093) — this
+#   total - every agent invocation ever spent on this Issue while it has no active PR.  At
+#           MAX_ISSUE_TOTAL_INVOCATIONS the Issue is marked Blocked for a human (#1093) - this
 #           closes the gap where a non-converging Issue (agent keeps planning/erroring, never
 #           opens a PR) re-fires every tick forever, since PullRequest_*.invocations only starts
 #           counting once a PR exists.
-#   idle  — consecutive re-invocations of a fingerprint-unchanged Issue whose plan is either
+#   idle  - consecutive re-invocations of a fingerprint-unchanged Issue whose plan is either
 #           approved (the last invocation produced no durable change, e.g. only a status-update
 #           comment, no new PR) or never posted at all. At MAX_ISSUE_IDLE_INVOCATIONS the Issue is
 #           marked Blocked for a human (#1264) instead of silently sitting at "unchanged -
 #           skipping" forever; an Issue whose plan was posted and is awaiting a human decision
 #           never touches this counter at all.
-# A legacy guard file predating #1264 holds only "<total>" — the tool's read for an Issue
+# A legacy guard file predating #1264 holds only "<total>" - the tool's read for an Issue
 # (_load_invocation_counts) falls back to just that token when the line is not a "<total> <idle>"
 # pair, idle then 0, so no migration is needed.
 issue_invocation_guard_file_path() {
@@ -590,7 +590,7 @@ runaway_backstop_verdict() {
             _RUNAWAY_BACKSTOP="${state_tool_output%$'\n'}"
             ;;
         *)
-            warn "${ORCHESTRATOR_CMD} state runaway-backstop printed an answer the shell cannot read — cannot tell whether ${item_type} #${item_id} has used up its invocations"
+            warn "${ORCHESTRATOR_CMD} state runaway-backstop printed an answer the shell cannot read - cannot tell whether ${item_type} #${item_id} has used up its invocations"
             ;;
     esac
     return 0
@@ -609,7 +609,7 @@ save_issue_invocation_counts() {
 # #1115): only reset when this Issue was blocked while already at/over the cap (marker file
 # present), so clearing the Blocked label actually un-sticks it instead of it re-capping on the
 # next tick. Same stale-read re-confirmation and return-value contract as
-# reset_pr_invocation_counts_if_capped above (#1310) — see its comment for the full rationale.
+# reset_pr_invocation_counts_if_capped above (#1310) - see its comment for the full rationale.
 # Call alongside clear_blocked_marker, every place an Issue is observed open and un-blocked.
 reset_issue_invocation_counts_if_capped() {
     _reset_invocation_counts_if_capped "Issue" "$1" "$2"
@@ -711,7 +711,7 @@ clear_owner_rate_limit() {
 # repo so the reset-time parser (the tool's podman rate-limit-resume) can be extended to handle
 # the new format.  Appends a comment to an existing OPEN tracking issue; creates a fresh one when
 # none is open.  Closed issues are never
-# reopened — a closed tracker means prior formats were handled, so a new sample warrants a new
+# reopened - a closed tracker means prior formats were handled, so a new sample warrants a new
 # issue.  All gh failures are non-fatal (warn only) so the caller's die still fires normally;
 # a failure to read the existing tracker also returns 1 without commenting.
 report_unparseable_rate_limit() {
@@ -779,16 +779,16 @@ blocked_marker_file_path() {
     printf '%s/%s_%s.blocked' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
 }
 
-# Returns the path to the per-Issue "plan self-heal already applied" marker — set once oneshot
+# Returns the path to the per-Issue "plan self-heal already applied" marker - set once oneshot
 # auto-blocks an Issue whose plan comment was never followed by a human approval AND never
 # received the Blocked label (#1286, see issue_plan_awaiting_human_approval /
 # block_issue_for_unapplied_plan_approval in lib/github-status). Bounds the self-heal to firing at
 # MOST ONCE per drift episode: if a human later clears Blocked without approving, the marker
-# (still present) tells oneshot NOT to re-add it — mirroring the automation-vs-human precedent set
+# (still present) tells oneshot NOT to re-add it - mirroring the automation-vs-human precedent set
 # by MAX_PR_ENV_AUTO_UNBLOCKS/try_auto_unblock_env_diagnosed_pr above, and specifically avoiding a
 # repeat of the #1115 incident (a bot re-adding Blocked under two hours after a human cleared it,
-# with zero activity in between). Unlike blocked_marker_file_path just above — which is cleared on
-# every "observed open + unblocked" tick to re-arm Discord notification — THIS marker must SURVIVE
+# with zero activity in between). Unlike blocked_marker_file_path just above - which is cleared on
+# every "observed open + unblocked" tick to re-arm Discord notification - THIS marker must SURVIVE
 # that exact observation; clearing it there would defeat its only purpose.
 issue_plan_block_marker_file_path() {
     local item_id="$1"
@@ -808,7 +808,7 @@ issue_plan_block_marked() {
 mark_issue_plan_block() {
     local item_id="$1"
     _state_tool_marked Issue "${item_id}" plan-block \
-        || warn "Failed to write plan-block self-heal marker for Issue #${item_id} — a human clearing Blocked without approving may see it re-applied once more than intended"
+        || warn "Failed to write plan-block self-heal marker for Issue #${item_id} - a human clearing Blocked without approving may see it re-applied once more than intended"
 }
 
 # Clears the self-heal marker once the Issue genuinely advances (its plan is approved), so a
@@ -857,12 +857,12 @@ clear_issue_blocked_replan_marker() {
 # Returns the path to the per-item "previous session ended by backgrounding a local check and
 # stopping its turn to wait for a later notification" marker (#1326/credfeto-orchestrator#1335).
 # Written by invoke_claude (lib/podman) whenever the just-completed session's own result text
-# matches that pattern — confirmed live incident: credfeto-dotnet-repo-tools#215 repeated exactly
+# matches that pattern - confirmed live incident: credfeto-dotnet-repo-tools#215 repeated exactly
 # this six times over 5.5 hours (every invocation here is fresh and non-resumed, so "wait for a
-# Monitor notification" after ending the turn is never actually honoured — the backgrounded
+# Monitor notification" after ending the turn is never actually honoured - the backgrounded
 # process and the container both die with the turn) before being wrongly auto-Blocked for "no
 # progress". Unlike issue_plan_block_marker_file_path above, this is deliberately overwritten
-# (not accumulated) every invocation to reflect only the MOST RECENT session's outcome — read by
+# (not accumulated) every invocation to reflect only the MOST RECENT session's outcome - read by
 # the next invocation's prompt builder to inject an explicit warning, and implicitly cleared the
 # moment a session produces a result that doesn't match (including genuine progress).
 background_stall_marker_file_path() {
@@ -883,10 +883,10 @@ background_stall_marked() {
 mark_background_stall() {
     local item_type="$1" item_id="$2"
     _state_tool_marked "${item_type}" "${item_id}" background-stall \
-        || warn "Failed to write background-stall marker for ${item_type} #${item_id} — the next session will not see the extra warning"
+        || warn "Failed to write background-stall marker for ${item_type} #${item_id} - the next session will not see the extra warning"
 }
 
-# Clears the background-stall marker — called on every non-error invocation whose result does
+# Clears the background-stall marker - called on every non-error invocation whose result does
 # NOT match the pattern, so the marker only ever reflects the most recent session. The tool removes it (state clear,
 # through _state_tool_cleared; always, since slice 86 of ~108). Returns 0 either way, as the bash did: a marker kept
 # only adds the warning to the next session's prompt.
@@ -918,7 +918,7 @@ save_last_diagnostic() {
     local item_type="$1" item_id="$2" diagnostic_text="$3"
     _state_tool_write save-last-diagnostic --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
         <<< "${diagnostic_text}" && return 0
-    warn "Failed to write last-diagnostic marker for ${item_type} #${item_id} — a later Blocked comment will not include it"
+    warn "Failed to write last-diagnostic marker for ${item_type} #${item_id} - a later Blocked comment will not include it"
     clear_last_diagnostic "${item_type}" "${item_id}"
 }
 
@@ -990,7 +990,7 @@ clear_blocked_marker() {
 
 # Re-arms both one-time closed-issue markers (the pivot path's closed-pr-tagged and the
 # standoff path's closed-takeover-checked) so a future reopen/re-close cycle is tagged again
-# (#1134 review round 3, #1103). Called from both "issue observed open" sites — whichever path
+# (#1134 review round 3, #1103). Called from both "issue observed open" sites - whichever path
 # runs first on a given tick may be the one to observe a reopen, so both must re-arm both
 # markers rather than only their own. The tool removes each (state clear, through _state_tool_cleared; always, since
 # slice 86 of ~108), both asked whatever the first does. Returns 0 either way, as the bash did: a marker kept only
@@ -1182,10 +1182,10 @@ link_pivot_pr_codegraph_index() {
 # Tags an open PR whose linked issue has been closed, and leaves a comment for investigation.
 # Labels are added individually so a missing label does not prevent the others from being
 # applied.  Returns 0 when at least one action landed on the PR, 1 when every gh call failed
-# (e.g. a total outage) — callers that mark the tagging as done must not do so on total failure,
+# (e.g. a total outage) - callers that mark the tagging as done must not do so on total failure,
 # or the anomaly is silently lost forever (#1134 review round 3).
 # Deduplication against repeated calls for the same anomaly is the CALLER's responsibility (a
-# marker file, as both call sites now use — #1103) rather than this function's, because "the PR
+# marker file, as both call sites now use - #1103) rather than this function's, because "the PR
 # already carries Blocked" is not a reliable signal here: the PR may be Blocked for a totally
 # unrelated reason (a CI timeout, a human block) and still need the closed-issue investigation
 # comment posted for the first time (#1103 review).
@@ -1264,7 +1264,7 @@ session_outcome_verdict() {
             _SESSION_OUTCOME="${state_tool_output%$'\n'}"
             ;;
         *)
-            warn "${ORCHESTRATOR_CMD} state session-outcome printed an answer the shell cannot read — cannot tell whether the session stalled"
+            warn "${ORCHESTRATOR_CMD} state session-outcome printed an answer the shell cannot read - cannot tell whether the session stalled"
             ;;
     esac
     return 0
@@ -1284,7 +1284,7 @@ record_session_outcome() {
         stalled) stalled=1 ;;
         ok) ;;
         *)
-            warn "${item_type} #${item_id} in ${REPO_FULL}: could not tell whether the session stalled — not recording it for the daily digest and not alerting"
+            warn "${item_type} #${item_id} in ${REPO_FULL}: could not tell whether the session stalled - not recording it for the daily digest and not alerting"
             return 0
             ;;
     esac

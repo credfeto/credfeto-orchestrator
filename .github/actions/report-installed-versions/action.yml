@@ -17,10 +17,10 @@ runs:
         IMAGE_REF="${IMAGE_REF_INPUT}"
 
         # A pull_request run has the image already loaded locally (load: true,
-        # push: false) — a push run has it in the registry only. Prefer the
+        # push: false) - a push run has it in the registry only. Prefer the
         # local copy so pull_request runs don't fetch the previous push's tag.
         # A pull failure (registry hiccup, rate limit) must not fail this
-        # purely informational step — composite action bash steps run with
+        # purely informational step - composite action bash steps run with
         # -eo pipefail, so an unguarded "docker pull" would fail the whole
         # job over a transient blip despite the image itself having built
         # and pushed successfully. Let it fall through to the "not found"
@@ -30,7 +30,7 @@ runs:
         fi
 
         # --entrypoint overrides any ENTRYPOINT baked into the image (e.g.
-        # development-agent's agent-entrypoint) — without it, "cat ..." is
+        # development-agent's agent-entrypoint) - without it, "cat ..." is
         # passed as arguments to that entrypoint instead of replacing it, and
         # this silently falls through to the "not found" fallback below.
         VERSIONS=$(docker run --rm --entrypoint cat "$IMAGE_REF" /opt/installed-versions.txt 2>/dev/null || true)
