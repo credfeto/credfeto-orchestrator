@@ -298,6 +298,115 @@ internal static class ChildProcess
         return WaitBoth(writer: writer, reader: reader);
     }
 
+    // "$(printf '%s' input | command 2>/dev/null)" (slice 121 of ~128: lib/github-status's pr_json_env_block_image_sha,
+    // the pull request JSON into the tool's predicate): stdin a pipe the input is written to from another thread while
+    // the command runs (a command that ends before reading it all leaves the rest unwritten, as bash's printf got
+    // SIGPIPE), stdout read through a pipe to its end and stderr /dev/null; then the command and the writer waited for
+    public static ChildOutput ReadFromInputQuietly(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals,
+        ReadOnlyMemory<byte> input
+    )
+    {
+        int[] inputPipe = new int[2];
+
+        if (NativeMethods.Pipe(descriptors: inputPipe, flags: CLOSE_ON_EXEC) != 0)
+        {
+            return new(Status: CannotRun, Started: false, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        int[] outputPipe = new int[2];
+
+        if (NativeMethods.Pipe(descriptors: outputPipe, flags: CLOSE_ON_EXEC) != 0)
+        {
+            _ = NativeMethods.Close(inputPipe[0]);
+            _ = NativeMethods.Close(inputPipe[1]);
+
+            return new(Status: CannotRun, Started: false, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        int pid;
+
+        try
+        {
+            pid = Spawn(
+                path: path,
+                arguments: arguments,
+                environment: environment,
+                redirect: actions =>
+                    NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: inputPipe[0], target: INPUT) == 0
+                    && Captured(actions: actions, writeEnd: outputPipe[1]),
+                blockedSignals: blockedSignals
+            );
+        }
+        finally
+        {
+            _ = NativeMethods.Close(inputPipe[0]);
+            _ = NativeMethods.Close(outputPipe[1]);
+        }
+
+        if (pid < 0)
+        {
+            _ = NativeMethods.Close(inputPipe[1]);
+            _ = NativeMethods.Close(outputPipe[0]);
+
+            return new(Status: -pid, Started: false, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        int writeEnd = inputPipe[1];
+        Thread writer = new(() => WriteThenClose(descriptor: writeEnd, bytes: input)) { IsBackground = true };
+        writer.Start();
+        byte[] output = ReadToEnd(outputPipe[0]);
+        _ = NativeMethods.Close(outputPipe[0]);
+        int status = Wait(pid);
+        writer.Join();
+
+        return new(Status: status, Started: true, Output: output);
+    }
+
+    // "$(command < /dev/null 2> /dev/null)" (slice 121 of ~128: lib/podman's _podman_tool_answers quiet): stdout read
+    // through a pipe to its end, then the command waited for; stdin and stderr /dev/null
+    public static ChildOutput ReadQuietly(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals
+    )
+    {
+        return Piped(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            redirect: static (actions, writeEnd) =>
+                ReadFromNull(actions: actions, writeEnd: writeEnd) && DiscardErrors(actions)
+        );
+    }
+
+    // "$(command <<EOF ... EOF)" with the here-document already open on input (slice 121 of ~128: lib/state's
+    // $(cat <<COMMENT ...) comment bodies): stdin that descriptor, stdout read through a pipe to its end, then the
+    // command waited for; stderr this process's
+    public static ChildOutput ReadFromDescriptor(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals,
+        int input
+    )
+    {
+        return Piped(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            redirect: (actions, writeEnd) =>
+                NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0
+                && NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: input, target: INPUT) == 0
+        );
+    }
+
     // Both sides of a pipeline waited for (a side that did not start is its negated status): the right side's status
     private static int WaitBoth(int writer, int reader)
     {

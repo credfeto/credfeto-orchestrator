@@ -254,6 +254,78 @@ public sealed class RunCommandParserTests : TestBase
         Assert.Equal(expected: "--pr-blocked given more than once", actual: error);
     }
 
+    // --pr-blocked-side (slice 121 of ~128) takes no value, once, and needs --pr-blocked
+    [Fact]
+    public static void PrBlockedSideIsReadWithTheBlockedStep()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "exec",
+                "--pr-blocked-side",
+                "--pr-blocked",
+                "--pr-read",
+                "--loop",
+                "--child",
+                .. InAnyOrder[2..],
+            ],
+            error: out string error
+        );
+
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.NotNull(command);
+        Assert.True(condition: command.PrBlockedSide, userMessage: "--pr-blocked-side");
+        Assert.True(condition: command.PrBlocked, userMessage: "--pr-blocked");
+    }
+
+    [Fact]
+    public static void WithoutPrBlockedSideTheRunTakesNoBlockedSide()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "exec", "--pr-blocked", "--pr-read", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out _
+        );
+
+        Assert.NotNull(command);
+        Assert.False(condition: command.PrBlockedSide, userMessage: "no --pr-blocked-side");
+    }
+
+    [Fact]
+    public static void PrBlockedSideWithoutTheBlockedStepIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "check", "--pr-blocked-side", "--pr-read", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--pr-blocked-side needs --pr-blocked", actual: error);
+    }
+
+    [Fact]
+    public static void PrBlockedSideGivenTwiceIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "check",
+                "--pr-blocked-side",
+                "--pr-blocked",
+                "--pr-blocked-side",
+                "--pr-read",
+                "--loop",
+                "--child",
+                .. InAnyOrder[2..],
+            ],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--pr-blocked-side given more than once", actual: error);
+    }
+
     [Fact]
     public static void LoopIsListedForBothCommands()
     {
@@ -723,6 +795,7 @@ public sealed class RunCommandParserTests : TestBase
                 "check --priorities-delay",
                 "check --priorities-url",
                 "check --pr-blocked",
+                "check --pr-blocked-side",
                 "check --pr-read",
                 "check --retention-days",
                 "check --serious-impact",
@@ -743,6 +816,7 @@ public sealed class RunCommandParserTests : TestBase
                 "exec --priorities-delay",
                 "exec --priorities-url",
                 "exec --pr-blocked",
+                "exec --pr-blocked-side",
                 "exec --pr-read",
                 "exec --retention-days",
                 "exec --serious-impact",

@@ -163,6 +163,7 @@ run check --mcp-url
 run check --outage-status
 run check --owner
 run check --pr-blocked
+run check --pr-blocked-side
 run check --pr-read
 run check --priorities-attempts
 run check --priorities-delay
@@ -184,6 +185,7 @@ run exec --mcp-url
 run exec --outage-status
 run exec --owner
 run exec --pr-blocked
+run exec --pr-blocked-side
 run exec --pr-read
 run exec --priorities-attempts
 run exec --priorities-delay
