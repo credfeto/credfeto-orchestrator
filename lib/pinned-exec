@@ -378,7 +378,7 @@ take_run_start_up_mark() {
     ONESHOT_RUN_GITHUB_DONE=0
     ONESHOT_RUN_QUEUE_DONE=0
     ONESHOT_RUN_LOOP=0
-    ONESHOT_RUN_PR_READ=0 ONESHOT_RUN_PR_BLOCKED=0 ONESHOT_RUN_PR_BLOCKED_SIDE=0
+    ONESHOT_RUN_PR_READ=0 ONESHOT_RUN_PR_BLOCKED=0 ONESHOT_RUN_PR_BLOCKED_SIDE=0 ONESHOT_RUN_PR_BLOCKED_NOTICE=0
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
@@ -536,7 +536,8 @@ _run_lists_options() {
 # --state-dir, --config-dir, --work, --retention-days, the GitHub steps' options (_run_lists_github_options), the
 # work queue's (_RUN_QUEUE_OPTIONS), --child (_RUN_CHILD_OPTIONS), --loop (_RUN_LOOP_OPTIONS), --pr-read
 # (_RUN_PR_OPTIONS, slice 119 of ~126: run_pr_read), --pr-blocked (_RUN_PR_BLOCKED_OPTIONS, 120: run_pr_blocked) and
-# --pr-blocked-side (_RUN_PR_BLOCKED_SIDE_OPTIONS, 121: run_pr_blocked_side), and
+# --pr-blocked-side (_RUN_PR_BLOCKED_SIDE_OPTIONS, 121: run_pr_blocked_side) and --pr-blocked-notice
+# (_RUN_PR_BLOCKED_NOTICE_OPTIONS, 122: run_pr_blocked_notice), and
 # `run check` with the same arguments prints exactly
 # "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash
 # exactly as with the switch off. The switch off returns 0 at once, saying nothing.
@@ -580,8 +581,8 @@ exec_oneshot_through_tool() {
         return 0
     fi
     local unlisted
-    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}") \
-        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}"); then
+    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}") \
+        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}"); then
         warn "${reason} the installed tool does not list run with --${unlisted}"
         return 0
     fi
@@ -624,7 +625,7 @@ exec_oneshot_through_tool() {
     [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")
     [ -z "${SSH_AUTH_SOCK:-}" ] || start_up+=(--ssh-auth-sock "${SSH_AUTH_SOCK}")
     local -a run_args=(--oneshot "$0" --ignored-signals "${signal_sets% *}" --blocked-signals "${signal_sets#* }"
-        --open-files "${open_files}" "${start_up[@]}" --child --loop --pr-read --pr-blocked --pr-blocked-side -- "$@")
+        --open-files "${open_files}" "${start_up[@]}" --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice -- "$@")
     # Read as NUL-separated records, the check's status the last: a command substitution would drop a NUL byte from
     # the answer (and warn), so "re<NUL>ady" would pass as ready; here the answer is exactly one record
     local -a records=()
@@ -684,7 +685,7 @@ _run_plain_number() {
 # Blocked step is asked of the run for that pull request alone, run_pr_blocked), else nothing.
 # shellcheck disable=SC2034  # pr_json is main's local, set by dynamic scoping
 run_pr_read() {
-    _PR_READ_BY_RUN="" _PR_BLOCKED_BY_RUN=""
+    _PR_READ_BY_RUN="" _PR_BLOCKED_BY_RUN="" _PR_SIDE_BY_RUN=""
     local index="$1" item_id="$2" fd kind="" verdict="" reason="" handed="" expected=20 state secs
     local -a environ=() records=() fields=() args=(discovery pr-fields)
     [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_READ}" = 1 ] || return 1
@@ -781,15 +782,17 @@ _RUN_PR_READ_ANSWER_SECS=""
 # #252, run_pr_blocked), which takes no value
 _RUN_PR_BLOCKED_OPTIONS=(pr-blocked)
 
-# Sets ONESHOT_RUN_PR_READ, with it ONESHOT_RUN_PR_BLOCKED and with that ONESHOT_RUN_PR_BLOCKED_SIDE, to 1 when run exec
-# lists their options
+# Sets ONESHOT_RUN_PR_READ, with it ONESHOT_RUN_PR_BLOCKED, with that ONESHOT_RUN_PR_BLOCKED_SIDE and with that
+# ONESHOT_RUN_PR_BLOCKED_NOTICE, to 1 when run exec lists their options
 # (take_run_start_up_mark, once the loop is taken); returns 0
 _run_take_pr_options() {
     _run_lists_options exec "${_RUN_PR_OPTIONS[@]}" > /dev/null || return 0
     ONESHOT_RUN_PR_READ=1
     _run_lists_options exec "${_RUN_PR_BLOCKED_OPTIONS[@]}" > /dev/null || return 0
     ONESHOT_RUN_PR_BLOCKED=1
-    ! _run_lists_options exec "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" > /dev/null || ONESHOT_RUN_PR_BLOCKED_SIDE=1
+    _run_lists_options exec "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" > /dev/null || return 0
+    ONESHOT_RUN_PR_BLOCKED_SIDE=1
+    ! _run_lists_options exec "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}" > /dev/null || ONESHOT_RUN_PR_BLOCKED_NOTICE=1
 }
 
 # The Blocked step of main's direct pull-request path (slice 120 of ~127 of #252) by the tool's run, which drives the
@@ -814,7 +817,7 @@ _run_take_pr_options() {
 # is skipped this tick, its repository serialised. _PR_BLOCKED_BY_RUN holds the index only after a blocked or
 # still-blocked answer (slice 121 of ~128: the Blocked side is then asked of the run, run_pr_blocked_side), else nothing.
 run_pr_blocked() {
-    _PR_BLOCKED_BY_RUN=""
+    _PR_BLOCKED_BY_RUN="" _PR_SIDE_BY_RUN=""
     [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_BLOCKED}" = 1 ] && [ "${_PR_READ_BY_RUN}" = "$1" ] || return 3
     [ "${_PR_FIELDS_BLOCKED}" = true ] || [ "${_PR_FIELDS_BLOCKED}" = false ] || return 3
     [[ $'\n'"${ORCHESTRATOR_CMD_UNLISTED_OPTIONS}" != *$'\n'"state marker --"* ]] || return 3
@@ -903,6 +906,7 @@ _RUN_PR_BLOCKED_SIDE_OPTIONS=(pr-blocked-side)
 # again and never counted as auto-unblocked: one warning, ONESHOT_RUN_PR_BLOCKED_SIDE=0 (every later pull request of
 # the tick takes the side in bash) and 2, so this pull request is skipped this tick, its repository serialised.
 run_pr_blocked_side() {
+    _PR_SIDE_BY_RUN=""
     [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_BLOCKED_SIDE}" = 1 ] && [ "${_PR_BLOCKED_BY_RUN}" = "$1" ] \
         || return 3
     _PR_BLOCKED_BY_RUN=""
@@ -943,8 +947,14 @@ run_pr_blocked_side() {
     _RUN_PR_BLOCKED_SIDE_ENVIRON=()
     case "${kind}:${verdict}" in
         blocked-side:auto-unblocked) return 4 ;;
-        blocked-side:blocked) return 1 ;;
-        blocked-side:blocked-unmarked) return 5 ;;
+        blocked-side:blocked)
+            _PR_SIDE_BY_RUN="${index}"
+            return 1
+            ;;
+        blocked-side:blocked-unmarked)
+            _PR_SIDE_BY_RUN="${index}"
+            return 5
+            ;;
         blocked-side:died) die "Failed to write env-unblock-attempts guard file: $(env_unblock_attempts_file_path "${item_id}")" ;;
         blocked-side:refused)
             ONESHOT_RUN_PR_BLOCKED_SIDE=0
@@ -968,3 +978,110 @@ _run_exported_or_unset() {
 # How long run_pr_blocked_side waits for each field of the run's answer, in seconds; empty for its own bound (tests
 # set it)
 _RUN_PR_BLOCKED_SIDE_ANSWER_SECS=""
+
+# The option of run that makes it take the Discord blocked notice of a pull request whose Blocked side it left Blocked
+# for that loop (slice 122 of ~128 of #252, run_pr_blocked_notice), which takes no value
+_RUN_PR_BLOCKED_NOTICE_OPTIONS=(pr-blocked-notice)
+
+# The Discord blocked notice of main's direct pull-request path (slice 122 of ~128 of #252) by the tool's run, which
+# drives the loop and answered the Blocked side of item <index>, pull request <number> of <repository> (main's
+# item_repo), blocked or blocked-unmarked (ONESHOT_RUN_PR_BLOCKED_NOTICE=1, _PR_SIDE_BY_RUN): notify_discord_blocked_item
+# "PullRequest" <number> (lib/discord), its webhook list resolved here as it resolves it (_discord_webhook_for
+# blocked_pr). It is asked with the fields "blocked-notice", the index, the number, the repository, REPO_FULL,
+# SESSION_BASE_DIR, ORCHESTRATOR_CMD, that list (on the loop's pipe only, never on a command line), _WF_PROJECT_ID,
+# _WF_ITEM_STATUS_FETCHED of REPO_FULL, _WF_ITEM_STATUS_OPTION_ID and _WF_ITEM_BOARD_PRESENCE of the pull request, the
+# count of _WF_OPTION_IDS and its names and ids in this shell's order, each ended by a unit and a record separator,
+# "set" or nothing and PATH, "set" or nothing and HOME, and the count and entries of the environment this shell gives
+# the commands it runs (what cat reads from its /proc/self/environ, before this function's locals), each ended by a
+# NUL, over the loop's channel. The run runs the notice's commands as this shell would, board_substatus_for_item's
+# board reads included (in bash they run in a command substitution, so nothing they find is kept here), printing lib's
+# lines, and answers "blocked-notice" and a verdict, each ended by a NUL. Returns 0 for posted, skipped or unbuilt
+# (main counts the pull request blocked and moves on). Returns 3, and bash posts the notice itself
+# (pr_blocked_notice_for_item, lib/github), without a word when the run is not asked (switch off, no loop, the Blocked
+# side not the run's for this item, board discovery for REPO_FULL not done this tick, so board_substatus_for_item's
+# would not be a no-op, an IFS that is not the default, noclobber on, or a board option holding a separator), and
+# after one warning, ONESHOT_RUN_PR_BLOCKED_NOTICE then 0, when it refused (nothing printed or changed) or the
+# environment could not be read. Any other answer (garbage, a NUL in it, the end, none in time: ten minutes a field,
+# as the board listing is read a page at a time with no bound, or _RUN_PR_BLOCKED_NOTICE_ANSWER_SECS) may come after
+# the run posted it, so it is not posted again: one warning, ONESHOT_RUN_PR_BLOCKED_NOTICE=0 (every later pull request
+# of the tick has its notice posted in bash) and 2, so this pull request is skipped this tick, its repository
+# serialised.
+run_pr_blocked_notice() {
+    [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_BLOCKED_NOTICE}" = 1 ] && [ "${_PR_SIDE_BY_RUN}" = "$1" ] \
+        || return 3
+    _PR_SIDE_BY_RUN=""
+    [ "${_WF_CACHED_REPO}" = "${REPO_FULL}" ] || return 3
+    [ -z "${IFS+set}" ] || [ "${IFS}" = $' \t\n' ] || return 3
+    [[ $- != *C* ]] || return 3
+    _run_board_options || return 3
+    _discord_webhook_for blocked_pr
+    mapfile -d '' -t _RUN_PR_BLOCKED_NOTICE_ENVIRON < <(
+        cat /proc/self/environ 2> /dev/null
+        printf '%s\0' "$?"
+    )
+    local index="$1" item_id="$2" item_repo="$3" key fd kind="" verdict="" secs count
+    key="${REPO_FULL}/${item_id}"
+    count="${#_RUN_PR_BLOCKED_NOTICE_ENVIRON[@]}"
+    if [ "${_RUN_PR_BLOCKED_NOTICE_ENVIRON[count - 1]}" != 0 ]; then
+        ONESHOT_RUN_PR_BLOCKED_NOTICE=0
+        warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): this shell's environment could not be read for the Discord blocked notice of PR #${item_id}; posting it and every later one in bash"
+        return 3
+    fi
+    unset '_RUN_PR_BLOCKED_NOTICE_ENVIRON[count - 1]'
+    count=$((count - 1))
+    # As run_pr_blocked: the answer's descriptor first, the request written from a subshell, so this shell's own
+    # standard files are its own while the run compares them
+    if { exec {fd}< "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_READ}"; } 2> /dev/null; then
+        if (
+            printf 'blocked-notice\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0' \
+                "${index}" "${item_id}" "${item_repo}" "${REPO_FULL}" "${SESSION_BASE_DIR}" "${ORCHESTRATOR_CMD}" \
+                "${DISCORD_RESOLVED_WEBHOOK_URL}" "${_WF_PROJECT_ID}" "${_WF_ITEM_STATUS_FETCHED["${REPO_FULL}"]:-}" \
+                "${_WF_ITEM_STATUS_OPTION_ID["${key}"]:-}" "${_WF_ITEM_BOARD_PRESENCE["${key}"]:-}" \
+                "${#_WF_OPTION_IDS[@]}" "${_RUN_BOARD_OPTIONS}" "${PATH+set}" "${PATH-}" "${HOME+set}" "${HOME-}" \
+                "${count}"
+            [ "${count}" -eq 0 ] || printf '%s\0' "${_RUN_PR_BLOCKED_NOTICE_ENVIRON[@]}"
+        ) 2> /dev/null 1<> "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_WRITE}"; then
+            secs="${_RUN_PR_BLOCKED_NOTICE_ANSWER_SECS:-600}"
+            IFS= read -r -t "${secs}" -d '' -u "${fd}" kind || kind=""
+            if [ "${kind}" = blocked-notice ]; then
+                IFS= read -r -t "${secs}" -d '' -u "${fd}" verdict || kind=""
+            fi
+        fi
+        exec {fd}<&-
+    fi
+    _RUN_PR_BLOCKED_NOTICE_ENVIRON=() _RUN_BOARD_OPTIONS=""
+    case "${kind}:${verdict}" in
+        blocked-notice:posted | blocked-notice:skipped | blocked-notice:unbuilt) return 0 ;;
+        blocked-notice:refused)
+            ONESHOT_RUN_PR_BLOCKED_NOTICE=0
+            warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} refused the Discord blocked notice of PR #${item_id}; posting it and every later one in bash"
+            return 3
+            ;;
+    esac
+    ONESHOT_RUN_PR_BLOCKED_NOTICE=0
+    warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} gave no usable answer for the Discord blocked notice of PR #${item_id}; skipping it this tick and posting the notice in bash for later pull requests"
+    return 2
+}
+
+# Sets _RUN_BOARD_OPTIONS to _WF_OPTION_IDS's names and ids in this shell's order of the names, each ended by a unit
+# separator and a record separator, for run_pr_blocked_notice; returns 1, leaving it empty, when one holds either
+_run_board_options() {
+    local name
+    _RUN_BOARD_OPTIONS=""
+    for name in "${!_WF_OPTION_IDS[@]}"; do
+        case "${name}${_WF_OPTION_IDS[${name}]}" in
+            *$'\x1e'* | *$'\x1f'*)
+                _RUN_BOARD_OPTIONS=""
+                return 1
+                ;;
+        esac
+        _RUN_BOARD_OPTIONS+="${name}"$'\x1f'"${_WF_OPTION_IDS[${name}]}"$'\x1e'
+    done
+}
+
+# _WF_OPTION_IDS as _run_board_options last wrote it
+_RUN_BOARD_OPTIONS=""
+
+# How long run_pr_blocked_notice waits for each field of the run's answer, in seconds; empty for its own bound (tests
+# set it)
+_RUN_PR_BLOCKED_NOTICE_ANSWER_SECS=""
