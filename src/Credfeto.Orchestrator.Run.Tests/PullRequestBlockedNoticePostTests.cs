@@ -66,8 +66,11 @@ public sealed class PullRequestBlockedNoticePostTests : TestBase
                 contents: PAYLOAD,
                 cancellationToken: this.CancellationToken()
             );
-            int port = FreePort();
-            Task<List<string>> served = ServeAsync(port: port, count: 2, cancellationToken: this.CancellationToken());
+            Task<List<string>> served = StartServingAsync(
+                count: 2,
+                port: out int port,
+                cancellationToken: this.CancellationToken()
+            );
 
             byte[] answer = new PullRequestBlockedNotice(new PullRequestBlockedNoticeTools(0)).Take(
                 request: Request(
@@ -123,22 +126,24 @@ public sealed class PullRequestBlockedNoticePostTests : TestBase
         }
     }
 
-    // A port nothing listens on now, for the server to listen on
-    private static int FreePort()
+    // Each connection's request, headers and the body its Content-Length gives, answered 204
+    // Listens on a port the system picks before it is read, so no other process can take it in between
+    private static Task<List<string>> StartServingAsync(int count, out int port, CancellationToken cancellationToken)
     {
-        using TcpListener probe = new(IPAddress.Loopback, 0);
-        probe.Start();
-        int port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
+        TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        port = ((IPEndPoint)listener.LocalEndpoint).Port;
 
-        return port;
+        return ServeAsync(listener: listener, count: count, cancellationToken: cancellationToken);
     }
 
-    // Each connection's request, headers and the body its Content-Length gives, answered 204
-    private static async Task<List<string>> ServeAsync(int port, int count, CancellationToken cancellationToken)
+    private static async Task<List<string>> ServeAsync(
+        TcpListener listener,
+        int count,
+        CancellationToken cancellationToken
+    )
     {
-        using TcpListener listener = new(IPAddress.Loopback, port);
-        listener.Start();
+        using TcpListener owned = listener;
         using CancellationTokenSource bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         bounded.CancelAfter(TimeSpan.FromMinutes(1));
         List<string> requests = [];
