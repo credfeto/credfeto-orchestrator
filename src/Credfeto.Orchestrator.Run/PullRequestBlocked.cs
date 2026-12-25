@@ -85,6 +85,10 @@ public sealed class PullRequestBlocked
     // take, PullRequestBlockedSide)
     public bool LeftBlocked { get; private set; }
 
+    // Whether the last Take answered unblocked (slice 123 of ~132: the stand-off check is then the run's to take,
+    // PullRequestStandOff)
+    public bool LeftUnblocked { get; private set; }
+
     // The step for the pull request the run read, whose fields say it carries Blocked when blocked is true
     public byte[] Take(PullRequestBlockedRequest request, bool blocked, int child)
     {
@@ -92,6 +96,7 @@ public sealed class PullRequestBlocked
         this.LeftBlocked =
             StringComparer.Ordinal.Equals(x: verdict, y: Blocked)
             || StringComparer.Ordinal.Equals(x: verdict, y: StillBlocked);
+        this.LeftUnblocked = StringComparer.Ordinal.Equals(x: verdict, y: Unblocked);
 
         return Answer(verdict);
     }

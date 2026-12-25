@@ -1300,3 +1300,21 @@ pr_blocked_notice_for_item() {
     notify_discord_blocked_item "PullRequest" "$2"
     return 1
 }
+
+# The stand-off check of main's direct pull-request path (slice 123 of ~132 of #252) for pull request <number> in
+# <repository>, the loop's item <index>, which main takes for one its Blocked step found not Blocked: the tool's run
+# takes it when its Blocked step answered unblocked (run_pr_standoff, lib/pinned-exec), else main's own lines run here:
+# require_trusted_logins, then pr_standoff_verdict on main's pr_json and trusted_logins. Returns 1 when the trusted
+# logins could not be read (after the warning, count_error bumped: main serialises the repository and moves on), else 0
+# with _PR_STANDOFF set (authorship-unknown, with the run's warning, when the run gave no usable answer) and main's
+# trusted_logins as require_trusted_logins sets it. It declares no locals, so the commands of main's check see the
+# variables they saw from main.
+pr_standoff_for_item() {
+    run_pr_standoff "$1" "$2" "$3"
+    case "$?" in
+        0 | 2) return 0 ;;
+        1) return 1 ;;
+    esac
+    require_trusted_logins || return 1
+    pr_standoff_verdict "${pr_json}" "${trusted_logins}"
+}

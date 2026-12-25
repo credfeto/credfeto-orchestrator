@@ -42,6 +42,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         "pr-blocked-notice",
         "pr-blocked-side",
         "pr-read",
+        "pr-standoff",
         "priorities-attempts",
         "priorities-delay",
         "priorities-url",

@@ -35,7 +35,13 @@ namespace Credfeto.Orchestrator.Run;
 // options, "set" or nothing and PATH, "set" or nothing and HOME, and the count of environment entries) and that many
 // entries, each ended by a NUL; the answer is the notice's (PullRequestBlockedNotice) for the item given last whose
 // Blocked side was answered last, blocked or blocked-unmarked, with the same number and repository, once, or
-// "refused".
+// "refused". With the stand-off check too (--pr-standoff, slice 123 of ~132) the child may ask, after the Blocked step
+// was answered unblocked, for the stand-off check of that pull request: the fields "standoff", the item's index, the
+// request's eighteen values (PullRequestStandOffRequest: the number, repository, REPO_FULL, OWNER, command, MCP URL,
+// whitelist, Apps list, PR create bot, retry count and delay, login, e-mail, "set" or nothing and PATH, "set" or
+// nothing and HOME, and the count of environment entries) and that many entries, each ended by a NUL; the answer is the
+// check's (PullRequestStandOff), from the JSON of the run's own read, for the item given last whose Blocked step was
+// answered unblocked last, with the same number and repository, once, or "refused".
 public sealed class LoopSkeleton
 {
     // The most digits an index in a request may have, as the work queue's counts
@@ -80,6 +86,13 @@ public sealed class LoopSkeleton
 
     private const int NOTICE_HOME_SET = 14;
 
+    // and after "standoff" and the index
+    private const int STANDOFF_FIELDS = 18;
+
+    private const int STANDOFF_PATH_SET = 13;
+
+    private const int STANDOFF_HOME_SET = 15;
+
     private static readonly byte[] Next = "next"u8.ToArray();
 
     private static readonly byte[] Read = "pr"u8.ToArray();
@@ -90,18 +103,24 @@ public sealed class LoopSkeleton
 
     private static readonly byte[] BlockedNotice = "blocked-notice"u8.ToArray();
 
+    private static readonly byte[] StandOff = "standoff"u8.ToArray();
+
     private readonly PullRequestBlocked? _blocked;
     private readonly int _count;
     private readonly PullRequestBlockedNotice? _notice;
     private readonly List<byte> _pending = [];
     private readonly PullRequestRead? _reader;
     private readonly PullRequestBlockedSide? _side;
+    private readonly PullRequestStandOff? _standOff;
 
     // The item whose Blocked step was answered last, blocked or still-blocked, and its read; null otherwise
     private (int Index, PullRequestOpenRead Read)? _lastBlocked;
 
     // The item whose Blocked side was answered last, blocked or blocked-unmarked, and its read; null otherwise
     private (int Index, PullRequestOpenRead Read)? _lastSide;
+
+    // The item whose Blocked step was answered last, unblocked, and its read; null otherwise
+    private (int Index, PullRequestOpenRead Read)? _lastUnblocked;
 
     // The item whose pull request the reader read last, open, and what it read; null when the last read was not one
     private (int Index, PullRequestOpenRead Read)? _lastOpen;
@@ -112,7 +131,8 @@ public sealed class LoopSkeleton
         PullRequestRead? reader = null,
         PullRequestBlocked? blocked = null,
         PullRequestBlockedSide? side = null,
-        PullRequestBlockedNotice? notice = null
+        PullRequestBlockedNotice? notice = null,
+        PullRequestStandOff? standOff = null
     )
     {
         this._count = count;
@@ -120,6 +140,7 @@ public sealed class LoopSkeleton
         this._blocked = reader is null ? null : blocked;
         this._side = this._blocked is null ? null : side;
         this._notice = this._side is null ? null : notice;
+        this._standOff = this._blocked is null ? null : standOff;
     }
 
     // How many items have been given
@@ -189,6 +210,11 @@ public sealed class LoopSkeleton
             return this.TakeBlockedNotice(answers);
         }
 
+        if (first == StandOff.Length && this.PendingStartsWith(StandOff))
+        {
+            return this.TakeStandOff(answers);
+        }
+
         if (first != Next.Length || !this.PendingStartsWith(Next))
         {
             return null;
@@ -211,6 +237,7 @@ public sealed class LoopSkeleton
         this._lastOpen = null;
         this._lastBlocked = null;
         this._lastSide = null;
+        this._lastUnblocked = null;
         answers.AddRange(this.Answer());
 
         return second + 1;
@@ -243,6 +270,7 @@ public sealed class LoopSkeleton
         this._lastOpen = null;
         this._lastBlocked = null;
         this._lastSide = null;
+        this._lastUnblocked = null;
 
         if (this.Given > 0 && request.Index == this.Given - 1)
         {
@@ -290,6 +318,7 @@ public sealed class LoopSkeleton
         this._lastOpen = null;
         this._lastBlocked = null;
         this._lastSide = null;
+        this._lastUnblocked = null;
 
         if (last is { } open && this.IsLastOpen(request: request, open: open))
         {
@@ -299,6 +328,11 @@ public sealed class LoopSkeleton
             if (this._blocked.LeftBlocked)
             {
                 this._lastBlocked = open;
+            }
+
+            if (this._blocked.LeftUnblocked)
+            {
+                this._lastUnblocked = open;
             }
         }
         else
@@ -361,6 +395,7 @@ public sealed class LoopSkeleton
         this._lastOpen = null;
         this._lastBlocked = null;
         this._lastSide = null;
+        this._lastUnblocked = null;
 
         if (last is not { } kept || !this.IsLastSide(request: request, kept: kept))
         {
@@ -405,12 +440,98 @@ public sealed class LoopSkeleton
         this._lastOpen = null;
         this._lastBlocked = null;
         this._lastSide = null;
+        this._lastUnblocked = null;
 
         bool kept =
             last is { } side
             && this.IsLast(index: request.Index, number: request.Number, repository: request.Repository, last: side);
 
         return kept ? notice.Take(request: request, child: this.Child) : PullRequestBlockedNotice.RefusedAnswer;
+    }
+
+    // A stand-off request at the start of what is pending, as TakeBlockedSide: answered for the pull request whose
+    // Blocked step was answered last, unblocked, of the item given last, with the same number and repository, from that
+    // read's JSON, else refused; the Blocked answer is used up either way
+    private int? TakeStandOff(List<byte> answers)
+    {
+        PullRequestStandOff? standOff = this._standOff;
+
+        return standOff is null
+            ? null
+            : this.Whole(start: StandOff.Length + 1, values: STANDOFF_FIELDS, answers: answers, answer: fields =>
+                this.AnswerStandOff(standOff: standOff, fields: fields)
+            );
+    }
+
+    // The check's answer to the request in fields, or null when they are not one
+    private byte[]? AnswerStandOff(PullRequestStandOff standOff, List<byte[]> fields)
+    {
+        PullRequestStandOffRequest? request = StandOffRequest(fields);
+        (int Index, PullRequestOpenRead Read)? last = this._lastUnblocked;
+
+        if (request is null)
+        {
+            return null;
+        }
+
+        this._lastOpen = null;
+        this._lastBlocked = null;
+        this._lastSide = null;
+        this._lastUnblocked = null;
+
+        return last is { } unblocked && this.IsLastUnblocked(request: request, unblocked: unblocked)
+            ? standOff.Take(request: request, json: unblocked.Read.Json, child: this.Child)
+            : PullRequestStandOff.RefusedAnswer;
+    }
+
+    private bool IsLastUnblocked(PullRequestStandOffRequest request, (int Index, PullRequestOpenRead Read) unblocked)
+    {
+        return this.IsLast(
+            index: request.Index,
+            number: request.Number,
+            repository: request.Repository,
+            last: unblocked
+        );
+    }
+
+    // The request in the fields after "standoff" (the index first), or null when the index or a set mark is not one
+    private static PullRequestStandOffRequest? StandOffRequest(List<byte[]> fields)
+    {
+        int? index = Digits(field: fields[0], most: MAX_INDEX_DIGITS);
+
+        bool marked = Mark(fields[1 + STANDOFF_PATH_SET]) && Mark(fields[1 + STANDOFF_HOME_SET]);
+
+        return index is null || !marked ? null : StandOffRequest(fields: fields, index: index.Value);
+    }
+
+    // The request in the fields after "standoff", its index and set marks already checked
+    private static PullRequestStandOffRequest StandOffRequest(List<byte[]> fields, int index)
+    {
+        return new(
+            Index: index,
+            Number: Value(fields: fields, value: 0),
+            Repository: Value(fields: fields, value: 1),
+            RepositoryFull: Value(fields: fields, value: 2),
+            Owner: Value(fields: fields, value: 3),
+            Command: Value(fields: fields, value: 4),
+            McpUrl: Value(fields: fields, value: 5),
+            Whitelist: Value(fields: fields, value: 6),
+            Apps: Value(fields: fields, value: 7),
+            Creator: Value(fields: fields, value: 8),
+            Attempts: Value(fields: fields, value: 9),
+            Delay: Value(fields: fields, value: 10),
+            Login: Value(fields: fields, value: 11),
+            Email: Value(fields: fields, value: 12),
+            Path: SetValue(fields: fields, at: 1 + STANDOFF_PATH_SET),
+            Home: SetValue(fields: fields, at: 1 + STANDOFF_HOME_SET),
+            Environment: [.. fields.Skip(1 + STANDOFF_FIELDS).Select(static entry => (ReadOnlyMemory<byte>)entry)]
+        );
+    }
+
+    // The value at its place among those after the index
+    private static ReadOnlyMemory<byte> Value(List<byte[]> fields, int value)
+    {
+        return fields[1 + value];
     }
 
     // Reads a request's fields from start: the index, values more (an entry count the last) and that many entries,
@@ -676,7 +797,8 @@ public sealed class LoopSkeleton
             || this.PendingIsPrefixOf(Read)
             || this.PendingIsPrefixOf(Blocked)
             || this.PendingIsPrefixOf(BlockedSide)
-            || this.PendingIsPrefixOf(BlockedNotice);
+            || this.PendingIsPrefixOf(BlockedNotice)
+            || this.PendingIsPrefixOf(StandOff);
     }
 
     private bool PendingIsPrefixOf(byte[] kind)

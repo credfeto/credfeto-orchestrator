@@ -325,13 +325,34 @@ internal static class ChildProcess
         ReadOnlyMemory<byte> input
     )
     {
-        return FromInputQuietly(
+        return FromInput(
             path: path,
             arguments: arguments,
             environment: environment,
             blockedSignals: blockedSignals,
             input: input,
-            asynchronous: false
+            mode: InputMode.Quiet
+        );
+    }
+
+    // "$(printf '%s' input | command)" (slice 123 of ~132: lib/github's get_trusted_apps and pr_standoff_verdict, the
+    // trusted Apps into jq and the pull request JSON into the tool's pr-standoff): as ReadFromInputQuietly, but stderr
+    // this process's
+    public static ChildOutput ReadFromInput(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals,
+        ReadOnlyMemory<byte> input
+    )
+    {
+        return FromInput(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            input: input,
+            mode: InputMode.Errors
         );
     }
 
@@ -346,23 +367,23 @@ internal static class ChildProcess
         ReadOnlyMemory<byte> input
     )
     {
-        return FromInputQuietly(
+        return FromInput(
             path: path,
             arguments: arguments,
             environment: environment,
             blockedSignals: blockedSignals,
             input: input,
-            asynchronous: true
+            mode: InputMode.QuietAsynchronous
         );
     }
 
-    private static ChildOutput FromInputQuietly(
+    private static ChildOutput FromInput(
         ReadOnlySpan<byte> path,
         IReadOnlyList<ReadOnlyMemory<byte>> arguments,
         IReadOnlyList<ReadOnlyMemory<byte>> environment,
         ulong blockedSignals,
         ReadOnlyMemory<byte> input,
-        bool asynchronous
+        InputMode mode
     )
     {
         int[] inputPipe = new int[2];
@@ -387,13 +408,13 @@ internal static class ChildProcess
         try
         {
             pid = SpawnIn(
-                asynchronous: asynchronous,
+                asynchronous: mode == InputMode.QuietAsynchronous,
                 path: path,
                 arguments: arguments,
                 environment: environment,
                 redirect: actions =>
                     NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: inputPipe[0], target: INPUT) == 0
-                    && Captured(actions: actions, writeEnd: outputPipe[1]),
+                    && Output(actions: actions, writeEnd: outputPipe[1], quiet: mode != InputMode.Errors),
                 blockedSignals: blockedSignals
             );
         }
@@ -808,6 +829,14 @@ internal static class ChildProcess
     {
         return NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0
             && DiscardErrors(actions);
+    }
+
+    // stdout the pipe's write end, and stderr /dev/null when quiet, else this process's
+    private static bool Output(IntPtr actions, int writeEnd, bool quiet)
+    {
+        return quiet
+            ? Captured(actions: actions, writeEnd: writeEnd)
+            : NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0;
     }
 
     // "$(... < /dev/null)": stdout the pipe's write end, then stdin opened on /dev/null

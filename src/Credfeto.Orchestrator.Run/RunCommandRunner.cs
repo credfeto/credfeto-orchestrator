@@ -27,7 +27,8 @@ namespace Credfeto.Orchestrator.Run;
 // it when asked (PullRequestRead), and with --pr-blocked (slice 120 of ~127) takes that pull request's Blocked step
 // (PullRequestBlocked), and with --pr-blocked-side (slice 121 of ~128) the Blocked side of one it found Blocked
 // (PullRequestBlockedSide), and with --pr-blocked-notice (slice 122 of ~128) the Discord blocked notice of one its side
-// left Blocked (PullRequestBlockedNotice).
+// left Blocked (PullRequestBlockedNotice), and with --pr-standoff (slice 123 of ~132) the stand-off check of one its
+// Blocked step answered unblocked (PullRequestStandOff).
 public sealed class RunCommandRunner
 {
     public const int Ready = 0;
@@ -280,7 +281,7 @@ public sealed class RunCommandRunner
     // The loop's service (slice 118 of ~123): the channel and the skeleton over the work queue's items, with the pull
     // request reader with --pr-read (slice 119 of ~126), the Blocked step with --pr-blocked (slice 120 of ~127) and its
     // Blocked side with --pr-blocked-side (slice 121 of ~128) and the Discord blocked notice with --pr-blocked-notice
-    // (slice 122 of ~128)
+    // (slice 122 of ~128), and the stand-off check with --pr-standoff (slice 123 of ~132)
     private static LoopService Loop(RunCommand command, LoopChannel channel, int count)
     {
         PullRequestRead? reader =
@@ -299,10 +300,21 @@ public sealed class RunCommandRunner
             command.PrBlockedNotice && OperatingSystem.IsLinux()
                 ? new PullRequestBlockedNotice(new PullRequestBlockedNoticeTools(command.BlockedSignals))
                 : null;
+        PullRequestStandOff? standOff =
+            command.PrStandOff && OperatingSystem.IsLinux()
+                ? new PullRequestStandOff(new PullRequestStandOffTools(command.BlockedSignals))
+                : null;
 
         return new(
             channel: channel,
-            skeleton: new(count: count, reader: reader, blocked: blocked, side: side, notice: notice)
+            skeleton: new(
+                count: count,
+                reader: reader,
+                blocked: blocked,
+                side: side,
+                notice: notice,
+                standOff: standOff
+            )
         );
     }
 

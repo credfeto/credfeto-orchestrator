@@ -279,6 +279,11 @@ ONESHOT_RUN_PR_BLOCKED_SIDE=0
 # to 0 when the tool's run refuses or gives no usable answer
 # shellcheck disable=SC2034  # set and read by lib/pinned-exec
 ONESHOT_RUN_PR_BLOCKED_NOTICE=0
+# 1 in that re-run when the tool's run, which takes the Blocked step, also takes the stand-off check of a pull request
+# whose Blocked step it answered unblocked (slice 123 of ~132 of #252, take_run_start_up_mark); run_pr_standoff sets it
+# back to 0 when the tool's run refuses or gives no usable answer
+# shellcheck disable=SC2034  # set and read by lib/pinned-exec
+ONESHOT_RUN_PR_STANDOFF=0
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"
 # Where the self-install (see ORCHESTRATOR_CMD above) installs from. The feed URL is the
@@ -966,6 +971,13 @@ _PR_SIDE_BY_RUN=""
 # The environment this shell gives the commands it runs, as run_pr_blocked_notice read it for the tool's run
 # shellcheck disable=SC2034  # set and read by lib/pinned-exec
 _RUN_PR_BLOCKED_NOTICE_ENVIRON=()
+# The loop index of the item whose Blocked step the tool's run answered unblocked (run_pr_blocked, slice 123 of ~132
+# of #252): only that item's stand-off check is asked of the run (run_pr_standoff); else empty
+# shellcheck disable=SC2034  # set and read by lib/pinned-exec
+_PR_UNBLOCKED_BY_RUN=""
+# The environment this shell gives the commands it runs, as run_pr_standoff read it for the tool's run
+# shellcheck disable=SC2034  # set and read by lib/pinned-exec
+_RUN_PR_STANDOFF_ENVIRON=()
 # The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
 # title as jq -r gives them and an empty assignee answer, as none is asked for since issue_standoff_verdict decides the
 # stand-off (from the tool; empty when no read filled it).

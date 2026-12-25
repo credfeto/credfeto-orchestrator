@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using FunFair.Test.Common;
@@ -1049,5 +1050,238 @@ public sealed class LoopSkeletonTests : TestBase
             : Encoding
                 .ASCII.GetString(bytes)
                 .Replace(oldValue: "\0", newValue: @"\0", comparisonType: StringComparison.Ordinal);
+    }
+
+    // The stand-off check (slice 123 of ~132): "standoff", the index, eighteen values and the environment's entries,
+    // answered for the item given last whose Blocked step was answered unblocked last, from the read's JSON
+    [Fact]
+    public static void TheStandOffOfAPullRequestFoundUnblockedIsAnswered()
+    {
+        (LoopSkeleton skeleton, FakePullRequestStandOffTools standOff) = WithStandOff(count: 2, carriesBlocked: false);
+
+        Assert.Equal(expected: @"item\00\0", actual: Escaped(skeleton.Take("next\00\0"u8)));
+        _ = skeleton.Take(ReadRequest("0"));
+        Assert.Equal(expected: @"blocked\0unblocked\0", actual: Escaped(skeleton.Take(BlockedRequest("0"))));
+        Assert.Equal(
+            expected: @"standoff\0none\0[""a"",""b""]\0",
+            actual: Escaped(skeleton.Take(StandOffRequest("0")))
+        );
+        Assert.Equal(expected: "{}", actual: standOff.Inputs[^1]);
+        Assert.Equal(expected: ["A=1", "B=", "_=/opt/tool"], actual: Texts(standOff.Environments[^1]));
+        Assert.Equal(expected: @"standoff\0refused\0\0", actual: Escaped(skeleton.Take(StandOffRequest("0"))));
+        Assert.Equal(expected: @"item\01\0", actual: Escaped(skeleton.Take("next\01\0"u8)));
+    }
+
+    [Theory]
+    [InlineData("blocked")]
+    [InlineData("before any step")]
+    [InlineData("another index")]
+    [InlineData("another number")]
+    [InlineData("another repository")]
+    [InlineData("after the next item")]
+    [InlineData("after another read")]
+    public static void TheStandOffOfAnythingElseIsRefused(string situation)
+    {
+        (LoopSkeleton skeleton, FakePullRequestStandOffTools standOff) = WithStandOff(
+            count: 3,
+            carriesBlocked: Is(situation, "blocked")
+        );
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+
+        if (!Is(situation, "before any step"))
+        {
+            _ = skeleton.Take(BlockedRequest("0"));
+        }
+
+        if (Is(situation, "after the next item"))
+        {
+            _ = skeleton.Take("next\01\0"u8);
+        }
+
+        if (Is(situation, "after another read"))
+        {
+            _ = skeleton.Take(ReadRequest("0"));
+        }
+
+        byte[] request = situation switch
+        {
+            "another index" => StandOffRequest("1"),
+            "another number" => StandOffRequest(index: "0", number: "6"),
+            "another repository" => StandOffRequest(index: "0", repository: "acme/r2"),
+            "after the next item" => StandOffRequest("1"),
+            _ => StandOffRequest("0"),
+        };
+
+        Assert.Equal(expected: @"standoff\0refused\0\0", actual: Escaped(skeleton.Take(request)));
+        Assert.Empty(standOff.Calls);
+    }
+
+    // A Blocked step answered anything but unblocked leaves no stand-off check for the run to take
+    [Theory]
+    [InlineData("still-blocked")]
+    [InlineData("unknown")]
+    [InlineData("died")]
+    [InlineData("refused")]
+    public static void TheStandOffAfterABlockedStepNotAnsweredUnblockedIsRefused(string verdict)
+    {
+        FakePullRequestBlockedTools blocked = verdict switch
+        {
+            "still-blocked" => new() { Marker = 0 },
+            "unknown" => new() { Marker = 2 },
+            "died" => new()
+            {
+                Marker = 0,
+                PipelineStatus = 0,
+                Writes = { ["save-invocations"] = 1 },
+            },
+            _ => new() { SameDirectory = false },
+        };
+        (LoopSkeleton skeleton, FakePullRequestStandOffTools standOff) = WithStandOff(
+            count: 2,
+            carriesBlocked: false,
+            blocked: blocked
+        );
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        string expected = @"blocked\0" + verdict + @"\0";
+        string answer = Escaped(skeleton.Take(BlockedRequest("0")));
+
+        Assert.Equal(expected: expected, actual: answer);
+        Assert.Equal(expected: @"standoff\0refused\0\0", actual: Escaped(skeleton.Take(StandOffRequest("0"))));
+        Assert.Empty(standOff.Calls);
+    }
+
+    [Fact]
+    public static void WithoutTheCheckAStandOffRequestStopsTheAnswers()
+    {
+        (LoopSkeleton skeleton, _) = WithBlocked(count: 1, carriesBlocked: false);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        _ = skeleton.Take(BlockedRequest("0"));
+
+        Assert.Equal(expected: "(null)", actual: Escaped(skeleton.Take(StandOffRequest("0"))));
+    }
+
+    [Fact]
+    public static void ACheckWithoutTheBlockedStepIsNotTaken()
+    {
+        FakePullRequestReadTools tools = new();
+        LoopSkeleton skeleton = new(count: 1, reader: new(tools), standOff: new(new FakePullRequestStandOffTools()));
+        _ = skeleton.Take("next\00\0"u8);
+
+        Assert.Equal(expected: "(null)", actual: Escaped(skeleton.Take(StandOffRequest("0"))));
+    }
+
+    [Fact]
+    public static void AStandOffRequestInPiecesIsAnsweredOnceWhole()
+    {
+        (LoopSkeleton skeleton, _) = WithStandOff(count: 1, carriesBlocked: false);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        _ = skeleton.Take(BlockedRequest("0"));
+        byte[] request = StandOffRequest("0");
+
+        Assert.Equal(expected: "", actual: Escaped(skeleton.Take(request.AsSpan(start: 0, length: 4))));
+        Assert.Equal(expected: "", actual: Escaped(skeleton.Take(request.AsSpan(start: 4, length: 30))));
+        Assert.StartsWith(
+            expectedStartString: @"standoff\0none\0",
+            actualString: Escaped(skeleton.Take(request.AsSpan(start: 34))),
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Theory]
+    [InlineData("x", "set", "set", "2")]
+    [InlineData("0", "yes", "set", "2")]
+    [InlineData("0", "set", "1", "2")]
+    [InlineData("0", "set", "set", "z")]
+    public static void AMalformedStandOffRequestStopsTheAnswersForGood(
+        string index,
+        string pathSet,
+        string homeSet,
+        string count
+    )
+    {
+        (LoopSkeleton skeleton, _) = WithStandOff(count: 2, carriesBlocked: false);
+        _ = skeleton.Take("next\00\0"u8);
+
+        Assert.Equal(
+            expected: "(null)",
+            actual: Escaped(
+                skeleton.Take(StandOffRequest(index: index, pathSet: pathSet, homeSet: homeSet, count: count))
+            )
+        );
+        Assert.Equal(expected: "(null)", actual: Escaped(skeleton.Take("next\01\0"u8)));
+    }
+
+    [Theory]
+    [InlineData("stand", false)]
+    [InlineData("standoff", false)]
+    [InlineData("standoffx", true)]
+    [InlineData("stando", false)]
+    public static void OnlyAStandOffsStartWaits(string written, bool stops)
+    {
+        (LoopSkeleton skeleton, _) = WithStandOff(count: 1, carriesBlocked: false);
+
+        Assert.Equal(expected: stops ? "(null)" : "", actual: Escaped(skeleton.Take(Encoding.ASCII.GetBytes(written))));
+    }
+
+    private static (LoopSkeleton Skeleton, FakePullRequestStandOffTools StandOff) WithStandOff(
+        int count,
+        bool carriesBlocked,
+        FakePullRequestBlockedTools? blocked = null
+    )
+    {
+        string field = carriesBlocked ? "true\0" : "false\0";
+        FakePullRequestReadTools tools = new()
+        {
+            ToolOutput = Encoding.ASCII.GetBytes(
+                "OPEN\0" + string.Concat(Enumerable.Range(start: 1, count: 20).Select(i => i == 10 ? field : "f\0"))
+            ),
+        };
+        tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: "{}"));
+        tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: "{}"));
+        FakePullRequestStandOffTools standOff = new();
+        LoopSkeleton skeleton = new(
+            count: count,
+            reader: new(tools),
+            blocked: new(blocked ?? new FakePullRequestBlockedTools()),
+            standOff: new(standOff)
+        );
+
+        return (skeleton, standOff);
+    }
+
+    private static byte[] StandOffRequest(
+        string index,
+        string number = "5",
+        string repository = "acme/r1",
+        string pathSet = "set",
+        string homeSet = "set",
+        string count = "2"
+    )
+    {
+        return Encoding.UTF8.GetBytes(
+            "standoff\0"
+                + index
+                + "\0"
+                + number
+                + "\0"
+                + repository
+                + "\0acme/r1\0acme\0/opt/tool\0https://mcp.example/mcp\0\0\0prpixie\03\02\0bot\0\0"
+                + pathSet
+                + "\0/bin\0"
+                + homeSet
+                + "\0/home/x\0"
+                + count
+                + "\0"
+                + "A=1\0B=\0"
+        );
+    }
+
+    private static IReadOnlyList<string> Texts(IReadOnlyList<ReadOnlyMemory<byte>> entries)
+    {
+        return [.. entries.Select(static e => Encoding.UTF8.GetString(e.Span))];
     }
 }
