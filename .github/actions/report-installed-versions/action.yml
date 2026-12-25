@@ -54,7 +54,7 @@ runs:
             }
           ')
         else
-          VERSIONS=$(printf '```\n%s\n```' "$VERSIONS")
+          VERSIONS=$(printf '\140\140\140\n%s\n\140\140\140' "$VERSIONS")
         fi
 
         # Written directly here (rather than left to each of the 7 calling
