@@ -599,9 +599,9 @@ fetch_open_pr_count_on_head() {
 # required for merging this PR (GitHub's isRequired(pullRequestNumber:) flag, which `gh pr view --json
 # statusCheckRollup` never carries, so this is the only way to tell a failing required check from a failing
 # optional one), unique and sorted, on one line. The tool reads them through the cfwf MCP server's pr_view (checks,
-# exact names; #252). Returns non-zero when the read fails, the server gives no required flag, or the PR has more
-# checks than one page of 100 holds, so the caller treats required-ness as unknown instead of trusting a partial
-# list.
+# exact names; #252), which reads every page of the head commit's checks however many there are (#2211). Returns
+# non-zero when the read fails (the server fails it rather than give part of the checks) or the server gives no
+# required flag, so the caller treats required-ness as unknown instead of trusting a partial list.
 fetch_pr_required_check_names() {
     _checks_read_with_orchestrator_cmd required-check-names --repo "${2:-${REPO_FULL}}" --pr "$1"
 }
