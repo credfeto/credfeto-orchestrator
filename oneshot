@@ -1289,8 +1289,8 @@ main() {
             # 0: un-blocked (a capped budget reset); 1: blocked; 2: the runaway-blocked marker could not be read
             # (unknown) or removed, so the PR is neither reset nor taken for blocked: it is skipped this tick, its repo
             # serialised, as for an open PR whose status cannot be determined (#1134). By pr_blocked_for_item (#252),
-            # then for a blocked PR its Blocked side by pr_blocked_side_for_item (lib/github): 4 auto-unblocked, 1
-            # still blocked, 2 unknown (the tool's run gave no usable answer).
+            # then for a blocked PR its Blocked side and notice by pr_blocked_side_for_item (lib/github): 4
+            # auto-unblocked, 1 still blocked, 2 unknown (the tool's run gave no usable answer).
             capped_reset_status=0
             pr_blocked_for_item "$((item_index - 1))" "${item_id}" "${item_repo}" || capped_reset_status=$?
             [ "${capped_reset_status}" -ne 1 ] || pr_blocked_side_for_item "$((item_index - 1))" "${item_id}" "${item_repo}" || capped_reset_status=$?
@@ -1307,9 +1307,9 @@ main() {
                     item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "blocked - auto-unblock attempted this tick")")
                     continue
                 fi
-                # The "is blocked" line and mark_capped_block_for_forgiveness were run by pr_blocked_side_for_item,
-                # or by the tool's run for it (#252)
-                notify_discord_blocked_item "PullRequest" "${item_id}"
+                # The "is blocked" line, mark_capped_block_for_forgiveness and notify_discord_blocked_item were run
+                # by pr_blocked_side_for_item, or by the tool's run for it (#252), which returns 2 for a notice the run
+                # gave no usable answer for
                 count_blocked=$((count_blocked + 1))
                 item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "blocked - skipping (not counting as active work)")")
                 continue
