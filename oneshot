@@ -1323,7 +1323,7 @@ main() {
             # An open non-blocked PR whose status cannot be determined must still serialize its
             # repo (#1134) - a transient failure here must not let a lower-priority issue start
             # concurrent work alongside this PR.
-            if ! require_trusted_logins; then
+            if ! pr_standoff_for_item "$((item_index - 1))" "${item_id}" "${item_repo}"; then
                 skip_repos+=("${item_repo}")
                 continue
             fi
@@ -1339,8 +1339,8 @@ main() {
             # one, and the agent works it without changing its assignees. A dependency PR with any
             # other assignee is stood off like any other: the agent's assign step is refused there
             # (#1962), so a session could only stop at once. When the authorship cannot be told,
-            # the item is skipped and its repo serialized (#1134).
-            pr_standoff_verdict "${pr_json}" "${trusted_logins}"
+            # the item is skipped and its repo serialized (#1134). pr_standoff_for_item above (lib/github, #252) ran
+            # require_trusted_logins and pr_standoff_verdict, or the tool's run took both: _PR_STANDOFF holds the answer.
             case "${_PR_STANDOFF}" in
                 human-driven)
                     info "PR #${item_id} in ${item_repo} is being developed by a human - standing off"

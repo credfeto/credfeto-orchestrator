@@ -58,6 +58,7 @@ PR_BLOCKED_OPTIONS=(pr-blocked)
 PR_BLOCKED_SIDE_OPTIONS=(pr-blocked-side)
 # and the one that has it post the Discord blocked notice of one its side left Blocked (slice 122)
 PR_BLOCKED_NOTICE_OPTIONS=(pr-blocked-notice)
+PR_STANDOFF_OPTIONS=(pr-standoff)
 
 # Prints a capability list as ORCHESTRATOR_CMD_CAPABILITIES holds one (newline-led, its last newline left to the
 # caller): `run <command>` and `run <command> --<option>` for each command in $1 and each option after it
@@ -72,7 +73,7 @@ _run_capabilities() {
 }
 
 # What this slice's tool lists of run, and of run exec alone before --loop (take_run_start_up_mark reads only that)
-RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}" "${PR_OPTIONS[@]}" "${PR_BLOCKED_OPTIONS[@]}" "${PR_BLOCKED_SIDE_OPTIONS[@]}" "${PR_BLOCKED_NOTICE_OPTIONS[@]}")"$'\n'
+RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}" "${PR_OPTIONS[@]}" "${PR_BLOCKED_OPTIONS[@]}" "${PR_BLOCKED_SIDE_OPTIONS[@]}" "${PR_BLOCKED_NOTICE_OPTIONS[@]}" "${PR_STANDOFF_OPTIONS[@]}")"$'\n'
 EXEC_CAPABILITIES="$(_run_capabilities exec "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}")"$'\n'
 # and with --loop (slice 118), which the start-up mark tests before it leave out: a re-run taking the work queue under a
 # tool that lists it also takes the loop, or warns
@@ -85,6 +86,8 @@ BLOCKED_EXEC_CAPABILITIES="${PR_EXEC_CAPABILITIES}run exec --pr-blocked"$'\n'
 SIDE_EXEC_CAPABILITIES="${BLOCKED_EXEC_CAPABILITIES}run exec --pr-blocked-side"$'\n'
 # and with --pr-blocked-notice (slice 122), which it reads with --pr-blocked-side
 NOTICE_EXEC_CAPABILITIES="${SIDE_EXEC_CAPABILITIES}run exec --pr-blocked-notice"$'\n'
+# and with --pr-standoff (slice 123), which it reads with --pr-blocked
+STANDOFF_EXEC_CAPABILITIES="${NOTICE_EXEC_CAPABILITIES}run exec --pr-standoff"$'\n'
 
 # The GitHub steps' arguments the hand-over passes with lib/globals' defaults (the status URL is test_helper's)
 _github_step_arguments() {
@@ -127,10 +130,13 @@ teardown() {
 # $1/side-replies' lines in turn: "side <v>", "raw <printf format>", "close" or "none"; refused without it. A Discord
 # blocked notice (slice 122 of ~128) likewise: its sixteen values and the count to $1/notice-requests, the entries to
 # $1/notice-environ, answered with $1/notice-replies' lines in turn: "notice <v>", "raw <printf format>", "close" or
-# "none"; refused without it.
+# "none"; refused without it. A stand-off check (slice 123 of ~132) likewise: its seventeen values and the count to
+# $1/standoff-requests, the entries to $1/standoff-environ, answered with $1/standoff-replies' lines in turn:
+# "standoff <v> [<logins>]", "raw <printf format>", "close" or "none"; refused without it.
 _loop_serve() {
     local t="$1" items="$2" to from child given=0 kind index reply status=0 asked=0 held="" value count n
     local verdict reason file prefix part="" kept="" blocked_asked=0 side_asked=0 notice_asked=0 me="${BASHPID}"
+    local standoff_asked=0 logins
     local -a values
     shift 2
     exec {to}<> <(:) {from}<> <(:)
@@ -219,6 +225,21 @@ _loop_serve() {
             notice_asked=$((notice_asked + 1))
             reply="notice refused"
             [ ! -e "${t}/notice-replies" ] || reply=$(sed -n "${notice_asked}p" "${t}/notice-replies")
+        elif [ "${kind}" = standoff ]; then
+            values=()
+            for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do
+                IFS= read -r -d '' -u "${from}" value
+                values+=("${value}")
+            done
+            IFS= read -r -d '' -u "${from}" count
+            (IFS='|' && printf '%s|%s\n' "${values[*]}" "${count}") >> "${t}/standoff-requests"
+            for ((n = 0; n < count; n++)); do
+                IFS= read -r -d '' -u "${from}" value
+                printf '%s\0' "${value}" >> "${t}/standoff-environ"
+            done
+            standoff_asked=$((standoff_asked + 1))
+            reply="standoff refused"
+            [ ! -e "${t}/standoff-replies" ] || reply=$(sed -n "${standoff_asked}p" "${t}/standoff-replies")
         elif [ -e "${t}/loop-replies" ]; then
             reply=$(sed -n "$((given + 1))p" "${t}/loop-replies")
         elif [ "${given}" -lt "${items}" ]; then
@@ -227,7 +248,7 @@ _loop_serve() {
             reply=end
         fi
         [ "${kind}" = pr ] || [ "${kind}" = blocked ] || [ "${kind}" = blocked-side ] || [ "${kind}" = blocked-notice ] \
-            || given=$((given + 1))
+            || [ "${kind}" = standoff ] || given=$((given + 1))
         [ -n "${to}" ] || continue
         case "${reply}" in
             "item "*) printf 'item\0%s\0' "${reply#item }" >&"${to}" ;;
@@ -235,6 +256,10 @@ _loop_serve() {
             "verdict "*) printf 'blocked\0%s\0' "${reply#verdict }" >&"${to}" ;;
             "side "*) printf 'blocked-side\0%s\0' "${reply#side }" >&"${to}" ;;
             "notice "*) printf 'blocked-notice\0%s\0' "${reply#notice }" >&"${to}" ;;
+            "standoff "*)
+                read -r _ verdict logins <<< "${reply}"
+                printf 'standoff\0%s\0%s\0' "${verdict}" "${logins}" >&"${to}"
+                ;;
             end) printf 'end\0' >&"${to}" ;;
             "raw "*)
                 # shellcheck disable=SC2059  # the reply is the format
@@ -273,7 +298,7 @@ _install_run_stand_in() {
         printf '        printf "mark=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" >> "${t}/exec-env"\n'
         printf '        shift 2; o=""; d=""; s=""; w=""; c=""; la=""; pu=""; pa=""; pd=""\n'
         printf '        while [ "$1" != -- ]; do\n'
-        printf '            case "$1" in --start-up | --child | --loop | --pr-read | --pr-blocked | --pr-blocked-side | --pr-blocked-notice) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
+        printf '            case "$1" in --start-up | --child | --loop | --pr-read | --pr-blocked | --pr-blocked-side | --pr-blocked-notice | --pr-standoff) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
         printf '            case "$1" in --command) c="$2" ;; --login-attempts) la="$2" ;; --priorities-url) pu="$2" ;; --priorities-attempts) pa="$2" ;; --priorities-delay) pd="$2" ;; esac\n'
         printf '            shift 2\n'
         printf '        done\n'
@@ -396,7 +421,7 @@ _run_calls() {
     [ "${check#run check }" = "${exec#run exec }" ]
     [[ "${check}" =~ ^run\ check\ --oneshot\ (.*)\ --ignored-signals\ [0-9a-f]{16}\ --blocked-signals\ [0-9a-f]{16}\ --open-files\ ([0-9]+|unlimited)\ (--start-up\ .*)\ --\ --owner\ acme$ ]]
     [ "${BASH_REMATCH[1]}" = "$0" ]
-    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice" ]
+    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff" ]
     [ "$(cat "${TEST_TMP}/exec-env")" = "mark=$$" ]
 }
 
@@ -671,7 +696,7 @@ _run_calls() {
     [ "${status}" -eq 0 ]
     local line
     for line in "$(_run_calls | sed -n 1p)" "$(_run_calls | sed -n 2p)"; do
-        [[ "${line}" == *" --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice -- --owner acme --child" ]]
+        [[ "${line}" == *" --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff -- --owner acme --child" ]]
         [ "$(grep -o -- ' --child' <<< "${line}" | wc -l)" -eq 2 ]
         [ "$(grep -o -- ' --loop' <<< "${line}" | wc -l)" -eq 1 ]
     done
@@ -778,7 +803,7 @@ _run_calls() {
     export SSH_AUTH_SOCK="${TEST_TMP}/agent sock"
     run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --" ]]
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff --" ]]
 
     _checked
     SSH_AUTH_SOCK=""
@@ -789,7 +814,7 @@ _run_calls() {
         exec_oneshot_through_tool ""'
     line=$(_run_calls | sed -n 1p)
     [[ "${line}" == *" --env-file /x/orchestrator/.env "* ]]
-    [[ "${line}" == *" --path ${PATH} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --" ]]
+    [[ "${line}" == *" --path ${PATH} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff --" ]]
     [[ "${line}" != *" --home "* ]]
     [[ "${line}" != *" --ssh-auth-sock "* ]]
 }
@@ -2614,6 +2639,7 @@ _pr_blocked_in_the_loop() {
             pr_blocked_for_item 0 5 acme/r1 || rc=$?
             printf "rc=%s rearmed=%s pr-blocked=%s\n" "${rc}" "${_PR_BLOCKED_REARMED}" "${ONESHOT_RUN_PR_BLOCKED}"
             [ -z "${PB_SHOW_BY_RUN:-}" ] || printf "by-run=[%s]\n" "${_PR_BLOCKED_BY_RUN}"
+            [ -z "${PB_SHOW_UNBLOCKED_BY:-}" ] || printf "unblocked-by=[%s]\n" "${_PR_UNBLOCKED_BY_RUN}"
         done' 1
 }
 
@@ -3487,4 +3513,274 @@ CASES
     [ "$(grep -c 'pr_blocked_notice_for_item "\$1" "\$2" "\$3"' <<< "${body}")" -eq 3 ]
     body=$(declare -f pr_blocked_notice_for_item)
     [ "$(grep -c 'notify_discord_blocked_item "PullRequest" "\$2"' <<< "${body}")" -eq 1 ]
+}
+
+# --- the stand-off check (slice 123 of ~132) --------------------------------------------------------------------------
+
+# Runs pr_standoff_for_item for pull request 5 of acme/r1, item 0 of a one-item loop whose Blocked step the run
+# answered unblocked (_PR_UNBLOCKED_BY_RUN 0, PO_UNBLOCKED_BY for another), the check handed over when $1 is "on", and
+# bash's require_trusted_logins and pr_standoff_verdict standing in as one line each: prints what they printed, then
+# the status, _PR_STANDOFF, main's trusted_logins and count_error, the switch and the record after it, twice with
+# PO_TWICE
+_pr_standoff_in_the_loop() {
+    export PO_ON="$1"
+    _in_the_loop 'ONESHOT_RUN_LOOP=1 ONESHOT_RUN_PR_STANDOFF=0; [ "${PO_ON}" != on ] || ONESHOT_RUN_PR_STANDOFF=1
+        [ -z "${PO_NO_LOOP:-}" ] || ONESHOT_RUN_LOOP=0
+        ORCHESTRATOR_CMD=/opt/the-tool REPO_FULL=acme/r1 OWNER=acme WHITELISTED_USERS="w1, w2" TRUSTED_APPS="x[bot]"
+        _GH_ME="${PO_ME-bot}" GIT_USER_EMAIL=bot@example.com _TRUSTED_LOGINS_JSON="${PO_CACHED:-}"
+        [ -z "${PO_ATTEMPTS:-}" ] || GH_COLLABORATORS_RETRY_ATTEMPTS="${PO_ATTEMPTS}"
+        require_trusted_logins() { printf "bash trusted logins\n"; trusted_logins="[\"bash\"]"; }
+        pr_standoff_verdict() { printf "bash verdict %s %s\n" "$1" "$2"; _PR_STANDOFF=none; }
+        [ -z "${PO_SECS:-}" ] || _RUN_PR_STANDOFF_ANSWER_SECS="${PO_SECS}"
+        run_loop_next_item 0 1 || printf "no item\n"
+        [ -z "${PO_IFS:-}" ] || IFS=,
+        [ -z "${PO_PIPEFAIL:-}" ] || set -o pipefail
+        pr_json="{\"n\":5}" count_error=0
+        for n in 1 ${PO_TWICE:+2}; do
+            rc=0 trusted_logins="" _PR_STANDOFF=""
+            _PR_UNBLOCKED_BY_RUN="${PO_UNBLOCKED_BY-0}"
+            pr_standoff_for_item 0 5 acme/r1 || rc=$?
+            printf "rc=%s standoff=%s logins=%s errors=%s switch=%s by-run=[%s]\n" "${rc}" "${_PR_STANDOFF}" \
+                "${trusted_logins}" "${count_error}" "${ONESHOT_RUN_PR_STANDOFF}" "${_PR_UNBLOCKED_BY_RUN}"
+        done' 1
+}
+
+_PO_BASH=$'bash trusted logins\nbash verdict {"n":5} ["bash"]'
+
+@test "a stand-off check the tool's run answers gives main the verdict and the trusted logins, bash running nothing" {
+    local verdict
+    for verdict in human-driven assigned none authorship-unknown; do
+        rm -f "${TEST_TMP}/loop-requests"
+        printf 'standoff %s ["a","b"]\n' "${verdict}" > "${TEST_TMP}/standoff-replies"
+
+        run _pr_standoff_in_the_loop on
+
+        echo "${verdict}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "rc=0 standoff=${verdict} logins=[\"a\",\"b\"] errors=0 switch=1 by-run=[]" ]
+        [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nstandoff 0' ]
+    done
+    # bash's own check
+    rm -f "${TEST_TMP}/loop-requests"
+    run _pr_standoff_in_the_loop off
+    [ "${output}" = "${_PO_BASH}"$'\nrc=0 standoff=none logins=["bash"] errors=0 switch=0 by-run=[0]' ]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = "next 0" ]
+}
+
+# The run printed require_trusted_logins' warning: main counts the error, as require_trusted_logins does, and moves on
+@test "trusted logins the tool's run could not read count an error and give main the status require_trusted_logins gives" {
+    printf 'standoff no-trusted-logins\n' > "${TEST_TMP}/standoff-replies"
+
+    run _pr_standoff_in_the_loop on
+
+    [ "${status}" -eq 0 ]
+    [ "${output}" = "rc=1 standoff= logins= errors=1 switch=1 by-run=[]" ]
+}
+
+# Nothing that changed anything has run: bash runs the check itself, for this pull request and every later one
+@test "a stand-off check the tool's run refuses warns once and is bash's, and so is every later one" {
+    export PO_TWICE=1
+    printf 'standoff refused\n' > "${TEST_TMP}/standoff-replies"
+
+    run _pr_standoff_in_the_loop on
+
+    [ "${status}" -eq 0 ]
+    [ "${output}" = $'\n'"! The tool's run (ORCHESTRATOR_DOTNET_RUN): /opt/the-tool refused the stand-off check of PR #5; taking it and every later one in bash"$'\n'"${_PO_BASH}"$'\nrc=0 standoff=none logins=["bash"] errors=0 switch=0 by-run=[]\n'"${_PO_BASH}"$'\nrc=0 standoff=none logins=["bash"] errors=0 switch=0 by-run=[0]' ]
+    [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nstandoff 0' ]
+}
+
+# Not taken: the pull request is skipped this tick as one whose authorship cannot be told, never checked again in bash
+@test "a stand-off check answered in a way bash could not give, or not in time, warns once, skips the pull request and leaves every later one to bash" {
+    local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): /opt/the-tool gave no usable answer for the stand-off check of PR #5; skipping it this tick and taking the check in bash for later pull requests"
+    local reply
+    export PO_TWICE=1 PO_SECS=1
+    while IFS= read -r reply; do
+        rm -f "${TEST_TMP}/loop-requests"
+        printf '%s\n' "${reply}" > "${TEST_TMP}/standoff-replies"
+
+        run _pr_standoff_in_the_loop on
+
+        echo "${reply}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output}" = $'\n'"${warning}"$'\nrc=0 standoff=authorship-unknown logins= errors=0 switch=0 by-run=[]\n'"${_PO_BASH}"$'\nrc=0 standoff=none logins=["bash"] errors=0 switch=0 by-run=[0]' ]
+        [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nstandoff 0' ]
+    done << 'CASES'
+standoff none
+standoff refused ["a"]
+standoff no-trusted-logins ["a"]
+standoff Assigned ["a"]
+standoff blocked ["a"]
+standoff unknown ["a"]
+raw standoff\0none\0["a"]
+raw standoff\0none\0
+raw standoff\0no\0ne\0["a"]\0
+raw standoff\0
+raw blocked\0none\0["a"]\0
+raw Standoff\0none\0["a"]\0
+raw junk\0
+raw end\0
+raw item\00\0
+none
+close
+CASES
+}
+
+@test "the stand-off check asks the tool's run with main's values and the environment a command of this shell gets" {
+    printf 'standoff none ["a"]\n' > "${TEST_TMP}/standoff-replies"
+    # exported names of run_pr_standoff's own locals: what cat read was read before them
+    export secs=outer logins=outer
+
+    run _pr_standoff_in_the_loop on
+
+    [ "${status}" -eq 0 ]
+    [ "${output}" = 'rc=0 standoff=none logins=["a"] errors=0 switch=1 by-run=[]' ]
+    [ "$(cat "${TEST_TMP}/standoff-requests")" = "5|acme/r1|acme/r1|acme|/opt/the-tool|${ORCHESTRATOR_CFWF_MCP_URL}|w1, w2|x[bot]|${PR_CREATOR_LOGIN}|${GH_COLLABORATORS_RETRY_ATTEMPTS}|${GH_COLLABORATORS_RETRY_DELAY_SECS}|bot|bot@example.com|set|${PATH}|set|${HOME}|$(tr -cd '\0' < "${TEST_TMP}/standoff-environ" | wc -c)" ]
+    tr '\0' '\n' < "${TEST_TMP}/standoff-environ" | grep -qx "HOME=${HOME}"
+    tr '\0' '\n' < "${TEST_TMP}/standoff-environ" | grep -qx "secs=outer"
+    tr '\0' '\n' < "${TEST_TMP}/standoff-environ" | grep -qx "logins=outer"
+    [[ "$(tr '\0' '\n' < "${TEST_TMP}/standoff-environ" | tail -n 1)" == _=*/cat ]]
+}
+
+@test "the stand-off check is bash's own, with one warning, when this shell's environment cannot be read" {
+    printf 'standoff none ["a"]\n' > "${TEST_TMP}/standoff-replies"
+    # shellcheck disable=SC2329 # replaces cat for run_pr_standoff's environment read
+    cat() {
+        [ "${1-}" != /proc/self/environ ] || return 1
+        command cat "$@"
+    }
+    export -f cat
+
+    run _pr_standoff_in_the_loop on
+
+    unset -f cat
+    echo "${output}"
+    [ "${status}" -eq 0 ]
+    [ "$(grep -c "this shell's environment could not be read for the stand-off check of PR #5; taking it and every later one in bash" <<< "${output}")" -eq 1 ]
+    [ "$(grep -v "environment could not be read" <<< "${output}")" = $'\n'"${_PO_BASH}"$'\nrc=0 standoff=none logins=["bash"] errors=0 switch=0 by-run=[]' ]
+    [ ! -e "${TEST_TMP}/standoff-requests" ]
+}
+
+@test "the stand-off check is bash's own, without a word, when it is not asked of the run" {
+    local variable value
+    printf 'standoff none ["a"]\n' > "${TEST_TMP}/standoff-replies"
+    # the Blocked step not the run's unblocked answer (another item's, or none), the loop not the run's, no login
+    # resolved (resolve_gh_me would retry), trusted logins cached, retries that are not plain numbers, an IFS that is
+    # not the default, pipefail on
+    for variable in PO_UNBLOCKED_BY=1 PO_UNBLOCKED_BY= PO_NO_LOOP=1 PO_ME= PO_CACHED='["c"]' PO_ATTEMPTS=x \
+        PO_ATTEMPTS=01 PO_IFS=1 PO_PIPEFAIL=1; do
+        rm -f "${TEST_TMP}/loop-requests"
+        value=""
+        case "${variable}" in
+            PO_UNBLOCKED_BY=1) value=1 ;;
+            PO_NO_LOOP=1) value=0 ;;
+        esac
+        export "${variable?}"
+
+        run _pr_standoff_in_the_loop on
+
+        echo "${variable}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output}" = "${_PO_BASH}"$'\nrc=0 standoff=none logins=["bash"] errors=0 switch=1 by-run=['"${value}"']' ]
+        run grep -qs '^standoff' "${TEST_TMP}/loop-requests"
+        [ "${status}" -ne 0 ]
+        [ ! -e "${TEST_TMP}/standoff-requests" ]
+        unset "${variable%%=*}"
+    done
+}
+
+@test "run_pr_blocked records the item whose Blocked step the tool's run answered unblocked, and nothing for any other answer" {
+    local reply expected
+    export PB_SHOW_UNBLOCKED_BY=1 PB_SECS=1
+    while IFS='|' read -r reply expected; do
+        printf '%s\n' "${reply}" > "${TEST_TMP}/blocked-replies"
+
+        run _pr_blocked_in_the_loop on
+
+        echo "${reply}: ${output}"
+        [ "${status}" -eq 0 ]
+        [ "${output##*$'\n'}" = "unblocked-by=[${expected}]" ]
+    done << 'CASES'
+verdict unblocked|0
+verdict still-blocked|
+verdict unknown|
+verdict refused|
+none|
+CASES
+    run _pr_blocked_in_the_loop off
+    [ "${output##*$'\n'}" = "unblocked-by=[]" ]
+}
+
+@test "the pull request read and the Blocked step each clear the record of the run's unblocked answer" {
+    local step
+    for step in run_pr_read run_pr_blocked; do
+        _PR_UNBLOCKED_BY_RUN=0 ONESHOT_RUN_LOOP=0
+        "${step}" 0 5 acme/r1 || true
+        [ -z "${_PR_UNBLOCKED_BY_RUN}" ]
+    done
+}
+
+@test "take_run_start_up_mark hands the stand-off check over only with the Blocked step and run exec listing --pr-standoff" {
+    ONESHOT_RUN_REEXEC=1 ORCHESTRATOR_CMD_CHECKED=1 ORCHESTRATOR_CMD_CAPABILITIES="${STANDOFF_EXEC_CAPABILITIES}"
+    _ONESHOT_RUN_CGROUP_PARENT_GIVEN=1 _ONESHOT_RUN_CGROUP_PARENT=""
+    mkdir -p "${ORCHESTRATOR_STATE_DIR}/locks"
+    exec 9> "${ORCHESTRATOR_STATE_DIR}/locks/acme.lock"
+    _ONESHOT_RUN_LOCKED=1 _ONESHOT_RUN_GH_ME_GIVEN=1 _ONESHOT_RUN_GH_ME=tool-login
+    _ONESHOT_RUN_WORK_QUEUE_GIVEN=1 _ONESHOT_RUN_WORK_QUEUE=(ok 0 '[]' 0)
+
+    _ONESHOT_RUN_LOOP_READ=12 _ONESHOT_RUN_LOOP_WRITE=13 ONESHOT_RUN_PR_STANDOFF=x
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ ! -s "${TEST_TMP}/said" ]
+    [ "${ONESHOT_RUN_PR_BLOCKED_NOTICE}" = 1 ]
+    [ "${ONESHOT_RUN_PR_STANDOFF}" = 1 ]
+
+    # with the Blocked step alone it is still taken: it needs only the step's unblocked answer
+    ORCHESTRATOR_CMD_CAPABILITIES="${BLOCKED_EXEC_CAPABILITIES}run exec --pr-standoff"$'\n' ONESHOT_RUN_PR_STANDOFF=x
+    take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+    [ ! -s "${TEST_TMP}/said" ]
+    [ "${ONESHOT_RUN_PR_BLOCKED_SIDE}" = 0 ]
+    [ "${ONESHOT_RUN_PR_STANDOFF}" = 1 ]
+
+    # slice 122's tool (or one listing it for check alone, or without --pr-blocked): not a word, no check
+    local caps
+    for caps in "${NOTICE_EXEC_CAPABILITIES}" "${NOTICE_EXEC_CAPABILITIES}run check --pr-standoff"$'\n' \
+        "${PR_EXEC_CAPABILITIES}run exec --pr-standoff"$'\n'; do
+        ORCHESTRATOR_CMD_CAPABILITIES="${caps}" ONESHOT_RUN_PR_STANDOFF=x
+        take_run_start_up_mark acme 2> "${TEST_TMP}/said"
+        [ ! -s "${TEST_TMP}/said" ]
+        [ "${ONESHOT_RUN_PR_READ}" = 1 ]
+        [ "${ONESHOT_RUN_PR_STANDOFF}" = 0 ]
+    done
+    [ "${ONESHOT_RUN_PR_BLOCKED}" = 0 ]
+
+    # not the re-run: no check either
+    ORCHESTRATOR_CMD_CAPABILITIES="${STANDOFF_EXEC_CAPABILITIES}" ONESHOT_RUN_REEXEC=0 ONESHOT_RUN_PR_STANDOFF=x
+    take_run_start_up_mark acme 2> /dev/null
+    [ "${ONESHOT_RUN_PR_STANDOFF}" = 0 ]
+}
+
+@test "a tool that lists run with --pr-blocked-notice but not --pr-standoff (slice 122's) is never asked, and the tick runs in bash" {
+    local lacks
+    for lacks in "run check --pr-standoff" "run exec --pr-standoff" $'run check --pr-standoff\nrun exec --pr-standoff'; do
+        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
+        _checked
+
+        run --separate-stderr exec_oneshot_through_tool acme --owner acme
+
+        [ "${status}" -eq 0 ]
+        [ -z "${output}" ]
+        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --pr-standoff" ]
+        [ -z "$(_run_calls)" ]
+    done
+}
+
+@test "main takes an un-blocked pull-request item's stand-off check through pr_standoff_for_item, which runs bash's own when the run does not" {
+    local body
+    body=$(declare -f main)
+    grep -q '^ *if ! pr_standoff_for_item "\$((item_index - 1))" "\${item_id}" "\${item_repo}"; then$' <<< "${body}"
+    [ "$(grep -c 'pr_standoff_for_item ' <<< "${body}")" -eq 1 ]
+    [ "$(grep -c 'pr_standoff_verdict "\${pr_json}"' <<< "${body}")" -eq 0 ]
+    [ "$(grep -c 'case "\${_PR_STANDOFF}" in' <<< "${body}")" -eq 1 ]
+    body=$(declare -f pr_standoff_for_item)
+    [ "$(grep -c 'require_trusted_logins || return 1' <<< "${body}")" -eq 1 ]
+    [ "$(grep -c 'pr_standoff_verdict "\${pr_json}" "\${trusted_logins}"' <<< "${body}")" -eq 1 ]
 }

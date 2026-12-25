@@ -3,7 +3,8 @@ using System.Diagnostics;
 namespace Credfeto.Orchestrator.Run;
 
 // The options of run that take no value, as RunCommandParser read them: --start-up, --child, --loop, --pr-read,
-// --pr-blocked, --pr-blocked-side and (slice 122 of ~128 of #252) --pr-blocked-notice
+// --pr-blocked, --pr-blocked-side, (slice 122 of ~128 of #252) --pr-blocked-notice and (slice 123 of ~132)
+// --pr-standoff
 [DebuggerDisplay("Loop={Loop}")]
 internal sealed class RunFlags
 {
@@ -20,4 +21,6 @@ internal sealed class RunFlags
     public bool PrBlockedSide { get; set; }
 
     public bool PrBlockedNotice { get; set; }
+
+    public bool PrStandOff { get; set; }
 }

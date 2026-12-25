@@ -48,75 +48,9 @@ public sealed class PullRequestBlockedNotice
     // The most options a board's Status field may have in a request
     private const int MAX_OPTIONS = 999;
 
-    // Bash's builtins (bash 5.3's compgen -b) and the commands the notice runs by name, in ordinal order: an exported
-    // function of one of these names is what bash runs in its place
-    private static readonly string[] Shadowed =
-    [
-        ".",
-        ":",
-        "[",
-        "alias",
-        "bg",
-        "bind",
-        "break",
-        "builtin",
-        "caller",
-        "cd",
-        "command",
-        "compgen",
-        "complete",
-        "compopt",
-        "continue",
-        "curl",
-        "declare",
-        "dirs",
-        "disown",
-        "echo",
-        "enable",
-        "eval",
-        "exec",
-        "exit",
-        "export",
-        "false",
-        "fc",
-        "fg",
-        "getopts",
-        "gh",
-        "hash",
-        "help",
-        "history",
-        "jobs",
-        "kill",
-        "let",
-        "local",
-        "logout",
-        "mapfile",
-        "mkdir",
-        "popd",
-        "printf",
-        "pushd",
-        "pwd",
-        "read",
-        "readarray",
-        "readonly",
-        "return",
-        "set",
-        "shift",
-        "shopt",
-        "source",
-        "suspend",
-        "test",
-        "times",
-        "trap",
-        "true",
-        "type",
-        "typeset",
-        "ulimit",
-        "umask",
-        "unalias",
-        "unset",
-        "wait",
-    ];
+    // The commands the notice runs by name, besides bash's builtins and the tool: an exported function of one of these
+    // names is what bash runs in its place
+    private static readonly string[] Commands = ["curl", "gh", "mkdir"];
 
     // The local variables of the functions bash runs the notice through: notify_discord_blocked_item,
     // blocked_marker_file_path, build_item_url, gh_noun_for_item_type, discord_item_field, discord_text_slice,
@@ -218,7 +152,8 @@ public sealed class PullRequestBlockedNotice
     {
         ReadOnlyMemory<byte> command = request.Command;
         bool names = request.Environment.All(entry =>
-            !IsLocal(entry.Span) && !IsShadowing(entry: entry.Span, command: command.Span)
+            !IsLocal(entry.Span)
+            && !ExportedFunctions.IsShadowing(entry: entry.Span, command: command.Span, commands: Commands)
         );
 
         return names
@@ -297,28 +232,6 @@ public sealed class PullRequestBlockedNotice
         }
 
         return value <= MAX_OPTIONS ? value : null;
-    }
-
-    // Whether an environment entry is a function bash exported (BASH_FUNC_<name>%%=) of a builtin's name, gh, curl, mkdir
-    // or the tool's when it is named without a "/"
-    private static bool IsShadowing(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> command)
-    {
-        int equals = entry.IndexOf((byte)'=');
-
-        if (equals < 0 || !entry.StartsWith("BASH_FUNC_"u8) || !entry[..equals].EndsWith("%%"u8))
-        {
-            return false;
-        }
-
-        ReadOnlySpan<byte> name = entry["BASH_FUNC_".Length..(equals - "%%".Length)];
-        bool tool = !name.IsEmpty && name.SequenceEqual(command) && !command.Contains((byte)'/');
-
-        return tool
-            || Array.BinarySearch(
-                array: Shadowed,
-                value: Encoding.Latin1.GetString(name),
-                comparer: StringComparer.Ordinal
-            ) >= 0;
     }
 
     // Whether an environment entry is a variable one of the notice's functions declares local

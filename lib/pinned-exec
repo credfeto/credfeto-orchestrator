@@ -379,6 +379,7 @@ take_run_start_up_mark() {
     ONESHOT_RUN_QUEUE_DONE=0
     ONESHOT_RUN_LOOP=0
     ONESHOT_RUN_PR_READ=0 ONESHOT_RUN_PR_BLOCKED=0 ONESHOT_RUN_PR_BLOCKED_SIDE=0 ONESHOT_RUN_PR_BLOCKED_NOTICE=0
+    ONESHOT_RUN_PR_STANDOFF=0
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
@@ -537,7 +538,8 @@ _run_lists_options() {
 # work queue's (_RUN_QUEUE_OPTIONS), --child (_RUN_CHILD_OPTIONS), --loop (_RUN_LOOP_OPTIONS), --pr-read
 # (_RUN_PR_OPTIONS, slice 119 of ~126: run_pr_read), --pr-blocked (_RUN_PR_BLOCKED_OPTIONS, 120: run_pr_blocked) and
 # --pr-blocked-side (_RUN_PR_BLOCKED_SIDE_OPTIONS, 121: run_pr_blocked_side) and --pr-blocked-notice
-# (_RUN_PR_BLOCKED_NOTICE_OPTIONS, 122: run_pr_blocked_notice), and
+# (_RUN_PR_BLOCKED_NOTICE_OPTIONS, 122: run_pr_blocked_notice) and --pr-standoff (_RUN_PR_STANDOFF_OPTIONS, 123:
+# run_pr_standoff), and
 # `run check` with the same arguments prints exactly
 # "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash
 # exactly as with the switch off. The switch off returns 0 at once, saying nothing.
@@ -581,8 +583,8 @@ exec_oneshot_through_tool() {
         return 0
     fi
     local unlisted
-    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}") \
-        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}"); then
+    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}" "${_RUN_PR_STANDOFF_OPTIONS[@]}") \
+        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}" "${_RUN_PR_STANDOFF_OPTIONS[@]}"); then
         warn "${reason} the installed tool does not list run with --${unlisted}"
         return 0
     fi
@@ -625,7 +627,7 @@ exec_oneshot_through_tool() {
     [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")
     [ -z "${SSH_AUTH_SOCK:-}" ] || start_up+=(--ssh-auth-sock "${SSH_AUTH_SOCK}")
     local -a run_args=(--oneshot "$0" --ignored-signals "${signal_sets% *}" --blocked-signals "${signal_sets#* }"
-        --open-files "${open_files}" "${start_up[@]}" --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice -- "$@")
+        --open-files "${open_files}" "${start_up[@]}" --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff -- "$@")
     # Read as NUL-separated records, the check's status the last: a command substitution would drop a NUL byte from
     # the answer (and warn), so "re<NUL>ady" would pass as ready; here the answer is exactly one record
     local -a records=()
@@ -685,7 +687,7 @@ _run_plain_number() {
 # Blocked step is asked of the run for that pull request alone, run_pr_blocked), else nothing.
 # shellcheck disable=SC2034  # pr_json is main's local, set by dynamic scoping
 run_pr_read() {
-    _PR_READ_BY_RUN="" _PR_BLOCKED_BY_RUN="" _PR_SIDE_BY_RUN=""
+    _PR_READ_BY_RUN="" _PR_BLOCKED_BY_RUN="" _PR_SIDE_BY_RUN="" _PR_UNBLOCKED_BY_RUN=""
     local index="$1" item_id="$2" fd kind="" verdict="" reason="" handed="" expected=20 state secs
     local -a environ=() records=() fields=() args=(discovery pr-fields)
     [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_READ}" = 1 ] || return 1
@@ -782,14 +784,15 @@ _RUN_PR_READ_ANSWER_SECS=""
 # #252, run_pr_blocked), which takes no value
 _RUN_PR_BLOCKED_OPTIONS=(pr-blocked)
 
-# Sets ONESHOT_RUN_PR_READ, with it ONESHOT_RUN_PR_BLOCKED, with that ONESHOT_RUN_PR_BLOCKED_SIDE and with that
-# ONESHOT_RUN_PR_BLOCKED_NOTICE, to 1 when run exec lists their options
+# Sets ONESHOT_RUN_PR_READ, with it ONESHOT_RUN_PR_BLOCKED, with that ONESHOT_RUN_PR_STANDOFF and
+# ONESHOT_RUN_PR_BLOCKED_SIDE, and with the side ONESHOT_RUN_PR_BLOCKED_NOTICE, to 1 when run exec lists their options
 # (take_run_start_up_mark, once the loop is taken); returns 0
 _run_take_pr_options() {
     _run_lists_options exec "${_RUN_PR_OPTIONS[@]}" > /dev/null || return 0
     ONESHOT_RUN_PR_READ=1
     _run_lists_options exec "${_RUN_PR_BLOCKED_OPTIONS[@]}" > /dev/null || return 0
     ONESHOT_RUN_PR_BLOCKED=1
+    ! _run_lists_options exec "${_RUN_PR_STANDOFF_OPTIONS[@]}" > /dev/null || ONESHOT_RUN_PR_STANDOFF=1
     _run_lists_options exec "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" > /dev/null || return 0
     ONESHOT_RUN_PR_BLOCKED_SIDE=1
     ! _run_lists_options exec "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}" > /dev/null || ONESHOT_RUN_PR_BLOCKED_NOTICE=1
@@ -815,9 +818,11 @@ _run_take_pr_options() {
 # _RUN_PR_BLOCKED_ANSWER_SECS) may come after the run wrote state, so the step is not taken again: one warning,
 # ONESHOT_RUN_PR_BLOCKED=0 (every later pull request of the tick takes the step in bash) and 2, so this pull request
 # is skipped this tick, its repository serialised. _PR_BLOCKED_BY_RUN holds the index only after a blocked or
-# still-blocked answer (slice 121 of ~128: the Blocked side is then asked of the run, run_pr_blocked_side), else nothing.
+# still-blocked answer (slice 121 of ~128: the Blocked side is then asked of the run, run_pr_blocked_side), else nothing,
+# and _PR_UNBLOCKED_BY_RUN only after an unblocked answer (slice 123 of ~132: the stand-off check is then asked of the
+# run, run_pr_standoff).
 run_pr_blocked() {
-    _PR_BLOCKED_BY_RUN="" _PR_SIDE_BY_RUN=""
+    _PR_BLOCKED_BY_RUN="" _PR_SIDE_BY_RUN="" _PR_UNBLOCKED_BY_RUN=""
     [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_BLOCKED}" = 1 ] && [ "${_PR_READ_BY_RUN}" = "$1" ] || return 3
     [ "${_PR_FIELDS_BLOCKED}" = true ] || [ "${_PR_FIELDS_BLOCKED}" = false ] || return 3
     [[ $'\n'"${ORCHESTRATOR_CMD_UNLISTED_OPTIONS}" != *$'\n'"state marker --"* ]] || return 3
@@ -860,6 +865,7 @@ run_pr_blocked() {
         blocked:false:unknown) return 2 ;;
         blocked:false:unblocked)
             _PR_BLOCKED_REARMED=1
+            _PR_UNBLOCKED_BY_RUN="${index}"
             return 0
             ;;
         blocked:false:died) die "Failed to write invocation guard file: $(pr_invocation_guard_file_path "${item_id}")" ;;
@@ -1085,3 +1091,102 @@ _RUN_BOARD_OPTIONS=""
 # How long run_pr_blocked_notice waits for each field of the run's answer, in seconds; empty for its own bound (tests
 # set it)
 _RUN_PR_BLOCKED_NOTICE_ANSWER_SECS=""
+
+# The option of run that makes it take the stand-off check of a pull request whose Blocked step it answered unblocked
+# for that loop (slice 123 of ~132 of #252, run_pr_standoff), which takes no value
+_RUN_PR_STANDOFF_OPTIONS=(pr-standoff)
+
+# The stand-off check of main's direct pull-request path (slice 123 of ~132 of #252) by the tool's run, which drives
+# the loop, read the pull request and answered its Blocked step unblocked (ONESHOT_RUN_PR_STANDOFF=1,
+# _PR_UNBLOCKED_BY_RUN), for item <index>, pull request <number> of <repository> (main's item_repo):
+# require_trusted_logins, then pr_standoff_verdict on main's pr_json and trusted_logins (lib/github). It is asked with
+# the fields "standoff", the index, the number, the repository, REPO_FULL, OWNER, ORCHESTRATOR_CMD,
+# ORCHESTRATOR_CFWF_MCP_URL, WHITELISTED_USERS, TRUSTED_APPS, PR_CREATOR_LOGIN, GH_COLLABORATORS_RETRY_ATTEMPTS,
+# GH_COLLABORATORS_RETRY_DELAY_SECS, _GH_ME, ${GIT_USER_EMAIL:-}, "set" or nothing and PATH, "set" or nothing and HOME,
+# and the count and entries of the environment this shell gives the commands it runs (what cat reads from its
+# /proc/self/environ, before this function's locals), each ended by a NUL, over the loop's channel. The run takes the
+# pull request's JSON from its own read, runs the check's commands as this shell would, printing lib/github's warnings,
+# and answers "standoff", a verdict and the trusted logins, each ended by a NUL. Returns 0 for human-driven, assigned,
+# none and authorship-unknown, with main's trusted_logins (dynamic scoping) holding the logins as
+# $(get_trusted_logins) gave them and _PR_STANDOFF the verdict (main stands off or works the pull request as it does
+# after pr_standoff_verdict; nothing is cached in _TRUSTED_LOGINS_JSON, as bash's own read caches nothing there), and 1
+# for no-trusted-logins (the run printed require_trusted_logins' warning; main's count_error is bumped here as
+# require_trusted_logins bumps it). Returns 3, and bash runs the check itself (pr_standoff_for_item, lib/github), without
+# a word when the run is not asked (switch off, no loop, the Blocked step not the run's unblocked answer for this item,
+# no login resolved yet, so resolve_gh_me would not be a no-op, trusted logins already cached, retry values that are
+# not plain numbers, an IFS that is not the default, or pipefail on), and after one warning, ONESHOT_RUN_PR_STANDOFF
+# then 0, when it refused (nothing run that changed anything) or the environment could not be read. Any other answer
+# (garbage, a NUL in it, the end, none in time: GH_COLLABORATORS_RETRY_ATTEMPTS times the delay and a minute, and two
+# minutes more, a field, as the trusted-logins read retries, or _RUN_PR_STANDOFF_ANSWER_SECS) is not taken: one
+# warning, ONESHOT_RUN_PR_STANDOFF=0 (every later pull request of the tick has the check in bash), _PR_STANDOFF
+# authorship-unknown and 2, so main skips this pull request this tick, its repository serialised.
+# shellcheck disable=SC2034  # trusted_logins is main's local, set by dynamic scoping
+run_pr_standoff() {
+    [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_STANDOFF}" = 1 ] && [ "${_PR_UNBLOCKED_BY_RUN}" = "$1" ] \
+        || return 3
+    _PR_UNBLOCKED_BY_RUN=""
+    [ -n "${_GH_ME}" ] && [ -z "${_TRUSTED_LOGINS_JSON}" ] || return 3
+    _run_plain_number "${GH_COLLABORATORS_RETRY_ATTEMPTS}" && _run_plain_number "${GH_COLLABORATORS_RETRY_DELAY_SECS}" \
+        || return 3
+    [ -z "${IFS+set}" ] || [ "${IFS}" = $' \t\n' ] || return 3
+    [[ ! -o pipefail ]] || return 3
+    mapfile -d '' -t _RUN_PR_STANDOFF_ENVIRON < <(
+        cat /proc/self/environ 2> /dev/null
+        printf '%s\0' "$?"
+    )
+    local index="$1" item_id="$2" item_repo="$3" fd kind="" verdict="" logins="" secs count
+    count="${#_RUN_PR_STANDOFF_ENVIRON[@]}"
+    if [ "${_RUN_PR_STANDOFF_ENVIRON[count - 1]}" != 0 ]; then
+        ONESHOT_RUN_PR_STANDOFF=0
+        warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): this shell's environment could not be read for the stand-off check of PR #${item_id}; taking it and every later one in bash"
+        return 3
+    fi
+    unset '_RUN_PR_STANDOFF_ENVIRON[count - 1]'
+    count=$((count - 1))
+    # As run_pr_blocked: the answer's descriptor first, the request written from a subshell, so this shell's own
+    # standard files are its own while the run compares them
+    if { exec {fd}< "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_READ}"; } 2> /dev/null; then
+        # shellcheck disable=SC2153  # OWNER is the global set by set_repo_context (lib/git), not a misspelling
+        if (
+            printf 'standoff\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0' \
+                "${index}" "${item_id}" "${item_repo}" "${REPO_FULL}" "${OWNER}" "${ORCHESTRATOR_CMD}" \
+                "${ORCHESTRATOR_CFWF_MCP_URL}" "${WHITELISTED_USERS}" "${TRUSTED_APPS}" "${PR_CREATOR_LOGIN}" \
+                "${GH_COLLABORATORS_RETRY_ATTEMPTS}" "${GH_COLLABORATORS_RETRY_DELAY_SECS}" "${_GH_ME}" \
+                "${GIT_USER_EMAIL:-}" "${PATH+set}" "${PATH-}" "${HOME+set}" "${HOME-}" "${count}"
+            [ "${count}" -eq 0 ] || printf '%s\0' "${_RUN_PR_STANDOFF_ENVIRON[@]}"
+        ) 2> /dev/null 1<> "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_WRITE}"; then
+            secs="${_RUN_PR_STANDOFF_ANSWER_SECS:-$((GH_COLLABORATORS_RETRY_ATTEMPTS * (GH_COLLABORATORS_RETRY_DELAY_SECS + 60) + 120))}"
+            IFS= read -r -t "${secs}" -d '' -u "${fd}" kind || kind=""
+            if [ "${kind}" = standoff ]; then
+                IFS= read -r -t "${secs}" -d '' -u "${fd}" verdict && IFS= read -r -t "${secs}" -d '' -u "${fd}" logins \
+                    || kind=""
+            fi
+        fi
+        exec {fd}<&-
+    fi
+    _RUN_PR_STANDOFF_ENVIRON=()
+    case "${kind}:${verdict}:${logins:+set}" in
+        standoff:no-trusted-logins:)
+            trusted_logins=""
+            count_error=$((count_error + 1))
+            return 1
+            ;;
+        standoff:human-driven:set | standoff:assigned:set | standoff:none:set | standoff:authorship-unknown:set)
+            trusted_logins="${logins}"
+            _PR_STANDOFF="${verdict}"
+            return 0
+            ;;
+        standoff:refused:)
+            ONESHOT_RUN_PR_STANDOFF=0
+            warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} refused the stand-off check of PR #${item_id}; taking it and every later one in bash"
+            return 3
+            ;;
+    esac
+    ONESHOT_RUN_PR_STANDOFF=0
+    _PR_STANDOFF=authorship-unknown
+    warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} gave no usable answer for the stand-off check of PR #${item_id}; skipping it this tick and taking the check in bash for later pull requests"
+    return 2
+}
+
+# How long run_pr_standoff waits for each field of the run's answer, in seconds; empty for its own bound (tests set it)
+_RUN_PR_STANDOFF_ANSWER_SECS=""
