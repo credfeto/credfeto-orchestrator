@@ -198,18 +198,18 @@ ORCHESTRATOR_CMD_UNLISTED_OPTIONS=""
 # slice 67 of ~70, DISCORD since slice 68 of ~70, GITHUB since slice 69 of ~95, CHECKS since slice 70 of ~95, PROMPTS
 # since slice 71 of ~95, DISCOVERY since slice 75 of ~98, AGENTS since slice 78 of ~100, GIT since slice 79 of
 # ~100, PODMAN since slice 81 of ~101, STATE since slice 88 of ~108, GIT_WRITES since slice 94 of ~109,
-# PODMAN_WRITES since slice 95 of ~109, PREDICATES, the last, since slice 96 of ~109). The list is empty until a new
-# switch joins it.
+# PODMAN_WRITES since slice 95 of ~109, PREDICATES, the last, since slice 96 of ~109). RUN joined it after slice 123
+# of #252, so the test bed runs the tick through the tool while credfeto stays in bash.
 # See docs/development/dotnet-test-bed.md.
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_SET_IN_ENV=" $(compgen -v ORCHESTRATOR_DOTNET_ | tr '\n' ' ')"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
 ORCHESTRATOR_DOTNET_TESTBED_OWNERS="${ORCHESTRATOR_DOTNET_TESTBED_OWNERS-funfair-tech}"
 # shellcheck disable=SC2034  # read by lib/self-install after sourcing
-ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=()
+ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS=(ORCHESTRATOR_DOTNET_RUN=1)
 # The tick through the tool (slice 109 of ~117 of #252, exec_oneshot_through_tool in lib/pinned-exec): 1 hands each
-# tick to the self-installed tool's run, which runs this oneshot again. Off for every owner, the test bed included (it
-# is not in the list above), and set only by the environment (the unit), since it is read before the .env.
+# tick to the self-installed tool's run, which runs this oneshot again. Off for every owner but the test bed (it is in
+# the list above), and otherwise set only by the environment (the unit), since it is read before the .env.
 ORCHESTRATOR_DOTNET_RUN="${ORCHESTRATOR_DOTNET_RUN:-0}"
 # 1 in a oneshot the tool's run started (take_run_exec_mark, lib/pinned-exec), which skips what the first pass did
 # shellcheck disable=SC2034  # set and read by lib/pinned-exec and lib/self-install

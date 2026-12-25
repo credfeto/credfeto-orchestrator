@@ -394,13 +394,15 @@ _run_calls() {
     [ ! -e "${TEST_TMP}/calls" ]
 }
 
-@test "the switch is off by default, for the test bed too" {
+@test "the switch is off by default, and on for the test bed" {
     run env -u ORCHESTRATOR_DOTNET_RUN -u ORCHESTRATOR_DOTNET_TESTBED_OWNERS bash -c 'source "'"${REPO_ROOT}"'/oneshot"
+        apply_dotnet_test_bed_defaults credfeto > /dev/null 2>&1
+        printf "%s|" "${ORCHESTRATOR_DOTNET_RUN}"
         apply_dotnet_test_bed_defaults funfair-tech > /dev/null 2>&1
         printf "%s" "${ORCHESTRATOR_DOTNET_RUN}"'
 
     [ "${status}" -eq 0 ]
-    [ "${output}" = 0 ]
+    [ "${output}" = "0|1" ]
 }
 
 @test "the check and the exec get the same arguments, the exec the PID as its mark" {

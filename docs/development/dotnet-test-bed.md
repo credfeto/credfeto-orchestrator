@@ -21,7 +21,7 @@ Nothing at the moment: every switch so far has moved to on by default. A new sli
 
 ## The tick through the tool (`ORCHESTRATOR_DOTNET_RUN`)
 
-Slices 109 to ~128 of #252 move the tick itself, `oneshot`'s `main`, into the tool's `run` command. `ORCHESTRATOR_DOTNET_RUN` (default `0` in `lib/globals`) is that switch. It is not in `ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS`, so it is off on every host, the test bed's owner included, until a unit sets `Environment=ORCHESTRATOR_DOTNET_RUN=1`.
+Slices 109 to ~128 of #252 move the tick itself, `oneshot`'s `main`, into the tool's `run` command. `ORCHESTRATOR_DOTNET_RUN` (default `0` in `lib/globals`) is that switch. It is in `ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS` (since slice 123), so the test bed's owner runs the tick through the tool and every other owner stays in bash, unless a unit sets `Environment=ORCHESTRATOR_DOTNET_RUN=` either way.
 
 Slice 109 is the seam only: with the switch on, `main` hands the tick to `credfeto-orchestrator run exec`, which runs the same `oneshot` again with the same arguments, and the tick then runs in bash as before. Nothing else changes, and the plan-approval gate is not touched. The hand-over happens after the self-install and its capability check, and only when the tool is the checked self-installed one listing both `run check` and `run exec`, and `run check` answers exactly `ready`. Anything else (an older tool, an unchecked one, a check that fails or answers anything else, an `exec` that fails) prints one `The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: <reason>` warning and the tick runs in bash as today. See [pinned-exec](lib.md#pinned-exec) for how the re-run knows it was started by the tool.
 
