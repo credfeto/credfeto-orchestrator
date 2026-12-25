@@ -56,12 +56,14 @@ public sealed class ChecksReadCommandRunnerTests : TestBase
     }
 
     [Fact]
-    public async Task MoreChecksThanTheShellVersionReadsIsAFailureSaidOnStderrAsync()
+    public async Task MoreChecksThanOnePageHoldsAreAllReadAndEachRequiredNameListedOnceAsync()
     {
         string many =
             "{\"checks\":["
-            + string.Join(separator: ',', values: Repeat(item: "{\"name\":\"a\",\"required\":true}", count: 101))
-            + "]}";
+            + string.Join(separator: ',', values: Repeat(item: "{\"name\":\"a\",\"required\":true}", count: 150))
+            + ","
+            + string.Join(separator: ',', values: Repeat(item: "{\"name\":\"lint\",\"required\":false}", count: 150))
+            + ",{\"name\":\"z\",\"required\":true}]}";
 
         Result result = await this.RunAsync(
             new(result: many, error: null),
@@ -73,12 +75,9 @@ public sealed class ChecksReadCommandRunnerTests : TestBase
             "7"
         );
 
-        Assert.Equal(expected: ExitCodes.Failure, actual: result.ExitCode);
-        Assert.Equal(expected: string.Empty, actual: result.Output);
-        Assert.Equal(
-            expected: "credfeto-orchestrator: the pull request has 101 checks, more than the shell version reads\n",
-            actual: result.Error
-        );
+        Assert.Equal(expected: ExitCodes.Success, actual: result.ExitCode);
+        Assert.Equal(expected: "[\"a\",\"z\"]\n", actual: result.Output);
+        Assert.Equal(expected: string.Empty, actual: result.Error);
     }
 
     [Fact]

@@ -938,6 +938,24 @@ esac'
     [ ! -s "${TEST_TMP}/stderr" ]
 }
 
+@test "set_pr_required_checks keeps the tool's whole answer for a rollup of more than 100 checks, with no warning (#2211)" {
+    local pr_required_checks="stale" pr_required_checks_lookup_failed=true rollup
+    # 150 entries, more than one page of the rollup: a failed run of build a later run passed, then other checks
+    rollup=$(jq -cn '[{name: "build", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-01-01T00:00:00Z"},
+        {name: "build", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-01-01T01:00:00Z"}]
+        + [range(0; 148) | {name: ("check-\(. % 30)"), status: "COMPLETED", conclusion: "SUCCESS"}]')
+    local pr_json="{\"statusCheckRollup\":${rollup}}"
+    tool_stub_answer 3 "" predicate pr-has-only-passed-checks
+    tool_stub_answer 0 '["build","check-0","check-1"]' checks required-check-names
+    read_pr_fields "${pr_json}"
+    set_pr_required_checks 42 2> "${TEST_TMP}/stderr"
+    [ "${pr_required_checks}" = '["build","check-0","check-1"]' ]
+    [ "${pr_required_checks_lookup_failed}" = "false" ]
+    [ ! -s "${TEST_TMP}/stderr" ]
+    [ "$(tool_stub_call_count checks required-check-names --repo "${REPO_FULL}" --pr 42)" -eq 1 ]
+    [ "$(tool_stub_file "$(tool_stub_calls | wc -l)" required-file)" = '["build","check-0","check-1"]' ]
+}
+
 # --- fail closed when jq cannot read the item (#252, slice 72 of ~95) --------------------------------------------------
 
 @test "pr_json_assigned_to_another returns 2 when jq cannot read the item (#252)" {
