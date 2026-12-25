@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -24,10 +23,6 @@ public sealed class ChecksReadCommandRunner
     public const int LookupFailed = 2;
 
     private const string PROGRAM = "credfeto-orchestrator";
-
-    // pr_view reads every page of checks; the GraphQL query the shell version makes reads one page of 100 and fails
-    // past it, so the tool does too
-    private const int SHELL_PAGE = 100;
 
     private readonly IGitHubReader _github;
 
@@ -76,24 +71,13 @@ public sealed class ChecksReadCommandRunner
     {
         try
         {
+            // pr_view reads every page of the head commit's checks, or fails the read rather than give part of them,
+            // so a rollup of more than one page is answered in full (#2211)
             IReadOnlyList<PullRequestCheck> checks = await this._github.PullRequestChecksAsync(
                 repository: command.Repository,
                 pullRequest: command.PullRequest,
                 cancellationToken: cancellationToken
             );
-
-            if (checks.Count > SHELL_PAGE)
-            {
-                return await ProblemAsync(
-                    error: error,
-                    message: string.Create(
-                        provider: CultureInfo.InvariantCulture,
-                        $"the pull request has {checks.Count} checks, more than the shell version reads"
-                    ),
-                    exitCode: ExitCodes.Failure,
-                    cancellationToken: cancellationToken
-                );
-            }
 
             await output.WriteAsync(RequiredCheckNames(checks).AsMemory(), cancellationToken);
             await output.FlushAsync(cancellationToken);

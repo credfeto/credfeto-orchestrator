@@ -201,8 +201,8 @@ public sealed class CommandRunner
         checks required-check-names and has-running-check-runs ask the cfwf MCP server what
         fetch_pr_required_check_names and head_commit_has_running_check_runs in lib/github read with gh:
         required-check-names prints the names of the checks GitHub requires for merging the pull request,
-        unique and sorted, as one line of JSON (exit 1 when the read fails or the pull request has more
-        than 100 checks); has-running-check-runs exits 0 when a check run on the commit is still running,
+        unique and sorted, as one line of JSON, from every check on its head commit (exit 1 when the read
+        fails); has-running-check-runs exits 0 when a check run on the commit is still running,
         1 when none is and 2 when the lookup fails or --repo or --sha is empty. required-check-names exits
         3, refusing, when the server is older than the read needs (pr_view's checks carry no required
         flag), so the shell answers instead.

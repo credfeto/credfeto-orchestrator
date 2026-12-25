@@ -1,5 +1,5 @@
 {
-  "description": "Golden parity cases for the lib/github-status routing and label reads and priority_for_labels (lib/workflow-board) in the .NET rewrite (#252): each case's shell function, its arguments (a JSON string is passed as its text, any other value as jq -c prints it), whether the tool answers it or refuses it (exit 3), the locale it was recorded in when the answer depends on it, and the status (0, 2 for pr_next_phase_for_board_status's no phase, 1 for any other failure) and output the function gave. Recorded from the shell functions before slice 70 of ~95 deleted their bash bodies (the cases named 'from bats:' from the bats tests deleted with them); Credfeto.Orchestrator.Predicates.Tests checks the tool against them.",
+  "description": "Golden parity cases for the lib/github-status routing and label reads and priority_for_labels (lib/workflow-board) in the .NET rewrite (#252): each case's shell function, its arguments (a JSON string is passed as its text, any other value as jq -c prints it), whether the tool answers it or refuses it (exit 3), the locale it was recorded in when the answer depends on it, and the status (0, 2 for pr_next_phase_for_board_status's no phase, 1 for any other failure) and output the function gave. Recorded from the shell functions before slice 70 of ~95 deleted their bash bodies (the cases named 'from bats:' from the bats tests deleted with them); Credfeto.Orchestrator.Predicates.Tests checks the tool against them. The cases marked #2211 were added later from the rules the tool keeps, not recorded from the shell.",
   "cases": [
     {
       "name": "next phase: board 'Not Started', armed auto-merge",
@@ -6688,6 +6688,180 @@
       "tool": "answers",
       "status": 1,
       "output": ""
+    },
+    {
+      "name": "next phase: a failure superseded by a later success, required-ness unknown, board Human Review, no auto-merge (#2211)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "number": 1,
+          "reviewDecision": "",
+          "autoMergeRequest": null,
+          "statusCheckRollup": [
+            {
+              "name": "build",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE",
+              "startedAt": "2026-01-01T00:00:00Z",
+              "completedAt": "2026-01-01T00:00:00Z"
+            },
+            {
+              "name": "build",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "SUCCESS",
+              "startedAt": "2026-01-01T01:00:00Z",
+              "completedAt": "2026-01-01T01:00:00Z"
+            }
+          ]
+        },
+        "true"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE H (finalize)"
+    },
+    {
+      "name": "next phase: a failure superseded by a later success, required-ness unknown, board AI Review (#2211)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "AI Review",
+        {
+          "number": 1,
+          "reviewDecision": "",
+          "autoMergeRequest": null,
+          "statusCheckRollup": [
+            {
+              "name": "build",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE",
+              "startedAt": "2026-01-01T00:00:00Z",
+              "completedAt": "2026-01-01T00:00:00Z"
+            },
+            {
+              "name": "build",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "SUCCESS",
+              "startedAt": "2026-01-01T01:00:00Z",
+              "completedAt": "2026-01-01T01:00:00Z"
+            }
+          ]
+        },
+        "true"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE E (code review)"
+    },
+    {
+      "name": "next phase: a superseded required failure, board Human Review, no auto-merge (#2211)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "number": 1,
+          "reviewDecision": "",
+          "autoMergeRequest": null,
+          "statusCheckRollup": [
+            {
+              "name": "build",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE",
+              "startedAt": "2026-01-01T00:00:00Z",
+              "completedAt": "2026-01-01T00:00:00Z",
+              "isRequired": true
+            },
+            {
+              "name": "build",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "SUCCESS",
+              "startedAt": "2026-01-01T01:00:00Z",
+              "completedAt": "2026-01-01T01:00:00Z",
+              "isRequired": true
+            }
+          ]
+        },
+        "false"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE H (finalize)"
+    },
+    {
+      "name": "next phase: a failed optional check beside passing required ones, board Human Review, no auto-merge (#2211)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "number": 1,
+          "reviewDecision": "",
+          "autoMergeRequest": null,
+          "statusCheckRollup": [
+            {
+              "name": "build",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "SUCCESS",
+              "startedAt": "2026-01-01T00:00:00Z",
+              "completedAt": "2026-01-01T00:00:00Z",
+              "isRequired": true
+            },
+            {
+              "name": "lint",
+              "workflowName": "Lint",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE",
+              "startedAt": "2026-01-01T00:00:00Z",
+              "completedAt": "2026-01-01T00:00:00Z",
+              "isRequired": false
+            }
+          ]
+        },
+        "false"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE H (finalize)"
+    },
+    {
+      "name": "next phase: the latest run failed after an earlier success, required-ness unknown, board Human Review (#2211)",
+      "function": "pr_next_phase_for_board_status",
+      "args": [
+        "Human Review",
+        {
+          "number": 1,
+          "reviewDecision": "",
+          "autoMergeRequest": null,
+          "statusCheckRollup": [
+            {
+              "name": "build",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "SUCCESS",
+              "startedAt": "2026-01-01T00:00:00Z",
+              "completedAt": "2026-01-01T00:00:00Z"
+            },
+            {
+              "name": "build",
+              "workflowName": "CI",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE",
+              "startedAt": "2026-01-01T01:00:00Z",
+              "completedAt": "2026-01-01T01:00:00Z"
+            }
+          ]
+        },
+        "true"
+      ],
+      "tool": "answers",
+      "status": 0,
+      "output": "PHASE C (fix the failed check: whether it is required could not be looked up)"
     }
   ]
 }
