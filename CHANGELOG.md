@@ -100,6 +100,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - PR rebases route ordinary conflicts to Code Fixer and re-run the review loop instead of stopping
 - Required and running check reads ask pr_checks; the server dropped the old tools (#2178)
 ### Changed
+- .NET rewrite (#252): the test bed runs the tick through the tool (ORCHESTRATOR_DOTNET_RUN=1)
 - .NET rewrite (#252): the tool works out the resume time of a Claude 429 rate limit
 - .NET rewrite (#252): the tool decides oneshot's runaway backstop and a PR's first touch
 - .NET rewrite (#252): SELF_INSTALL, FINGERPRINTS, DISCORD and PREDICATES are on by default
