@@ -93,6 +93,13 @@ public sealed class LoopSkeleton
 
     private const int STANDOFF_HOME_SET = 15;
 
+    // and after "rest" and the index
+    private const int REST_FIELDS = 38;
+
+    private const int REST_PATH_SET = 33;
+
+    private const int REST_HOME_SET = 35;
+
     private static readonly byte[] Next = "next"u8.ToArray();
 
     private static readonly byte[] Read = "pr"u8.ToArray();
@@ -105,6 +112,8 @@ public sealed class LoopSkeleton
 
     private static readonly byte[] StandOff = "standoff"u8.ToArray();
 
+    private static readonly byte[] Rest = "rest"u8.ToArray();
+
     private readonly PullRequestBlocked? _blocked;
     private readonly int _count;
     private readonly PullRequestBlockedNotice? _notice;
@@ -112,6 +121,7 @@ public sealed class LoopSkeleton
     private readonly PullRequestRead? _reader;
     private readonly PullRequestBlockedSide? _side;
     private readonly PullRequestStandOff? _standOff;
+    private readonly PullRequestRest? _rest;
 
     // The item whose Blocked step was answered last, blocked or still-blocked, and its read; null otherwise
     private (int Index, PullRequestOpenRead Read)? _lastBlocked;
@@ -121,6 +131,9 @@ public sealed class LoopSkeleton
 
     // The item whose Blocked step was answered last, unblocked, and its read; null otherwise
     private (int Index, PullRequestOpenRead Read)? _lastUnblocked;
+
+    // The item whose stand-off check was answered last, none, its read and the trusted logins; null otherwise
+    private (int Index, PullRequestOpenRead Read, byte[] Logins)? _lastNone;
 
     // The item whose pull request the reader read last, open, and what it read; null when the last read was not one
     private (int Index, PullRequestOpenRead Read)? _lastOpen;
@@ -132,7 +145,8 @@ public sealed class LoopSkeleton
         PullRequestBlocked? blocked = null,
         PullRequestBlockedSide? side = null,
         PullRequestBlockedNotice? notice = null,
-        PullRequestStandOff? standOff = null
+        PullRequestStandOff? standOff = null,
+        PullRequestRest? rest = null
     )
     {
         this._count = count;
@@ -141,6 +155,7 @@ public sealed class LoopSkeleton
         this._side = this._blocked is null ? null : side;
         this._notice = this._side is null ? null : notice;
         this._standOff = this._blocked is null ? null : standOff;
+        this._rest = this._standOff is null ? null : rest;
     }
 
     // How many items have been given
@@ -190,29 +205,9 @@ public sealed class LoopSkeleton
             return this.PendingStartsAKind() ? 0 : null;
         }
 
-        if (first == Read.Length && this.PendingStartsWith(Read))
+        if (this.TryTakeKind(first: first, answers: answers, used: out int? used))
         {
-            return this.TakeRead(answers);
-        }
-
-        if (first == Blocked.Length && this.PendingStartsWith(Blocked))
-        {
-            return this.TakeBlocked(answers);
-        }
-
-        if (first == BlockedSide.Length && this.PendingStartsWith(BlockedSide))
-        {
-            return this.TakeBlockedSide(answers);
-        }
-
-        if (first == BlockedNotice.Length && this.PendingStartsWith(BlockedNotice))
-        {
-            return this.TakeBlockedNotice(answers);
-        }
-
-        if (first == StandOff.Length && this.PendingStartsWith(StandOff))
-        {
-            return this.TakeStandOff(answers);
+            return used;
         }
 
         if (first != Next.Length || !this.PendingStartsWith(Next))
@@ -234,13 +229,61 @@ public sealed class LoopSkeleton
             return null;
         }
 
-        this._lastOpen = null;
-        this._lastBlocked = null;
-        this._lastSide = null;
-        this._lastUnblocked = null;
+        this.ForgetLast();
         answers.AddRange(this.Answer());
 
         return second + 1;
+    }
+
+    // A request of one of the pull-request kinds at the start of what is pending, first its first NUL: whether it is
+    // one, and if so the bytes it used as TakeOne answers them
+    private bool TryTakeKind(int first, List<byte> answers, out int? used)
+    {
+        if (first == Read.Length && this.PendingStartsWith(Read))
+        {
+            used = this.TakeRead(answers);
+
+            return true;
+        }
+
+        if (first == Blocked.Length && this.PendingStartsWith(Blocked))
+        {
+            used = this.TakeBlocked(answers);
+
+            return true;
+        }
+
+        if (first == BlockedSide.Length && this.PendingStartsWith(BlockedSide))
+        {
+            used = this.TakeBlockedSide(answers);
+
+            return true;
+        }
+
+        if (first == BlockedNotice.Length && this.PendingStartsWith(BlockedNotice))
+        {
+            used = this.TakeBlockedNotice(answers);
+
+            return true;
+        }
+
+        if (first == StandOff.Length && this.PendingStartsWith(StandOff))
+        {
+            used = this.TakeStandOff(answers);
+
+            return true;
+        }
+
+        if (first == Rest.Length && this.PendingStartsWith(Rest))
+        {
+            used = this.TakeRest(answers);
+
+            return true;
+        }
+
+        used = null;
+
+        return false;
     }
 
     // A pull request read request at the start of what is pending: the bytes it used (0 when it is not whole yet), or
@@ -267,10 +310,7 @@ public sealed class LoopSkeleton
             return null;
         }
 
-        this._lastOpen = null;
-        this._lastBlocked = null;
-        this._lastSide = null;
-        this._lastUnblocked = null;
+        this.ForgetLast();
 
         if (this.Given > 0 && request.Index == this.Given - 1)
         {
@@ -315,10 +355,7 @@ public sealed class LoopSkeleton
         }
 
         (int Index, PullRequestOpenRead Read)? last = this._lastOpen;
-        this._lastOpen = null;
-        this._lastBlocked = null;
-        this._lastSide = null;
-        this._lastUnblocked = null;
+        this.ForgetLast();
 
         if (last is { } open && this.IsLastOpen(request: request, open: open))
         {
@@ -392,10 +429,7 @@ public sealed class LoopSkeleton
             return null;
         }
 
-        this._lastOpen = null;
-        this._lastBlocked = null;
-        this._lastSide = null;
-        this._lastUnblocked = null;
+        this.ForgetLast();
 
         if (last is not { } kept || !this.IsLastSide(request: request, kept: kept))
         {
@@ -437,10 +471,7 @@ public sealed class LoopSkeleton
             return null;
         }
 
-        this._lastOpen = null;
-        this._lastBlocked = null;
-        this._lastSide = null;
-        this._lastUnblocked = null;
+        this.ForgetLast();
 
         bool kept =
             last is { } side
@@ -474,14 +505,126 @@ public sealed class LoopSkeleton
             return null;
         }
 
-        this._lastOpen = null;
-        this._lastBlocked = null;
-        this._lastSide = null;
-        this._lastUnblocked = null;
+        this.ForgetLast();
 
         return last is { } unblocked && this.IsLastUnblocked(request: request, unblocked: unblocked)
-            ? standOff.Take(request: request, json: unblocked.Read.Json, child: this.Child)
+            ? this.CheckStandOff(standOff: standOff, request: request, unblocked: unblocked)
             : PullRequestStandOff.RefusedAnswer;
+    }
+
+    // The check's answer for the pull request given last, kept with the trusted logins when it was none
+    private byte[] CheckStandOff(
+        PullRequestStandOff standOff,
+        PullRequestStandOffRequest request,
+        (int Index, PullRequestOpenRead Read) unblocked
+    )
+    {
+        byte[] answer = standOff.Take(request: request, json: unblocked.Read.Json, child: this.Child);
+
+        if (standOff.LeftNone is { } logins)
+        {
+            this._lastNone = (unblocked.Index, unblocked.Read, logins);
+        }
+
+        return answer;
+    }
+
+    // A request for the rest of the pull-request path at the start of what is pending, as TakeStandOff: answered for
+    // the pull request whose stand-off check was answered last, none, of the item given last, with the same number and
+    // repository, from that read's JSON and fields and the check's trusted logins, else refused; the stand-off answer
+    // is used up either way
+    private int? TakeRest(List<byte> answers)
+    {
+        PullRequestRest? rest = this._rest;
+
+        return rest is null
+            ? null
+            : this.Whole(start: Rest.Length + 1, values: REST_FIELDS, answers: answers, answer: fields =>
+                this.AnswerRest(rest: rest, fields: fields)
+            );
+    }
+
+    // The path's answer to the request in fields, or null when they are not one
+    private byte[]? AnswerRest(PullRequestRest rest, List<byte[]> fields)
+    {
+        PullRequestRestRequest? request = RestRequest(fields);
+        (int Index, PullRequestOpenRead Read, byte[] Logins)? last = this._lastNone;
+
+        if (request is null)
+        {
+            return null;
+        }
+
+        this.ForgetLast();
+
+        return
+            last is { } none
+            && this.IsLast(
+                index: request.Index,
+                number: request.Number,
+                repository: request.Repository,
+                last: (none.Index, none.Read)
+            )
+            ? rest.Take(request: request, read: none.Read, trustedLogins: none.Logins, child: this.Child)
+            : PullRequestRest.RefusedAnswer;
+    }
+
+    // The request in the fields after "rest" (the index first), or null when the index or a set mark is not one
+    private static PullRequestRestRequest? RestRequest(List<byte[]> fields)
+    {
+        int? index = Digits(field: fields[0], most: MAX_INDEX_DIGITS);
+
+        bool marked = Mark(fields[1 + REST_PATH_SET]) && Mark(fields[1 + REST_HOME_SET]);
+
+        return index is null || !marked ? null : RestRequest(fields: fields, index: index.Value);
+    }
+
+    // The request in the fields after "rest", its index and set marks already checked
+    private static PullRequestRestRequest RestRequest(List<byte[]> fields, int index)
+    {
+        List<ReadOnlyMemory<byte>> values = fields
+            .GetRange(index: 1, count: REST_PATH_SET)
+            .ConvertAll(static value => (ReadOnlyMemory<byte>)value);
+
+        return new(
+            Index: index,
+            Number: values[0],
+            Repository: values[1],
+            RepositoryFull: values[2],
+            SessionDirectory: values[3],
+            StateDirectory: values[4],
+            Command: values[5],
+            McpUrl: values[6],
+            Login: values[7],
+            Priority: values[8],
+            Attempts: values[9],
+            Delay: values[10],
+            SchemaVersion: values[11],
+            CiTimeoutMinutes: values[12],
+            UnknownMergeStateMinutes: values[13],
+            MaxIdle: values[14],
+            WorkItemWebhooks: values[15],
+            BlockedWebhooks: values[16],
+            ApprovalWebhooks: values[17],
+            CharacterType: values[18],
+            Collation: values[19],
+            ProjectId: values[20],
+            Fetched: values[21],
+            CachedOptionId: values[22],
+            CachedPresence: values[23],
+            OptionCount: values[24],
+            Options: values[25],
+            AutoMergeAllowed: values[26],
+            MaxTotalInvocations: values[27],
+            SimplifyCap: values[28],
+            ReviewCap: values[29],
+            SecurityCap: values[30],
+            CoverageCap: values[31],
+            WorkDirectory: values[32],
+            Path: SetValue(fields: fields, at: 1 + REST_PATH_SET),
+            Home: SetValue(fields: fields, at: 1 + REST_HOME_SET),
+            Environment: [.. fields.Skip(1 + REST_FIELDS).Select(static entry => (ReadOnlyMemory<byte>)entry)]
+        );
     }
 
     private bool IsLastUnblocked(PullRequestStandOffRequest request, (int Index, PullRequestOpenRead Read) unblocked)
@@ -526,6 +669,16 @@ public sealed class LoopSkeleton
             Home: SetValue(fields: fields, at: 1 + STANDOFF_HOME_SET),
             Environment: [.. fields.Skip(1 + STANDOFF_FIELDS).Select(static entry => (ReadOnlyMemory<byte>)entry)]
         );
+    }
+
+    // Forgets the pull requests the earlier answers were for
+    private void ForgetLast()
+    {
+        this._lastOpen = null;
+        this._lastBlocked = null;
+        this._lastSide = null;
+        this._lastUnblocked = null;
+        this._lastNone = null;
     }
 
     // The value at its place among those after the index
@@ -798,7 +951,8 @@ public sealed class LoopSkeleton
             || this.PendingIsPrefixOf(Blocked)
             || this.PendingIsPrefixOf(BlockedSide)
             || this.PendingIsPrefixOf(BlockedNotice)
-            || this.PendingIsPrefixOf(StandOff);
+            || this.PendingIsPrefixOf(StandOff)
+            || this.PendingIsPrefixOf(Rest);
     }
 
     private bool PendingIsPrefixOf(byte[] kind)

@@ -15,7 +15,8 @@ namespace Credfeto.Orchestrator.Run;
 // found Blocked (PullRequestBlockedSide). PrBlockedNotice (--pr-blocked-notice, slice 122 of ~128) makes it also take
 // the Discord blocked notice of a pull request whose Blocked side it left Blocked (PullRequestBlockedNotice).
 // PrStandOff (--pr-standoff, slice 123 of ~132) makes it also take the stand-off check of a pull request whose Blocked step it
-// answered unblocked (PullRequestStandOff).
+// answered unblocked (PullRequestStandOff). PrRest (--pr-rest, slice 124 of ~128) makes it also take the rest of the
+// direct pull-request path of a pull request whose stand-off check it answered none (PullRequestRest).
 [DebuggerDisplay("Query={Query}")]
 public sealed record RunCommand(
     string Query,
@@ -40,4 +41,6 @@ public sealed record RunCommand(
     public bool PrBlockedNotice { get; init; }
 
     public bool PrStandOff { get; init; }
+
+    public bool PrRest { get; init; }
 }

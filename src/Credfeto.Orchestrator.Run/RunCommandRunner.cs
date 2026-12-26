@@ -28,7 +28,8 @@ namespace Credfeto.Orchestrator.Run;
 // (PullRequestBlocked), and with --pr-blocked-side (slice 121 of ~128) the Blocked side of one it found Blocked
 // (PullRequestBlockedSide), and with --pr-blocked-notice (slice 122 of ~128) the Discord blocked notice of one its side
 // left Blocked (PullRequestBlockedNotice), and with --pr-standoff (slice 123 of ~132) the stand-off check of one its
-// Blocked step answered unblocked (PullRequestStandOff).
+// Blocked step answered unblocked (PullRequestStandOff), and with --pr-rest (slice 124 of ~128) the rest of the direct
+// pull-request path of one its stand-off check answered none (PullRequestRest).
 public sealed class RunCommandRunner
 {
     public const int Ready = 0;
@@ -281,7 +282,8 @@ public sealed class RunCommandRunner
     // The loop's service (slice 118 of ~123): the channel and the skeleton over the work queue's items, with the pull
     // request reader with --pr-read (slice 119 of ~126), the Blocked step with --pr-blocked (slice 120 of ~127) and its
     // Blocked side with --pr-blocked-side (slice 121 of ~128) and the Discord blocked notice with --pr-blocked-notice
-    // (slice 122 of ~128), and the stand-off check with --pr-standoff (slice 123 of ~132)
+    // (slice 122 of ~128), and the stand-off check with --pr-standoff (slice 123 of ~132), and the rest of the path
+    // with --pr-rest (slice 124 of ~128)
     private static LoopService Loop(RunCommand command, LoopChannel channel, int count)
     {
         PullRequestRead? reader =
@@ -304,6 +306,10 @@ public sealed class RunCommandRunner
             command.PrStandOff && OperatingSystem.IsLinux()
                 ? new PullRequestStandOff(new PullRequestStandOffTools(command.BlockedSignals))
                 : null;
+        PullRequestRest? rest =
+            command.PrRest && OperatingSystem.IsLinux()
+                ? new PullRequestRest(new PullRequestRestTools(command.BlockedSignals))
+                : null;
 
         return new(
             channel: channel,
@@ -313,7 +319,8 @@ public sealed class RunCommandRunner
                 blocked: blocked,
                 side: side,
                 notice: notice,
-                standOff: standOff
+                standOff: standOff,
+                rest: rest
             )
         );
     }

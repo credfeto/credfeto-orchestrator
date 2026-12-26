@@ -144,7 +144,8 @@ public sealed class PullRequestRead
                 Number: request.Number,
                 Repository: request.Repository,
                 Blocked: records[BLOCKED_FIELD].AsSpan().SequenceEqual("true"u8),
-                Json: json
+                Json: json,
+                Fields: [.. records.Select(static record => (ReadOnlyMemory<byte>)record)]
             );
         }
 

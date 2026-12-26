@@ -167,6 +167,38 @@ public static class ChildEnvironment
         return Emptied.Contains(value: name, comparer: StringComparer.Ordinal) ? Entry(name: name, value: []) : entry;
     }
 
+    // The environment of a command bash runs without a fork of its own (the one simple command of a $(...) that has no
+    // redirection, which the subshell execs): bash's exec writes its level less one, not below 0, so the command gets
+    // SHLVL one below the shell's
+    public static IReadOnlyList<ReadOnlyMemory<byte>> ExecLevel(IReadOnlyList<ReadOnlyMemory<byte>> environment)
+    {
+        return [.. environment.Select(LoweredLevel)];
+    }
+
+    private static ReadOnlyMemory<byte> LoweredLevel(ReadOnlyMemory<byte> entry)
+    {
+        string? name = Name(entry.Span);
+
+        if (!StringComparer.Ordinal.Equals(x: name, y: SHELL_LEVEL))
+        {
+            return entry;
+        }
+
+        ReadOnlySpan<byte> value = entry.Span[(SHELL_LEVEL.Length + 1)..];
+
+        if (value.IsEmpty || value.Length > 9 || value.IndexOfAnyExceptInRange((byte)'0', (byte)'9') >= 0)
+        {
+            return entry;
+        }
+
+        int level = int.Parse(utf8Text: value, provider: CultureInfo.InvariantCulture);
+        int lowered = Math.Max(val1: 0, val2: level - 1);
+        string text = lowered.ToString(CultureInfo.InvariantCulture);
+        byte[] digits = Encoding.ASCII.GetBytes(text);
+
+        return Entry(name: SHELL_LEVEL, value: digits);
+    }
+
     // bash's exec writes its level less one, as plain decimal digits; a level of 0 there was 1 (bash puts a level it
     // reads below 0 at 0 and only an inherited negative SHLVL leaves its children at 0, which this does not see)
     private static ReadOnlyMemory<byte> ShellLevel(ReadOnlyMemory<byte> entry)

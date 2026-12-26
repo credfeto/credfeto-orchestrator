@@ -503,6 +503,90 @@ public sealed class RunCommandParserTests : TestBase
         Assert.Equal(expected: "--pr-standoff given more than once", actual: error);
     }
 
+    // --pr-rest (slice 124 of ~128) takes no value, once, and needs --pr-standoff
+    [Fact]
+    public static void PrRestIsReadWithTheStandOffCheck()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "exec",
+                "--pr-rest",
+                "--pr-standoff",
+                "--pr-blocked",
+                "--pr-read",
+                "--loop",
+                "--child",
+                .. InAnyOrder[2..],
+            ],
+            error: out string error
+        );
+
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.NotNull(command);
+        Assert.True(condition: command.PrRest, userMessage: "--pr-rest");
+        Assert.True(condition: command.PrStandOff, userMessage: "--pr-standoff");
+    }
+
+    [Fact]
+    public static void WithoutPrRestTheRunTakesNoRest()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "exec",
+                "--pr-standoff",
+                "--pr-blocked",
+                "--pr-read",
+                "--loop",
+                "--child",
+                .. InAnyOrder[2..],
+            ],
+            error: out _
+        );
+
+        Assert.NotNull(command);
+        Assert.False(condition: command.PrRest, userMessage: "no --pr-rest");
+    }
+
+    [Fact]
+    public static void PrRestWithoutTheStandOffCheckIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "check", "--pr-rest", "--pr-blocked", "--pr-read", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--pr-rest needs --pr-standoff", actual: error);
+    }
+
+    [Fact]
+    public static void PrRestGivenTwiceIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args:
+            [
+                "run",
+                "check",
+                "--pr-rest",
+                "--pr-standoff",
+                "--pr-rest",
+                "--pr-blocked",
+                "--pr-read",
+                "--loop",
+                "--child",
+                .. InAnyOrder[2..],
+            ],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--pr-rest given more than once", actual: error);
+    }
+
     [Fact]
     public static void LoopIsListedForBothCommands()
     {
@@ -975,6 +1059,7 @@ public sealed class RunCommandParserTests : TestBase
                 "check --pr-blocked-notice",
                 "check --pr-blocked-side",
                 "check --pr-read",
+                "check --pr-rest",
                 "check --pr-standoff",
                 "check --retention-days",
                 "check --serious-impact",
@@ -998,6 +1083,7 @@ public sealed class RunCommandParserTests : TestBase
                 "exec --pr-blocked-notice",
                 "exec --pr-blocked-side",
                 "exec --pr-read",
+                "exec --pr-rest",
                 "exec --pr-standoff",
                 "exec --retention-days",
                 "exec --serious-impact",
