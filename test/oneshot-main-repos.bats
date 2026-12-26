@@ -50,6 +50,51 @@ stub_pr_merged() {
     [ "${status}" -eq 0 ]
 }
 
+@test "pr_should_use_dependency_prompt gives the full flow to a Dependabot PR carrying a commit Dependabot did not author (#2315)" {
+    local pr='{"headRefName":"dependabot/docker/debian-1","commits":[{"authors":[{"login":"dependabot[bot]","email":"49699333+dependabot[bot]@users.noreply.github.com"}]},{"authors":[{"login":"the-bot","email":"bot@example.com"}]}]}'
+    read_pr_fields "${pr}"
+    run pr_should_use_dependency_prompt "${pr}"
+    [ "${status}" -eq 1 ]
+    run pr_json_is_owned_dependabot_pr "${pr}"
+    [ "${status}" -eq 0 ]
+}
+
+@test "pr_should_use_dependency_prompt keeps the verify-only prompt when every commit on a Dependabot PR is Dependabot's (#2315)" {
+    local pr='{"headRefName":"dependabot/nuget/x-1.0.1","commits":[{"authors":[{"login":"dependabot[bot]","email":"49699333+dependabot[bot]@users.noreply.github.com"}]},{"authors":[{"login":"","email":"49699333+dependabot[bot]@users.noreply.github.com"}]}]}'
+    read_pr_fields "${pr}"
+    run pr_should_use_dependency_prompt "${pr}"
+    [ "${status}" -eq 0 ]
+    run pr_json_is_owned_dependabot_pr "${pr}"
+    [ "${status}" -eq 1 ]
+}
+
+@test "pr_json_is_owned_dependabot_pr counts a commit with no resolved login and a non-Dependabot email as not Dependabot's (#2315)" {
+    local pr='{"headRefName":"dependabot/npm_and_yarn/x-1.0.0","commits":[{"authors":[{"login":"dependabot[bot]"}]},{"authors":[{"login":"","email":"bot@example.com"}]}]}'
+    read_pr_fields "${pr}"
+    run pr_json_is_owned_dependabot_pr "${pr}"
+    [ "${status}" -eq 0 ]
+    # A resolved login decides on its own: a Dependabot email beside another login is not Dependabot's commit
+    pr='{"headRefName":"dependabot/npm_and_yarn/x-1.0.0","commits":[{"authors":[{"login":"someone","email":"49699333+dependabot[bot]@users.noreply.github.com"}]}]}'
+    read_pr_fields "${pr}"
+    run pr_json_is_owned_dependabot_pr "${pr}"
+    [ "${status}" -eq 0 ]
+}
+
+@test "pr_json_is_owned_dependabot_pr leaves depends/ branches and a PR without commits alone (#2315)" {
+    local pr='{"headRefName":"depends/dotnet/10.0.1","commits":[{"authors":[{"login":"the-bot"}]}]}'
+    read_pr_fields "${pr}"
+    run pr_json_is_owned_dependabot_pr "${pr}"
+    [ "${status}" -eq 1 ]
+    run pr_should_use_dependency_prompt "${pr}"
+    [ "${status}" -eq 0 ]
+    pr='{"headRefName":"dependabot/nuget/x-1.0.1"}'
+    read_pr_fields "${pr}"
+    run pr_json_is_owned_dependabot_pr "${pr}"
+    [ "${status}" -eq 1 ]
+    run pr_should_use_dependency_prompt "${pr}"
+    [ "${status}" -eq 0 ]
+}
+
 @test "pr_should_use_dependency_prompt falls back to the full flow when changes are requested" {
     read_pr_fields '{"headRefName":"dependabot/npm_and_yarn/x-1.0.0","reviewDecision":"CHANGES_REQUESTED"}'
     run pr_should_use_dependency_prompt '{"headRefName":"dependabot/npm_and_yarn/x-1.0.0","reviewDecision":"CHANGES_REQUESTED"}'

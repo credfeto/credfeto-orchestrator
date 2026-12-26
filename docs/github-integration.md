@@ -84,7 +84,14 @@ The prompt itself is chosen by branch prefix only (`depends/` or `dependabot/`, 
 issue-label sync copies that label onto any bot PR. A dependency-prefixed PR still gets the full
 phase flow when a reviewer has requested changes, a trusted comment is unaddressed (the
 verify-only prompt cannot act on it), or the branch still carries the `.deleteme.now`
-placeholder, and a PR from a fork never gets that prompt whatever its branch is called. A PR
+placeholder, and a PR from a fork never gets that prompt whatever its branch is called.
+
+A Dependabot PR that carries any commit Dependabot did not author (the automation pushed a fix,
+or anyone else did) is the automation's own PR from then on (#2315): it always gets the full phase
+flow. Dependabot never rebases, recreates or updates a PR someone else has pushed to, and
+`pr_finalise_dependency` refuses one, so the verify-only prompt could only stop and the idle guard
+then blocked the PR. The full flow's DEPENDENCY PR RULE tells the agent to rebase the branch itself,
+never ask or wait for Dependabot, and finish the PR with `pr_hand_off`. A PR
 whose diff includes `.deleteme.now` is never treated as settled, and the prompts refuse to enable
 auto-merge or mark it ready while it is listed (the full flow removes the placeholder when the real
 change has landed next to it; an auto-merge already armed on a placeholder-only PR is disarmed).
