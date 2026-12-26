@@ -9,7 +9,7 @@ using Xunit;
 namespace Credfeto.Orchestrator.Discord.Tests;
 
 // test/fixtures/discord-parity.json and discord-stalled-digest-parity.json, embedded: the golden cases
-// test/oneshot-discord-parity.bats checks the shell version against
+// the shell parity tests (deleted) checked the shell version against
 internal static class DiscordParityFixture
 {
     private static readonly string[] ResourceNames = ["discord-parity.json", "discord-stalled-digest-parity.json"];

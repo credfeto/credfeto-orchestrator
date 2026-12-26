@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Podman.Tests;
 
-// test/fixtures/podman-run-parity.json, embedded: the golden cases test/oneshot-podman-run-parity.bats checks the
+// test/fixtures/podman-run-parity.json, embedded: the golden cases the shell parity tests (deleted) checked the
 // shell version of the container run against, with its own podman stand-in
 internal static class PodmanRunParityFixture
 {

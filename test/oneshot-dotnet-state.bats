@@ -13,7 +13,7 @@
 # and bash, load_last_diagnostic, load_precheck_result, pull_duration_baseline and is_owner_rate_limited since slice
 # 83 of ~106, and the daily digest's summarise_session_denials_day and daily_digest_first_due_day since slice 84 of
 # ~107: a non-answer warns and returns 2 (unknown), and each caller fails closed, which the last tests here check.
-# test/oneshot-state-parity.bats checks what the tool prints and returns.
+# the shell parity tests (deleted) checked what the tool prints and returns.
 
 bats_require_minimum_version 1.5.0
 

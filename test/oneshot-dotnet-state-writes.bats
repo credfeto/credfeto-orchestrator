@@ -10,7 +10,7 @@
 # slice 87 the records (save_precheck_result, save_last_diagnostic, record_pull_duration, record_preflight_failure,
 # append_session_denials_line) and since slice 88 the per-item directories (ensure_item_state_dir,
 # link_pivot_pr_item_dir) always ask ORCHESTRATOR_CMD state (no switch, capability check or bash fallback): a write the
-# tool does not make warns and is taken as not made, each caller failing closed. test/oneshot-state-writes-parity.bats
+# tool does not make warns and is taken as not made, each caller failing closed. the shell parity tests (deleted)
 # checks what the tool and bash leave behind.
 
 bats_require_minimum_version 1.5.0

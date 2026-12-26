@@ -9,7 +9,7 @@
 # bash's own arithmetic works them out; a non-answer, or an answer it cannot read, warns and returns 2 (unknown), which
 # discover_or_create_workflow_project takes as no cache. save_project_cache always has ORCHESTRATOR_CMD state
 # save-project-cache write the file (since slice 86 of ~108: no switch, capability check or bash write), giving it the
-# options on stdin, and only warns when the tool does not. test/oneshot-project-cache-parity.bats checks what the tool
+# options on stdin, and only warns when the tool does not. the shell parity tests (deleted) checked what the tool
 # answers and writes.
 
 bats_require_minimum_version 1.5.0

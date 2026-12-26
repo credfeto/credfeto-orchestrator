@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Fingerprints.Tests;
 
-// test/fixtures/fingerprint-parity.json, embedded: the golden fingerprints test/oneshot-fingerprint-parity.bats
+// test/fixtures/fingerprint-parity.json, embedded: the golden fingerprints the shell parity tests (deleted)
 // checks the shell version against
 internal static class ParityFixture
 {

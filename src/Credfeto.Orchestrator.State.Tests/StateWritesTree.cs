@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.State.Tests;
 
 // The state directory of a test/fixtures/state-writes-parity.json case, built and listed as
-// test/oneshot-state-writes-parity.bats builds and lists it; names are raw bytes throughout, so a name that is not
+// the shell parity tests (deleted) built and listed it; names are raw bytes throughout, so a name that is not
 // UTF-8 is made, listed and removed as it is
 [SupportedOSPlatform("linux")]
 internal static class StateWritesTree
@@ -26,7 +26,7 @@ internal static class StateWritesTree
     private const int READ_FLAGS = 0x0 | 0x800 | 0x80000;
     private const int READ_CHUNK = 65536;
 
-    // The times a file marked old starts with, as test/oneshot-state-writes-parity.bats sets them (2001-01-01)
+    // The times a file marked old starts with, as the shell parity tests (deleted) set them (2001-01-01)
     private const long OLD_SECONDS = 978307200;
 
     public static string Decoded(string text)

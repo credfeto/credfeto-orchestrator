@@ -36,7 +36,7 @@
   <ItemGroup>
     <!-- The golden cases test/oneshot-podman-parity.bats checks the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/podman-parity.json" LogicalName="podman-parity.json" />
-    <!-- The golden cases test/oneshot-podman-run-parity.bats checks the shell version against -->
+    <!-- The golden cases the shell parity tests (deleted) checked the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/podman-run-parity.json" LogicalName="podman-run-parity.json" />
     <!-- The golden cases of the session-text heuristics, recorded from the shell functions -->
     <EmbeddedResource Include="../../test/fixtures/podman-text-parity.json" LogicalName="podman-text-parity.json" />
@@ -50,7 +50,7 @@
       Include="../../test/fixtures/podman-rate-limit-parity.json"
       LogicalName="podman-rate-limit-parity.json"
     />
-    <!-- The golden cases test/oneshot-podman-writes-parity.bats checks the shell version against -->
+    <!-- The golden cases the shell parity tests (deleted) checked the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/podman-writes-parity.json" LogicalName="podman-writes-parity.json" />
   </ItemGroup>
   <ItemGroup>

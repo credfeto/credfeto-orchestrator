@@ -34,7 +34,7 @@
   </PropertyGroup>
   <Import Project="$(SolutionDir)UnitTests.props" Condition="Exists('$(SolutionDir)UnitTests.props')" />
   <ItemGroup>
-    <!-- The golden cases test/oneshot-discord-parity.bats checks the shell version against -->
+    <!-- The golden cases the shell parity tests (deleted) checked the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/discord-parity.json" LogicalName="discord-parity.json" />
     <EmbeddedResource Include="../../test/fixtures/discord-stalled-digest-parity.json" LogicalName="discord-stalled-digest-parity.json" />
     <EmbeddedResource Include="../../test/fixtures/discord-text-parity.json" LogicalName="discord-text-parity.json" />

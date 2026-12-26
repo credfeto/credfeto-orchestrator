@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Podman.Tests;
 
-// test/fixtures/podman-writes-parity.json, embedded: the golden cases test/oneshot-podman-writes-parity.bats checks
+// test/fixtures/podman-writes-parity.json, embedded: the golden cases the shell parity tests (deleted) checked
 // the shell version of the lib/podman writes against (podman is the stand-in of test/fixtures/podman-parity.json)
 internal static class PodmanWritesParityFixture
 {

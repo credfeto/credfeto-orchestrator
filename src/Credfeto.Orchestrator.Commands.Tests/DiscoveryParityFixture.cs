@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Commands.Tests;
 
-// test/fixtures/discovery-parity.json, embedded: the golden cases test/oneshot-discovery-parity.bats checks the shell
+// test/fixtures/discovery-parity.json, embedded: the golden cases the shell parity tests (deleted) checked the shell
 // version against. Each case holds what the shell function reads and what it must print and return. The Workflow board
 // reads' cases (BoardApprovedPages, BoardStatusPages and BoardItemCards) are test/fixtures/board-reads-parity.json; the
 // reads around the board writes (BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups and

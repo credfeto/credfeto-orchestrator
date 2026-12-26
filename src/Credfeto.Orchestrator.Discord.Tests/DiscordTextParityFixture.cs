@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Discord.Tests;
 
-// test/fixtures/discord-text-parity.json, embedded: the golden cases test/oneshot-discord-text-parity.bats checks the
+// test/fixtures/discord-text-parity.json, embedded: the golden cases the shell parity tests (deleted) checked the
 // shell version against
 internal static class DiscordTextParityFixture
 {

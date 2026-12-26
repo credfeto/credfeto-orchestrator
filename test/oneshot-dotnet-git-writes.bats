@@ -10,7 +10,7 @@
 # ask ORCHESTRATOR_CMD git (_git_tool_did): no switch, no capability check, no dry run and no bash version. They take
 # the tool's status when it is git's own (0, 1, 128 or 129); on any other exit they warn that the write was not done
 # and return 1, running no git, and every caller fails closed.
-# test/oneshot-git-writes-parity.bats checks what both sides do.
+# the shell parity tests (deleted) checked what both sides do.
 
 bats_require_minimum_version 1.5.0
 
