@@ -443,6 +443,169 @@ internal static class ChildProcess
         return new(Status: status, Started: true, Output: output);
     }
 
+    // A command with the standard files bash gave it (slice 124 of ~128: the rest of main's direct pull-request path,
+    // PullRequestRest): stdin this process's, /dev/null, a pipe the bytes are written to from another thread while the
+    // command runs, or a descriptor already open; stdout this process's, /dev/null or a pipe read to its end; stderr
+    // this process's, /dev/null or the same as stdout; then the command (and the writer) waited for. The input and the
+    // command substitution's pipe come first, then the command's own redirections, as bash applies them
+    public static ChildOutput Shell(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ulong blockedSignals,
+        ShellIo io
+    )
+    {
+        int[]? inputPipe = io.Input == ShellInput.Bytes ? OpenPipe() : null;
+
+        if (io.Input == ShellInput.Bytes && inputPipe is null)
+        {
+            return new(Status: CannotRun, Started: false, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        int[]? outputPipe = io.Output == ShellOutput.Capture ? OpenPipe() : null;
+
+        if (io.Output == ShellOutput.Capture && outputPipe is null)
+        {
+            CloseBoth(inputPipe);
+
+            return new(Status: CannotRun, Started: false, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        int pid;
+
+        try
+        {
+            int inputRead = inputPipe?[0] ?? -1;
+            int outputWrite = outputPipe?[1] ?? -1;
+            pid = SpawnIn(
+                asynchronous: io.Asynchronous,
+                path: path,
+                arguments: arguments,
+                environment: environment,
+                redirect: actions =>
+                    ShellRedirections(actions: actions, io: io, inputRead: inputRead, outputWrite: outputWrite),
+                blockedSignals: blockedSignals
+            );
+        }
+        finally
+        {
+            CloseOne(pipe: inputPipe, end: 0);
+            CloseOne(pipe: outputPipe, end: 1);
+        }
+
+        if (pid < 0)
+        {
+            CloseOne(pipe: inputPipe, end: 1);
+            CloseOne(pipe: outputPipe, end: 0);
+
+            return new(Status: -pid, Started: false, Output: ReadOnlyMemory<byte>.Empty);
+        }
+
+        return Finish(pid: pid, io: io, inputPipe: inputPipe, outputPipe: outputPipe);
+    }
+
+    // Shell's writer started, its output read to the end, then the command and the writer waited for
+    private static ChildOutput Finish(int pid, ShellIo io, int[]? inputPipe, int[]? outputPipe)
+    {
+        Thread? writer = null;
+
+        if (inputPipe is not null)
+        {
+            int writeEnd = inputPipe[1];
+            ReadOnlyMemory<byte> bytes = io.Bytes;
+            writer = new(() => WriteThenClose(descriptor: writeEnd, bytes: bytes)) { IsBackground = true };
+            writer.Start();
+        }
+
+        byte[] output = outputPipe is null ? [] : ReadToEnd(outputPipe[0]);
+        CloseOne(pipe: outputPipe, end: 0);
+        int status = Wait(pid);
+        writer?.Join();
+
+        return new(Status: status, Started: true, Output: output);
+    }
+
+    private static int[]? OpenPipe()
+    {
+        int[] pipe = new int[2];
+
+        return NativeMethods.Pipe(descriptors: pipe, flags: CLOSE_ON_EXEC) == 0 ? pipe : null;
+    }
+
+    private static void CloseOne(int[]? pipe, int end)
+    {
+        if (pipe is not null)
+        {
+            _ = NativeMethods.Close(pipe[end]);
+        }
+    }
+
+    private static void CloseBoth(int[]? pipe)
+    {
+        CloseOne(pipe: pipe, end: 0);
+        CloseOne(pipe: pipe, end: 1);
+    }
+
+    // Shell's file actions: the input and the substitution's pipe, then the command's own redirections
+    private static bool ShellRedirections(IntPtr actions, ShellIo io, int inputRead, int outputWrite)
+    {
+        bool input = io.Input switch
+        {
+            ShellInput.Bytes => NativeMethods.SpawnActionsDuplicate(
+                actions: actions,
+                descriptor: inputRead,
+                target: INPUT
+            ) == 0,
+            ShellInput.Descriptor => NativeMethods.SpawnActionsDuplicate(
+                actions: actions,
+                descriptor: io.Descriptor,
+                target: INPUT
+            ) == 0,
+            ShellInput.Null => FromNull(actions),
+            _ => true,
+        };
+
+        bool output = io.Output switch
+        {
+            ShellOutput.Capture => NativeMethods.SpawnActionsDuplicate(
+                actions: actions,
+                descriptor: outputWrite,
+                target: OUTPUT
+            ) == 0,
+            ShellOutput.Null => DiscardOutput(actions),
+            _ => true,
+        };
+
+        return input && output && ShellErrorRedirection(actions: actions, errors: io.Errors);
+    }
+
+    private static bool ShellErrorRedirection(IntPtr actions, ShellErrors errors)
+    {
+        return errors switch
+        {
+            ShellErrors.Null => DiscardErrors(actions),
+            ShellErrors.Output => NativeMethods.SpawnActionsDuplicate(
+                actions: actions,
+                descriptor: OUTPUT,
+                target: ERROR
+            ) == 0,
+            _ => true,
+        };
+    }
+
+    // "> /dev/null": stdout opened on it
+    private static bool DiscardOutput(IntPtr actions)
+    {
+        return NativeMethods.SpawnActionsOpen(
+                actions: actions,
+                descriptor: OUTPUT,
+                path: Null,
+                flags: WRITE_CREATE_TRUNCATE,
+                mode: SHELL_MODE
+            ) == 0;
+    }
+
     // "$(command < /dev/null 2> /dev/null)" (slice 121 of ~128: lib/podman's _podman_tool_answers quiet): stdout read
     // through a pipe to its end, then the command waited for; stdin and stderr /dev/null
     public static ChildOutput ReadQuietly(
