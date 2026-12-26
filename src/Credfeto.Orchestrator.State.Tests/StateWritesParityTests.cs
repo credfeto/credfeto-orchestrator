@@ -22,7 +22,7 @@ public sealed class StateWritesParityTests : TestBase
     private const string PR = "PullRequest";
     private const string ISSUE = "Issue";
 
-    // The umask test/oneshot-state-writes-parity.bats builds the files under
+    // The umask the shell parity tests (deleted) built the files under
     private const int BUILD_UMASK = 0x12;
 
     // The writes that always ask the tool since slice 86 (the record writes since slice 87, the per-item directories

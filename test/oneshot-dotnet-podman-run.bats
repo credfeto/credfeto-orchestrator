@@ -10,7 +10,7 @@
 # on the tool's stdin, and takes timeout's status from the status file the tool writes. It never starts the container
 # twice: a tool stopped while the container ran is taken at its word. With no answer (a usage error, a refusal, a
 # missing tool) the container never started: it warns and returns 125, what the tool printed left in the two files.
-# test/oneshot-podman-run-parity.bats checks what both sides do. No container runs: podman is a stand-in throughout.
+# the shell parity tests (deleted) checked what both sides do. No container runs: podman is a stand-in throughout.
 
 bats_require_minimum_version 1.5.0
 

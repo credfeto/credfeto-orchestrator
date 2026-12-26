@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Git.Tests;
 
-// test/fixtures/git-writes-parity.json, embedded: the golden cases test/oneshot-git-writes-parity.bats checks the shell
+// test/fixtures/git-writes-parity.json, embedded: the golden cases the shell parity tests (deleted) checked the shell
 // writes against, the state script that shows what a write left behind, and the owner and repository the origin
 // remote is reset for
 internal static class GitWritesParityFixture

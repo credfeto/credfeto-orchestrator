@@ -170,7 +170,7 @@ public sealed class StateParityTests : TestBase
         return Encoding.UTF8.GetString(PrintfEscapes.Decode(text));
     }
 
-    // The state files, built as test/oneshot-state-parity.bats builds them
+    // The state files, built as the shell parity tests (deleted) built them
     private static async Task CreateFilesAsync(
         string state,
         StateParityCase parity,

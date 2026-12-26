@@ -6,8 +6,7 @@
 # test/fixtures/predicates-parity.json holds, for each case, the shell function, its arguments and what
 # it must print and return (0, or 1 for any failure). Credfeto.Orchestrator.Predicates.Tests (src/)
 # checks the tool against it. No predicate has a jq path any more (slice 67 of ~70 deleted the others',
-# slice 96 of ~109 the plan-approval ones'), so this file checks every case through a real tool when
-# ORCHESTRATOR_PARITY_CMD names one, and the plan-approval cases through the tool stub's jq stand-ins
+# slice 96 of ~109 the plan-approval ones'), so this file checks the plan-approval cases through the tool stub's jq stand-ins
 # (test/tool_stub.bash), the jq those predicates ran, so the stub the main-loop tests use answers as they did. An argument that is a JSON string is passed as its text, any other JSON value as jq -c prints
 # it. The plan-approval cases are the human gate on implementation plans: never loosen one to make the
 # other side pass.
@@ -92,19 +91,6 @@ _check_predicate_parity_cases() {
 
 @test "every plan-approval predicate parity case gives the golden status and output through the tool stub's jq stand-ins (#252)" {
     run _check_predicate_parity_cases '^issue_json_has_(plan_comment|human_plan_approval)$'
-    if [ "${status}" -ne 0 ]; then
-        printf '%s\n' "${output}"
-    fi
-    [ "${status}" -eq 0 ]
-}
-
-# The end-to-end run of the plan's test strategy: the same cases through the freshly
-# built tool, given as ORCHESTRATOR_PARITY_CMD (for example a wrapper running the Release build of
-# src/Credfeto.Orchestrator.Cmd). Skipped when it is not set, as in CI, which has no tool on PATH.
-@test "every predicate parity case gives the golden status and output through ORCHESTRATOR_CMD (#252)" {
-    [ -n "${ORCHESTRATOR_PARITY_CMD:-}" ] || skip "ORCHESTRATOR_PARITY_CMD is not set"
-    ORCHESTRATOR_CMD="${ORCHESTRATOR_PARITY_CMD}"
-    run _check_predicate_parity_cases
     if [ "${status}" -ne 0 ]; then
         printf '%s\n' "${output}"
     fi

@@ -10,7 +10,7 @@ using Xunit;
 namespace Credfeto.Orchestrator.State.Tests;
 
 // test/fixtures/state-parity.json, state-reads-parity.json, state-digest-parity.json and state-summary-parity.json,
-// embedded: the golden cases test/oneshot-state-parity.bats checks the shell version against. All but the first are
+// embedded: the golden cases the shell parity tests (deleted) checked the shell version against. All but the first are
 // embedded only when they are there.
 internal static class StateParityFixture
 {

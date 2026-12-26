@@ -36,7 +36,7 @@
   </PropertyGroup>
   <Import Project="$(SolutionDir)UnitTests.props" Condition="Exists('$(SolutionDir)UnitTests.props')" />
   <ItemGroup>
-    <!-- The golden cases test/oneshot-state-parity.bats checks the shell version against -->
+    <!-- The golden cases the shell parity tests (deleted) checked the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/state-parity.json" LogicalName="state-parity.json" />
     <!-- Its second file, the cases of the reads whose bash fallback is gone, once test/fixtures holds it -->
     <EmbeddedResource Include="../../test/fixtures/state-reads-parity.json" LogicalName="state-reads-parity.json" Condition="Exists('../../test/fixtures/state-reads-parity.json')" />
@@ -45,7 +45,7 @@
     <EmbeddedResource Include="../../test/fixtures/state-summary-parity.json" LogicalName="state-summary-parity.json" Condition="Exists('../../test/fixtures/state-summary-parity.json')" />
     <EmbeddedResource Include="../../test/fixtures/state-backstop-parity.json" LogicalName="state-backstop-parity.json" />
     <EmbeddedResource Include="../../test/fixtures/state-session-outcome-parity.json" LogicalName="state-session-outcome-parity.json" />
-    <!-- The golden cases test/oneshot-state-writes-parity.bats checks the shell version against -->
+    <!-- The golden cases the shell parity tests (deleted) checked the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/state-writes-parity.json" LogicalName="state-writes-parity.json" />
     <EmbeddedResource Include="../../test/fixtures/state-writes-steps-parity.json" LogicalName="state-writes-steps-parity.json" />
     <!-- The record writes' cases of slice 87, once test/fixtures holds them -->
@@ -53,7 +53,7 @@
     <EmbeddedResource Include="../../test/fixtures/state-dirs-parity.json" LogicalName="state-dirs-parity.json" />
     <!-- The per-item directories' step cases of slice 88, once test/fixtures holds them -->
     <EmbeddedResource Include="../../test/fixtures/state-dirs-steps-parity.json" LogicalName="state-dirs-steps-parity.json" Condition="Exists('../../test/fixtures/state-dirs-steps-parity.json')" />
-    <!-- The golden cases test/oneshot-project-cache-parity.bats checks the shell version against -->
+    <!-- The golden cases the shell parity tests (deleted) checked the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/project-cache-parity.json" LogicalName="project-cache-parity.json" />
     <!-- The save_project_cache cases of slice 86, once test/fixtures holds them -->
     <EmbeddedResource Include="../../test/fixtures/project-cache-save-parity.json" LogicalName="project-cache-save-parity.json" Condition="Exists('../../test/fixtures/project-cache-save-parity.json')" />

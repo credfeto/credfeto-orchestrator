@@ -41,7 +41,7 @@ _tool_answers() {
     printf '%s' "$2" > "${TEST_TMP}/status"
 }
 
-# Every builder's kind and options, from the fixtures (test/oneshot-discord-parity.bats checks they list every one in
+# Every builder's kind and options, from the fixtures (the shell parity tests (deleted) checked they list every one in
 # lib/discord)
 _discord_functions() {
     jq -s 'map(.functions) | add' "${DISCORD_FIXTURES[@]}"

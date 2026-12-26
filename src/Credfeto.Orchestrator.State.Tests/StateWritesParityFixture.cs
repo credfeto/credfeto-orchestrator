@@ -12,7 +12,7 @@ namespace Credfeto.Orchestrator.State.Tests;
 
 // test/fixtures/state-writes-parity.json, state-writes-steps-parity.json, state-writes-records-parity.json (once
 // test/fixtures holds it), state-dirs-parity.json and state-dirs-steps-parity.json (once test/fixtures holds it),
-// embedded: the golden cases test/oneshot-state-writes-parity.bats checks the shell version against
+// embedded: the golden cases the shell parity tests (deleted) checked the shell version against
 internal static class StateWritesParityFixture
 {
     private static readonly string[] Fixtures =

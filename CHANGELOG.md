@@ -151,6 +151,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Remove em and en dashes from the repository so the no-em-dashes lint passes
 ### Deprecated
 ### Removed
+- .NET rewrite (#252): the bash-vs-tool parity bats tests; the C# tests keep their fixtures
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
 - .NET rewrite (#252): board and GitHub response reads lose their jq fallback; failed reads skip
 - .NET rewrite (#252): Discord loses its bash fallback; the tool reads non-UTF-8 args as jq does

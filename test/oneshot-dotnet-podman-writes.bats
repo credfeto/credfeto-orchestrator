@@ -12,7 +12,7 @@
 # ~109. None has a switch, a capability check, a dry run or a podman in bash: they take the tool's status when it is
 # the function's own (0 or 1), and a tool that gives no answer warns that the write was not done, which fails
 # remove_container, pull_image and create_secret (1) and leaves cleanup_dangling_images and remove_podman_secrets at 0.
-# test/oneshot-podman-writes-parity.bats checks what both sides do. No real container or image is ever touched: podman
+# the shell parity tests (deleted) checked what both sides do. No real container or image is ever touched: podman
 # is a stand-in throughout.
 
 bats_require_minimum_version 1.5.0
