@@ -79,6 +79,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The development-full image build also probes zizmor, now that the tools image ships it (#2258)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN hands the tick to the tool run, which re-runs oneshot
 ### Fixed
+- Dependabot PRs the automation has pushed to get the full flow and are finished by it (#2315)
 - Required-check lookup reads PRs with more than 100 checks instead of failing every tick (#2211)
 - Projects drop obsolete SecurityCodeScan/SourceLink packages; the tool imports NativeAot.props
 - The cfwf MCP connection race closes losing attempts without suppressing VSTHRD003 (#2325)

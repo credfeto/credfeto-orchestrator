@@ -995,7 +995,8 @@ dirty_branch_owned_by_queued_item() {
 # when the branch has merge conflicts (DIRTY), when a required check has failed (or a failing
 # check's required-ness could not be looked up), or
 # when the branch still carries the .deleteme.now placeholder (that prompt would arm auto-merge on
-# a scaffold-only PR). A failed check needs a fix, which the verify-only prompt forbids: it could
+# a scaffold-only PR), or when a Dependabot PR carries a commit Dependabot did not author
+# (pr_json_is_owned_dependabot_pr, #2315: the PR is the automation's own from then on). A failed check needs a fix, which the verify-only prompt forbids: it could
 # only comment and add Blocked, so a dependency bump that breaks the build was parked for a human
 # instead of being made to build, as the repository instructions require. The full flow routes it
 # to PHASE C (pr_next_phase_for_board_status); once CI is green again, the next session gets this
@@ -1012,6 +1013,7 @@ pr_should_use_dependency_prompt() {
     local pr_json="$1" has_unaddressed_comment="${2:-false}" answer_rc=0
     [ "$(pr_field dependency-branch)" = true ] || return 1
     [ "${has_unaddressed_comment}" = "true" ] && return 1
+    pr_json_is_owned_dependabot_pr "${pr_json}" && return 1
     _pr_fields_routing_answer 0 || answer_rc=$?
     [ "${answer_rc}" -eq 1 ] || return 1
     pr_json_has_failed_required_check "${pr_json}" && return 1
@@ -1027,6 +1029,26 @@ pr_should_use_dependency_prompt() {
     [ "${answer_rc}" -eq 1 ] || return 1
     pr_json_has_placeholder_file "${pr_json}" fields && return 1
     return 0
+}
+
+# Whether a Dependabot PR (a dependabot/ head branch, as pr_field head-branch gives it) carries a commit that Dependabot
+# did not author: once the automation (or anyone) has pushed to it, Dependabot will not rebase, recreate or update it
+# again, and the cfwf pr_finalise_dependency tool the verify-only prompt ends in refuses it, so that prompt could only
+# stop and the idle guard then blocked the PR (#2315). Such a PR is the automation's own from then on: it gets the full
+# flow, which rebases it itself and finishes it through pr_hand_off. A commit is Dependabot's when an author's login is
+# dependabot[bot], or, only when none of its authors has a resolved login yet, when an author email is Dependabot's
+# noreply address. A PR JSON without commits, or jq failing on it, keeps the verify-only answer (returns 1).
+pr_json_is_owned_dependabot_pr() {
+    local pr_json="$1"
+    [[ "$(pr_field head-branch)" == dependabot/* ]] || return 1
+    # shellcheck disable=SC2016  # a jq program, not a shell expansion
+    printf '%s' "${pr_json}" | jq -e '
+        def dependabot_commit:
+            [(.authors // [])[] | (.login // "")] as $logins
+            | if any($logins[]; . != "") then any($logins[]; . == "dependabot[bot]")
+              else any((.authors // [])[]; (.email // "") | ascii_downcase | endswith("+dependabot[bot]@users.noreply.github.com"))
+              end;
+        (.commits // []) | any(.[]; dependabot_commit | not)' > /dev/null 2>&1
 }
 
 # Whether a dependency-update PR (pr_field dependency-branch: a same-repository depends/ or
