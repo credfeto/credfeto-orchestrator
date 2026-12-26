@@ -413,7 +413,7 @@ main() {
     local standoff_pr standoff_rc closed_takeover_marker closed_pr_tagged_marker
     local stale_issue_branch resumable_branch
     local background_stall
-    local capped_reset_status pr_idle_status pr_advance_status issue_advance_status plan_block_status rate_limit_status
+    local capped_reset_status pr_rest_status pr_idle_status pr_advance_status issue_advance_status plan_block_status rate_limit_status
     local plan_comment_status
     local -a _filtered_repos
 
@@ -488,7 +488,7 @@ main() {
         stale_issue_branch=""
         # Set when an unchanged non-terminal PR is re-invoked only to advance its next phase
         # (no external change); consumed when persisting the PR idle counter before invocation.
-        pr_idle_advance=0
+        pr_idle_advance=0 pr_rest_status=0
         # The phase plan_unchanged_pr_reinvocation names for an unchanged PR, and the PR's
         # required check names and whether its base branch requires any check
         # (set_pr_required_checks), reused for the post-session re-read of the same PR, and
@@ -1364,220 +1364,220 @@ main() {
                     ;;
             esac
 
-            # Non-blocked, open PR = active work for this repo.
-            skip_repos+=("${item_repo}")
-
-            if ! pr_review_comments=$(fetch_pr_review_comments "${item_id}"); then
-                warn "Failed to fetch review comments for PR #${item_id} in ${item_repo} - skipping this item for now"
-                count_error=$((count_error + 1))
-                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to fetch review comments - skipping this item for now")")
-                continue
-            fi
-            # shellcheck disable=SC2034  # read via dynamic scoping by
-            # set_pr_has_unaddressed_comment (lib/github-status) below, same convention as
-            # pr_review_comments/trusted_logins
-            if ! pr_issue_comments=$(fetch_pr_issue_comments "${item_id}"); then
-                warn "Failed to fetch issue comments for PR #${item_id} in ${item_repo} - skipping this item for now"
-                count_error=$((count_error + 1))
-                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to fetch issue comments - skipping this item for now")")
-                continue
-            fi
-            set_pr_required_checks "${item_id}"
-            pr_fp=$(fingerprint_pr_json "${pr_json}" "${trusted_logins}" "${pr_review_comments}") \
-                || die "Failed to compute fingerprint for PR #${item_id} in ${item_repo}"
-            saved_fp=$(load_pr_fingerprint "${item_id}")
-            pr_is_draft=$(pr_field draft)
-            pr_merge_state=$(pr_field merge-state)
-            # See the matching comment on the issue-pivot path above (#1701, #2055).
-            if pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_merge_state}"; then
-                info "PR #${item_id} in ${item_repo}: merge state UNKNOWN and the branch is behind its base - treating as BEHIND"
-                pr_merge_state="BEHIND"
-            fi
-            # See the matching comment on the issue-pivot path above (#1307): freshly
-            # recomputed every iteration, overrides both the terminal/"settled" skip and the
-            # general-fingerprint "unchanged" skip below when a trusted comment has arrived that
-            # no real agent invocation has read yet.
-            set_pr_has_unaddressed_comment "${item_id}"
-
-            # These two checks run regardless of whether the fingerprint changed since last tick:
-            # mergeStateStatus/statusCheckRollup feed the fingerprint (lib/fingerprints) and GitHub
-            # recomputes them asynchronously (e.g. while a required review is pending), so they can
-            # flap tick to tick with nothing about the PR's actual content changing. Gating them
-            # behind "fingerprint unchanged" let a PR purely waiting on CI or on a human review
-            # spin up a fresh agent session every time that flapping nudged the hash, burning
-            # through MAX_PR_TOTAL_INVOCATIONS before the more specific idle-exhausted escalations
-            # below ever got a chance to fire (confirmed live on credfeto-changlog-manager#359,
-            # #1256).
-            # See the matching comment on the issue-pivot path above (#1860).
-            # The tool decides whether CI is pending and, from the PR's CI-pending clock, whether it has been for
-            # too long (pr_ci_gate, lib/fingerprints, since slice 103 of ~110 of #252). A PR it cannot answer for is
-            # skipped this tick, its repository still serialised.
-            pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${item_id}" "${item_repo}")
-            pr_ci_gate "${item_id}" "${pr_json}"
-            case "${_PR_CI_GATE}" in
-                pending | timed-out)
-                    if [ "${_PR_CI_GATE}" = timed-out ]; then
-                        block_pr_for_ci_timeout "${item_id}" "${item_repo}"
-                    else
-                        info "PR #${item_id} in ${item_repo}: CI checks pending - deferring"
-                        # notify_discord_pr_waiting's own discover_or_create_workflow_project call is
-                        # idempotent/cached - see the fuller comment where the active-work notify call
-                        # does the same, further down - so calling it again here (it may already have
-                        # run for this item, e.g. via the Issue path above) just means a cheap cache
-                        # hit, not a second GraphQL lookup.
-                        notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on CI"
-                    fi
-                    count_unchanged=$((count_unchanged + 1))
-                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "CI checks pending")")
-                    continue
-                    ;;
-                clear) ;;
-                *)
-                    warn "Failed to determine whether the CI checks of PR #${item_id} in ${item_repo} are pending - skipping this item for now"
+            skip_repos+=("${item_repo}") # Non-blocked, open PR = active work for this repo.
+            pr_rest_for_item "$((item_index - 1))" "${item_id}" "${item_repo}" "${item_priority}" || pr_rest_status=$?
+            if [ "${pr_rest_status}" -eq 1 ]; then continue; elif [ "${pr_rest_status}" -eq 2 ]; then
+                if ! pr_review_comments=$(fetch_pr_review_comments "${item_id}"); then
+                    warn "Failed to fetch review comments for PR #${item_id} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
-                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to determine whether CI checks are pending - skipping this item for now")")
+                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to fetch review comments - skipping this item for now")")
                     continue
-                    ;;
-            esac
-            clear_pr_ci_pending_state "${item_id}"
-
-            # A BEHIND PR is settled only when it is handed off and waits on nothing but a human review
-            # (#1654). Settled then means no agent session, not no rebase (#1889): it still falls through
-            # to the non-agentic rebase in the Work block, because base protection that requires an
-            # up-to-date branch would otherwise keep it from ever merging. A DIRTY PR is never settled:
-            # its conflicts need the rebase, or an agent.
-            if [ "${pr_is_draft}" != "true" ] && pr_merge_state_allows_settled "${pr_json}" "${pr_merge_state}"; then
-                # Falls back to the Workflow Status board's "Human Review" substatus when
-                # auto-merge itself couldn't be armed (unsupported on this repo) - see
-                # pr_review_pipeline_finished_without_auto_merge's own header comment
-                # (lib/workflow-board) for why that is still a reliable "pipeline finished"
-                # signal (#1479).
-                review_pipeline_finished=false
-                pr_review_pipeline_finished_without_auto_merge "${item_id}" \
-                    && review_pipeline_finished=true
-                # The board fallback stands only where auto-merge cannot be armed (#1798): on a repo that
-                # allows it, a finished PR with no auto-merge request is not settled, since it would never
-                # merge once approved. oneshot arms it itself, with no agent session, and re-reads it to
-                # confirm (see pr_should_arm_missing_auto_merge and arm_missing_auto_merge, lib/github-status).
-                # An unaddressed trusted comment goes to the agent first, as it does for a settled PR.
-                if [ "${review_pipeline_finished}" = "true" ] && [ "${pr_has_unaddressed_comment}" != "true" ] \
-                    && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}"; then
-                    if arm_missing_auto_merge "${item_id}" "${item_repo}"; then
-                        info "PR #${item_id} in ${item_repo}: auto-merge armed after missing auto-merge"
-                        count_unchanged=$((count_unchanged + 1))
-                        item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "auto-merge armed after missing auto-merge")")
-                        continue
-                    fi
-                    # Not settled without it: the agent's finalise phase hands it off again.
-                    warn "PR #${item_id} in ${item_repo}: could not arm the missing auto-merge - not settled"
-                    review_pipeline_finished=false
                 fi
-                if pr_json_is_terminal "${pr_json}" "${review_pipeline_finished}"; then
-                    # Discord's review-approval nudge fires regardless of
-                    # pr_has_unaddressed_comment below - an unrelated trusted comment must not
-                    # silently suppress it (#1307 review).
-                    if pr_json_needs_review_approval "${pr_json}" fields; then
-                        notify_discord_pr_needs_approval "${item_id}" "${pr_json}"
-                    fi
-                    if [ "${pr_has_unaddressed_comment}" != "true" ]; then
-                        # Distinct from notify_discord_pr_needs_approval above (#1375): that alert
-                        # is a dedicated, hourly-deduped nudge specifically for the review-required
-                        # case; this is the general per-item status update the rest of this file
-                        # sends, so a human sees this item's Progress go from "Running" to "Waiting
-                        # on human review" the same way they'd see it go to "Waiting on CI" - not a
-                        # substitute for the dedicated alert, both can and do fire together.
-                        if [ "${pr_merge_state}" = "BEHIND" ]; then
-                            # Settled but behind (#1889): falls through to the path every other
-                            # BEHIND PR takes (the unchanged-fingerprint idle budget below, then the
-                            # Work block's non-agentic rebase); an agent runs only if it conflicts.
-                            info "PR #${item_id} in ${item_repo}: settled (ready to merge, nothing failed/pending) but BEHIND - trying the non-agentic rebase"
-                            notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on human review"
+                # shellcheck disable=SC2034  # read via dynamic scoping by
+                # set_pr_has_unaddressed_comment (lib/github-status) below, same convention as
+                # pr_review_comments/trusted_logins
+                if ! pr_issue_comments=$(fetch_pr_issue_comments "${item_id}"); then
+                    warn "Failed to fetch issue comments for PR #${item_id} in ${item_repo} - skipping this item for now"
+                    count_error=$((count_error + 1))
+                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to fetch issue comments - skipping this item for now")")
+                    continue
+                fi
+                set_pr_required_checks "${item_id}"
+                pr_fp=$(fingerprint_pr_json "${pr_json}" "${trusted_logins}" "${pr_review_comments}") \
+                    || die "Failed to compute fingerprint for PR #${item_id} in ${item_repo}"
+                saved_fp=$(load_pr_fingerprint "${item_id}")
+                pr_is_draft=$(pr_field draft)
+                pr_merge_state=$(pr_field merge-state)
+                # See the matching comment on the issue-pivot path above (#1701, #2055).
+                if pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_merge_state}"; then
+                    info "PR #${item_id} in ${item_repo}: merge state UNKNOWN and the branch is behind its base - treating as BEHIND"
+                    pr_merge_state="BEHIND"
+                fi
+                # See the matching comment on the issue-pivot path above (#1307): freshly
+                # recomputed every iteration, overrides both the terminal/"settled" skip and the
+                # general-fingerprint "unchanged" skip below when a trusted comment has arrived that
+                # no real agent invocation has read yet.
+                set_pr_has_unaddressed_comment "${item_id}"
+
+                # These two checks run regardless of whether the fingerprint changed since last tick:
+                # mergeStateStatus/statusCheckRollup feed the fingerprint (lib/fingerprints) and GitHub
+                # recomputes them asynchronously (e.g. while a required review is pending), so they can
+                # flap tick to tick with nothing about the PR's actual content changing. Gating them
+                # behind "fingerprint unchanged" let a PR purely waiting on CI or on a human review
+                # spin up a fresh agent session every time that flapping nudged the hash, burning
+                # through MAX_PR_TOTAL_INVOCATIONS before the more specific idle-exhausted escalations
+                # below ever got a chance to fire (confirmed live on credfeto-changlog-manager#359,
+                # #1256).
+                # See the matching comment on the issue-pivot path above (#1860).
+                # The tool decides whether CI is pending and, from the PR's CI-pending clock, whether it has been for
+                # too long (pr_ci_gate, lib/fingerprints, since slice 103 of ~110 of #252). A PR it cannot answer for is
+                # skipped this tick, its repository still serialised.
+                pr_json=$(annotate_pr_json_head_check_runs "${pr_json}" "${item_id}" "${item_repo}")
+                pr_ci_gate "${item_id}" "${pr_json}"
+                case "${_PR_CI_GATE}" in
+                    pending | timed-out)
+                        if [ "${_PR_CI_GATE}" = timed-out ]; then
+                            block_pr_for_ci_timeout "${item_id}" "${item_repo}"
                         else
-                            info "PR #${item_id} in ${item_repo}: settled (ready to merge, nothing failed/pending) - no agent needed"
-                            notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on human review"
+                            info "PR #${item_id} in ${item_repo}: CI checks pending - deferring"
+                            # notify_discord_pr_waiting's own discover_or_create_workflow_project call is
+                            # idempotent/cached - see the fuller comment where the active-work notify call
+                            # does the same, further down - so calling it again here (it may already have
+                            # run for this item, e.g. via the Issue path above) just means a cheap cache
+                            # hit, not a second GraphQL lookup.
+                            notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on CI"
+                        fi
+                        count_unchanged=$((count_unchanged + 1))
+                        item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "CI checks pending")")
+                        continue
+                        ;;
+                    clear) ;;
+                    *)
+                        warn "Failed to determine whether the CI checks of PR #${item_id} in ${item_repo} are pending - skipping this item for now"
+                        count_error=$((count_error + 1))
+                        item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to determine whether CI checks are pending - skipping this item for now")")
+                        continue
+                        ;;
+                esac
+                clear_pr_ci_pending_state "${item_id}"
+
+                # A BEHIND PR is settled only when it is handed off and waits on nothing but a human review
+                # (#1654). Settled then means no agent session, not no rebase (#1889): it still falls through
+                # to the non-agentic rebase in the Work block, because base protection that requires an
+                # up-to-date branch would otherwise keep it from ever merging. A DIRTY PR is never settled:
+                # its conflicts need the rebase, or an agent.
+                if [ "${pr_is_draft}" != "true" ] && pr_merge_state_allows_settled "${pr_json}" "${pr_merge_state}"; then
+                    # Falls back to the Workflow Status board's "Human Review" substatus when
+                    # auto-merge itself couldn't be armed (unsupported on this repo) - see
+                    # pr_review_pipeline_finished_without_auto_merge's own header comment
+                    # (lib/workflow-board) for why that is still a reliable "pipeline finished"
+                    # signal (#1479).
+                    review_pipeline_finished=false
+                    pr_review_pipeline_finished_without_auto_merge "${item_id}" \
+                        && review_pipeline_finished=true
+                    # The board fallback stands only where auto-merge cannot be armed (#1798): on a repo that
+                    # allows it, a finished PR with no auto-merge request is not settled, since it would never
+                    # merge once approved. oneshot arms it itself, with no agent session, and re-reads it to
+                    # confirm (see pr_should_arm_missing_auto_merge and arm_missing_auto_merge, lib/github-status).
+                    # An unaddressed trusted comment goes to the agent first, as it does for a settled PR.
+                    if [ "${review_pipeline_finished}" = "true" ] && [ "${pr_has_unaddressed_comment}" != "true" ] \
+                        && pr_should_arm_missing_auto_merge "${pr_json}" "${item_repo}"; then
+                        if arm_missing_auto_merge "${item_id}" "${item_repo}"; then
+                            info "PR #${item_id} in ${item_repo}: auto-merge armed after missing auto-merge"
                             count_unchanged=$((count_unchanged + 1))
-                            item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "settled (ready to merge, nothing failed/pending) - no agent needed")")
+                            item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "auto-merge armed after missing auto-merge")")
                             continue
+                        fi
+                        # Not settled without it: the agent's finalise phase hands it off again.
+                        warn "PR #${item_id} in ${item_repo}: could not arm the missing auto-merge - not settled"
+                        review_pipeline_finished=false
+                    fi
+                    if pr_json_is_terminal "${pr_json}" "${review_pipeline_finished}"; then
+                        # Discord's review-approval nudge fires regardless of
+                        # pr_has_unaddressed_comment below - an unrelated trusted comment must not
+                        # silently suppress it (#1307 review).
+                        if pr_json_needs_review_approval "${pr_json}" fields; then
+                            notify_discord_pr_needs_approval "${item_id}" "${pr_json}"
+                        fi
+                        if [ "${pr_has_unaddressed_comment}" != "true" ]; then
+                            # Distinct from notify_discord_pr_needs_approval above (#1375): that alert
+                            # is a dedicated, hourly-deduped nudge specifically for the review-required
+                            # case; this is the general per-item status update the rest of this file
+                            # sends, so a human sees this item's Progress go from "Running" to "Waiting
+                            # on human review" the same way they'd see it go to "Waiting on CI" - not a
+                            # substitute for the dedicated alert, both can and do fire together.
+                            if [ "${pr_merge_state}" = "BEHIND" ]; then
+                                # Settled but behind (#1889): falls through to the path every other
+                                # BEHIND PR takes (the unchanged-fingerprint idle budget below, then the
+                                # Work block's non-agentic rebase); an agent runs only if it conflicts.
+                                info "PR #${item_id} in ${item_repo}: settled (ready to merge, nothing failed/pending) but BEHIND - trying the non-agentic rebase"
+                                notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on human review"
+                            else
+                                info "PR #${item_id} in ${item_repo}: settled (ready to merge, nothing failed/pending) - no agent needed"
+                                notify_discord_pr_waiting "${item_id}" "${pr_json}" "${item_priority}" "Waiting on human review"
+                                count_unchanged=$((count_unchanged + 1))
+                                item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "settled (ready to merge, nothing failed/pending) - no agent needed")")
+                                continue
+                            fi
                         fi
                     fi
                 fi
-            fi
 
-            if [ -n "${saved_fp}" ] && [ "${pr_fp}" = "${saved_fp}" ]; then
-                # An unchanged BEHIND/DIRTY PR is re-run so the Work block's rebase gets its turn, and
-                # is charged against the idle budget like any other unchanged re-run (#1654): a pushed
-                # rebase, a board move or a new trusted comment still clears it after the session
-                # (pr_session_progress_reason), a successful non-agentic rebase resets it (#1664), and
-                # an exhausted budget blocks the PR instead of re-running it on every tick.
-                if [ "${pr_merge_state}" = "BEHIND" ] || [ "${pr_merge_state}" = "DIRTY" ]; then
-                    # pr_idle_status 2: the PR's counters could not be read (unknown), so it is neither re-run nor
-                    # blocked for a spent budget: it is skipped this tick
-                    pr_idle_status=0
-                    pr_within_idle_budget "${item_id}" || pr_idle_status=$?
-                    if [ "${pr_idle_status}" -eq 2 ]; then
+                if [ -n "${saved_fp}" ] && [ "${pr_fp}" = "${saved_fp}" ]; then
+                    # An unchanged BEHIND/DIRTY PR is re-run so the Work block's rebase gets its turn, and
+                    # is charged against the idle budget like any other unchanged re-run (#1654): a pushed
+                    # rebase, a board move or a new trusted comment still clears it after the session
+                    # (pr_session_progress_reason), a successful non-agentic rebase resets it (#1664), and
+                    # an exhausted budget blocks the PR instead of re-running it on every tick.
+                    if [ "${pr_merge_state}" = "BEHIND" ] || [ "${pr_merge_state}" = "DIRTY" ]; then
+                        # pr_idle_status 2: the PR's counters could not be read (unknown), so it is neither re-run nor
+                        # blocked for a spent budget: it is skipped this tick
+                        pr_idle_status=0
+                        pr_within_idle_budget "${item_id}" || pr_idle_status=$?
+                        if [ "${pr_idle_status}" -eq 2 ]; then
+                            warn "Skipping PR #${item_id} in ${item_repo}: could not read its invocation counters - retrying next tick"
+                            count_error=$((count_error + 1))
+                            item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
+                            continue
+                        fi
+                        if [ "${pr_idle_status}" -eq 0 ]; then
+                            info "PR #${item_id} in ${item_repo} unchanged but ${pr_merge_state} - re-running (idle budget ${PR_INVOCATION_IDLE}/${MAX_PR_IDLE_INVOCATIONS})"
+                            pr_idle_advance=1
+                        else
+                            info "PR #${item_id} in ${item_repo}: idle budget exhausted while unchanged and ${pr_merge_state} - blocking"
+                            block_pr_for_idle_exhausted_merge_state "${item_id}" "${item_repo}" "${pr_merge_state}"
+                            item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted while unchanged and ${pr_merge_state} - blocking")")
+                            count_unchanged=$((count_unchanged + 1))
+                            continue
+                        fi
+                    # pr_has_unaddressed_comment is passed through to pr_should_advance_unchanged
+                    # rather than bypassing this whole block from outside: it still overrides that
+                    # function's terminal short-circuit (an unaddressed comment deserves a real look
+                    # even on an otherwise-settled PR), but stays subject to the same idle budget, so
+                    # the failed-check/unaddressed-review-request escalation below still gets a real
+                    # chance to fire once genuinely exhausted instead of being silently defeated for
+                    # as long as the comment stays unaddressed (#1307 review). Applies uniformly to
+                    # draft and non-draft PRs: pr_should_advance_unchanged's only draft-relevant check
+                    # (pr_json_is_terminal) is always false for a draft anyway, since GitHub disallows
+                    # enabling auto-merge on one, so special-casing drafts out of this whole flow was
+                    # never protecting against anything real.
+                    elif pr_advance_status=0; pr_should_advance_unchanged "${item_id}" "${pr_json}" "${pr_has_unaddressed_comment}" \
+                        || pr_advance_status=$?; [ "${pr_advance_status}" -eq 0 ]; then
+                        plan_unchanged_pr_reinvocation "${item_id}" "${item_repo}"
+                        info "PR #${item_id} in ${item_repo} unchanged - re-invoking to advance the next workflow phase"
+                        pr_idle_advance=1
+                    elif [ "${pr_advance_status}" -eq 2 ]; then
+                        # The PR's counters could not be read (unknown): it is neither re-run nor blocked for a spent idle
+                        # budget, but skipped this tick
                         warn "Skipping PR #${item_id} in ${item_repo}: could not read its invocation counters - retrying next tick"
                         count_error=$((count_error + 1))
                         item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
                         continue
-                    fi
-                    if [ "${pr_idle_status}" -eq 0 ]; then
-                        info "PR #${item_id} in ${item_repo} unchanged but ${pr_merge_state} - re-running (idle budget ${PR_INVOCATION_IDLE}/${MAX_PR_IDLE_INVOCATIONS})"
-                        pr_idle_advance=1
                     else
-                        info "PR #${item_id} in ${item_repo}: idle budget exhausted while unchanged and ${pr_merge_state} - blocking"
-                        block_pr_for_idle_exhausted_merge_state "${item_id}" "${item_repo}" "${pr_merge_state}"
-                        item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted while unchanged and ${pr_merge_state} - blocking")")
+                        if pr_json_has_failed_required_check "${pr_json}"; then
+                            info "PR #${item_id} in ${item_repo}: idle budget exhausted with a failed required check - blocking"
+                            block_pr_for_idle_exhausted_failure "${item_id}" "${item_repo}"
+                            item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with a failed required check - blocking")")
+                        elif pr_json_has_unaddressed_review_request "${pr_json}" fields; then
+                            info "PR #${item_id} in ${item_repo}: idle budget exhausted with an unaddressed review request - blocking"
+                            block_pr_for_idle_exhausted_review "${item_id}" "${item_repo}"
+                            item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with an unaddressed review request - blocking")")
+                        elif [ "${pr_has_unaddressed_comment}" = "true" ]; then
+                            # Never "no known blocking reason" while a trusted comment the sessions have not
+                            # addressed is waiting (#1977): the reason names the comment instead.
+                            info "PR #${item_id} in ${item_repo}: idle budget exhausted with an unaddressed trusted comment - blocking"
+                            block_pr_for_idle_exhausted_no_progress "${item_id}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}" true
+                            item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with an unaddressed trusted comment - blocking")")
+                        else
+                            info "PR #${item_id} in ${item_repo}: idle budget exhausted with no known blocking reason - blocking"
+                            block_pr_for_idle_exhausted_no_progress "${item_id}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}"
+                            item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with no known blocking reason - blocking")")
+                        fi
                         count_unchanged=$((count_unchanged + 1))
                         continue
                     fi
-                # pr_has_unaddressed_comment is passed through to pr_should_advance_unchanged
-                # rather than bypassing this whole block from outside: it still overrides that
-                # function's terminal short-circuit (an unaddressed comment deserves a real look
-                # even on an otherwise-settled PR), but stays subject to the same idle budget, so
-                # the failed-check/unaddressed-review-request escalation below still gets a real
-                # chance to fire once genuinely exhausted instead of being silently defeated for
-                # as long as the comment stays unaddressed (#1307 review). Applies uniformly to
-                # draft and non-draft PRs: pr_should_advance_unchanged's only draft-relevant check
-                # (pr_json_is_terminal) is always false for a draft anyway, since GitHub disallows
-                # enabling auto-merge on one, so special-casing drafts out of this whole flow was
-                # never protecting against anything real.
-                elif pr_advance_status=0; pr_should_advance_unchanged "${item_id}" "${pr_json}" "${pr_has_unaddressed_comment}" \
-                    || pr_advance_status=$?; [ "${pr_advance_status}" -eq 0 ]; then
-                    plan_unchanged_pr_reinvocation "${item_id}" "${item_repo}"
-                    info "PR #${item_id} in ${item_repo} unchanged - re-invoking to advance the next workflow phase"
-                    pr_idle_advance=1
-                elif [ "${pr_advance_status}" -eq 2 ]; then
-                    # The PR's counters could not be read (unknown): it is neither re-run nor blocked for a spent idle
-                    # budget, but skipped this tick
-                    warn "Skipping PR #${item_id} in ${item_repo}: could not read its invocation counters - retrying next tick"
-                    count_error=$((count_error + 1))
-                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
-                    continue
-                else
-                    if pr_json_has_failed_required_check "${pr_json}"; then
-                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with a failed required check - blocking"
-                        block_pr_for_idle_exhausted_failure "${item_id}" "${item_repo}"
-                        item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with a failed required check - blocking")")
-                    elif pr_json_has_unaddressed_review_request "${pr_json}" fields; then
-                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with an unaddressed review request - blocking"
-                        block_pr_for_idle_exhausted_review "${item_id}" "${item_repo}"
-                        item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with an unaddressed review request - blocking")")
-                    elif [ "${pr_has_unaddressed_comment}" = "true" ]; then
-                        # Never "no known blocking reason" while a trusted comment the sessions have not
-                        # addressed is waiting (#1977): the reason names the comment instead.
-                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with an unaddressed trusted comment - blocking"
-                        block_pr_for_idle_exhausted_no_progress "${item_id}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}" true
-                        item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with an unaddressed trusted comment - blocking")")
-                    else
-                        info "PR #${item_id} in ${item_repo}: idle budget exhausted with no known blocking reason - blocking"
-                        block_pr_for_idle_exhausted_no_progress "${item_id}" "${item_repo}" "${pr_required_checks_lookup_failed}" "${pr_json}"
-                        item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "idle budget exhausted with no known blocking reason - blocking")")
-                    fi
-                    count_unchanged=$((count_unchanged + 1))
-                    continue
                 fi
-            fi
-            # Fall through to work block (item_type remains "PullRequest").
+            fi # Fall through to work block (item_type remains "PullRequest"), the tool's run or main having taken the path.
         fi
 
         # ---- Work block: item_type and item_id are resolved ----

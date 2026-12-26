@@ -98,9 +98,14 @@ public sealed class PullRequestStandOff
 
     public static byte[] RefusedAnswer => Answer(verdict: Refused, logins: []);
 
+    // The trusted logins the last Take answered none with (slice 124 of ~128: the rest of the pull-request path is then
+    // the run's to take, PullRequestRest); null when its answer was anything else
+    public byte[]? LeftNone { get; private set; }
+
     // The check for the pull request whose JSON the run's read held as main's pr_json
     public byte[] Take(PullRequestStandOffRequest request, ReadOnlyMemory<byte> json, int child)
     {
+        this.LeftNone = null;
         Plan? plan = this.Prepare(request: request, child: child);
 
         return plan is null ? RefusedAnswer : this.Run(request: request, plan: plan, json: json);
@@ -175,6 +180,11 @@ public sealed class PullRequestStandOff
         }
 
         string? verdict = this.Verdict(request: request, plan: plan, json: json, users: users);
+
+        if (StringComparer.Ordinal.Equals(x: verdict, y: None))
+        {
+            this.LeftNone = logins;
+        }
 
         return verdict is null ? RefusedAnswer : Answer(verdict: verdict, logins: logins);
     }

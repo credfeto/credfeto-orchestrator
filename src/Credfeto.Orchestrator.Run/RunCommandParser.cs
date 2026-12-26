@@ -11,7 +11,7 @@ namespace Credfeto.Orchestrator.Run;
 //      --login-attempts <n> --login-delay <n> --priorities-url <url> --priorities-attempts <n>
 //      --priorities-delay <n> [--component <name>]... [--serious-impact <impact>]...
 //      [--outage-status <status>]... [--owner <owner>] [--path <PATH>] [--home <HOME>] [--ssh-auth-sock <path>]]
-//     [--child [--loop [--pr-read [--pr-blocked [--pr-blocked-side [--pr-blocked-notice]] [--pr-standoff]]]]]
+//     [--child [--loop [--pr-read [--pr-blocked [--pr-blocked-side [--pr-blocked-notice]] [--pr-standoff [--pr-rest]]]]]]
 //     -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
@@ -38,7 +38,9 @@ namespace Credfeto.Orchestrator.Run;
 // then also takes the Discord blocked notice of a pull request whose Blocked side it left Blocked
 // (PullRequestBlockedNotice). --pr-standoff (slice 123 of ~132) takes no value and needs --pr-blocked: the run then
 // also takes the stand-off check of a pull request whose Blocked step it answered unblocked (PullRequestStandOff).
-// Bash hands the tick only to a tool that lists them.
+// --pr-rest (slice 124 of ~128) takes no value and needs --pr-standoff: the run then also takes the rest of the direct
+// pull-request path of a pull request whose stand-off check it answered none (PullRequestRest). Bash hands the tick
+// only to a tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -74,6 +76,8 @@ public static class RunCommandParser
     private const string PR_BLOCKED_NOTICE = "--pr-blocked-notice";
 
     private const string PR_STANDOFF = "--pr-standoff";
+
+    private const string PR_REST = "--pr-rest";
 
     private const string COMMAND = "--command";
 
@@ -185,7 +189,8 @@ public static class RunCommandParser
     // --login-delay, --component, --serious-impact and --outage-status, and (slice 116 of ~122) --priorities-url,
     // --priorities-attempts and --priorities-delay, and (slice 117 of ~123) --child, and (slice 118 of ~123) --loop, and
     // (slice 119 of ~126) --pr-read, and (slice 120 of ~127) --pr-blocked, and (slice 121 of ~128) --pr-blocked-side, and
-    // (slice 122 of ~128) --pr-blocked-notice, and (slice 123 of ~132) --pr-standoff
+    // (slice 122 of ~128) --pr-blocked-notice, and (slice 123 of ~132) --pr-standoff, and
+    // (slice 124 of ~128) --pr-rest
     public static IReadOnlyList<string> OptionNames { get; } =
     [
         Check + " " + CHILD,
@@ -204,6 +209,7 @@ public static class RunCommandParser
         Check + " " + PR_BLOCKED_NOTICE,
         Check + " " + PR_BLOCKED_SIDE,
         Check + " " + PR_READ,
+        Check + " " + PR_REST,
         Check + " " + PR_STANDOFF,
         Check + " " + RETENTION_DAYS,
         Check + " " + SERIOUS_IMPACT,
@@ -227,6 +233,7 @@ public static class RunCommandParser
         Exec + " " + PR_BLOCKED_NOTICE,
         Exec + " " + PR_BLOCKED_SIDE,
         Exec + " " + PR_READ,
+        Exec + " " + PR_REST,
         Exec + " " + PR_STANDOFF,
         Exec + " " + RETENTION_DAYS,
         Exec + " " + SERIOUS_IMPACT,
@@ -301,12 +308,13 @@ public static class RunCommandParser
             PrBlockedSide = flags.PrBlockedSide,
             PrBlockedNotice = flags.PrBlockedNotice,
             PrStandOff = flags.PrStandOff,
+            PrRest = flags.PrRest,
         };
     }
 
     // Why the options that take no value cannot be given together, or null when they can: --loop needs --child and
     // --start-up, --pr-read needs --loop, --pr-blocked needs --pr-read, --pr-blocked-side needs --pr-blocked and
-    // --pr-blocked-notice needs --pr-blocked-side, and --pr-standoff needs --pr-blocked
+    // --pr-blocked-notice needs --pr-blocked-side, --pr-standoff needs --pr-blocked and --pr-rest needs --pr-standoff
     private static string? Needs(RunFlags flags)
     {
         if (flags.Loop && !(flags.Child && flags.StartUp))
@@ -319,22 +327,25 @@ public static class RunCommandParser
         bool sideWithoutBlocked = flags.PrBlockedSide && !flags.PrBlocked;
         bool noticeWithoutSide = flags.PrBlockedNotice && !flags.PrBlockedSide;
         bool standOffWithoutBlocked = flags.PrStandOff && !flags.PrBlocked;
+        bool restWithoutStandOff = flags.PrRest && !flags.PrStandOff;
 
-        (bool Read, bool Blocked, bool Side, bool Notice, bool StandOff) needs = (
+        (bool Read, bool Blocked, bool Side, bool Notice, bool StandOff, bool Remainder) needs = (
             readWithoutLoop,
             blockedWithoutRead,
             sideWithoutBlocked,
             noticeWithoutSide,
-            standOffWithoutBlocked
+            standOffWithoutBlocked,
+            restWithoutStandOff
         );
 
         return needs switch
         {
-            (true, _, _, _, _) => $"{PR_READ} needs {LOOP}",
-            (false, true, _, _, _) => $"{PR_BLOCKED} needs {PR_READ}",
-            (false, false, true, _, _) => $"{PR_BLOCKED_SIDE} needs {PR_BLOCKED}",
-            (false, false, false, true, _) => $"{PR_BLOCKED_NOTICE} needs {PR_BLOCKED_SIDE}",
-            (false, false, false, false, true) => $"{PR_STANDOFF} needs {PR_BLOCKED}",
+            (true, _, _, _, _, _) => $"{PR_READ} needs {LOOP}",
+            (false, true, _, _, _, _) => $"{PR_BLOCKED} needs {PR_READ}",
+            (false, false, true, _, _, _) => $"{PR_BLOCKED_SIDE} needs {PR_BLOCKED}",
+            (false, false, false, true, _, _) => $"{PR_BLOCKED_NOTICE} needs {PR_BLOCKED_SIDE}",
+            (false, false, false, false, true, _) => $"{PR_STANDOFF} needs {PR_BLOCKED}",
+            (false, false, false, false, false, true) => $"{PR_REST} needs {PR_STANDOFF}",
             _ => null,
         };
     }
@@ -429,7 +440,7 @@ public static class RunCommandParser
     }
 
     // TakeFlag for the options of the steps after the Blocked step's: --pr-blocked, --pr-blocked-side,
-    // --pr-blocked-notice and --pr-standoff
+    // --pr-blocked-notice, --pr-standoff and --pr-rest
     private static bool? TakeBlockedFlag(string option, RunFlags flags)
     {
         bool given;
@@ -454,6 +465,11 @@ public static class RunCommandParser
             case PR_STANDOFF:
                 given = flags.PrStandOff;
                 flags.PrStandOff = true;
+
+                break;
+            case PR_REST:
+                given = flags.PrRest;
+                flags.PrRest = true;
 
                 break;
             default:
