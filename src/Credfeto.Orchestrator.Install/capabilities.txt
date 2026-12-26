@@ -166,6 +166,7 @@ run check --pr-blocked
 run check --pr-blocked-notice
 run check --pr-blocked-side
 run check --pr-read
+run check --pr-rest
 run check --pr-standoff
 run check --priorities-attempts
 run check --priorities-delay
@@ -190,6 +191,7 @@ run exec --pr-blocked
 run exec --pr-blocked-notice
 run exec --pr-blocked-side
 run exec --pr-read
+run exec --pr-rest
 run exec --pr-standoff
 run exec --priorities-attempts
 run exec --priorities-delay

@@ -1280,6 +1280,162 @@ public sealed class LoopSkeletonTests : TestBase
         );
     }
 
+    // The rest of the path (slice 124 of ~128): "rest", the index, thirty-seven values and the environment's entries,
+    // answered for the item given last whose stand-off check was answered none last, from the read's JSON and fields
+    [Fact]
+    public static void TheRestOfAPullRequestNoOneStandsOffIsAnswered()
+    {
+        (LoopSkeleton skeleton, FakePullRequestRestTools rest) = WithRest(count: 2, standOff: new());
+
+        Assert.Equal(expected: @"rest\0died\0fingerprint\09\0", actual: Escaped(skeleton.Take(RestRequest("0"))));
+        Assert.Equal(
+            expected: "nci /opt/tool /opt/tool github pr-review-comments --repo acme/r1 --pr 5",
+            actual: rest.Calls[0]
+        );
+        Assert.Equal(
+            expected: ["ORCHESTRATOR_CFWF_MCP_URL=https://mcp.example/mcp", "A=1", "B=", "_=/opt/tool"],
+            actual: Texts(rest.Environments[0])
+        );
+        Assert.Equal(expected: @"rest\0refused\0\0\0", actual: Escaped(skeleton.Take(RestRequest("0"))));
+        Assert.Equal(expected: @"item\01\0", actual: Escaped(skeleton.Take("next\01\0"u8)));
+    }
+
+    [Theory]
+    [InlineData("assigned")]
+    [InlineData("another index")]
+    [InlineData("another number")]
+    [InlineData("another repository")]
+    [InlineData("after the next item")]
+    [InlineData("after another stand-off check")]
+    public static void TheRestOfAnythingElseIsRefused(string situation)
+    {
+        FakePullRequestStandOffTools standOff = Is(situation, "assigned")
+            ? new() { StandOff = FakePullRequestStandOffTools.Output(status: 0, text: "assigned\n") }
+            : new();
+        (LoopSkeleton skeleton, FakePullRequestRestTools rest) = WithRest(count: 3, standOff: standOff);
+
+        if (Is(situation, "after the next item"))
+        {
+            _ = skeleton.Take("next\01\0"u8);
+        }
+
+        if (Is(situation, "after another stand-off check"))
+        {
+            _ = skeleton.Take(StandOffRequest("0"));
+        }
+
+        byte[] request = situation switch
+        {
+            "another index" => RestRequest("1"),
+            "another number" => RestRequest(index: "0", number: "6"),
+            "another repository" => RestRequest(index: "0", repository: "acme/r2"),
+            "after the next item" => RestRequest("1"),
+            _ => RestRequest("0"),
+        };
+
+        Assert.Equal(expected: @"rest\0refused\0\0\0", actual: Escaped(skeleton.Take(request)));
+        Assert.Empty(rest.Calls);
+    }
+
+    [Fact]
+    public static void WithoutTheRestARestRequestStopsTheAnswers()
+    {
+        (LoopSkeleton skeleton, _) = WithStandOff(count: 1, carriesBlocked: false);
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        _ = skeleton.Take(BlockedRequest("0"));
+        _ = skeleton.Take(StandOffRequest("0"));
+
+        Assert.Equal(expected: "(null)", actual: Escaped(skeleton.Take(RestRequest("0"))));
+    }
+
+    [Fact]
+    public static void TheRestWithoutTheStandOffCheckIsNotTaken()
+    {
+        FakePullRequestReadTools tools = new();
+        LoopSkeleton skeleton = new(count: 1, reader: new(tools), rest: new(RestCases.Tools()));
+        _ = skeleton.Take("next\00\0"u8);
+
+        Assert.Equal(expected: "(null)", actual: Escaped(skeleton.Take(RestRequest("0"))));
+    }
+
+    [Theory]
+    [InlineData("x", "set", "set", "2")]
+    [InlineData("0", "yes", "set", "2")]
+    [InlineData("0", "set", "1", "2")]
+    [InlineData("0", "set", "set", "z")]
+    public static void AMalformedRestRequestStopsTheAnswersForGood(
+        string index,
+        string pathSet,
+        string homeSet,
+        string count
+    )
+    {
+        (LoopSkeleton skeleton, FakePullRequestRestTools rest) = WithRest(count: 2, standOff: new());
+
+        Assert.Null(skeleton.Take(RestRequest(index: index, pathSet: pathSet, homeSet: homeSet, count: count)));
+        Assert.Null(skeleton.Take("next\01\0"u8));
+        Assert.Empty(rest.Calls);
+    }
+
+    // Item 0 given, read, its Blocked step answered unblocked and its stand-off check asked of standOff
+    private static (LoopSkeleton Skeleton, FakePullRequestRestTools Path) WithRest(
+        int count,
+        FakePullRequestStandOffTools standOff
+    )
+    {
+        FakePullRequestReadTools tools = new()
+        {
+            ToolOutput = Encoding.ASCII.GetBytes(
+                "OPEN\0" + string.Concat(Enumerable.Range(start: 1, count: 20).Select(i => i == 10 ? "false\0" : "f\0"))
+            ),
+        };
+        tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: "{}"));
+        tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: "{}"));
+        FakePullRequestRestTools rest = RestCases.Tools();
+        LoopSkeleton skeleton = new(
+            count: count,
+            reader: new(tools),
+            blocked: new(new FakePullRequestBlockedTools()),
+            standOff: new(standOff),
+            rest: new(rest)
+        );
+        _ = skeleton.Take("next\00\0"u8);
+        _ = skeleton.Take(ReadRequest("0"));
+        _ = skeleton.Take(BlockedRequest("0"));
+        _ = skeleton.Take(StandOffRequest("0"));
+
+        return (skeleton, rest);
+    }
+
+    private static byte[] RestRequest(
+        string index,
+        string number = "5",
+        string repository = "acme/r1",
+        string pathSet = "set",
+        string homeSet = "set",
+        string count = "2"
+    )
+    {
+        return Encoding.UTF8.GetBytes(
+            "rest\0"
+                + index
+                + "\0"
+                + number
+                + "\0"
+                + repository
+                + "\0acme/r1\0/s\0/st\0/opt/tool\0https://mcp.example/mcp\0bot\02\03\02\04\060\030\03\0\0\0\0"
+                + "C.UTF-8\0C.UTF-8\0PVT_1\0\0\0\00\0\0\010\03\015\05\04\0/w\0"
+                + pathSet
+                + "\0/bin\0"
+                + homeSet
+                + "\0/home/x\0"
+                + count
+                + "\0"
+                + "A=1\0B=\0"
+        );
+    }
+
     private static IReadOnlyList<string> Texts(IReadOnlyList<ReadOnlyMemory<byte>> entries)
     {
         return [.. entries.Select(static e => Encoding.UTF8.GetString(e.Span))];

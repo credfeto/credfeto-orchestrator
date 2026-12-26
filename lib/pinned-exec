@@ -379,7 +379,7 @@ take_run_start_up_mark() {
     ONESHOT_RUN_QUEUE_DONE=0
     ONESHOT_RUN_LOOP=0
     ONESHOT_RUN_PR_READ=0 ONESHOT_RUN_PR_BLOCKED=0 ONESHOT_RUN_PR_BLOCKED_SIDE=0 ONESHOT_RUN_PR_BLOCKED_NOTICE=0
-    ONESHOT_RUN_PR_STANDOFF=0
+    ONESHOT_RUN_PR_STANDOFF=0 ONESHOT_RUN_PR_REST=0
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
@@ -539,7 +539,7 @@ _run_lists_options() {
 # (_RUN_PR_OPTIONS, slice 119 of ~126: run_pr_read), --pr-blocked (_RUN_PR_BLOCKED_OPTIONS, 120: run_pr_blocked) and
 # --pr-blocked-side (_RUN_PR_BLOCKED_SIDE_OPTIONS, 121: run_pr_blocked_side) and --pr-blocked-notice
 # (_RUN_PR_BLOCKED_NOTICE_OPTIONS, 122: run_pr_blocked_notice) and --pr-standoff (_RUN_PR_STANDOFF_OPTIONS, 123:
-# run_pr_standoff), and
+# run_pr_standoff) and --pr-rest (_RUN_PR_REST_OPTIONS, 124: run_pr_rest), and
 # `run check` with the same arguments prints exactly
 # "ready"; otherwise, and when the exec itself fails, it warns (switch on only) and returns 0, and the tick runs in bash
 # exactly as with the switch off. The switch off returns 0 at once, saying nothing.
@@ -583,8 +583,8 @@ exec_oneshot_through_tool() {
         return 0
     fi
     local unlisted
-    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}" "${_RUN_PR_STANDOFF_OPTIONS[@]}") \
-        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}" "${_RUN_PR_STANDOFF_OPTIONS[@]}"); then
+    if ! unlisted=$(_run_lists_options check "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}" "${_RUN_PR_STANDOFF_OPTIONS[@]}" "${_RUN_PR_REST_OPTIONS[@]}") \
+        || ! unlisted=$(_run_lists_options exec "${_RUN_GITHUB_OPTIONS[@]}" "${_RUN_QUEUE_OPTIONS[@]}" "${_RUN_CHILD_OPTIONS[@]}" "${_RUN_LOOP_OPTIONS[@]}" "${_RUN_PR_OPTIONS[@]}" "${_RUN_PR_BLOCKED_OPTIONS[@]}" "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}" "${_RUN_PR_STANDOFF_OPTIONS[@]}" "${_RUN_PR_REST_OPTIONS[@]}"); then
         warn "${reason} the installed tool does not list run with --${unlisted}"
         return 0
     fi
@@ -627,7 +627,7 @@ exec_oneshot_through_tool() {
     [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")
     [ -z "${SSH_AUTH_SOCK:-}" ] || start_up+=(--ssh-auth-sock "${SSH_AUTH_SOCK}")
     local -a run_args=(--oneshot "$0" --ignored-signals "${signal_sets% *}" --blocked-signals "${signal_sets#* }"
-        --open-files "${open_files}" "${start_up[@]}" --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff -- "$@")
+        --open-files "${open_files}" "${start_up[@]}" --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff --pr-rest -- "$@")
     # Read as NUL-separated records, the check's status the last: a command substitution would drop a NUL byte from
     # the answer (and warn), so "re<NUL>ady" would pass as ready; here the answer is exactly one record
     local -a records=()
@@ -687,7 +687,7 @@ _run_plain_number() {
 # Blocked step is asked of the run for that pull request alone, run_pr_blocked), else nothing.
 # shellcheck disable=SC2034  # pr_json is main's local, set by dynamic scoping
 run_pr_read() {
-    _PR_READ_BY_RUN="" _PR_BLOCKED_BY_RUN="" _PR_SIDE_BY_RUN="" _PR_UNBLOCKED_BY_RUN=""
+    _PR_READ_BY_RUN="" _PR_BLOCKED_BY_RUN="" _PR_SIDE_BY_RUN="" _PR_UNBLOCKED_BY_RUN="" _PR_NONE_BY_RUN=""
     local index="$1" item_id="$2" fd kind="" verdict="" reason="" handed="" expected=20 state secs
     local -a environ=() records=() fields=() args=(discovery pr-fields)
     [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_READ}" = 1 ] || return 1
@@ -784,15 +784,19 @@ _RUN_PR_READ_ANSWER_SECS=""
 # #252, run_pr_blocked), which takes no value
 _RUN_PR_BLOCKED_OPTIONS=(pr-blocked)
 
-# Sets ONESHOT_RUN_PR_READ, with it ONESHOT_RUN_PR_BLOCKED, with that ONESHOT_RUN_PR_STANDOFF and
-# ONESHOT_RUN_PR_BLOCKED_SIDE, and with the side ONESHOT_RUN_PR_BLOCKED_NOTICE, to 1 when run exec lists their options
+# Sets ONESHOT_RUN_PR_READ, with it ONESHOT_RUN_PR_BLOCKED, with that ONESHOT_RUN_PR_STANDOFF (and with it
+# ONESHOT_RUN_PR_REST) and ONESHOT_RUN_PR_BLOCKED_SIDE, and with the side ONESHOT_RUN_PR_BLOCKED_NOTICE, to 1 when run
+# exec lists their options
 # (take_run_start_up_mark, once the loop is taken); returns 0
 _run_take_pr_options() {
     _run_lists_options exec "${_RUN_PR_OPTIONS[@]}" > /dev/null || return 0
     ONESHOT_RUN_PR_READ=1
     _run_lists_options exec "${_RUN_PR_BLOCKED_OPTIONS[@]}" > /dev/null || return 0
     ONESHOT_RUN_PR_BLOCKED=1
-    ! _run_lists_options exec "${_RUN_PR_STANDOFF_OPTIONS[@]}" > /dev/null || ONESHOT_RUN_PR_STANDOFF=1
+    if _run_lists_options exec "${_RUN_PR_STANDOFF_OPTIONS[@]}" > /dev/null; then
+        ONESHOT_RUN_PR_STANDOFF=1
+        ! _run_lists_options exec "${_RUN_PR_REST_OPTIONS[@]}" > /dev/null || ONESHOT_RUN_PR_REST=1
+    fi
     _run_lists_options exec "${_RUN_PR_BLOCKED_SIDE_OPTIONS[@]}" > /dev/null || return 0
     ONESHOT_RUN_PR_BLOCKED_SIDE=1
     ! _run_lists_options exec "${_RUN_PR_BLOCKED_NOTICE_OPTIONS[@]}" > /dev/null || ONESHOT_RUN_PR_BLOCKED_NOTICE=1
@@ -822,7 +826,7 @@ _run_take_pr_options() {
 # and _PR_UNBLOCKED_BY_RUN only after an unblocked answer (slice 123 of ~132: the stand-off check is then asked of the
 # run, run_pr_standoff).
 run_pr_blocked() {
-    _PR_BLOCKED_BY_RUN="" _PR_SIDE_BY_RUN="" _PR_UNBLOCKED_BY_RUN=""
+    _PR_BLOCKED_BY_RUN="" _PR_SIDE_BY_RUN="" _PR_UNBLOCKED_BY_RUN="" _PR_NONE_BY_RUN=""
     [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_BLOCKED}" = 1 ] && [ "${_PR_READ_BY_RUN}" = "$1" ] || return 3
     [ "${_PR_FIELDS_BLOCKED}" = true ] || [ "${_PR_FIELDS_BLOCKED}" = false ] || return 3
     [[ $'\n'"${ORCHESTRATOR_CMD_UNLISTED_OPTIONS}" != *$'\n'"state marker --"* ]] || return 3
@@ -1119,9 +1123,11 @@ _RUN_PR_STANDOFF_OPTIONS=(pr-standoff)
 # (garbage, a NUL in it, the end, none in time: GH_COLLABORATORS_RETRY_ATTEMPTS times the delay and a minute, and two
 # minutes more, a field, as the trusted-logins read retries, or _RUN_PR_STANDOFF_ANSWER_SECS) is not taken: one
 # warning, ONESHOT_RUN_PR_STANDOFF=0 (every later pull request of the tick has the check in bash), _PR_STANDOFF
-# authorship-unknown and 2, so main skips this pull request this tick, its repository serialised.
+# authorship-unknown and 2, so main skips this pull request this tick, its repository serialised. _PR_NONE_BY_RUN holds
+# the index only after a none answer (slice 124 of ~128: the rest of the path is then asked of the run, run_pr_rest).
 # shellcheck disable=SC2034  # trusted_logins is main's local, set by dynamic scoping
 run_pr_standoff() {
+    _PR_NONE_BY_RUN=""
     [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_STANDOFF}" = 1 ] && [ "${_PR_UNBLOCKED_BY_RUN}" = "$1" ] \
         || return 3
     _PR_UNBLOCKED_BY_RUN=""
@@ -1174,6 +1180,7 @@ run_pr_standoff() {
         standoff:human-driven:set | standoff:assigned:set | standoff:none:set | standoff:authorship-unknown:set)
             trusted_logins="${logins}"
             _PR_STANDOFF="${verdict}"
+            [ "${verdict}" != none ] || _PR_NONE_BY_RUN="${index}"
             return 0
             ;;
         standoff:refused:)
@@ -1190,3 +1197,188 @@ run_pr_standoff() {
 
 # How long run_pr_standoff waits for each field of the run's answer, in seconds; empty for its own bound (tests set it)
 _RUN_PR_STANDOFF_ANSWER_SECS=""
+
+# The option of run that makes it take the rest of main's direct pull-request path for a pull request whose stand-off
+# check it answered none for that loop (slice 124 of ~128 of #252, run_pr_rest), which takes no value
+_RUN_PR_REST_OPTIONS=(pr-rest)
+
+# The rest of main's direct pull-request path (slice 124 of ~128 of #252) by the tool's run, which drives the loop,
+# read the pull request and answered its stand-off check none (ONESHOT_RUN_PR_REST=1, _PR_NONE_BY_RUN), for item
+# <index>, pull request <number> of <repository> (main's item_repo) with <priority> (main's item_priority): main's lines from the review and issue comment
+# reads to the Work block (the required checks, the fingerprints, the merge state, the unaddressed-comment check, the
+# CI gate, settled, auto-merge and the idle budget, with their blocks and Discord notices). It is asked with the fields
+# "rest", the index, the number, the repository, REPO_FULL, SESSION_BASE_DIR, ORCHESTRATOR_STATE_DIR,
+# ORCHESTRATOR_CMD, ORCHESTRATOR_CFWF_MCP_URL, _GH_ME, the priority, GH_ITEM_FETCH_RETRY_ATTEMPTS,
+# GH_ITEM_FETCH_RETRY_DELAY_SECS, FINGERPRINT_SCHEMA_VERSION, CI_CHECK_TIMEOUT_MINUTES,
+# UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES, MAX_PR_IDLE_INVOCATIONS, the webhook lists _discord_webhook_for resolves for a
+# work item, a blocked pull request and an approval (only over the loop's private channel, never on a command line),
+# the --ctype and --collate values _load_invocation_counts gives the tool, _WF_PROJECT_ID, whether the board listing
+# was fetched for REPO_FULL, this item's cached option id and card presence, the count of _WF_OPTION_IDS and its
+# pairs (_run_board_options), the repository's cached auto-merge setting, MAX_PR_TOTAL_INVOCATIONS, the four round
+# caps (MAX_SIMPLIFY_ITERATIONS, MAX_CODE_REVIEW_ITERATIONS, MAX_SECURITY_REVIEW_ITERATIONS, MAX_COVERAGE_ITERATIONS),
+# REPO_WORK_DIR, "set" or nothing and PATH, "set" or nothing
+# and HOME, and the count and entries of the environment this shell gives the commands it runs (what cat reads from
+# its /proc/self/environ, before this function's locals), each ended by a NUL, over the loop's channel. The run takes
+# the pull request's JSON and fields from its own read and the trusted logins from its stand-off check, runs the
+# path's commands as this shell would, printing main's and lib's info and warn lines, and answers "rest", a verdict, a
+# detail (died's reason, or the merge state an idle-exhausted-merge-state block names) and the descriptor of a memory file holding what main's locals and this shell's caches then hold,
+# each ended by a NUL. Returns 0 with main's locals (dynamic scoping: pr_json, pr_review_comments, pr_issue_comments,
+# pr_required_checks, pr_base_requires_checks, pr_required_checks_lookup_failed, pr_fp, saved_fp,
+# pr_has_unaddressed_comment, review_pipeline_finished, pr_idle_advance, pr_next_phase), pr_is_draft, pr_merge_state,
+# PR_INVOCATION_TOTAL and PR_INVOCATION_IDLE (when a load set them), _REPO_AUTO_MERGE_ALLOWED and the board listing set
+# as bash's own lines would leave them, and _PR_REST the verdict (_PR_REST_REASON its detail): pr_rest_for_item
+# (lib/github) then counts it as main does. Returns 3, and bash takes the path itself, without a word when the run is
+# not asked (switch off, no loop, the stand-off check not the run's none answer for this item, the project not
+# discovered for REPO_FULL, so discover_or_create_workflow_project would not be a no-op, settings that are not plain
+# numbers, an IFS that is not the default, noclobber, errexit (bash's own lines would end main where a command fails)
+# or pipefail on, a state option left out for an older tool, or a board option holding a separator), and after one
+# warning, ONESHOT_RUN_PR_REST then 0, when it refused (nothing run that changed anything) or the environment could not
+# be read. Any other answer (garbage, a NUL in it, a verdict without its records, the end, none in time: two retried
+# reads of a minute an attempt beyond the delays and half an hour more, a field, or _RUN_PR_REST_ANSWER_SECS) may come
+# after the run wrote state, posted or blocked, so the path is not taken again: one warning, ONESHOT_RUN_PR_REST=0
+# (every later pull request of the tick takes it in bash) and 2, so main skips this pull request this tick, its
+# repository serialised.
+run_pr_rest() {
+    [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_PR_REST}" = 1 ] && [ "${_PR_NONE_BY_RUN}" = "$1" ] || return 3
+    _PR_NONE_BY_RUN="" _PR_REST="" _PR_REST_REASON=""
+    [ "${_WF_CACHED_REPO}" = "${REPO_FULL}" ] && [ -z "${_WF_CONVERSION_FAILED}" ] || return 3
+    _run_plain_number "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" && _run_plain_number "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" \
+        && _run_plain_number "${CI_CHECK_TIMEOUT_MINUTES}" && _run_plain_number "${UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES}" \
+        && _run_plain_number "${MAX_PR_IDLE_INVOCATIONS}" && _run_plain_number "${MAX_PR_TOTAL_INVOCATIONS}" || return 3
+    [ -z "${IFS+set}" ] || [ "${IFS}" = $' \t\n' ] || return 3
+    [[ $- != *[Ce]* ]] && [[ ! -o pipefail ]] || return 3
+    [[ $'\n'"${ORCHESTRATOR_CMD_UNLISTED_OPTIONS}" != *$'\n'"state "* ]] || return 3
+    _run_board_options || return 3
+    mapfile -d '' -t _RUN_PR_REST_ENVIRON < <(
+        cat /proc/self/environ 2> /dev/null
+        printf '%s\0' "$?"
+    )
+    local index="$1" item_id="$2" item_repo="$3" priority="$4" key fd kind="" verdict="" reason="" handed="" secs count
+    # The two webhook lookups below leave main's DISCORD_RESOLVED_WEBHOOK_URL as it was, as bash's own path would
+    local blocked_hooks approval_hooks DISCORD_RESOLVED_WEBHOOK_URL
+    local -a records=()
+    key="${REPO_FULL}/${item_id}"
+    count="${#_RUN_PR_REST_ENVIRON[@]}"
+    if [ "${_RUN_PR_REST_ENVIRON[count - 1]}" != 0 ]; then
+        ONESHOT_RUN_PR_REST=0 _RUN_PR_REST_ENVIRON=() _RUN_BOARD_OPTIONS=""
+        warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): this shell's environment could not be read for the rest of the pull-request path of PR #${item_id}; taking it and every later one in bash"
+        return 3
+    fi
+    unset '_RUN_PR_REST_ENVIRON[count - 1]'
+    count=$((count - 1))
+    _discord_webhook_for blocked_pr
+    blocked_hooks="${DISCORD_RESOLVED_WEBHOOK_URL}"
+    _discord_webhook_for awaiting_approval
+    approval_hooks="${DISCORD_RESOLVED_WEBHOOK_URL}"
+    # As run_pr_blocked: the answer's descriptor first, the request written from a subshell, so this shell's own
+    # standard files are its own while the run compares them
+    if { exec {fd}< "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_READ}"; } 2> /dev/null; then
+        if (
+            printf 'rest\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0' "${index}" "${item_id}" \
+                "${item_repo}" "${REPO_FULL}" "${SESSION_BASE_DIR}" "${ORCHESTRATOR_STATE_DIR}" "${ORCHESTRATOR_CMD}" \
+                "${ORCHESTRATOR_CFWF_MCP_URL}" "${_GH_ME}" "${priority}" "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" \
+                "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" "${FINGERPRINT_SCHEMA_VERSION}" "${CI_CHECK_TIMEOUT_MINUTES}" \
+                "${UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES}" "${MAX_PR_IDLE_INVOCATIONS}"
+            printf '%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0' "${DISCORD_WEBHOOK_URL}" "${blocked_hooks}" \
+                "${approval_hooks}" "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" \
+                "${_WF_PROJECT_ID}" "${_WF_ITEM_STATUS_FETCHED["${REPO_FULL}"]:-}" "${_WF_ITEM_STATUS_OPTION_ID["${key}"]:-}" \
+                "${_WF_ITEM_BOARD_PRESENCE["${key}"]:-}" "${#_WF_OPTION_IDS[@]}" "${_RUN_BOARD_OPTIONS}" \
+                "${_REPO_AUTO_MERGE_ALLOWED["${item_repo}"]:-}"
+            printf '%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0' "${MAX_PR_TOTAL_INVOCATIONS}" \
+                "${MAX_SIMPLIFY_ITERATIONS}" "${MAX_CODE_REVIEW_ITERATIONS}" "${MAX_SECURITY_REVIEW_ITERATIONS}" \
+                "${MAX_COVERAGE_ITERATIONS}" "${REPO_WORK_DIR}" "${PATH+set}" "${PATH-}" "${HOME+set}" "${HOME-}" "${count}"
+            [ "${count}" -eq 0 ] || printf '%s\0' "${_RUN_PR_REST_ENVIRON[@]}"
+        ) 2> /dev/null 1<> "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_WRITE}"; then
+            secs="${_RUN_PR_REST_ANSWER_SECS:-$((2 * GH_ITEM_FETCH_RETRY_ATTEMPTS * (GH_ITEM_FETCH_RETRY_DELAY_SECS + 60) + 1800))}"
+            IFS= read -r -t "${secs}" -d '' -u "${fd}" kind || kind=""
+            if [ "${kind}" = rest ]; then
+                IFS= read -r -t "${secs}" -d '' -u "${fd}" verdict && IFS= read -r -t "${secs}" -d '' -u "${fd}" reason \
+                    && IFS= read -r -t "${secs}" -d '' -u "${fd}" handed || kind=""
+            fi
+        fi
+        exec {fd}<&-
+    fi
+    _RUN_PR_REST_ENVIRON=() _RUN_BOARD_OPTIONS=""
+    if [ "${kind}:${verdict}:${reason}:${handed}" = "rest:refused::" ]; then
+        ONESHOT_RUN_PR_REST=0
+        warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} refused the rest of the pull-request path of PR #${item_id}; taking it and every later one in bash"
+        return 3
+    fi
+    case "${handed}" in
+        "" | 0* | *[!0123456789]*) kind="" ;;
+    esac
+    if [ "${kind}" = rest ] && _run_rest_verdict "${verdict}" "${reason}" \
+        && { mapfile -d '' -t records < "/proc/${PPID}/fd/${handed}"; } 2> /dev/null \
+        && _run_rest_take_records "${item_repo}" "${records[@]}"; then
+        _PR_REST="${verdict}" _PR_REST_REASON="${reason}"
+        return 0
+    fi
+    run_pr_rest_unusable "${item_id}"
+    return 2
+}
+
+# Warns that the tool's run gave no usable answer for the rest of the path of PR #$1 and switches the rest off, so
+# every later pull request of the tick takes the path in bash
+run_pr_rest_unusable() {
+    ONESHOT_RUN_PR_REST=0
+    warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} gave no usable answer for the rest of the pull-request path of PR #$1; skipping it this tick and taking the path in bash for later pull requests"
+}
+
+# How long run_pr_rest waits for each field of the run's answer, in seconds; empty for its own bound (tests set it)
+_RUN_PR_REST_ANSWER_SECS=""
+
+# Returns 0 when <verdict> and <detail> are an answer run_pr_rest takes: died with one of its reasons,
+# idle-exhausted-merge-state with the merge state, or another verdict with no detail
+_run_rest_verdict() {
+    case "$1:$2" in
+        died:fingerprint | died:session-dir | died:merge-state-file | died:ci-state-file) return 0 ;;
+        died:merge-state-arithmetic | died:notice-dedup) return 0 ;;
+        idle-exhausted-merge-state:) return 1 ;;
+        idle-exhausted-merge-state:*) return 0 ;;
+        review-comments-failed: | issue-comments-failed: | ci-pending: | ci-unknown: | auto-merge-armed: | settled:) return 0 ;;
+        counters-unknown: | idle-exhausted-failure: | idle-exhausted-review:) return 0 ;;
+        idle-exhausted-comment: | idle-exhausted: | work:) return 0 ;;
+    esac
+    return 1
+}
+
+# Sets main's locals (dynamic scoping), pr_is_draft, pr_merge_state, the invocation counters, the repository's
+# auto-merge cache and the board listing from the records the tool's run handed back for <repository> (run_pr_rest),
+# in that order: pr_json, pr_review_comments, pr_issue_comments, pr_required_checks, pr_base_requires_checks,
+# pr_required_checks_lookup_failed, pr_fp, saved_fp, pr_is_draft, pr_merge_state, pr_has_unaddressed_comment,
+# review_pipeline_finished (left as it was when empty), pr_idle_advance, pr_next_phase, "set" or nothing and
+# PR_INVOCATION_TOTAL and
+# PR_INVOCATION_IDLE, the auto-merge setting, "1" or nothing for a listing fetched for REPO_FULL, then key and option
+# id pairs for the listing's entries. Returns 1, setting nothing, when the records are not that
+_run_rest_take_records() {
+    local repo="$1"
+    shift
+    [ "$#" -ge 19 ] && [ $((($# - 19) % 2)) -eq 0 ] || return 1
+    case "${15}:${19}:${13}" in
+        set:1:0 | set:1:1 | set::0 | set::1 | :1:0 | :1:1 | ::0 | ::1) ;;
+        *) return 1 ;;
+    esac
+    # The names are given as words, as the assignments are to the caller's locals (dynamic scoping)
+    local -a names=(pr_json pr_review_comments pr_issue_comments pr_required_checks pr_base_requires_checks
+        pr_required_checks_lookup_failed pr_fp saved_fp pr_is_draft pr_merge_state pr_has_unaddressed_comment
+        review_pipeline_finished pr_idle_advance pr_next_phase)
+    local -a values=("$@")
+    local at
+    for at in "${!names[@]}"; do
+        # Set only by the settled block: bash leaves it as it was otherwise
+        [ "${names[at]}" != review_pipeline_finished ] || [ -n "${values[at]}" ] || continue
+        printf -v "${names[at]}" '%s' "${values[at]}"
+    done
+    if [ "${15}" = set ]; then
+        names=(PR_INVOCATION_TOTAL PR_INVOCATION_IDLE)
+        printf -v "${names[0]}" '%s' "${16}"
+        printf -v "${names[1]}" '%s' "${17}"
+    fi
+    [ -z "${18}" ] || _REPO_AUTO_MERGE_ALLOWED["${repo}"]="${18}"
+    [ -z "${19}" ] || _WF_ITEM_STATUS_FETCHED["${REPO_FULL}"]=1
+    shift 19
+    while [ "$#" -gt 0 ]; do
+        _WF_ITEM_STATUS_OPTION_ID["$1"]="$2"
+        shift 2
+    done
+}

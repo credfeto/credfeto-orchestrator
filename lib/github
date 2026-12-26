@@ -1318,3 +1318,73 @@ pr_standoff_for_item() {
     require_trusted_logins || return 1
     pr_standoff_verdict "${pr_json}" "${trusted_logins}"
 }
+
+# The rest of main's direct pull-request path (slice 124 of ~128 of #252) for pull request <number> in <repository>,
+# the loop's item <index>, with <priority> (main's item_priority), whose stand-off check found no one to stand off for: the tool's run takes it when its
+# stand-off check answered none (run_pr_rest, lib/pinned-exec), from the review and issue comment reads to the Work
+# block, and this counts its verdict as main's own lines count it. Returns 0 when the pull request goes on to the Work
+# block (main's locals set as main's lines would set them), 1 when the item is done for this tick (main's count and
+# status-log entry added here, by dynamic scoping; the run printed main's lines), and 2 when the run did not take the
+# path, so main runs it itself. A run that gave no usable answer skips the item (after run_pr_rest's warning); a
+# death the run met is this shell's, with the message main's die gives, and an arithmetic error bash's own read of
+# the UNKNOWN-merge-state record or the needs-approval notice's recorded time would meet ends main as it would.
+pr_rest_for_item() {
+    local outcome="" reason=""
+    _PR_REST="" _PR_REST_REASON=""
+    run_pr_rest "$1" "$2" "$3" "$4"
+    case "$?" in
+        0) ;;
+        2)
+            count_error=$((count_error + 1))
+            item_status_log+=("$(record_item_status "PullRequest" "$2" "$3" "the tool's run gave no usable answer - skipping this item for now")")
+            return 1
+            ;;
+        *) return 2 ;;
+    esac
+    case "${_PR_REST}" in
+        work) return 0 ;;
+        died)
+            case "${_PR_REST_REASON}" in
+                fingerprint) die "Failed to compute fingerprint for PR #$2 in $3" ;;
+                session-dir) die "Failed to create session directory: ${SESSION_BASE_DIR}" ;;
+                merge-state-file) die "Failed to write merge state file: $(pr_unknown_merge_state_file_path "$2")" ;;
+                merge-state-arithmetic | notice-dedup)
+                    # bash's own arithmetic error on the saved UNKNOWN-merge-state record, or on the recorded time of
+                    # the needs-approval notice, ended main: the read is repeated here (it changes nothing), so it
+                    # ends main as it did; a record that changed since is an unusable answer
+                    if [ "${_PR_REST_REASON}" = merge-state-arithmetic ]; then
+                        pr_unknown_merge_state_recheck_due "$2" UNKNOWN || true
+                    else
+                        _discord_dedup_allowed "$(_discord_dedup_state_file pr_needs_approval "${REPO_FULL}/$2")" \
+                            "$(date +%s)" || true
+                    fi
+                    run_pr_rest_unusable "$2"
+                    count_error=$((count_error + 1))
+                    item_status_log+=("$(record_item_status "PullRequest" "$2" "$3" "the tool's run gave no usable answer - skipping this item for now")")
+                    return 1
+                    ;;
+                *) die "Failed to write CI state file: $(pr_head_oid_file_path "$2")" ;;
+            esac
+            ;;
+        review-comments-failed) reason="failed to fetch review comments - skipping this item for now" ;;
+        issue-comments-failed) reason="failed to fetch issue comments - skipping this item for now" ;;
+        ci-unknown) reason="failed to determine whether CI checks are pending - skipping this item for now" ;;
+        counters-unknown) reason="could not read the invocation counters - skipping this item for now" ;;
+        ci-pending) outcome="CI checks pending" ;;
+        auto-merge-armed) outcome="auto-merge armed after missing auto-merge" ;;
+        settled) outcome="settled (ready to merge, nothing failed/pending) - no agent needed" ;;
+        idle-exhausted-merge-state) outcome="idle budget exhausted while unchanged and ${_PR_REST_REASON} - blocking" ;;
+        idle-exhausted-failure) outcome="idle budget exhausted with a failed required check - blocking" ;;
+        idle-exhausted-review) outcome="idle budget exhausted with an unaddressed review request - blocking" ;;
+        idle-exhausted-comment) outcome="idle budget exhausted with an unaddressed trusted comment - blocking" ;;
+        *) outcome="idle budget exhausted with no known blocking reason - blocking" ;;
+    esac
+    if [ -n "${reason}" ]; then
+        count_error=$((count_error + 1))
+        item_status_log+=("$(record_item_status "PullRequest" "$2" "$3" "${reason}")")
+    else
+        count_unchanged=$((count_unchanged + 1))
+        item_status_log+=("$(record_item_status "PullRequest" "$2" "$3" "${outcome}")")
+    fi
+    return 1
+}
