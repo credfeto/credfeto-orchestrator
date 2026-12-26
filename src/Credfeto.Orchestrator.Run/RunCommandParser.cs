@@ -39,8 +39,9 @@ namespace Credfeto.Orchestrator.Run;
 // (PullRequestBlockedNotice). --pr-standoff (slice 123 of ~132) takes no value and needs --pr-blocked: the run then
 // also takes the stand-off check of a pull request whose Blocked step it answered unblocked (PullRequestStandOff).
 // --pr-rest (slice 124 of ~128) takes no value and needs --pr-standoff: the run then also takes the rest of the direct
-// pull-request path of a pull request whose stand-off check it answered none (PullRequestRest). Bash hands the tick
-// only to a tool that lists them.
+// pull-request path of a pull request whose stand-off check it answered none (PullRequestRest). --issue-path (slice 125
+// of 128) takes no value and needs --loop: the run then also takes an Issue's path from its fingerprint on (IssuePath).
+// Bash hands the tick only to a tool that lists them.
 public static class RunCommandParser
 {
     public const string Verb = "run";
@@ -78,6 +79,8 @@ public static class RunCommandParser
     private const string PR_STANDOFF = "--pr-standoff";
 
     private const string PR_REST = "--pr-rest";
+
+    private const string ISSUE_PATH = "--issue-path";
 
     private const string COMMAND = "--command";
 
@@ -196,6 +199,7 @@ public static class RunCommandParser
         Check + " " + CHILD,
         Check + " " + COMPONENT,
         Check + " " + CONFIG_DIR,
+        Check + " " + ISSUE_PATH,
         Check + " " + LOGIN_ATTEMPTS,
         Check + " " + LOGIN_DELAY,
         Check + " " + LOOP,
@@ -220,6 +224,7 @@ public static class RunCommandParser
         Exec + " " + CHILD,
         Exec + " " + COMPONENT,
         Exec + " " + CONFIG_DIR,
+        Exec + " " + ISSUE_PATH,
         Exec + " " + LOGIN_ATTEMPTS,
         Exec + " " + LOGIN_DELAY,
         Exec + " " + LOOP,
@@ -309,6 +314,7 @@ public static class RunCommandParser
             PrBlockedNotice = flags.PrBlockedNotice,
             PrStandOff = flags.PrStandOff,
             PrRest = flags.PrRest,
+            IssuePath = flags.IssuePath,
         };
     }
 
@@ -320,6 +326,11 @@ public static class RunCommandParser
         if (flags.Loop && !(flags.Child && flags.StartUp))
         {
             return $"{LOOP} needs {CHILD} and {START_UP}";
+        }
+
+        if (flags.IssuePath && !flags.Loop)
+        {
+            return $"{ISSUE_PATH} needs {LOOP}";
         }
 
         bool readWithoutLoop = flags.PrRead && !flags.Loop;
@@ -470,6 +481,11 @@ public static class RunCommandParser
             case PR_REST:
                 given = flags.PrRest;
                 flags.PrRest = true;
+
+                break;
+            case ISSUE_PATH:
+                given = flags.IssuePath;
+                flags.IssuePath = true;
 
                 break;
             default:

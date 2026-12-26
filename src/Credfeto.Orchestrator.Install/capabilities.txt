@@ -156,6 +156,7 @@ run check
 run check --child
 run check --component
 run check --config-dir
+run check --issue-path
 run check --login-attempts
 run check --login-delay
 run check --loop
@@ -181,6 +182,7 @@ run exec
 run exec --child
 run exec --component
 run exec --config-dir
+run exec --issue-path
 run exec --login-attempts
 run exec --login-delay
 run exec --loop

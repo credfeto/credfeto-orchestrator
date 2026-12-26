@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Credfeto.Orchestrator.Fingerprints;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -1379,6 +1380,53 @@ public sealed class LoopSkeletonTests : TestBase
     }
 
     // Item 0 given, read, its Blocked step answered unblocked and its stand-off check asked of standOff
+    // An Issue's path (slice 125 of 128): answered for the item given last, refused for any other, and not a request at
+    // all with a flag that is not one
+    [Fact]
+    public static void AnIssuePathRequestIsAnsweredForTheItemGivenLast()
+    {
+        FakeIssuePathTools tools = new();
+        LoopSkeleton skeleton = new(count: 2, issue: new(tools: tools, fingerprints: new FingerprintCalculator()));
+        string request =
+            "\0"
+            + string.Join(
+                separator: '\0',
+                "/opt/tool",
+                "/w",
+                "/s",
+                "C",
+                "C",
+                "{}",
+                "3",
+                "3",
+                "bot",
+                "false",
+                "false",
+                "[]",
+                "0"
+            )
+            + "\0";
+
+        _ = skeleton.Take("next\00\0"u8);
+
+        Assert.StartsWith(
+            expectedStartString: @"issue\0work\0",
+            actualString: Escaped(skeleton.Take(Encoding.UTF8.GetBytes("issue\00\07\0acme/r1" + request))),
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Equal(
+            expected: @"issue\0refused\0\00\0\0\0",
+            actual: Escaped(skeleton.Take(Encoding.UTF8.GetBytes("issue\01\07\0acme/r1" + request)))
+        );
+        Assert.Null(
+            skeleton.Take(
+                Encoding.UTF8.GetBytes(
+                    "issue\00\07\0acme/r1" + request.Replace("false", "no", StringComparison.Ordinal)
+                )
+            )
+        );
+    }
+
     private static (LoopSkeleton Skeleton, FakePullRequestRestTools Path) WithRest(
         int count,
         FakePullRequestStandOffTools standOff

@@ -32,6 +32,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         "child",
         "component",
         "config-dir",
+        "issue-path",
         "login-attempts",
         "login-delay",
         "loop",
