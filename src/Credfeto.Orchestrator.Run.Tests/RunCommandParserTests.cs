@@ -503,6 +503,56 @@ public sealed class RunCommandParserTests : TestBase
         Assert.Equal(expected: "--pr-standoff given more than once", actual: error);
     }
 
+    // --issue-path (slice 125 of 128) takes no value, once, and needs --loop
+    [Fact]
+    public static void IssuePathIsReadWithTheLoop()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "exec", "--issue-path", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Equal(expected: string.Empty, actual: error);
+        Assert.NotNull(command);
+        Assert.True(condition: command.IssuePath, userMessage: "--issue-path");
+    }
+
+    [Fact]
+    public static void WithoutIssuePathTheRunTakesNoIssuePath()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "exec", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out _
+        );
+
+        Assert.NotNull(command);
+        Assert.False(condition: command.IssuePath, userMessage: "no --issue-path");
+    }
+
+    [Fact]
+    public static void IssuePathWithoutTheLoopIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "check", "--issue-path", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--issue-path needs --loop", actual: error);
+    }
+
+    [Fact]
+    public static void IssuePathGivenTwiceIsAUsageError()
+    {
+        RunCommand? command = RunCommandParser.Parse(
+            args: ["run", "exec", "--issue-path", "--issue-path", "--loop", "--child", .. InAnyOrder[2..]],
+            error: out string error
+        );
+
+        Assert.Null(command);
+        Assert.Equal(expected: "--issue-path given more than once", actual: error);
+    }
+
     // --pr-rest (slice 124 of ~128) takes no value, once, and needs --pr-standoff
     [Fact]
     public static void PrRestIsReadWithTheStandOffCheck()

@@ -379,7 +379,7 @@ take_run_start_up_mark() {
     ONESHOT_RUN_QUEUE_DONE=0
     ONESHOT_RUN_LOOP=0
     ONESHOT_RUN_PR_READ=0 ONESHOT_RUN_PR_BLOCKED=0 ONESHOT_RUN_PR_BLOCKED_SIDE=0 ONESHOT_RUN_PR_BLOCKED_NOTICE=0
-    ONESHOT_RUN_PR_STANDOFF=0 ONESHOT_RUN_PR_REST=0
+    ONESHOT_RUN_PR_STANDOFF=0 ONESHOT_RUN_PR_REST=0 ONESHOT_RUN_ISSUE_PATH=0
     [ "${ONESHOT_RUN_REEXEC}" = 1 ] || return 0
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"run exec --start-up"$'\n'* ]] || return 0
@@ -626,8 +626,15 @@ exec_oneshot_through_tool() {
     [ -z "${PATH+set}" ] || start_up+=(--path "${PATH}")
     [ -z "${HOME+set}" ] || start_up+=(--home "${HOME}")
     [ -z "${SSH_AUTH_SOCK:-}" ] || start_up+=(--ssh-auth-sock "${SSH_AUTH_SOCK}")
+    # The Issue path (slice 125 of 128) is asked for only from a tool that lists it; one that does not runs the tick
+    # with every Issue in bash
+    local -a issue_path=()
+    if _run_lists_options check "${_RUN_ISSUE_PATH_OPTIONS[@]}" > /dev/null \
+        && _run_lists_options exec "${_RUN_ISSUE_PATH_OPTIONS[@]}" > /dev/null; then
+        issue_path=(--issue-path)
+    fi
     local -a run_args=(--oneshot "$0" --ignored-signals "${signal_sets% *}" --blocked-signals "${signal_sets#* }"
-        --open-files "${open_files}" "${start_up[@]}" --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff --pr-rest -- "$@")
+        --open-files "${open_files}" "${start_up[@]}" --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff --pr-rest ${issue_path[@]+"${issue_path[@]}"} -- "$@")
     # Read as NUL-separated records, the check's status the last: a command substitution would drop a NUL byte from
     # the answer (and warn), so "re<NUL>ady" would pass as ready; here the answer is exactly one record
     local -a records=()
@@ -789,6 +796,10 @@ _RUN_PR_BLOCKED_OPTIONS=(pr-blocked)
 # exec lists their options
 # (take_run_start_up_mark, once the loop is taken); returns 0
 _run_take_pr_options() {
+    if _run_lists_options check "${_RUN_ISSUE_PATH_OPTIONS[@]}" > /dev/null \
+        && _run_lists_options exec "${_RUN_ISSUE_PATH_OPTIONS[@]}" > /dev/null; then
+        ONESHOT_RUN_ISSUE_PATH=1
+    fi
     _run_lists_options exec "${_RUN_PR_OPTIONS[@]}" > /dev/null || return 0
     ONESHOT_RUN_PR_READ=1
     _run_lists_options exec "${_RUN_PR_BLOCKED_OPTIONS[@]}" > /dev/null || return 0
@@ -1326,6 +1337,51 @@ run_pr_rest_unusable() {
 
 # How long run_pr_rest waits for each field of the run's answer, in seconds; empty for its own bound (tests set it)
 _RUN_PR_REST_ANSWER_SECS=""
+
+_RUN_ISSUE_PATH_OPTIONS=(issue-path)
+
+# Asks the tool's run (ONESHOT_RUN_ISSUE_PATH=1, slice 125 of 128 of #252) for the path of Issue #<id> of <repository>
+# from its fingerprint on, for loop item <index>, given its JSON, the trusted logins and the board's two answers
+# (exactly Approved, at or past Approved): the run decides the unchanged-fingerprint tree and the plan gate, reading
+# only. Sets _ISSUE_PATH (work, unchanged, plan-unknown, counters-unknown or died), _ISSUE_PATH_FP, _ISSUE_PATH_ADVANCE
+# (1 for an idle advance), _ISSUE_PATH_MESSAGE and _ISSUE_PATH_STATUS and returns 0; returns 3 when the run is not
+# asked or refused (bash takes this Issue's path), and 2, with a warning and ONESHOT_RUN_ISSUE_PATH then 0, when its
+# answer was not usable
+run_issue_path() {
+    [ "${ONESHOT_RUN_LOOP}" = 1 ] && [ "${ONESHOT_RUN_ISSUE_PATH}" = 1 ] || return 3
+    _ISSUE_PATH="" _ISSUE_PATH_FP="" _ISSUE_PATH_ADVANCE="" _ISSUE_PATH_MESSAGE="" _ISSUE_PATH_STATUS=""
+    local fd kind="" verdict="" fp="" advance="" message="" status="" secs="${_RUN_ISSUE_PATH_ANSWER_SECS:-600}"
+    if { exec {fd}< "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_READ}"; } 2> /dev/null; then
+        if printf 'issue\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0' "$1" "$2" "$3" \
+            "${ORCHESTRATOR_CMD}" "${REPO_WORK_DIR}" "${SESSION_BASE_DIR}" "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" \
+            "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" "$4" "${FINGERPRINT_SCHEMA_VERSION}" "${MAX_ISSUE_IDLE_INVOCATIONS}" \
+            "${_GH_ME}" "$6" "$7" "$5" 0 2> /dev/null 1<> "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_WRITE}"; then
+            IFS= read -r -t "${secs}" -d '' -u "${fd}" kind || kind=""
+            if [ "${kind}" = issue ]; then
+                IFS= read -r -t "${secs}" -d '' -u "${fd}" verdict && IFS= read -r -t "${secs}" -d '' -u "${fd}" fp \
+                    && IFS= read -r -t "${secs}" -d '' -u "${fd}" advance \
+                    && IFS= read -r -t "${secs}" -d '' -u "${fd}" message \
+                    && IFS= read -r -t "${secs}" -d '' -u "${fd}" status || kind=""
+            fi
+        fi
+        exec {fd}<&-
+    fi
+    case "${kind}:${verdict}:${advance}" in
+        issue:refused:0) return 3 ;;
+        issue:work:[01] | issue:unchanged:0 | issue:plan-unknown:0 | issue:counters-unknown:0 | issue:died:0) ;;
+        *)
+            ONESHOT_RUN_ISSUE_PATH=0
+            warn "The tool's run (ORCHESTRATOR_DOTNET_RUN): ${ORCHESTRATOR_CMD} gave no usable answer for the path of Issue #$2; skipping it this tick and taking the path in bash for later issues"
+            return 2
+            ;;
+    esac
+    _ISSUE_PATH="${verdict}" _ISSUE_PATH_FP="${fp}" _ISSUE_PATH_ADVANCE="${advance}"
+    _ISSUE_PATH_MESSAGE="${message}" _ISSUE_PATH_STATUS="${status}"
+    return 0
+}
+
+# How long run_issue_path waits for each field of the run's answer, in seconds; empty for its own bound (tests set it)
+_RUN_ISSUE_PATH_ANSWER_SECS=""
 
 # Returns 0 when <verdict> and <detail> are an answer run_pr_rest takes: died with one of its reasons,
 # idle-exhausted-merge-state with the merge state, or another verdict with no detail

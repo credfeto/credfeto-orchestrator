@@ -403,7 +403,7 @@ main() {
     local skip_repo is_skipped original_issue_id pr_idle_advance issue_idle_advance
     local open_pr pr_json pr_state pr_fp saved_fp merge_state branch_name pr_review_comments pr_issue_comments pivot_closing_issue
     local issue_json issue_state issue_fp saved_issue_fp plan_approved plan_approved_or_later
-    local has_plan_comment
+    local has_plan_comment issue_path_status
     local ai_instructions container_ai_instructions prompt claude_md_content prompts_built post_fp
     local post_pr_fp_ok post_issue_fp_ok post_issue_fp
     local pr_has_unaddressed_comment review_pipeline_finished
@@ -1116,11 +1116,18 @@ main() {
                 # Blocked drift episode is fully resolved, so clear it now rather than risk it
                 # wrongly suppressing self-heal on a LATER, unrelated plan revision (#1321 review).
                 [ "${plan_approved_or_later}" = "true" ] && clear_issue_plan_block_marker "${item_id}"
-                issue_fp=$(fingerprint_issue_json "${issue_json}" "${trusted_logins}" "${plan_approved}") \
-                    || die "Failed to compute fingerprint for Issue #${item_id} in ${item_repo}"
-                saved_fp=$(load_issue_fingerprint "${item_id}")
+                # The tool's run takes the path from here to the human stand-off check when it can (#252 slice 125)
+                issue_path_status=0
+                issue_path_for_item "$((item_index - 1))" "${item_id}" "${item_repo}" "${issue_json}" \
+                    "${trusted_logins}" "${plan_approved}" "${plan_approved_or_later}" || issue_path_status=$?
+                [ "${issue_path_status}" -ne 1 ] || continue
+                if [ "${issue_path_status}" -eq 2 ]; then
+                    issue_fp=$(fingerprint_issue_json "${issue_json}" "${trusted_logins}" "${plan_approved}") \
+                        || die "Failed to compute fingerprint for Issue #${item_id} in ${item_repo}"
+                    saved_fp=$(load_issue_fingerprint "${item_id}")
+                fi
 
-                if [ -n "${saved_fp}" ] && [ "${issue_fp}" = "${saved_fp}" ]; then
+                if [ "${issue_path_status}" -eq 2 ] && [ -n "${saved_fp}" ] && [ "${issue_fp}" = "${saved_fp}" ]; then
                     # Computed here, not eagerly above, so a fingerprint-CHANGED Issue (about to
                     # get a fresh invocation anyway) never pays for a jq pass whose result nothing
                     # on that path reads. Read by issue_should_advance_unchanged below and the two
