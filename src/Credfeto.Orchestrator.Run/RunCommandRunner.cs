@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Unicode;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Orchestrator.Fingerprints;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -283,7 +284,7 @@ public sealed class RunCommandRunner
     // request reader with --pr-read (slice 119 of ~126), the Blocked step with --pr-blocked (slice 120 of ~127) and its
     // Blocked side with --pr-blocked-side (slice 121 of ~128) and the Discord blocked notice with --pr-blocked-notice
     // (slice 122 of ~128), and the stand-off check with --pr-standoff (slice 123 of ~132), and the rest of the path
-    // with --pr-rest (slice 124 of ~128)
+    // with --pr-rest (slice 124 of ~128), and an Issue's path from its fingerprint on with --issue-path (slice 125 of 128)
     private static LoopService Loop(RunCommand command, LoopChannel channel, int count)
     {
         PullRequestRead? reader =
@@ -310,6 +311,13 @@ public sealed class RunCommandRunner
             command.PrRest && OperatingSystem.IsLinux()
                 ? new PullRequestRest(new PullRequestRestTools(command.BlockedSignals))
                 : null;
+        IssuePath? issue =
+            command.IssuePath && OperatingSystem.IsLinux()
+                ? new IssuePath(
+                    tools: new IssuePathTools(command.BlockedSignals),
+                    fingerprints: new FingerprintCalculator()
+                )
+                : null;
 
         return new(
             channel: channel,
@@ -320,7 +328,8 @@ public sealed class RunCommandRunner
                 side: side,
                 notice: notice,
                 standOff: standOff,
-                rest: rest
+                rest: rest,
+                issue: issue
             )
         );
     }

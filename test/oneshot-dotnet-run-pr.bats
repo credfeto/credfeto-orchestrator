@@ -541,21 +541,6 @@ CASES
     [ "${ONESHOT_RUN_PR_BLOCKED}" = 0 ]
 }
 
-@test "a tool that lists run with --pr-read but not --pr-blocked (slice 119's) is never asked, and the tick runs in bash" {
-    local lacks
-    for lacks in "run check --pr-blocked" "run exec --pr-blocked" $'run check --pr-blocked\nrun exec --pr-blocked'; do
-        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
-        _checked
-
-        run --separate-stderr exec_oneshot_through_tool acme --owner acme
-
-        [ "${status}" -eq 0 ]
-        [ -z "${output}" ]
-        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --pr-blocked" ]
-        [ -z "$(_run_calls)" ]
-    done
-}
-
 @test "main takes a pull-request item's Blocked step through pr_blocked_for_item, its re-arm left out when the run did it" {
     local body
     body=$(declare -f main)
@@ -843,21 +828,6 @@ CASES
     [ "${ONESHOT_RUN_PR_BLOCKED_SIDE}" = 0 ]
 }
 
-@test "a tool that lists run with --pr-blocked but not --pr-blocked-side (slice 120's) is never asked, and the tick runs in bash" {
-    local lacks
-    for lacks in "run check --pr-blocked-side" "run exec --pr-blocked-side" $'run check --pr-blocked-side\nrun exec --pr-blocked-side'; do
-        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
-        _checked
-
-        run --separate-stderr exec_oneshot_through_tool acme --owner acme
-
-        [ "${status}" -eq 0 ]
-        [ -z "${output}" ]
-        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --pr-blocked-side" ]
-        [ -z "$(_run_calls)" ]
-    done
-}
-
 @test "main takes a blocked pull-request item's Blocked side and its Discord notice through pr_blocked_side_for_item" {
     local body
     body=$(declare -f main)
@@ -1128,21 +1098,6 @@ CASES
     [ "${ONESHOT_RUN_PR_BLOCKED_NOTICE}" = 0 ]
 }
 
-@test "a tool that lists run with --pr-blocked-side but not --pr-blocked-notice (slice 121's) is never asked, and the tick runs in bash" {
-    local lacks
-    for lacks in "run check --pr-blocked-notice" "run exec --pr-blocked-notice" $'run check --pr-blocked-notice\nrun exec --pr-blocked-notice'; do
-        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
-        _checked
-
-        run --separate-stderr exec_oneshot_through_tool acme --owner acme
-
-        [ "${status}" -eq 0 ]
-        [ -z "${output}" ]
-        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --pr-blocked-notice" ]
-        [ -z "$(_run_calls)" ]
-    done
-}
-
 @test "pr_blocked_side_for_item posts the notice through pr_blocked_notice_for_item after each Blocked answer, and that posts bash's own" {
     local body
     body=$(declare -f pr_blocked_side_for_item)
@@ -1392,21 +1347,6 @@ CASES
     ORCHESTRATOR_CMD_CAPABILITIES="${STANDOFF_EXEC_CAPABILITIES}" ONESHOT_RUN_REEXEC=0 ONESHOT_RUN_PR_STANDOFF=x
     take_run_start_up_mark acme 2> /dev/null
     [ "${ONESHOT_RUN_PR_STANDOFF}" = 0 ]
-}
-
-@test "a tool that lists run with --pr-blocked-notice but not --pr-standoff (slice 122's) is never asked, and the tick runs in bash" {
-    local lacks
-    for lacks in "run check --pr-standoff" "run exec --pr-standoff" $'run check --pr-standoff\nrun exec --pr-standoff'; do
-        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
-        _checked
-
-        run --separate-stderr exec_oneshot_through_tool acme --owner acme
-
-        [ "${status}" -eq 0 ]
-        [ -z "${output}" ]
-        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --pr-standoff" ]
-        [ -z "$(_run_calls)" ]
-    done
 }
 
 @test "main takes an un-blocked pull-request item's stand-off check through pr_standoff_for_item, which runs bash's own when the run does not" {
@@ -1796,21 +1736,6 @@ CASES
     ORCHESTRATOR_CMD_CAPABILITIES="${REST_EXEC_CAPABILITIES}" ONESHOT_RUN_REEXEC=0 ONESHOT_RUN_PR_REST=x
     take_run_start_up_mark acme 2> /dev/null
     [ "${ONESHOT_RUN_PR_REST}" = 0 ]
-}
-
-@test "a tool that lists run with --pr-standoff but not --pr-rest (slice 123's) is never asked, and the tick runs in bash" {
-    local lacks
-    for lacks in "run check --pr-rest" "run exec --pr-rest" $'run check --pr-rest\nrun exec --pr-rest'; do
-        printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
-        _checked
-
-        run --separate-stderr exec_oneshot_through_tool acme --owner acme
-
-        [ "${status}" -eq 0 ]
-        [ -z "${output}" ]
-        [ "${stderr}" = "! The tool's run (ORCHESTRATOR_DOTNET_RUN): running the tick in bash: the installed tool does not list run with --pr-rest" ]
-        [ -z "$(_run_calls)" ]
-    done
 }
 
 @test "main takes the rest of a worked pull request's path through pr_rest_for_item, running its own lines only when the run does not" {

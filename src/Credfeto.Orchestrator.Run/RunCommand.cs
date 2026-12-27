@@ -43,4 +43,7 @@ public sealed record RunCommand(
     public bool PrStandOff { get; init; }
 
     public bool PrRest { get; init; }
+
+    // --issue-path (slice 125 of 128): the loop also takes an Issue's path from its fingerprint on (IssuePath)
+    public bool IssuePath { get; init; }
 }

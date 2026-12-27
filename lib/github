@@ -1350,6 +1350,44 @@ pr_standoff_for_item() {
 # path, so main runs it itself. A run that gave no usable answer skips the item (after run_pr_rest's warning); a
 # death the run met is this shell's, with the message main's die gives, and an arithmetic error bash's own read of
 # the UNKNOWN-merge-state record or the needs-approval notice's recorded time would meet ends main as it would.
+# Takes Issue #<id> of <repository>'s path from its fingerprint on through the tool's run (run_issue_path, slice 125 of
+# 128 of #252) for loop item <index>, given <issue json>, <trusted logins>, <plan approved> and <plan approved or later>.
+# Returns 0 to work the Issue, main's issue_fp and issue_idle_advance set (dynamic scoping); 1 when the Issue is skipped
+# this tick, logged, counted and recorded; 2 when bash takes the path itself
+issue_path_for_item() {
+    run_issue_path "$@"
+    case "$?" in
+        0) ;;
+        2)
+            count_error=$((count_error + 1))
+            item_status_log+=("$(record_item_status "Issue" "$2" "$3" "the tool's run gave no usable answer - skipping this item for now")")
+            return 1
+            ;;
+        *) return 2 ;;
+    esac
+    case "${_ISSUE_PATH}" in
+        work)
+            # shellcheck disable=SC2034  # main's locals (dynamic scoping), read by its work block
+            issue_fp="${_ISSUE_PATH_FP}"
+            # shellcheck disable=SC2034  # as above
+            [ "${_ISSUE_PATH_ADVANCE}" != 1 ] || issue_idle_advance=1
+            [ -z "${_ISSUE_PATH_MESSAGE}" ] || info "${_ISSUE_PATH_MESSAGE}"
+            return 0
+            ;;
+        died) die "Failed to compute fingerprint for Issue #$2 in $3" ;;
+        unchanged)
+            info "${_ISSUE_PATH_MESSAGE}"
+            count_unchanged=$((count_unchanged + 1))
+            ;;
+        *)
+            warn "${_ISSUE_PATH_MESSAGE}"
+            count_error=$((count_error + 1))
+            ;;
+    esac
+    item_status_log+=("$(record_item_status "Issue" "$2" "$3" "${_ISSUE_PATH_STATUS}")")
+    return 1
+}
+
 pr_rest_for_item() {
     local outcome="" reason=""
     _PR_REST="" _PR_REST_REASON=""
