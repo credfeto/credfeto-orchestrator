@@ -27,10 +27,11 @@ public sealed partial class IssuePath
             + " automation's idle-invocation budget ("
             + request.MaxIdle.ToString(CultureInfo.InvariantCulture)
             + ") is exhausted. Blocking this issue until a human investigates.";
+        string withDiagnostic = this.WithLastDiagnostic(request: request, reason: reason);
 
         return this.Block(
             request: request,
-            reason: this.WithLastDiagnostic(request: request, reason: reason),
+            reason: withDiagnostic,
             status: "idle budget exhausted with plan approved but no progress - blocking"
         );
     }
@@ -43,10 +44,11 @@ public sealed partial class IssuePath
             + " times to produce an implementation plan, but none was posted. Check agent transcripts / orchestrator"
             + " logs for a session ending without output. Blocking this issue until a human investigates; removing"
             + " Blocked grants a fresh idle budget.";
+        string withDiagnostic = this.WithLastDiagnostic(request: request, reason: reason);
 
         return this.Block(
             request: request,
-            reason: this.WithLastDiagnostic(request: request, reason: reason),
+            reason: withDiagnostic,
             status: "idle budget exhausted with no plan ever posted - blocking"
         );
     }
@@ -60,16 +62,15 @@ public sealed partial class IssuePath
             + " applied - self-healing by applying it now. "
             + (request.HasBoard ? PlanApprovalBoardInstruction : PlanApprovalCommentInstruction);
 
-        if (
-            this.ApplyWithReason(request: request, reason: reason)
-            && !this._tools.Mark(request: request, kind: PLAN_BLOCK)
-        )
+        bool applied = this.ApplyWithReason(request: request, reason: reason);
+
+        if (applied && !this._tools.Mark(request: request, kind: PLAN_BLOCK))
         {
-            this._tools.Warn(
+            string warning =
                 "Failed to write plan-block self-heal marker for Issue #"
-                    + request.Number
-                    + " - a human clearing Blocked without approving may see it re-applied once more than intended"
-            );
+                + request.Number
+                + " - a human clearing Blocked without approving may see it re-applied once more than intended";
+            this._tools.Warn(warning);
         }
 
         return IssuePathDecision.Notified(
@@ -117,7 +118,8 @@ public sealed partial class IssuePath
             return true;
         }
 
-        this._tools.Warn("Failed to verify Blocked label on " + Prefix(request) + " after retry");
+        string warning = "Failed to verify Blocked label on " + Prefix(request) + " after retry";
+        this._tools.Warn(warning);
 
         return false;
     }
@@ -130,11 +132,11 @@ public sealed partial class IssuePath
 
         if (counts is not { } known)
         {
-            this._tools.Warn(
+            string unread =
                 "Could not read the invocation counters of "
-                    + Prefix(request)
-                    + ": the runaway-blocked marker is not written this time"
-            );
+                + Prefix(request)
+                + ": the runaway-blocked marker is not written this time";
+            this._tools.Warn(unread);
 
             return;
         }
@@ -146,11 +148,11 @@ public sealed partial class IssuePath
 
         if (!this._tools.Mark(request: request, kind: RUNAWAY_BLOCKED))
         {
-            this._tools.Warn(
+            string unwritten =
                 "Failed to write runaway-blocked marker for "
-                    + Prefix(request)
-                    + ": invocation budget will not auto-reset once a human clears the Blocked label"
-            );
+                + Prefix(request)
+                + ": invocation budget will not auto-reset once a human clears the Blocked label";
+            this._tools.Warn(unwritten);
         }
     }
 

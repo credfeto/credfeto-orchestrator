@@ -15,7 +15,8 @@ public sealed partial class IssuePath
 
         if (!known)
         {
-            this._tools.Warn("Failed to check for a human-driven PR for " + Prefix(request) + SKIPPING);
+            string failed = "Failed to check for a human-driven PR for " + Prefix(request) + SKIPPING;
+            this._tools.Warn(failed);
 
             return IssuePathDecision.Skipped(
                 counter: ErrorCounter,
@@ -28,12 +29,11 @@ public sealed partial class IssuePath
             return null;
         }
 
-        this._tools.Info(Prefix(request) + ": PR #" + human + " is being developed by a human - standing off");
+        string standingOff = Prefix(request) + ": PR #" + human + " is being developed by a human - standing off";
+        this._tools.Info(standingOff);
+        string status = "linked PR #" + human + " is being developed by a human - standing off";
 
-        return IssuePathDecision.Skipped(
-            counter: HumanDrivenCounter,
-            status: "linked PR #" + human + " is being developed by a human - standing off"
-        );
+        return IssuePathDecision.Skipped(counter: HumanDrivenCounter, status: status);
     }
 
     // false when it could not be told; number is the human's pull request, null for none

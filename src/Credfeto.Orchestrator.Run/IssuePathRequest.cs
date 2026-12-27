@@ -114,13 +114,11 @@ public sealed record IssuePathRequest(
     {
         string text = Text(value);
 
-        if (StringComparer.Ordinal.Equals(x: text, y: "true") || StringComparer.Ordinal.Equals(x: text, y: "1"))
+        return text switch
         {
-            return true;
-        }
-
-        return StringComparer.Ordinal.Equals(x: text, y: "false") || StringComparer.Ordinal.Equals(x: text, y: "0")
-            ? false
-            : null;
+            "true" or "1" => true,
+            "false" or "0" => false,
+            _ => null,
+        };
     }
 }

@@ -36,7 +36,9 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
     public bool HasGitDirectory(IssuePathRequest request)
     {
-        return Directory.Exists(Path.Combine(path1: request.CheckoutDirectory, path2: ".git"));
+        string gitDirectory = Path.Combine(path1: request.CheckoutDirectory, path2: ".git");
+
+        return Directory.Exists(gitDirectory);
     }
 
     public string? CurrentBranch(IssuePathRequest request)
@@ -79,7 +81,7 @@ public sealed partial class IssuePathTools : IIssuePathTools
             arguments: ["open-pr-count", "--repo", request.Repository, "--head", branch]
         );
 
-        return status == 0 && Digits().IsMatch(text) && text.Length < 10
+        return status == 0 && Digits.IsMatch(text) && text.Length < 10
             ? int.Parse(s: text, provider: CultureInfo.InvariantCulture)
             : null;
     }
@@ -167,11 +169,19 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
     public string SavedFingerprint(IssuePathRequest request)
     {
-        string path = Path.Combine(path1: request.SessionDirectory, path2: "Issue_" + request.Number + ".fingerprint");
+        string fileName = "Issue_" + request.Number + ".fingerprint";
+        string path = Path.Combine(path1: request.SessionDirectory, path2: fileName);
 
         try
         {
-            return File.Exists(path) ? Text(File.ReadAllBytes(path)) : string.Empty;
+            if (!File.Exists(path))
+            {
+                return string.Empty;
+            }
+
+            byte[] content = File.ReadAllBytes(path);
+
+            return Text(content);
         }
         catch (IOException)
         {
@@ -192,18 +202,23 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
     public string? Truncate(IssuePathRequest request, string text)
     {
+        byte[] command = Bytes(request.Command);
+        string maxLength = MAX_DISPLAY_LENGTH.ToString(CultureInfo.InvariantCulture);
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
+            request.Command,
+            "discord",
+            "truncate",
+            "--max-length",
+            maxLength
+        );
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
+        byte[] input = Bytes(text + "\n");
         ChildOutput output = ChildProcess.ReadFromInputQuietly(
-            path: Bytes(request.Command),
-            arguments: Words(
-                request.Command,
-                "discord",
-                "truncate",
-                "--max-length",
-                MAX_DISPLAY_LENGTH.ToString(CultureInfo.InvariantCulture)
-            ),
-            environment: ProcessEnvironment.ReadOwn(),
+            path: command,
+            arguments: arguments,
+            environment: environment,
             blockedSignals: 0,
-            input: Bytes(text + "\n")
+            input: input
         );
 
         return output is { Started: true, Status: 0 } ? Text(output.Output.Span) : null;
@@ -223,28 +238,34 @@ public sealed partial class IssuePathTools : IIssuePathTools
             return false;
         }
 
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
+            "gh",
+            "issue",
+            "view",
+            request.Number,
+            "--repo",
+            request.Repository,
+            "--json",
+            "labels",
+            "--jq",
+            "[.labels[].name] | index(\"Blocked\") != null"
+        );
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
         ChildOutput output = ChildProcess.Capture(
             path: gh,
-            arguments: Words(
-                "gh",
-                "issue",
-                "view",
-                request.Number,
-                "--repo",
-                request.Repository,
-                "--json",
-                "labels",
-                "--jq",
-                "[.labels[].name] | index(\"Blocked\") != null"
-            ),
-            environment: ProcessEnvironment.ReadOwn(),
+            arguments: arguments,
+            environment: environment,
             blockedSignals: 0
         );
 
-        return output.Started
-            && Array.Exists(Text(output.Output.Span).Split('\n'), line =>
-                StringComparer.Ordinal.Equals(x: line, y: "true")
-            );
+        if (!output.Started)
+        {
+            return false;
+        }
+
+        string[] lines = Text(output.Output.Span).Split('\n');
+
+        return Array.Exists(array: lines, match: line => StringComparer.Ordinal.Equals(x: line, y: "true"));
     }
 
     public void CreateBlockedLabel(IssuePathRequest request)
@@ -271,19 +292,21 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
         if (gh is not null)
         {
+            IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
+                "gh",
+                "issue",
+                "comment",
+                request.Number,
+                "--repo",
+                request.Repository,
+                "--body",
+                body
+            );
+            IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
             _ = ChildProcess.Run(
                 path: gh,
-                arguments: Words(
-                    "gh",
-                    "issue",
-                    "comment",
-                    request.Number,
-                    "--repo",
-                    request.Repository,
-                    "--body",
-                    body
-                ),
-                environment: ProcessEnvironment.ReadOwn(),
+                arguments: arguments,
+                environment: environment,
                 discardOutput: false,
                 blockedSignals: 0
             );
@@ -319,12 +342,10 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
         foreach (string directory in path.Split(':'))
         {
-            string candidate = Path.Combine(path1: directory.Length == 0 ? "." : directory, path2: name);
+            string folder = directory.Length == 0 ? "." : directory;
+            string candidate = Path.Combine(path1: folder, path2: name);
 
-            if (
-                File.Exists(candidate)
-                && (File.GetUnixFileMode(candidate) & UnixFileMode.UserExecute) != UnixFileMode.None
-            )
+            if (File.Exists(candidate) && File.GetUnixFileMode(candidate).HasFlag(UnixFileMode.UserExecute))
             {
                 return Bytes(candidate);
             }
@@ -340,12 +361,10 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
         if (sleep is not null)
         {
-            _ = ChildProcess.RunAsIs(
-                path: sleep,
-                arguments: Words("sleep", seconds.ToString(CultureInfo.InvariantCulture)),
-                environment: ProcessEnvironment.ReadOwn(),
-                blockedSignals: 0
-            );
+            string delay = seconds.ToString(CultureInfo.InvariantCulture);
+            IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words("sleep", delay);
+            IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
+            _ = ChildProcess.RunAsIs(path: sleep, arguments: arguments, environment: environment, blockedSignals: 0);
         }
     }
 
@@ -385,5 +404,5 @@ public sealed partial class IssuePathTools : IIssuePathTools
     }
 
     [GeneratedRegex(pattern: "^[0-9]+$", options: RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex Digits();
+    private static partial Regex Digits { get; }
 }
