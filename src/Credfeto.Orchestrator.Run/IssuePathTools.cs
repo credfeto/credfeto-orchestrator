@@ -22,7 +22,9 @@ public sealed class IssuePathTools : IIssuePathTools
 
     public bool HasGitDirectory(IssuePathRequest request)
     {
-        return Directory.Exists(Path.Combine(path1: request.CheckoutDirectory, path2: ".git"));
+        string gitDirectory = Path.Combine(path1: request.CheckoutDirectory, path2: ".git");
+
+        return Directory.Exists(gitDirectory);
     }
 
     public string? CurrentBranch(IssuePathRequest request)
@@ -128,11 +130,19 @@ public sealed class IssuePathTools : IIssuePathTools
 
     public string SavedFingerprint(IssuePathRequest request)
     {
-        string path = Path.Combine(path1: request.SessionDirectory, path2: "Issue_" + request.Number + ".fingerprint");
+        string fileName = "Issue_" + request.Number + ".fingerprint";
+        string path = Path.Combine(path1: request.SessionDirectory, path2: fileName);
 
         try
         {
-            return File.Exists(path) ? Text(File.ReadAllBytes(path)) : string.Empty;
+            if (!File.Exists(path))
+            {
+                return string.Empty;
+            }
+
+            byte[] content = File.ReadAllBytes(path);
+
+            return Text(content);
         }
         catch (IOException)
         {

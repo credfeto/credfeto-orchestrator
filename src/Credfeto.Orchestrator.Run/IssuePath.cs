@@ -49,13 +49,14 @@ public sealed class IssuePath
     public IssuePathDecision Decide(IssuePathRequest request)
     {
         string fingerprint;
+        string planApproved = request.PlanApproved ? "true" : "false";
 
         try
         {
             fingerprint = this._fingerprints.Issue(
                 issueJson: request.IssueJson,
                 trustedLoginsJson: request.TrustedLogins,
-                planApproved: request.PlanApproved ? "true" : "false",
+                planApproved: planApproved,
                 schemaVersion: request.SchemaVersion
             );
         }
@@ -180,10 +181,12 @@ public sealed class IssuePath
             return false;
         }
 
+        string trustedLoginsJson = request.TrustedLogins.Length == 0 ? "null" : request.TrustedLogins;
+
         PredicateAnswer signedOff = IssuePredicates.HasHumanPlanApproval(
             issueJson: request.IssueJson,
             meLogin: request.Me,
-            trustedLoginsJson: request.TrustedLogins.Length == 0 ? "null" : request.TrustedLogins
+            trustedLoginsJson: trustedLoginsJson
         );
 
         return signedOff.Problem is null && !signedOff.Holds;
@@ -207,13 +210,15 @@ public sealed class IssuePath
 
     private static byte[] Answer(IssuePathDecision decision)
     {
+        string idleAdvance = decision.IdleAdvance ? "1" : "0";
+
         return Encoding.UTF8.GetBytes(
             "issue\0"
                 + decision.Verdict
                 + "\0"
                 + decision.Fingerprint
                 + "\0"
-                + (decision.IdleAdvance ? "1" : "0")
+                + idleAdvance
                 + "\0"
                 + decision.Message
                 + "\0"

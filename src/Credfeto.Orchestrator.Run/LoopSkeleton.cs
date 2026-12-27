@@ -621,13 +621,30 @@ public sealed class LoopSkeleton
         bool? approved = Flag(fields[12]);
         bool? orLater = Flag(fields[13]);
 
-        if (index is null || schema is null || maxIdle is null || approved is null || orLater is null)
-        {
-            return null;
-        }
+        return index is null || schema is null || maxIdle is null || approved is null || orLater is null
+            ? null
+            : ReadIssueRequest(
+                fields: fields,
+                index: index.Value,
+                schema: schema.Value,
+                maxIdle: maxIdle.Value,
+                approved: approved.Value,
+                orLater: orLater.Value
+            );
+    }
 
+    // The request in the fields after "issue", its numbers and flags already read
+    private static IssuePathRequest ReadIssueRequest(
+        List<byte[]> fields,
+        int index,
+        int schema,
+        int maxIdle,
+        bool approved,
+        bool orLater
+    )
+    {
         return new(
-            Index: index.Value,
+            Index: index,
             Number: Encoding.UTF8.GetString(fields[1]),
             Repository: Encoding.UTF8.GetString(fields[2]),
             Command: Encoding.UTF8.GetString(fields[3]),
@@ -635,11 +652,11 @@ public sealed class LoopSkeleton
             SessionDirectory: Encoding.UTF8.GetString(fields[5]),
             CharacterType: Encoding.UTF8.GetString(fields[6]),
             Collation: Encoding.UTF8.GetString(fields[7]),
-            SchemaVersion: schema.Value,
-            MaxIdle: maxIdle.Value,
+            SchemaVersion: schema,
+            MaxIdle: maxIdle,
             Me: Encoding.UTF8.GetString(fields[11]),
-            PlanApproved: approved.Value,
-            PlanApprovedOrLater: orLater.Value,
+            PlanApproved: approved,
+            PlanApprovedOrLater: orLater,
             TrustedLogins: Encoding.UTF8.GetString(fields[14]),
             IssueJson: Encoding.UTF8.GetString(fields[8])
         );
@@ -648,12 +665,11 @@ public sealed class LoopSkeleton
     // "true" or "false", as bash's board reads print them; null for anything else
     private static bool? Flag(byte[] field)
     {
-        if (field.AsSpan().SequenceEqual("true"u8))
-        {
-            return true;
-        }
+        ReadOnlySpan<byte> value = field;
+        bool isTrue = value.SequenceEqual("true"u8);
+        bool? whenNotTrue = value.SequenceEqual("false"u8) ? false : null;
 
-        return field.AsSpan().SequenceEqual("false"u8) ? false : null;
+        return isTrue ? true : whenNotTrue;
     }
 
     // The request in the fields after "rest" (the index first), or null when the index or a set mark is not one
