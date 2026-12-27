@@ -2449,7 +2449,8 @@ STUBEOF
 
 @test "main passes unchanged count of 1 to no-work notification when a single issue fingerprint is unchanged" {
     setup_main_mocks
-    stub_plan_already_self_heal_marked
+    # shellcheck disable=SC2016  # expanded by the stub: $4 is the answer file
+    tool_stub_answer_run 'printf "%s\0" issue skip "" 0 unchanged "unchanged - skipping" "" "" > "$4"' run issue-path
     priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }

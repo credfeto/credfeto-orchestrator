@@ -49,7 +49,7 @@ _state_tool_read() {
 
 # Asks the tool whether the item's <type>_<id>.<kind> marker is present (state marker, through _state_tool_read):
 # returns 0 when it is, 1 when it is not, and 2 (unknown) when the tool gives no answer. Shared by
-# runaway_blocked_marked, issue_plan_block_marked, issue_blocked_replan_marked and background_stall_marked.
+# runaway_blocked_marked, issue_blocked_replan_marked and background_stall_marked.
 _state_marker_present() {
     local item_type="$1" item_id="$2" kind="$3" state_tool_output state_tool_status
     _state_tool_read marker --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
@@ -779,48 +779,6 @@ blocked_marker_file_path() {
     printf '%s/%s_%s.blocked' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
 }
 
-# Returns the path to the per-Issue "plan self-heal already applied" marker - set once oneshot
-# auto-blocks an Issue whose plan comment was never followed by a human approval AND never
-# received the Blocked label (#1286, see issue_plan_awaiting_human_approval /
-# block_issue_for_unapplied_plan_approval in lib/github-status). Bounds the self-heal to firing at
-# MOST ONCE per drift episode: if a human later clears Blocked without approving, the marker
-# (still present) tells oneshot NOT to re-add it - mirroring the automation-vs-human precedent set
-# by MAX_PR_ENV_AUTO_UNBLOCKS/try_auto_unblock_env_diagnosed_pr above, and specifically avoiding a
-# repeat of the #1115 incident (a bot re-adding Blocked under two hours after a human cleared it,
-# with zero activity in between). Unlike blocked_marker_file_path just above - which is cleared on
-# every "observed open + unblocked" tick to re-arm Discord notification - THIS marker must SURVIVE
-# that exact observation; clearing it there would defeat its only purpose.
-issue_plan_block_marker_file_path() {
-    local item_id="$1"
-    printf '%s/Issue_%s.plan-block' "${SESSION_BASE_DIR}" "${item_id}"
-}
-
-# Returns 0 (true) if the self-heal marker above is present for this Issue, 1 if it is not, and 2 (unknown) when the
-# tool gives no answer, as the tool looks (state marker --kind plan-block, through _state_marker_present), as for the
-# other markers below.
-issue_plan_block_marked() {
-    _state_marker_present Issue "$1" plan-block
-}
-
-# Writes the self-heal marker, through the tool (state mark, through _state_tool_marked; always, since slice 86 of
-# ~108). Best-effort: a failure to write only means a future human-cleared unblock might see one avoidable extra
-# self-heal attempt, not that anything breaks now. Returns 0 either way, as the bash did.
-mark_issue_plan_block() {
-    local item_id="$1"
-    _state_tool_marked Issue "${item_id}" plan-block \
-        || warn "Failed to write plan-block self-heal marker for Issue #${item_id} - a human clearing Blocked without approving may see it re-applied once more than intended"
-}
-
-# Clears the self-heal marker once the Issue genuinely advances (its plan is approved), so a
-# LATER, unrelated plan-revision drift episode is not wrongly suppressed by a stale marker left
-# over from a fully resolved earlier episode. Call once plan_approved is observed true. The tool removes it (state
-# clear, through _state_tool_cleared; always, since slice 86 of ~108); it is asked again on every tick the plan is
-# approved. Returns 0 either way, as the bash did: a marker kept only holds back a later self-heal Blocked.
-clear_issue_plan_block_marker() {
-    _state_tool_cleared Issue "$1" plan-block
-    return 0
-}
-
 # Returns the path to the per-Issue "Blocked with no plan, re-invoked to plan" marker. It limits
 # that recovery to once per Blocked spell: an Issue the agent blocked to wait on a human answer
 # also has no plan yet, and re-planning it every tick would only re-ask the same question.
@@ -861,7 +819,7 @@ clear_issue_blocked_replan_marker() {
 # this six times over 5.5 hours (every invocation here is fresh and non-resumed, so "wait for a
 # Monitor notification" after ending the turn is never actually honoured - the backgrounded
 # process and the container both die with the turn) before being wrongly auto-Blocked for "no
-# progress". Unlike issue_plan_block_marker_file_path above, this is deliberately overwritten
+# progress". Unlike the plan-block marker (the tool's, run issue-path), this is deliberately overwritten
 # (not accumulated) every invocation to reflect only the MOST RECENT session's outcome - read by
 # the next invocation's prompt builder to inject an explicit warning, and implicitly cleared the
 # moment a session produces a result that doesn't match (including genuine progress).

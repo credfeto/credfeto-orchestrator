@@ -60,18 +60,6 @@ prompt_exceeds_max_chars() {
     return 2
 }
 
-# Output the approval instruction for step 4 of build_issue_claude_md, for the self-healing Blocked reason in
-# lib/github-status (block_issue_for_unapplied_plan_approval). It stays in bash with the plan-approval gate; the tool's copy is
-# the PlanApprovalInstructionBoard and PlanApprovalInstructionComment templates, and test/oneshot-dotnet-prompts.bats
-# fails if the two differ.
-_build_plan_approval_instruction() {
-    if [ -n "${_WF_PROJECT_ID}" ]; then
-        printf 'A human must review the plan, set the Workflow board status to "Approved", and remove the Blocked label to approve it.'
-    else
-        printf 'A human collaborator must review the plan, post an approval comment after it (a line that says approved or lgtm, with no "not", "if" or question mark on that line), and remove the Blocked label.'
-    fi
-}
-
 # Outputs the pre-commit results section for a session (#1785), from the pre-check oneshot ran
 # before it (prepare_precheck_section, lib/podman). kind "pr" reports on the PR's head; kind
 # "main" reports the default branch's baseline to an Issue session about to branch from it.

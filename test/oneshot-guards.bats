@@ -252,33 +252,6 @@ load oneshot_helper
     [ ! -f "${SESSION_BASE_DIR}/Issue_99.runaway-blocked" ]
 }
 
-# --- issue_plan_block marker (#1286) ----------------------------------------
-
-@test "issue_plan_block_marked is false when no marker file exists" {
-    run issue_plan_block_marked 42
-    [ "${status}" -ne 0 ]
-}
-
-@test "mark_issue_plan_block writes the marker and issue_plan_block_marked then reports it" {
-    mark_issue_plan_block 42
-    [ -f "${SESSION_BASE_DIR}/Issue_42.plan-block" ]
-    run issue_plan_block_marked 42
-    [ "${status}" -eq 0 ]
-}
-
-@test "clear_issue_plan_block_marker removes the marker" {
-    mark_issue_plan_block 42
-    clear_issue_plan_block_marker 42
-    [ ! -f "${SESSION_BASE_DIR}/Issue_42.plan-block" ]
-    run issue_plan_block_marked 42
-    [ "${status}" -ne 0 ]
-}
-
-@test "clear_issue_plan_block_marker is a no-op when no marker exists" {
-    run clear_issue_plan_block_marker 42
-    [ "${status}" -eq 0 ]
-}
-
 # --- fingerprinting --------------------------------------------------------
 
 @test "hash_sha256 is deterministic and matches the known SHA-256 of 'hello'" {

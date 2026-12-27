@@ -1,63 +1,190 @@
+using System;
 using System.Collections.Generic;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// IssuePath's reads as a test sets them, each call recorded by name
+// IssuePath's reads and writes as a test sets them: each call recorded by name, each info and warn line and comment kept
 internal sealed class FakeIssuePathTools : IIssuePathTools
 {
     public List<string> Calls { get; } = [];
+
+    public List<string> Lines { get; } = [];
+
+    public List<string> Comments { get; } = [];
 
     public bool GitDirectory { get; set; } = true;
 
     public string? Branch { get; set; } = "main";
 
+    public bool Fetched { get; set; } = true;
+
+    public int? OnOrigin { get; set; } = 0;
+
+    public string? Changes { get; set; } = string.Empty;
+
+    public bool CheckedOut { get; set; } = true;
+
+    public bool Rebased { get; set; } = true;
+
     public string? Stale { get; set; }
+
+    public int? OpenCount { get; set; } = 1;
 
     public (int Total, int Idle)? Counts { get; set; } = (0, 0);
 
-    public bool? Marked { get; set; } = true;
+    // The plan-block marker's answer
+    public bool? PlanBlock { get; set; } = true;
+
+    public bool Marks { get; set; } = true;
 
     public string Saved { get; set; } = string.Empty;
 
+    public string Diagnostic { get; set; } = string.Empty;
+
+    // How many live reads of the labels show Blocked missing before one shows it
+    public int LabelMisses { get; set; }
+
+    public string? Candidates { get; set; } = string.Empty;
+
+    // The pull requests the bot has a commit on; any other has none; null for commits that cannot be read
+    public HashSet<string>? BotPullRequests { get; set; } = [with(StringComparer.Ordinal)];
+
+    public void Info(string message)
+    {
+        this.Lines.Add("info: " + message);
+    }
+
+    public void Warn(string message)
+    {
+        this.Lines.Add("warn: " + message);
+    }
+
     public bool HasGitDirectory(IssuePathRequest request)
     {
-        this.Calls.Add("git-dir");
-
-        return this.GitDirectory;
+        return this.Record(name: "git-dir", answer: this.GitDirectory);
     }
 
     public string? CurrentBranch(IssuePathRequest request)
     {
-        this.Calls.Add("current-branch");
-
-        return this.Branch;
+        return this.Record(name: "current-branch", answer: this.Branch);
     }
 
     public string? StaleIssueBranch(IssuePathRequest request)
     {
-        this.Calls.Add("stale-issue-branch");
+        return this.Record(name: "stale-issue-branch", answer: this.Stale);
+    }
 
-        return this.Stale;
+    public int? OpenPullRequestCount(IssuePathRequest request, string branch)
+    {
+        return this.Record(name: "open-pr-count " + branch, answer: this.OpenCount);
+    }
+
+    public bool FetchPrune(IssuePathRequest request)
+    {
+        return this.Record(name: "fetch-prune", answer: this.Fetched);
+    }
+
+    public int? OriginBranchExists(IssuePathRequest request, string branch)
+    {
+        return this.Record(name: "origin-branch-exists " + branch, answer: this.OnOrigin);
+    }
+
+    public string? PorcelainStatus(IssuePathRequest request)
+    {
+        return this.Record(name: "porcelain-status", answer: this.Changes);
+    }
+
+    public bool ForceCheckoutMain(IssuePathRequest request)
+    {
+        return this.Record(name: "checkout main", answer: this.CheckedOut);
+    }
+
+    public bool RebaseOntoOriginMain(IssuePathRequest request)
+    {
+        return this.Record(name: "rebase", answer: this.Rebased);
     }
 
     public (int Total, int Idle)? InvocationCounts(IssuePathRequest request)
     {
-        this.Calls.Add("invocations");
-
-        return this.Counts;
+        return this.Record(name: "invocations", answer: this.Counts);
     }
 
-    public bool? PlanBlockMarked(IssuePathRequest request)
+    public bool? Marked(IssuePathRequest request, string kind)
     {
-        this.Calls.Add("plan-block");
+        return this.Record(name: "marker " + kind, answer: this.PlanBlock);
+    }
 
-        return this.Marked;
+    public bool Mark(IssuePathRequest request, string kind)
+    {
+        return this.Record(name: "mark " + kind, answer: this.Marks);
+    }
+
+    public bool Clear(IssuePathRequest request, string kind)
+    {
+        return this.Record(name: "clear " + kind, answer: true);
     }
 
     public string SavedFingerprint(IssuePathRequest request)
     {
-        this.Calls.Add("saved-fingerprint");
+        return this.Record(name: "saved-fingerprint", answer: this.Saved);
+    }
 
-        return this.Saved;
+    public string LastDiagnostic(IssuePathRequest request)
+    {
+        return this.Record(name: "last-diagnostic", answer: this.Diagnostic);
+    }
+
+    public string? Truncate(IssuePathRequest request, string text)
+    {
+        return this.Record(name: "truncate", answer: text);
+    }
+
+    public void AddBlockedLabel(IssuePathRequest request)
+    {
+        this.Calls.Add("add Blocked");
+    }
+
+    public bool BlockedLabelIsLive(IssuePathRequest request)
+    {
+        this.Calls.Add("Blocked live?");
+
+        if (this.LabelMisses == 0)
+        {
+            return true;
+        }
+
+        --this.LabelMisses;
+
+        return false;
+    }
+
+    public void CreateBlockedLabel(IssuePathRequest request)
+    {
+        this.Calls.Add("create Blocked");
+    }
+
+    public void Comment(IssuePathRequest request, string body)
+    {
+        this.Calls.Add("comment");
+        this.Comments.Add(body);
+    }
+
+    public string? StandOffCandidates(IssuePathRequest request)
+    {
+        return this.Record(name: "standoff-candidates", answer: this.Candidates);
+    }
+
+    public bool? HasBotAuthoredCommit(IssuePathRequest request, string number)
+    {
+        this.Calls.Add("commits " + number);
+
+        return this.BotPullRequests?.Contains(number);
+    }
+
+    private T Record<T>(string name, T answer)
+    {
+        this.Calls.Add(name);
+
+        return answer;
     }
 }

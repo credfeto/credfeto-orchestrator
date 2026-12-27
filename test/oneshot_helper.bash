@@ -37,7 +37,6 @@ setup_main_mocks() {
     set_repo_context()          { return 0; }
     ensure_rules_current()      { return 0; }
     ensure_repo_current()       { return 0; }
-    recover_orphaned_branch()   { return 1; }
     resolve_resumable_issue_branch() { return 1; }
     try_nonagentic_rebase()     { return 1; }
     # The item-branch checkout and the pre-flight failure record (#1914) are tested with real git
@@ -145,21 +144,6 @@ setup_main_mocks() {
             *) printf 'unreachable\0%s\0' "${url}" ;;
         esac
     }
-}
-
-# Stubs an Issue's plan-comment state as "posted, awaiting approval, but already self-heal-marked":
-# the ONLY fingerprint-unchanged Issue state that still reaches the terminal "unchanged" fallback,
-# since a plan-less Issue now re-pokes (a real invocation) instead. Call this in any test whose own
-# subject is unrelated to plan/idle state (an orphaned/resumable-branch check, a no-work
-# notification count) so it keeps landing on "unchanged" without being confused by the no-plan-yet
-# path. Stubs issue_json_has_plan_comment directly rather than requiring every caller to also
-# hand-craft a fetch_issue_json fixture with a real "## Implementation Plan" comment: safe because
-# issue_plan_block_marked's stubbed "already marked" short-circuits oneshot's self-heal elif before
-# issue_plan_awaiting_human_approval (which is what would otherwise care about the comment body) is
-# ever called.
-stub_plan_already_self_heal_marked() {
-    issue_plan_block_marked() { return 0; }
-    issue_json_has_plan_comment() { return 0; }
 }
 
 make_gpg_stubs() {

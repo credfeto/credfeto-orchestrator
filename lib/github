@@ -1341,6 +1341,51 @@ pr_standoff_for_item() {
     pr_standoff_verdict "${pr_json}" "${trusted_logins}"
 }
 
+# Takes Issue #<id> of <repository>'s path from its board read on through the tool (run issue-path, slices 125 and 126
+# of 128 of #252), given <issue json>, <trusted logins>, <plan approved> and <plan approved or later>: the plan-block
+# marker, the fingerprint, the unchanged-fingerprint tree with the plan gate, its Blocked writes and self-heal, and the
+# stand-off from a pull request a human is developing. The tool prints their info and warn lines; this sends the Discord
+# blocked notice after a Blocked write. Returns 0 to work the Issue, main's issue_fp and issue_idle_advance set (dynamic
+# scoping); 1 when it is skipped this tick, counted and recorded, also when the tool gave no usable answer (it may have
+# written, so nothing is redone); dies as main did when the tool says so
+issue_path_for_item() {
+    local answer status=0 board=0 trusted_users
+    local -a fields=()
+    trusted_users=$(trusted_users_from "$4") || trusted_users=""
+    [ -z "${_WF_PROJECT_ID}" ] || board=1
+    if answer=$(mktemp); then
+        printf '%s\0' "$1" "$2" "${ORCHESTRATOR_CMD}" "${REPO_WORK_DIR}" "${SESSION_BASE_DIR}" \
+            "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" "${FINGERPRINT_SCHEMA_VERSION}" \
+            "${MAX_ISSUE_IDLE_INVOCATIONS}" "${MAX_ISSUE_TOTAL_INVOCATIONS}" "${_GH_ME}" "$5" "$6" "${board}" "$4" \
+            "${trusted_users}" "${ORCHESTRATOR_CFWF_MCP_URL:-}" "${PR_CREATOR_LOGIN:-}" "${GIT_USER_EMAIL:-}" \
+            "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" "$3" \
+            | "${ORCHESTRATOR_CMD}" run issue-path --answer "${answer}" || status=$?
+        [ "${status}" -ne 0 ] || mapfile -d '' -t fields < "${answer}"
+        rm -f "${answer}"
+    fi
+    case "${#fields[@]}:${fields[0]:-}:${fields[1]:-}:${fields[3]:-}:${fields[4]:-}" in
+        8:issue:work:[01]:)
+            # shellcheck disable=SC2034  # main's locals (dynamic scoping), read by its work block
+            issue_fp="${fields[2]}"
+            # shellcheck disable=SC2034  # as above
+            [ "${fields[3]}" != 1 ] || issue_idle_advance=1
+            return 0
+            ;;
+        8:issue:died:0:) die "${fields[7]}" ;;
+        8:issue:skip:0:unchanged) count_unchanged=$((count_unchanged + 1)) ;;
+        8:issue:skip:0:human-driven) count_human_driven=$((count_human_driven + 1)) ;;
+        8:issue:skip:0:error) count_error=$((count_error + 1)) ;;
+        *)
+            warn "${ORCHESTRATOR_CMD} run issue-path gave no usable answer for Issue #$1 in $2 (exit ${status}) - skipping this item for now"
+            count_error=$((count_error + 1))
+            fields[5]="the tool gave no usable answer - skipping this item for now" fields[6]=""
+            ;;
+    esac
+    [ -z "${fields[6]}" ] || notify_discord_blocked_item "Issue" "$1" "${fields[6]}"
+    item_status_log+=("$(record_item_status "Issue" "$1" "$2" "${fields[5]}")")
+    return 1
+}
+
 # The rest of main's direct pull-request path (slice 124 of ~128 of #252) for pull request <number> in <repository>,
 # the loop's item <index>, with <priority> (main's item_priority), whose stand-off check found no one to stand off for: the tool's run takes it when its
 # stand-off check answered none (run_pr_rest, lib/pinned-exec), from the review and issue comment reads to the Work
@@ -1350,44 +1395,6 @@ pr_standoff_for_item() {
 # path, so main runs it itself. A run that gave no usable answer skips the item (after run_pr_rest's warning); a
 # death the run met is this shell's, with the message main's die gives, and an arithmetic error bash's own read of
 # the UNKNOWN-merge-state record or the needs-approval notice's recorded time would meet ends main as it would.
-# Takes Issue #<id> of <repository>'s path from its fingerprint on through the tool's run (run_issue_path, slice 125 of
-# 128 of #252) for loop item <index>, given <issue json>, <trusted logins>, <plan approved> and <plan approved or later>.
-# Returns 0 to work the Issue, main's issue_fp and issue_idle_advance set (dynamic scoping); 1 when the Issue is skipped
-# this tick, logged, counted and recorded; 2 when bash takes the path itself
-issue_path_for_item() {
-    run_issue_path "$@"
-    case "$?" in
-        0) ;;
-        2)
-            count_error=$((count_error + 1))
-            item_status_log+=("$(record_item_status "Issue" "$2" "$3" "the tool's run gave no usable answer - skipping this item for now")")
-            return 1
-            ;;
-        *) return 2 ;;
-    esac
-    case "${_ISSUE_PATH}" in
-        work)
-            # shellcheck disable=SC2034  # main's locals (dynamic scoping), read by its work block
-            issue_fp="${_ISSUE_PATH_FP}"
-            # shellcheck disable=SC2034  # as above
-            [ "${_ISSUE_PATH_ADVANCE}" != 1 ] || issue_idle_advance=1
-            [ -z "${_ISSUE_PATH_MESSAGE}" ] || info "${_ISSUE_PATH_MESSAGE}"
-            return 0
-            ;;
-        died) die "Failed to compute fingerprint for Issue #$2 in $3" ;;
-        unchanged)
-            info "${_ISSUE_PATH_MESSAGE}"
-            count_unchanged=$((count_unchanged + 1))
-            ;;
-        *)
-            warn "${_ISSUE_PATH_MESSAGE}"
-            count_error=$((count_error + 1))
-            ;;
-    esac
-    item_status_log+=("$(record_item_status "Issue" "$2" "$3" "${_ISSUE_PATH_STATUS}")")
-    return 1
-}
-
 pr_rest_for_item() {
     local outcome="" reason=""
     _PR_REST="" _PR_REST_REASON=""
