@@ -211,19 +211,19 @@ public sealed class IssuePath
     private static byte[] Answer(IssuePathDecision decision)
     {
         string idleAdvance = decision.IdleAdvance ? "1" : "0";
-
-        return Encoding.UTF8.GetBytes(
+        string answer =
             "issue\0"
-                + decision.Verdict
-                + "\0"
-                + decision.Fingerprint
-                + "\0"
-                + idleAdvance
-                + "\0"
-                + decision.Message
-                + "\0"
-                + decision.Status
-                + "\0"
-        );
+            + decision.Verdict
+            + "\0"
+            + decision.Fingerprint
+            + "\0"
+            + idleAdvance
+            + "\0"
+            + decision.Message
+            + "\0"
+            + decision.Status
+            + "\0";
+
+        return Encoding.UTF8.GetBytes(answer);
     }
 }
