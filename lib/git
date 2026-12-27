@@ -637,54 +637,6 @@ prune_autostashes() {
     done
 }
 
-# Returns 0 if the repo was on a branch that no longer exists on origin AND has been
-# reset to main; returns 1 in all other cases (repo absent, already on main, branch still
-# live on remote, or any git failure or read the tool gives no answer to, with a warning where
-# a read of origin's branch or the checkout's changes fails).  Performs its own fetch --prune because it is
-# called before ensure_repo_current in the fingerprint-skip path.
-recover_orphaned_branch() {
-    [ -d "${REPO_WORK_DIR}/.git" ] || return 1
-
-    local current_branch
-    current_branch=$(checkout_current_branch 2> /dev/null) || return 1
-    [ "${current_branch}" = "main" ] && return 1
-
-    fetch_origin_prune quiet || return 1
-
-    # Only a definite "not on origin" (1) is orphaned: git's 128 or no answer from the tool must never lead to the
-    # forced checkout below, which discards local work
-    local exists_status=0
-    origin_branch_exists "${current_branch}" || exists_status=$?
-    case "${exists_status}" in
-        0) return 1 ;;
-        1) ;;
-        *)
-            warn "Could not read whether branch '${current_branch}' for ${REPO_FULL} still exists on origin - leaving the checkout as it is"
-            return 1
-            ;;
-    esac
-
-    # checkout -f below has no dirty-tree check of its own - warn first so a discarded branch's
-    # work leaves a trace a human could search for (#1281). A listing that cannot be read leaves
-    # the checkout alone: nothing is discarded that could not be listed.
-    local dirty_status
-    if ! dirty_status=$(checkout_porcelain_status); then
-        warn "Could not list the uncommitted changes on orphaned branch '${current_branch}' for ${REPO_FULL} - leaving the checkout as it is"
-        return 1
-    fi
-    if [ -n "${dirty_status}" ]; then
-        warn "Branch '${current_branch}' for ${REPO_FULL} is orphaned (no longer exists on origin) AND has uncommitted changes that are about to be discarded by the recovery below - this usually means a prior session's commit never landed (e.g. its backgrounding attempt was denied by a container hook and misread as still running, #1281). Files affected:
-$(printf '%s' "${dirty_status}" | head -20)"
-    fi
-
-    warn "Branch '${current_branch}' no longer exists on origin for ${REPO_FULL} - returning to main"
-    force_checkout_branch main \
-        || die "Failed to switch to main after orphaned branch '${current_branch}' for ${REPO_FULL}"
-    rebase_onto_origin_main \
-        || die "Failed to rebase origin/main after orphaned branch recovery for ${REPO_FULL}"
-    return 0
-}
-
 # Outputs the boundary-safe regex matching this repo's issue-branch naming convention
 # (<type>/<issue-number>, optionally followed by "-<slug>") for the given issue number. Used in
 # bash by dirty_branch_belongs_to_item above; find_stale_issue_branch below and the stand-off
@@ -700,12 +652,10 @@ issue_branch_regex() {
 
 # Detects a branch on origin matching issue_branch_regex for this issue that has commits ahead
 # of origin/main - the signature of an agent session that pushed work for this issue and then
-# died before opening a pull request (#1262). Performs no fetch of its own: called both from the
-# fingerprint-unchanged skip decision (where the remote refs are those of the last fetch: either
-# recover_orphaned_branch's own, when a session left the checkout off main, or the previous work
-# block's, since ensure_repo_current returns the checkout to main) and, for the authoritative
-# answer, from the work block right after ensure_repo_current's own fetch - see oneshot and its
-# "#1262 review" comment for why the second call exists.
+# died before opening a pull request (#1262). Performs no fetch of its own: called, for the
+# authoritative answer, from the work block right after ensure_repo_current's own fetch - see
+# oneshot and its "#1262 review" comment. The fingerprint-unchanged skip decision makes the same
+# read in the tool (run issue-path), against the remote refs of the last fetch.
 # Outputs the branch name (without the "origin/" prefix) and returns 0 when found; returns 1
 # when the repo has never been cloned locally, no branch matches the convention, or the only
 # match has no commits ahead of origin/main, as the tool answers it (_git_tool_answers). The caller's locale goes with

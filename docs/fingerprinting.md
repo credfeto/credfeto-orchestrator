@@ -134,10 +134,12 @@ for the exact rule on when to bump it.
 An unchanged fingerprint means the Issue's own GitHub-visible state hasn't moved - but that's
 not quite the same as "nothing needs to happen." Four situations bypass the skip even when the
 fingerprint matches, all checked immediately after the fingerprint comparison, before oneshot
-gives up on the Issue for this tick:
+gives up on the Issue for this tick. Since slice 126 of 128 of #252 the tool makes all four
+decisions and their writes (`credfeto-orchestrator run issue-path`, called by `issue_path_for_item`
+in `lib/github`):
 
 - **An orphaned local checkout.** If the orchestrator's own local clone was left checked out on
-  a branch that no longer exists on origin (`recover_orphaned_branch`, `lib/git`) - most often
+  a branch that no longer exists on origin (the tool's orphaned-branch recovery) - most often
   because a human deleted a merged or abandoned branch - the checkout is reset to `main` and the
   Issue is re-run so a fresh session can pick up cleanly.
 - **A stalled Issue branch on origin ([#1262](https://github.com/credfeto/credfeto-orchestrator/issues/1262)).**
@@ -147,7 +149,7 @@ gives up on the Issue for this tick:
   board-approval bug above, but for "work is provably in flight" instead of "a human approved
   this." `find_stale_issue_branch` (`lib/git`) detects the candidate branch from local git state
   alone (no extra network cost in the common case, since it's checked right after
-  `recover_orphaned_branch`, which already fetches whenever the checkout isn't already on
+  the orphaned-branch recovery, which already fetches whenever the checkout isn't already on
   `main`); `resolve_resumable_issue_branch` (`lib/github`) wraps it with one `gh pr list --head
   <branch> --state open` call - paid only when a candidate exists - to confirm no pull request
   already covers it, a check the bot-authorship-based stand-offs elsewhere can't make since they
@@ -162,17 +164,17 @@ gives up on the Issue for this tick:
   visible effect was a comment - e.g. a status update, or a correction like "Blocked will not
   clear itself automatically" - and never pushed a branch. Once that comment lands, the Issue's
   own fields stop changing forever, exactly like the board-approval bug above, but here the plan
-  *is* approved and nothing resumable exists to detect. `issue_should_advance_unchanged`
-  (`lib/github-status`) re-invokes a plan-approved Issue up to `MAX_ISSUE_IDLE_INVOCATIONS` tries
+  *is* approved and nothing resumable exists to detect. The tool
+  re-invokes a plan-approved Issue up to `MAX_ISSUE_IDLE_INVOCATIONS` tries
   (mirroring the PR-side idle budget) instead of skipping forever; once that budget is exhausted
   with still no PR opened, the Issue is marked `Blocked` for a human rather than silently
   re-attempted every tick indefinitely.
 - **An Issue with no plan ever posted at all ([#1427](https://github.com/credfeto/credfeto-orchestrator/issues/1427)).**
   Distinct from the case above: here there is no plan to be approved or not, e.g. the agent was
   Blocked by an environment failure before planning ever started, and a human later unblocked it.
-  `issue_should_advance_unchanged` treats this the same as a plan-approved Issue for the idle
+  The tool treats this the same as a plan-approved Issue for the idle
   budget, re-invoking it to actually produce a plan; once that budget is exhausted with still no
-  plan posted, it is marked `Blocked` via `block_issue_for_idle_exhausted_no_plan`. The one
+  plan posted, it is marked `Blocked` with a reason saying so. The one
   remaining silent case is a plan that *was* posted and is awaiting a human decision: that is the
   correct, silent "waiting on a human" behaviour, unchanged, and self-heals separately if the
   agent forgot to apply `Blocked` for it.

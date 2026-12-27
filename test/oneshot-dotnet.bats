@@ -55,7 +55,7 @@ make_orchestrator_cmd_stub() {
     run grep -rnE "${switch}([^_]|\$)" "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
     [ "${status}" -eq 1 ]
     # The plan-approval predicates run no jq of their own, and no area is switched any more
-    [ "$(declare -f issue_json_has_plan_comment issue_json_has_human_plan_approval _plan_predicate_with_orchestrator_cmd \
+    [ "$(declare -f issue_json_has_plan_comment _plan_predicate_with_orchestrator_cmd \
         | grep -cw jq)" = 0 ]
     run grep -rn '_orchestrator_cmd_area_on' "${REPO_ROOT}/oneshot" "${REPO_ROOT}/lib"
     [ "${status}" -eq 1 ]

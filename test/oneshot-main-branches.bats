@@ -11,7 +11,7 @@ load oneshot_helper
 # Set by set_repo_context (lib/git) through source_oneshot; declared so shellcheck, which does not follow load, sees them
 declare -g OWNER REPO
 
-# --- recover_orphaned_branch unit tests ----------------------------------------
+# --- git isolation guards -----------------------------------------------------
 
 # Regression guard for the tests below (#1169 incident): they exercise real git
 # plumbing (clone/commit/push/rebase) against a local bare "remote" fixture using the
@@ -48,132 +48,6 @@ declare -g OWNER REPO
     run git -C "${fixture_dir}" rev-parse --show-toplevel
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"not a git repository"* ]]
-}
-
-# Sets up a local bare "remote" and clones it into REPO_WORK_DIR so that
-# recover_orphaned_branch can perform real git operations without network calls.
-@test "recover_orphaned_branch returns 1 when repo directory does not exist" {
-    REPO_WORK_DIR="${TEST_TMP}/nonexistent/repo"
-    run recover_orphaned_branch
-    [ "${status}" -eq 1 ]
-}
-
-@test "recover_orphaned_branch returns 1 when repo is on main" {
-    setup_local_git_remote >/dev/null
-    run recover_orphaned_branch
-    [ "${status}" -eq 1 ]
-}
-
-@test "recover_orphaned_branch returns 1 when branch still exists on remote" {
-    local remote_dir
-    remote_dir=$(setup_local_git_remote)
-    git -C "${REPO_WORK_DIR}" checkout -b feature/active >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin feature/active >/dev/null 2>&1
-
-    run recover_orphaned_branch
-    [ "${status}" -eq 1 ]
-
-    local current_branch
-    current_branch=$(git -C "${REPO_WORK_DIR}" branch --show-current)
-    [ "${current_branch}" = "feature/active" ]
-}
-
-@test "recover_orphaned_branch returns 0 and resets to main when branch is gone from remote" {
-    local remote_dir
-    remote_dir=$(setup_local_git_remote)
-    git -C "${REPO_WORK_DIR}" checkout -b feature/merged >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin feature/merged >/dev/null 2>&1
-    git -C "${remote_dir}" branch -D feature/merged >/dev/null 2>&1
-
-    run recover_orphaned_branch
-    [ "${status}" -eq 0 ]
-
-    local current_branch
-    current_branch=$(git -C "${REPO_WORK_DIR}" branch --show-current)
-    [ "${current_branch}" = "main" ]
-}
-
-@test "recover_orphaned_branch does not warn about discarded work when the tree is clean (#1281)" {
-    # Regression guard: the #1281 discard-visibility warning must only fire when there is
-    # actually something about to be lost - the overwhelmingly common case (a branch merged and
-    # deleted, working tree clean) must stay exactly as quiet as before.
-    local remote_dir
-    remote_dir=$(setup_local_git_remote)
-    git -C "${REPO_WORK_DIR}" checkout -b feature/clean-merged >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin feature/clean-merged >/dev/null 2>&1
-    git -C "${remote_dir}" branch -D feature/clean-merged >/dev/null 2>&1
-
-    run recover_orphaned_branch
-    [ "${status}" -eq 0 ]
-    [[ "${output}" != *"uncommitted changes"* ]]
-}
-
-@test "recover_orphaned_branch output warns about the orphaned branch name" {
-    local remote_dir
-    remote_dir=$(setup_local_git_remote)
-    git -C "${REPO_WORK_DIR}" checkout -b feature/gone >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin feature/gone >/dev/null 2>&1
-    git -C "${remote_dir}" branch -D feature/gone >/dev/null 2>&1
-
-    run recover_orphaned_branch
-    [[ "${output}" == *"feature/gone"* ]]
-    [[ "${output}" == *"no longer exists on origin"* ]]
-}
-
-@test "recover_orphaned_branch returns 0 and resets to main when branch is gone from remote and working tree has unstaged changes" {
-    local remote_dir
-    remote_dir=$(setup_local_git_remote)
-    git -C "${REPO_WORK_DIR}" checkout -b feature/dirty >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin feature/dirty >/dev/null 2>&1
-    git -C "${remote_dir}" branch -D feature/dirty >/dev/null 2>&1
-    printf 'unstaged change\n' >> "${REPO_WORK_DIR}/CHANGELOG.md"
-
-    run recover_orphaned_branch
-    [ "${status}" -eq 0 ]
-
-    local current_branch
-    current_branch=$(git -C "${REPO_WORK_DIR}" branch --show-current)
-    [ "${current_branch}" = "main" ]
-}
-
-@test "recover_orphaned_branch warns before discarding uncommitted changes on an orphaned branch (#1281)" {
-    # The actual silent-discard mechanism #1281 documents: checkout -f below has no dirty-tree
-    # check of its own, so a session whose commit never landed (e.g. its backgrounding attempt
-    # was denied and misread as still running) loses real work with no trace. This asserts the
-    # trace now exists - the branch name, the reason, and the affected file are all named.
-    local remote_dir
-    remote_dir=$(setup_local_git_remote)
-    git -C "${REPO_WORK_DIR}" checkout -b feature/dirty-warned >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin feature/dirty-warned >/dev/null 2>&1
-    git -C "${remote_dir}" branch -D feature/dirty-warned >/dev/null 2>&1
-    printf 'unstaged change\n' >> "${REPO_WORK_DIR}/CHANGELOG.md"
-
-    run recover_orphaned_branch
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"feature/dirty-warned"* ]]
-    [[ "${output}" == *"uncommitted changes"* ]]
-    [[ "${output}" == *"CHANGELOG.md"* ]]
-}
-
-@test "recover_orphaned_branch warns before discarding an untracked (never-added) file on an orphaned branch (#1281)" {
-    local remote_dir
-    remote_dir=$(setup_local_git_remote)
-    git -C "${REPO_WORK_DIR}" checkout -b feature/untracked-warned >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin feature/untracked-warned >/dev/null 2>&1
-    git -C "${remote_dir}" branch -D feature/untracked-warned >/dev/null 2>&1
-    printf 'new file\n' > "${REPO_WORK_DIR}/new-untracked-file.txt"
-
-    run recover_orphaned_branch
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"uncommitted changes"* ]]
-    [[ "${output}" == *"new-untracked-file.txt"* ]]
 }
 
 # --- ensure_repo_current: return to main before every item (#1909) -------------
@@ -723,215 +597,7 @@ make_dirty_branch_checkout() {
     [[ ! "chore/1439-unrelated" =~ ${pattern} ]]
 }
 
-# --- main() integration: orphaned-branch fingerprint bypass --------------------
-
-@test "main re-runs issue with matching fingerprint when recover_orphaned_branch detects orphaned branch" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 0; }
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"orphaned branch"* ]]
-    [[ "${output}" == *"Found actionable Issue #42"* ]]
-}
-
-@test "main still skips issue with matching fingerprint when branch is not orphaned" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    stub_plan_already_self_heal_marked
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #42 in org/repo unchanged - skipping"* ]]
-    [[ "${output}" != *"Found actionable Issue #42"* ]]
-}
-
-# --- main() integration: stalled Issue branch bypass (#1262) -------------------
-
-@test "main re-runs issue with matching fingerprint when resolve_resumable_issue_branch finds a resumable branch (#1262)" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    resolve_resumable_issue_branch() { printf 'chore/42-fix\n'; return 0; }
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"branch 'chore/42-fix' has commits ahead of main and no open PR - resuming stalled work"* ]]
-    [[ "${output}" == *"Found actionable Issue #42"* ]]
-}
-
-@test "main still skips issue when resolve_resumable_issue_branch finds no resumable branch (already covered by a PR or no candidate) (#1262)" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    resolve_resumable_issue_branch() { return 1; }
-    stub_plan_already_self_heal_marked
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #42 in org/repo unchanged - skipping"* ]]
-    [[ "${output}" != *"Found actionable Issue #42"* ]]
-}
-
-# --- main() integration: pre-plan Issue idle-retry (#1427) --------------------
-
-@test "main re-invokes an Issue with no plan ever posted and matching fingerprint, within the idle budget (#1427)" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    resolve_resumable_issue_branch() { return 1; }
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [ -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"fingerprint unchanged with no plan ever posted, re-invoking to plan"* ]]
-    [[ "${output}" == *"Found actionable Issue #42"* ]]
-    # Idle counter bumped from 0 to 1 for this re-poke.
-    [ "$(cat "${SESSION_BASE_DIR}/Issue_42.invocations")" = "1 1" ]
-}
-
-@test "main blocks an Issue once the idle budget is exhausted with no plan ever posted (#1427)" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    resolve_resumable_issue_branch() { return 1; }
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-    save_issue_invocation_counts 42 4 "${MAX_ISSUE_IDLE_INVOCATIONS}"
-    export GH_CALL_LOG="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; case "$*" in *"--json labels"*) printf "true\n" ;; *"--json number"*) printf "[]\n" ;; esac; exit 0'
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"idle budget exhausted with no plan ever posted, blocking"* ]]
-    grep -q "issue comment 42 --repo org/repo --body This issue was re-invoked" "${GH_CALL_LOG}"
-    grep -q 'Blocked' "${GH_CALL_LOG}"
-}
-
-# --- main() integration: plan-approved Issue idle-retry (#1264) ---------------
-
-@test "main re-invokes a plan-approved Issue with matching fingerprint and no resumable branch, within the idle budget (#1264)" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    resolve_resumable_issue_branch() { return 1; }
-    issue_plan_approved() { printf 'true'; }
-    issue_plan_approved_or_later() { printf 'true'; }
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [ -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"fingerprint unchanged but plan approved - re-invoking to check progress"* ]]
-    [[ "${output}" == *"Found actionable Issue #42"* ]]
-    # Idle counter bumped from 0 to 1 for this re-poke.
-    [ "$(cat "${SESSION_BASE_DIR}/Issue_42.invocations")" = "1 1" ]
-}
-
-@test "main blocks a plan-approved Issue once the idle budget is exhausted with no progress (#1264)" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    resolve_resumable_issue_branch() { return 1; }
-    issue_plan_approved() { printf 'true'; }
-    issue_plan_approved_or_later() { printf 'true'; }
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-    save_issue_invocation_counts 42 4 "${MAX_ISSUE_IDLE_INVOCATIONS}"
-    export GH_CALL_LOG="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; case "$*" in *"--json labels"*) printf "true\n" ;; *"--json number"*) printf "[]\n" ;; esac; exit 0'
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"idle budget exhausted with plan approved but no progress - blocking"* ]]
-    grep -q "issue comment 42 --repo org/repo --body This issue's plan is approved" "${GH_CALL_LOG}"
-    grep -q 'Blocked' "${GH_CALL_LOG}"
-}
+# --- main() integration: an Issue's work and its stand-off count (#1517) --------
 
 @test "main works an Issue that has no PR of its own, with no repo-wide slot deferral (#1517)" {
     # The one-active-branch-or-PR rule is per user, so there is no check that any open PR in the
@@ -958,8 +624,8 @@ make_dirty_branch_checkout() {
 
 @test "main reports an Issue whose linked PR a human is developing as human-driven, not repo-active (#1517)" {
     # The credfeto-dotnet-repo-tools case: Issue #317's PR #318 was opened by the PR create bot
-    # and has only the owner's commits, so find_human_taken_over_pr_for_issue returns it. The
-    # Issue is skipped for that one reason, under the one label.
+    # and has only the owner's commits, so the tool (run issue-path) stands off. The Issue is
+    # skipped for that one reason, under the one label.
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":317,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
@@ -969,136 +635,18 @@ make_dirty_branch_checkout() {
         printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
     }
     issue_json_has_blocked_label() { return 1; }
-    find_human_taken_over_pr_for_issue() { printf '318'; }
+    # shellcheck disable=SC2016  # expanded by the stub: $4 is the answer file
+    tool_stub_answer_run 'printf "%s\0" issue skip "" 0 human-driven "linked PR #318 is being developed by a human - standing off" "" "" > "$4"' \
+        run issue-path
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #317 in org/repo: PR #318 is being developed by a human - standing off"* ]]
     [[ "${output}" == *"human-driven: 1"* ]]
     [[ "${output}" == *"repo-active: 0"* ]]
     [[ "${output}" != *"active-branch/PR slot occupied"* ]]
 }
 
-# --- main() integration: self-heal a plan posted without Blocked (#1286) ----
-
-@test "main self-heals an Issue whose plan was posted but Blocked was never applied" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    resolve_resumable_issue_branch() { return 1; }
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        # shellcheck disable=SC2016
-        printf '%s\n' '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[{"author":{"login":"testuser"},"body":"## Implementation Plan\n### Open questions\nNone, ready to proceed pending approval."}],"assignees":[],"milestone":null}'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-    export GH_CALL_LOG="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"plan posted but never marked Blocked - self-healing"* ]]
-    grep -q "issue comment 42 --repo org/repo" "${GH_CALL_LOG}"
-    grep -q 'add-label Blocked' "${GH_CALL_LOG}"
-    [ -f "${SESSION_BASE_DIR}/Issue_42.plan-block" ]
-}
-
-@test "main does not re-block an Issue whose plan-block marker is already set and Blocked has since been cleared by a human (#1115 regression guard)" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    resolve_resumable_issue_branch() { return 1; }
-    mkdir -p "${SESSION_BASE_DIR}"
-    touch "${SESSION_BASE_DIR}/Issue_42.plan-block"
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        # shellcheck disable=SC2016
-        printf '%s\n' '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[{"author":{"login":"testuser"},"body":"## Implementation Plan\n### Open questions\nNone, ready to proceed pending approval."}],"assignees":[],"milestone":null}'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-    export GH_CALL_LOG="${TEST_TMP}/gh_calls"
-    touch "${GH_CALL_LOG}"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; exit 0'
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"Issue #42 in org/repo unchanged - skipping"* ]]
-    [[ "${output}" != *"self-healing"* ]]
-    run grep -q 'add-label Blocked' "${GH_CALL_LOG}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "main clears a stale plan-block marker once the Issue's plan becomes approved (#1286)" {
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    resolve_resumable_issue_branch() { return 1; }
-    issue_plan_approved() { printf 'true'; }
-    issue_plan_approved_or_later() { printf 'true'; }
-    mkdir -p "${SESSION_BASE_DIR}"
-    touch "${SESSION_BASE_DIR}/Issue_42.plan-block"
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [ -f "${TEST_TMP}/claude_log" ]
-    [ ! -f "${SESSION_BASE_DIR}/Issue_42.plan-block" ]
-}
-
-@test "main clears a stale plan-block marker for a card that has already progressed past Approved (#1321)" {
-    # Regression coverage: the marker must clear once the plan is genuinely approved even when
-    # the board has since moved on to a later column, so the exact-match issue_plan_approved
-    # (which reads false here) must NOT be what gates this - only issue_plan_approved_or_later.
-    setup_main_mocks
-    recover_orphaned_branch() { return 1; }
-    resolve_resumable_issue_branch() { return 1; }
-    issue_plan_approved() { printf 'false'; }
-    issue_plan_approved_or_later() { printf 'true'; }
-    mkdir -p "${SESSION_BASE_DIR}"
-    touch "${SESSION_BASE_DIR}/Issue_42.plan-block"
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'same-fp\n'; }
-    load_issue_fingerprint()      { printf 'same-fp\n'; }
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [ ! -f "${SESSION_BASE_DIR}/Issue_42.plan-block" ]
-}
+# --- main() integration: the work block's CLAUDE.md inputs (#1262, #1326) -------
 
 @test "main threads a resumable stale branch into the generated CLAUDE.md even when the Issue's own fingerprint changed (#1262 review)" {
     # The fingerprint-unchanged skip-decision only runs when the fingerprint matched the saved
@@ -1106,7 +654,6 @@ make_dirty_branch_checkout() {
     # dying must still surface the existing branch to the freshly-invoked agent via the
     # work-block recomputation, or it would risk creating a duplicate branch.
     setup_main_mocks
-    recover_orphaned_branch() { return 1; }
     resolve_resumable_issue_branch() { printf 'chore/42-fix\n'; return 0; }
 
     # Captures the 7th positional argument specifically (not just "$*"): build_issue_claude_md's
@@ -1137,7 +684,6 @@ make_dirty_branch_checkout() {
 
 @test "main threads background_stall=true into the generated CLAUDE.md when the previous session stalled (#1326/#1335)" {
     setup_main_mocks
-    recover_orphaned_branch() { return 1; }
     resolve_resumable_issue_branch() { return 1; }
 
     local captured_arg8="${TEST_TMP}/build-issue-claude-md-arg8"
@@ -1166,7 +712,6 @@ make_dirty_branch_checkout() {
 
 @test "main threads background_stall=false into the generated CLAUDE.md when no marker exists (#1326/#1335)" {
     setup_main_mocks
-    recover_orphaned_branch() { return 1; }
     resolve_resumable_issue_branch() { return 1; }
 
     local captured_arg8="${TEST_TMP}/build-issue-claude-md-arg8-false"
@@ -1214,7 +759,6 @@ make_dirty_branch_checkout() {
     find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '%s\n' "${fixture_issue_json}"; }
     issue_json_has_blocked_label() { return 1; }
-    recover_orphaned_branch() { return 1; }
 
     # Fingerprint cached BEFORE the plan was approved on the board (own fields identical).
     local stale_fp
@@ -1234,53 +778,6 @@ make_dirty_branch_checkout() {
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"Issue #42 in org/repo unchanged"* ]]
     [[ "${output}" == *"Found actionable Issue #42"* ]]
-}
-
-@test "main re-invokes on board approval, then the fingerprint stabilises and the idle budget takes over (#1204, #1264)" {
-    setup_main_mocks
-    # shellcheck source=/dev/null
-    source "${REPO_ROOT}/lib/fingerprints"
-    # See the previous test for why this override is needed (REPO_FULL must track item_repo).
-    set_repo_context() { REPO_FULL="$1"; }
-
-    # Named to avoid colliding with main()'s own "local issue_json" (bash dynamic scoping).
-    local fixture_issue_json='{"title":"T","body":"B","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}'
-    priorities_feed_stub() {
-        printf '%s\n' '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '%s\n' "${fixture_issue_json}"; }
-    issue_json_has_blocked_label() { return 1; }
-    recover_orphaned_branch() { return 1; }
-
-    _WF_PROJECT_ID="PVT_test"
-    fetch_board_approved_items() { _WF_APPROVED_ITEMS["org/repo/42"]=1; }
-    # See the previous test for why this is stubbed directly (#1321 review).
-    issue_plan_approved_or_later() { printf 'true'; }
-
-    # Pre-existing on-disk fingerprint, as if cached before the plan was approved. Real
-    # save_issue_fingerprint/load_issue_fingerprint (via the re-source above) so state genuinely
-    # persists across the two ticks below, the same as it would across two real oneshot runs.
-    local stale_fp
-    stale_fp=$(fingerprint_issue_json "${fixture_issue_json}" '["credfeto"]' "false")
-    save_issue_fingerprint 42 "${stale_fp}"
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Found actionable Issue #42"* ]]
-    # The post-invocation save must have recorded plan_approved=true, or the fingerprint would
-    # keep looking "changed" every tick instead of stabilising.
-    local saved_fp
-    saved_fp=$(load_issue_fingerprint 42)
-    [ "${saved_fp}" != "${stale_fp}" ]
-
-    # The fingerprint itself has now stabilised (matches on the next tick) - but since the plan
-    # is approved, this no longer means silence forever: it means the idle-invocation budget
-    # takes over instead (#1264), re-poking a bounded number of times rather than looping
-    # infinitely or going permanently quiet.
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"fingerprint unchanged but plan approved - re-invoking to check progress"* ]]
 }
 
 # --- human-driven PR stand-off integration (#1131) -----------------------------
@@ -1308,23 +805,6 @@ make_dirty_branch_checkout() {
     [[ "${output}" == *"Found actionable Issue #200"* ]]
 }
 
-@test "main stands off an issue whose PR a human has taken over (#1131)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    issue_json_has_blocked_label() { return 1; }
-    find_human_taken_over_pr_for_issue() { printf '167'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #164 in org/repo: PR #167 is being developed by a human - standing off"* ]]
-    [[ "${output}" != *"Found actionable"* ]]
-    [[ "${output}" == *"human-driven: 1"* ]]
-}
-
 @test "main still works another issue in the same repo after a human-driven stand-off (#1131)" {
     setup_main_mocks
     priorities_feed_stub() {
@@ -1333,38 +813,21 @@ make_dirty_branch_checkout() {
     find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
-    find_human_taken_over_pr_for_issue() {
-        if [ "$1" = "164" ]; then
-            printf '167'
-            return 0
-        fi
-        return 1
-    }
+    # shellcheck disable=SC2016  # expanded by the stub: $4 is the answer file
+    tool_stub_answer_run 'mapfile -d "" -t f
+        if [ "${f[0]}" = 164 ]; then
+            printf "%s\0" issue skip "" 0 human-driven "linked PR #167 is being developed by a human - standing off" "" "" > "$4"
+        else
+            printf "%s\0" issue work 2:stub 0 "" "" "" "" > "$4"
+        fi' run issue-path
 
     run main
     [ "${status}" -eq 0 ]
     # Issue #164 is stood off, but the repo is NOT marked active...
-    [[ "${output}" == *"Issue #164 in org/repo: PR #167 is being developed by a human - standing off"* ]]
+    [[ "${output}" != *"Found actionable Issue #164"* ]]
     [[ "${output}" != *"repo already has active work"* ]]
     # ...so issue #200 in the same repo is still worked.
     [[ "${output}" == *"Found actionable Issue #200 in org/repo"* ]]
-}
-
-@test "main skips the item (not the run) when the human-takeover check fails transiently (#1131)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    issue_json_has_blocked_label() { return 1; }
-    find_human_taken_over_pr_for_issue() { return 2; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to check for a human-driven PR for Issue #164 in org/repo"* ]]
-    [[ "${output}" != *"Found actionable"* ]]
-    [[ "${output}" == *"errors: 1"* ]]
 }
 
 @test "main stands off a human-driven PR from the priorities feed without marking the repo active (#1131)" {

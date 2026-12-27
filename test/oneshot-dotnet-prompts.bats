@@ -240,11 +240,3 @@ container-log=/log" ]
     [ ! -f "${TEST_TMP}/claude_md_log" ]
     [[ "${output}" == *"Could not build the session prompt for Issue #6 in org/repo - skipping this item for now"* ]]
 }
-
-@test "_build_plan_approval_instruction, the one prompt text left in bash, is word for word the tool's two templates (#252)" {
-    local templates="${REPO_ROOT}/src/Credfeto.Orchestrator.Prompts/Templates"
-    _WF_PROJECT_ID=PVT_x
-    [ "$(_build_plan_approval_instruction)" = "$(tail -n +2 "${templates}/PlanApprovalInstructionBoard.md")" ]
-    _WF_PROJECT_ID=""
-    [ "$(_build_plan_approval_instruction)" = "$(tail -n +2 "${templates}/PlanApprovalInstructionComment.md")" ]
-}

@@ -34,6 +34,7 @@
   </PropertyGroup>
   <Import Project="$(SolutionDir)UnitTests.props" Condition="Exists('$(SolutionDir)UnitTests.props')" />
   <ItemGroup>
+    <ProjectReference Include="../Credfeto.Orchestrator.Prompts/Credfeto.Orchestrator.Prompts.csproj" />
     <ProjectReference Include="../Credfeto.Orchestrator.Run/Credfeto.Orchestrator.Run.csproj" />
   </ItemGroup>
   <ItemGroup>

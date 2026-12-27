@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -79,10 +80,29 @@ public static class Program
 
     private static Task<int> RunOneshotAsync(string[] args, CancellationToken cancellationToken)
     {
+        if (IssuePathCommand.Matches(args) && OperatingSystem.IsLinux())
+        {
+            return RunIssuePathAsync(args: args, cancellationToken: cancellationToken);
+        }
+
         return RunCommandRunner
             .CreateDefault(rawArguments: ProcessArguments.ReadOwn)
             .RunAsync(args: args, output: Console.Out, error: Console.Error, cancellationToken: cancellationToken)
             .AsTask();
+    }
+
+    // run issue-path (slice 126 of 128 of #252): an Issue's path for oneshot, its request on stdin
+    [SupportedOSPlatform("linux")]
+    private static async Task<int> RunIssuePathAsync(string[] args, CancellationToken cancellationToken)
+    {
+        await using Stream input = Console.OpenStandardInput();
+
+        return await IssuePathCommand.RunAsync(
+            args: args,
+            input: input,
+            error: Console.Error,
+            cancellationToken: cancellationToken
+        );
     }
 
     private static void Signal(PosixSignalContext context, TaskCompletionSource signalled)

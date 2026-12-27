@@ -96,7 +96,7 @@ source "${ONESHOT_DIR}/lib/pinned-exec" \
 # pr_json_assigned_to_another, dirty_branch_owned_by_queued_item,
 # pr_standoff_verdict and issue_standoff_verdict are declared in lib/github. ensure_rules_current, ensure_repo_current,
 # checkout_item_branch, checkout_head_sha, dirty_branch_belongs_to_item, autostash_dirty_checkout,
-# prune_autostashes, recover_orphaned_branch, find_stale_issue_branch, try_nonagentic_rebase, checkout_current_branch,
+# prune_autostashes, find_stale_issue_branch, try_nonagentic_rebase, checkout_current_branch,
 # checkout_has_uncommitted_changes, origin_branch_exists, checkout_porcelain_status, checkout_changed_file_count,
 # checkout_stash_head, autostashes_beyond_keep and git_commits_behind are declared in lib/git.
 # check_required_tools and hash_sha256 are declared in lib/core.
@@ -121,10 +121,8 @@ source "${ONESHOT_DIR}/lib/pinned-exec" \
 # block_pr_for_idle_exhausted_failure,
 # pr_json_has_unaddressed_review_request, block_pr_for_idle_exhausted_review,
 # block_pr_for_idle_exhausted_no_progress, pr_json_needs_review_approval,
-# pr_should_advance_unchanged, issue_should_advance_unchanged,
-# issue_blocked_without_plan_needs_replan,
-# block_issue_for_idle_exhausted_no_progress, and block_issue_for_idle_exhausted_no_plan are
-# declared in lib/github-status.
+# pr_should_advance_unchanged and issue_blocked_without_plan_needs_replan are declared in
+# lib/github-status.
 # github_incident_open, repo_is_container_repository, github_packages_incident_open and
 # pr_waits_for_github_registry are declared in lib/github-health.
 # find_ai_instructions is declared in lib/git.
@@ -144,9 +142,8 @@ source "${ONESHOT_DIR}/lib/pinned-exec" \
 # _wf_status_ordinal, sync_pr_workflow_status_from_linked_issues, coarse_status_for_substatus, and
 # priority_for_labels are declared in lib/workflow-board.
 
-# _build_plan_approval_instruction, build_precheck_section, build_issue_claude_md,
-# build_pr_claude_md, build_issue_prompt, build_pr_prompt and prompt_exceeds_max_chars are declared
-# in lib/prompts.
+# build_precheck_section, build_issue_claude_md, build_pr_claude_md, build_issue_prompt, build_pr_prompt and
+# prompt_exceeds_max_chars are declared in lib/prompts.
 
 # run_claude_fresh, handle_claude_is_error, handle_claude_permission_denials,
 # setup_cgroup_leaf, cleanup_dangling_images, stop_ssh_agent, preload_ssh_keys,
@@ -403,7 +400,6 @@ main() {
     local skip_repo is_skipped original_issue_id pr_idle_advance issue_idle_advance
     local open_pr pr_json pr_state pr_fp saved_fp merge_state branch_name pr_review_comments pr_issue_comments pivot_closing_issue
     local issue_json issue_state issue_fp saved_issue_fp plan_approved plan_approved_or_later
-    local has_plan_comment issue_path_status
     local ai_instructions container_ai_instructions prompt claude_md_content prompts_built post_fp
     local post_pr_fp_ok post_issue_fp_ok post_issue_fp
     local pr_has_unaddressed_comment review_pipeline_finished
@@ -411,10 +407,9 @@ main() {
     local ensure_repo_current_status trusted_logins item_branch item_head_sha preflight_image_sha preflight_failures
     local dirty_owner dirty_owner_rc dirty_skip_reason
     local standoff_pr standoff_rc closed_takeover_marker closed_pr_tagged_marker
-    local stale_issue_branch resumable_branch
+    local stale_issue_branch
     local background_stall
-    local capped_reset_status pr_rest_status pr_idle_status pr_advance_status issue_advance_status plan_block_status rate_limit_status
-    local plan_comment_status
+    local capped_reset_status pr_rest_status pr_idle_status pr_advance_status rate_limit_status
     local -a _filtered_repos
 
     while run_loop_next_item "${item_index}" "${item_count}"; do
@@ -1101,167 +1096,19 @@ main() {
                 plan_approved=$(issue_plan_approved "${item_repo}" "${item_id}")
                 # plan_approved_or_later is the ordinal-aware sibling of plan_approved above - see
                 # its header comment in lib/workflow-board for why the two must stay separate.
-                # plan_approved itself keeps feeding only fingerprint_issue_json (below), whose
+                # plan_approved itself keeps feeding only the Issue's fingerprint (the tool's), whose
                 # exact-match semantics are baked into every saved fingerprint and must never
-                # change. Every other decision below - including issue_should_advance_unchanged -
+                # change. Every other decision the tool takes - including the idle advance -
                 # uses plan_approved_or_later instead, so a card that has moved on past Approved is
                 # never treated as still-unapproved partway through this same if/elif chain.
                 # Computed eagerly here (not lazily at each use) because it is needed
                 # unconditionally just below, for every Issue.
                 plan_approved_or_later=$(issue_plan_approved_or_later "${item_id}")
-                # The plan-block self-heal marker (#1286) only needs to survive across a human
-                # clearing Blocked WITHOUT approving; once the plan is genuinely approved - including
-                # a card that has since moved on past Approved to Development/AI Review/etc, which is
-                # exactly the case the exact-match plan_approved misses - any earlier unapplied-
-                # Blocked drift episode is fully resolved, so clear it now rather than risk it
-                # wrongly suppressing self-heal on a LATER, unrelated plan revision (#1321 review).
-                [ "${plan_approved_or_later}" = "true" ] && clear_issue_plan_block_marker "${item_id}"
-                # The tool's run takes the path from here to the human stand-off check when it can (#252 slice 125)
-                issue_path_status=0
-                issue_path_for_item "$((item_index - 1))" "${item_id}" "${item_repo}" "${issue_json}" \
-                    "${trusted_logins}" "${plan_approved}" "${plan_approved_or_later}" || issue_path_status=$?
-                [ "${issue_path_status}" -ne 1 ] || continue
-                if [ "${issue_path_status}" -eq 2 ]; then
-                    issue_fp=$(fingerprint_issue_json "${issue_json}" "${trusted_logins}" "${plan_approved}") \
-                        || die "Failed to compute fingerprint for Issue #${item_id} in ${item_repo}"
-                    saved_fp=$(load_issue_fingerprint "${item_id}")
-                fi
-
-                if [ "${issue_path_status}" -eq 2 ] && [ -n "${saved_fp}" ] && [ "${issue_fp}" = "${saved_fp}" ]; then
-                    # Computed here, not eagerly above, so a fingerprint-CHANGED Issue (about to
-                    # get a fresh invocation anyway) never pays for a jq pass whose result nothing
-                    # on that path reads. Read by issue_should_advance_unchanged below and the two
-                    # elif branches further down (plan-awaiting-approval self-heal,
-                    # idle-exhausted-with-no-plan escalation). Unconditional even though it is a
-                    # no-op whenever plan_approved_or_later is already "true" (nothing below then
-                    # reads it): matches this loop's "freshly recomputed every iteration, no
-                    # conditional skips" convention for exactly this class of per-item local (see
-                    # plan_approved_or_later's own header comment above and the stale-local bugs it
-                    # cites) rather than trade one cheap jq call for a fragile shortcut a later
-                    # change could silently start relying on.
-                    has_plan_comment=false
-                    plan_comment_status=0
-                    issue_json_has_plan_comment "${issue_json}" || plan_comment_status=$?
-                    if [ "${plan_comment_status}" -eq 2 ]; then
-                        # The tool could not say whether the Issue has a plan (unknown): it is neither re-invoked,
-                        # blocked nor self-healed this tick, since each of those turns on the answer
-                        warn "Skipping Issue #${item_id} in ${item_repo}: could not tell whether it has a plan - retrying next tick"
-                        count_error=$((count_error + 1))
-                        item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "could not tell whether it has a plan - skipping this item for now")")
-                        continue
-                    fi
-                    [ "${plan_comment_status}" -ne 0 ] || has_plan_comment=true
-                    if recover_orphaned_branch; then
-                        info "Issue #${item_id} in ${item_repo}: fingerprint unchanged but repo was on an orphaned branch - re-running"
-                    elif resumable_branch=$(resolve_resumable_issue_branch "${item_id}"); then
-                        # A stalled Issue branch: a prior agent session pushed a branch for this
-                        # issue and died before opening a pull request (#1262). This is only a
-                        # cheap heuristic gate on whether to re-run at all; the authoritative branch
-                        # name threaded into the generated CLAUDE.md is recomputed later, after
-                        # ensure_repo_current's fetch, in case origin/main has moved since.
-                        info "Issue #${item_id} in ${item_repo}: fingerprint unchanged but branch '${resumable_branch}' has commits ahead of main and no open PR - resuming stalled work"
-                    elif issue_advance_status=0; issue_should_advance_unchanged "${item_id}" "${plan_approved_or_later}" \
-                        "${has_plan_comment}" || issue_advance_status=$?; [ "${issue_advance_status}" -eq 0 ]; then
-                        # A plan-approved Issue whose last invocation produced no durable change at
-                        # all (no new comment, no branch, no PR - e.g. only a status-update
-                        # comment), OR an Issue that never had a plan posted at all (e.g. Blocked by
-                        # an environment failure before planning started, then unblocked).
-                        # Neither of the two checks above found anything to resume from, so this is
-                        # a generic re-poke up to the idle budget rather than a resume (#1264).
-                        # Logged distinctly per state so a human reading these logs can tell "still
-                        # checking on approved work" from "still trying to get a plan posted":
-                        # collapsing the two would hide a never-planned Issue behind a misleading
-                        # "plan approved" line.
-                        if [ "${plan_approved_or_later}" = "true" ]; then
-                            info "Issue #${item_id} in ${item_repo}: fingerprint unchanged but plan approved - re-invoking to check progress"
-                        else
-                            info "Issue #${item_id} in ${item_repo}: fingerprint unchanged with no plan ever posted, re-invoking to plan"
-                        fi
-                        issue_idle_advance=1
-                    elif [ "${issue_advance_status}" -eq 2 ]; then
-                        # The Issue's counters could not be read (unknown): it is neither re-invoked nor blocked for a
-                        # spent idle budget, but skipped this tick
-                        warn "Skipping Issue #${item_id} in ${item_repo}: could not read its invocation counters - retrying next tick"
-                        count_error=$((count_error + 1))
-                        item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "could not read the invocation counters - skipping this item for now")")
-                        continue
-                    else
-                        if [ "${plan_approved_or_later}" = "true" ]; then
-                            # No occupying-PR check here: a PR that is not the orchestrator's own
-                            # does not occupy the slot (see the "no bot-driven PR" branch above),
-                            # and the orchestrator's own were handled by the pivot, so an Issue
-                            # that reaches this point with an approved plan and no progress has
-                            # genuinely made none.
-                            info "Issue #${item_id} in ${item_repo}: idle budget exhausted with plan approved but no progress - blocking"
-                            block_issue_for_idle_exhausted_no_progress "${item_id}" "${item_repo}"
-                            item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "idle budget exhausted with plan approved but no progress - blocking")")
-                        elif plan_block_status=0; issue_plan_block_marked "${item_id}" || plan_block_status=$?; \
-                            [ "${plan_block_status}" -eq 1 ] \
-                            && issue_plan_awaiting_human_approval "${issue_json}" "${_GH_ME}" "${trusted_logins}" "${has_plan_comment}"; then
-                            # Only a marker the tool reports absent (1) lets the self-heal run: one it
-                            # could not read (2, unknown) counts as marked, so no Blocked is applied
-                            # that a human may have cleared already (the #1115 incident below).
-                            # Cheap local-file check first, so the jq-backed approval check inside
-                            # issue_plan_awaiting_human_approval never runs once this drift episode
-                            # is already marked. Same boolean result either order, since both sides
-                            # are pure reads with no side effect to order.
-                            # has_plan_comment is passed through (rather than let the function
-                            # re-derive it) since oneshot already computed it above for
-                            # issue_should_advance_unchanged; going through the shared function
-                            # itself, instead of inlining its two-line body here, is what keeps this
-                            # the only definition of "awaiting approval": a duplicate copy is exactly
-                            # the drift issue_json_has_human_plan_approval was centralised to prevent.
-                            # The agent posted a plan and ended its session without applying
-                            # Blocked, and no human has approved it since. The fingerprint never
-                            # changes from here, so Claude is never re-invoked to notice its own
-                            # omission (#1286) - self-heal directly in the shell instead. Bounded to
-                            # at most once per drift episode via the marker: if a human later clears
-                            # Blocked without approving, do NOT re-add it (see the #1115 incident
-                            # this guards against - a bot re-adding Blocked within two hours of a
-                            # human clearing it, with zero activity in between).
-                            info "Issue #${item_id} in ${item_repo}: plan posted but never marked Blocked - self-healing"
-                            block_issue_for_unapplied_plan_approval "${item_id}" "${item_repo}" \
-                                && mark_issue_plan_block "${item_id}"
-                            item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "plan posted but never marked Blocked - self-healing")")
-                        elif [ "${has_plan_comment}" != "true" ]; then
-                            # The sibling gap to the plan-approved branch above and the
-                            # plan-awaiting-approval self-heal above that: an Issue that never had a
-                            # plan posted at all has exhausted its idle re-poke budget (just granted
-                            # by the issue_should_advance_unchanged change above) without ever
-                            # producing one. Posting a plan is comment-only and needs no branch or
-                            # PR, so no PR is a reason for a pre-plan Issue to make no progress.
-                            info "Issue #${item_id} in ${item_repo}: idle budget exhausted with no plan ever posted, blocking"
-                            block_issue_for_idle_exhausted_no_plan "${item_id}" "${item_repo}"
-                            item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "idle budget exhausted with no plan ever posted - blocking")")
-                        else
-                            info "Issue #${item_id} in ${item_repo} unchanged - skipping"
-                            item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "unchanged - skipping")")
-                        fi
-                        count_unchanged=$((count_unchanged + 1))
-                        continue
-                    fi
-                fi
-
-                # A bot-created PR that a human has taken over (zero bot-authored commits) is
-                # invisible to the pivot above, which makes this issue look PR-less - but
-                # re-working it would open a duplicate branch/PR alongside the human's work.
-                # Stand the issue off; other issues in the repo remain workable, so the repo is
-                # deliberately NOT added to skip_repos (#1131).  Checked after the fingerprint
-                # short-circuit so idle issues do not pay the PR-list and per-candidate commits
-                # fetches every tick (#1134).
-                standoff_rc=0
-                standoff_pr=$(find_human_taken_over_pr_for_issue "${item_id}") || standoff_rc=$?
-                if [ "${standoff_rc}" -eq 0 ]; then
-                    info "Issue #${item_id} in ${item_repo}: PR #${standoff_pr} is being developed by a human - standing off"
-                    count_human_driven=$((count_human_driven + 1))
-                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "linked PR #${standoff_pr} is being developed by a human - standing off")")
-                    continue
-                elif [ "${standoff_rc}" -eq 2 ]; then
-                    warn "Failed to check for a human-driven PR for Issue #${item_id} in ${item_repo} - skipping this item for now"
-                    count_error=$((count_error + 1))
-                    item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "failed to check for a human-driven PR - skipping this item for now")")
-                    continue
-                fi
+                # The tool takes the path from here (#252 slices 125 and 126 of 128): the plan-block marker's clearing,
+                # the fingerprint, the unchanged-fingerprint tree with the plan gate, its Blocked writes and self-heal,
+                # and the stand-off from a pull request a human is developing (lib/github issue_path_for_item)
+                issue_path_for_item "${item_id}" "${item_repo}" "${issue_json}" "${trusted_logins}" "${plan_approved}" \
+                    "${plan_approved_or_later}" || continue
                 # Fall through to work block (item_type remains "Issue").
             fi
 

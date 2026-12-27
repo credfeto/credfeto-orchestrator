@@ -44,7 +44,7 @@ _run_capabilities() {
 }
 
 # What this slice's tool lists of run, and of run exec alone before --loop (take_run_start_up_mark reads only that)
-RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}" "${PR_OPTIONS[@]}" "${PR_BLOCKED_OPTIONS[@]}" "${PR_BLOCKED_SIDE_OPTIONS[@]}" "${PR_BLOCKED_NOTICE_OPTIONS[@]}" "${PR_STANDOFF_OPTIONS[@]}" "${PR_REST_OPTIONS[@]}" issue-path)"$'\n'
+RUN_CAPABILITIES="$(_run_capabilities "check exec" "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}" "${LOOP_OPTIONS[@]}" "${PR_OPTIONS[@]}" "${PR_BLOCKED_OPTIONS[@]}" "${PR_BLOCKED_SIDE_OPTIONS[@]}" "${PR_BLOCKED_NOTICE_OPTIONS[@]}" "${PR_STANDOFF_OPTIONS[@]}" "${PR_REST_OPTIONS[@]}")"$'\n'
 EXEC_CAPABILITIES="$(_run_capabilities exec "${START_UP_OPTIONS[@]}" "${GITHUB_STEP_OPTIONS[@]}" "${QUEUE_OPTIONS[@]}" "${CHILD_OPTIONS[@]}")"$'\n'
 # and with --loop (slice 118), which the start-up mark tests before it leave out: a re-run taking the work queue under a
 # tool that lists it also takes the loop, or warns
@@ -109,13 +109,11 @@ teardown() {
 # path (slice 124 of ~128) likewise: its thirty-seven values and the count to $1/rest-requests, the entries to
 # $1/rest-environ, answered with $1/rest-replies' lines in turn: "rest <verdict> <detail, - for none> <file under $1, -
 # for no descriptor>" (the file held open, its descriptor the answer's), "raw <printf format>", "close" or "none";
-# refused without it. An Issue's path (slice 125 of 128) likewise: its fifteen values (the count the last) to
-# $1/issue-requests, answered with $1/issue-replies' lines in turn ("raw <printf format>", "close" or "none"); refused
-# without it.
+# refused without it.
 _loop_serve() {
     local t="$1" items="$2" to from child given=0 kind index reply status=0 asked=0 held="" value count n
     local verdict reason file prefix handed part="" kept="" blocked_asked=0 side_asked=0 notice_asked=0 me="${BASHPID}"
-    local standoff_asked=0 logins rest_asked=0 rest_held="" detail issue_asked=0
+    local standoff_asked=0 logins rest_asked=0 rest_held="" detail
     local -a values
     shift 2
     exec {to}<> <(:) {from}<> <(:)
@@ -244,16 +242,6 @@ _loop_serve() {
                     handed="${rest_held}"
                 fi
             fi
-        elif [ "${kind}" = issue ]; then
-            values=()
-            for ((n = 0; n < 15; n++)); do
-                IFS= read -r -d '' -u "${from}" value
-                values+=("${value}")
-            done
-            (IFS='|' && printf '%s\n' "${values[*]}") >> "${t}/issue-requests"
-            issue_asked=$((issue_asked + 1))
-            reply="raw issue\\0refused\\0\\0\\060\\0\\0\\0"
-            [ ! -e "${t}/issue-replies" ] || reply=$(sed -n "${issue_asked}p" "${t}/issue-replies")
         elif [ -e "${t}/loop-replies" ]; then
             reply=$(sed -n "$((given + 1))p" "${t}/loop-replies")
         elif [ "${given}" -lt "${items}" ]; then
@@ -262,7 +250,7 @@ _loop_serve() {
             reply=end
         fi
         [ "${kind}" = pr ] || [ "${kind}" = blocked ] || [ "${kind}" = blocked-side ] || [ "${kind}" = blocked-notice ] \
-            || [ "${kind}" = standoff ] || [ "${kind}" = rest ] || [ "${kind}" = issue ] || given=$((given + 1))
+            || [ "${kind}" = standoff ] || [ "${kind}" = rest ] || given=$((given + 1))
         [ -n "${to}" ] || continue
         case "${reply}" in
             "item "*) printf 'item\0%s\0' "${reply#item }" >&"${to}" ;;
@@ -313,7 +301,7 @@ _install_run_stand_in() {
         printf '        printf "mark=%%s\\n" "${ORCHESTRATOR_RUN_EXEC-unset}" >> "${t}/exec-env"\n'
         printf '        shift 2; o=""; d=""; s=""; w=""; c=""; la=""; pu=""; pa=""; pd=""\n'
         printf '        while [ "$1" != -- ]; do\n'
-        printf '            case "$1" in --start-up | --child | --loop | --pr-read | --pr-blocked | --pr-blocked-side | --pr-blocked-notice | --pr-standoff | --pr-rest | --issue-path) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
+        printf '            case "$1" in --start-up | --child | --loop | --pr-read | --pr-blocked | --pr-blocked-side | --pr-blocked-notice | --pr-standoff | --pr-rest) shift; continue ;; --oneshot) o="$2" ;; --oneshot-dir) d="$2" ;; --state-dir) s="$2" ;; --owner) w="$2" ;; esac\n'
         printf '            case "$1" in --command) c="$2" ;; --login-attempts) la="$2" ;; --priorities-url) pu="$2" ;; --priorities-attempts) pa="$2" ;; --priorities-delay) pd="$2" ;; esac\n'
         printf '            shift 2\n'
         printf '        done\n'
