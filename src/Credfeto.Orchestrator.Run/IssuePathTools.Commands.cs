@@ -26,21 +26,22 @@ public sealed partial class IssuePathTools
         byte[] command = Bytes(request.Command);
         byte[] input = Bytes(pullRequests);
         IReadOnlyList<ReadOnlyMemory<byte>> environment = WithMcp(request);
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
+            request.Command,
+            "discovery",
+            "standoff-candidates",
+            "--issue",
+            request.Number,
+            "--trusted",
+            request.TrustedLogins,
+            "--me",
+            request.Me,
+            "--creator",
+            request.Creator
+        );
         ChildOutput output = ChildProcess.ReadFromInput(
             path: command,
-            arguments: Words(
-                request.Command,
-                "discovery",
-                "standoff-candidates",
-                "--issue",
-                request.Number,
-                "--trusted",
-                request.TrustedLogins,
-                "--me",
-                request.Me,
-                "--creator",
-                request.Creator
-            ),
+            arguments: arguments,
             environment: environment,
             blockedSignals: 0,
             input: input
@@ -82,17 +83,18 @@ public sealed partial class IssuePathTools
         byte[] command = Bytes(request.Command);
         byte[] input = Bytes(commits);
         IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
+            request.Command,
+            "predicate",
+            "commits-have-author-identity",
+            "--me",
+            request.Me,
+            "--email",
+            request.GitEmail
+        );
         ChildOutput output = ChildProcess.ReadFromInputQuietly(
             path: command,
-            arguments: Words(
-                request.Command,
-                "predicate",
-                "commits-have-author-identity",
-                "--me",
-                request.Me,
-                "--email",
-                request.GitEmail
-            ),
+            arguments: arguments,
             environment: environment,
             blockedSignals: 0,
             input: input
