@@ -151,28 +151,28 @@ public sealed class IssuePathCheckoutTests : TestBase
     }
 
     [Fact]
-    public void AnIssueWhosePullRequestAHumanDevelopsIsStoodOff()
+    public void AnIssueWhosePullRequestSomeoneElseOwnsIsStoodOff()
     {
         IssuePathRequest request = IssuePaths.Request(json: IssuePaths.NO_PLAN, approved: false, orLater: false);
         this._tools.Candidates = "12\n15";
-        this._tools.BotPullRequests = [with(StringComparer.Ordinal), "12"];
+        this._tools.BotOwned = [with(StringComparer.Ordinal), "12"];
 
         IssuePathDecision decision = this.Decide(request);
 
         Assert.Equal(expected: IssuePath.HumanDrivenCounter, actual: decision.Counter);
-        Assert.Equal(expected: "linked PR #15 is being developed by a human - standing off", actual: decision.Status);
+        Assert.Equal(expected: "linked PR #15 is assigned to another user - standing off", actual: decision.Status);
         Assert.Equal(
-            expected: ["info: Issue #7 in acme/r1: PR #15 is being developed by a human - standing off"],
+            expected: ["info: Issue #7 in acme/r1: PR #15 is assigned to another user - standing off"],
             actual: this._tools.Lines
         );
     }
 
     [Fact]
-    public void PullRequestsTheBotDrivesAreNoStandOff()
+    public void PullRequestsTheBotOwnsAreNoStandOff()
     {
         IssuePathRequest request = IssuePaths.Request(json: IssuePaths.NO_PLAN, approved: false, orLater: false);
         this._tools.Candidates = "12";
-        this._tools.BotPullRequests = [with(StringComparer.Ordinal), "12"];
+        this._tools.BotOwned = [with(StringComparer.Ordinal), "12"];
 
         Assert.Equal(expected: IssuePath.Work, actual: this.Decide(request).Verdict);
     }
@@ -182,13 +182,13 @@ public sealed class IssuePathCheckoutTests : TestBase
     {
         IssuePathRequest request = IssuePaths.Request(json: IssuePaths.NO_PLAN, approved: false, orLater: false);
         this._tools.Candidates = "12";
-        this._tools.BotPullRequests = null;
+        this._tools.BotOwned = null;
 
         IssuePathDecision decision = this.Decide(request);
 
         Assert.Equal(expected: IssuePath.ErrorCounter, actual: decision.Counter);
         Assert.Equal(
-            expected: "failed to check for a human-driven PR - skipping this item for now",
+            expected: "failed to check who owns the linked PRs - skipping this item for now",
             actual: decision.Status
         );
 

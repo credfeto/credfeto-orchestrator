@@ -58,7 +58,7 @@ public sealed class GitHubReader : IGitHubReader
         ];
     }
 
-    public async ValueTask<IReadOnlyList<int>> OwnOpenPullRequestsAsync(
+    public async ValueTask<int?> OwnOpenPullRequestAsync(
         string repository,
         string me,
         string creator,
@@ -77,18 +77,64 @@ public sealed class GitHubReader : IGitHubReader
         );
 
         IReadOnlyList<PullRequestListResultEntry?> entries = result.PullRequests ?? throw Unexpected(PR_LIST);
-
-        return
+        IReadOnlyList<int> candidates =
         [
             .. entries
                 .Select(Own)
                 .Where(entry =>
-                    IsAuthor(author: entry.Author, me: me, creator: creator)
+                    (IsAuthor(author: entry.Author, me: me, creator: creator) || !IsApp(entry.Author))
                     && (includeBlocked || !IsBlocked(entry.Labels))
                 )
                 .Select(entry => entry.Number)
                 .OrderDescending(),
         ];
+
+        return await this.FirstOwnedAsync(
+            repository: repository,
+            candidates: candidates,
+            me: me,
+            creator: creator,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // The first candidate the bot owns; one whose owner cannot be read is passed over, so one broken pull request does
+    // not hide a later one, but when no candidate is the bot's after such a failure the read fails, as "none" would
+    // let the Issue open a second pull request
+    private async ValueTask<int?> FirstOwnedAsync(
+        string repository,
+        IReadOnlyList<int> candidates,
+        string me,
+        string creator,
+        CancellationToken cancellationToken
+    )
+    {
+        GitHubReadException? failure = null;
+
+        foreach (int candidate in candidates)
+        {
+            try
+            {
+                if (
+                    await this.BotOwnsPullRequestAsync(
+                        repository: repository,
+                        pullRequest: candidate,
+                        me: me,
+                        creator: creator,
+                        cancellationToken: cancellationToken
+                    )
+                )
+                {
+                    return candidate;
+                }
+            }
+            catch (GitHubReadException exception)
+            {
+                failure = exception;
+            }
+        }
+
+        return failure is null ? null : throw failure;
     }
 
     // Every entry is checked, not only those the filter keeps, so a list in another shape always fails the read
@@ -114,6 +160,11 @@ public sealed class GitHubReader : IGitHubReader
 
         return StringComparer.OrdinalIgnoreCase.Equals(x: login, y: me)
             || StringComparer.OrdinalIgnoreCase.Equals(x: login, y: creator);
+    }
+
+    private static bool IsApp(string author)
+    {
+        return author.StartsWith(value: APP_PREFIX, comparisonType: StringComparison.Ordinal);
     }
 
     private static bool IsBlocked(IReadOnlyList<string> labels)
@@ -197,41 +248,33 @@ public sealed class GitHubReader : IGitHubReader
             : throw Unexpected(PR_LIST);
     }
 
-    public async ValueTask<IReadOnlyList<PullRequestCommit>> PullRequestCommitsAsync(
+    public async ValueTask<bool> BotOwnsPullRequestAsync(
         string repository,
         int pullRequest,
+        string me,
+        string creator,
         CancellationToken cancellationToken
     )
     {
         PullRequestViewResult result = await this.PullRequestViewAsync(
             repository: repository,
             pullRequest: pullRequest,
-            field: "commits",
+            fields: ["author", "assignees"],
             cancellationToken: cancellationToken
         );
 
-        IReadOnlyList<PullRequestViewCommitResult?> commits = result.Commits ?? throw Unexpected(PR_VIEW);
+        string author = result.Author ?? throw Unexpected(PR_VIEW);
+        string assignees = result.Assignees ?? throw Unexpected(PR_VIEW);
 
-        return [.. commits.Select(Commit)];
-    }
-
-    private static PullRequestCommit Commit(PullRequestViewCommitResult? commit)
-    {
-        return
-            commit is { Authors: not null } valid
-            && valid.Authors.All(author => author is { Login: not null, Email: not null })
-            ? new(
-                Authors:
-                [
-                    .. valid
-                        .Authors.OfType<CommitAuthorResult>()
-                        .Select(author => new CommitAuthor(
-                            Login: author.Login ?? string.Empty,
-                            Email: author.Email ?? string.Empty
-                        )),
-                ]
-            )
-            : throw Unexpected(PR_VIEW);
+        return PullRequestOwnership.BotOwns(
+            author: Login(author),
+            assignees: assignees.Split(
+                separator: ',',
+                options: StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries
+            ),
+            me: me,
+            creator: creator
+        );
     }
 
     public async ValueTask<int> BranchBehindByAsync(
@@ -358,7 +401,7 @@ public sealed class GitHubReader : IGitHubReader
         PullRequestViewResult result = await this.PullRequestViewAsync(
             repository: repository,
             pullRequest: pullRequest,
-            field: "closing-issues",
+            fields: ["closing-issues"],
             cancellationToken: cancellationToken
         );
 
@@ -392,11 +435,11 @@ public sealed class GitHubReader : IGitHubReader
         ];
     }
 
-    // pr_view asked for the one opt-in field a read uses
+    // pr_view asked for the fields a read uses
     private ValueTask<PullRequestViewResult> PullRequestViewAsync(
         string repository,
         int pullRequest,
-        string field,
+        IReadOnlyList<string> fields,
         CancellationToken cancellationToken
     )
     {
@@ -406,7 +449,7 @@ public sealed class GitHubReader : IGitHubReader
             {
                 ["repo"] = McpArgument.Of(repository),
                 ["pr"] = McpArgument.Of(pullRequest),
-                ["fields"] = McpArgument.Of([field]),
+                ["fields"] = McpArgument.Of(fields),
             },
             typeInfo: GitHubJsonContext.Default.PullRequestViewResult,
             cancellationToken: cancellationToken

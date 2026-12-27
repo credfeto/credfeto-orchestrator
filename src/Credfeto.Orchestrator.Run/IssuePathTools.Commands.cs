@@ -71,60 +71,30 @@ public sealed partial class IssuePathTools
         return null;
     }
 
-    public bool? HasBotAuthoredCommit(IssuePathRequest request, string number)
+    public bool? BotOwns(IssuePathRequest request, string number)
     {
-        string? commits = CommitAuthors(request: request, number: number);
-
-        if (commits is null)
-        {
-            return null;
-        }
-
-        byte[] command = Bytes(request.Command);
-        byte[] input = Bytes(commits);
-        IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
-            request.Command,
-            "predicate",
-            "commits-have-author-identity",
-            "--me",
-            request.Me,
-            "--email",
-            request.GitEmail
-        );
-        ChildOutput output = ChildProcess.ReadFromInputQuietly(
-            path: command,
-            arguments: arguments,
-            environment: environment,
-            blockedSignals: 0,
-            input: input
+        (int status, string owned) = GitHubRead(
+            request: request,
+            arguments:
+            [
+                "pr-bot-owned",
+                "--repo",
+                request.Repository,
+                "--pr",
+                number,
+                "--me",
+                request.Me,
+                "--creator",
+                request.Creator,
+            ]
         );
 
-        return output is { Started: true, Status: 0 };
-    }
-
-    // fetch_pr_commit_authors_json: the read tried the given number of times, the delay between tries
-    private static string? CommitAuthors(IssuePathRequest request, string number)
-    {
-        for (int attempt = 1; attempt <= request.FetchAttempts; ++attempt)
+        return (status, owned) switch
         {
-            (int status, string commits) = GitHubRead(
-                request: request,
-                arguments: ["pr-commit-authors", "--repo", request.Repository, "--pr", number]
-            );
-
-            if (status == 0)
-            {
-                return commits;
-            }
-
-            if (attempt < request.FetchAttempts)
-            {
-                Pause(request.FetchDelaySeconds);
-            }
-        }
-
-        return null;
+            (0, "true") => true,
+            (0, "false") => false,
+            _ => null,
+        };
     }
 
     // _github_read_with_orchestrator_cmd: the MCP URL assigned, stdin /dev/null, stderr this process's

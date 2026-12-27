@@ -34,25 +34,6 @@ public static class GitHubJsonOutput
         return JqValue.FromObject([new(Name: "number", Value: JqValue.FromInteger(issue))]);
     }
 
-    // {"commits":[{"authors":[{"login":L,"email":E}]}]}
-    public static string Commits(IReadOnlyList<PullRequestCommit> commits)
-    {
-        return Text(JqValue.FromObject([new(Name: "commits", Value: JqValue.FromArray([.. commits.Select(Commit)]))]));
-    }
-
-    private static JqValue Commit(PullRequestCommit commit)
-    {
-        return JqValue.FromObject([new(Name: "authors", Value: JqValue.FromArray([.. commit.Authors.Select(Author)]))]);
-    }
-
-    private static JqValue Author(CommitAuthor author)
-    {
-        return JqValue.FromObject([
-            new(Name: "login", Value: JqValue.FromString(author.Login)),
-            new(Name: "email", Value: JqValue.FromString(author.Email)),
-        ]);
-    }
-
     // [{"user":{"login":L}|null,"path":P,"body":B,"updated_at":T}], the REST field names fetch_pr_review_comments'
     // callers read
     public static string ReviewComments(IReadOnlyList<PullRequestReviewComment> comments)

@@ -46,8 +46,8 @@ internal sealed class FakeIssuePathTools : IIssuePathTools
 
     public string? Candidates { get; set; } = string.Empty;
 
-    // The pull requests the bot has a commit on; any other has none; null for commits that cannot be read
-    public HashSet<string>? BotPullRequests { get; set; } = [with(StringComparer.Ordinal)];
+    // The pull requests the bot owns; any other is someone else's; null for owners that cannot be read
+    public HashSet<string>? BotOwned { get; set; } = [with(StringComparer.Ordinal)];
 
     public void Info(string message)
     {
@@ -174,11 +174,11 @@ internal sealed class FakeIssuePathTools : IIssuePathTools
         return this.Record(name: "standoff-candidates", answer: this.Candidates);
     }
 
-    public bool? HasBotAuthoredCommit(IssuePathRequest request, string number)
+    public bool? BotOwns(IssuePathRequest request, string number)
     {
-        this.Calls.Add("commits " + number);
+        this.Calls.Add("owner " + number);
 
-        return this.BotPullRequests?.Contains(number);
+        return this.BotOwned?.Contains(number);
     }
 
     private T Record<T>(string name, T answer)

@@ -340,15 +340,12 @@ public sealed class DiscoveryCommandRunner
     }
 
     // Whether main stands off the pull request (Discovery.PrStandOff): one word and a newline, or exit 3 where
-    // read_pr_fields' read fails on it, which main never asks about. <pr> is the pull request as jq reads it,
-    // <commitsText> as the commits-have-author-identity predicate reads it
-    public static DiscoveryOutcome PrStandOff(string pr, string commitsText, PrStandOffRequest request)
+    // read_pr_fields' read fails on it, which main never asks about. <pr> is the pull request as jq reads it
+    public static DiscoveryOutcome PrStandOff(string pr, PrStandOffRequest request)
     {
         string? answer = Discovery.PrStandOff.Decide(
             pr: pr,
-            commitsText: commitsText,
             me: request.Me,
-            email: request.Email,
             creator: request.Creator,
             trustedUsers: request.TrustedUsers,
             problem: out string problem

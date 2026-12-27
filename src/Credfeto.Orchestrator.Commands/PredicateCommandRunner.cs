@@ -53,13 +53,6 @@ public sealed class PredicateCommandRunner
             PredicateKind.PR_NEEDS_REVIEW_APPROVAL => Answer(PullRequestPredicates.NeedsReviewApproval(input)),
             PredicateKind.ISSUE_HAS_PLAN_COMMENT => Answer(IssuePredicates.HasPlanComment(input)),
             PredicateKind.LABELS_INCLUDE_BLOCKED => Answer(PullRequestPredicates.LabelsIncludeBlocked(input)),
-            PredicateKind.COMMITS_HAVE_AUTHOR_IDENTITY => Answer(
-                PullRequestPredicates.HasCommitAuthorIdentity(
-                    json: input,
-                    meLogin: Option(command: command, name: PredicateCommandParser.Me, fallback: string.Empty),
-                    myEmail: Option(command: command, name: PredicateCommandParser.Email, fallback: string.Empty)
-                )
-            ),
             _ => await this.RunWithFilesAsync(command: command, input: input, cancellationToken: cancellationToken),
         };
     }

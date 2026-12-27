@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// What oneshot sends run issue-path (slice 126 of 128 of #252): exactly 22 NUL-ended values, numbers plain digits and
+// What oneshot sends run issue-path (slice 126 of 128 of #252): exactly 19 NUL-ended values, numbers plain digits and
 // the flags as the board reads print them
 public sealed class IssuePathRequestTests : TestBase
 {
@@ -30,9 +30,6 @@ public sealed class IssuePathRequestTests : TestBase
         """["owner"]""",
         "https://mcp.example/mcp",
         "creator-bot",
-        "bot@example.com",
-        "5",
-        "2",
         """{"title":"T"}""",
     ];
 
@@ -48,8 +45,6 @@ public sealed class IssuePathRequestTests : TestBase
                 Collation = "C",
                 MaxIdle = 4,
                 TrustedLogins = """["owner","app"]""",
-                FetchAttempts = 5,
-                FetchDelaySeconds = 2,
             },
             actual: request
         );
@@ -58,7 +53,7 @@ public sealed class IssuePathRequestTests : TestBase
     [Fact]
     public void AFlagOrNumberThatIsNotOneOrAMissingValueIsNoRequest()
     {
-        (int Index, string Value)[] bad = [(7, "-1"), (8, "x"), (9, ""), (11, "no"), (13, "2"), (19, "1234567890")];
+        (int Index, string Value)[] bad = [(7, "-1"), (8, "x"), (9, ""), (11, "no"), (13, "2"), (9, "1234567890")];
 
         foreach ((int index, string value) in bad)
         {

@@ -20,7 +20,7 @@ namespace Credfeto.Orchestrator.Run;
 // the signal mask and dispositions bash's children got, its output going where bash's went, and the warnings are
 // printed here, in bash's order. The answer is the fields "standoff", the verdict and the trusted logins as main's
 // trusted_logins holds them, each ended by a NUL: no-trusted-logins (the warning printed, the logins empty),
-// human-driven, assigned, none or authorship-unknown (what pr_standoff_verdict leaves in _PR_STANDOFF), or refused
+// assigned, none or authorship-unknown (what pr_standoff_verdict leaves in _PR_STANDOFF), or refused
 // (the logins empty) when the run cannot run it exactly as bash would: nothing that changes anything has run then (the
 // reads may have, which change nothing), and bash runs both functions itself. It refuses for a PATH or HOME that is not
 // UTF-8, the tool or jq not found as bash finds them, a TRUSTED_APPS holding a byte that is not ASCII (bash's pattern
@@ -32,8 +32,6 @@ namespace Credfeto.Orchestrator.Run;
 public sealed class PullRequestStandOff
 {
     public const string NoTrustedLogins = "no-trusted-logins";
-
-    public const string HumanDriven = "human-driven";
 
     public const string Assigned = "assigned";
 
@@ -67,7 +65,7 @@ public sealed class PullRequestStandOff
         "copilot-pull-request-reviewer\ngithub-advanced-security[bot]\n"u8.ToArray();
 
     // pr_standoff_verdict's answers, as the tool prints them before the x bash adds
-    private static readonly string[] Verdicts = [HumanDriven, Assigned, None, AuthorshipUnknown];
+    private static readonly string[] Verdicts = [Assigned, None];
 
     // The local variables of the functions bash runs the check through, and the variables it sets on the way:
     // require_trusted_logins, get_trusted_logins, pr_standoff_verdict, trusted_users_from and _split_login_list
@@ -298,8 +296,6 @@ public sealed class PullRequestStandOff
             "pr-standoff"u8.ToArray(),
             "--me"u8.ToArray(),
             request.Login,
-            "--email"u8.ToArray(),
-            request.Email,
             "--creator"u8.ToArray(),
             creator,
         ];
