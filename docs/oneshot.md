@@ -161,8 +161,8 @@ Anyone can comment on a public GitHub Issue or Pull Request. If the orchestrator
 leaving a comment. So every comment, review, and inline review comment is checked against a
 trusted-logins list (the repository owner, its collaborators, GitHub's own Copilot review bot,
 and an explicit allow-list) before it's allowed to change anything - including whether it counts
-towards a fingerprint (see [fingerprinting.md](fingerprinting.md)) or towards "is this a
-human-driven PR" (see [github-integration.md](github-integration.md)).
+towards a fingerprint (see [fingerprinting.md](fingerprinting.md)) or towards who may adopt a
+dependency PR (see [github-integration.md](github-integration.md)).
 
 ## Assumptions
 

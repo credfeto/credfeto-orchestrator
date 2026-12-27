@@ -157,187 +157,91 @@ declare -g pr_has_unaddressed_comment
 }
 
 # --- find_open_nonblocked_pr_for_repo -----------------------------------------
-# The tool lists the agent's and the PR create bot's open PRs (github own-open-prs, which leaves out a
-# Blocked one unless asked) and reads each candidate's commit authors (github pr-commit-authors); the
-# commits-have-author-identity predicate says whether the agent wrote one. Which PRs the list keeps
-# is the tool's own logic, tested in src/ (GitHubParityTests, ownOpenPullRequests).
+# The tool answers with the newest open PR the agent owns by its assignees (github own-open-prs, #1745,
+# which leaves out a Blocked one unless asked); which PR that is is the tool's own logic, tested in src/
+# (GitHubReaderOwnPullRequestTests). These tests check what bash hands it and does with the answer.
 
-# stub_own_open_prs <numbers>: the tool lists <numbers> (one a line) as the agent's open PRs.
-stub_own_open_prs() {
-    tool_stub_answer 0 "$1" github own-open-prs
-}
-
-# stub_pr_commit_authors <pr> <json>: the tool reads <json> as PR <pr>'s commit authors in org/repo.
-stub_pr_commit_authors() {
-    tool_stub_answer 0 "$2" github pr-commit-authors --repo org/repo --pr "$1"
-}
-
-@test "find_open_nonblocked_pr_for_repo returns the first listed PR with a bot-authored commit (#1131)" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
+@test "find_open_nonblocked_pr_for_repo prints the PR the tool says the agent owns (#1745)" {
     _GH_ME="testuser"
-    stub_own_open_prs $'42\n99'
-    stub_pr_commit_authors 42 '{"commits":[{"authors":[{"login":"testuser"}]}]}'
+    tool_stub_answer 0 "42" github own-open-prs
     run find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -eq 0 ]
     [ "${output}" = "42" ]
-    [ "$(tool_stub_call_count github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked false)" -eq 1 ]
-    [ "$(tool_stub_call_count github pr-commit-authors)" -eq 1 ]
+    [ "$(tool_stub_calls)" = "github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked false" ]
 }
 
 @test "find_open_nonblocked_pr_for_repo asks the tool to keep Blocked PRs when include_blocked is true (#1463)" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
     _GH_ME="testuser"
-    stub_own_open_prs 7
-    stub_pr_commit_authors 7 '{"commits":[{"authors":[{"login":"testuser"}]}]}'
+    tool_stub_answer 0 "7" github own-open-prs
     run find_open_nonblocked_pr_for_repo "org/repo" true
     [ "${status}" -eq 0 ]
     [ "${output}" = "7" ]
     [ "$(tool_stub_call_count github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked true)" -eq 1 ]
 }
 
-@test "find_open_nonblocked_pr_for_repo skips a candidate with no bot-authored commits and returns the next (#1131)" {
-    tool_stub_answer_once 3 "" predicate commits-have-author-identity
-    tool_stub_answer_once 0 "" predicate commits-have-author-identity
+@test "find_open_nonblocked_pr_for_repo returns empty when the agent owns no open PR" {
     _GH_ME="testuser"
-    stub_own_open_prs $'42\n50'
-    stub_pr_commit_authors 42 '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
-    stub_pr_commit_authors 50 '{"commits":[{"authors":[{"login":"testuser"}]}]}'
-    run --separate-stderr find_open_nonblocked_pr_for_repo "org/repo"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "50" ]
-    # shellcheck disable=SC2154  # stderr is set by run --separate-stderr
-    [[ "${stderr}" == *"treating as human-driven"* ]]
-}
-
-@test "find_open_nonblocked_pr_for_repo returns empty when the only candidate has no bot-authored commits (#1131)" {
-    _GH_ME="testuser"
-    stub_own_open_prs 42
-    stub_pr_commit_authors 42 '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
-    run --separate-stderr find_open_nonblocked_pr_for_repo "org/repo"
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-    # shellcheck disable=SC2154  # stderr is set by run --separate-stderr
-    [[ "${stderr}" == *"treating as human-driven"* ]]
-}
-
-@test "find_open_nonblocked_pr_for_repo returns 1 when the commits fetch fails (#1131)" {
-    _GH_ME="testuser"
-    GH_ITEM_FETCH_RETRY_ATTEMPTS=1
-    GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    stub_own_open_prs 42
-    tool_stub_answer 1 "" github pr-commit-authors
-    run find_open_nonblocked_pr_for_repo "org/repo"
-    [ "${status}" -ne 0 ]
-}
-
-@test "find_open_nonblocked_pr_for_repo scans past a broken candidate to a healthy bot PR (#1134)" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
-    _GH_ME="testuser"
-    GH_ITEM_FETCH_RETRY_ATTEMPTS=1
-    GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    stub_own_open_prs $'7\n9'
-    # PR 7's commits read always fails; PR 9 is healthy and bot-driven.
-    tool_stub_answer 1 "" github pr-commit-authors --repo org/repo --pr 7
-    stub_pr_commit_authors 9 '{"commits":[{"authors":[{"login":"testuser"}]}]}'
-    run find_open_nonblocked_pr_for_repo "org/repo"
-    [ "${status}" -eq 0 ]
-    # stderr carries the "continuing scan" warning for PR 7; the selected PR is the last line.
-    [[ "${output}" == *"continuing scan"* ]]
-    [ "${lines[-1]}" = "9" ]
-}
-
-@test "find_open_nonblocked_pr_for_repo returns empty when the tool lists no PR" {
-    _GH_ME="testuser"
-    stub_own_open_prs ""
+    tool_stub_answer 0 "" github own-open-prs
     run find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -eq 0 ]
     [ -z "${output}" ]
-    [ "$(tool_stub_call_count github pr-commit-authors)" -eq 0 ]
 }
 
-@test "find_open_nonblocked_pr_for_repo returns 1 when the PR list cannot be read" {
+@test "find_open_nonblocked_pr_for_repo returns 1 when the PRs cannot be read" {
     _GH_ME="testuser"
     tool_stub_answer 1 "" github own-open-prs
     run find_open_nonblocked_pr_for_repo "org/repo"
     [ "${status}" -ne 0 ]
 }
 
-# --- pr_has_bot_authored_commit (#1131) ----------------------------------------
-# Which commits count as the agent's (login, co-author, the GIT_USER_EMAIL fallback and its spoofing
-# guards, #1294) is the commits-have-author-identity predicate's logic, tested in src/ against
-# test/fixtures/predicates-parity.json. These tests check what bash hands it and does with the answer.
-
-@test "pr_has_bot_authored_commit returns 0 when the predicate finds the agent's identity in the PR's commits" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
-    _GH_ME="testuser"
-    GIT_USER_EMAIL="bot@example.com"
-    stub_pr_commit_authors 5 '{"commits":[{"authors":[{"login":"testuser","email":""}]}]}'
-    run pr_has_bot_authored_commit "org/repo" 5
-    [ "${status}" -eq 0 ]
-    local n
-    n=$(tool_stub_calls | wc -l)
-    [ "$(tool_stub_calls | tail -n 1)" = "predicate commits-have-author-identity --me testuser --email bot@example.com" ]
-    [ "$(tool_stub_stdin "${n}")" = '{"commits":[{"authors":[{"login":"testuser","email":""}]}]}' ]
-}
-
-@test "pr_has_bot_authored_commit returns 1 when the predicate does not find the agent's identity" {
-    _GH_ME="testuser"
-    stub_pr_commit_authors 5 '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
-    run pr_has_bot_authored_commit "org/repo" 5
-    [ "${status}" -eq 1 ]
-    [ "$(tool_stub_call_count predicate commits-have-author-identity)" -eq 1 ]
-}
-
-@test "pr_has_bot_authored_commit returns 2 when the commits cannot be read after retries" {
-    _GH_ME="testuser"
-    GH_ITEM_FETCH_RETRY_ATTEMPTS=2
-    GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    tool_stub_answer 1 "" github pr-commit-authors
-    run pr_has_bot_authored_commit "org/repo" 5
-    [ "${status}" -eq 2 ]
-    [ "$(tool_stub_call_count github pr-commit-authors --repo org/repo --pr 5)" -eq 2 ]
-    [ "$(tool_stub_call_count predicate)" -eq 0 ]
-}
-
-@test "pr_has_bot_authored_commit returns 2, without reading the commits, when the identity cannot be resolved (#1517)" {
-    # With no identity every commit would look human-authored, so this is a failure to classify.
+@test "find_open_nonblocked_pr_for_repo returns 1, without reading the PRs, when the identity cannot be resolved (#1517)" {
     _GH_ME=""
     GH_USER_RETRY_ATTEMPTS=1
     GH_USER_RETRY_DELAY_SECS=0
     tool_stub_answer 1 "" github whoami
-    run pr_has_bot_authored_commit "org/repo" 5
-    [ "${status}" -eq 2 ]
-    [ "$(tool_stub_call_count github pr-commit-authors)" -eq 0 ]
+    run find_open_nonblocked_pr_for_repo "org/repo"
+    [ "${status}" -eq 1 ]
+    [ "$(tool_stub_call_count github own-open-prs)" -eq 0 ]
+}
+
+@test "find_open_nonblocked_pr_for_repo follows an overridden PR_CREATOR_LOGIN (#1517)" {
+    _GH_ME="testuser"
+    PR_CREATOR_LOGIN="other-bot"
+    tool_stub_answer 0 3 github own-open-prs
+    run find_open_nonblocked_pr_for_repo "org/repo"
+    [ "${output}" = "3" ]
+    [ "$(tool_stub_calls)" = "github own-open-prs --repo org/repo --me testuser --creator other-bot --include-blocked false" ]
 }
 
 # --- find_human_taken_over_pr_for_issue (#1131) --------------------------------
 
 # Answers the takeover lookup's tool reads: `github open-prs-closing-issues` prints $1 (every open PR
-# with its author, closing references and branch name, in one call) and `github pr-commit-authors` for
-# PR 42 prints $2. The repo's trusted logins are cached as the owner and one collaborator.
-stub_open_prs_and_commits() {
+# with its author, closing references and branch name, in one call) and `github pr-bot-owned` for
+# PR 42 prints $2 (true when the agent owns it by its assignees, #1745). The repo's trusted logins are
+# cached as the owner and one collaborator.
+stub_open_prs_and_owner() {
     _GH_ME="testuser"
     _TRUSTED_LOGINS_JSON='["credfeto","humanuser"]'
     tool_stub_answer 0 "$1" github open-prs-closing-issues
-    tool_stub_answer 0 "$2" github pr-commit-authors --repo "${REPO_FULL}" --pr 42
+    tool_stub_answer 0 "$2" github pr-bot-owned --repo "${REPO_FULL}" --pr 42 --me testuser --creator prpixie
 }
 
-@test "find_human_taken_over_pr_for_issue returns the bot's PR that closes the issue when a human took it over" {
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"testuser"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
+@test "find_human_taken_over_pr_for_issue returns the bot's PR that closes the issue when another user owns it (#1745)" {
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"testuser"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 0 ]
     [ "${output}" = "42" ]
 }
 
-@test "find_human_taken_over_pr_for_issue returns a PR opened by the PR create bot that a human took over (#1517)" {
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"prpixie"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' '{"commits":[{"authors":[{"login":"credfeto"}]}]}'
+@test "find_human_taken_over_pr_for_issue returns a PR opened by the PR create bot that another user owns (#1517, #1745)" {
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"prpixie"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 0 ]
     [ "${output}" = "42" ]
 }
 
 @test "find_human_taken_over_pr_for_issue returns a PR that a trusted person opened for the issue (#1517)" {
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' '{"commits":[{"authors":[{"login":"credfeto"}]}]}'
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 0 ]
     [ "${output}" = "42" ]
@@ -345,7 +249,7 @@ stub_open_prs_and_commits() {
 
 @test "find_human_taken_over_pr_for_issue ignores a stranger's PR that says it closes the issue (#1517)" {
     # Anyone who can open a PR could otherwise park the issue for good by writing "Closes #164".
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"stranger"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' '{"commits":[{"authors":[{"login":"stranger"}]}]}'
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"stranger"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
@@ -353,7 +257,7 @@ stub_open_prs_and_commits() {
 
 @test "find_human_taken_over_pr_for_issue ignores a stranger's PR whose branch name carries the issue number (#1517)" {
     # The branch name of a fork PR is the forker's choice, so it must not park an issue either.
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"stranger"},"closingIssuesReferences":[],"headRefName":"x/164-foo"}]' '{"commits":[{"authors":[{"login":"stranger"}]}]}'
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"stranger"},"closingIssuesReferences":[],"headRefName":"x/164-foo"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
@@ -369,29 +273,28 @@ stub_open_prs_and_commits() {
 }
 
 @test "find_human_taken_over_pr_for_issue scans past PRs for other issues to the one that owns this issue (#1517)" {
-    stub_open_prs_and_commits '[{"number":7,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":5}],"headRefName":"feature/5-y"},{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
+    stub_open_prs_and_owner '[{"number":7,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":5}],"headRefName":"feature/5-y"},{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 0 ]
     [ "${output}" = "42" ]
 }
 
 @test "find_human_taken_over_pr_for_issue returns 1 for a PR unrelated to the issue (#1517)" {
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[],"headRefName":"fix/other-thing"}]' '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[],"headRefName":"fix/other-thing"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
 }
 
-@test "find_human_taken_over_pr_for_issue returns 1 for a PR that has the AI agent's commits" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"prpixie"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' '{"commits":[{"authors":[{"login":"testuser"}]}]}'
+@test "find_human_taken_over_pr_for_issue returns 1 for a PR the AI agent owns (#1745)" {
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"prpixie"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' true
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
 }
 
 @test "find_human_taken_over_pr_for_issue returns 1 when the PR closes a different issue" {
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' false
     run find_human_taken_over_pr_for_issue 99
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
@@ -400,7 +303,7 @@ stub_open_prs_and_commits() {
 @test "find_human_taken_over_pr_for_issue still sees a Blocked taken-over PR (#1134)" {
     # Tagging a taken-over PR adds Blocked; the stand-off must not go blind because of it,
     # or a reopened issue would get duplicate work.
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"testuser"},"labels":[{"name":"Blocked"}],"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"testuser"},"labels":[{"name":"Blocked"}],"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 0 ]
     [ "${output}" = "42" ]
@@ -435,26 +338,25 @@ stub_open_prs_and_commits() {
     [ "${status}" -eq 2 ]
 }
 
-@test "find_human_taken_over_pr_for_issue returns 2 when the commits of the PR that owns the issue cannot be read (#1134)" {
-    _GH_ME="testuser"
-    _TRUSTED_LOGINS_JSON='["credfeto"]'
-    GH_ITEM_FETCH_RETRY_ATTEMPTS=1
-    GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    tool_stub_answer 0 '[{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' github open-prs-closing-issues
-    tool_stub_answer 1 "" github pr-commit-authors
+@test "find_human_taken_over_pr_for_issue returns 2 when the owner of the PR that owns the issue cannot be read (#1134)" {
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"credfeto"},"closingIssuesReferences":[{"number":164}],"headRefName":"feature/164-x"}]' false
+    tool_stub_answer 1 "" github pr-bot-owned
+    run find_human_taken_over_pr_for_issue 164
+    [ "${status}" -eq 2 ]
+    tool_stub_answer 0 maybe github pr-bot-owned
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 2 ]
 }
 
 @test "find_human_taken_over_pr_for_issue falls back to the branch-name convention when the closing reference is gone (#1134)" {
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"testuser"},"closingIssuesReferences":[],"headRefName":"feature/164-buildtest-skip-benchmarks"}]' '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"testuser"},"closingIssuesReferences":[],"headRefName":"feature/164-buildtest-skip-benchmarks"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 0 ]
     [ "${output}" = "42" ]
 }
 
 @test "find_human_taken_over_pr_for_issue does not match a branch whose issue number merely starts with the target (#1134)" {
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"testuser"},"closingIssuesReferences":[],"headRefName":"feature/1640-other-work"}]' '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"testuser"},"closingIssuesReferences":[],"headRefName":"feature/1640-other-work"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 1 ]
 }
@@ -462,30 +364,9 @@ stub_open_prs_and_commits() {
 @test "find_human_taken_over_pr_for_issue lets explicit closing references beat a stale branch name (#1134)" {
     # PR was retargeted to issue 264 (body edited) but still lives on branch fix/164-foo:
     # querying 164 must NOT match - the explicit reference wins over the branch convention.
-    stub_open_prs_and_commits '[{"number":42,"author":{"login":"testuser"},"closingIssuesReferences":[{"number":264}],"headRefName":"fix/164-foo"}]' '{"commits":[{"authors":[{"login":"humanuser"}]}]}'
+    stub_open_prs_and_owner '[{"number":42,"author":{"login":"testuser"},"closingIssuesReferences":[{"number":264}],"headRefName":"fix/164-foo"}]' false
     run find_human_taken_over_pr_for_issue 164
     [ "${status}" -eq 1 ]
-}
-
-@test "list_bot_created_open_prs prints the tool's list, asked with the agent's login and the PR create bot (#1517, #252)" {
-    _GH_ME="testuser"
-    tool_stub_answer 0 $'1\n2' github own-open-prs
-    run list_bot_created_open_prs "org/repo" false
-    [ "${status}" -eq 0 ]
-    [ "${output}" = $'1\n2' ]
-    [ "$(tool_stub_calls)" = "github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked false" ]
-}
-
-@test "list_bot_created_open_prs passes include_blocked on and fails when the list cannot be read (#1517, #252)" {
-    _GH_ME="testuser"
-    tool_stub_answer 0 2 github own-open-prs
-    run list_bot_created_open_prs "org/repo" true
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "2" ]
-    [ "$(tool_stub_call_count github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked true)" -eq 1 ]
-    tool_stub_answer 1 "" github own-open-prs
-    run list_bot_created_open_prs "org/repo" false
-    [ "${status}" -ne 0 ]
 }
 
 @test "PR_CREATOR_LOGIN defaults to prpixie, can be overridden, and falls back to the default when invalid (#1517)" {
@@ -499,15 +380,6 @@ stub_open_prs_and_commits() {
     [ "${output}" = "app/some-bot" ]
     run bash -c 'PR_CREATOR_LOGIN=Some_Bot; BASEDIR=/x; source "$1"; printf "%s" "${PR_CREATOR_LOGIN}"' _ "${REPO_ROOT}/lib/globals"
     [ "${output}" = "Some_Bot" ]
-}
-
-@test "list_bot_created_open_prs follows an overridden PR_CREATOR_LOGIN (#1517)" {
-    _GH_ME="testuser"
-    PR_CREATOR_LOGIN="other-bot"
-    tool_stub_answer 0 3 github own-open-prs
-    run list_bot_created_open_prs "org/repo" false
-    [ "${output}" = "3" ]
-    [ "$(tool_stub_calls)" = "github own-open-prs --repo org/repo --me testuser --creator other-bot --include-blocked false" ]
 }
 
 # --- tag_pr_closed_issue result contract (#1134) --------------------------------

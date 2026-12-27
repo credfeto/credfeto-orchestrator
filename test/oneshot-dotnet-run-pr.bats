@@ -1118,7 +1118,7 @@ _pr_standoff_in_the_loop() {
     _in_the_loop 'ONESHOT_RUN_LOOP=1 ONESHOT_RUN_PR_STANDOFF=0; [ "${PO_ON}" != on ] || ONESHOT_RUN_PR_STANDOFF=1
         [ -z "${PO_NO_LOOP:-}" ] || ONESHOT_RUN_LOOP=0
         ORCHESTRATOR_CMD=/opt/the-tool REPO_FULL=acme/r1 OWNER=acme WHITELISTED_USERS="w1, w2" TRUSTED_APPS="x[bot]"
-        _GH_ME="${PO_ME-bot}" GIT_USER_EMAIL=bot@example.com _TRUSTED_LOGINS_JSON="${PO_CACHED:-}"
+        _GH_ME="${PO_ME-bot}" _TRUSTED_LOGINS_JSON="${PO_CACHED:-}"
         [ -z "${PO_ATTEMPTS:-}" ] || GH_COLLABORATORS_RETRY_ATTEMPTS="${PO_ATTEMPTS}"
         require_trusted_logins() { printf "bash trusted logins\n"; trusted_logins="[\"bash\"]"; }
         pr_standoff_verdict() { printf "bash verdict %s %s\n" "$1" "$2"; _PR_STANDOFF=none; }
@@ -1140,7 +1140,7 @@ _PO_BASH=$'bash trusted logins\nbash verdict {"n":5} ["bash"]'
 
 @test "a stand-off check the tool's run answers gives main the verdict and the trusted logins, bash running nothing" {
     local verdict
-    for verdict in human-driven assigned none authorship-unknown; do
+    for verdict in assigned none authorship-unknown; do
         rm -f "${TEST_TMP}/loop-requests"
         printf 'standoff %s ["a","b"]\n' "${verdict}" > "${TEST_TMP}/standoff-replies"
 
@@ -1180,7 +1180,7 @@ _PO_BASH=$'bash trusted logins\nbash verdict {"n":5} ["bash"]'
     [ "$(cat "${TEST_TMP}/loop-requests")" = $'next 0\nstandoff 0' ]
 }
 
-# Not taken: the pull request is skipped this tick as one whose authorship cannot be told, never checked again in bash
+# Not taken: the pull request is skipped this tick as one whose owner cannot be told, never checked again in bash
 @test "a stand-off check answered in a way bash could not give, or not in time, warns once, skips the pull request and leaves every later one to bash" {
     local warning="! The tool's run (ORCHESTRATOR_DOTNET_RUN): /opt/the-tool gave no usable answer for the stand-off check of PR #5; skipping it this tick and taking the check in bash for later pull requests"
     local reply
@@ -1199,6 +1199,7 @@ _PO_BASH=$'bash trusted logins\nbash verdict {"n":5} ["bash"]'
 standoff none
 standoff refused ["a"]
 standoff no-trusted-logins ["a"]
+standoff human-driven ["a"]
 standoff Assigned ["a"]
 standoff blocked ["a"]
 standoff unknown ["a"]
@@ -1225,7 +1226,7 @@ CASES
 
     [ "${status}" -eq 0 ]
     [ "${output}" = 'rc=0 standoff=none logins=["a"] errors=0 switch=1 by-run=[]' ]
-    [ "$(cat "${TEST_TMP}/standoff-requests")" = "5|acme/r1|acme/r1|acme|/opt/the-tool|${ORCHESTRATOR_CFWF_MCP_URL}|w1, w2|x[bot]|${PR_CREATOR_LOGIN}|${GH_COLLABORATORS_RETRY_ATTEMPTS}|${GH_COLLABORATORS_RETRY_DELAY_SECS}|bot|bot@example.com|set|${PATH}|set|${HOME}|$(tr -cd '\0' < "${TEST_TMP}/standoff-environ" | wc -c)" ]
+    [ "$(cat "${TEST_TMP}/standoff-requests")" = "5|acme/r1|acme/r1|acme|/opt/the-tool|${ORCHESTRATOR_CFWF_MCP_URL}|w1, w2|x[bot]|${PR_CREATOR_LOGIN}|${GH_COLLABORATORS_RETRY_ATTEMPTS}|${GH_COLLABORATORS_RETRY_DELAY_SECS}|bot|set|${PATH}|set|${HOME}|$(tr -cd '\0' < "${TEST_TMP}/standoff-environ" | wc -c)" ]
     tr '\0' '\n' < "${TEST_TMP}/standoff-environ" | grep -qx "HOME=${HOME}"
     tr '\0' '\n' < "${TEST_TMP}/standoff-environ" | grep -qx "secs=outer"
     tr '\0' '\n' < "${TEST_TMP}/standoff-environ" | grep -qx "logins=outer"
