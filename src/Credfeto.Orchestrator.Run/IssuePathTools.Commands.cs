@@ -23,8 +23,11 @@ public sealed partial class IssuePathTools
             return null;
         }
 
+        byte[] command = Bytes(request.Command);
+        byte[] input = Bytes(pullRequests);
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = WithMcp(request);
         ChildOutput output = ChildProcess.ReadFromInput(
-            path: Bytes(request.Command),
+            path: command,
             arguments: Words(
                 request.Command,
                 "discovery",
@@ -38,35 +41,31 @@ public sealed partial class IssuePathTools
                 "--creator",
                 request.Creator
             ),
-            environment: WithMcp(request),
+            environment: environment,
             blockedSignals: 0,
-            input: Bytes(pullRequests)
+            input: input
         );
         string cannotTell = " - cannot tell which pull requests may own Issue #" + request.Number;
 
         if (!output.Started || output.Status != 0)
         {
-            this.Warn(
-                request.Command
-                    + " discovery standoff-candidates failed (exit "
-                    + Status(output).ToString(CultureInfo.InvariantCulture)
-                    + ")"
-                    + cannotTell
-            );
+            string exit = Status(output).ToString(CultureInfo.InvariantCulture);
+            string failed = request.Command + " discovery standoff-candidates failed (exit " + exit + ")" + cannotTell;
+            this.Warn(failed);
 
             return null;
         }
 
         string answer = Text(output.Output.Span);
 
-        if (answer.Length == 0 || Numbers().IsMatch(answer))
+        if (answer.Length == 0 || Numbers.IsMatch(answer))
         {
             return answer;
         }
 
-        this.Warn(
-            request.Command + " discovery standoff-candidates printed an answer the shell cannot read" + cannotTell
-        );
+        string unreadable =
+            request.Command + " discovery standoff-candidates printed an answer the shell cannot read" + cannotTell;
+        this.Warn(unreadable);
 
         return null;
     }
@@ -80,8 +79,11 @@ public sealed partial class IssuePathTools
             return null;
         }
 
+        byte[] command = Bytes(request.Command);
+        byte[] input = Bytes(commits);
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
         ChildOutput output = ChildProcess.ReadFromInputQuietly(
-            path: Bytes(request.Command),
+            path: command,
             arguments: Words(
                 request.Command,
                 "predicate",
@@ -91,9 +93,9 @@ public sealed partial class IssuePathTools
                 "--email",
                 request.GitEmail
             ),
-            environment: ProcessEnvironment.ReadOwn(),
+            environment: environment,
             blockedSignals: 0,
-            input: Bytes(commits)
+            input: input
         );
 
         return output is { Started: true, Status: 0 };
@@ -147,14 +149,10 @@ public sealed partial class IssuePathTools
             return (status, Text(output.Output.Span));
         }
 
-        this.Warn(
-            request.Command
-                + " git "
-                + arguments[0]
-                + " gave no answer (exit "
-                + status.ToString(CultureInfo.InvariantCulture)
-                + "); treating it as unreadable"
-        );
+        string exit = status.ToString(CultureInfo.InvariantCulture);
+        string unreadable =
+            request.Command + " git " + arguments[0] + " gave no answer (exit " + exit + "); treating it as unreadable";
+        this.Warn(unreadable);
 
         return null;
     }
@@ -166,16 +164,10 @@ public sealed partial class IssuePathTools
 
         if (Array.IndexOf(array: GitAnswers, value: status) < 0)
         {
-            this.Warn(
-                request.Command
-                    + " git "
-                    + arguments[0]
-                    + " failed (exit "
-                    + status.ToString(CultureInfo.InvariantCulture)
-                    + "); "
-                    + what
-                    + " not done"
-            );
+            string exit = status.ToString(CultureInfo.InvariantCulture);
+            string failed =
+                request.Command + " git " + arguments[0] + " failed (exit " + exit + "); " + what + " not done";
+            this.Warn(failed);
         }
 
         return status == 0;
@@ -205,14 +197,10 @@ public sealed partial class IssuePathTools
 
         if (status is not (0 or 1))
         {
-            this.Warn(
-                request.Command
-                    + " state "
-                    + query
-                    + " failed (exit "
-                    + status.ToString(CultureInfo.InvariantCulture)
-                    + "); taking its answer as unknown"
-            );
+            string exit = status.ToString(CultureInfo.InvariantCulture);
+            string failed =
+                request.Command + " state " + query + " failed (exit " + exit + "); taking its answer as unknown";
+            this.Warn(failed);
         }
 
         return (status, Text(output.Output.Span));
@@ -243,14 +231,10 @@ public sealed partial class IssuePathTools
             return true;
         }
 
-        this.Warn(
-            request.Command
-                + " state "
-                + command
-                + " failed (exit "
-                + status.ToString(CultureInfo.InvariantCulture)
-                + "); taking the state change as not made"
-        );
+        string exit = status.ToString(CultureInfo.InvariantCulture);
+        string failed =
+            request.Command + " state " + command + " failed (exit " + exit + "); taking the state change as not made";
+        this.Warn(failed);
 
         return false;
     }
@@ -292,7 +276,7 @@ public sealed partial class IssuePathTools
         options: RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
         matchTimeoutMilliseconds: 1000
     )]
-    private static partial Regex Numbers();
+    private static partial Regex Numbers { get; }
 
     // The status bash gave the command: 127 for one that could not be started
     private static int Status(ChildOutput output)

@@ -80,15 +80,12 @@ public static class Program
 
     private static Task<int> RunOneshotAsync(string[] args, CancellationToken cancellationToken)
     {
-        if (IssuePathCommand.Matches(args) && OperatingSystem.IsLinux())
-        {
-            return RunIssuePathAsync(args: args, cancellationToken: cancellationToken);
-        }
-
-        return RunCommandRunner
-            .CreateDefault(rawArguments: ProcessArguments.ReadOwn)
-            .RunAsync(args: args, output: Console.Out, error: Console.Error, cancellationToken: cancellationToken)
-            .AsTask();
+        return IssuePathCommand.Matches(args) && OperatingSystem.IsLinux()
+            ? RunIssuePathAsync(args: args, cancellationToken: cancellationToken)
+            : RunCommandRunner
+                .CreateDefault(rawArguments: ProcessArguments.ReadOwn)
+                .RunAsync(args: args, output: Console.Out, error: Console.Error, cancellationToken: cancellationToken)
+                .AsTask();
     }
 
     // run issue-path (slice 126 of 128 of #252): an Issue's path for oneshot, its request on stdin

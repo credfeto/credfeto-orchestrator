@@ -51,30 +51,33 @@ public sealed partial class IssuePath
 
         if (fingerprint is null)
         {
-            return IssuePathDecision.Dies("Failed to compute fingerprint for " + Prefix(request));
+            string died = "Failed to compute fingerprint for " + Prefix(request);
+
+            return IssuePathDecision.Dies(died);
         }
 
         string saved = this._tools.SavedFingerprint(request);
         bool unchanged = saved.Length > 0 && StringComparer.Ordinal.Equals(x: fingerprint, y: saved);
         IssuePathDecision? decided = unchanged ? this.DecideUnchanged(request) : null;
+        bool notWorked = decided is not null && !StringComparer.Ordinal.Equals(x: decided.Verdict, y: Work);
+        IssuePathDecision? final = notWorked ? decided : null;
+        bool idleAdvance = decided?.IdleAdvance ?? false;
 
-        if (decided is not null && !StringComparer.Ordinal.Equals(x: decided.Verdict, y: Work))
-        {
-            return decided;
-        }
-
-        return this.StandOff(request)
-            ?? IssuePathDecision.Worked(fingerprint: fingerprint, idleAdvance: decided?.IdleAdvance ?? false);
+        return final
+            ?? this.StandOff(request)
+            ?? IssuePathDecision.Worked(fingerprint: fingerprint, idleAdvance: idleAdvance);
     }
 
     private string? Fingerprint(IssuePathRequest request)
     {
+        string planApproved = request.PlanApproved ? "true" : "false";
+
         try
         {
             return this._fingerprints.Issue(
                 issueJson: request.IssueJson,
                 trustedLoginsJson: request.TrustedLogins,
-                planApproved: request.PlanApproved ? "true" : "false",
+                planApproved: planApproved,
                 schemaVersion: request.SchemaVersion
             );
         }
@@ -133,7 +136,8 @@ public sealed partial class IssuePath
         string why = request.PlanApprovedOrLater
             ? ": fingerprint unchanged but plan approved - re-invoking to check progress"
             : ": fingerprint unchanged with no plan ever posted, re-invoking to plan";
-        this._tools.Info(Prefix(request) + why);
+        string line = Prefix(request) + why;
+        this._tools.Info(line);
 
         return IssuePathDecision.Worked(fingerprint: string.Empty, idleAdvance: true);
     }
@@ -142,28 +146,30 @@ public sealed partial class IssuePath
     // plan awaiting sign-off that was never marked Blocked, or plainly unchanged; each counted as unchanged
     private IssuePathDecision Exhausted(IssuePathRequest request, bool hasPlan)
     {
+        string prefix = Prefix(request);
+
         if (request.PlanApprovedOrLater)
         {
-            this._tools.Info(Prefix(request) + ": idle budget exhausted with plan approved but no progress - blocking");
+            this._tools.Info(prefix + ": idle budget exhausted with plan approved but no progress - blocking");
 
             return this.BlockForNoProgress(request);
         }
 
         if (hasPlan && this.AwaitsSelfHeal(request))
         {
-            this._tools.Info(Prefix(request) + ": plan posted but never marked Blocked - self-healing");
+            this._tools.Info(prefix + ": plan posted but never marked Blocked - self-healing");
 
             return this.SelfHeal(request);
         }
 
         if (!hasPlan)
         {
-            this._tools.Info(Prefix(request) + ": idle budget exhausted with no plan ever posted, blocking");
+            this._tools.Info(prefix + ": idle budget exhausted with no plan ever posted, blocking");
 
             return this.BlockForNoPlan(request);
         }
 
-        this._tools.Info(Prefix(request) + " unchanged - skipping");
+        this._tools.Info(prefix + " unchanged - skipping");
 
         return IssuePathDecision.Skipped(counter: UnchangedCounter, status: "unchanged - skipping");
     }
@@ -190,7 +196,8 @@ public sealed partial class IssuePath
 
     private IssuePathDecision SkipWithWarning(IssuePathRequest request, string message, string status)
     {
-        this._tools.Warn("Skipping " + Prefix(request) + ": " + message);
+        string line = "Skipping " + Prefix(request) + ": " + message;
+        this._tools.Warn(line);
 
         return IssuePathDecision.Skipped(counter: ErrorCounter, status: status);
     }
