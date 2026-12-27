@@ -219,14 +219,10 @@ public sealed class GitHubReader : IGitHubReader
     // back to commit authorship rather than failing
     private static IReadOnlyList<string> AssigneeLogins(JsonElement? assignees)
     {
-        if (assignees is not { ValueKind: JsonValueKind.String } text)
-        {
-            return [];
-        }
+        string? text = assignees is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+        const StringSplitOptions options = StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries;
 
-        return text.GetString()
-            ?.Split(separator: ',', options: StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            ?? [];
+        return text is null ? [] : text.Split(separator: ',', options: options);
     }
 
     private static PullRequestCommit Commit(PullRequestViewCommitResult? commit)

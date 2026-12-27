@@ -132,13 +132,13 @@ public sealed partial class IssuePathTools
             return false;
         }
 
-        this.Info(
+        string adopted =
             "PR #"
-                + number
-                + " in "
-                + request.Repository
-                + ": assigned to the bot and to no trusted human - treating as bot-driven (adopted through assignment)"
-        );
+            + number
+            + " in "
+            + request.Repository
+            + ": assigned to the bot and to no trusted human - treating as bot-driven (adopted through assignment)";
+        this.Info(adopted);
 
         return true;
     }

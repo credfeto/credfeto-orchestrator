@@ -60,16 +60,20 @@ public sealed class PredicateCommandRunner
                     myEmail: Option(command: command, name: PredicateCommandParser.Email, fallback: string.Empty)
                 )
             ),
-            PredicateKind.PR_HANDED_TO_BOT => Answer(
-                BotAssignment.HandedToBot(
-                    json: input,
-                    me: Option(command: command, name: PredicateCommandParser.Me, fallback: string.Empty),
-                    creator: Option(command: command, name: PredicateCommandParser.Creator, fallback: string.Empty),
-                    trusted: command.Options.GetValueOrDefault(key: PredicateCommandParser.Trusted)
-                )
-            ),
+            PredicateKind.PR_HANDED_TO_BOT => HandedToBot(command: command, input: input),
             _ => await this.RunWithFilesAsync(command: command, input: input, cancellationToken: cancellationToken),
         };
+    }
+
+    // pr-handed-to-bot: --me, --creator and --trusted (the trusted logins, or none when it is not given)
+    private static PredicateOutcome HandedToBot(PredicateCommand command, string input)
+    {
+        string me = Option(command: command, name: PredicateCommandParser.Me, fallback: string.Empty);
+        string creator = Option(command: command, name: PredicateCommandParser.Creator, fallback: string.Empty);
+        string? trusted = command.Options.GetValueOrDefault(key: PredicateCommandParser.Trusted);
+        PredicateAnswer answer = BotAssignment.HandedToBot(json: input, me: me, creator: creator, trusted: trusted);
+
+        return Answer(answer);
     }
 
     private async ValueTask<PredicateOutcome> RunWithFilesAsync(

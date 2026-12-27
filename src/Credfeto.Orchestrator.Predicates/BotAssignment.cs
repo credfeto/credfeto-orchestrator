@@ -17,11 +17,18 @@ public static class BotAssignment
     // The answer for the pull request JSON on stdin (predicate pr-handed-to-bot)
     public static PredicateAnswer HandedToBot(string json, string me, string creator, string? trusted)
     {
-        return JqProgram.Holds(
-            JqProgram.Run(input: json, program: pullRequest =>
-                JqValue.FromBoolean(HandedToBot(pullRequest: pullRequest, me: me, creator: creator, trusted: trusted))
-            )
+        JqRun run = JqProgram.Run(input: json, program: pullRequest =>
+            Answer(pullRequest: pullRequest, me: me, creator: creator, trusted: trusted)
         );
+
+        return JqProgram.Holds(run);
+    }
+
+    private static JqValue Answer(JqValue pullRequest, string me, string creator, string? trusted)
+    {
+        bool handed = HandedToBot(pullRequest: pullRequest, me: me, creator: creator, trusted: trusted);
+
+        return JqValue.FromBoolean(handed);
     }
 
     public static bool HandedToBot(JqValue pullRequest, string me, string creator, string? trusted)
@@ -67,20 +74,13 @@ public static class BotAssignment
         try
         {
             List<string> logins = [];
+            JqValue field = JqOps.Field(value: pullRequest, name: "assignees");
+            JqValue list = JqOps.Alternative(value: field, fallback: JqValue.EmptyArray);
 
-            foreach (
-                JqValue assignee in JqOps.Iterate(
-                    JqOps.Alternative(
-                        value: JqOps.Field(value: pullRequest, name: "assignees"),
-                        fallback: JqValue.EmptyArray
-                    )
-                )
-            )
+            foreach (JqValue assignee in JqOps.Iterate(list))
             {
-                JqValue login = JqOps.Alternative(
-                    value: JqOps.Field(value: assignee, name: "login"),
-                    fallback: string.Empty
-                );
+                JqValue named = JqOps.Field(value: assignee, name: "login");
+                JqValue login = JqOps.Alternative(value: named, fallback: string.Empty);
 
                 if (login.Kind != JqKind.TEXT)
                 {
@@ -101,25 +101,18 @@ public static class BotAssignment
     // The trusted list's text logins, lowered; null where it is missing or not one JSON array
     private static HashSet<string>? TrustedLogins(string? trusted)
     {
-        if (trusted is null)
-        {
-            return null;
-        }
+        JqValue? list = trusted is null ? null : JqProgram.TryParse(json: trusted, problem: out _);
 
-        JqValue? list = JqProgram.TryParse(json: trusted, problem: out _);
+        return list is { Kind: JqKind.ARRAY } ? Lowered(list) : null;
+    }
 
-        if (list is null || list.Kind != JqKind.ARRAY)
-        {
-            return null;
-        }
+    private static HashSet<string> Lowered(JqValue list)
+    {
+        IEnumerable<string> logins = list
+            .Items.Where(static login => login.Kind == JqKind.TEXT)
+            .Select(static login => JqBuiltins.AsciiDowncase(login).Text);
 
-        return
-        [
-            with(StringComparer.Ordinal),
-            .. list
-                .Items.Where(static login => login.Kind == JqKind.TEXT)
-                .Select(static login => JqBuiltins.AsciiDowncase(login).Text),
-        ];
+        return [with(StringComparer.Ordinal), .. logins];
     }
 
     private static string Lower(string login)
