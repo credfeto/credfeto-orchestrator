@@ -263,18 +263,13 @@ public sealed class GitHubReader : IGitHubReader
             cancellationToken: cancellationToken
         );
 
-        string author = result.Author ?? throw Unexpected(PR_VIEW);
-        string assignees = result.Assignees ?? throw Unexpected(PR_VIEW);
-
-        return PullRequestOwnership.BotOwns(
-            author: Login(author),
-            assignees: assignees.Split(
-                separator: ',',
-                options: StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries
-            ),
-            me: me,
-            creator: creator
+        string author = Login(result.Author ?? throw Unexpected(PR_VIEW));
+        string[] assignees = (result.Assignees ?? throw Unexpected(PR_VIEW)).Split(
+            separator: ',',
+            options: StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries
         );
+
+        return PullRequestOwnership.BotOwns(author: author, assignees: assignees, me: me, creator: creator);
     }
 
     public async ValueTask<int> BranchBehindByAsync(
