@@ -356,18 +356,15 @@ public sealed class DiscoveryCommandRunner
             note: out string note
         );
 
-        if (answer is null)
-        {
-            return new(
+        string? noted = note.Length == 0 ? null : note;
+
+        return answer is null
+            ? new(
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
                 Problem: "cannot decide the pull request stand-off: " + problem
-            );
-        }
-
-        return note.Length == 0
-            ? new(ExitCode: ExitCodes.Success, Printed: answer)
-            : new(ExitCode: ExitCodes.Success, Printed: answer, Problem: note);
+            )
+            : new(ExitCode: ExitCodes.Success, Printed: answer, Problem: noted);
     }
 
     // read_pr_fields' twenty fields of the pull request, each ended by a NUL, or exit 3 where jq fails on it, so the
